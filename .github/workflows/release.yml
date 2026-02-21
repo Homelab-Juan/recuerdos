@@ -29,12 +29,9 @@ jobs:
 
       - name: Export IPA
         run: |
-          cd ios
-          xcodebuild -exportArchive \
-            -archivePath build/recuerdos.xcarchive \
-            -exportPath build \
-            -exportOptionsPlist exportOptions.plist \
-            CODE_SIGNING_ALLOWED=NO
+          mkdir -p ios/build/Payload
+          cp -r "ios/build/recuerdos.xcarchive/Products/Applications/recuerdos.app" ios/build/Payload/
+          cd ios/build && zip -r recuerdos.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
