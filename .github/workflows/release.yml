@@ -19,11 +19,11 @@ jobs:
         run: |
           cd ios
           xcodebuild \
-            -workspace YourApp.xcworkspace \
-            -scheme YourApp \
+            -workspace recuerdos.xcworkspace \
+            -scheme recuerdos \
             -configuration Release \
             -sdk iphoneos \
-            -archivePath build/YourApp.xcarchive \
+            -archivePath build/recuerdos.xcarchive \
             archive \
             CODE_SIGNING_ALLOWED=NO
 
@@ -31,7 +31,7 @@ jobs:
         run: |
           cd ios
           xcodebuild -exportArchive \
-            -archivePath build/YourApp.xcarchive \
+            -archivePath build/recuerdos.xcarchive \
             -exportPath build \
             -exportOptionsPlist exportOptions.plist \
             CODE_SIGNING_ALLOWED=NO
