@@ -15,18 +15,15 @@ jobs:
           npm install
           npx expo prebuild -p ios
 
-      - name: Bundle JS
+      - name: Bundle JS (Expo way)
         env:
           EXPO_PUBLIC_CONVEX_URL: ${{ secrets.EXPO_PUBLIC_CONVEX_URL }}
         run: |
-          npx react-native bundle \
-            --platform ios \
-            --dev false \
-            --entry-file node_modules/expo-router/entry.js \
-            --bundle-output ios/main.jsbundle \
-            --assets-dest ios
+          npx expo export:embed --platform ios
 
       - name: Build archive
+        env:
+          EXPO_PUBLIC_CONVEX_URL: ${{ secrets.EXPO_PUBLIC_CONVEX_URL }}
         run: |
           cd ios
           xcodebuild \
