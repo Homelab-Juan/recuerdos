@@ -10,16 +10,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install dependencies
-        env:
-          EXPO_PUBLIC_CONVEX_URL: ${{ secrets.EXPO_PUBLIC_CONVEX_URL }}
+      - name: Install deps
         run: |
           npm install
           npx expo prebuild -p ios
 
-      - name: Build archive
+      - name: Bundle JS
         env:
           EXPO_PUBLIC_CONVEX_URL: ${{ secrets.EXPO_PUBLIC_CONVEX_URL }}
+        run: |
+          npx react-native bundle \
+            --platform ios \
+            --dev false \
+            --entry-file node_modules/expo-router/entry.js \
+            --bundle-output ios/main.jsbundle \
+            --assets-dest ios
+
+      - name: Build archive
         run: |
           cd ios
           xcodebuild \
@@ -31,7 +38,7 @@ jobs:
             archive \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Export IPA
+      - name: Create IPA
         run: |
           mkdir -p ios/build/Payload
           cp -r "ios/build/recuerdos.xcarchive/Products/Applications/recuerdos.app" ios/build/Payload/
