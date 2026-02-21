@@ -10,9 +10,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+
       - name: Install deps
         run: |
-          npm install
+          pnpm install
           npx expo prebuild -p ios
 
       - name: Bundle JS (Expo way)
