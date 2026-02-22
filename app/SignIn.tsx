@@ -12,8 +12,14 @@ export default function SignIn() {
   const handleSignIn = async () => {
     Alert.alert("Step 1", `Button pressed.\nredirectTo: ${redirectTo}\nPlatform: ${Platform.OS}`);
     try {
-      Alert.alert("Step 2", "Calling signIn('github')...");
-      const result0 = await signIn("github", { redirectTo });
+      const convexUrl = process.env.EXPO_PUBLIC_CONVEX_URL;
+      Alert.alert("Step 2", `Calling signIn('github')...\nEXPO_PUBLIC_CONVEX_URL: ${convexUrl ?? "UNDEFINED"}`);
+      const result0 = await Promise.race([
+        signIn("github", { redirectTo }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error(`signIn timed out after 10s. CONVEX_URL=${convexUrl ?? "UNDEFINED"}`)), 10000)
+        ),
+      ]);
       const { redirect } = result0;
       Alert.alert("Step 3", `signIn returned.\nredirect: ${redirect ? redirect.toString() : "null/undefined"}\nKeys: ${Object.keys(result0).join(", ")}`);
 
