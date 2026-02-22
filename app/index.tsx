@@ -1,68 +1,88 @@
-import { Authenticated, AuthLoading, Unauthenticated, useQuery } from "convex/react";
-import { Text, View, Image, StyleSheet } from "react-native";
+import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";
+import { useState } from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Routines from "./Routines";
 import SignIn from "./SignIn";
 import SignOut from "./SignOut";
-import { api } from "../convex/_generated/api";
- 
-export function App() {
+import Workouts from "./Workouts";
+
+type Tab = 'workouts' | 'routines';
+
+function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void }) {
   return (
-    <>
-      <AuthLoading>
-        <View>
-          <Text>Loading...</Text>
-        </View>
-      </AuthLoading>
-      <Unauthenticated>
-        <SignIn />
-      </Unauthenticated>
-      <Authenticated>
-        <SignOut />
-        <Content />
-      </Authenticated>
-    </>
-  );
-}
- 
-function Content() {
-  const user = useQuery(api.users.viewer);
-  
-  if (!user) {
-    return (
-      <View style={styles.container}>
-        <Text>Loading user info...</Text>
-      </View>
-    );
-  }
-  
-  return (
-    <View style={styles.container}>
-      {user.image && (
-        <Image 
-          source={{ uri: user.image }} 
-          style={styles.avatar}
-        />
-      )}
-      <Text style={styles.greeting}>Hi {user.name}!</Text>
+    <View style={styles.tabBar}>
+      <TouchableOpacity
+        style={[styles.tabBarBtn, active === 'workouts' && styles.tabBarBtnActive]}
+        onPress={() => onChange('workouts')}
+      >
+        <Text style={[styles.tabBarLabel, active === 'workouts' && styles.tabBarLabelActive]}>
+          🏋️ Entreno
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.tabBarBtn, active === 'routines' && styles.tabBarBtnActive]}
+        onPress={() => onChange('routines')}
+      >
+        <Text style={[styles.tabBarLabel, active === 'routines' && styles.tabBarLabelActive]}>
+          📋 Rutinas
+        </Text>
+      </TouchableOpacity>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    marginBottom: 10,
-  },
-  greeting: {
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-});
+function AuthenticatedApp() {
+  const [tab, setTab] = useState<Tab>('workouts');
+  return (
+    <SafeAreaView style={styles.root}>
+      <View style={styles.topBar}>
+        <SignOut />
+      </View>
+      <View style={styles.content}>
+        {tab === 'workouts' ? <Workouts /> : <Routines />}
+      </View>
+      <TabBar active={tab} onChange={setTab} />
+    </SafeAreaView>
+  );
+}
+
+export function App() {
+  return (
+    <>
+      <AuthLoading>
+        <View style={styles.center}>
+          <Text>Cargando…</Text>
+        </View>
+      </AuthLoading>
+      <Unauthenticated>
+        <SafeAreaView style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <SignIn />
+        </SafeAreaView>
+      </Unauthenticated>
+      <Authenticated>
+        <AuthenticatedApp />
+      </Authenticated>
+    </>
+  );
+}
 
 export default App;
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#f5f5f5' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  topBar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, paddingTop: 4 },
+  content: { flex: 1 },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    borderTopWidth: 1,
+    borderColor: '#e5e7eb',
+    paddingBottom: 4,
+  },
+  tabBarBtn: { flex: 1, alignItems: 'center', paddingVertical: 10 },
+  tabBarBtnActive: { borderTopWidth: 2, borderTopColor: '#4F46E5' },
+  tabBarLabel: { fontSize: 14, color: '#9CA3AF' },
+  tabBarLabelActive: { color: '#4F46E5', fontWeight: '700' },
+});
