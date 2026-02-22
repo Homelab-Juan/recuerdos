@@ -16,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
+import { RoutinePickerModal } from './components/RoutinePickerModal';
 import { SortableList } from './components/SortableList';
 
 const DAYS_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -150,16 +151,25 @@ function EditExerciseForm({
 }
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
-export default function Routines() {
+export default function Routines({
+  selectedRoutineId,
+  onRoutineChange,
+}: {
+  selectedRoutineId: Id<'routines'> | null;
+  onRoutineChange: (id: Id<'routines'>) => void;
+}) {
   const [selectedDay, setSelectedDay] = useState(0);
   const [editingId, setEditingId] = useState<Id<'exercises'> | null>(null);
+  const [pickerVisible, setPickerVisible] = useState(false);
   const [newName, setNewName] = useState('');
   const [newSets, setNewSets] = useState('3');
   const [newReps, setNewReps] = useState('10');
   const [dayLabel, setDayLabel] = useState('');
 
-  const routine = useQuery(api.routines.getOrCreate);
-  const ensureRoutine = useMutation(api.routines.ensureRoutine);
+  // For the badge name
+  const routinesData = useQuery(api.routines.listAll);
+  const activeRoutineName = routinesData?.find(r => r._id === selectedRoutineId)?.name ?? 'Sin rutina';
+
   const upsertDay = useMutation(api.routines.upsertDay);
   const addExercise = useMutation(api.routines.addExercise);
   const updateExercise = useMutation(api.routines.updateExercise);
@@ -169,7 +179,7 @@ export default function Routines() {
 
   const days = useQuery(
     api.routines.getDays,
-    routine ? { routineId: routine._id } : 'skip',
+    selectedRoutineId ? { routineId: selectedRoutineId } : 'skip',
   );
 
   const currentDay = days?.find((d) => d.dayOfWeek === selectedDay);
@@ -179,14 +189,6 @@ export default function Routines() {
     currentDay ? { routineDayId: currentDay._id } : 'skip',
   );
 
-  // Auto-create routine for new users
-  useEffect(() => {
-    if (routine === null) {
-      ensureRoutine({ name: 'Mi Rutina' });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routine]);
-
   useEffect(() => {
     setDayLabel(currentDay?.label ?? DAYS_FULL[selectedDay]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -195,7 +197,7 @@ export default function Routines() {
   const ensureCurrentDay = async (): Promise<Id<'routineDays'>> => {
     if (currentDay) return currentDay._id;
     const id = await upsertDay({
-      routineId: routine!._id,
+      routineId: selectedRoutineId!,
       dayOfWeek: selectedDay,
       label: dayLabel || DAYS_FULL[selectedDay],
     });
@@ -203,7 +205,7 @@ export default function Routines() {
   };
 
   const handleAddExercise = async () => {
-    if (!routine || !newName.trim()) return;
+    if (!selectedRoutineId || !newName.trim()) return;
     const dayId = await ensureCurrentDay();
     await addExercise({
       routineDayId: dayId,
@@ -215,9 +217,9 @@ export default function Routines() {
   };
 
   const handleSaveDayLabel = () => {
-    if (!routine) return;
+    if (!selectedRoutineId) return;
     upsertDay({
-      routineId: routine._id,
+      routineId: selectedRoutineId,
       dayOfWeek: selectedDay,
       label: dayLabel,
     });
@@ -236,14 +238,14 @@ export default function Routines() {
   );
 
   const handleMove = (ex: Exercise) => {
-    if (!routine) return;
+    if (!selectedRoutineId) return;
     const buttons = [
       ...DAYS_FULL.map((day, i) => ({
         text: day,
         onPress: () =>
           moveExerciseToDayByIndex({
             exerciseId: ex._id,
-            routineId: routine._id,
+            routineId: selectedRoutineId,
             targetDayOfWeek: i,
           }),
       })),
@@ -269,7 +271,21 @@ export default function Routines() {
 
   return (
     <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>Rutinas</Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>Rutinas</Text>
+        <TouchableOpacity style={styles.routineBadge} onPress={() => setPickerVisible(true)}>
+          <Text style={styles.routineBadgeText} numberOfLines={1}>{activeRoutineName}</Text>
+          <Text style={styles.routineBadgeChevron}>▾</Text>
+        </TouchableOpacity>
+      </View>
+
+      <RoutinePickerModal
+        visible={pickerVisible}
+        selectedId={selectedRoutineId}
+        onSelect={onRoutineChange}
+        onClose={() => setPickerVisible(false)}
+      />
+
       <DayTabs selected={selectedDay} onChange={setSelectedDay} />
 
       {/* Day label */}
@@ -356,7 +372,11 @@ export default function Routines() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
-  title: { fontSize: 24, fontWeight: 'bold', padding: 16, paddingBottom: 8 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, gap: 10 },
+  title: { fontSize: 24, fontWeight: 'bold' },
+  routineBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EEF2FF', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, maxWidth: 160, gap: 4 },
+  routineBadgeText: { fontSize: 13, fontWeight: '600', color: '#4F46E5', flexShrink: 1 },
+  routineBadgeChevron: { fontSize: 11, color: '#4F46E5' },
   tabs: { flexDirection: 'row', backgroundColor: '#fff', borderBottomWidth: 1, borderColor: '#eee' },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 10 },
   tabText: { fontSize: 13, color: '#888' },

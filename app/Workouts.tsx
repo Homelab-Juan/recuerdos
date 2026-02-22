@@ -16,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
+import { RoutinePickerModal } from './components/RoutinePickerModal';
 
 const DAYS_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
@@ -198,15 +199,25 @@ function ExerciseCard({
 }
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
-export default function Workouts() {
+export default function Workouts({
+  selectedRoutineId,
+  onRoutineChange,
+}: {
+  selectedRoutineId: Id<'routines'> | null;
+  onRoutineChange: (id: Id<'routines'>) => void;
+}) {
   const todayIndex = jsToMonday(new Date().getDay());
   const [selectedDay, setSelectedDay] = useState(todayIndex);
+  const [pickerVisible, setPickerVisible] = useState(false);
   const dayKey = todayDayKey();
 
-  const routine = useQuery(api.routines.getOrCreate);
+  // Just for the badge name — Convex deduplicates the request with index.tsx's query
+  const routinesData = useQuery(api.routines.listAll);
+  const activeRoutineName = routinesData?.find(r => r._id === selectedRoutineId)?.name ?? 'Sin rutina';
+
   const days = useQuery(
     api.routines.getDays,
-    routine ? { routineId: routine._id } : 'skip',
+    selectedRoutineId ? { routineId: selectedRoutineId } : 'skip',
   );
   const currentDay = days?.find((d) => d.dayOfWeek === selectedDay);
   const exercises = useQuery(
@@ -223,11 +234,20 @@ export default function Workouts() {
     [logSet, dayKey],
   );
 
-  const loading = routine === undefined || days === undefined;
+  // days is undefined while loading when a routine is selected
+  const loading = routinesData === undefined || (selectedRoutineId !== null && days === undefined);
 
   return (
     <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>Entrenamiento</Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>Entrenamiento</Text>
+        <TouchableOpacity style={styles.routineBadge} onPress={() => setPickerVisible(true)}>
+          <Text style={styles.routineBadgeText} numberOfLines={1}>
+            {activeRoutineName}
+          </Text>
+          <Text style={styles.routineBadgeChevron}>▾</Text>
+        </TouchableOpacity>
+      </View>
       <Text style={styles.dateLabel}>
         {new Date().toLocaleDateString('es-ES', {
           weekday: 'long',
@@ -235,6 +255,13 @@ export default function Workouts() {
           month: 'long',
         })}
       </Text>
+
+      <RoutinePickerModal
+        visible={pickerVisible}
+        selectedId={selectedRoutineId}
+        onSelect={onRoutineChange}
+        onClose={() => setPickerVisible(false)}
+      />
 
       <DayTabs selected={selectedDay} todayIndex={todayIndex} onChange={setSelectedDay} />
 
@@ -246,7 +273,13 @@ export default function Workouts() {
         </View>
       )}
 
-      {!loading && !currentDay && (
+      {!loading && !selectedRoutineId && (
+        <Text style={styles.hint}>
+          Sin rutinas.{'\n'}Pulsa el nombre de rutina arriba para crear una.
+        </Text>
+      )}
+
+      {!loading && selectedRoutineId && !currentDay && (
         <Text style={styles.hint}>
           Sin entrenamientos para {DAYS_SHORT[selectedDay]}.{'\n'}Añade ejercicios en Rutinas.
         </Text>
@@ -271,7 +304,11 @@ export default function Workouts() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
-  title: { fontSize: 24, fontWeight: 'bold', padding: 16, paddingBottom: 2 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 2, gap: 10 },
+  title: { fontSize: 24, fontWeight: 'bold' },
+  routineBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EEF2FF', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, maxWidth: 160, gap: 4 },
+  routineBadgeText: { fontSize: 13, fontWeight: '600', color: '#4F46E5', flexShrink: 1 },
+  routineBadgeChevron: { fontSize: 11, color: '#4F46E5' },
   dateLabel: {
     fontSize: 13,
     color: '#888',

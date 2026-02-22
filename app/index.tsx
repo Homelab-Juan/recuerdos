@@ -1,7 +1,9 @@
-import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";
-import { useState } from "react";
+import { Authenticated, AuthLoading, Unauthenticated, useQuery } from "convex/react";
+import React, { useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { api } from '../convex/_generated/api';
+import type { Id } from '../convex/_generated/dataModel';
 import Routines from "./Routines";
 import SignIn from "./SignIn";
 import SignOut from "./SignOut";
@@ -34,13 +36,31 @@ function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void 
 
 function AuthenticatedApp() {
   const [tab, setTab] = useState<Tab>('workouts');
+  const [selectedRoutineId, setSelectedRoutineId] = useState<Id<'routines'> | null>(null);
+
+  const routinesData = useQuery(api.routines.listAll);
+  const routines = useMemo(() => routinesData ?? [], [routinesData]);
+
+  useEffect(() => {
+    if (selectedRoutineId === null && routines.length > 0) {
+      setSelectedRoutineId(routines[0]._id);
+    }
+    if (selectedRoutineId !== null && routines.length > 0 && !routines.find(r => r._id === selectedRoutineId)) {
+      setSelectedRoutineId(routines[0]._id);
+    }
+    if (routines.length === 0) setSelectedRoutineId(null);
+  }, [routines, selectedRoutineId]);
+
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.topBar}>
         <SignOut />
       </View>
       <View style={styles.content}>
-        {tab === 'workouts' ? <Workouts /> : <Routines />}
+        {tab === 'workouts'
+          ? <Workouts selectedRoutineId={selectedRoutineId} onRoutineChange={setSelectedRoutineId} />
+          : <Routines selectedRoutineId={selectedRoutineId} onRoutineChange={setSelectedRoutineId} />
+        }
       </View>
       <TabBar active={tab} onChange={setTab} />
     </SafeAreaView>

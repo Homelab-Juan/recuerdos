@@ -17,6 +17,61 @@ export const getOrCreate = query({
   },
 });
 
+export const listAll = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+    return await ctx.db
+      .query("routines")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect();
+  },
+});
+
+export const createRoutine = mutation({
+  args: { name: v.string() },
+  handler: async (ctx, { name }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    return await ctx.db.insert("routines", { userId, name });
+  },
+});
+
+export const deleteRoutine = mutation({
+  args: { routineId: v.id("routines") },
+  handler: async (ctx, { routineId }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const routine = await ctx.db.get(routineId);
+    if (!routine || routine.userId !== userId) throw new Error("Not found");
+    const days = await ctx.db
+      .query("routineDays")
+      .withIndex("by_routine", (q) => q.eq("routineId", routineId))
+      .collect();
+    for (const day of days) {
+      const exercises = await ctx.db
+        .query("exercises")
+        .withIndex("by_day", (q) => q.eq("routineDayId", day._id))
+        .collect();
+      for (const ex of exercises) await ctx.db.delete(ex._id);
+      await ctx.db.delete(day._id);
+    }
+    await ctx.db.delete(routineId);
+  },
+});
+
+export const renameRoutine = mutation({
+  args: { routineId: v.id("routines"), name: v.string() },
+  handler: async (ctx, { routineId, name }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const routine = await ctx.db.get(routineId);
+    if (!routine || routine.userId !== userId) throw new Error("Not found");
+    await ctx.db.patch(routineId, { name });
+  },
+});
+
 export const ensureRoutine = mutation({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
