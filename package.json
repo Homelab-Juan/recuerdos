@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@auth/core": "0.37.0",
+    "@babel/plugin-transform-export-namespace-from": "^7.27.1",
     "@convex-dev/auth": "^0.0.90",
     "@expo/vector-icons": "^15.0.3",
     "@react-navigation/bottom-tabs": "^7.4.0",
