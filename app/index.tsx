@@ -1,13 +1,20 @@
-import { Authenticated, AuthLoading, Unauthenticated, useQuery } from "convex/react";
-import React, { useEffect, useMemo, useState } from "react";
+import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";
+import React, { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { api } from '../convex/_generated/api';
-import type { Id } from '../convex/_generated/dataModel';
 import Routines from "./Routines";
 import SignIn from "./SignIn";
 import SignOut from "./SignOut";
 import Workouts from "./Workouts";
+
+// Architecture note:
+// selectedRoutineId is NO LONGER lifted to this root component.
+// Each tab manages its own scoped state independently — this prevents the
+// Workouts tab from re-rendering every time the Routines library changes a
+// selected routine, and vice versa.
+//
+// The shared data contract is now the calendar: Workouts navigates days and
+// reads assignments; Routines manages the exercise templates.
 
 type Tab = 'workouts' | 'routines';
 
@@ -36,20 +43,6 @@ function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void 
 
 function AuthenticatedApp() {
   const [tab, setTab] = useState<Tab>('workouts');
-  const [selectedRoutineId, setSelectedRoutineId] = useState<Id<'routines'> | null>(null);
-
-  const routinesData = useQuery(api.routines.listAll);
-  const routines = useMemo(() => routinesData ?? [], [routinesData]);
-
-  useEffect(() => {
-    if (selectedRoutineId === null && routines.length > 0) {
-      setSelectedRoutineId(routines[0]._id);
-    }
-    if (selectedRoutineId !== null && routines.length > 0 && !routines.find(r => r._id === selectedRoutineId)) {
-      setSelectedRoutineId(routines[0]._id);
-    }
-    if (routines.length === 0) setSelectedRoutineId(null);
-  }, [routines, selectedRoutineId]);
 
   return (
     <SafeAreaView style={styles.root}>
@@ -57,10 +50,13 @@ function AuthenticatedApp() {
         <SignOut />
       </View>
       <View style={styles.content}>
-        {tab === 'workouts'
-          ? <Workouts selectedRoutineId={selectedRoutineId} onRoutineChange={setSelectedRoutineId} />
-          : <Routines selectedRoutineId={selectedRoutineId} onRoutineChange={setSelectedRoutineId} />
-        }
+        {/* Keep both trees mounted but hidden so state is preserved on tab switch */}
+        <View style={[styles.screen, tab !== 'workouts' && styles.hidden]}>
+          <Workouts />
+        </View>
+        <View style={[styles.screen, tab !== 'routines' && styles.hidden]}>
+          <Routines />
+        </View>
       </View>
       <TabBar active={tab} onChange={setTab} />
     </SafeAreaView>
@@ -94,15 +90,23 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   topBar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, paddingTop: 4 },
   content: { flex: 1 },
+  screen: { flex: 1 },
+  hidden: { display: 'none' },
   tabBar: {
     flexDirection: 'row',
     backgroundColor: '#fff',
     borderTopWidth: 1,
-    borderColor: '#e5e7eb',
-    paddingBottom: 4,
+    borderTopColor: '#eee',
   },
-  tabBarBtn: { flex: 1, alignItems: 'center', paddingVertical: 10 },
-  tabBarBtnActive: { borderTopWidth: 2, borderTopColor: '#4F46E5' },
-  tabBarLabel: { fontSize: 14, color: '#9CA3AF' },
+  tabBarBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  tabBarBtnActive: {
+    borderTopWidth: 2,
+    borderTopColor: '#4F46E5',
+  },
+  tabBarLabel: { fontSize: 14, color: '#888' },
   tabBarLabelActive: { color: '#4F46E5', fontWeight: '700' },
 });

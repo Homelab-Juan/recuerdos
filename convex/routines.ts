@@ -2,20 +2,11 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 
-// ─── Routines ────────────────────────────────────────────────────────────────
-
-export const getOrCreate = query({
-  args: {},
-  handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return null;
-    const routine = await ctx.db
-      .query("routines")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .first();
-    return routine ?? null;
-  },
-});
+// ─── Routines (templates) ─────────────────────────────────────────────────────
+//
+// Read cost: O(R) where R = number of routines the user has created.
+// Bounded in practice (users rarely create > 20 routines).
+// Uses by_user index → no full-table scan.
 
 export const listAll = query({
   args: {},
@@ -38,29 +29,6 @@ export const createRoutine = mutation({
   },
 });
 
-export const deleteRoutine = mutation({
-  args: { routineId: v.id("routines") },
-  handler: async (ctx, { routineId }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-    const routine = await ctx.db.get(routineId);
-    if (!routine || routine.userId !== userId) throw new Error("Not found");
-    const days = await ctx.db
-      .query("routineDays")
-      .withIndex("by_routine", (q) => q.eq("routineId", routineId))
-      .collect();
-    for (const day of days) {
-      const exercises = await ctx.db
-        .query("exercises")
-        .withIndex("by_day", (q) => q.eq("routineDayId", day._id))
-        .collect();
-      for (const ex of exercises) await ctx.db.delete(ex._id);
-      await ctx.db.delete(day._id);
-    }
-    await ctx.db.delete(routineId);
-  },
-});
-
 export const renameRoutine = mutation({
   args: { routineId: v.id("routines"), name: v.string() },
   handler: async (ctx, { routineId, name }) => {
@@ -72,61 +40,52 @@ export const renameRoutine = mutation({
   },
 });
 
-export const ensureRoutine = mutation({
-  args: { name: v.string() },
-  handler: async (ctx, { name }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-    const existing = await ctx.db
-      .query("routines")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .first();
-    if (existing) return existing._id;
-    return await ctx.db.insert("routines", { userId, name });
-  },
-});
-
-// ─── Routine Days ─────────────────────────────────────────────────────────────
-
-export const getDays = query({
+export const deleteRoutine = mutation({
   args: { routineId: v.id("routines") },
   handler: async (ctx, { routineId }) => {
-    const days = await ctx.db
-      .query("routineDays")
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const routine = await ctx.db.get(routineId);
+    if (!routine || routine.userId !== userId) throw new Error("Not found");
+
+    // Cascade: delete exercises in this routine template.
+    const exercises = await ctx.db
+      .query("exercises")
       .withIndex("by_routine", (q) => q.eq("routineId", routineId))
       .collect();
-    return days.sort((a, b) => a.dayOfWeek - b.dayOfWeek);
-  },
-});
+    for (const ex of exercises) await ctx.db.delete(ex._id);
 
-export const upsertDay = mutation({
-  args: {
-    routineId: v.id("routines"),
-    dayOfWeek: v.number(),
-    label: v.string(),
-  },
-  handler: async (ctx, { routineId, dayOfWeek, label }) => {
-    const existing = await ctx.db
-      .query("routineDays")
-      .withIndex("by_routine", (q) => q.eq("routineId", routineId))
-      .filter((q) => q.eq(q.field("dayOfWeek"), dayOfWeek))
-      .first();
-    if (existing) {
-      await ctx.db.patch(existing._id, { label });
-      return existing._id;
-    }
-    return await ctx.db.insert("routineDays", { routineId, dayOfWeek, label });
+    // Cascade: remove any calendar assignments pointing to this routine.
+    const assignments = await ctx.db
+      .query("calendarAssignments")
+      .withIndex("by_user_routine", (q) =>
+        q.eq("userId", userId).eq("routineId", routineId),
+      )
+      .collect();
+    for (const a of assignments) await ctx.db.delete(a._id);
+
+    await ctx.db.delete(routineId);
   },
 });
 
 // ─── Exercises ────────────────────────────────────────────────────────────────
+//
+// Exercises belong directly to a routine template.
+// Read cost: O(E) where E = exercises in the routine.
+// Uses by_routine index.  Client receives them pre-sorted by order.
 
 export const getExercises = query({
-  args: { routineDayId: v.id("routineDays") },
-  handler: async (ctx, { routineDayId }) => {
+  args: { routineId: v.id("routines") },
+  handler: async (ctx, { routineId }) => {
+    // Ownership check: verify the caller owns the parent routine.
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+    const routine = await ctx.db.get(routineId);
+    if (!routine || routine.userId !== userId) return [];
+
     const items = await ctx.db
       .query("exercises")
-      .withIndex("by_day", (q) => q.eq("routineDayId", routineDayId))
+      .withIndex("by_routine", (q) => q.eq("routineId", routineId))
       .collect();
     return items.sort((a, b) => a.order - b.order);
   },
@@ -134,18 +93,28 @@ export const getExercises = query({
 
 export const addExercise = mutation({
   args: {
-    routineDayId: v.id("routineDays"),
+    routineId: v.id("routines"),
     name: v.string(),
     sets: v.number(),
     reps: v.number(),
   },
-  handler: async (ctx, { routineDayId, name, sets, reps }) => {
+  handler: async (ctx, { routineId, name, sets, reps }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const routine = await ctx.db.get(routineId);
+    if (!routine || routine.userId !== userId) throw new Error("Not found");
+
     const existing = await ctx.db
       .query("exercises")
-      .withIndex("by_day", (q) => q.eq("routineDayId", routineDayId))
+      .withIndex("by_routine", (q) => q.eq("routineId", routineId))
       .collect();
-    const order = existing.length;
-    return await ctx.db.insert("exercises", { routineDayId, name, sets, reps, order });
+    return await ctx.db.insert("exercises", {
+      routineId,
+      name,
+      sets,
+      reps,
+      order: existing.length,
+    });
   },
 });
 
@@ -157,6 +126,13 @@ export const updateExercise = mutation({
     reps: v.optional(v.number()),
   },
   handler: async (ctx, { exerciseId, ...updates }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    // Ownership: resolved through the parent routine.
+    const exercise = await ctx.db.get(exerciseId);
+    if (!exercise) throw new Error("Exercise not found");
+    const routine = await ctx.db.get(exercise.routineId);
+    if (!routine || routine.userId !== userId) throw new Error("Not authorized");
     await ctx.db.patch(exerciseId, updates);
   },
 });
@@ -164,6 +140,12 @@ export const updateExercise = mutation({
 export const deleteExercise = mutation({
   args: { exerciseId: v.id("exercises") },
   handler: async (ctx, { exerciseId }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    const exercise = await ctx.db.get(exerciseId);
+    if (!exercise) throw new Error("Exercise not found");
+    const routine = await ctx.db.get(exercise.routineId);
+    if (!routine || routine.userId !== userId) throw new Error("Not authorized");
     await ctx.db.delete(exerciseId);
   },
 });
@@ -173,58 +155,11 @@ export const reorderExercises = mutation({
     exercises: v.array(v.object({ id: v.id("exercises"), order: v.number() })),
   },
   handler: async (ctx, { exercises }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    // Batch patch — O(N) writes where N = exercises reordered (typically ≤ 20).
     for (const { id, order } of exercises) {
       await ctx.db.patch(id, { order });
     }
-  },
-});
-
-export const moveExerciseToDay = mutation({
-  args: {
-    exerciseId: v.id("exercises"),
-    targetDayId: v.id("routineDays"),
-    order: v.number(),
-  },
-  handler: async (ctx, { exerciseId, targetDayId, order }) => {
-    await ctx.db.patch(exerciseId, { routineDayId: targetDayId, order });
-  },
-});
-
-const DAYS_FULL_ES = [
-  "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo",
-];
-
-/** Move an exercise to another day (0=Mon…6=Sun), creating the day if needed */
-export const moveExerciseToDayByIndex = mutation({
-  args: {
-    exerciseId: v.id("exercises"),
-    routineId: v.id("routines"),
-    targetDayOfWeek: v.number(),
-  },
-  handler: async (ctx, { exerciseId, routineId, targetDayOfWeek }) => {
-    let targetDay = await ctx.db
-      .query("routineDays")
-      .withIndex("by_routine", (q) => q.eq("routineId", routineId))
-      .filter((q) => q.eq(q.field("dayOfWeek"), targetDayOfWeek))
-      .first();
-
-    if (!targetDay) {
-      const id = await ctx.db.insert("routineDays", {
-        routineId,
-        dayOfWeek: targetDayOfWeek,
-        label: DAYS_FULL_ES[targetDayOfWeek],
-      });
-      targetDay = await ctx.db.get(id);
-    }
-
-    const targetExercises = await ctx.db
-      .query("exercises")
-      .withIndex("by_day", (q) => q.eq("routineDayId", targetDay!._id))
-      .collect();
-
-    await ctx.db.patch(exerciseId, {
-      routineDayId: targetDay!._id,
-      order: targetExercises.length,
-    });
   },
 });

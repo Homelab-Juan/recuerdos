@@ -2,36 +2,75 @@ import { authTables } from "@convex-dev/auth/server";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+// ─── Index Strategy ───────────────────────────────────────────────────────────
+//
+//  routines          by_user [userId]              → list user's routines (O(n routines))
+//  exercises         by_routine [routineId]         → all exercises for a template (O(n exercises))
+//                    by_routine_order [routineId, order] → sorted fetch without client sort
+//  calendarAssignments
+//                    by_user_day [userId, dayKey]   → O(1) lookup of routine for a day
+//                                                     also supports range scan for week view
+//                    by_user_routine [userId, routineId] → "which days use this routine?"
+//  workoutLogs       by_user_day [userId, dayKey]   → all sets for a user on a given day (batch)
+//                    by_exercise_day [exerciseId, dayKey] → upsert lookup per set
+//
+// Uniqueness on calendarAssignments (userId, dayKey) is enforced at the
+// application layer via upsert in assignRoutine mutation.  Convex does not
+// expose declarative unique constraints, but a single O(1) indexed read
+// before insert is equivalent and avoids a full-table scan.
+
 const schema = defineSchema({
   ...authTables,
   tasks: defineTable({
     text: v.string(),
     isCompleted: v.boolean(),
   }),
-  // One routine per user (their weekly plan)
+
+  // ── Routine templates ─────────────────────────────────────────────────────
+  // A routine is a reusable workout template ("Push A", "Leg Day", etc.).
+  // It is NOT bound to any day of the week. Assignment is done via
+  // calendarAssignments below.
   routines: defineTable({
     userId: v.id("users"),
     name: v.string(),
   }).index("by_user", ["userId"]),
-  // Each day of the week inside a routine
-  routineDays: defineTable({
-    routineId: v.id("routines"),
-    dayOfWeek: v.number(), // 0=Monday … 6=Sunday
-    label: v.string(),     // e.g. "cubatope"
-  }).index("by_routine", ["routineId"]),
-  // Exercises assigned to a day
+
+  // ── Exercises belonging to a routine template ─────────────────────────────
+  // Replacing the old (routineDays → exercises) two-level hierarchy with a
+  // flat exercises-per-routine model. Each exercise knows its display order.
   exercises: defineTable({
-    routineDayId: v.id("routineDays"),
+    routineId: v.id("routines"),
     name: v.string(),
     sets: v.number(),
     reps: v.number(),
     order: v.number(),
-  }).index("by_day", ["routineDayId"]),
-  // Logged sets during an actual workout session
+  })
+    .index("by_routine", ["routineId"])
+    .index("by_routine_order", ["routineId", "order"]),
+
+  // ── Calendar day → routine assignment ─────────────────────────────────────
+  // Maps (userId, YYYY-MM-DD) → routineId.
+  // Guarantees at most one routine per user per calendar day (upsert pattern).
+  // Supporting two access patterns:
+  //   1. Get routine for a specific day   → by_user_day (equality)
+  //   2. Get all assignments for a week   → by_user_day (range scan on dayKey)
+  //   3. Find days using a given routine  → by_user_routine
+  calendarAssignments: defineTable({
+    userId: v.id("users"),
+    dayKey: v.string(),        // "YYYY-MM-DD"
+    routineId: v.id("routines"),
+  })
+    .index("by_user_day", ["userId", "dayKey"])
+    .index("by_user_routine", ["userId", "routineId"]),
+
+  // ── Workout logs ──────────────────────────────────────────────────────────
+  // One document per (user × exercise × day × setNumber). Fetching all logs
+  // for a day via by_user_day and distributing client-side costs 1 read
+  // instead of N (one per exercise).
   workoutLogs: defineTable({
     userId: v.id("users"),
     exerciseId: v.id("exercises"),
-    dayKey: v.string(),    // "YYYY-MM-DD"
+    dayKey: v.string(),        // "YYYY-MM-DD"
     setNumber: v.number(),
     reps: v.number(),
     weight: v.number(),

@@ -9,6 +9,7 @@
  */
 
 import type * as auth from "../auth.js";
+import type * as calendar from "../calendar.js";
 import type * as http from "../http.js";
 import type * as routines from "../routines.js";
 import type * as tasks from "../tasks.js";
@@ -23,6 +24,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
+  calendar: typeof calendar;
   http: typeof http;
   routines: typeof routines;
   tasks: typeof tasks;

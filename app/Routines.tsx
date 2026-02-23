@@ -2,6 +2,7 @@ import { useMutation, useQuery } from 'convex/react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,58 +17,77 @@ import Animated, {
 } from 'react-native-reanimated';
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
-import { RoutinePickerModal } from './components/RoutinePickerModal';
 import { SortableList } from './components/SortableList';
 
-const DAYS_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const DAYS_FULL = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-const EXERCISE_HEIGHT = 68;
+// ─── Types ────────────────────────────────────────────────────────────────────
 
+type Routine = { _id: Id<'routines'>; name: string };
 type Exercise = {
   _id: Id<'exercises'>;
   name: string;
   sets: number;
   reps: number;
   order: number;
-  routineDayId: Id<'routineDays'>;
+  routineId: Id<'routines'>;
 };
 
-// ─── Animated tab underline ───────────────────────────────────────────────────
-function DayTabs({
-  selected,
-  onChange,
+const EXERCISE_HEIGHT = 68;
+
+// ─── Routine selector rail ────────────────────────────────────────────────────
+
+function RoutineRail({
+  routines,
+  selectedId,
+  onSelect,
+  onAdd,
 }: {
-  selected: number;
-  onChange: (d: number) => void;
+  routines: Routine[];
+  selectedId: Id<'routines'> | null;
+  onSelect: (id: Id<'routines'>) => void;
+  onAdd: () => void;
 }) {
   return (
-    <View style={styles.tabs}>
-      {DAYS_SHORT.map((d, i) => (
-        <TouchableOpacity key={i} style={styles.tab} onPress={() => onChange(i)}>
-          <Text style={[styles.tabText, i === selected && styles.tabTextActive]}>{d}</Text>
-          {i === selected && <View style={styles.tabUnderline} />}
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.railContent}
+      style={styles.rail}
+    >
+      {routines.map((r) => (
+        <TouchableOpacity
+          key={r._id}
+          style={[styles.railChip, r._id === selectedId && styles.railChipActive]}
+          onPress={() => onSelect(r._id)}
+        >
+          <Text
+            style={[styles.railChipText, r._id === selectedId && styles.railChipTextActive]}
+            numberOfLines={1}
+          >
+            {r.name}
+          </Text>
         </TouchableOpacity>
       ))}
-    </View>
+      <TouchableOpacity style={styles.railAddBtn} onPress={onAdd}>
+        <Text style={styles.railAddText}>＋</Text>
+      </TouchableOpacity>
+    </ScrollView>
   );
 }
 
-// ─── Single exercise row ──────────────────────────────────────────────────────
+// ─── Exercise row ─────────────────────────────────────────────────────────────
+
 function ExerciseRow({
   exercise,
   isDragging,
   onEdit,
   onDelete,
-  onMove,
 }: {
   exercise: Exercise;
   isDragging: boolean;
   onEdit: () => void;
   onDelete: () => void;
-  onMove: () => void;
 }) {
   const scale = useSharedValue(1);
-
   useEffect(() => {
     scale.value = withSpring(isDragging ? 1.03 : 1, { damping: 15 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -90,9 +110,6 @@ function ExerciseRow({
       <TouchableOpacity style={styles.rowBtn} onPress={onEdit}>
         <Text style={styles.rowBtnText}>✏️</Text>
       </TouchableOpacity>
-      <TouchableOpacity style={styles.rowBtn} onPress={onMove}>
-        <Text style={styles.rowBtnText}>📤</Text>
-      </TouchableOpacity>
       <TouchableOpacity style={styles.rowBtn} onPress={onDelete}>
         <Text style={styles.rowBtnText}>🗑️</Text>
       </TouchableOpacity>
@@ -100,7 +117,8 @@ function ExerciseRow({
   );
 }
 
-// ─── Edit exercise modal (inline) ─────────────────────────────────────────────
+// ─── Edit exercise form ───────────────────────────────────────────────────────
+
 function EditExerciseForm({
   exercise,
   onSave,
@@ -121,6 +139,7 @@ function EditExerciseForm({
         value={name}
         onChangeText={setName}
         placeholder="Nombre del ejercicio"
+        autoFocus
       />
       <View style={styles.row}>
         <Text style={styles.label}>Series</Text>
@@ -139,7 +158,10 @@ function EditExerciseForm({
         />
       </View>
       <View style={styles.row}>
-        <TouchableOpacity style={styles.saveBtn} onPress={() => onSave(name, parseInt(sets) || 3, parseInt(reps) || 10)}>
+        <TouchableOpacity
+          style={styles.saveBtn}
+          onPress={() => onSave(name, parseInt(sets) || 3, parseInt(reps) || 10)}
+        >
           <Text style={styles.saveBtnText}>Guardar</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.cancelBtn} onPress={onCancel}>
@@ -150,65 +172,156 @@ function EditExerciseForm({
   );
 }
 
-// ─── Main screen ──────────────────────────────────────────────────────────────
-export default function Routines({
-  selectedRoutineId,
-  onRoutineChange,
+// ─── Create routine modal ─────────────────────────────────────────────────────
+
+function CreateRoutineModal({
+  visible,
+  onCreate,
+  onClose,
 }: {
-  selectedRoutineId: Id<'routines'> | null;
-  onRoutineChange: (id: Id<'routines'>) => void;
+  visible: boolean;
+  onCreate: (name: string) => void;
+  onClose: () => void;
 }) {
-  const [selectedDay, setSelectedDay] = useState(0);
+  const [name, setName] = useState('');
+
+  const commit = () => {
+    const t = name.trim();
+    if (!t) return;
+    onCreate(t);
+    setName('');
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
+        <TouchableOpacity activeOpacity={1} style={styles.modalSheet}>
+          <Text style={styles.modalTitle}>Nueva rutina</Text>
+          <TextInput
+            style={styles.input}
+            value={name}
+            onChangeText={setName}
+            placeholder="Ej. Push A, Piernas, Full Body…"
+            autoFocus
+            returnKeyType="done"
+            onSubmitEditing={commit}
+          />
+          <TouchableOpacity
+            style={[styles.saveBtn, !name.trim() && styles.saveBtnDisabled]}
+            onPress={commit}
+            disabled={!name.trim()}
+          >
+            <Text style={styles.saveBtnText}>Crear rutina</Text>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </Modal>
+  );
+}
+
+// ─── Routine header (name + actions) ─────────────────────────────────────────
+
+function RoutineHeader({
+  routine,
+  onRename,
+  onDelete,
+}: {
+  routine: Routine;
+  onRename: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <View style={styles.routineHeader}>
+      <Text style={styles.routineName} numberOfLines={1}>{routine.name}</Text>
+      <TouchableOpacity style={styles.headerAction} onPress={onRename}>
+        <Text style={styles.headerActionText}>Renombrar</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.headerActionDanger} onPress={onDelete}>
+        <Text style={styles.headerActionDangerText}>Eliminar</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+// ─── Main screen ──────────────────────────────────────────────────────────────
+// No props — this screen manages its own scoped state.
+// Query subscriptions opened here:
+//   1. api.routines.listAll         — reactive, user-scoped, O(routines)
+//   2. api.routines.getExercises    — reactive, scoped to selectedRoutineId
+
+export default function Routines() {
+  const [selectedId, setSelectedId] = useState<Id<'routines'> | null>(null);
   const [editingId, setEditingId] = useState<Id<'exercises'> | null>(null);
-  const [pickerVisible, setPickerVisible] = useState(false);
+  const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [renamingRoutine, setRenamingRoutine] = useState(false);
+  const [renameText, setRenameText] = useState('');
   const [newName, setNewName] = useState('');
   const [newSets, setNewSets] = useState('3');
   const [newReps, setNewReps] = useState('10');
-  const [dayLabel, setDayLabel] = useState('');
 
-  // For the badge name
   const routinesData = useQuery(api.routines.listAll);
-  const activeRoutineName = routinesData?.find(r => r._id === selectedRoutineId)?.name ?? 'Sin rutina';
+  const routines: Routine[] = routinesData ?? [];
 
-  const upsertDay = useMutation(api.routines.upsertDay);
+  // Auto-select first routine when list loads or selected routine is deleted.
+  useEffect(() => {
+    if (!routinesData) return;
+    if (selectedId === null && routinesData.length > 0) {
+      setSelectedId(routinesData[0]._id);
+    } else if (selectedId !== null && !routinesData.find(r => r._id === selectedId)) {
+      setSelectedId(routinesData[0]?._id ?? null);
+    }
+  }, [routinesData, selectedId]);
+
+  const selectedRoutine = routines.find(r => r._id === selectedId) ?? null;
+
+  // Only subscribes when a routine is selected — avoids a dangling query.
+  const exercises = useQuery(
+    api.routines.getExercises,
+    selectedId ? { routineId: selectedId } : 'skip',
+  ) as Exercise[] | undefined;
+
+  const createRoutine = useMutation(api.routines.createRoutine);
+  const renameRoutine = useMutation(api.routines.renameRoutine);
+  const deleteRoutine = useMutation(api.routines.deleteRoutine);
   const addExercise = useMutation(api.routines.addExercise);
   const updateExercise = useMutation(api.routines.updateExercise);
   const deleteExercise = useMutation(api.routines.deleteExercise);
   const reorderExercises = useMutation(api.routines.reorderExercises);
-  const moveExerciseToDayByIndex = useMutation(api.routines.moveExerciseToDayByIndex);
 
-  const days = useQuery(
-    api.routines.getDays,
-    selectedRoutineId ? { routineId: selectedRoutineId } : 'skip',
-  );
+  const handleCreate = async (name: string) => {
+    const id = await createRoutine({ name }) as Id<'routines'>;
+    setSelectedId(id);
+  };
 
-  const currentDay = days?.find((d) => d.dayOfWeek === selectedDay);
+  const handleDelete = () => {
+    if (!selectedRoutine) return;
+    Alert.alert(
+      'Eliminar rutina',
+      `¿Eliminar "${selectedRoutine.name}" y todos sus ejercicios?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Eliminar', style: 'destructive', onPress: () => deleteRoutine({ routineId: selectedRoutine._id }) },
+      ],
+    );
+  };
 
-  const exercises = useQuery(
-    api.routines.getExercises,
-    currentDay ? { routineDayId: currentDay._id } : 'skip',
-  );
+  const startRename = () => {
+    if (!selectedRoutine) return;
+    setRenameText(selectedRoutine.name);
+    setRenamingRoutine(true);
+  };
 
-  useEffect(() => {
-    setDayLabel(currentDay?.label ?? DAYS_FULL[selectedDay]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentDay?._id, selectedDay]);
-
-  const ensureCurrentDay = async (): Promise<Id<'routineDays'>> => {
-    if (currentDay) return currentDay._id;
-    const id = await upsertDay({
-      routineId: selectedRoutineId!,
-      dayOfWeek: selectedDay,
-      label: dayLabel || DAYS_FULL[selectedDay],
-    });
-    return id as Id<'routineDays'>;
+  const commitRename = () => {
+    const t = renameText.trim();
+    if (selectedId && t) renameRoutine({ routineId: selectedId, name: t });
+    setRenamingRoutine(false);
   };
 
   const handleAddExercise = async () => {
-    if (!selectedRoutineId || !newName.trim()) return;
-    const dayId = await ensureCurrentDay();
+    if (!selectedId || !newName.trim()) return;
     await addExercise({
-      routineDayId: dayId,
+      routineId: selectedId,
       name: newName.trim(),
       sets: parseInt(newSets) || 3,
       reps: parseInt(newReps) || 10,
@@ -216,13 +329,17 @@ export default function Routines({
     setNewName('');
   };
 
-  const handleSaveDayLabel = () => {
-    if (!selectedRoutineId) return;
-    upsertDay({
-      routineId: selectedRoutineId,
-      dayOfWeek: selectedDay,
-      label: dayLabel,
-    });
+  const handleSaveEdit = async (name: string, sets: number, reps: number) => {
+    if (!editingId) return;
+    await updateExercise({ exerciseId: editingId, name, sets, reps });
+    setEditingId(null);
+  };
+
+  const handleDeleteExercise = (ex: Exercise) => {
+    Alert.alert('Eliminar', `¿Eliminar "${ex.name}"?`, [
+      { text: 'Cancelar' },
+      { text: 'Eliminar', style: 'destructive', onPress: () => deleteExercise({ exerciseId: ex._id }) },
+    ]);
   };
 
   const handleReorder = useCallback(
@@ -237,69 +354,56 @@ export default function Routines({
     [reorderExercises],
   );
 
-  const handleMove = (ex: Exercise) => {
-    if (!selectedRoutineId) return;
-    const buttons = [
-      ...DAYS_FULL.map((day, i) => ({
-        text: day,
-        onPress: () =>
-          moveExerciseToDayByIndex({
-            exerciseId: ex._id,
-            routineId: selectedRoutineId,
-            targetDayOfWeek: i,
-          }),
-      })),
-      { text: 'Cancelar', style: 'cancel' as const },
-    ];
-    Alert.alert('Mover ejercicio', `"${ex.name}" → ¿A qué día?`, buttons);
-  };
-
-  const handleDelete = (ex: Exercise) => {
-    Alert.alert('Eliminar', `¿Eliminar "${ex.name}"?`, [
-      { text: 'Cancelar' },
-      { text: 'Eliminar', style: 'destructive', onPress: () => deleteExercise({ exerciseId: ex._id }) },
-    ]);
-  };
-
-  const handleSaveEdit = async (name: string, sets: number, reps: number) => {
-    if (!editingId) return;
-    await updateExercise({ exerciseId: editingId, name, sets, reps });
-    setEditingId(null);
-  };
-
-  const editingExercise = exercises?.find((e) => e._id === editingId);
+  const editingExercise = exercises?.find(e => e._id === editingId);
 
   return (
     <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
-      <View style={styles.titleRow}>
-        <Text style={styles.title}>Rutinas</Text>
-        <TouchableOpacity style={styles.routineBadge} onPress={() => setPickerVisible(true)}>
-          <Text style={styles.routineBadgeText} numberOfLines={1}>{activeRoutineName}</Text>
-          <Text style={styles.routineBadgeChevron}>▾</Text>
-        </TouchableOpacity>
-      </View>
+      <Text style={styles.screenTitle}>Mis Rutinas</Text>
 
-      <RoutinePickerModal
-        visible={pickerVisible}
-        selectedId={selectedRoutineId}
-        onSelect={onRoutineChange}
-        onClose={() => setPickerVisible(false)}
+      {/* Routine rail */}
+      <RoutineRail
+        routines={routines}
+        selectedId={selectedId}
+        onSelect={setSelectedId}
+        onAdd={() => setCreateModalVisible(true)}
       />
 
-      <DayTabs selected={selectedDay} onChange={setSelectedDay} />
+      <CreateRoutineModal
+        visible={createModalVisible}
+        onCreate={handleCreate}
+        onClose={() => setCreateModalVisible(false)}
+      />
 
-      {/* Day label */}
-      <View style={[styles.row, styles.dayLabelRow]}>
-        <TextInput
-          style={[styles.input, { flex: 1 }]}
-          value={dayLabel}
-          onChangeText={setDayLabel}
-          placeholder={DAYS_FULL[selectedDay]}
-          onBlur={handleSaveDayLabel}
+      {routines.length === 0 && (
+        <Text style={styles.emptyState}>
+          Sin rutinas.{'\n'}Pulsa ＋ para crear tu primera rutina.
+        </Text>
+      )}
+
+      {selectedRoutine && !renamingRoutine && (
+        <RoutineHeader
+          routine={selectedRoutine}
+          onRename={startRename}
+          onDelete={handleDelete}
         />
-      </View>
+      )}
 
-      {/* Edit form overlay */}
+      {renamingRoutine && (
+        <View style={styles.renameRow}>
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            value={renameText}
+            onChangeText={setRenameText}
+            autoFocus
+            returnKeyType="done"
+            onSubmitEditing={commitRename}
+            onBlur={commitRename}
+            selectTextOnFocus
+          />
+        </View>
+      )}
+
+      {/* Edit exercise form */}
       {editingExercise && (
         <EditExerciseForm
           exercise={editingExercise}
@@ -308,7 +412,7 @@ export default function Routines({
         />
       )}
 
-      {/* Exercises – sortable drag list */}
+      {/* Exercise list */}
       {exercises && exercises.length > 0 && (
         <SortableList
           data={exercises}
@@ -320,81 +424,101 @@ export default function Routines({
               exercise={exercise}
               isDragging={isDragging}
               onEdit={() => setEditingId(exercise._id)}
-              onDelete={() => handleDelete(exercise)}
-              onMove={() => handleMove(exercise)}
+              onDelete={() => handleDeleteExercise(exercise)}
             />
           )}
         />
       )}
 
-      {(!exercises || exercises.length === 0) && (
+      {selectedRoutine && exercises?.length === 0 && (
         <Text style={styles.emptyText}>Sin ejercicios. Añade uno abajo.</Text>
       )}
 
-      {/* Add exercise form */}
-      <View style={styles.addForm}>
-        <Text style={styles.addTitle}>+ Nuevo ejercicio</Text>
-        <TextInput
-          style={styles.input}
-          value={newName}
-          onChangeText={setNewName}
-          placeholder="Nombre del ejercicio"
-          returnKeyType="done"
-          onSubmitEditing={handleAddExercise}
-        />
-        <View style={styles.row}>
-          <Text style={styles.label}>Series</Text>
+      {/* Add exercise form (shown only when a routine is selected) */}
+      {selectedRoutine && (
+        <View style={styles.addForm}>
+          <Text style={styles.addTitle}>+ Nuevo ejercicio</Text>
           <TextInput
-            style={[styles.input, styles.numInput]}
-            value={newSets}
-            onChangeText={setNewSets}
-            keyboardType="number-pad"
+            style={styles.input}
+            value={newName}
+            onChangeText={setNewName}
+            placeholder="Nombre del ejercicio"
+            returnKeyType="done"
+            onSubmitEditing={handleAddExercise}
           />
-          <Text style={styles.label}>Reps</Text>
-          <TextInput
-            style={[styles.input, styles.numInput]}
-            value={newReps}
-            onChangeText={setNewReps}
-            keyboardType="number-pad"
-          />
+          <View style={styles.row}>
+            <Text style={styles.label}>Series</Text>
+            <TextInput
+              style={[styles.input, styles.numInput]}
+              value={newSets}
+              onChangeText={setNewSets}
+              keyboardType="number-pad"
+            />
+            <Text style={styles.label}>Reps</Text>
+            <TextInput
+              style={[styles.input, styles.numInput]}
+              value={newReps}
+              onChangeText={setNewReps}
+              keyboardType="number-pad"
+            />
+          </View>
+          <TouchableOpacity
+            style={[styles.saveBtn, !newName.trim() && styles.saveBtnDisabled]}
+            onPress={handleAddExercise}
+            disabled={!newName.trim()}
+          >
+            <Text style={styles.saveBtnText}>Añadir ejercicio</Text>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity
-          style={[styles.saveBtn, !newName.trim() && styles.saveBtnDisabled]}
-          onPress={handleAddExercise}
-          disabled={!newName.trim()}
-        >
-          <Text style={styles.saveBtnText}>Añadir ejercicio</Text>
-        </TouchableOpacity>
-      </View>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
-  titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8, gap: 10 },
-  title: { fontSize: 24, fontWeight: 'bold' },
-  routineBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EEF2FF', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, maxWidth: 160, gap: 4 },
-  routineBadgeText: { fontSize: 13, fontWeight: '600', color: '#4F46E5', flexShrink: 1 },
-  routineBadgeChevron: { fontSize: 11, color: '#4F46E5' },
-  tabs: { flexDirection: 'row', backgroundColor: '#fff', borderBottomWidth: 1, borderColor: '#eee' },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 10 },
-  tabText: { fontSize: 13, color: '#888' },
-  tabTextActive: { color: '#4F46E5', fontWeight: '700' },
-  tabUnderline: { height: 2, width: '80%', backgroundColor: '#4F46E5', marginTop: 4, borderRadius: 2 },
-  dayLabelRow: { margin: 12 },
+  screenTitle: { fontSize: 24, fontWeight: 'bold', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 },
+
+  // Rail
+  rail: { backgroundColor: '#fff', borderBottomWidth: 1, borderColor: '#eee' },
+  railContent: { paddingHorizontal: 12, paddingVertical: 10, gap: 8, flexDirection: 'row', alignItems: 'center' },
+  railChip: {
+    paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
+    backgroundColor: '#f0f0f0', maxWidth: 140,
+  },
+  railChipActive: { backgroundColor: '#EEF2FF' },
+  railChipText: { fontSize: 13, fontWeight: '600', color: '#555' },
+  railChipTextActive: { color: '#4F46E5' },
+  railAddBtn: {
+    width: 34, height: 34, borderRadius: 17,
+    backgroundColor: '#4F46E5', alignItems: 'center', justifyContent: 'center',
+  },
+  railAddText: { fontSize: 18, color: '#fff', lineHeight: 22 },
+
+  // Routine header
+  routineHeader: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 16, paddingVertical: 12, gap: 8,
+  },
+  routineName: { flex: 1, fontSize: 18, fontWeight: '700', color: '#1a1a1a' },
+  headerAction: {
+    paddingHorizontal: 10, paddingVertical: 5,
+    borderRadius: 6, backgroundColor: '#f3f4f6',
+  },
+  headerActionText: { fontSize: 12, color: '#4F46E5', fontWeight: '600' },
+  headerActionDanger: {
+    paddingHorizontal: 10, paddingVertical: 5,
+    borderRadius: 6, backgroundColor: '#FEF2F2',
+  },
+  headerActionDangerText: { fontSize: 12, color: '#EF4444', fontWeight: '600' },
+  renameRow: { paddingHorizontal: 16, paddingBottom: 8 },
+
+  // Exercise rows
   exerciseRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    marginHorizontal: 12,
-    marginVertical: 2,
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderWidth: 1,
-    borderColor: '#eee',
-    height: EXERCISE_HEIGHT - 4,
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#fff', marginHorizontal: 12, marginVertical: 2,
+    borderRadius: 8, paddingVertical: 8, paddingHorizontal: 4,
+    borderWidth: 1, borderColor: '#eee', height: EXERCISE_HEIGHT - 4,
   },
   dragHandle: { padding: 8 },
   dragIcon: { fontSize: 18, color: '#bbb' },
@@ -403,46 +527,54 @@ const styles = StyleSheet.create({
   exMeta: { fontSize: 12, color: '#888', marginTop: 2 },
   rowBtn: { padding: 8 },
   rowBtnText: { fontSize: 16 },
+
+  // Edit form
   editForm: {
-    margin: 12,
-    padding: 12,
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#4F46E5',
+    margin: 12, padding: 12, backgroundColor: '#fff',
+    borderRadius: 8, borderWidth: 1, borderColor: '#4F46E5',
   },
+
+  // Add form
   addForm: {
-    margin: 12,
-    marginTop: 16,
-    padding: 12,
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#ddd',
+    margin: 12, marginTop: 16, padding: 12,
+    backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#ddd',
   },
   addTitle: { fontSize: 15, fontWeight: '600', marginBottom: 8, color: '#444' },
+
+  // Shared inputs
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 14,
-    backgroundColor: '#fafafa',
+    borderWidth: 1, borderColor: '#ddd', borderRadius: 6,
+    paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: '#fafafa',
   },
   numInput: { width: 56, textAlign: 'center' },
   label: { fontSize: 13, color: '#666' },
+
+  // Buttons
   saveBtn: {
-    marginTop: 10,
-    backgroundColor: '#4F46E5',
-    borderRadius: 6,
-    paddingVertical: 10,
-    alignItems: 'center',
+    marginTop: 10, backgroundColor: '#4F46E5',
+    borderRadius: 6, paddingVertical: 10, alignItems: 'center',
   },
   saveBtnDisabled: { opacity: 0.4 },
   saveBtnText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   cancelBtn: { marginTop: 10, flex: 1, alignItems: 'center', paddingVertical: 10 },
   cancelBtnText: { color: '#888', fontSize: 14 },
+
+  // Empty states
+  emptyState: {
+    textAlign: 'center', color: '#aaa', marginTop: 40, lineHeight: 22,
+    fontSize: 14, paddingHorizontal: 32,
+  },
   emptyText: { textAlign: 'center', color: '#aaa', marginTop: 24, marginBottom: 8, fontSize: 14 },
+
+  // Modal
+  overlay: {
+    flex: 1, backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  modalSheet: {
+    width: '80%', backgroundColor: '#fff', borderRadius: 12,
+    padding: 20, gap: 12,
+  },
+  modalTitle: { fontSize: 17, fontWeight: '700', color: '#1a1a1a' },
 });
