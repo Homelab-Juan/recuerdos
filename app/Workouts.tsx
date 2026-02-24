@@ -199,7 +199,7 @@ function ExerciseCard({
         {Array.from({ length: exercise.sets }, (_, i) => {
           const log = logs.find((l) => l.exerciseId === exercise._id && l.setNumber === i + 1);
           return (
-            <SetRow key={i} setNumber={i + 1} exerciseId={exercise._id}
+            <SetRow key={`${dayKey}-${i}`} setNumber={i + 1} exerciseId={exercise._id}
               initialReps={log ? String(log.reps) : ''}
               initialWeight={log ? String(log.weight) : ''}
               onLog={(r, w) => onLog(exercise._id, i + 1, r, w)} />
@@ -304,9 +304,9 @@ export default function Workouts() {
         </View>
       )}
 
-      {exercises?.map((exercise) => (
+      {exercises && logs !== undefined && exercises.map((exercise) => (
         <ExerciseCard key={exercise._id} exercise={exercise}
-          logs={(logs ?? []) as Log[]} dayKey={selectedDayKey} onLog={handleLog} />
+          logs={logs as Log[]} dayKey={selectedDayKey} onLog={handleLog} />
       ))}
 
       {exercises?.length === 0 && dayContext && (
