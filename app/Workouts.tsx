@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from 'convex/react';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -210,6 +210,24 @@ function ExerciseCard({
   );
 }
 
+// ─── Day cache ───────────────────────────────────────────────────────────────
+//
+// Keyed by "YYYY-MM-DD".  Populated once all three live queries for a day
+// resolve; served immediately on subsequent visits (no loading flash).
+//
+// Offline readiness note:
+//   Replace the Map with AsyncStorage/MMKV reads+writes inside the same
+//   useEffect to get persistence across sessions.  Pending mutations can be
+//   queued here too (e.g. { type: 'logSet', payload } array per day) and
+//   replayed on reconnect — the shape below is intentionally kept flat to
+//   make that migration straightforward.
+
+type CachedDay = {
+  dayContext: { routine: { _id: Id<'routines'>; name: string } } | null;
+  exercises: Exercise[];
+  logs: Log[];
+};
+
 // ─── Main screen ──────────────────────────────────────────────────────────────
 //
 // Active subscriptions (scoped tightly, reused across day navigation):
@@ -249,7 +267,36 @@ export default function Workouts() {
     [logSet, selectedDayKey],
   );
 
-  const loading = dayContext === undefined;
+  // ── Local day cache ────────────────────────────────────────────────────────
+  // Persists fetched data across day switches so we never show a blank screen
+  // for a day the user already visited.  Swap `useRef<Map>` for an async
+  // storage read/write here when adding full offline persistence.
+  const dayCache = useRef<Map<string, CachedDay>>(new Map());
+
+  // exercises query is skipped (returns undefined) when there is no routine;
+  // treat it as ready in that case.
+  const exercisesReady = !routineId || exercises !== undefined;
+
+  useEffect(() => {
+    if (dayContext !== undefined && logs !== undefined && exercisesReady) {
+      dayCache.current.set(selectedDayKey, {
+        dayContext: dayContext as CachedDay['dayContext'],
+        exercises: (exercises ?? []) as Exercise[],
+        logs: (logs ?? []) as Log[],
+      });
+    }
+  }, [selectedDayKey, dayContext, exercises, logs, exercisesReady]);
+
+  const cached = dayCache.current.get(selectedDayKey);
+
+  // Prefer live data; fall back to cache while the new day's data is in-flight.
+  const displayContext = dayContext !== undefined ? (dayContext as CachedDay['dayContext']) : cached?.dayContext;
+  const displayExercises = exercises !== undefined ? (exercises as Exercise[]) : cached?.exercises;
+  const displayLogs = logs !== undefined ? (logs as Log[]) : cached?.logs;
+
+  const isLoading = displayContext === undefined;         // no data at all yet
+  const isRefreshing = dayContext === undefined && cached !== undefined; // stale shown, fresh pending
+
   const selectedDate = new Date(selectedDayKey + 'T12:00:00');
 
   return (
@@ -258,7 +305,7 @@ export default function Workouts() {
         <Text style={styles.title}>Entrenamiento</Text>
         <TouchableOpacity style={styles.routineBadge} onPress={() => setPlannerVisible(true)}>
           <Text style={styles.routineBadgeText} numberOfLines={1}>
-            {dayContext === undefined ? '…' : dayContext === null ? 'Descanso' : dayContext.routine.name}
+            {displayContext === undefined ? '…' : displayContext === null ? 'Descanso' : displayContext.routine.name}
           </Text>
           <Text style={styles.routineBadgeChevron}>▾</Text>
         </TouchableOpacity>
@@ -284,9 +331,12 @@ export default function Workouts() {
         onClose={() => setPlannerVisible(false)}
       />
 
-      {loading && <Text style={styles.hint}>Cargando…</Text>}
+      {/* Hairline bar signals background refresh without hiding cached content */}
+      {isRefreshing && <View style={styles.refreshBar} />}
 
-      {!loading && dayContext === null && (
+      {isLoading && <Text style={styles.hint}>Cargando…</Text>}
+
+      {!isLoading && displayContext === null && (
         <View style={styles.noRoutineBox}>
           <Text style={styles.noRoutineTitle}>Día sin rutina asignada</Text>
           <Text style={styles.noRoutineSubtitle}>
@@ -298,20 +348,20 @@ export default function Workouts() {
         </View>
       )}
 
-      {!loading && dayContext && (
+      {!isLoading && displayContext && (
         <View style={styles.dayHeader}>
-          <Text style={styles.dayLabel}>{dayContext.routine.name}</Text>
+          <Text style={styles.dayLabel}>{displayContext.routine.name}</Text>
         </View>
       )}
 
-      {exercises && logs !== undefined && exercises.map((exercise) => (
+      {displayExercises && displayLogs && displayExercises.map((exercise) => (
         <ExerciseCard key={exercise._id} exercise={exercise}
-          logs={logs as Log[]} dayKey={selectedDayKey} onLog={handleLog} />
+          logs={displayLogs} dayKey={selectedDayKey} onLog={handleLog} />
       ))}
 
-      {exercises?.length === 0 && dayContext && (
+      {displayExercises?.length === 0 && displayContext && (
         <Text style={styles.hint}>
-          La rutina "{dayContext.routine.name}" no tiene ejercicios.{'\n'}
+          La rutina &quot;{displayContext.routine.name}&quot; no tiene ejercicios.{'\n'}
           Añádelos en la pestaña Rutinas.
         </Text>
       )}
@@ -360,4 +410,5 @@ const styles = StyleSheet.create({
   setNum: { width: 28, fontSize: 14, color: '#6B7280', fontWeight: '600' },
   setInput: { flex: 1, marginHorizontal: 4, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 15, textAlign: 'center', backgroundColor: '#fafafa' },
   savedLabel: { width: 20, textAlign: 'center', color: '#059669', fontWeight: 'bold' },
+  refreshBar: { height: 2, backgroundColor: '#4F46E5', opacity: 0.35, marginTop: 2 },
 });
