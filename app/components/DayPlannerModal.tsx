@@ -209,3 +209,5 @@ const styles = StyleSheet.create({
   restDayText: { fontSize: 14, color: '#6B7280', fontWeight: '500' },
   restDayTextActive: { color: '#059669', fontWeight: '600' },
 });
+
+export default DayPlannerModal;
