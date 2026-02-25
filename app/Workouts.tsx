@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from 'convex/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,7 +13,6 @@ import {
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { api } from '../convex/_generated/api';
@@ -173,7 +174,7 @@ function ExerciseCard({
   const toggle = () => {
     const next = !open;
     setOpen(next);
-    openProgress.value = withSpring(next ? 1 : 0, { damping: 18 });
+    openProgress.value = withTiming(next ? 1 : 0, { duration: 250 });
   };
 
   const bodyStyle = useAnimatedStyle(() => ({
@@ -295,13 +296,29 @@ export default function Workouts() {
   const displayLogs = logs !== undefined ? (logs as Log[]) : cached?.logs;
 
   const isLoading = displayContext === undefined;         // no data at all yet
-  const isRefreshing = dayContext === undefined && cached !== undefined; // stale shown, fresh pending
 
   const selectedDate = new Date(selectedDayKey + 'T12:00:00');
 
+  const goToToday = () => {
+    setWeekOffset(0);
+    setSelectedDayKey(TODAY_KEY);
+  };
+
+  const isOnToday = selectedDayKey === TODAY_KEY;
+
   return (
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+    >
     <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.titleRow}>
+        {!isOnToday && (
+          <TouchableOpacity style={styles.backBtn} onPress={goToToday}>
+            <Text style={styles.backBtnText}>‹</Text>
+          </TouchableOpacity>
+        )}
         <Text style={styles.title}>Entrenamiento</Text>
         <TouchableOpacity style={styles.routineBadge} onPress={() => setPlannerVisible(true)}>
           <Text style={styles.routineBadgeText} numberOfLines={1}>
@@ -331,8 +348,7 @@ export default function Workouts() {
         onClose={() => setPlannerVisible(false)}
       />
 
-      {/* Hairline bar signals background refresh without hiding cached content */}
-      {isRefreshing && <View style={styles.refreshBar} />}
+
 
       {isLoading && <Text style={styles.hint}>Cargando…</Text>}
 
@@ -366,12 +382,15 @@ export default function Workouts() {
         </Text>
       )}
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 2, gap: 10 },
+  backBtn: { padding: 4, marginRight: -4 },
+  backBtnText: { fontSize: 26, color: '#4F46E5', lineHeight: 28, fontWeight: '600' },
   title: { fontSize: 24, fontWeight: 'bold' },
   routineBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EEF2FF', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, maxWidth: 160, gap: 4 },
   routineBadgeText: { fontSize: 13, fontWeight: '600', color: '#4F46E5', flexShrink: 1 },
@@ -410,5 +429,4 @@ const styles = StyleSheet.create({
   setNum: { width: 28, fontSize: 14, color: '#6B7280', fontWeight: '600' },
   setInput: { flex: 1, marginHorizontal: 4, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 15, textAlign: 'center', backgroundColor: '#fafafa' },
   savedLabel: { width: 20, textAlign: 'center', color: '#059669', fontWeight: 'bold' },
-  refreshBar: { height: 2, backgroundColor: '#4F46E5', opacity: 0.35, marginTop: 2 },
 });
