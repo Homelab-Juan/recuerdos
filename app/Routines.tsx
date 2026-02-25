@@ -290,8 +290,12 @@ export default function Routines() {
   const reorderExercises = useMutation(api.routines.reorderExercises);
 
   const handleCreate = async (name: string) => {
-    const id = await createRoutine({ name }) as Id<'routines'>;
-    setSelectedId(id);
+    const id = await createRoutine({ name }) as Id<'routines'> | undefined;
+    if (id) {
+      setSelectedId(id);
+    } else if (routinesData && routinesData.length > 0) {
+      setSelectedId(routinesData[0]._id);
+    }
   };
 
   const handleDelete = () => {

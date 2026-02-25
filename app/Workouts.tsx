@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from 'convex/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -144,10 +145,28 @@ function SetRow({
   return (
     <View style={styles.setRow}>
       <Text style={styles.setNum}>{setNumber}</Text>
-      <TextInput style={styles.setInput} value={reps} onChangeText={setReps}
-        onBlur={commit} placeholder="—" keyboardType="number-pad" selectTextOnFocus />
-      <TextInput style={styles.setInput} value={weight} onChangeText={setWeight}
-        onBlur={commit} placeholder="—" keyboardType="decimal-pad" selectTextOnFocus />
+      <TextInput
+        style={styles.setInput}
+        value={reps}
+        onChangeText={setReps}
+        onBlur={commit}
+        onSubmitEditing={() => { commit(); Keyboard.dismiss(); }}
+        returnKeyType="done"
+        placeholder="—"
+        keyboardType="number-pad"
+        selectTextOnFocus
+      />
+      <TextInput
+        style={styles.setInput}
+        value={weight}
+        onChangeText={setWeight}
+        onBlur={commit}
+        onSubmitEditing={() => { commit(); Keyboard.dismiss(); }}
+        returnKeyType="done"
+        placeholder="—"
+        keyboardType="decimal-pad"
+        selectTextOnFocus
+      />
       <Animated.Text style={[styles.savedLabel, savedStyle]}>✓</Animated.Text>
     </View>
   );
@@ -244,6 +263,7 @@ export default function Workouts() {
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayKey, setSelectedDayKey] = useState(TODAY_KEY);
   const [plannerVisible, setPlannerVisible] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const weekDays = getWeekDays(weekOffset);
 
@@ -306,16 +326,30 @@ export default function Workouts() {
 
   const isOnToday = selectedDayKey === TODAY_KEY;
 
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 70}
     >
     <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.titleRow}>
-        {!isOnToday && (
-          <TouchableOpacity style={styles.backBtn} onPress={goToToday}>
+        {(keyboardOpen || !isOnToday) && (
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => {
+              if (keyboardOpen) Keyboard.dismiss(); else goToToday();
+            }}
+          >
             <Text style={styles.backBtnText}>‹</Text>
           </TouchableOpacity>
         )}
