@@ -24,6 +24,8 @@ export const logSet = mutation({
     setNumber: v.number(),
     reps: v.number(),
     weight: v.number(),
+    // Present only when the exercise has trackSides=true.
+    side: v.optional(v.union(v.literal("left"), v.literal("right"))),
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
@@ -34,7 +36,12 @@ export const logSet = mutation({
       .withIndex("by_exercise_day", (q) =>
         q.eq("exerciseId", args.exerciseId).eq("dayKey", args.dayKey),
       )
-      .filter((q) => q.eq(q.field("setNumber"), args.setNumber))
+      .filter((q) =>
+        q.and(
+          q.eq(q.field("setNumber"), args.setNumber),
+          q.eq(q.field("side"), args.side),
+        ),
+      )
       .first();
 
     if (existing) {

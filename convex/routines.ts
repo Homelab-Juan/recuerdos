@@ -97,8 +97,10 @@ export const addExercise = mutation({
     name: v.string(),
     sets: v.number(),
     reps: v.number(),
+    trackSides: v.optional(v.boolean()),
+    notes: v.optional(v.string()),
   },
-  handler: async (ctx, { routineId, name, sets, reps }) => {
+  handler: async (ctx, { routineId, name, sets, reps, trackSides, notes }) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
     const routine = await ctx.db.get(routineId);
@@ -114,6 +116,8 @@ export const addExercise = mutation({
       sets,
       reps,
       order: existing.length,
+      ...(trackSides !== undefined ? { trackSides } : {}),
+      ...(notes !== undefined ? { notes } : {}),
     });
   },
 });
@@ -124,6 +128,8 @@ export const updateExercise = mutation({
     name: v.optional(v.string()),
     sets: v.optional(v.number()),
     reps: v.optional(v.number()),
+    trackSides: v.optional(v.boolean()),
+    notes: v.optional(v.string()),
   },
   handler: async (ctx, { exerciseId, ...updates }) => {
     const userId = await getAuthUserId(ctx);

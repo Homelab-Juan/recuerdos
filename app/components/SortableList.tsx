@@ -45,7 +45,7 @@ function SortableItem<T>({
 
   const gesture = Gesture.Pan()
     .activateAfterLongPress(250)
-    .onBegin(() => {
+    .onStart(() => {
       'worklet';
       isActive.value = true;
       startSlot.value = slots.value[index];
@@ -75,6 +75,7 @@ function SortableItem<T>({
     })
     .onFinalize(() => {
       'worklet';
+      if (!isActive.value) return;
       isActive.value = false;
       dragOffset.value = withSpring(0, SPRING);
       scheduleOnRN(setIsDragging, false);
@@ -82,9 +83,14 @@ function SortableItem<T>({
     });
 
   const animStyle = useAnimatedStyle(() => {
+    // Guard: slots may not yet include this index if a new item was just appended
+    // (slots SharedValue is updated asynchronously after React render via useEffect).
+    // Falling back to `index` gives the correct natural position for the new item
+    // and prevents NaN transforms that make the card invisible.
+    const slot = index < slots.value.length ? slots.value[index] : index;
     const y = isActive.value
       ? startSlot.value * itemHeight + dragOffset.value
-      : withSpring(slots.value[index] * itemHeight, SPRING);
+      : withSpring(slot * itemHeight, SPRING);
     return {
       position: 'absolute',
       left: 0,

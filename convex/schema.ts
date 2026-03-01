@@ -44,6 +44,9 @@ const schema = defineSchema({
     sets: v.number(),
     reps: v.number(),
     order: v.number(),
+    // Optional feature flags (backward-compatible)
+    trackSides: v.optional(v.boolean()),  // track left/right independently
+    notes: v.optional(v.string()),        // free-text notes for the exercise
   })
     .index("by_routine", ["routineId"])
     .index("by_routine_order", ["routineId", "order"]),
@@ -74,6 +77,8 @@ const schema = defineSchema({
     setNumber: v.number(),
     reps: v.number(),
     weight: v.number(),
+    // "left" | "right" when per-leg tracking is enabled; absent for unified sets.
+    side: v.optional(v.union(v.literal("left"), v.literal("right"))),
   })
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_exercise_day", ["exerciseId", "dayKey"]),

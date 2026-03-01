@@ -2,9 +2,12 @@ import { useMutation, useQuery } from 'convex/react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -17,6 +20,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
+import { KeyboardToolbar } from './components/KeyboardToolbar';
 import { SortableList } from './components/SortableList';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -29,6 +33,8 @@ type Exercise = {
   reps: number;
   order: number;
   routineId: Id<'routines'>;
+  trackSides?: boolean;
+  notes?: string;
 };
 
 const EXERCISE_HEIGHT = 68;
@@ -89,23 +95,32 @@ function ExerciseRow({
 }) {
   const scale = useSharedValue(1);
   useEffect(() => {
-    scale.value = withSpring(isDragging ? 1.03 : 1, { damping: 15 });
+    scale.value = withSpring(isDragging ? 1.02 : 1, { damping: 25, stiffness: 200 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDragging]);
 
+  // Keep backgroundColor in a plain style (not inside the worklet) so it
+  // reliably resets when isDragging becomes false after a tap on ✏️/🗑️.
   const animStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
-    backgroundColor: isDragging ? '#f0f4ff' : '#fff',
   }));
 
   return (
-    <Animated.View style={[styles.exerciseRow, animStyle]}>
+    <Animated.View style={[styles.exerciseRow, isDragging && styles.exerciseRowDragging, animStyle]}>
       <View style={styles.dragHandle}>
         <Text style={styles.dragIcon}>☰</Text>
       </View>
       <View style={styles.exInfo}>
-        <Text style={styles.exName} numberOfLines={1}>{exercise.name}</Text>
+        <View style={styles.exNameRow}>
+          <Text style={styles.exName} numberOfLines={1}>{exercise.name}</Text>
+          {exercise.trackSides && (
+            <Text style={styles.exSideBadge}>I/D</Text>
+          )}
+        </View>
         <Text style={styles.exMeta}>{exercise.sets} series × {exercise.reps} reps</Text>
+        {exercise.notes ? (
+          <Text style={styles.exNotes} numberOfLines={1}>{exercise.notes}</Text>
+        ) : null}
       </View>
       <TouchableOpacity style={styles.rowBtn} onPress={onEdit}>
         <Text style={styles.rowBtnText}>✏️</Text>
@@ -125,12 +140,14 @@ function EditExerciseForm({
   onCancel,
 }: {
   exercise: Exercise;
-  onSave: (name: string, sets: number, reps: number) => void;
+  onSave: (name: string, sets: number, reps: number, trackSides: boolean, notes: string) => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(exercise.name);
   const [sets, setSets] = useState(String(exercise.sets));
   const [reps, setReps] = useState(String(exercise.reps));
+  const [trackSides, setTrackSides] = useState(exercise.trackSides ?? false);
+  const [notes, setNotes] = useState(exercise.notes ?? '');
 
   return (
     <View style={styles.editForm}>
@@ -157,10 +174,29 @@ function EditExerciseForm({
           keyboardType="number-pad"
         />
       </View>
+      <View style={styles.toggleRow}>
+        <View style={styles.toggleLabelCol}>
+          <Text style={styles.toggleLabel}>Registrar izq. y der. por separado</Text>
+        </View>
+        <Switch
+          value={trackSides}
+          onValueChange={setTrackSides}
+          trackColor={{ true: '#4F46E5' }}
+          thumbColor={trackSides ? '#fff' : '#f4f3f4'}
+        />
+      </View>
+      <TextInput
+        style={[styles.input, styles.notesInput]}
+        value={notes}
+        onChangeText={setNotes}
+        placeholder="Notas (opcional)"
+        multiline
+        numberOfLines={2}
+      />
       <View style={styles.row}>
         <TouchableOpacity
           style={styles.saveBtn}
-          onPress={() => onSave(name, parseInt(sets) || 3, parseInt(reps) || 10)}
+          onPress={() => onSave(name, parseInt(sets) || 3, parseInt(reps) || 10, trackSides, notes)}
         >
           <Text style={styles.saveBtnText}>Guardar</Text>
         </TouchableOpacity>
@@ -259,6 +295,8 @@ export default function Routines() {
   const [newName, setNewName] = useState('');
   const [newSets, setNewSets] = useState('3');
   const [newReps, setNewReps] = useState('10');
+  const [newTrackSides, setNewTrackSides] = useState(false);
+  const [newNotes, setNewNotes] = useState('');
 
   const routinesData = useQuery(api.routines.listAll);
   const routines: Routine[] = routinesData ?? [];
@@ -329,13 +367,24 @@ export default function Routines() {
       name: newName.trim(),
       sets: parseInt(newSets) || 3,
       reps: parseInt(newReps) || 10,
+      ...(newTrackSides ? { trackSides: true } : {}),
+      ...(newNotes.trim() ? { notes: newNotes.trim() } : {}),
     });
     setNewName('');
+    setNewNotes('');
+    setNewTrackSides(false);
   };
 
-  const handleSaveEdit = async (name: string, sets: number, reps: number) => {
+  const handleSaveEdit = async (name: string, sets: number, reps: number, trackSides: boolean, notes: string) => {
     if (!editingId) return;
-    await updateExercise({ exerciseId: editingId, name, sets, reps });
+    await updateExercise({
+      exerciseId: editingId,
+      name,
+      sets,
+      reps,
+      trackSides,
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    });
     setEditingId(null);
   };
 
@@ -361,8 +410,16 @@ export default function Routines() {
   const editingExercise = exercises?.find(e => e._id === editingId);
 
   return (
+    <View style={{ flex: 1 }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 70}
+    >
     <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.screenTitle}>Mis Rutinas</Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.screenTitle}>Mis Rutinas</Text>
+      </View>
 
       {/* Routine rail */}
       <RoutineRail
@@ -466,6 +523,25 @@ export default function Routines() {
               keyboardType="number-pad"
             />
           </View>
+          <View style={styles.toggleRow}>
+            <View style={styles.toggleLabelCol}>
+              <Text style={styles.toggleLabel}>Registrar izq. y der. por separado</Text>
+            </View>
+            <Switch
+              value={newTrackSides}
+              onValueChange={setNewTrackSides}
+              trackColor={{ true: '#4F46E5' }}
+              thumbColor={newTrackSides ? '#fff' : '#f4f3f4'}
+            />
+          </View>
+          <TextInput
+            style={[styles.input, styles.notesInput]}
+            value={newNotes}
+            onChangeText={setNewNotes}
+            placeholder="Notas (opcional)"
+            multiline
+            numberOfLines={2}
+          />
           <TouchableOpacity
             style={[styles.saveBtn, !newName.trim() && styles.saveBtnDisabled]}
             onPress={handleAddExercise}
@@ -476,12 +552,16 @@ export default function Routines() {
         </View>
       )}
     </ScrollView>
+    </KeyboardAvoidingView>
+    <KeyboardToolbar />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
-  screenTitle: { fontSize: 24, fontWeight: 'bold', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12, gap: 8 },
+  screenTitle: { flex: 1, fontSize: 24, fontWeight: 'bold' },
 
   // Rail
   rail: { backgroundColor: '#fff', borderBottomWidth: 1, borderColor: '#eee' },
@@ -524,11 +604,19 @@ const styles = StyleSheet.create({
     borderRadius: 8, paddingVertical: 8, paddingHorizontal: 4,
     borderWidth: 1, borderColor: '#eee', height: EXERCISE_HEIGHT - 4,
   },
+  exerciseRowDragging: { backgroundColor: '#f0f4ff' },
   dragHandle: { padding: 8 },
   dragIcon: { fontSize: 18, color: '#bbb' },
   exInfo: { flex: 1, marginLeft: 4 },
-  exName: { fontSize: 15, fontWeight: '600', color: '#1a1a1a' },
+  exNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  exName: { fontSize: 15, fontWeight: '600', color: '#1a1a1a', flexShrink: 1 },
+  exSideBadge: {
+    fontSize: 10, fontWeight: '700', color: '#4F46E5',
+    backgroundColor: '#EEF2FF', borderRadius: 4,
+    paddingHorizontal: 5, paddingVertical: 1,
+  },
   exMeta: { fontSize: 12, color: '#888', marginTop: 2 },
+  exNotes: { fontSize: 11, color: '#aaa', marginTop: 1, fontStyle: 'italic' },
   rowBtn: { padding: 8 },
   rowBtnText: { fontSize: 16 },
 
@@ -563,6 +651,17 @@ const styles = StyleSheet.create({
   saveBtnText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   cancelBtn: { marginTop: 10, flex: 1, alignItems: 'center', paddingVertical: 10 },
   cancelBtnText: { color: '#888', fontSize: 14 },
+
+  // Track-sides toggle
+  toggleRow: {
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', marginTop: 10, paddingVertical: 4,
+  },
+  toggleLabelCol: { flex: 1, marginRight: 8 },
+  toggleLabel: { fontSize: 13, color: '#444', lineHeight: 17 },
+
+  // Notes input
+  notesInput: { marginTop: 8, minHeight: 56, textAlignVertical: 'top' },
 
   // Empty states
   emptyState: {

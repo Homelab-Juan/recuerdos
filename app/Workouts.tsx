@@ -20,6 +20,7 @@ import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
 import { DayPlannerModal } from './components/DayPlannerModal';
 
+
 // ─── Date utilities ───────────────────────────────────────────────────────────
 
 function pad(n: number) { return String(n).padStart(2, '0'); }
@@ -109,7 +110,13 @@ function WeekNav({
 
 // ─── Set row ──────────────────────────────────────────────────────────────────
 
-type Log = { exerciseId: Id<'exercises'>; setNumber: number; reps: number; weight: number };
+type Log = {
+  exerciseId: Id<'exercises'>;
+  setNumber: number;
+  reps: number;
+  weight: number;
+  side?: 'left' | 'right';
+};
 
 function SetRow({
   setNumber,
@@ -117,12 +124,14 @@ function SetRow({
   initialReps,
   initialWeight,
   onLog,
+  sideLabel,
 }: {
-  setNumber: number;
+  setNumber: number | null;  // null = continuation row (right side)
   exerciseId: Id<'exercises'>;
   initialReps: string;
   initialWeight: string;
   onLog: (reps: number, weight: number) => void;
+  sideLabel?: string;        // 'Izq' | 'Der' when per-leg tracking is on
 }) {
   const [reps, setReps] = useState(initialReps);
   const [weight, setWeight] = useState(initialWeight);
@@ -144,14 +153,18 @@ function SetRow({
 
   return (
     <View style={styles.setRow}>
-      <Text style={styles.setNum}>{setNumber}</Text>
+      <Text style={styles.setNum}>
+        {setNumber !== null ? setNumber : ' '}
+      </Text>
+      {sideLabel !== undefined && (
+        <Text style={styles.setSideLabel}>{sideLabel}</Text>
+      )}
       <TextInput
         style={styles.setInput}
         value={reps}
         onChangeText={setReps}
         onBlur={commit}
         onSubmitEditing={() => { commit(); Keyboard.dismiss(); }}
-        returnKeyType="done"
         placeholder="—"
         keyboardType="number-pad"
         selectTextOnFocus
@@ -162,7 +175,6 @@ function SetRow({
         onChangeText={setWeight}
         onBlur={commit}
         onSubmitEditing={() => { commit(); Keyboard.dismiss(); }}
-        returnKeyType="done"
         placeholder="—"
         keyboardType="decimal-pad"
         selectTextOnFocus
@@ -174,7 +186,14 @@ function SetRow({
 
 // ─── Exercise card ────────────────────────────────────────────────────────────
 
-type Exercise = { _id: Id<'exercises'>; name: string; sets: number; reps: number };
+type Exercise = {
+  _id: Id<'exercises'>;
+  name: string;
+  sets: number;
+  reps: number;
+  trackSides?: boolean;
+  notes?: string;
+};
 
 function ExerciseCard({
   exercise,
@@ -185,7 +204,7 @@ function ExerciseCard({
   exercise: Exercise;
   logs: Log[];
   dayKey: string;
-  onLog: (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number) => void;
+  onLog: (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => void;
 }) {
   const [open, setOpen] = useState(true);
   const openProgress = useSharedValue(1);
@@ -196,9 +215,14 @@ function ExerciseCard({
     openProgress.value = withTiming(next ? 1 : 0, { duration: 250 });
   };
 
+  // Each set renders 1 row normally, 2 rows when trackSides is on.
+  // Add 44px header + 36px notes row (when present).
+  const rowCount = exercise.trackSides ? exercise.sets * 2 : exercise.sets;
+  const expandedHeight = rowCount * 52 + 44 + (exercise.notes ? 36 : 0);
+
   const bodyStyle = useAnimatedStyle(() => ({
     opacity: openProgress.value,
-    maxHeight: openProgress.value * (exercise.sets * 52 + 50),
+    maxHeight: openProgress.value * expandedHeight,
     overflow: 'hidden',
   }));
 
@@ -217,7 +241,31 @@ function ExerciseCard({
           <View style={{ width: 20 }} />
         </View>
         {Array.from({ length: exercise.sets }, (_, i) => {
-          const log = logs.find((l) => l.exerciseId === exercise._id && l.setNumber === i + 1);
+          if (exercise.trackSides) {
+            const logL = logs.find(
+              (l) => l.exerciseId === exercise._id && l.setNumber === i + 1 && l.side === 'left',
+            );
+            const logR = logs.find(
+              (l) => l.exerciseId === exercise._id && l.setNumber === i + 1 && l.side === 'right',
+            );
+            return (
+              <React.Fragment key={`${dayKey}-${i}`}>
+                <SetRow setNumber={i + 1} exerciseId={exercise._id}
+                  sideLabel="Izq"
+                  initialReps={logL ? String(logL.reps) : ''}
+                  initialWeight={logL ? String(logL.weight) : ''}
+                  onLog={(r, w) => onLog(exercise._id, i + 1, r, w, 'left')} />
+                <SetRow setNumber={null} exerciseId={exercise._id}
+                  sideLabel="Der"
+                  initialReps={logR ? String(logR.reps) : ''}
+                  initialWeight={logR ? String(logR.weight) : ''}
+                  onLog={(r, w) => onLog(exercise._id, i + 1, r, w, 'right')} />
+              </React.Fragment>
+            );
+          }
+          const log = logs.find(
+            (l) => l.exerciseId === exercise._id && l.setNumber === i + 1 && !l.side,
+          );
           return (
             <SetRow key={`${dayKey}-${i}`} setNumber={i + 1} exerciseId={exercise._id}
               initialReps={log ? String(log.reps) : ''}
@@ -225,6 +273,11 @@ function ExerciseCard({
               onLog={(r, w) => onLog(exercise._id, i + 1, r, w)} />
           );
         })}
+        {exercise.notes ? (
+          <View style={styles.exerciseNotesRow}>
+            <Text style={styles.exerciseNotesText}>{exercise.notes}</Text>
+          </View>
+        ) : null}
       </Animated.View>
     </View>
   );
@@ -263,7 +316,6 @@ export default function Workouts() {
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayKey, setSelectedDayKey] = useState(TODAY_KEY);
   const [plannerVisible, setPlannerVisible] = useState(false);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const weekDays = getWeekDays(weekOffset);
 
@@ -282,8 +334,8 @@ export default function Workouts() {
   const logSet = useMutation(api.workoutLogs.logSet);
 
   const handleLog = useCallback(
-    (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number) => {
-      logSet({ exerciseId, dayKey: selectedDayKey, setNumber, reps, weight });
+    (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => {
+      logSet({ exerciseId, dayKey: selectedDayKey, setNumber, reps, weight, ...(side ? { side } : {}) });
     },
     [logSet, selectedDayKey],
   );
@@ -326,16 +378,8 @@ export default function Workouts() {
 
   const isOnToday = selectedDayKey === TODAY_KEY;
 
-  useEffect(() => {
-    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, []);
-
   return (
+    <View style={{ flex: 1 }}>
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -343,17 +387,9 @@ export default function Workouts() {
     >
     <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.titleRow}>
-        {(keyboardOpen || !isOnToday) && (
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={() => {
-              if (keyboardOpen) Keyboard.dismiss(); else goToToday();
-            }}
-          >
-            <Text style={styles.backBtnText}>‹</Text>
-          </TouchableOpacity>
-        )}
-        <Text style={styles.title}>Entrenamiento</Text>
+        <TouchableOpacity onPress={goToToday} activeOpacity={isOnToday ? 1 : 0.6}>
+          <Text style={styles.title}>Entrenamiento</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.routineBadge} onPress={() => setPlannerVisible(true)}>
           <Text style={styles.routineBadgeText} numberOfLines={1}>
             {displayContext === undefined ? '…' : displayContext === null ? 'Descanso' : displayContext.routine.name}
@@ -417,14 +453,13 @@ export default function Workouts() {
       )}
     </ScrollView>
     </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   titleRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 2, gap: 10 },
-  backBtn: { padding: 4, marginRight: -4 },
-  backBtnText: { fontSize: 26, color: '#4F46E5', lineHeight: 28, fontWeight: '600' },
   title: { fontSize: 24, fontWeight: 'bold' },
   routineBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#EEF2FF', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, maxWidth: 160, gap: 4 },
   routineBadgeText: { fontSize: 13, fontWeight: '600', color: '#4F46E5', flexShrink: 1 },
@@ -462,5 +497,8 @@ const styles = StyleSheet.create({
   setRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6, borderBottomWidth: 1, borderColor: '#fafafa' },
   setNum: { width: 28, fontSize: 14, color: '#6B7280', fontWeight: '600' },
   setInput: { flex: 1, marginHorizontal: 4, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 15, textAlign: 'center', backgroundColor: '#fafafa' },
+  setSideLabel: { width: 28, fontSize: 11, color: '#6B7280', fontWeight: '600', textAlign: 'center' },
   savedLabel: { width: 20, textAlign: 'center', color: '#059669', fontWeight: 'bold' },
+  exerciseNotesRow: { paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderColor: '#f0f0f0' },
+  exerciseNotesText: { fontSize: 12, color: '#6B7280', fontStyle: 'italic', lineHeight: 17 },
 });
