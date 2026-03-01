@@ -19,6 +19,7 @@ import Animated, {
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
 import { DayPlannerModal } from './components/DayPlannerModal';
+import { useKeyboardAction } from './components/KeyboardToolbar';
 
 
 // ─── Date utilities ───────────────────────────────────────────────────────────
@@ -200,14 +201,30 @@ function ExerciseCard({
   logs,
   dayKey,
   onLog,
+  todayNote,
+  previousNote,
+  onSaveNote,
 }: {
   exercise: Exercise;
   logs: Log[];
   dayKey: string;
   onLog: (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => void;
+  todayNote?: string;
+  previousNote?: string;
+  onSaveNote: (notes: string) => void;
 }) {
   const [open, setOpen] = useState(true);
   const openProgress = useSharedValue(1);
+  const [noteText, setNoteText] = useState(todayNote ?? '');
+
+  // Keep local note text in sync when the subscription delivers initial data
+  const prevTodayNote = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (todayNote !== prevTodayNote.current) {
+      prevTodayNote.current = todayNote;
+      setNoteText(todayNote ?? '');
+    }
+  }, [todayNote]);
 
   const toggle = () => {
     const next = !open;
@@ -216,9 +233,11 @@ function ExerciseCard({
   };
 
   // Each set renders 1 row normally, 2 rows when trackSides is on.
-  // Add 44px header + 36px notes row (when present).
+  // Add 44px header + 36px template-notes row (when present).
+  // Notes editor is always shown: ~72px. Previous-note hint: ~44px.
   const rowCount = exercise.trackSides ? exercise.sets * 2 : exercise.sets;
-  const expandedHeight = rowCount * 52 + 44 + (exercise.notes ? 36 : 0);
+  const expandedHeight =
+    rowCount * 52 + 44 + (exercise.notes ? 36 : 0) + (previousNote ? 44 : 0) + 72;
 
   const bodyStyle = useAnimatedStyle(() => ({
     opacity: openProgress.value,
@@ -278,6 +297,27 @@ function ExerciseCard({
             <Text style={styles.exerciseNotesText}>{exercise.notes}</Text>
           </View>
         ) : null}
+
+        {/* ── Session notes ─────────────────────────────────────────────── */}
+        <View style={styles.sessionNotesSection}>
+          {previousNote ? (
+            <View style={styles.previousNoteRow}>
+              <Text style={styles.previousNoteLabel}>Última vez: </Text>
+              <Text style={styles.previousNoteText} numberOfLines={2}>{previousNote}</Text>
+            </View>
+          ) : null}
+          <TextInput
+            style={styles.sessionNotesInput}
+            value={noteText}
+            onChangeText={setNoteText}
+            onBlur={() => onSaveNote(noteText)}
+            placeholder="Notas de hoy…"
+            placeholderTextColor="#bbb"
+            multiline
+            returnKeyType="done"
+            blurOnSubmit
+          />
+        </View>
       </Animated.View>
     </View>
   );
@@ -295,10 +335,14 @@ function ExerciseCard({
 //   replayed on reconnect — the shape below is intentionally kept flat to
 //   make that migration straightforward.
 
+type NoteDoc = { exerciseId: Id<'exercises'>; notes: string };
+
 type CachedDay = {
   dayContext: { routine: { _id: Id<'routines'>; name: string } } | null;
   exercises: Exercise[];
   logs: Log[];
+  exerciseNotes: NoteDoc[];
+  previousNotes: NoteDoc[];
 };
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
@@ -317,6 +361,11 @@ export default function Workouts() {
   const [selectedDayKey, setSelectedDayKey] = useState(TODAY_KEY);
   const [plannerVisible, setPlannerVisible] = useState(false);
 
+  // While this tab is mounted, label the toolbar button 'Guardar' so it
+  // clearly signals that dismissing the keyboard commits the active input.
+  // (TextInput.onBlur → commit() fires automatically on keyboard hide.)
+  useKeyboardAction('Guardar', () => Keyboard.dismiss());
+
   const weekDays = getWeekDays(weekOffset);
 
   // getTodayContext: assignment + routine in ONE server-side query (2 reads).
@@ -333,11 +382,29 @@ export default function Workouts() {
   const logs = useQuery(api.workoutLogs.getLogsForDay, { dayKey: selectedDayKey });
   const logSet = useMutation(api.workoutLogs.logSet);
 
+  // Notes: per-day batch + previous-session hints.
+  const exerciseNotes = useQuery(api.workoutLogs.getNotesForDay, { dayKey: selectedDayKey });
+  const exerciseIds = exercises?.map((e) => e._id);
+  const previousNotes = useQuery(
+    api.workoutLogs.getPreviousNotesForExercises,
+    exerciseIds && exerciseIds.length > 0
+      ? { exerciseIds, beforeDayKey: selectedDayKey }
+      : 'skip',
+  );
+  const upsertNote = useMutation(api.workoutLogs.upsertExerciseNote);
+
   const handleLog = useCallback(
     (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => {
       logSet({ exerciseId, dayKey: selectedDayKey, setNumber, reps, weight, ...(side ? { side } : {}) });
     },
     [logSet, selectedDayKey],
+  );
+
+  const handleSaveNote = useCallback(
+    (exerciseId: Id<'exercises'>, notes: string) => {
+      upsertNote({ exerciseId, dayKey: selectedDayKey, notes });
+    },
+    [upsertNote, selectedDayKey],
   );
 
   // ── Local day cache ────────────────────────────────────────────────────────
@@ -351,14 +418,16 @@ export default function Workouts() {
   const exercisesReady = !routineId || exercises !== undefined;
 
   useEffect(() => {
-    if (dayContext !== undefined && logs !== undefined && exercisesReady) {
+    if (dayContext !== undefined && logs !== undefined && exercisesReady && exerciseNotes !== undefined) {
       dayCache.current.set(selectedDayKey, {
         dayContext: dayContext as CachedDay['dayContext'],
         exercises: (exercises ?? []) as Exercise[],
         logs: (logs ?? []) as Log[],
+        exerciseNotes: (exerciseNotes ?? []) as NoteDoc[],
+        previousNotes: (previousNotes ?? []) as NoteDoc[],
       });
     }
-  }, [selectedDayKey, dayContext, exercises, logs, exercisesReady]);
+  }, [selectedDayKey, dayContext, exercises, logs, exercisesReady, exerciseNotes, previousNotes]);
 
   const cached = dayCache.current.get(selectedDayKey);
 
@@ -366,6 +435,8 @@ export default function Workouts() {
   const displayContext = dayContext !== undefined ? (dayContext as CachedDay['dayContext']) : cached?.dayContext;
   const displayExercises = exercises !== undefined ? (exercises as Exercise[]) : cached?.exercises;
   const displayLogs = logs !== undefined ? (logs as Log[]) : cached?.logs;
+  const displayNotes = exerciseNotes !== undefined ? (exerciseNotes as NoteDoc[]) : (cached?.exerciseNotes ?? []);
+  const displayPreviousNotes = previousNotes !== undefined ? (previousNotes as NoteDoc[]) : (cached?.previousNotes ?? []);
 
   const isLoading = displayContext === undefined;         // no data at all yet
 
@@ -441,8 +512,16 @@ export default function Workouts() {
       )}
 
       {displayExercises && displayLogs && displayExercises.map((exercise) => (
-        <ExerciseCard key={exercise._id} exercise={exercise}
-          logs={displayLogs} dayKey={selectedDayKey} onLog={handleLog} />
+        <ExerciseCard
+          key={exercise._id}
+          exercise={exercise}
+          logs={displayLogs}
+          dayKey={selectedDayKey}
+          onLog={handleLog}
+          todayNote={displayNotes.find((n) => n.exerciseId === exercise._id)?.notes}
+          previousNote={displayPreviousNotes.find((n) => n.exerciseId === exercise._id)?.notes}
+          onSaveNote={(notes) => handleSaveNote(exercise._id, notes)}
+        />
       ))}
 
       {displayExercises?.length === 0 && displayContext && (
@@ -501,4 +580,9 @@ const styles = StyleSheet.create({
   savedLabel: { width: 20, textAlign: 'center', color: '#059669', fontWeight: 'bold' },
   exerciseNotesRow: { paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderColor: '#f0f0f0' },
   exerciseNotesText: { fontSize: 12, color: '#6B7280', fontStyle: 'italic', lineHeight: 17 },
+  sessionNotesSection: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, borderTopWidth: 1, borderColor: '#f0f0f0' },
+  previousNoteRow: { flexDirection: 'row', marginBottom: 6 },
+  previousNoteLabel: { fontSize: 11, color: '#9CA3AF', fontWeight: '600' },
+  previousNoteText: { flex: 1, fontSize: 11, color: '#9CA3AF', fontStyle: 'italic', lineHeight: 16 },
+  sessionNotesInput: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 7, fontSize: 13, color: '#374151', backgroundColor: '#fafafa', minHeight: 40, textAlignVertical: 'top' },
 });

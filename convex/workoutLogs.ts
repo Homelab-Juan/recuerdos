@@ -105,3 +105,92 @@ export const getVolumeForRange = query({
       .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
   },
 });
+
+// ─── Exercise notes mutations ─────────────────────────────────────────────────
+
+/**
+ * Upsert a free-text note for an exercise on a given day.
+ * Passing an empty string deletes the note.
+ */
+export const upsertExerciseNote = mutation({
+  args: {
+    exerciseId: v.id("exercises"),
+    dayKey: v.string(),
+    notes: v.string(),
+  },
+  handler: async (ctx, { exerciseId, dayKey, notes }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+
+    const existing = await ctx.db
+      .query("exerciseNotes")
+      .withIndex("by_user_day", (q) =>
+        q.eq("userId", userId).eq("dayKey", dayKey),
+      )
+      .filter((q) => q.eq(q.field("exerciseId"), exerciseId))
+      .first();
+
+    if (notes.trim() === "") {
+      if (existing) await ctx.db.delete(existing._id);
+      return;
+    }
+    if (existing) {
+      await ctx.db.patch(existing._id, { notes });
+    } else {
+      await ctx.db.insert("exerciseNotes", { userId, exerciseId, dayKey, notes });
+    }
+  },
+});
+
+// ─── Exercise notes queries ───────────────────────────────────────────────────
+
+/**
+ * Get all exercise notes for a user on a given day (batch, 1 read).
+ * Distributed client-side to each ExerciseCard.
+ */
+export const getNotesForDay = query({
+  args: { dayKey: v.string() },
+  handler: async (ctx, { dayKey }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+    return await ctx.db
+      .query("exerciseNotes")
+      .withIndex("by_user_day", (q) =>
+        q.eq("userId", userId).eq("dayKey", dayKey),
+      )
+      .collect();
+  },
+});
+
+/**
+ * For each exercise, find the most recent note that was written before
+ * `beforeDayKey`.  Used to surface "last time" hints in the UI.
+ *
+ * Cost: N reads (one per exercise) × 1 index scan each, all in parallel.
+ * N is bounded by entries in the routine (typically < 20).
+ */
+export const getPreviousNotesForExercises = query({
+  args: {
+    exerciseIds: v.array(v.id("exercises")),
+    beforeDayKey: v.string(),
+  },
+  handler: async (ctx, { exerciseIds, beforeDayKey }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const results = await Promise.all(
+      exerciseIds.map((exerciseId) =>
+        ctx.db
+          .query("exerciseNotes")
+          .withIndex("by_exercise", (q) =>
+            q.eq("userId", userId).eq("exerciseId", exerciseId),
+          )
+          .filter((q) => q.lt(q.field("dayKey"), beforeDayKey))
+          .order("desc")
+          .first(),
+      ),
+    );
+
+    return results.filter((r): r is NonNullable<typeof r> => r !== null);
+  },
+});

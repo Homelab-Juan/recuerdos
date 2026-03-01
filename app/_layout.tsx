@@ -4,7 +4,7 @@ import { Stack } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { KeyboardToolbar } from './components/KeyboardToolbar';
+import { KeyboardToolbar, KeyboardToolbarProvider } from './components/KeyboardToolbar';
  
 const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL!, {
   unsavedChangesWarning: false,
@@ -27,10 +27,12 @@ export default function RootLayout() {
             : undefined
         }
       >
-        <Stack>
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-        </Stack>
-        <KeyboardToolbar />
+        <KeyboardToolbarProvider>
+          <Stack>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+          </Stack>
+          <KeyboardToolbar />
+        </KeyboardToolbarProvider>
       </ConvexAuthProvider>
     </GestureHandlerRootView>
   );

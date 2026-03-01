@@ -82,6 +82,22 @@ const schema = defineSchema({
   })
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_exercise_day", ["exerciseId", "dayKey"]),
+
+  // ── Per-day exercise notes ────────────────────────────────────────────────
+  // One document per (user × exercise × day). Free-text notes logged while
+  // working out ("me hice daño bajando mucho", etc.).
+  // Access patterns:
+  //   1. Get all notes for a day         → by_user_day (batch, like workoutLogs)
+  //   2. Get last note for an exercise   → by_exercise desc on dayKey (single read)
+  // Upsert enforced at application layer (read → insert-or-patch).
+  exerciseNotes: defineTable({
+    userId: v.id("users"),
+    exerciseId: v.id("exercises"),
+    dayKey: v.string(),        // "YYYY-MM-DD"
+    notes: v.string(),
+  })
+    .index("by_user_day", ["userId", "dayKey"])
+    .index("by_exercise", ["userId", "exerciseId"]),
 });
 
 export default schema;

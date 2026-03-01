@@ -2,6 +2,7 @@ import { useMutation, useQuery } from 'convex/react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -20,7 +21,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
-import { KeyboardToolbar } from './components/KeyboardToolbar';
+import { useKeyboardAction } from './components/KeyboardToolbar';
 import { SortableList } from './components/SortableList';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -149,6 +150,11 @@ function EditExerciseForm({
   const [trackSides, setTrackSides] = useState(exercise.trackSides ?? false);
   const [notes, setNotes] = useState(exercise.notes ?? '');
 
+  useKeyboardAction('Guardar', () => {
+    Keyboard.dismiss();
+    onSave(name, parseInt(sets) || 3, parseInt(reps) || 10, trackSides, notes);
+  });
+
   return (
     <View style={styles.editForm}>
       <TextInput
@@ -193,9 +199,9 @@ function EditExerciseForm({
         multiline
         numberOfLines={2}
       />
-      <View style={styles.row}>
+      <View style={styles.btnRow}>
         <TouchableOpacity
-          style={styles.saveBtn}
+          style={[styles.saveBtn, { flex: 1 }]}
           onPress={() => onSave(name, parseInt(sets) || 3, parseInt(reps) || 10, trackSides, notes)}
         >
           <Text style={styles.saveBtnText}>Guardar</Text>
@@ -553,7 +559,6 @@ export default function Routines() {
       )}
     </ScrollView>
     </KeyboardAvoidingView>
-    <KeyboardToolbar />
     </View>
   );
 }
@@ -643,6 +648,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, color: '#666' },
 
   // Buttons
+  btnRow: { flexDirection: 'row', gap: 8 },
   saveBtn: {
     marginTop: 10, backgroundColor: '#4F46E5',
     borderRadius: 6, paddingVertical: 10, alignItems: 'center',
