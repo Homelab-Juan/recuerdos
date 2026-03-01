@@ -59,8 +59,8 @@ npx convex dev
 # Regenerate types only (no schema push)
 npx convex codegen
 
-# TypeScript check (app-example/ has pre-existing errors — ignore them)
-npx tsc --noEmit 2>&1 | grep -v "^app-example/"
+# TypeScript check
+npx tsc --noEmit 2>&1
 ```
 
 **Never edit `convex/_generated/` manually.** Run `npx convex codegen` after any schema or function change.
@@ -85,10 +85,6 @@ npx tsc --noEmit 2>&1 | grep -v "^app-example/"
 - **Week navigation**: `weekOffset` integer (0 = current week, -1 = last week). Never store actual dates in state; derive week days from the offset.
 - **Backend mutations vs queries**: mutations own all authorization checks; queries are "defense in depth" (return `[]`/`null` on auth failure rather than throwing).
 - **Animations**: `react-native-reanimated` with `useSharedValue` / `useAnimatedStyle`. `withSpring` for interactions, `withTiming` for flash feedback (e.g. the ✓ saved indicator in `SetRow`).
-
-## `app-example/` Directory
-
-This is the original Expo scaffold — **do not modify it**. It has pre-existing TypeScript errors due to missing path aliases; these are expected and ignored in CI.
 
 ## Planned Future Expansions (no schema rewrites needed)
 
