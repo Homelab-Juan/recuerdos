@@ -3,9 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -14,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -416,13 +415,11 @@ export default function Routines() {
   const editingExercise = exercises?.find(e => e._id === editingId);
 
   return (
-    <View style={{ flex: 1 }}>
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 70}
+    <KeyboardAwareScrollView
+      style={styles.container}
+      keyboardShouldPersistTaps="handled"
+      bottomOffset={35 + 44}
     >
-    <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.titleRow}>
         <Text style={styles.screenTitle}>Mis Rutinas</Text>
       </View>
@@ -557,9 +554,7 @@ export default function Routines() {
           </TouchableOpacity>
         </View>
       )}
-    </ScrollView>
-    </KeyboardAvoidingView>
-    </View>
+    </KeyboardAwareScrollView>
   );
 }
 

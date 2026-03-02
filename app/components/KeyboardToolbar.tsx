@@ -1,19 +1,19 @@
 /**
  * KeyboardToolbar
  *
- * A platform-native-style input accessory bar that floats directly above the
- * on-screen keyboard whenever it is visible.
+ * A platform-native-style input accessory bar powered by
+ * react-native-keyboard-controller. It sticks directly above the on-screen
+ * keyboard whenever it is visible and includes prev/next navigation arrows
+ * plus a customisable "Done" button.
  *
  * Usage:
  *   1. Place <KeyboardToolbarProvider> near the root (e.g. _layout.tsx) and
  *      render <KeyboardToolbar /> inside it (once, globally).
+ *      Both must live inside <KeyboardProvider> from react-native-keyboard-controller.
  *   2. In any screen, call `useKeyboardAction(label, handler)` to override the
- *      button label and action while that component is mounted.  The context
+ *      Done button label and action while that component is mounted. The context
  *      resets to the default ("Hecho" / Keyboard.dismiss) automatically on
  *      unmount.
- *
- * Layout: the toolbar is `position: 'absolute'` and floats directly above the
- * keyboard's top edge.  Parent screens don't need to track any keyboard state.
  */
 
 import React, {
@@ -25,16 +25,10 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { Keyboard } from 'react-native';
 import {
-  Animated,
-  Keyboard,
-  Platform,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  useWindowDimensions,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+  KeyboardToolbar as RNKCKeyboardToolbar,
+} from 'react-native-keyboard-controller';
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 
@@ -111,94 +105,32 @@ export function useKeyboardAction(label: string, onPress: () => void) {
   }, []);
 }
 
+/**
+ * Render this once at the root (inside both KeyboardProvider and
+ * KeyboardToolbarProvider).  It sticks to the top of the keyboard and shows
+ * prev / next arrows for input navigation plus the context-driven Done button.
+ *
+ * Uses the compound-component API introduced in react-native-keyboard-controller 1.20.
+ *  - <Done text>    — label driven by the current context action
+ *  - <Done onPress> — calls e.preventDefault() so the library doesn't dismiss
+ *                     the keyboard a second time; our handler does it instead.
+ */
 export function KeyboardToolbar() {
   const { action } = useContext(KeyboardToolbarContext);
-  const [screenY, setScreenY] = useState<number | null>(null);
-  const progress = useRef(new Animated.Value(0)).current;
-  const { height: windowHeight } = useWindowDimensions();
-  // bottomInset only needed on Android where we use bottom-based positioning
-  const { bottom: bottomInset } = useSafeAreaInsets();
-
-  useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-
-    const showSub = Keyboard.addListener(showEvent, (e) => {
-      setScreenY(e.endCoordinates.screenY);
-      Animated.timing(progress, {
-        toValue: 1,
-        duration: Platform.OS === 'ios' ? (e.duration ?? 250) : 180,
-        useNativeDriver: true,
-      }).start();
-    });
-
-    const hideSub = Keyboard.addListener(hideEvent, (e) => {
-      Animated.timing(progress, {
-        toValue: 0,
-        duration: Platform.OS === 'ios' ? (e.duration ?? 250) : 180,
-        useNativeDriver: true,
-      }).start(() => setScreenY(null));
-    });
-
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, [progress]);
-
-  // Don't render at all when the keyboard is fully hidden.
-  if (screenY === null) return null;
-
-  const opacity = progress.interpolate({
-    inputRange: [0, 0.4, 1],
-    outputRange: [0, 0.85, 1],
-  });
 
   return (
-    <Animated.View
-      style={[
-        styles.container,
-        Platform.OS === 'ios'
-          ? { top: screenY - 44, opacity }          // screenY = keyboard top in screen coords; shift up by its height
-          : { bottom: windowHeight - screenY - bottomInset, opacity },
-      ]}
-      pointerEvents="box-none"
-    >
-      <TouchableOpacity
-        onPress={action.onPress}
-        style={styles.doneBtn}
-        activeOpacity={0.75}
-        hitSlop={{ top: 8, bottom: 8, left: 12, right: 12 }}
-      >
-        <Text style={styles.doneBtnText}>{action.label}</Text>
-      </TouchableOpacity>
-    </Animated.View>
+    <RNKCKeyboardToolbar>
+      <RNKCKeyboardToolbar.Prev />
+      <RNKCKeyboardToolbar.Next />
+      <RNKCKeyboardToolbar.Done
+        text={action.label}
+        onPress={(e) => {
+          e.preventDefault();
+          action.onPress();
+        }}
+      />
+    </RNKCKeyboardToolbar>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 44,
-    justifyContent: 'center',
-    zIndex: 100,
-    alignItems: 'flex-end',
-    paddingHorizontal: 12,
-  },
-  doneBtn: {
-    paddingVertical: 7,
-    paddingHorizontal: 16,
-    backgroundColor: '#4F46E5',
-    borderRadius: 8,
-  },
-  doneBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#fff',
-    letterSpacing: 0.2,
-  },
-});
 
 export default KeyboardToolbar;

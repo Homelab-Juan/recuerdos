@@ -2,15 +2,13 @@ import { useMutation, useQuery } from 'convex/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -450,13 +448,11 @@ export default function Workouts() {
   const isOnToday = selectedDayKey === TODAY_KEY;
 
   return (
-    <View style={{ flex: 1 }}>
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 70}
+    <KeyboardAwareScrollView
+      style={styles.container}
+      keyboardShouldPersistTaps="handled"
+      bottomOffset={35 + 44}
     >
-    <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.titleRow}>
         <TouchableOpacity onPress={goToToday} activeOpacity={isOnToday ? 1 : 0.6}>
           <Text style={styles.title}>Entrenamiento</Text>
@@ -530,9 +526,7 @@ export default function Workouts() {
           Añádelos en la pestaña Rutinas.
         </Text>
       )}
-    </ScrollView>
-    </KeyboardAvoidingView>
-    </View>
+    </KeyboardAwareScrollView>
   );
 }
 
