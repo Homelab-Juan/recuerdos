@@ -45,8 +45,16 @@ function SortableItem<T>({
 
   const gesture = Gesture.Pan()
     .activateAfterLongPress(250)
+    .onBegin(() => {
+      'worklet';
+      // Reset drag offset so there's no jump when long-press activates.
+      // Do NOT set isActive here — onBegin fires on every touch, including
+      // simple taps, so setting isActive would corrupt layout on tap.
+      dragOffset.value = 0;
+    })
     .onStart(() => {
       'worklet';
+      // onStart fires only after the long-press threshold is met (gesture activated).
       isActive.value = true;
       startSlot.value = slots.value[index];
       dragOffset.value = 0;
@@ -75,7 +83,7 @@ function SortableItem<T>({
     })
     .onFinalize(() => {
       'worklet';
-      if (!isActive.value) return;
+      if (!isActive.value) return; // tap (not a long-press drag) — nothing to commit
       isActive.value = false;
       dragOffset.value = withSpring(0, SPRING);
       scheduleOnRN(setIsDragging, false);
