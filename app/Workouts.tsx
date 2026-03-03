@@ -124,6 +124,8 @@ function SetRow({
   initialWeight,
   onLog,
   sideLabel,
+  prevReps,
+  prevWeight,
 }: {
   setNumber: number | null;  // null = continuation row (right side)
   exerciseId: Id<'exercises'>;
@@ -131,6 +133,8 @@ function SetRow({
   initialWeight: string;
   onLog: (reps: number, weight: number) => void;
   sideLabel?: string;        // 'Izq' | 'Der' when per-leg tracking is on
+  prevReps?: string;
+  prevWeight?: string;
 }) {
   const [reps, setReps] = useState(initialReps);
   const [weight, setWeight] = useState(initialWeight);
@@ -158,6 +162,7 @@ function SetRow({
       {sideLabel !== undefined && (
         <Text style={styles.setSideLabel}>{sideLabel}</Text>
       )}
+      <Text style={styles.prevValue}>{prevReps ?? '—'}</Text>
       <TextInput
         style={styles.setInput}
         value={reps}
@@ -168,6 +173,7 @@ function SetRow({
         keyboardType="number-pad"
         selectTextOnFocus
       />
+      <Text style={styles.prevValue}>{prevWeight ?? '—'}</Text>
       <TextInput
         style={styles.setInput}
         value={weight}
@@ -202,6 +208,7 @@ function ExerciseCard({
   todayNote,
   previousNote,
   onSaveNote,
+  previousLogs,
 }: {
   exercise: Exercise;
   logs: Log[];
@@ -210,6 +217,7 @@ function ExerciseCard({
   todayNote?: string;
   previousNote?: string;
   onSaveNote: (notes: string) => void;
+  previousLogs?: Log[];
 }) {
   const [open, setOpen] = useState(true);
   const openProgress = useSharedValue(1);
@@ -253,7 +261,10 @@ function ExerciseCard({
       <Animated.View style={bodyStyle}>
         <View style={styles.setHeader}>
           <Text style={styles.setHeaderNum}>#</Text>
+          {exercise.trackSides && <View style={{ width: 28 }} />}
+          <Text style={styles.setHeaderPrev}>Ult.</Text>
           <Text style={styles.setHeaderLabel}>Reps</Text>
+          <Text style={styles.setHeaderPrev}>Ult.</Text>
           <Text style={styles.setHeaderLabel}>Peso (kg)</Text>
           <View style={{ width: 20 }} />
         </View>
@@ -265,17 +276,27 @@ function ExerciseCard({
             const logR = logs.find(
               (l) => l.exerciseId === exercise._id && l.setNumber === i + 1 && l.side === 'right',
             );
+            const prevLogL = previousLogs?.find(
+              (l) => l.exerciseId === exercise._id && l.setNumber === i + 1 && l.side === 'left',
+            );
+            const prevLogR = previousLogs?.find(
+              (l) => l.exerciseId === exercise._id && l.setNumber === i + 1 && l.side === 'right',
+            );
             return (
               <React.Fragment key={`${dayKey}-${i}`}>
                 <SetRow setNumber={i + 1} exerciseId={exercise._id}
                   sideLabel="Izq"
                   initialReps={logL ? String(logL.reps) : ''}
                   initialWeight={logL ? String(logL.weight) : ''}
+                  prevReps={prevLogL ? String(prevLogL.reps) : undefined}
+                  prevWeight={prevLogL ? String(prevLogL.weight) : undefined}
                   onLog={(r, w) => onLog(exercise._id, i + 1, r, w, 'left')} />
                 <SetRow setNumber={null} exerciseId={exercise._id}
                   sideLabel="Der"
                   initialReps={logR ? String(logR.reps) : ''}
                   initialWeight={logR ? String(logR.weight) : ''}
+                  prevReps={prevLogR ? String(prevLogR.reps) : undefined}
+                  prevWeight={prevLogR ? String(prevLogR.weight) : undefined}
                   onLog={(r, w) => onLog(exercise._id, i + 1, r, w, 'right')} />
               </React.Fragment>
             );
@@ -283,10 +304,15 @@ function ExerciseCard({
           const log = logs.find(
             (l) => l.exerciseId === exercise._id && l.setNumber === i + 1 && !l.side,
           );
+          const prevLog = previousLogs?.find(
+            (l) => l.exerciseId === exercise._id && l.setNumber === i + 1 && !l.side,
+          );
           return (
             <SetRow key={`${dayKey}-${i}`} setNumber={i + 1} exerciseId={exercise._id}
               initialReps={log ? String(log.reps) : ''}
               initialWeight={log ? String(log.weight) : ''}
+              prevReps={prevLog ? String(prevLog.reps) : undefined}
+              prevWeight={prevLog ? String(prevLog.weight) : undefined}
               onLog={(r, w) => onLog(exercise._id, i + 1, r, w)} />
           );
         })}
@@ -341,6 +367,7 @@ type CachedDay = {
   logs: Log[];
   exerciseNotes: NoteDoc[];
   previousNotes: NoteDoc[];
+  previousLogs: Log[];
 };
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
@@ -383,6 +410,15 @@ export default function Workouts() {
   // Notes: per-day batch + previous-session hints.
   const exerciseNotes = useQuery(api.workoutLogs.getNotesForDay, { dayKey: selectedDayKey });
   const exerciseIds = exercises?.map((e) => e._id);
+
+  // Previous session logs: shows last-time values alongside today's inputs.
+  const previousLogs = useQuery(
+    api.workoutLogs.getPreviousLogsForExercises,
+    exerciseIds && exerciseIds.length > 0
+      ? { exerciseIds, beforeDayKey: selectedDayKey }
+      : 'skip',
+  );
+
   const previousNotes = useQuery(
     api.workoutLogs.getPreviousNotesForExercises,
     exerciseIds && exerciseIds.length > 0
@@ -423,9 +459,10 @@ export default function Workouts() {
         logs: (logs ?? []) as Log[],
         exerciseNotes: (exerciseNotes ?? []) as NoteDoc[],
         previousNotes: (previousNotes ?? []) as NoteDoc[],
+        previousLogs: (previousLogs ?? []) as Log[],
       });
     }
-  }, [selectedDayKey, dayContext, exercises, logs, exercisesReady, exerciseNotes, previousNotes]);
+  }, [selectedDayKey, dayContext, exercises, logs, exercisesReady, exerciseNotes, previousNotes, previousLogs]);
 
   const cached = dayCache.current.get(selectedDayKey);
 
@@ -435,6 +472,7 @@ export default function Workouts() {
   const displayLogs = logs !== undefined ? (logs as Log[]) : cached?.logs;
   const displayNotes = exerciseNotes !== undefined ? (exerciseNotes as NoteDoc[]) : (cached?.exerciseNotes ?? []);
   const displayPreviousNotes = previousNotes !== undefined ? (previousNotes as NoteDoc[]) : (cached?.previousNotes ?? []);
+  const displayPreviousLogs = previousLogs !== undefined ? (previousLogs as Log[]) : (cached?.previousLogs ?? []);
 
   const isLoading = displayContext === undefined;         // no data at all yet
 
@@ -517,6 +555,7 @@ export default function Workouts() {
           todayNote={displayNotes.find((n) => n.exerciseId === exercise._id)?.notes}
           previousNote={displayPreviousNotes.find((n) => n.exerciseId === exercise._id)?.notes}
           onSaveNote={(notes) => handleSaveNote(exercise._id, notes)}
+          previousLogs={displayPreviousLogs}
         />
       ))}
 
@@ -567,10 +606,12 @@ const styles = StyleSheet.create({
   setHeader: { flexDirection: 'row', paddingHorizontal: 14, paddingBottom: 6, borderBottomWidth: 1, borderColor: '#f0f0f0' },
   setHeaderNum: { width: 28, fontSize: 11, color: '#aaa', fontWeight: '600' },
   setHeaderLabel: { flex: 1, fontSize: 11, color: '#aaa', fontWeight: '600', textAlign: 'center' },
+  setHeaderPrev: { width: 34, fontSize: 11, color: '#D1D5DB', fontWeight: '500', textAlign: 'center' },
   setRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 6, borderBottomWidth: 1, borderColor: '#fafafa' },
   setNum: { width: 28, fontSize: 14, color: '#6B7280', fontWeight: '600' },
   setInput: { flex: 1, marginHorizontal: 4, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 15, textAlign: 'center', backgroundColor: '#fafafa' },
   setSideLabel: { width: 28, fontSize: 11, color: '#6B7280', fontWeight: '600', textAlign: 'center' },
+  prevValue: { width: 34, fontSize: 12, color: '#C4C9D4', textAlign: 'center' },
   savedLabel: { width: 20, textAlign: 'center', color: '#059669', fontWeight: 'bold' },
   exerciseNotesRow: { paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderColor: '#f0f0f0' },
   exerciseNotesText: { fontSize: 12, color: '#6B7280', fontStyle: 'italic', lineHeight: 17 },

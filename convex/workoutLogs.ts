@@ -194,3 +194,50 @@ export const getPreviousNotesForExercises = query({
     return results.filter((r): r is NonNullable<typeof r> => r !== null);
   },
 });
+
+/**
+ * For each exercise, return all workout log entries from the most recent
+ * session that occurred before `beforeDayKey`.
+ *
+ * Cost: 2 × N index reads (one to find the latest dayKey, one to fetch all
+ * sets from that day), all in parallel.  N is bounded by routine size (≤ ~20).
+ *
+ * Used to show "last time" values alongside today's set inputs.
+ */
+export const getPreviousLogsForExercises = query({
+  args: {
+    exerciseIds: v.array(v.id("exercises")),
+    beforeDayKey: v.string(),
+  },
+  handler: async (ctx, { exerciseIds, beforeDayKey }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const results = await Promise.all(
+      exerciseIds.map(async (exerciseId) => {
+        // Find the latest log for this exercise strictly before today.
+        const mostRecent = await ctx.db
+          .query("workoutLogs")
+          .withIndex("by_exercise_day", (q) =>
+            q.eq("exerciseId", exerciseId).lt("dayKey", beforeDayKey),
+          )
+          .order("desc")
+          .first();
+
+        if (!mostRecent || mostRecent.userId !== userId) return [];
+
+        // Fetch every set logged on that day for this exercise.
+        const prevDayLogs = await ctx.db
+          .query("workoutLogs")
+          .withIndex("by_exercise_day", (q) =>
+            q.eq("exerciseId", exerciseId).eq("dayKey", mostRecent.dayKey),
+          )
+          .collect();
+
+        return prevDayLogs.filter((l) => l.userId === userId);
+      }),
+    );
+
+    return results.flat();
+  },
+});
