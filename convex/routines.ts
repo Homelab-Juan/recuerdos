@@ -110,12 +110,13 @@ export const addExercise = mutation({
       .query("exercises")
       .withIndex("by_routine", (q) => q.eq("routineId", routineId))
       .collect();
+    const order = existing.length === 0 ? 0 : Math.max(...existing.map((e) => e.order)) + 1;
     return await ctx.db.insert("exercises", {
       routineId,
       name,
       sets,
       reps,
-      order: existing.length,
+      order,
       ...(trackSides !== undefined ? { trackSides } : {}),
       ...(notes !== undefined ? { notes } : {}),
     });
@@ -131,7 +132,7 @@ export const updateExercise = mutation({
     trackSides: v.optional(v.boolean()),
     notes: v.optional(v.string()),
   },
-  handler: async (ctx, { exerciseId, ...updates }) => {
+  handler: async (ctx, { exerciseId, notes: rawNotes, ...rest }) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
     // Ownership: resolved through the parent routine.
@@ -139,7 +140,12 @@ export const updateExercise = mutation({
     if (!exercise) throw new Error("Exercise not found");
     const routine = await ctx.db.get(exercise.routineId);
     if (!routine || routine.userId !== userId) throw new Error("Not authorized");
-    await ctx.db.patch(exerciseId, updates);
+    // An empty notes string signals intent to clear the field (unset it).
+    const notesUpdate: { notes?: string } =
+      rawNotes !== undefined
+        ? { notes: rawNotes === "" ? undefined : rawNotes }
+        : {};
+    await ctx.db.patch(exerciseId, { ...rest, ...notesUpdate });
   },
 });
 
@@ -163,7 +169,14 @@ export const reorderExercises = mutation({
   handler: async (ctx, { exercises }) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
-    // Batch patch — O(N) writes where N = exercises reordered (typically ≤ 20).
+    // Validate all exercises before patching any — rejects partial reorder on invalid input.
+    for (const { id } of exercises) {
+      const exercise = await ctx.db.get(id);
+      if (!exercise) throw new Error("Exercise not found");
+      const routine = await ctx.db.get(exercise.routineId);
+      if (!routine || routine.userId !== userId) throw new Error("Not authorized");
+    }
+    // All exercises validated — safe to patch.
     for (const { id, order } of exercises) {
       await ctx.db.patch(id, { order });
     }

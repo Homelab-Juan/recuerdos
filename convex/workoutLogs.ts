@@ -31,6 +31,11 @@ export const logSet = mutation({
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
+    const exercise = await ctx.db.get(args.exerciseId);
+    if (!exercise) throw new Error("Exercise not found");
+    const routine = await ctx.db.get(exercise.routineId);
+    if (!routine || routine.userId !== userId) throw new Error("Not authorized");
+
     const existing = await ctx.db
       .query("workoutLogs")
       .withIndex("by_exercise_day", (q) =>
@@ -122,6 +127,11 @@ export const upsertExerciseNote = mutation({
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
+    const exercise = await ctx.db.get(exerciseId);
+    if (!exercise) throw new Error("Exercise not found");
+    const routine = await ctx.db.get(exercise.routineId);
+    if (!routine || routine.userId !== userId) throw new Error("Not authorized");
+
     const existing = await ctx.db
       .query("exerciseNotes")
       .withIndex("by_user_day", (q) =>
@@ -182,10 +192,9 @@ export const getPreviousNotesForExercises = query({
       exerciseIds.map((exerciseId) =>
         ctx.db
           .query("exerciseNotes")
-          .withIndex("by_exercise", (q) =>
-            q.eq("userId", userId).eq("exerciseId", exerciseId),
+          .withIndex("by_exercise_day", (q) =>
+            q.eq("userId", userId).eq("exerciseId", exerciseId).lt("dayKey", beforeDayKey),
           )
-          .filter((q) => q.lt(q.field("dayKey"), beforeDayKey))
           .order("desc")
           .first(),
       ),

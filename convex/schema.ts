@@ -97,7 +97,8 @@ const schema = defineSchema({
     notes: v.string(),
   })
     .index("by_user_day", ["userId", "dayKey"])
-    .index("by_exercise", ["userId", "exerciseId"]),
+    .index("by_exercise", ["userId", "exerciseId"])
+    .index("by_exercise_day", ["userId", "exerciseId", "dayKey"]),
 });
 
 export default schema;

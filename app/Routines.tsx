@@ -1,22 +1,22 @@
 import { useMutation, useQuery } from 'convex/react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
-  Keyboard,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    Keyboard,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
+    useAnimatedStyle,
+    useSharedValue,
+    withSpring,
 } from 'react-native-reanimated';
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
@@ -388,7 +388,7 @@ export default function Routines() {
       sets,
       reps,
       trackSides,
-      ...(notes.trim() ? { notes: notes.trim() } : {}),
+      notes: notes.trim(),
     });
     setEditingId(null);
   };
@@ -470,6 +470,7 @@ export default function Routines() {
       {/* Edit exercise form */}
       {editingExercise && (
         <EditExerciseForm
+          key={editingExercise._id}
           exercise={editingExercise}
           onSave={handleSaveEdit}
           onCancel={() => setEditingId(null)}

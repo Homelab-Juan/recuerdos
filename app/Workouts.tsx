@@ -131,14 +131,26 @@ function SetRow({
   exerciseId: Id<'exercises'>;
   initialReps: string;
   initialWeight: string;
-  onLog: (reps: number, weight: number) => void;
+  onLog: (reps: number, weight: number) => Promise<unknown>;
   sideLabel?: string;        // 'Izq' | 'Der' when per-leg tracking is on
   prevReps?: string;
   prevWeight?: string;
 }) {
   const [reps, setReps] = useState(initialReps);
   const [weight, setWeight] = useState(initialWeight);
+  const repsFocused = useRef(false);
+  const weightFocused = useRef(false);
   const savedOpacity = useSharedValue(0);
+  const errorOpacity = useSharedValue(0);
+
+  // Resync from authoritative server data when neither input is actively focused.
+  useEffect(() => {
+    if (!repsFocused.current) setReps(initialReps);
+  }, [initialReps]);
+
+  useEffect(() => {
+    if (!weightFocused.current) setWeight(initialWeight);
+  }, [initialWeight]);
 
   const flashSaved = () => {
     savedOpacity.value = withTiming(1, { duration: 80 }, () => {
@@ -146,13 +158,27 @@ function SetRow({
     });
   };
 
-  const commit = () => {
+  const flashError = () => {
+    errorOpacity.value = withTiming(1, { duration: 80 }, () => {
+      errorOpacity.value = withTiming(0, { duration: 1500 });
+    });
+  };
+
+  const commit = async () => {
     const r = parseInt(reps);
     const w = parseFloat(weight);
-    if (!isNaN(r) && !isNaN(w)) { onLog(r, w); flashSaved(); }
+    if (!isNaN(r) && !isNaN(w)) {
+      try {
+        await onLog(r, w);
+        flashSaved();
+      } catch {
+        flashError();
+      }
+    }
   };
 
   const savedStyle = useAnimatedStyle(() => ({ opacity: savedOpacity.value }));
+  const errorStyle = useAnimatedStyle(() => ({ opacity: errorOpacity.value }));
 
   return (
     <View style={styles.setRow}>
@@ -167,8 +193,9 @@ function SetRow({
         style={styles.setInput}
         value={reps}
         onChangeText={setReps}
-        onBlur={commit}
-        onSubmitEditing={() => { commit(); Keyboard.dismiss(); }}
+        onFocus={() => { repsFocused.current = true; }}
+        onBlur={() => { repsFocused.current = false; commit(); }}
+        onSubmitEditing={Keyboard.dismiss}
         placeholder="—"
         keyboardType="number-pad"
         selectTextOnFocus
@@ -178,13 +205,17 @@ function SetRow({
         style={styles.setInput}
         value={weight}
         onChangeText={setWeight}
-        onBlur={commit}
-        onSubmitEditing={() => { commit(); Keyboard.dismiss(); }}
+        onFocus={() => { weightFocused.current = true; }}
+        onBlur={() => { weightFocused.current = false; commit(); }}
+        onSubmitEditing={Keyboard.dismiss}
         placeholder="—"
         keyboardType="decimal-pad"
         selectTextOnFocus
       />
-      <Animated.Text style={[styles.savedLabel, savedStyle]}>✓</Animated.Text>
+      <View style={styles.saveIndicator}>
+        <Animated.Text style={[styles.savedLabel, savedStyle]}>✓</Animated.Text>
+        <Animated.Text style={[styles.errorLabel, errorStyle]}>✗</Animated.Text>
+      </View>
     </View>
   );
 }
@@ -213,15 +244,16 @@ function ExerciseCard({
   exercise: Exercise;
   logs: Log[];
   dayKey: string;
-  onLog: (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => void;
+  onLog: (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => Promise<unknown>;
   todayNote?: string;
   previousNote?: string;
-  onSaveNote: (notes: string) => void;
+  onSaveNote: (notes: string) => Promise<unknown>;
   previousLogs?: Log[];
 }) {
   const [open, setOpen] = useState(true);
   const openProgress = useSharedValue(1);
   const [noteText, setNoteText] = useState(todayNote ?? '');
+  const [noteSaveError, setNoteSaveError] = useState(false);
 
   // Keep local note text in sync when the subscription delivers initial data
   const prevTodayNote = useRef<string | undefined>(undefined);
@@ -333,14 +365,20 @@ function ExerciseCard({
           <TextInput
             style={styles.sessionNotesInput}
             value={noteText}
-            onChangeText={setNoteText}
-            onBlur={() => onSaveNote(noteText)}
+            onChangeText={(t) => { setNoteText(t); setNoteSaveError(false); }}
+            onBlur={async () => {
+              try { await onSaveNote(noteText); }
+              catch { setNoteSaveError(true); }
+            }}
             placeholder="Notas de hoy…"
             placeholderTextColor="#bbb"
             multiline
             returnKeyType="done"
             blurOnSubmit
           />
+          {noteSaveError && (
+            <Text style={styles.noteSaveErrorText}>Error al guardar. Inténtalo de nuevo.</Text>
+          )}
         </View>
       </Animated.View>
     </View>
@@ -429,14 +467,14 @@ export default function Workouts() {
 
   const handleLog = useCallback(
     (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => {
-      logSet({ exerciseId, dayKey: selectedDayKey, setNumber, reps, weight, ...(side ? { side } : {}) });
+      return logSet({ exerciseId, dayKey: selectedDayKey, setNumber, reps, weight, ...(side ? { side } : {}) });
     },
     [logSet, selectedDayKey],
   );
 
   const handleSaveNote = useCallback(
     (exerciseId: Id<'exercises'>, notes: string) => {
-      upsertNote({ exerciseId, dayKey: selectedDayKey, notes });
+      return upsertNote({ exerciseId, dayKey: selectedDayKey, notes });
     },
     [upsertNote, selectedDayKey],
   );
@@ -612,7 +650,9 @@ const styles = StyleSheet.create({
   setInput: { flex: 1, marginHorizontal: 4, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, fontSize: 15, textAlign: 'center', backgroundColor: '#fafafa' },
   setSideLabel: { width: 28, fontSize: 11, color: '#6B7280', fontWeight: '600', textAlign: 'center' },
   prevValue: { width: 34, fontSize: 12, color: '#C4C9D4', textAlign: 'center' },
-  savedLabel: { width: 20, textAlign: 'center', color: '#059669', fontWeight: 'bold' },
+  savedLabel: { position: 'absolute', textAlign: 'center', color: '#059669', fontWeight: 'bold' },
+  errorLabel: { position: 'absolute', textAlign: 'center', color: '#EF4444', fontWeight: 'bold' },
+  saveIndicator: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
   exerciseNotesRow: { paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderColor: '#f0f0f0' },
   exerciseNotesText: { fontSize: 12, color: '#6B7280', fontStyle: 'italic', lineHeight: 17 },
   sessionNotesSection: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, borderTopWidth: 1, borderColor: '#f0f0f0' },
@@ -620,4 +660,5 @@ const styles = StyleSheet.create({
   previousNoteLabel: { fontSize: 11, color: '#9CA3AF', fontWeight: '600' },
   previousNoteText: { flex: 1, fontSize: 11, color: '#9CA3AF', fontStyle: 'italic', lineHeight: 16 },
   sessionNotesInput: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 7, fontSize: 13, color: '#374151', backgroundColor: '#fafafa', minHeight: 40, textAlignVertical: 'top' },
+  noteSaveErrorText: { fontSize: 11, color: '#EF4444', marginTop: 4 },
 });
