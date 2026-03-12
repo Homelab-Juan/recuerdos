@@ -2,11 +2,9 @@ import { useMutation, useQuery } from 'convex/react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
     Alert,
-    Keyboard,
     Modal,
     ScrollView,
     StyleSheet,
-    Switch,
     Text,
     TextInput,
     TouchableOpacity,
@@ -20,7 +18,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
-import { useKeyboardAction } from './components/KeyboardToolbar';
+import type { ExerciseFormValues } from './components/ExerciseForm';
+import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from './components/ExerciseForm';
 import { SortableList } from './components/SortableList';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -132,87 +131,6 @@ function ExerciseRow({
   );
 }
 
-// ─── Edit exercise form ───────────────────────────────────────────────────────
-
-function EditExerciseForm({
-  exercise,
-  onSave,
-  onCancel,
-}: {
-  exercise: Exercise;
-  onSave: (name: string, sets: number, reps: number, trackSides: boolean, notes: string) => void;
-  onCancel: () => void;
-}) {
-  const [name, setName] = useState(exercise.name);
-  const [sets, setSets] = useState(String(exercise.sets));
-  const [reps, setReps] = useState(String(exercise.reps));
-  const [trackSides, setTrackSides] = useState(exercise.trackSides ?? false);
-  const [notes, setNotes] = useState(exercise.notes ?? '');
-
-  useKeyboardAction('Guardar', () => {
-    Keyboard.dismiss();
-    onSave(name, parseInt(sets) || 3, parseInt(reps) || 10, trackSides, notes);
-  });
-
-  return (
-    <View style={styles.editForm}>
-      <TextInput
-        style={styles.input}
-        value={name}
-        onChangeText={setName}
-        placeholder="Nombre del ejercicio"
-        autoFocus
-      />
-      <View style={styles.row}>
-        <Text style={styles.label}>Series</Text>
-        <TextInput
-          style={[styles.input, styles.numInput]}
-          value={sets}
-          onChangeText={setSets}
-          keyboardType="number-pad"
-        />
-        <Text style={styles.label}>Reps</Text>
-        <TextInput
-          style={[styles.input, styles.numInput]}
-          value={reps}
-          onChangeText={setReps}
-          keyboardType="number-pad"
-        />
-      </View>
-      <View style={styles.toggleRow}>
-        <View style={styles.toggleLabelCol}>
-          <Text style={styles.toggleLabel}>Registrar izq. y der. por separado</Text>
-        </View>
-        <Switch
-          value={trackSides}
-          onValueChange={setTrackSides}
-          trackColor={{ true: '#4F46E5' }}
-          thumbColor={trackSides ? '#fff' : '#f4f3f4'}
-        />
-      </View>
-      <TextInput
-        style={[styles.input, styles.notesInput]}
-        value={notes}
-        onChangeText={setNotes}
-        placeholder="Notas (opcional)"
-        multiline
-        numberOfLines={2}
-      />
-      <View style={styles.btnRow}>
-        <TouchableOpacity
-          style={[styles.saveBtn, { flex: 1 }]}
-          onPress={() => onSave(name, parseInt(sets) || 3, parseInt(reps) || 10, trackSides, notes)}
-        >
-          <Text style={styles.saveBtnText}>Guardar</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.cancelBtn} onPress={onCancel}>
-          <Text style={styles.cancelBtnText}>Cancelar</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-}
-
 // ─── Create routine modal ─────────────────────────────────────────────────────
 
 function CreateRoutineModal({
@@ -297,11 +215,6 @@ export default function Routines() {
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [renamingRoutine, setRenamingRoutine] = useState(false);
   const [renameText, setRenameText] = useState('');
-  const [newName, setNewName] = useState('');
-  const [newSets, setNewSets] = useState('3');
-  const [newReps, setNewReps] = useState('10');
-  const [newTrackSides, setNewTrackSides] = useState(false);
-  const [newNotes, setNewNotes] = useState('');
 
   const routinesData = useQuery(api.routines.listAll);
   const routines: Routine[] = routinesData ?? [];
@@ -365,32 +278,36 @@ export default function Routines() {
     setRenamingRoutine(false);
   };
 
-  const handleAddExercise = async () => {
-    if (!selectedId || !newName.trim()) return;
+  const handleAddExercise = async ({ name, sets, reps, trackSides, notes }: ExerciseFormValues) => {
+    if (!selectedId || !name.trim()) return;
     await addExercise({
       routineId: selectedId,
-      name: newName.trim(),
-      sets: parseInt(newSets) || 3,
-      reps: parseInt(newReps) || 10,
-      ...(newTrackSides ? { trackSides: true } : {}),
-      ...(newNotes.trim() ? { notes: newNotes.trim() } : {}),
+      name: name.trim(),
+      sets: parseInt(sets) || 3,
+      reps: parseInt(reps) || 10,
+      ...(trackSides ? { trackSides: true } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
     });
-    setNewName('');
-    setNewNotes('');
-    setNewTrackSides(false);
   };
 
-  const handleSaveEdit = async (name: string, sets: number, reps: number, trackSides: boolean, notes: string) => {
+  const handleSaveEdit = async ({ name, sets, reps, trackSides, notes }: ExerciseFormValues) => {
     if (!editingId) return;
-    await updateExercise({
-      exerciseId: editingId,
-      name,
-      sets,
-      reps,
-      trackSides,
-      notes: notes.trim(),
-    });
-    setEditingId(null);
+    try {
+      await updateExercise({
+        exerciseId: editingId,
+        name,
+        sets: parseInt(sets) || 3,
+        reps: parseInt(reps) || 10,
+        trackSides,
+        notes: notes.trim(),
+      });
+      setEditingId(null);
+    } catch (err) {
+      Alert.alert(
+        'No se puede actualizar',
+        err instanceof Error ? err.message : 'Error al guardar el ejercicio.',
+      );
+    }
   };
 
   const handleDeleteExercise = (ex: Exercise) => {
@@ -469,12 +386,22 @@ export default function Routines() {
 
       {/* Edit exercise form */}
       {editingExercise && (
-        <EditExerciseForm
-          key={editingExercise._id}
-          exercise={editingExercise}
-          onSave={handleSaveEdit}
-          onCancel={() => setEditingId(null)}
-        />
+        <View style={styles.editForm}>
+          <ExerciseForm
+            key={editingExercise._id}
+            initialValues={{
+              name: editingExercise.name,
+              sets: String(editingExercise.sets),
+              reps: String(editingExercise.reps),
+              trackSides: editingExercise.trackSides ?? false,
+              notes: editingExercise.notes ?? '',
+            }}
+            submitLabel="Guardar"
+            onSubmit={handleSaveEdit}
+            onCancel={() => setEditingId(null)}
+            autoFocusName
+          />
+        </View>
       )}
 
       {/* Exercise list */}
@@ -503,56 +430,11 @@ export default function Routines() {
       {selectedRoutine && (
         <View style={styles.addForm}>
           <Text style={styles.addTitle}>+ Nuevo ejercicio</Text>
-          <TextInput
-            style={styles.input}
-            value={newName}
-            onChangeText={setNewName}
-            placeholder="Nombre del ejercicio"
-            returnKeyType="done"
-            onSubmitEditing={handleAddExercise}
+          <ExerciseForm
+            initialValues={DEFAULT_EXERCISE_VALUES}
+            submitLabel="Añadir ejercicio"
+            onSubmit={handleAddExercise}
           />
-          <View style={styles.row}>
-            <Text style={styles.label}>Series</Text>
-            <TextInput
-              style={[styles.input, styles.numInput]}
-              value={newSets}
-              onChangeText={setNewSets}
-              keyboardType="number-pad"
-            />
-            <Text style={styles.label}>Reps</Text>
-            <TextInput
-              style={[styles.input, styles.numInput]}
-              value={newReps}
-              onChangeText={setNewReps}
-              keyboardType="number-pad"
-            />
-          </View>
-          <View style={styles.toggleRow}>
-            <View style={styles.toggleLabelCol}>
-              <Text style={styles.toggleLabel}>Registrar izq. y der. por separado</Text>
-            </View>
-            <Switch
-              value={newTrackSides}
-              onValueChange={setNewTrackSides}
-              trackColor={{ true: '#4F46E5' }}
-              thumbColor={newTrackSides ? '#fff' : '#f4f3f4'}
-            />
-          </View>
-          <TextInput
-            style={[styles.input, styles.notesInput]}
-            value={newNotes}
-            onChangeText={setNewNotes}
-            placeholder="Notas (opcional)"
-            multiline
-            numberOfLines={2}
-          />
-          <TouchableOpacity
-            style={[styles.saveBtn, !newName.trim() && styles.saveBtnDisabled]}
-            onPress={handleAddExercise}
-            disabled={!newName.trim()}
-          >
-            <Text style={styles.saveBtnText}>Añadir ejercicio</Text>
-          </TouchableOpacity>
         </View>
       )}
     </KeyboardAwareScrollView>

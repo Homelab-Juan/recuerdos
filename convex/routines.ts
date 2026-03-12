@@ -1,6 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { requireAuth, requireExerciseOwner, requireRoutineOwner } from "./authHelpers";
 
 // ─── Routines (templates) ─────────────────────────────────────────────────────
 //
@@ -23,8 +24,7 @@ export const listAll = query({
 export const createRoutine = mutation({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    const userId = await requireAuth(ctx);
     return await ctx.db.insert("routines", { userId, name });
   },
 });
@@ -32,10 +32,8 @@ export const createRoutine = mutation({
 export const renameRoutine = mutation({
   args: { routineId: v.id("routines"), name: v.string() },
   handler: async (ctx, { routineId, name }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-    const routine = await ctx.db.get(routineId);
-    if (!routine || routine.userId !== userId) throw new Error("Not found");
+    const userId = await requireAuth(ctx);
+    await requireRoutineOwner(ctx, routineId, userId);
     await ctx.db.patch(routineId, { name });
   },
 });
@@ -43,17 +41,17 @@ export const renameRoutine = mutation({
 export const deleteRoutine = mutation({
   args: { routineId: v.id("routines") },
   handler: async (ctx, { routineId }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-    const routine = await ctx.db.get(routineId);
-    if (!routine || routine.userId !== userId) throw new Error("Not found");
+    const userId = await requireAuth(ctx);
+    await requireRoutineOwner(ctx, routineId, userId);
 
-    // Cascade: delete exercises in this routine template.
+    // Cascade: soft-delete exercises in this routine template to preserve
+    // historical workout logs that reference them.
     const exercises = await ctx.db
       .query("exercises")
       .withIndex("by_routine", (q) => q.eq("routineId", routineId))
       .collect();
-    for (const ex of exercises) await ctx.db.delete(ex._id);
+    const now = Date.now();
+    for (const ex of exercises) await ctx.db.patch(ex._id, { deletedAt: now });
 
     // Cascade: remove any calendar assignments pointing to this routine.
     const assignments = await ctx.db
@@ -85,9 +83,11 @@ export const getExercises = query({
 
     const items = await ctx.db
       .query("exercises")
-      .withIndex("by_routine", (q) => q.eq("routineId", routineId))
+      .withIndex("by_routine_order", (q) => q.eq("routineId", routineId))
       .collect();
-    return items.sort((a, b) => a.order - b.order);
+    // Exclude soft-deleted exercises from the active template view.
+    // Results come pre-sorted by order from the index — no client sort needed.
+    return items.filter((e) => !e.deletedAt);
   },
 });
 
@@ -101,10 +101,8 @@ export const addExercise = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, { routineId, name, sets, reps, trackSides, notes }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-    const routine = await ctx.db.get(routineId);
-    if (!routine || routine.userId !== userId) throw new Error("Not found");
+    const userId = await requireAuth(ctx);
+    await requireRoutineOwner(ctx, routineId, userId);
 
     const existing = await ctx.db
       .query("exercises")
@@ -133,13 +131,31 @@ export const updateExercise = mutation({
     notes: v.optional(v.string()),
   },
   handler: async (ctx, { exerciseId, notes: rawNotes, ...rest }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-    // Ownership: resolved through the parent routine.
-    const exercise = await ctx.db.get(exerciseId);
-    if (!exercise) throw new Error("Exercise not found");
-    const routine = await ctx.db.get(exercise.routineId);
-    if (!routine || routine.userId !== userId) throw new Error("Not authorized");
+    const userId = await requireAuth(ctx);
+    const { exercise } = await requireExerciseOwner(ctx, exerciseId, userId);
+
+    // Block structural changes that would make existing logs semantically incoherent.
+    // Reject-first: if logs exist for this exercise, disallow reducing set count or
+    // toggling side-tracking.
+    const setsReducing = rest.sets !== undefined && rest.sets < exercise.sets;
+    const sidesToggling =
+      rest.trackSides !== undefined &&
+      Boolean(rest.trackSides) !== Boolean(exercise.trackSides);
+
+    if (setsReducing || sidesToggling) {
+      const hasLogs = await ctx.db
+        .query("workoutLogs")
+        .withIndex("by_exercise_day", (q) => q.eq("exerciseId", exerciseId))
+        .first();
+      if (hasLogs) {
+        throw new Error(
+          setsReducing
+            ? "No se puede reducir el número de series: ya hay registros guardados."
+            : "No se puede cambiar el seguimiento por lado cuando ya hay registros guardados.",
+        );
+      }
+    }
+
     // An empty notes string signals intent to clear the field (unset it).
     const notesUpdate: { notes?: string } =
       rawNotes !== undefined
@@ -152,13 +168,10 @@ export const updateExercise = mutation({
 export const deleteExercise = mutation({
   args: { exerciseId: v.id("exercises") },
   handler: async (ctx, { exerciseId }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-    const exercise = await ctx.db.get(exerciseId);
-    if (!exercise) throw new Error("Exercise not found");
-    const routine = await ctx.db.get(exercise.routineId);
-    if (!routine || routine.userId !== userId) throw new Error("Not authorized");
-    await ctx.db.delete(exerciseId);
+    const userId = await requireAuth(ctx);
+    await requireExerciseOwner(ctx, exerciseId, userId);
+    // Soft-delete to preserve historical workout logs that reference this exercise.
+    await ctx.db.patch(exerciseId, { deletedAt: Date.now() });
   },
 });
 
@@ -167,14 +180,10 @@ export const reorderExercises = mutation({
     exercises: v.array(v.object({ id: v.id("exercises"), order: v.number() })),
   },
   handler: async (ctx, { exercises }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    const userId = await requireAuth(ctx);
     // Validate all exercises before patching any — rejects partial reorder on invalid input.
     for (const { id } of exercises) {
-      const exercise = await ctx.db.get(id);
-      if (!exercise) throw new Error("Exercise not found");
-      const routine = await ctx.db.get(exercise.routineId);
-      if (!routine || routine.userId !== userId) throw new Error("Not authorized");
+      await requireExerciseOwner(ctx, id, userId);
     }
     // All exercises validated — safe to patch.
     for (const { id, order } of exercises) {

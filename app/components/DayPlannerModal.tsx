@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
+import { formatDayKeyLong } from '../utils/dateUtils';
 
 // ─── DayPlannerModal ──────────────────────────────────────────────────────────
 //
@@ -60,11 +61,7 @@ export function DayPlannerModal({
     onClose();
   };
 
-  const displayDate = new Date(dayKey + 'T12:00:00').toLocaleDateString('es-ES', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  });
+  const displayDate = formatDayKeyLong(dayKey);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>

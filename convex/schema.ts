@@ -47,6 +47,9 @@ const schema = defineSchema({
     // Optional feature flags (backward-compatible)
     trackSides: v.optional(v.boolean()),  // track left/right independently
     notes: v.optional(v.string()),        // free-text notes for the exercise
+    // Soft-delete: set to Date.now() on deletion to preserve historical logs.
+    // Active exercises always have this field absent or undefined.
+    deletedAt: v.optional(v.number()),
   })
     .index("by_routine", ["routineId"])
     .index("by_routine_order", ["routineId", "order"]),
@@ -81,7 +84,9 @@ const schema = defineSchema({
     side: v.optional(v.union(v.literal("left"), v.literal("right"))),
   })
     .index("by_user_day", ["userId", "dayKey"])
-    .index("by_exercise_day", ["exerciseId", "dayKey"]),
+    .index("by_exercise_day", ["exerciseId", "dayKey"])
+    // O(1) set-level upsert without a broad filter scan.
+    .index("by_exercise_day_set", ["exerciseId", "dayKey", "setNumber"]),
 
   // ── Per-day exercise notes ────────────────────────────────────────────────
   // One document per (user × exercise × day). Free-text notes logged while

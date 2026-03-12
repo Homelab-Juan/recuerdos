@@ -1,6 +1,6 @@
-import { useMutation, useQuery } from 'convex/react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Keyboard,
   StyleSheet,
   Text,
@@ -14,39 +14,14 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
 import { DayPlannerModal } from './components/DayPlannerModal';
 import { useKeyboardAction } from './components/KeyboardToolbar';
+import { TODAY_KEY, useWorkoutDay, type Exercise, type Log } from './hooks/useWorkoutDay';
+import { formatDayKeyLong, getWeekDays, toDayKey } from './utils/dateUtils';
 
-
-// ─── Date utilities ───────────────────────────────────────────────────────────
-
-function pad(n: number) { return String(n).padStart(2, '0'); }
-
-function toDayKey(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function jsToMonday(jsDay: number): number { return (jsDay + 6) % 7; }
-
-/**
- * Returns the 7 calendar dates (Mon→Sun) for a given week.
- * weekOffset=0 → current week, -1 → last week, etc.
- */
-function getWeekDays(weekOffset: number): Date[] {
-  const today = new Date();
-  const monday = new Date(today);
-  monday.setDate(today.getDate() - jsToMonday(today.getDay()) + weekOffset * 7);
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
-    return d;
-  });
-}
 
 const DAYS_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const TODAY_KEY = toDayKey(new Date());
 
 // ─── Week nav + day tabs ──────────────────────────────────────────────────────
 
@@ -109,14 +84,6 @@ function WeekNav({
 
 // ─── Set row ──────────────────────────────────────────────────────────────────
 
-type Log = {
-  exerciseId: Id<'exercises'>;
-  setNumber: number;
-  reps: number;
-  weight: number;
-  side?: 'left' | 'right';
-};
-
 function SetRow({
   setNumber,
   exerciseId,
@@ -138,6 +105,7 @@ function SetRow({
 }) {
   const [reps, setReps] = useState(initialReps);
   const [weight, setWeight] = useState(initialWeight);
+  const [saving, setSaving] = useState(false);
   const repsFocused = useRef(false);
   const weightFocused = useRef(false);
   const savedOpacity = useSharedValue(0);
@@ -168,11 +136,14 @@ function SetRow({
     const r = parseInt(reps);
     const w = parseFloat(weight);
     if (!isNaN(r) && !isNaN(w)) {
+      setSaving(true);
       try {
         await onLog(r, w);
         flashSaved();
       } catch {
         flashError();
+      } finally {
+        setSaving(false);
       }
     }
   };
@@ -213,8 +184,14 @@ function SetRow({
         selectTextOnFocus
       />
       <View style={styles.saveIndicator}>
-        <Animated.Text style={[styles.savedLabel, savedStyle]}>✓</Animated.Text>
-        <Animated.Text style={[styles.errorLabel, errorStyle]}>✗</Animated.Text>
+        {saving ? (
+          <ActivityIndicator size="small" color="#999" />
+        ) : (
+          <>
+            <Animated.Text style={[styles.savedLabel, savedStyle]}>✓</Animated.Text>
+            <Animated.Text style={[styles.errorLabel, errorStyle]}>✗</Animated.Text>
+          </>
+        )}
       </View>
     </View>
   );
@@ -222,16 +199,9 @@ function SetRow({
 
 // ─── Exercise card ────────────────────────────────────────────────────────────
 
-type Exercise = {
-  _id: Id<'exercises'>;
-  name: string;
-  sets: number;
-  reps: number;
-  trackSides?: boolean;
-  notes?: string;
-};
-
-function ExerciseCard({
+// ExerciseCard is memoized so re-renders triggered by changes in the surrounding
+// shell (weekOffset, plannerVisible, etc.) do not cascade into every card.
+const ExerciseCard = React.memo(function ExerciseCard({
   exercise,
   logs,
   dayKey,
@@ -253,6 +223,7 @@ function ExerciseCard({
   const [open, setOpen] = useState(true);
   const openProgress = useSharedValue(1);
   const [noteText, setNoteText] = useState(todayNote ?? '');
+  const [noteSaving, setNoteSaving] = useState(false);
   const [noteSaveError, setNoteSaveError] = useState(false);
 
   // Keep local note text in sync when the subscription delivers initial data
@@ -367,8 +338,11 @@ function ExerciseCard({
             value={noteText}
             onChangeText={(t) => { setNoteText(t); setNoteSaveError(false); }}
             onBlur={async () => {
+              setNoteSaving(true);
+              setNoteSaveError(false);
               try { await onSaveNote(noteText); }
               catch { setNoteSaveError(true); }
+              finally { setNoteSaving(false); }
             }}
             placeholder="Notas de hoy…"
             placeholderTextColor="#bbb"
@@ -376,6 +350,9 @@ function ExerciseCard({
             returnKeyType="done"
             blurOnSubmit
           />
+          {noteSaving && (
+            <Text style={styles.noteSavingText}>Guardando…</Text>
+          )}
           {noteSaveError && (
             <Text style={styles.noteSaveErrorText}>Error al guardar. Inténtalo de nuevo.</Text>
           )}
@@ -383,46 +360,34 @@ function ExerciseCard({
       </Animated.View>
     </View>
   );
-}
+});
 
 // ─── Day cache ───────────────────────────────────────────────────────────────
 //
 // Keyed by "YYYY-MM-DD".  Populated once all three live queries for a day
 // resolve; served immediately on subsequent visits (no loading flash).
 //
-// Offline readiness note:
-//   Replace the Map with AsyncStorage/MMKV reads+writes inside the same
-//   useEffect to get persistence across sessions.  Pending mutations can be
-//   queued here too (e.g. { type: 'logSet', payload } array per day) and
-//   replayed on reconnect — the shape below is intentionally kept flat to
-//   make that migration straightforward.
-
-type NoteDoc = { exerciseId: Id<'exercises'>; notes: string };
-
-type CachedDay = {
-  dayContext: { routine: { _id: Id<'routines'>; name: string } } | null;
-  exercises: Exercise[];
-  logs: Log[];
-  exerciseNotes: NoteDoc[];
-  previousNotes: NoteDoc[];
-  previousLogs: Log[];
-};
-
 // ─── Main screen ──────────────────────────────────────────────────────────────
-//
-// Active subscriptions (scoped tightly, reused across day navigation):
-//   1. calendar.getTodayContext({ dayKey })   — 2 server reads, 1 sub
-//   2. routines.getExercises({ routineId })   — 1 server read, 1 sub (skip if no assignment)
-//   3. workoutLogs.getLogsForDay({ dayKey })  — 1 server read, 1 sub
-//   4. routines.listAll                       — 1 sub, ONLY while plannerVisible=true
-//
-// Changing selectedDayKey swaps args on subs 1–3.  Convex releases the old
-// subscription and opens the new one atomically — no refetch storm.
 
 export default function Workouts() {
   const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayKey, setSelectedDayKey] = useState(TODAY_KEY);
   const [plannerVisible, setPlannerVisible] = useState(false);
+
+  // All server subscriptions, mutations, cache management, and derived state.
+  const {
+    isLoading,
+    displayContext,
+    displayExercises,
+    displayLogs,
+    displayNotes,
+    displayPreviousNotes,
+    displayPreviousLogs,
+    routineId,
+    handleLog,
+    handleSaveNote,
+    resetDayOpenProbe,
+  } = useWorkoutDay(selectedDayKey);
 
   // While this tab is mounted, label the toolbar button 'Guardar' so it
   // clearly signals that dismissing the keyboard commits the active input.
@@ -430,91 +395,6 @@ export default function Workouts() {
   useKeyboardAction('Guardar', () => Keyboard.dismiss());
 
   const weekDays = getWeekDays(weekOffset);
-
-  // getTodayContext: assignment + routine in ONE server-side query (2 reads).
-  const dayContext = useQuery(api.calendar.getTodayContext, { dayKey: selectedDayKey });
-  const routineId: Id<'routines'> | undefined = dayContext?.routine._id;
-
-  // Exercises: only subscribes when a routine is assigned.
-  const exercises = useQuery(
-    api.routines.getExercises,
-    routineId ? { routineId } : 'skip',
-  ) as Exercise[] | undefined;
-
-  // Logs: single batch query for all sets on this day, distributed client-side.
-  const logs = useQuery(api.workoutLogs.getLogsForDay, { dayKey: selectedDayKey });
-  const logSet = useMutation(api.workoutLogs.logSet);
-
-  // Notes: per-day batch + previous-session hints.
-  const exerciseNotes = useQuery(api.workoutLogs.getNotesForDay, { dayKey: selectedDayKey });
-  const exerciseIds = exercises?.map((e) => e._id);
-
-  // Previous session logs: shows last-time values alongside today's inputs.
-  const previousLogs = useQuery(
-    api.workoutLogs.getPreviousLogsForExercises,
-    exerciseIds && exerciseIds.length > 0
-      ? { exerciseIds, beforeDayKey: selectedDayKey }
-      : 'skip',
-  );
-
-  const previousNotes = useQuery(
-    api.workoutLogs.getPreviousNotesForExercises,
-    exerciseIds && exerciseIds.length > 0
-      ? { exerciseIds, beforeDayKey: selectedDayKey }
-      : 'skip',
-  );
-  const upsertNote = useMutation(api.workoutLogs.upsertExerciseNote);
-
-  const handleLog = useCallback(
-    (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => {
-      return logSet({ exerciseId, dayKey: selectedDayKey, setNumber, reps, weight, ...(side ? { side } : {}) });
-    },
-    [logSet, selectedDayKey],
-  );
-
-  const handleSaveNote = useCallback(
-    (exerciseId: Id<'exercises'>, notes: string) => {
-      return upsertNote({ exerciseId, dayKey: selectedDayKey, notes });
-    },
-    [upsertNote, selectedDayKey],
-  );
-
-  // ── Local day cache ────────────────────────────────────────────────────────
-  // Persists fetched data across day switches so we never show a blank screen
-  // for a day the user already visited.  Swap `useRef<Map>` for an async
-  // storage read/write here when adding full offline persistence.
-  const dayCache = useRef<Map<string, CachedDay>>(new Map());
-
-  // exercises query is skipped (returns undefined) when there is no routine;
-  // treat it as ready in that case.
-  const exercisesReady = !routineId || exercises !== undefined;
-
-  useEffect(() => {
-    if (dayContext !== undefined && logs !== undefined && exercisesReady && exerciseNotes !== undefined) {
-      dayCache.current.set(selectedDayKey, {
-        dayContext: dayContext as CachedDay['dayContext'],
-        exercises: (exercises ?? []) as Exercise[],
-        logs: (logs ?? []) as Log[],
-        exerciseNotes: (exerciseNotes ?? []) as NoteDoc[],
-        previousNotes: (previousNotes ?? []) as NoteDoc[],
-        previousLogs: (previousLogs ?? []) as Log[],
-      });
-    }
-  }, [selectedDayKey, dayContext, exercises, logs, exercisesReady, exerciseNotes, previousNotes, previousLogs]);
-
-  const cached = dayCache.current.get(selectedDayKey);
-
-  // Prefer live data; fall back to cache while the new day's data is in-flight.
-  const displayContext = dayContext !== undefined ? (dayContext as CachedDay['dayContext']) : cached?.dayContext;
-  const displayExercises = exercises !== undefined ? (exercises as Exercise[]) : cached?.exercises;
-  const displayLogs = logs !== undefined ? (logs as Log[]) : cached?.logs;
-  const displayNotes = exerciseNotes !== undefined ? (exerciseNotes as NoteDoc[]) : (cached?.exerciseNotes ?? []);
-  const displayPreviousNotes = previousNotes !== undefined ? (previousNotes as NoteDoc[]) : (cached?.previousNotes ?? []);
-  const displayPreviousLogs = previousLogs !== undefined ? (previousLogs as Log[]) : (cached?.previousLogs ?? []);
-
-  const isLoading = displayContext === undefined;         // no data at all yet
-
-  const selectedDate = new Date(selectedDayKey + 'T12:00:00');
 
   const goToToday = () => {
     setWeekOffset(0);
@@ -542,7 +422,7 @@ export default function Workouts() {
       </View>
 
       <Text style={styles.dateLabel}>
-        {selectedDate.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}
+        {formatDayKeyLong(selectedDayKey)}
       </Text>
 
       <WeekNav
@@ -551,7 +431,10 @@ export default function Workouts() {
         selectedKey={selectedDayKey}
         onPrev={() => setWeekOffset((w) => w - 1)}
         onNext={() => setWeekOffset((w) => Math.min(w + 1, 0))}
-        onSelectDay={setSelectedDayKey}
+        onSelectDay={(key) => {
+          resetDayOpenProbe();
+          setSelectedDayKey(key);
+        }}
       />
 
       <DayPlannerModal
@@ -560,6 +443,7 @@ export default function Workouts() {
         currentRoutineId={routineId ?? null}
         onClose={() => setPlannerVisible(false)}
       />
+
 
 
 
@@ -660,5 +544,6 @@ const styles = StyleSheet.create({
   previousNoteLabel: { fontSize: 11, color: '#9CA3AF', fontWeight: '600' },
   previousNoteText: { flex: 1, fontSize: 11, color: '#9CA3AF', fontStyle: 'italic', lineHeight: 16 },
   sessionNotesInput: { borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 7, fontSize: 13, color: '#374151', backgroundColor: '#fafafa', minHeight: 40, textAlignVertical: 'top' },
+  noteSavingText: { fontSize: 11, color: '#9ca3af', marginTop: 4 },
   noteSaveErrorText: { fontSize: 11, color: '#EF4444', marginTop: 4 },
 });

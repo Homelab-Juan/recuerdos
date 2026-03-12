@@ -1,6 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { requireAuth, requireExerciseOwner } from "./authHelpers";
 
 // ─── Workout log mutations ────────────────────────────────────────────────────
 
@@ -28,25 +29,20 @@ export const logSet = mutation({
     side: v.optional(v.union(v.literal("left"), v.literal("right"))),
   },
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    const userId = await requireAuth(ctx);
+    await requireExerciseOwner(ctx, args.exerciseId, userId);
 
-    const exercise = await ctx.db.get(args.exerciseId);
-    if (!exercise) throw new Error("Exercise not found");
-    const routine = await ctx.db.get(exercise.routineId);
-    if (!routine || routine.userId !== userId) throw new Error("Not authorized");
-
+    // Use the compound set-level index for O(1) lookup; only filter on the
+    // optional `side` field (at most 2 candidates: left / right).
     const existing = await ctx.db
       .query("workoutLogs")
-      .withIndex("by_exercise_day", (q) =>
-        q.eq("exerciseId", args.exerciseId).eq("dayKey", args.dayKey),
+      .withIndex("by_exercise_day_set", (q) =>
+        q
+          .eq("exerciseId", args.exerciseId)
+          .eq("dayKey", args.dayKey)
+          .eq("setNumber", args.setNumber),
       )
-      .filter((q) =>
-        q.and(
-          q.eq(q.field("setNumber"), args.setNumber),
-          q.eq(q.field("side"), args.side),
-        ),
-      )
+      .filter((q) => q.eq(q.field("side"), args.side))
       .first();
 
     if (existing) {
@@ -59,14 +55,44 @@ export const logSet = mutation({
 
 // ─── Workout log queries ──────────────────────────────────────────────────────
 
+// ─── Session batch query ──────────────────────────────────────────────────────
+
+/**
+ * Combined session read: logs + notes for a day in ONE subscription.
+ *
+ * Replaces two separate subscriptions (getLogsForDay + getNotesForDay) with
+ * a single reactive read so a set-level log update only invalidates this one
+ * subscription instead of two.
+ *
+ * Cost: 2 index reads (both O(day-size)).
+ */
+export const getSessionData = query({
+  args: { dayKey: v.string() },
+  handler: async (ctx, { dayKey }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return { logs: [], notes: [] };
+    const [logs, notes] = await Promise.all([
+      ctx.db
+        .query("workoutLogs")
+        .withIndex("by_user_day", (q) =>
+          q.eq("userId", userId).eq("dayKey", dayKey),
+        )
+        .collect(),
+      ctx.db
+        .query("exerciseNotes")
+        .withIndex("by_user_day", (q) =>
+          q.eq("userId", userId).eq("dayKey", dayKey),
+        )
+        .collect(),
+    ]);
+    return { logs, notes };
+  },
+});
+
 /**
  * Get ALL logs for a user on a given day.
- *
- * Cost: 1 index read via by_user_day.  Result set is bounded by
- * (exercises × sets) for that day — practically ≤ 200 documents.
- *
- * The caller distributes results client-side to each ExerciseCard.
- * This avoids an N+1 pattern where each card fires its own subscription.
+ * Kept for backwards compatibility and analytics use.
+ * Prefer getSessionData for the active workout screen.
  */
 export const getLogsForDay = query({
   args: { dayKey: v.string() },
@@ -124,20 +150,15 @@ export const upsertExerciseNote = mutation({
     notes: v.string(),
   },
   handler: async (ctx, { exerciseId, dayKey, notes }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    const userId = await requireAuth(ctx);
+    await requireExerciseOwner(ctx, exerciseId, userId);
 
-    const exercise = await ctx.db.get(exerciseId);
-    if (!exercise) throw new Error("Exercise not found");
-    const routine = await ctx.db.get(exercise.routineId);
-    if (!routine || routine.userId !== userId) throw new Error("Not authorized");
-
+    // Use the three-field compound index for an O(1) deterministic lookup.
     const existing = await ctx.db
       .query("exerciseNotes")
-      .withIndex("by_user_day", (q) =>
-        q.eq("userId", userId).eq("dayKey", dayKey),
+      .withIndex("by_exercise_day", (q) =>
+        q.eq("userId", userId).eq("exerciseId", exerciseId).eq("dayKey", dayKey),
       )
-      .filter((q) => q.eq(q.field("exerciseId"), exerciseId))
       .first();
 
     if (notes.trim() === "") {

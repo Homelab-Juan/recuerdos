@@ -7,6 +7,63 @@ import SignIn from "./SignIn";
 import SignOut from "./SignOut";
 import Workouts from "./Workouts";
 
+interface QueryErrorBoundaryState {
+  hasError: boolean;
+  error: Error | null;
+}
+
+class QueryErrorBoundary extends React.Component<
+  { children: React.ReactNode; label: string },
+  QueryErrorBoundaryState
+> {
+  state: QueryErrorBoundaryState = { hasError: false, error: null };
+
+  static getDerivedStateFromError(error: Error): QueryErrorBoundaryState {
+    return { hasError: true, error };
+  }
+
+  handleReset = () => {
+    this.setState({ hasError: false, error: null });
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={errorStyles.container}>
+          <Text style={errorStyles.title}>Algo salió mal en {this.props.label}</Text>
+          <Text style={errorStyles.message} numberOfLines={3}>
+            {this.state.error?.message ?? 'Error desconocido'}
+          </Text>
+          <TouchableOpacity style={errorStyles.button} onPress={this.handleReset}>
+            <Text style={errorStyles.buttonText}>Reintentar</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const errorStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 12,
+  },
+  title: { fontSize: 16, fontWeight: '700', color: '#1f2937', textAlign: 'center' },
+  message: { fontSize: 13, color: '#6b7280', textAlign: 'center' },
+  button: {
+    marginTop: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: '#4F46E5',
+    borderRadius: 8,
+  },
+  buttonText: { color: '#fff', fontWeight: '600', fontSize: 14 },
+});
+
 // Architecture note:
 // selectedRoutineId is NO LONGER lifted to this root component.
 // Each tab manages its own scoped state independently — this prevents the
@@ -50,13 +107,21 @@ function AuthenticatedApp() {
         <SignOut />
       </View>
       <View style={styles.content}>
-        {/* Keep both trees mounted but hidden so state is preserved on tab switch */}
-        <View style={[styles.screen, tab !== 'workouts' && styles.hidden]}>
-          <Workouts />
-        </View>
-        <View style={[styles.screen, tab !== 'routines' && styles.hidden]}>
-          <Routines />
-        </View>
+        {/* Only mount the active tab so hidden tabs do not hold live subscriptions. */}
+        {tab === 'workouts' && (
+          <View style={styles.screen}>
+            <QueryErrorBoundary label="Entreno">
+              <Workouts />
+            </QueryErrorBoundary>
+          </View>
+        )}
+        {tab === 'routines' && (
+          <View style={styles.screen}>
+            <QueryErrorBoundary label="Rutinas">
+              <Routines />
+            </QueryErrorBoundary>
+          </View>
+        )}
       </View>
       <TabBar active={tab} onChange={setTab} />
     </SafeAreaView>
@@ -91,7 +156,6 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 12, paddingTop: 4 },
   content: { flex: 1 },
   screen: { flex: 1 },
-  hidden: { display: 'none' },
   tabBar: {
     flexDirection: 'row',
     backgroundColor: '#fff',

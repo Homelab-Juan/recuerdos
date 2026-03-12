@@ -1,6 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { requireAuth, requireRoutineOwner } from "./authHelpers";
 
 // ─── Calendar assignment queries ──────────────────────────────────────────────
 //
@@ -88,12 +89,8 @@ export const assignRoutine = mutation({
     routineId: v.id("routines"),
   },
   handler: async (ctx, { dayKey, routineId }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-
-    // Ownership check.
-    const routine = await ctx.db.get(routineId);
-    if (!routine || routine.userId !== userId) throw new Error("Not found");
+    const userId = await requireAuth(ctx);
+    await requireRoutineOwner(ctx, routineId, userId);
 
     const existing = await ctx.db
       .query("calendarAssignments")
@@ -121,8 +118,7 @@ export const assignRoutine = mutation({
 export const unassignDay = mutation({
   args: { dayKey: v.string() },
   handler: async (ctx, { dayKey }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    const userId = await requireAuth(ctx);
     const existing = await ctx.db
       .query("calendarAssignments")
       .withIndex("by_user_day", (q) =>
