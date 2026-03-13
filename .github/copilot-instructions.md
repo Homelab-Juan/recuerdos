@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Multi-tenant workout tracker built with **Expo / React Native** on the client and **Convex** on the backend, using **@convex-dev/auth** for authentication. The main product UI is in Spanish, but some auth/profile copy is still in English and has not been fully localized yet.
+Multi-tenant app built with **Expo / React Native** on the client and **Convex** on the backend, using **@convex-dev/auth** for authentication. The product started as a workout tracker and is now evolving into a modular personal life tracker platform. The main product UI is in Spanish, but some auth/profile copy is still in English and has not been fully localized yet.
 
 This app is currently centered on two mounted tabs:
 
@@ -10,6 +10,35 @@ This app is currently centered on two mounted tabs:
 - **Rutinas**: template management for routines and exercises.
 
 The app uses Expo Router for entry/layout, but the real shell and tab switching logic lives in `app/index.tsx`.
+
+## Product Shift: Modular Life Tracker
+
+The long-term direction is a configurable tracker platform, not a workout-only product.
+
+Planned tracker families include:
+
+- workouts
+- weight
+- medications
+- body measurements
+- pantry inventory
+- fridge inventory
+- groceries
+- habits
+- supplements
+- pets
+- household items
+- future custom trackers
+
+Design target:
+
+- New tracker types should be added mostly via config and metadata.
+- Core tables should be generic and reusable (`userTrackers`, `trackerEvents`, `trackerItems`, `trackerGoals`, `dashboardLayouts`, `dashboardModules`).
+- Tracker-specific fields should live in typed JSON payloads (`config` and `data`) to avoid repeated schema rewrites.
+
+Reference architecture for this shift is documented in:
+
+- `docs/modular-life-tracker-architecture.md`
 
 ## Core Domain Model
 
@@ -29,11 +58,17 @@ Important current fields:
 
 **`routineDays` is intentionally gone. Do not recreate it.** Routines are templates only; date binding belongs exclusively in `calendarAssignments`.
 
+## Transition Guidance
+
+- The current workout domain remains production-critical and should remain stable while modular tracker foundations are introduced.
+- Prefer additive migrations: introduce generic tracker modules in parallel rather than rewriting workout flows in one step.
+- Keep day-key conventions (`YYYY-MM-DD`) and user-scoped indexes as first-class constraints in both current and new modules.
+
 ## Current App Architecture
 
 - **Root providers** live in `app/_layout.tsx`: `GestureHandlerRootView`, `KeyboardProvider`, `ConvexAuthProvider`, and the custom `KeyboardToolbarProvider`.
 - **Auth providers** are GitHub and Google via Convex Auth in `convex/auth.ts`, with routes mounted from `convex/http.ts`.
-- **Main shell** is `app/index.tsx`, which handles auth states and keeps both `<Workouts />` and `<Routines />` mounted, hiding the inactive tab with `display: 'none'` to preserve state.
+- **Main shell** is `app/index.tsx`, which handles auth states and conditionally mounts only the active tab (`Workouts` or `Routines`) to avoid background live subscriptions.
 - **Keyboard accessory** is global. `app/components/KeyboardToolbar.tsx` provides prev/next controls plus a context-driven action label, and screens override it with `useKeyboardAction(...)`.
 - **Workout day selection** is calendar-driven. `app/Workouts.tsx` derives visible week days from `weekOffset` and stores the selected day as a `dayKey` string.
 - **Day planning** is handled by `app/components/DayPlannerModal.tsx`, which assigns, switches, or removes a routine for a specific day.
@@ -48,11 +83,18 @@ Important current fields:
 - **Workouts currently depends on these live data sources**:
 	- `calendar.getTodayContext({ dayKey })`
 	- `routines.getExercises({ routineId })` when assigned
-	- `workoutLogs.getLogsForDay({ dayKey })`
-	- `workoutLogs.getNotesForDay({ dayKey })`
+	- `workoutLogs.getSessionData({ dayKey })`
 	- `workoutLogs.getPreviousLogsForExercises({ exerciseIds, beforeDayKey })` when exercises exist
 	- `workoutLogs.getPreviousNotesForExercises({ exerciseIds, beforeDayKey })` when exercises exist
-- **Workouts also keeps a local in-memory day cache** keyed by `dayKey` so previously visited days do not flash blank while subscriptions swap.
+- **Workouts also keeps a local in-memory day cache** keyed by `dayKey` via `app/hooks/useWorkoutDay.ts` so previously visited days do not flash blank while subscriptions swap.
+
+## Modular Tracker Rules (New Features)
+
+- Prefer implementing non-workout domains on top of generic tracker primitives rather than adding one-off domain tables.
+- Use batch reads for dashboard modules and tracker detail screens; never open one subscription per list item/card.
+- Keep ownership enforcement centralized and defensive (`requireAuth` + parent ownership check).
+- Keep tracker payloads flexible but validated at API boundaries (field schema metadata + runtime guards).
+- Avoid heavy join-like query waterfalls. Use denormalized read helpers where needed (`trackerType`, precomputed day keys, etc.).
 
 ## Index Strategy
 
