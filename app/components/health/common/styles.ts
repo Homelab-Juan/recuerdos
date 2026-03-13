@@ -2,22 +2,27 @@ import { StyleSheet } from "react-native";
 
 export const healthSharedStyles = StyleSheet.create({
   card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
-    padding: 12,
+    backgroundColor: "#f7f8f7",
+    borderRadius: 18,
+    padding: 14,
     borderWidth: 1,
-    borderColor: "#e2e8e4",
+    borderColor: "#d8dfdb",
+    shadowColor: "#000",
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   cardTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#20352c",
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#1f352d",
   },
   cardSubtitle: {
     marginTop: 4,
     marginBottom: 10,
-    color: "#648171",
-    fontSize: 13,
+    color: "#5f786b",
+    fontSize: 14,
   },
   label: {
     marginTop: 10,

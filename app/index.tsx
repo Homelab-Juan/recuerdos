@@ -4,6 +4,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { t } from "../src/i18n";
 import Health from "./Health";
+import HealthHistoryScreen from "./HealthHistoryScreen";
 import Routines from "./Routines";
 import SignIn from "./SignIn";
 import SignOut from "./SignOut";
@@ -75,7 +76,7 @@ const errorStyles = StyleSheet.create({
 // The shared data contract is now the calendar: Workouts navigates days and
 // reads assignments; Routines manages the exercise templates.
 
-type Tab = 'workouts' | 'routines' | 'health';
+type Tab = 'workouts' | 'routines' | 'health' | 'health_history';
 
 function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void }) {
   return (
@@ -102,6 +103,14 @@ function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void 
       >
         <Text style={[styles.tabBarLabel, active === 'health' && styles.tabBarLabelActive]}>
           ❤️ {t("tabs.health")}
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.tabBarBtn, active === 'health_history' && styles.tabBarBtnActive]}
+        onPress={() => onChange('health_history')}
+      >
+        <Text style={[styles.tabBarLabel, active === 'health_history' && styles.tabBarLabelActive]}>
+          📚 {t("tabs.health_history")}
         </Text>
       </TouchableOpacity>
     </View>
@@ -136,6 +145,13 @@ function AuthenticatedApp() {
           <View style={styles.screen}>
             <QueryErrorBoundary label={t("tabs.health")}>
               <Health />
+            </QueryErrorBoundary>
+          </View>
+        )}
+        {tab === 'health_history' && (
+          <View style={styles.screen}>
+            <QueryErrorBoundary label={t("tabs.health_history")}>
+              <HealthHistoryScreen />
             </QueryErrorBoundary>
           </View>
         )}

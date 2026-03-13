@@ -12,6 +12,23 @@ export function dayKeyToDate(dayKey: string): Date {
   return new Date(dayKey + 'T12:00:00');
 }
 
+/**
+ * Formats a day key as a short locale-aware date string (e.g. "05/03/2026" in es-ES).
+ * Uses the system locale so it respects regional settings automatically.
+ */
+export function formatDisplayDate(dayKey: string): string {
+  try {
+    const date = dayKeyToDate(dayKey);
+    return new Intl.DateTimeFormat(undefined, {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(date);
+  } catch {
+    return dayKey;
+  }
+}
+
 /** Formats a day key as a long Spanish date (e.g. "lunes, 5 de enero"). */
 export function formatDayKeyLong(dayKey: string): string {
   return dayKeyToDate(dayKey).toLocaleDateString('es-ES', {

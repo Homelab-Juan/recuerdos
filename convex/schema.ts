@@ -129,6 +129,9 @@ const schema = defineSchema({
     trackerType: v.string(),
     occurredAt: v.number(),
     dayKey: v.string(),
+    parentEventId: v.optional(v.id("trackerEvents")),
+    cycleDay: v.optional(v.number()),
+    cycleLength: v.optional(v.number()),
     data: v.any(),
     source: v.optional(v.string()),
     tags: v.optional(v.array(v.string())),
@@ -138,7 +141,9 @@ const schema = defineSchema({
   })
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_user_tracker_day", ["userId", "trackerId", "dayKey"])
-    .index("by_user_tracker_time", ["userId", "trackerId", "occurredAt"]),
+    .index("by_user_tracker_time", ["userId", "trackerId", "occurredAt"])
+    .index("by_user_parent", ["userId", "parentEventId"])
+    .index("by_user_parent_cycleDay", ["userId", "parentEventId", "cycleDay"]),
 
   trackerItems: defineTable({
     userId: v.id("users"),

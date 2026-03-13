@@ -1,7 +1,7 @@
 import React from "react";
 import { Text, TextInput, TouchableOpacity, View } from "react-native";
-import { t } from "../../../src/i18n";
-import { healthSharedStyles as shared } from "./styles";
+import { t } from "../../../../src/i18n";
+import { healthSharedStyles as shared } from "../common/styles";
 
 type HealthSetupCardProps = {
   currentWeight: string;

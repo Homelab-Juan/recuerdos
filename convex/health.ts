@@ -25,6 +25,8 @@ const SIDE_EFFECT_OPTIONS = [
   "none",
 ] as const;
 
+const INJECTION_CYCLE_LENGTH = 7;
+
 const MEASUREMENT_FIELDS = [
   "body_fat",
   "waist",
@@ -40,6 +42,143 @@ type MedicationOption = (typeof MEDICATION_OPTIONS)[number];
 type TrackerType = "weight" | "medication" | "measurement";
 
 type TrackerDoc = Doc<"userTrackers">;
+
+type SideEffectEntry = {
+  effect: string;
+  severity?: number;
+};
+
+type HistorySideEffectRow = {
+  eventId: Id<"trackerEvents">;
+  dayKey: string;
+  occurredAt: number;
+  sideEffects: SideEffectEntry[];
+  notes?: string;
+  cycleDay?: number;
+  parentEventId?: Id<"trackerEvents">;
+  source: "injection_cycle";
+};
+
+type InjectionPayload = {
+  medication: string;
+  doseMg: number;
+  site: string;
+  cycleLength: number;
+};
+
+function isObjectLike(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object";
+}
+
+function getHealthSubtype(data: Record<string, unknown>): string | null {
+  if (data.entryType !== "health") return null;
+  return typeof data.subType === "string" ? data.subType : null;
+}
+
+function readInjectionPayload(data: Record<string, unknown>): InjectionPayload | null {
+  const subtype = getHealthSubtype(data);
+  if (subtype !== "injection") return null;
+
+  const payload = isObjectLike(data.payload) ? data.payload : null;
+  if (!payload) return null;
+  if (typeof payload.medication !== "string") return null;
+  if (typeof payload.doseMg !== "number") return null;
+  if (typeof payload.site !== "string") return null;
+
+  const cycleLength =
+    typeof payload.cycleLength === "number" && payload.cycleLength > 0
+      ? Math.round(payload.cycleLength)
+      : INJECTION_CYCLE_LENGTH;
+
+  return {
+    medication: payload.medication,
+    doseMg: payload.doseMg,
+    site: payload.site,
+    cycleLength,
+  };
+}
+
+function readLegacyInjectionPayload(data: Record<string, unknown>): InjectionPayload | null {
+  if (data.entryType !== "injection") return null;
+  if (typeof data.medication !== "string") return null;
+  if (typeof data.doseMg !== "number") return null;
+  if (typeof data.site !== "string") return null;
+
+  return {
+    medication: data.medication,
+    doseMg: data.doseMg,
+    site: data.site,
+    cycleLength: INJECTION_CYCLE_LENGTH,
+  };
+}
+
+function readAnyInjectionPayload(data: Record<string, unknown>): InjectionPayload | null {
+  return readInjectionPayload(data) ?? readLegacyInjectionPayload(data);
+}
+
+function readHealthSideEffects(data: Record<string, unknown>): SideEffectEntry[] {
+  const subtype = getHealthSubtype(data);
+  if (subtype !== "injection_day_effects") return [];
+  const payload = isObjectLike(data.payload) ? data.payload : null;
+  const source = payload && Array.isArray(payload.sideEffects) ? payload.sideEffects : [];
+
+  return source
+    .map((item) => {
+      if (!isObjectLike(item)) return null;
+      if (typeof item.effect !== "string") return null;
+      const severity =
+        typeof item.severity === "number" && item.severity >= 0 ? item.severity : undefined;
+      return { effect: item.effect, ...(severity !== undefined ? { severity } : {}) };
+    })
+    .filter((item): item is SideEffectEntry => Boolean(item));
+}
+
+function readLegacySideEffects(data: Record<string, unknown>): SideEffectEntry[] {
+  if (data.entryType !== "side_effects") return [];
+  if (!Array.isArray(data.sideEffects)) return [];
+  return data.sideEffects
+    .filter((effect): effect is string => typeof effect === "string")
+    .map((effect) => ({ effect }));
+}
+
+function readAnySideEffects(data: Record<string, unknown>): SideEffectEntry[] {
+  const modern = readHealthSideEffects(data);
+  if (modern.length > 0) return modern;
+  return readLegacySideEffects(data);
+}
+
+function readCycleOnlySideEffects(data: Record<string, unknown>): SideEffectEntry[] {
+  return readHealthSideEffects(data);
+}
+
+function sanitizeSideEffects(input: SideEffectEntry[]): SideEffectEntry[] {
+  return input
+    .filter((entry) => (SIDE_EFFECT_OPTIONS as readonly string[]).includes(entry.effect))
+    .map((entry) => {
+      const severity =
+        typeof entry.severity === "number" && entry.severity >= 1 && entry.severity <= 10
+          ? Math.round(entry.severity)
+          : undefined;
+      return {
+        effect: entry.effect,
+        ...(severity !== undefined ? { severity } : {}),
+      };
+    });
+}
+
+function readEffectNotes(data: Record<string, unknown>): string | undefined {
+  const subtype = getHealthSubtype(data);
+  if (subtype === "injection_day_effects") {
+    const payload = isObjectLike(data.payload) ? data.payload : null;
+    return payload && typeof payload.notes === "string" ? payload.notes : undefined;
+  }
+
+  if (data.entryType === "side_effects" && typeof data.notes === "string") {
+    return data.notes;
+  }
+
+  return undefined;
+}
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
@@ -63,6 +202,27 @@ function dayDiff(fromDayKey: string, toDayKeyValue: string): number {
   const from = parseDayKey(fromDayKey).getTime();
   const to = parseDayKey(toDayKeyValue).getTime();
   return Math.round((to - from) / (24 * 60 * 60 * 1000));
+}
+
+function isValidDayKey(dayKey: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return false;
+  const date = parseDayKey(dayKey);
+  return !Number.isNaN(date.getTime()) && toDayKey(date) === dayKey;
+}
+
+function mergeOccurredAtWithDayKey(occurredAt: number, dayKey: string): number {
+  const base = parseDayKey(dayKey);
+  const source = new Date(occurredAt);
+  if (Number.isNaN(base.getTime()) || Number.isNaN(source.getTime())) {
+    return occurredAt;
+  }
+  base.setHours(
+    source.getHours(),
+    source.getMinutes(),
+    source.getSeconds(),
+    source.getMilliseconds(),
+  );
+  return base.getTime();
 }
 
 function coerceMedication(value: string): MedicationOption {
@@ -177,6 +337,157 @@ const measurementDataValidator = v.object({
   calves: v.optional(v.number()),
   neck: v.optional(v.number()),
 });
+
+const sideEffectEntryValidator = v.object({
+  effect: v.string(),
+  severity: v.optional(v.number()),
+});
+
+async function upsertInjectionCycleDayEffects(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  injectionEventId: Id<"trackerEvents">,
+  dayKey: string,
+  cycleDay: number,
+  sideEffects: SideEffectEntry[],
+  notes?: string,
+) {
+  const injectionEvent = await ctx.db.get(injectionEventId);
+  if (!injectionEvent || injectionEvent.deletedAt || injectionEvent.userId !== userId) {
+    throw new Error("Inyección no encontrada");
+  }
+
+  const injectionData = (injectionEvent.data ?? {}) as Record<string, unknown>;
+  const injectionPayload = readAnyInjectionPayload(injectionData);
+  if (!injectionPayload) throw new Error("Evento de inyección inválido");
+
+  const cycleLength = INJECTION_CYCLE_LENGTH;
+
+  if (cycleDay < 1 || cycleDay > INJECTION_CYCLE_LENGTH) {
+    throw new Error("cycleDay fuera de rango para el ciclo");
+  }
+
+  const cleanedEffects = sanitizeSideEffects(sideEffects);
+  const now = Date.now();
+
+  const existing = await ctx.db
+    .query("trackerEvents")
+    .withIndex("by_user_parent_cycleDay", (q) =>
+      q
+        .eq("userId", userId)
+        .eq("parentEventId", injectionEventId)
+        .eq("cycleDay", cycleDay),
+    )
+    .first();
+
+  const data = {
+    entryType: "health",
+    subType: "injection_day_effects",
+    payload: {
+      sideEffects: cleanedEffects,
+      ...(notes ? { notes } : {}),
+    },
+  };
+
+  if (existing) {
+    await ctx.db.patch(existing._id, {
+      dayKey,
+      occurredAt: now,
+      cycleLength,
+      data,
+      source: "manual",
+      updatedAt: now,
+      deletedAt: undefined,
+    });
+    await ctx.db.patch(injectionEvent.trackerId, { lastEventAt: now });
+    return existing._id;
+  }
+
+  const childId = await ctx.db.insert("trackerEvents", {
+    userId,
+    trackerId: injectionEvent.trackerId,
+    trackerType: injectionEvent.trackerType,
+    occurredAt: now,
+    dayKey,
+    parentEventId: injectionEventId,
+    cycleDay,
+    cycleLength,
+    data,
+    source: "manual",
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  await ctx.db.patch(injectionEvent.trackerId, { lastEventAt: now });
+  return childId;
+}
+
+async function getUserHealthTrackers(ctx: QueryCtx, userId: Id<"users">) {
+  const trackers = await getTrackersByType(ctx, userId);
+  return {
+    weightTracker: trackers.weight,
+    medicationTracker: trackers.medication,
+    measurementTracker: trackers.measurement,
+  };
+}
+
+async function getOwnedEventOrThrow(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  eventId: Id<"trackerEvents">,
+) {
+  const event = await ctx.db.get(eventId);
+  if (!event || event.deletedAt || event.userId !== userId) {
+    throw new Error("Evento no encontrado");
+  }
+  return event;
+}
+
+function eventIsWeight(event: Doc<"trackerEvents">): boolean {
+  const data = (event.data ?? {}) as Record<string, unknown>;
+  return event.trackerType === "weight" && data.entryType === "weight";
+}
+
+function eventIsMeasurements(event: Doc<"trackerEvents">): boolean {
+  const data = (event.data ?? {}) as Record<string, unknown>;
+  return event.trackerType === "measurement" && data.entryType === "measurements";
+}
+
+function eventIsInjection(event: Doc<"trackerEvents">): boolean {
+  if (event.trackerType !== "medication" || event.parentEventId) return false;
+  const data = (event.data ?? {}) as Record<string, unknown>;
+  return readAnyInjectionPayload(data) !== null;
+}
+
+function readMeasurementValues(data: Record<string, unknown>): Record<string, number> {
+  const payload: Record<string, number> = {};
+  for (const field of MEASUREMENT_FIELDS) {
+    const value = data[field];
+    if (typeof value === "number" && !Number.isNaN(value)) {
+      payload[field] = value;
+    }
+  }
+  return payload;
+}
+
+function eventToSideEffectRow(event: Doc<"trackerEvents">): HistorySideEffectRow | null {
+  const data = (event.data ?? {}) as Record<string, unknown>;
+  const sideEffects = readCycleOnlySideEffects(data);
+  if (sideEffects.length === 0) return null;
+
+  const notes = readEffectNotes(data);
+  const subtype = getHealthSubtype(data);
+  return {
+    eventId: event._id,
+    dayKey: event.dayKey,
+    occurredAt: event.occurredAt,
+    sideEffects,
+    ...(notes ? { notes } : {}),
+    ...(typeof event.cycleDay === "number" ? { cycleDay: Math.round(event.cycleDay) } : {}),
+    ...(event.parentEventId ? { parentEventId: event.parentEventId } : {}),
+    source: "injection_cycle",
+  };
+}
 
 export const getSetupState = query({
   args: {},
@@ -379,15 +690,13 @@ export const getDashboard = query({
     const latestInjection = medicationEvents.find((event) => {
       if (event.deletedAt) return false;
       const data = event.data as Record<string, unknown>;
-      return data.entryType === "injection";
+      return readAnyInjectionPayload(data) !== null;
     }) ?? null;
 
     const latestSideEffects = medicationEvents.find((event) => {
       if (event.deletedAt) return false;
       const data = event.data as Record<string, unknown>;
-      if (data.entryType === "side_effects") return true;
-      if (data.entryType !== "injection") return false;
-      return Array.isArray(data.sideEffects) && data.sideEffects.length > 0;
+      return readAnySideEffects(data).length > 0;
     }) ?? null;
 
     const nextInjectionInDays =
@@ -407,10 +716,10 @@ export const getDashboard = query({
         if (event.trackerType === "weight" && data.entryType === "weight") {
           return { label: "Weight logged", dayKey: event.dayKey };
         }
-        if (event.trackerType === "medication" && data.entryType === "injection") {
+        if (event.trackerType === "medication" && readAnyInjectionPayload(data) !== null) {
           return { label: "Injection logged", dayKey: event.dayKey };
         }
-        if (event.trackerType === "medication" && data.entryType === "side_effects") {
+        if (event.trackerType === "medication" && readAnySideEffects(data).length > 0) {
           return { label: "Side effects", dayKey: event.dayKey };
         }
         if (event.trackerType === "measurement" && data.entryType === "measurements") {
@@ -457,12 +766,12 @@ export const getDashboard = query({
       injectionsLogged: weekMedicationEvents.filter((event) => {
         if (event.deletedAt) return false;
         const data = event.data as Record<string, unknown>;
-        return data.entryType === "injection";
+        return readAnyInjectionPayload(data) !== null;
       }).length,
       sideEffectsLogged: weekMedicationEvents.filter((event) => {
         if (event.deletedAt) return false;
         const data = event.data as Record<string, unknown>;
-        return data.entryType === "side_effects";
+        return readAnySideEffects(data).length > 0;
       }).length,
     };
 
@@ -486,7 +795,7 @@ export const getDashboard = query({
         const hasInjection = events.some((event) => {
           if (event.deletedAt) return false;
           const data = event.data as Record<string, unknown>;
-          return data.entryType === "injection";
+          return readAnyInjectionPayload(data) !== null;
         });
 
         if (!hasInjection) break;
@@ -710,7 +1019,6 @@ export const logInjection = mutation({
     ),
     doseMg: v.number(),
     site: v.string(),
-    sideEffects: v.array(v.string()),
     notes: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -725,19 +1033,25 @@ export const logInjection = mutation({
     if (!tracker) throw new Error("Configura el tracker de medicación primero");
 
     const now = Date.now();
-    await ctx.db.insert("trackerEvents", {
+    const normalizedCycleLength = INJECTION_CYCLE_LENGTH;
+
+    const injectionEventId = await ctx.db.insert("trackerEvents", {
       userId,
       trackerId: tracker._id,
       trackerType: "medication",
       occurredAt: now,
       dayKey: args.dayKey,
+      cycleLength: normalizedCycleLength,
       data: {
-        entryType: "injection",
-        medication: args.medication,
-        doseMg: args.doseMg,
-        site: args.site,
-        sideEffects: args.sideEffects,
-        ...(args.notes ? { notes: args.notes } : {}),
+        entryType: "health",
+        subType: "injection",
+        payload: {
+          medication: args.medication,
+          doseMg: args.doseMg,
+          site: args.site,
+          cycleLength: normalizedCycleLength,
+          ...(args.notes?.trim() ? { notes: args.notes.trim() } : {}),
+        },
       },
       source: "manual",
       createdAt: now,
@@ -752,6 +1066,38 @@ export const logInjection = mutation({
         selectedMedication: args.medication,
       },
     });
+
+    return { injectionEventId };
+  },
+});
+
+export const logInjectionDayEffects = mutation({
+  args: {
+    injectionEventId: v.id("trackerEvents"),
+    dayKey: v.string(),
+    cycleDay: v.number(),
+    sideEffects: v.array(sideEffectEntryValidator),
+    notes: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+
+    const cycleDay = Math.round(args.cycleDay);
+    if (cycleDay < 1 || cycleDay > INJECTION_CYCLE_LENGTH) {
+      throw new Error("cycleDay debe estar entre 1 y 7");
+    }
+
+    const childEventId = await upsertInjectionCycleDayEffects(
+      ctx,
+      userId,
+      args.injectionEventId,
+      args.dayKey,
+      cycleDay,
+      args.sideEffects,
+      args.notes?.trim(),
+    );
+
+    return { childEventId };
   },
 });
 
@@ -771,28 +1117,409 @@ export const logSideEffects = mutation({
 
     if (!tracker) throw new Error("Configura el tracker de medicación primero");
 
-    const sanitizedEffects = args.sideEffects.filter((effect) =>
-      (SIDE_EFFECT_OPTIONS as readonly string[]).includes(effect),
-    );
+    const recentEvents = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_tracker_time", (q) =>
+        q.eq("userId", userId).eq("trackerId", tracker._id),
+      )
+      .order("desc")
+      .take(120);
 
-    const now = Date.now();
-    await ctx.db.insert("trackerEvents", {
-      userId,
-      trackerId: tracker._id,
-      trackerType: "medication",
-      occurredAt: now,
-      dayKey: args.dayKey,
-      data: {
-        entryType: "side_effects",
-        sideEffects: sanitizedEffects,
-        ...(args.notes ? { notes: args.notes } : {}),
-      },
-      source: "manual",
-      createdAt: now,
-      updatedAt: now,
+    const parentInjection = recentEvents.find((event) => {
+      if (event.deletedAt) return false;
+      if (event.parentEventId) return false;
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      const payload = readAnyInjectionPayload(data);
+      if (!payload) return false;
+      const cycleLength =
+        typeof event.cycleLength === "number" && event.cycleLength > 0
+          ? Math.round(event.cycleLength)
+          : payload.cycleLength;
+      const delta = dayDiff(event.dayKey, args.dayKey);
+      return delta >= 0 && delta < cycleLength;
     });
 
-    await ctx.db.patch(tracker._id, { lastEventAt: now });
+    if (!parentInjection) {
+      throw new Error("Primero registra una inyección para este ciclo");
+    }
+
+    const cycleLength =
+      typeof parentInjection.cycleLength === "number" && parentInjection.cycleLength > 0
+        ? Math.round(parentInjection.cycleLength)
+        : INJECTION_CYCLE_LENGTH;
+    const cycleDay = dayDiff(parentInjection.dayKey, args.dayKey) + 1;
+    if (cycleDay < 1 || cycleDay > cycleLength) {
+      throw new Error("Ese día está fuera del ciclo de la inyección");
+    }
+
+    const sideEffects = args.sideEffects
+      .filter((effect): effect is string => typeof effect === "string")
+      .map((effect) => ({ effect }));
+
+    const childEventId = await upsertInjectionCycleDayEffects(
+      ctx,
+      userId,
+      parentInjection._id,
+      args.dayKey,
+      cycleDay,
+      sideEffects,
+      args.notes?.trim(),
+    );
+
+    return { childEventId, injectionEventId: parentInjection._id, cycleDay };
+  },
+});
+
+export const getActiveInjectionCycleDay = query({
+  args: {
+    dayKey: v.string(),
+  },
+  handler: async (ctx, { dayKey }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return null;
+
+    const trackers = await getTrackersByType(ctx, userId);
+    const medicationTracker = trackers.medication;
+    if (!medicationTracker) return null;
+
+    const events = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_tracker_time", (q) =>
+        q.eq("userId", userId).eq("trackerId", medicationTracker._id),
+      )
+      .order("desc")
+      .take(120);
+
+    const activeInjection = events.find((event) => {
+      if (event.deletedAt) return false;
+      if (event.parentEventId) return false;
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      const payload = readAnyInjectionPayload(data);
+      if (!payload) return false;
+
+      const cycleLength =
+        typeof event.cycleLength === "number" && event.cycleLength > 0
+          ? Math.round(event.cycleLength)
+          : INJECTION_CYCLE_LENGTH;
+
+      const delta = dayDiff(event.dayKey, dayKey);
+      return delta >= 0 && delta < cycleLength;
+    });
+
+    if (!activeInjection) return null;
+
+    const data = (activeInjection.data ?? {}) as Record<string, unknown>;
+    const payload = readAnyInjectionPayload(data);
+    if (!payload) return null;
+
+    const cycleLength =
+      typeof activeInjection.cycleLength === "number" && activeInjection.cycleLength > 0
+        ? Math.round(activeInjection.cycleLength)
+        : INJECTION_CYCLE_LENGTH;
+    const cycleDay = dayDiff(activeInjection.dayKey, dayKey) + 1;
+
+    if (cycleDay < 1 || cycleDay > cycleLength) return null;
+
+    const child = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_parent_cycleDay", (q) =>
+        q
+          .eq("userId", userId)
+          .eq("parentEventId", activeInjection._id)
+          .eq("cycleDay", cycleDay),
+      )
+      .first();
+
+    const childData = (child?.data ?? {}) as Record<string, unknown>;
+    const childPayload = isObjectLike(childData.payload) ? childData.payload : null;
+
+    return {
+      injectionEventId: activeInjection._id,
+      injectionDayKey: activeInjection.dayKey,
+      medication: payload.medication,
+      doseMg: payload.doseMg,
+      cycleDay,
+      cycleLength,
+      dayKey,
+      existingEffects: child && !child.deletedAt ? readHealthSideEffects(childData) : [],
+      existingNotes:
+        child && !child.deletedAt && childPayload && typeof childPayload.notes === "string"
+          ? childPayload.notes
+          : "",
+    };
+  },
+});
+
+export const getInjectionCycle = query({
+  args: {
+    injectionEventId: v.id("trackerEvents"),
+  },
+  handler: async (ctx, { injectionEventId }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return null;
+
+    const injection = await ctx.db.get(injectionEventId);
+    if (!injection || injection.deletedAt || injection.userId !== userId) return null;
+
+    const injectionData = (injection.data ?? {}) as Record<string, unknown>;
+    const payload = readAnyInjectionPayload(injectionData);
+    if (!payload) return null;
+
+    const cycleLength = INJECTION_CYCLE_LENGTH;
+
+    const childEvents = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_parent", (q) =>
+        q.eq("userId", userId).eq("parentEventId", injectionEventId),
+      )
+      .collect();
+
+    const childByDay = new Map<number, { eventId: Id<"trackerEvents">; effects: SideEffectEntry[]; notes?: string }>();
+    for (const child of childEvents) {
+      if (child.deletedAt) continue;
+      if (typeof child.cycleDay !== "number") continue;
+
+      const childData = (child.data ?? {}) as Record<string, unknown>;
+      const subtype = getHealthSubtype(childData);
+      if (subtype !== "injection_day_effects") continue;
+
+      const payloadData = isObjectLike(childData.payload) ? childData.payload : {};
+      const effects = readHealthSideEffects(childData);
+      const notes = typeof payloadData.notes === "string" ? payloadData.notes : undefined;
+      childByDay.set(Math.round(child.cycleDay), {
+        eventId: child._id,
+        effects,
+        ...(notes ? { notes } : {}),
+      });
+    }
+
+    const days = Array.from({ length: cycleLength }, (_, idx) => {
+      const cycleDay = idx + 1;
+      const existing = childByDay.get(cycleDay);
+      return {
+        cycleDay,
+        dayKey: addDays(injection.dayKey, cycleDay - 1),
+        eventId: existing?.eventId,
+        effects: existing?.effects ?? [],
+        notes: existing?.notes,
+      };
+    });
+
+    return {
+      injection: {
+        _id: injection._id,
+        dayKey: injection.dayKey,
+        occurredAt: injection.occurredAt,
+        medication: payload.medication,
+        doseMg: payload.doseMg,
+        site: payload.site,
+        cycleLength,
+      },
+      days,
+    };
+  },
+});
+
+export const listWeightHistory = query({
+  args: {
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { limit }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const safeLimit = Math.max(10, Math.min(limit ?? 120, 300));
+    const { weightTracker } = await getUserHealthTrackers(ctx, userId);
+    if (!weightTracker) return [];
+
+    const events = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_tracker_time", (q) =>
+        q.eq("userId", userId).eq("trackerId", weightTracker._id),
+      )
+      .order("desc")
+      .take(safeLimit * 2);
+
+    return events
+      .filter((event) => !event.deletedAt && eventIsWeight(event))
+      .slice(0, safeLimit)
+      .map((event) => {
+        const data = (event.data ?? {}) as Record<string, unknown>;
+        return {
+          eventId: event._id,
+          dayKey: event.dayKey,
+          occurredAt: event.occurredAt,
+          weight: data.weight as number,
+          note: typeof data.note === "string" ? data.note : undefined,
+        };
+      });
+  },
+});
+
+export const listMeasurementHistory = query({
+  args: {
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { limit }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const safeLimit = Math.max(10, Math.min(limit ?? 120, 300));
+    const { measurementTracker } = await getUserHealthTrackers(ctx, userId);
+    if (!measurementTracker) return [];
+
+    const events = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_tracker_time", (q) =>
+        q.eq("userId", userId).eq("trackerId", measurementTracker._id),
+      )
+      .order("desc")
+      .take(safeLimit * 2);
+
+    return events
+      .filter((event) => !event.deletedAt && eventIsMeasurements(event))
+      .slice(0, safeLimit)
+      .map((event) => {
+        const data = (event.data ?? {}) as Record<string, unknown>;
+        return {
+          eventId: event._id,
+          dayKey: event.dayKey,
+          occurredAt: event.occurredAt,
+          values: readMeasurementValues(data),
+          note: typeof data.note === "string" ? data.note : undefined,
+        };
+      });
+  },
+});
+
+export const listSideEffectsHistory = query({
+  args: {
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { limit }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const safeLimit = Math.max(10, Math.min(limit ?? 180, 400));
+    const { medicationTracker } = await getUserHealthTrackers(ctx, userId);
+    if (!medicationTracker) return [];
+
+    const events = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_tracker_time", (q) =>
+        q.eq("userId", userId).eq("trackerId", medicationTracker._id),
+      )
+      .order("desc")
+      .take(safeLimit * 2);
+
+    return events
+      .filter((event) => !event.deletedAt)
+      .map((event) => eventToSideEffectRow(event))
+      .filter((row): row is HistorySideEffectRow => Boolean(row))
+      .slice(0, safeLimit);
+  },
+});
+
+export const listInjectionCycles = query({
+  args: {
+    dayKey: v.optional(v.string()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { dayKey, limit }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const todayKey = dayKey ?? toDayKey(new Date());
+    const safeLimit = Math.max(3, Math.min(limit ?? 12, 30));
+
+    const trackers = await getTrackersByType(ctx, userId);
+    const medicationTracker = trackers.medication;
+    if (!medicationTracker) return [];
+
+    const events = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_tracker_time", (q) =>
+        q.eq("userId", userId).eq("trackerId", medicationTracker._id),
+      )
+      .order("desc")
+      .take(240);
+
+    const injections = events
+      .filter((event) => {
+        if (event.deletedAt) return false;
+        if (event.parentEventId) return false;
+        const data = (event.data ?? {}) as Record<string, unknown>;
+        return readAnyInjectionPayload(data) !== null;
+      })
+      .slice(0, safeLimit);
+
+    const summaries = await Promise.all(
+      injections.map(async (injection) => {
+        const injectionData = (injection.data ?? {}) as Record<string, unknown>;
+        const payload = readAnyInjectionPayload(injectionData);
+        if (!payload) return null;
+
+        const cycleLength = INJECTION_CYCLE_LENGTH;
+
+        const childEvents = await ctx.db
+          .query("trackerEvents")
+          .withIndex("by_user_parent", (q) =>
+            q.eq("userId", userId).eq("parentEventId", injection._id),
+          )
+          .collect();
+
+        const byCycleDay = new Map<number, SideEffectEntry[]>();
+        for (const child of childEvents) {
+          if (child.deletedAt || typeof child.cycleDay !== "number") continue;
+          const childData = (child.data ?? {}) as Record<string, unknown>;
+          const subtype = getHealthSubtype(childData);
+          if (subtype !== "injection_day_effects") continue;
+          byCycleDay.set(Math.round(child.cycleDay), readHealthSideEffects(childData));
+        }
+
+        const counts = new Map<string, number>();
+        let daysLogged = 0;
+        const elapsed = Math.max(0, dayDiff(injection.dayKey, todayKey)) + 1;
+
+        const dayStatuses = Array.from({ length: cycleLength }, (_, idx) => {
+          const cycleDay = idx + 1;
+          const effects = byCycleDay.get(cycleDay) ?? [];
+          if (effects.length > 0) daysLogged += 1;
+          for (const entry of effects) {
+            counts.set(entry.effect, (counts.get(entry.effect) ?? 0) + 1);
+          }
+          const reached = cycleDay <= elapsed;
+          return {
+            cycleDay,
+            effectsCount: effects.length,
+            reached,
+          };
+        });
+
+        const mostCommonEffects = Array.from(counts.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([effect]) => effect);
+
+        return {
+          injection: {
+            _id: injection._id,
+            dayKey: injection.dayKey,
+            occurredAt: injection.occurredAt,
+            medication: payload.medication,
+            doseMg: payload.doseMg,
+            site: payload.site,
+            cycleLength,
+          },
+          dayStatuses,
+          daysLogged,
+          mostCommonEffects,
+          completionPercent: Math.round((daysLogged / cycleLength) * 100),
+        };
+      }),
+    );
+
+    return summaries.filter((item): item is NonNullable<typeof item> => Boolean(item));
   },
 });
 
@@ -838,6 +1565,335 @@ export const logMeasurements = mutation({
   },
 });
 
+export const updateWeightEntry = mutation({
+  args: {
+    eventId: v.id("trackerEvents"),
+    weight: v.number(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, { eventId, weight, note }) => {
+    const userId = await requireAuth(ctx);
+    if (weight <= 0) throw new Error("El peso debe ser mayor que 0");
+
+    const event = await getOwnedEventOrThrow(ctx, userId, eventId);
+    if (!eventIsWeight(event)) {
+      throw new Error("El evento no es de peso");
+    }
+
+    const nextData = {
+      entryType: "weight",
+      weight,
+      ...(note?.trim() ? { note: note.trim() } : {}),
+    };
+
+    await ctx.db.patch(eventId, {
+      data: nextData,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const updateMeasurementEntry = mutation({
+  args: {
+    eventId: v.id("trackerEvents"),
+    data: measurementDataValidator,
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, { eventId, data, note }) => {
+    const userId = await requireAuth(ctx);
+
+    const hasAnyValue = Object.values(data).some(
+      (value) => typeof value === "number" && !Number.isNaN(value),
+    );
+    if (!hasAnyValue) throw new Error("Agrega al menos una medida");
+
+    const event = await getOwnedEventOrThrow(ctx, userId, eventId);
+    if (!eventIsMeasurements(event)) {
+      throw new Error("El evento no es de mediciones");
+    }
+
+    await ctx.db.patch(eventId, {
+      data: {
+        entryType: "measurements",
+        ...data,
+        ...(note?.trim() ? { note: note.trim() } : {}),
+      },
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const updateInjectionEntry = mutation({
+  args: {
+    eventId: v.id("trackerEvents"),
+    medication: v.union(
+      v.literal("mounjaro"),
+      v.literal("ozempic"),
+      v.literal("wegovy"),
+      v.literal("zepbound"),
+      v.literal("semaglutide"),
+      v.literal("tirzepatide"),
+      v.literal("none"),
+    ),
+    doseMg: v.number(),
+    site: v.string(),
+  },
+  handler: async (ctx, { eventId, medication, doseMg, site }) => {
+    const userId = await requireAuth(ctx);
+    if (doseMg <= 0) throw new Error("La dosis debe ser mayor que 0");
+
+    const event = await getOwnedEventOrThrow(ctx, userId, eventId);
+    if (!eventIsInjection(event)) {
+      throw new Error("El evento no es de inyección");
+    }
+
+    const eventData = (event.data ?? {}) as Record<string, unknown>;
+    const payload = readAnyInjectionPayload(eventData);
+    if (!payload) {
+      throw new Error("Evento de inyección inválido");
+    }
+
+    await ctx.db.patch(eventId, {
+      data: {
+        entryType: "health",
+        subType: "injection",
+        payload: {
+          medication,
+          doseMg,
+          site,
+          cycleLength: payload.cycleLength,
+        },
+      },
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const updateSideEffectsEntry = mutation({
+  args: {
+    eventId: v.id("trackerEvents"),
+    sideEffects: v.array(sideEffectEntryValidator),
+    notes: v.optional(v.string()),
+  },
+  handler: async (ctx, { eventId, sideEffects, notes }) => {
+    const userId = await requireAuth(ctx);
+
+    const event = await getOwnedEventOrThrow(ctx, userId, eventId);
+    const data = (event.data ?? {}) as Record<string, unknown>;
+    const subtype = getHealthSubtype(data);
+    const normalizedEffects = sanitizeSideEffects(sideEffects);
+
+    if (subtype === "injection_day_effects") {
+      await ctx.db.patch(eventId, {
+        data: {
+          entryType: "health",
+          subType: "injection_day_effects",
+          payload: {
+            sideEffects: normalizedEffects,
+            ...(notes?.trim() ? { notes: notes.trim() } : {}),
+          },
+        },
+        updatedAt: Date.now(),
+      });
+      return;
+    }
+
+    throw new Error("El evento no es de efectos secundarios");
+  },
+});
+
+export const updateEntryDayKey = mutation({
+  args: {
+    eventId: v.id("trackerEvents"),
+    dayKey: v.string(),
+  },
+  handler: async (ctx, { eventId, dayKey }) => {
+    const userId = await requireAuth(ctx);
+    if (!isValidDayKey(dayKey)) {
+      throw new Error("Formato de fecha inválido. Usa YYYY-MM-DD");
+    }
+
+    const now = Date.now();
+    const event = await getOwnedEventOrThrow(ctx, userId, eventId);
+    const eventData = (event.data ?? {}) as Record<string, unknown>;
+    const eventSubtype = getHealthSubtype(eventData);
+    const injectionPayload = readAnyInjectionPayload(eventData);
+
+    const patchBase = {
+      dayKey,
+      occurredAt: mergeOccurredAtWithDayKey(event.occurredAt, dayKey),
+      updatedAt: now,
+    };
+
+    if (injectionPayload && !event.parentEventId) {
+      const cycleLength =
+        typeof event.cycleLength === "number" && event.cycleLength > 0
+          ? Math.round(event.cycleLength)
+          : INJECTION_CYCLE_LENGTH;
+
+      const children = await ctx.db
+        .query("trackerEvents")
+        .withIndex("by_user_parent", (q) => q.eq("userId", userId).eq("parentEventId", eventId))
+        .collect();
+
+      const recalculated = children
+        .filter((child) => !child.deletedAt)
+        .map((child) => {
+          const nextCycleDay = dayDiff(dayKey, child.dayKey) + 1;
+          return {
+            child,
+            nextCycleDay,
+          };
+        });
+
+      if (recalculated.some((item) => item.nextCycleDay < 1 || item.nextCycleDay > cycleLength)) {
+        throw new Error("La nueva fecha deja días fuera del ciclo de inyección");
+      }
+
+      const usedCycleDays = new Set<number>();
+      for (const item of recalculated) {
+        if (usedCycleDays.has(item.nextCycleDay)) {
+          throw new Error("La nueva fecha genera días duplicados en el ciclo");
+        }
+        usedCycleDays.add(item.nextCycleDay);
+      }
+
+      await ctx.db.patch(eventId, patchBase);
+      for (const item of recalculated) {
+        await ctx.db.patch(item.child._id, {
+          cycleDay: item.nextCycleDay,
+          cycleLength,
+          updatedAt: now,
+        });
+      }
+      return;
+    }
+
+    if (eventSubtype === "injection_day_effects") {
+      if (!event.parentEventId) {
+        throw new Error("Evento hijo inválido");
+      }
+
+      const parent = await getOwnedEventOrThrow(ctx, userId, event.parentEventId);
+      const parentData = (parent.data ?? {}) as Record<string, unknown>;
+      const parentInjection = readAnyInjectionPayload(parentData);
+      if (!parentInjection) {
+        throw new Error("Inyección padre inválida");
+      }
+
+      const cycleLength =
+        typeof parent.cycleLength === "number" && parent.cycleLength > 0
+          ? Math.round(parent.cycleLength)
+          : INJECTION_CYCLE_LENGTH;
+
+      const nextCycleDay = dayDiff(parent.dayKey, dayKey) + 1;
+      if (nextCycleDay < 1 || nextCycleDay > cycleLength) {
+        throw new Error("La fecha debe estar dentro del ciclo de inyección");
+      }
+
+      const sibling = await ctx.db
+        .query("trackerEvents")
+        .withIndex("by_user_parent_cycleDay", (q) =>
+          q
+            .eq("userId", userId)
+            .eq("parentEventId", parent._id)
+            .eq("cycleDay", nextCycleDay),
+        )
+        .first();
+
+      if (sibling && sibling._id !== event._id && !sibling.deletedAt) {
+        throw new Error("Ya existe un registro para ese día del ciclo");
+      }
+
+      await ctx.db.patch(eventId, {
+        ...patchBase,
+        cycleDay: nextCycleDay,
+        cycleLength,
+      });
+      return;
+    }
+
+    await ctx.db.patch(eventId, patchBase);
+  },
+});
+
+export const deleteInjectionDayEffects = mutation({
+  args: {
+    injectionEventId: v.id("trackerEvents"),
+    cycleDay: v.number(),
+  },
+  handler: async (ctx, { injectionEventId, cycleDay }) => {
+    const userId = await requireAuth(ctx);
+    const normalizedCycleDay = Math.round(cycleDay);
+    if (normalizedCycleDay < 1 || normalizedCycleDay > INJECTION_CYCLE_LENGTH) {
+      throw new Error("cycleDay debe estar entre 1 y 7");
+    }
+
+    const injectionEvent = await getOwnedEventOrThrow(ctx, userId, injectionEventId);
+    const injectionData = (injectionEvent.data ?? {}) as Record<string, unknown>;
+    if (!readAnyInjectionPayload(injectionData)) {
+      throw new Error("Evento de inyección inválido");
+    }
+
+    const childEvent = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_parent_cycleDay", (q) =>
+        q
+          .eq("userId", userId)
+          .eq("parentEventId", injectionEventId)
+          .eq("cycleDay", normalizedCycleDay),
+      )
+      .first();
+
+    if (!childEvent || childEvent.deletedAt) {
+      return { deleted: false };
+    }
+
+    await ctx.db.patch(childEvent._id, {
+      deletedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+
+    return { deleted: true };
+  },
+});
+
+export const deleteHistoryEntry = mutation({
+  args: {
+    eventId: v.id("trackerEvents"),
+  },
+  handler: async (ctx, { eventId }) => {
+    const userId = await requireAuth(ctx);
+    const now = Date.now();
+
+    const event = await getOwnedEventOrThrow(ctx, userId, eventId);
+    const data = (event.data ?? {}) as Record<string, unknown>;
+    const isInjection = !event.parentEventId && readAnyInjectionPayload(data) !== null;
+
+    if (isInjection) {
+      const children = await ctx.db
+        .query("trackerEvents")
+        .withIndex("by_user_parent", (q) => q.eq("userId", userId).eq("parentEventId", eventId))
+        .collect();
+
+      for (const child of children) {
+        if (child.deletedAt) continue;
+        await ctx.db.patch(child._id, {
+          deletedAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+
+    await ctx.db.patch(eventId, {
+      deletedAt: now,
+      updatedAt: now,
+    });
+
+    return { deleted: true, cascade: isInjection };
+  },
+});
+
 export const getReferenceData = query({
   args: {},
   handler: async () => ({
@@ -845,4 +1901,169 @@ export const getReferenceData = query({
     sideEffects: SIDE_EFFECT_OPTIONS,
     measurementFields: MEASUREMENT_FIELDS,
   }),
+});
+
+export const migrateLegacySideEffectsToCycleChildren = mutation({
+  args: {
+    dryRun: v.optional(v.boolean()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { dryRun, limit }) => {
+    const userId = await requireAuth(ctx);
+    const trackers = await getTrackersByType(ctx, userId);
+    const medicationTracker = trackers.medication;
+    if (!medicationTracker) {
+      return { scanned: 0, migrated: 0, skipped: 0 };
+    }
+
+    const safeLimit = Math.max(10, Math.min(limit ?? 300, 1000));
+    const events = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_tracker_time", (q) =>
+        q.eq("userId", userId).eq("trackerId", medicationTracker._id),
+      )
+      .order("desc")
+      .take(safeLimit);
+
+    const injections = events.filter((event) => {
+      if (event.deletedAt) return false;
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      return readAnyInjectionPayload(data) !== null;
+    });
+
+    const legacyEffects = events.filter((event) => {
+      if (event.deletedAt) return false;
+      if (event.parentEventId) return false;
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      return data.entryType === "side_effects";
+    });
+
+    let migrated = 0;
+    let skipped = 0;
+
+    for (const event of legacyEffects) {
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      const sideEffects = readLegacySideEffects(data);
+
+      const candidate = injections.find((inj) => {
+        const injData = (inj.data ?? {}) as Record<string, unknown>;
+        const payload = readAnyInjectionPayload(injData);
+        if (!payload) return false;
+        const cycleLength =
+          typeof inj.cycleLength === "number" && inj.cycleLength > 0
+            ? Math.round(inj.cycleLength)
+            : payload.cycleLength;
+        const delta = dayDiff(inj.dayKey, event.dayKey);
+        return delta >= 0 && delta < cycleLength;
+      });
+
+      if (!candidate) {
+        skipped += 1;
+        continue;
+      }
+
+      const cycleDay = dayDiff(candidate.dayKey, event.dayKey) + 1;
+      if (cycleDay < 1) {
+        skipped += 1;
+        continue;
+      }
+
+      if (!dryRun) {
+        const childData = {
+          entryType: "health",
+          subType: "injection_day_effects",
+          payload: {
+            sideEffects: sanitizeSideEffects(sideEffects),
+            ...(typeof data.notes === "string" ? { notes: data.notes } : {}),
+          },
+        };
+
+        const existing = await ctx.db
+          .query("trackerEvents")
+          .withIndex("by_user_parent_cycleDay", (q) =>
+            q
+              .eq("userId", userId)
+              .eq("parentEventId", candidate._id)
+              .eq("cycleDay", cycleDay),
+          )
+          .first();
+
+        if (existing) {
+          await ctx.db.patch(existing._id, {
+            data: childData,
+            dayKey: event.dayKey,
+            occurredAt: event.occurredAt,
+            updatedAt: Date.now(),
+            deletedAt: undefined,
+          });
+          await ctx.db.patch(event._id, {
+            deletedAt: Date.now(),
+            updatedAt: Date.now(),
+          });
+        } else {
+          await ctx.db.patch(event._id, {
+            parentEventId: candidate._id,
+            cycleDay,
+            cycleLength:
+              typeof candidate.cycleLength === "number" && candidate.cycleLength > 0
+                ? Math.round(candidate.cycleLength)
+                : INJECTION_CYCLE_LENGTH,
+            data: childData,
+            source: "migration",
+            updatedAt: Date.now(),
+          });
+        }
+      }
+
+      migrated += 1;
+    }
+
+    return {
+      scanned: legacyEffects.length,
+      migrated,
+      skipped,
+      dryRun: Boolean(dryRun),
+    };
+  },
+});
+
+export const getActivityFeed = query({
+  args: {
+    dayKey: v.string(),
+    days: v.optional(v.number()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { dayKey, days, limit }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const safeDays = Math.max(7, Math.min(days ?? 120, 365));
+    const safeLimit = Math.max(10, Math.min(limit ?? 60, 200));
+    const startDayKey = addDays(dayKey, -safeDays + 1);
+
+    const events = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_day", (q) =>
+        q.eq("userId", userId).gte("dayKey", startDayKey).lte("dayKey", dayKey),
+      )
+      .collect();
+
+    return events
+      .filter((event) => !event.deletedAt && event.source === "manual")
+      .sort((a, b) => b.occurredAt - a.occurredAt)
+      .slice(0, safeLimit)
+      .map((event) => {
+        const data = (event.data ?? {}) as Record<string, unknown>;
+        const subType = typeof data.subType === "string" ? data.subType : undefined;
+        return {
+          eventId: event._id,
+          dayKey: event.dayKey,
+          occurredAt: event.occurredAt,
+          trackerType: event.trackerType,
+          entryType: typeof data.entryType === "string" ? data.entryType : "unknown",
+          subType,
+          data,
+        };
+      });
+  },
 });

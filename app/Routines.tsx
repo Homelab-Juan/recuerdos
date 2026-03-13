@@ -157,23 +157,31 @@ function CreateRoutineModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
         <TouchableOpacity activeOpacity={1} style={styles.modalSheet}>
-          <Text style={styles.modalTitle}>{t('routines.new_routine')}</Text>
-          <TextInput
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            placeholder={t('routines.new_routine_placeholder')}
-            autoFocus
-            returnKeyType="done"
-            onSubmitEditing={commit}
-          />
-          <TouchableOpacity
-            style={[styles.saveBtn, !name.trim() && styles.saveBtnDisabled]}
-            onPress={commit}
-            disabled={!name.trim()}
+          <KeyboardAwareScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalScrollContent}
+            keyboardShouldPersistTaps="handled"
+            bottomOffset={0}
+            showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.saveBtnText}>{t('routines.create_routine')}</Text>
-          </TouchableOpacity>
+            <Text style={styles.modalTitle}>{t('routines.new_routine')}</Text>
+            <TextInput
+              style={styles.input}
+              value={name}
+              onChangeText={setName}
+              placeholder={t('routines.new_routine_placeholder')}
+              autoFocus
+              returnKeyType="done"
+              onSubmitEditing={commit}
+            />
+            <TouchableOpacity
+              style={[styles.saveBtn, !name.trim() && styles.saveBtnDisabled]}
+              onPress={commit}
+              disabled={!name.trim()}
+            >
+              <Text style={styles.saveBtnText}>{t('routines.create_routine')}</Text>
+            </TouchableOpacity>
+          </KeyboardAwareScrollView>
         </TouchableOpacity>
       </TouchableOpacity>
     </Modal>
@@ -563,6 +571,12 @@ const styles = StyleSheet.create({
   modalSheet: {
     width: '80%', backgroundColor: '#fff', borderRadius: 12,
     padding: 20, gap: 12,
+  },
+  modalScroll: {
+    width: '100%',
+  },
+  modalScrollContent: {
+    paddingBottom: 16,
   },
   modalTitle: { fontSize: 17, fontWeight: '700', color: '#1a1a1a' },
 });

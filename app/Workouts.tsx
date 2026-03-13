@@ -1,18 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  Keyboard,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Keyboard,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
+    useAnimatedStyle,
+    useSharedValue,
+    withTiming,
 } from 'react-native-reanimated';
 import type { Id } from '../convex/_generated/dataModel';
 import { t } from '../src/i18n';
@@ -90,6 +90,9 @@ function WeekNav({
     </View>
   );
 }
+function parseLocalizedDecimal(value: string): number {
+  return Number.parseFloat(value.trim().replace(/,/g, '.'));
+}
 
 // ─── Set row ──────────────────────────────────────────────────────────────────
 
@@ -143,7 +146,7 @@ function SetRow({
 
   const commit = async () => {
     const r = parseInt(reps);
-    const w = parseFloat(weight);
+    const w = parseLocalizedDecimal(weight);
     if (!isNaN(r) && !isNaN(w)) {
       setSaving(true);
       try {
