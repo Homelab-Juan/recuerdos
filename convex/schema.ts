@@ -104,6 +104,78 @@ const schema = defineSchema({
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_exercise", ["userId", "exerciseId"])
     .index("by_exercise_day", ["userId", "exerciseId", "dayKey"]),
+
+  // ── Modular tracker primitives ─────────────────────────────────────────
+  // These tables enable adding new life trackers (weight, medication,
+  // measurements, habits, inventory, etc.) without core schema rewrites.
+  userTrackers: defineTable({
+    userId: v.id("users"),
+    type: v.string(),
+    name: v.string(),
+    enabled: v.boolean(),
+    sortOrder: v.number(),
+    config: v.any(),
+    lastEventAt: v.optional(v.number()),
+    archivedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_enabled", ["userId", "enabled"])
+    .index("by_user_type", ["userId", "type"])
+    .index("by_user_lastEvent", ["userId", "lastEventAt"]),
+
+  trackerEvents: defineTable({
+    userId: v.id("users"),
+    trackerId: v.id("userTrackers"),
+    trackerType: v.string(),
+    occurredAt: v.number(),
+    dayKey: v.string(),
+    data: v.any(),
+    source: v.optional(v.string()),
+    tags: v.optional(v.array(v.string())),
+    deletedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user_day", ["userId", "dayKey"])
+    .index("by_user_tracker_day", ["userId", "trackerId", "dayKey"])
+    .index("by_user_tracker_time", ["userId", "trackerId", "occurredAt"]),
+
+  trackerItems: defineTable({
+    userId: v.id("users"),
+    trackerId: v.id("userTrackers"),
+    trackerType: v.string(),
+    name: v.string(),
+    status: v.string(),
+    attributes: v.any(),
+    tags: v.optional(v.array(v.string())),
+    archivedAt: v.optional(v.number()),
+    deletedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user_tracker", ["userId", "trackerId"])
+    .index("by_user_name", ["userId", "name"])
+    .index("by_user_tracker_status", ["userId", "trackerId", "status"]),
+
+  trackerGoals: defineTable({
+    userId: v.id("users"),
+    trackerId: v.id("userTrackers"),
+    title: v.string(),
+    metricKey: v.string(),
+    startValue: v.optional(v.number()),
+    targetValue: v.number(),
+    desiredRate: v.optional(v.number()),
+    unit: v.optional(v.string()),
+    startDayKey: v.string(),
+    estimatedGoalDayKey: v.optional(v.string()),
+    active: v.boolean(),
+    config: v.optional(v.any()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_tracker", ["userId", "trackerId"])
+    .index("by_user_active", ["userId", "active"]),
 });
 
 export default schema;

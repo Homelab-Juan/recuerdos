@@ -2,6 +2,7 @@ import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";
 import React, { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Health from "./Health";
 import Routines from "./Routines";
 import SignIn from "./SignIn";
 import SignOut from "./SignOut";
@@ -73,7 +74,7 @@ const errorStyles = StyleSheet.create({
 // The shared data contract is now the calendar: Workouts navigates days and
 // reads assignments; Routines manages the exercise templates.
 
-type Tab = 'workouts' | 'routines';
+type Tab = 'workouts' | 'routines' | 'health';
 
 function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void }) {
   return (
@@ -92,6 +93,14 @@ function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void 
       >
         <Text style={[styles.tabBarLabel, active === 'routines' && styles.tabBarLabelActive]}>
           📋 Rutinas
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.tabBarBtn, active === 'health' && styles.tabBarBtnActive]}
+        onPress={() => onChange('health')}
+      >
+        <Text style={[styles.tabBarLabel, active === 'health' && styles.tabBarLabelActive]}>
+          ❤️ Salud
         </Text>
       </TouchableOpacity>
     </View>
@@ -119,6 +128,13 @@ function AuthenticatedApp() {
           <View style={styles.screen}>
             <QueryErrorBoundary label="Rutinas">
               <Routines />
+            </QueryErrorBoundary>
+          </View>
+        )}
+        {tab === 'health' && (
+          <View style={styles.screen}>
+            <QueryErrorBoundary label="Salud">
+              <Health />
             </QueryErrorBoundary>
           </View>
         )}
