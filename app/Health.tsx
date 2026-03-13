@@ -1,12 +1,12 @@
 import { useMutation, useQuery } from "convex/react";
 import React, { useMemo, useState } from "react";
 import {
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { api } from "../convex/_generated/api";
 import { t } from "../src/i18n";
@@ -186,6 +186,13 @@ export default function Health() {
     setInjMedication(setup.medication ?? "mounjaro");
     setMeasurementFields(setup.measurementFields ?? []);
   }, [setup]);
+
+  React.useEffect(() => {
+    if (!setup) return;
+    if ((!setup.isConfigured || editingSetup) && activeAction !== null) {
+      setActiveAction(null);
+    }
+  }, [setup, editingSetup, activeAction]);
 
   useKeyboardAction(t("common.save"), () => {
     if (activeAction === "weight") {
@@ -460,166 +467,170 @@ export default function Health() {
         </>
       ) : null}
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>{t("health.quick_actions")}</Text>
-        <View style={styles.quickRow}>
-          <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("weight")}>
-            <Text style={styles.quickBtnText}>{t("health.log_weight")}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("injection")}>
-            <Text style={styles.quickBtnText}>{t("health.log_injection")}</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.quickRow}>
-          <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("effects")}>
-            <Text style={styles.quickBtnText}>{t("health.log_side_effects")}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("measurements")}>
-            <Text style={styles.quickBtnText}>{t("health.log_measurements")}</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {activeAction === "weight" ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t("health.log_weight")}</Text>
-          <TextInput
-            style={styles.input}
-            value={weightInput}
-            onChangeText={setWeightInput}
-            keyboardType="decimal-pad"
-            placeholder="88"
-          />
-          <TextInput
-            style={styles.input}
-            value={weightNote}
-            onChangeText={setWeightNote}
-            placeholder={t("common.optional_note")}
-          />
-          <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogWeight()}>
-            <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {activeAction === "injection" ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t("health.log_injection")}</Text>
-          <Text style={styles.label}>{t("health.medication")}</Text>
-          <View style={styles.chipRow}>
-            {medications.map((item) => (
-              <Chip
-                key={item}
-                label={optionLabel("medication", item)}
-                selected={injMedication === item}
-                onPress={() => setInjMedication(item)}
-              />
-            ))}
+      {!showSetup ? (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>{t("health.quick_actions")}</Text>
+            <View style={styles.quickRow}>
+              <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("weight")}>
+                <Text style={styles.quickBtnText}>{t("health.log_weight")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("injection")}>
+                <Text style={styles.quickBtnText}>{t("health.log_injection")}</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.quickRow}>
+              <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("effects")}>
+                <Text style={styles.quickBtnText}>{t("health.log_side_effects")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("measurements")}>
+                <Text style={styles.quickBtnText}>{t("health.log_measurements")}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
-          <Text style={styles.label}>{t("health.dose")} ({t("common.unit_mg")})</Text>
-          <TextInput
-            style={styles.input}
-            value={injDose}
-            onChangeText={setInjDose}
-            keyboardType="decimal-pad"
-          />
-
-          <Text style={styles.label}>{t("health.injection_site")}</Text>
-          <View style={styles.chipRow}>
-            {["stomach", "arm", "thigh", "other"].map((site) => (
-              <Chip
-                key={site}
-                label={optionLabel("injection_sites", site)}
-                selected={injSite === site}
-                onPress={() => setInjSite(site)}
+          {activeAction === "weight" ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>{t("health.log_weight")}</Text>
+              <TextInput
+                style={styles.input}
+                value={weightInput}
+                onChangeText={setWeightInput}
+                keyboardType="decimal-pad"
+                placeholder="88"
               />
-            ))}
-          </View>
-
-          <Text style={styles.label}>{t("health.side_effects")}</Text>
-          <View style={styles.chipRow}>
-            {sideEffects.map((effect) => (
-              <Chip
-                key={effect}
-                label={optionLabel("effects", effect)}
-                selected={injEffects.includes(effect)}
-                onPress={() => toggleSelection(effect, setInjEffects)}
+              <TextInput
+                style={styles.input}
+                value={weightNote}
+                onChangeText={setWeightNote}
+                placeholder={t("common.optional_note")}
               />
-            ))}
-          </View>
+              <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogWeight()}>
+                <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
-          <TextInput
-            style={styles.input}
-            value={injNotes}
-            onChangeText={setInjNotes}
-            placeholder={t("common.notes")}
-          />
-
-          <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogInjection()}>
-            <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {activeAction === "effects" ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t("health.log_side_effects")}</Text>
-          <View style={styles.chipRow}>
-            {sideEffects.map((effect) => (
-              <Chip
-                key={effect}
-                label={optionLabel("effects", effect)}
-                selected={effectSelection.includes(effect)}
-                onPress={() => toggleSelection(effect, setEffectSelection)}
-              />
-            ))}
-          </View>
-          <TextInput
-            style={styles.input}
-            value={effectNotes}
-            onChangeText={setEffectNotes}
-            placeholder={t("common.notes")}
-          />
-          <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogEffects()}>
-            <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {activeAction === "measurements" ? (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t("health.log_measurements")}</Text>
-          {selectedMeasurementFields.length === 0 ? (
-            <Text style={styles.cardSubtitle}>{t("health.activate_measurements_first")}</Text>
-          ) : (
-            selectedMeasurementFields.map((field) => (
-              <View key={field} style={styles.measureRow}>
-                <Text style={styles.measureLabel}>{optionLabel("measurements", field)}</Text>
-                <TextInput
-                  style={styles.measureInput}
-                  value={measurementValues[field] ?? ""}
-                  onChangeText={(value) =>
-                    setMeasurementValues((prev) => ({ ...prev, [field]: value }))
-                  }
-                  keyboardType="decimal-pad"
-                  placeholder="--"
-                />
+          {activeAction === "injection" ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>{t("health.log_injection")}</Text>
+              <Text style={styles.label}>{t("health.medication")}</Text>
+              <View style={styles.chipRow}>
+                {medications.map((item) => (
+                  <Chip
+                    key={item}
+                    label={optionLabel("medication", item)}
+                    selected={injMedication === item}
+                    onPress={() => setInjMedication(item)}
+                  />
+                ))}
               </View>
-            ))
-          )}
 
-          <TextInput
-            style={styles.input}
-            value={measurementNote}
-            onChangeText={setMeasurementNote}
-            placeholder={t("common.notes")}
-          />
+              <Text style={styles.label}>{t("health.dose")} ({t("common.unit_mg")})</Text>
+              <TextInput
+                style={styles.input}
+                value={injDose}
+                onChangeText={setInjDose}
+                keyboardType="decimal-pad"
+              />
 
-          <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogMeasurements()}>
-            <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
-          </TouchableOpacity>
-        </View>
+              <Text style={styles.label}>{t("health.injection_site")}</Text>
+              <View style={styles.chipRow}>
+                {["stomach", "arm", "thigh", "other"].map((site) => (
+                  <Chip
+                    key={site}
+                    label={optionLabel("injection_sites", site)}
+                    selected={injSite === site}
+                    onPress={() => setInjSite(site)}
+                  />
+                ))}
+              </View>
+
+              <Text style={styles.label}>{t("health.side_effects")}</Text>
+              <View style={styles.chipRow}>
+                {sideEffects.map((effect) => (
+                  <Chip
+                    key={effect}
+                    label={optionLabel("effects", effect)}
+                    selected={injEffects.includes(effect)}
+                    onPress={() => toggleSelection(effect, setInjEffects)}
+                  />
+                ))}
+              </View>
+
+              <TextInput
+                style={styles.input}
+                value={injNotes}
+                onChangeText={setInjNotes}
+                placeholder={t("common.notes")}
+              />
+
+              <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogInjection()}>
+                <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {activeAction === "effects" ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>{t("health.log_side_effects")}</Text>
+              <View style={styles.chipRow}>
+                {sideEffects.map((effect) => (
+                  <Chip
+                    key={effect}
+                    label={optionLabel("effects", effect)}
+                    selected={effectSelection.includes(effect)}
+                    onPress={() => toggleSelection(effect, setEffectSelection)}
+                  />
+                ))}
+              </View>
+              <TextInput
+                style={styles.input}
+                value={effectNotes}
+                onChangeText={setEffectNotes}
+                placeholder={t("common.notes")}
+              />
+              <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogEffects()}>
+                <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {activeAction === "measurements" ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>{t("health.log_measurements")}</Text>
+              {selectedMeasurementFields.length === 0 ? (
+                <Text style={styles.cardSubtitle}>{t("health.activate_measurements_first")}</Text>
+              ) : (
+                selectedMeasurementFields.map((field) => (
+                  <View key={field} style={styles.measureRow}>
+                    <Text style={styles.measureLabel}>{optionLabel("measurements", field)}</Text>
+                    <TextInput
+                      style={styles.measureInput}
+                      value={measurementValues[field] ?? ""}
+                      onChangeText={(value) =>
+                        setMeasurementValues((prev) => ({ ...prev, [field]: value }))
+                      }
+                      keyboardType="decimal-pad"
+                      placeholder="--"
+                    />
+                  </View>
+                ))
+              )}
+
+              <TextInput
+                style={styles.input}
+                value={measurementNote}
+                onChangeText={setMeasurementNote}
+                placeholder={t("common.notes")}
+              />
+
+              <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogMeasurements()}>
+                <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </>
       ) : null}
     </ScrollView>
   );
