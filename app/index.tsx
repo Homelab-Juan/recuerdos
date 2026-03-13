@@ -2,6 +2,7 @@ import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";
 import React, { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { t } from "../src/i18n";
 import Health from "./Health";
 import Routines from "./Routines";
 import SignIn from "./SignIn";
@@ -31,12 +32,12 @@ class QueryErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <View style={errorStyles.container}>
-          <Text style={errorStyles.title}>Algo salió mal en {this.props.label}</Text>
+          <Text style={errorStyles.title}>{t("app.error_title")} {this.props.label}</Text>
           <Text style={errorStyles.message} numberOfLines={3}>
-            {this.state.error?.message ?? 'Error desconocido'}
+            {this.state.error?.message ?? t("app.error_unknown")}
           </Text>
           <TouchableOpacity style={errorStyles.button} onPress={this.handleReset}>
-            <Text style={errorStyles.buttonText}>Reintentar</Text>
+            <Text style={errorStyles.buttonText}>{t("common.retry")}</Text>
           </TouchableOpacity>
         </View>
       );
@@ -84,7 +85,7 @@ function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void 
         onPress={() => onChange('workouts')}
       >
         <Text style={[styles.tabBarLabel, active === 'workouts' && styles.tabBarLabelActive]}>
-          🏋️ Entreno
+          🏋️ {t("tabs.workouts")}
         </Text>
       </TouchableOpacity>
       <TouchableOpacity
@@ -92,7 +93,7 @@ function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void 
         onPress={() => onChange('routines')}
       >
         <Text style={[styles.tabBarLabel, active === 'routines' && styles.tabBarLabelActive]}>
-          📋 Rutinas
+          📋 {t("tabs.routines")}
         </Text>
       </TouchableOpacity>
       <TouchableOpacity
@@ -100,7 +101,7 @@ function TabBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void 
         onPress={() => onChange('health')}
       >
         <Text style={[styles.tabBarLabel, active === 'health' && styles.tabBarLabelActive]}>
-          ❤️ Salud
+          ❤️ {t("tabs.health")}
         </Text>
       </TouchableOpacity>
     </View>
@@ -119,21 +120,21 @@ function AuthenticatedApp() {
         {/* Only mount the active tab so hidden tabs do not hold live subscriptions. */}
         {tab === 'workouts' && (
           <View style={styles.screen}>
-            <QueryErrorBoundary label="Entreno">
+            <QueryErrorBoundary label={t("tabs.workouts")}>
               <Workouts />
             </QueryErrorBoundary>
           </View>
         )}
         {tab === 'routines' && (
           <View style={styles.screen}>
-            <QueryErrorBoundary label="Rutinas">
+            <QueryErrorBoundary label={t("tabs.routines")}>
               <Routines />
             </QueryErrorBoundary>
           </View>
         )}
         {tab === 'health' && (
           <View style={styles.screen}>
-            <QueryErrorBoundary label="Salud">
+            <QueryErrorBoundary label={t("tabs.health")}>
               <Health />
             </QueryErrorBoundary>
           </View>
@@ -149,7 +150,7 @@ export function App() {
     <>
       <AuthLoading>
         <View style={styles.center}>
-          <Text>Cargando…</Text>
+          <Text>{t("app.loading")}</Text>
         </View>
       </AuthLoading>
       <Unauthenticated>

@@ -2,6 +2,7 @@ import { useQuery } from "convex/react";
 import * as WebBrowser from "expo-web-browser";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { api } from "../convex/_generated/api";
+import { t } from "../src/i18n";
 
 WebBrowser.maybeCompleteAuthSession();
  
@@ -11,7 +12,7 @@ export default function UserConfig() {
   if (!user) {
     return (
       <View style={styles.container}>
-        <Text>Loading user info...</Text>
+        <Text>{t("user.loading_info")}</Text>
       </View>
     );
   }
@@ -24,7 +25,7 @@ export default function UserConfig() {
           style={styles.avatar}
         />
       )}
-      <Text style={styles.greeting}>Hi {user.name}!</Text>
+      <Text style={styles.greeting}>{t("user.greeting")} {user.name}!</Text>
     </View>
   );
 }

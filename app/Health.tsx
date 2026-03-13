@@ -9,6 +9,7 @@ import {
     View,
 } from "react-native";
 import { api } from "../convex/_generated/api";
+import { t } from "../src/i18n";
 import { useKeyboardAction } from "./components/KeyboardToolbar";
 import { toDayKey } from "./utils/dateUtils";
 
@@ -45,11 +46,20 @@ const DEFAULT_MEASUREMENT_FIELDS = [
   "neck",
 ] as const;
 
-function toTitle(value: string): string {
-  return value
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+function optionLabel(domain: "medication" | "effects" | "measurements" | "injection_sites", value: string): string {
+  return t(`${domain}.${value}`);
+}
+
+function localizeEntryLabel(label: string): string {
+  const map: Record<string, string> = {
+    "Weight logged": "dashboard.entry_weight_logged",
+    "Injection logged": "dashboard.entry_injection_logged",
+    "Side effects": "dashboard.entry_side_effects",
+    "Measurements logged": "dashboard.entry_measurements_logged",
+    "Entry logged": "dashboard.entry_logged",
+  };
+  const key = map[label];
+  return key ? t(key) : label;
 }
 
 function WeightTrendChart({
@@ -62,7 +72,7 @@ function WeightTrendChart({
   if (points.length === 0) {
     return (
       <View style={styles.emptyChart}>
-        <Text style={styles.emptyChartText}>No hay datos de peso todavía.</Text>
+        <Text style={styles.emptyChartText}>{t("health.no_weight_data")}</Text>
       </View>
     );
   }
@@ -86,10 +96,10 @@ function WeightTrendChart({
         })}
       </View>
       <View style={styles.chartLegend}>
-        <Text style={styles.chartLegendText}>Min: {min.toFixed(1)}kg</Text>
-        <Text style={styles.chartLegendText}>Max: {max.toFixed(1)}kg</Text>
+        <Text style={styles.chartLegendText}>{t("health.min")}: {min.toFixed(1)}{t("common.unit_kg")}</Text>
+        <Text style={styles.chartLegendText}>{t("health.max")}: {max.toFixed(1)}{t("common.unit_kg")}</Text>
         {goalWeight !== undefined ? (
-          <Text style={styles.chartLegendText}>Meta: {goalWeight.toFixed(1)}kg</Text>
+          <Text style={styles.chartLegendText}>{t("health.goal_short")}: {goalWeight.toFixed(1)}{t("common.unit_kg")}</Text>
         ) : null}
       </View>
     </View>
@@ -111,7 +121,7 @@ function Chip({
       onPress={onPress}
       activeOpacity={0.8}
     >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{toTitle(label)}</Text>
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -177,7 +187,7 @@ export default function Health() {
     setMeasurementFields(setup.measurementFields ?? []);
   }, [setup]);
 
-  useKeyboardAction("Guardar", () => {
+  useKeyboardAction(t("common.save"), () => {
     if (activeAction === "weight") {
       void handleLogWeight();
       return;
@@ -314,7 +324,7 @@ export default function Health() {
   if (!setup) {
     return (
       <View style={styles.centerWrap}>
-        <Text style={styles.loadingText}>Cargando salud...</Text>
+        <Text style={styles.loadingText}>{t("health.loading")}</Text>
       </View>
     );
   }
@@ -323,14 +333,14 @@ export default function Health() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.pageTitle}>Salud</Text>
+      <Text style={styles.pageTitle}>{t("health.title")}</Text>
 
       {showSetup ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Health Setup</Text>
-          <Text style={styles.cardSubtitle}>Configuración rápida en una sola pantalla.</Text>
+          <Text style={styles.cardTitle}>{t("health.setup_title")}</Text>
+          <Text style={styles.cardSubtitle}>{t("health.setup_subtitle")}</Text>
 
-          <Text style={styles.label}>Current Weight (kg)</Text>
+          <Text style={styles.label}>{t("health.current_weight")} ({t("common.unit_kg")})</Text>
           <TextInput
             style={styles.input}
             value={currentWeight}
@@ -339,7 +349,7 @@ export default function Health() {
             placeholder="88"
           />
 
-          <Text style={styles.label}>Goal Weight (kg)</Text>
+          <Text style={styles.label}>{t("health.goal_weight")} ({t("common.unit_kg")})</Text>
           <TextInput
             style={styles.input}
             value={goalWeight}
@@ -348,31 +358,31 @@ export default function Health() {
             placeholder="50"
           />
 
-          <Text style={styles.label}>Medication</Text>
+          <Text style={styles.label}>{t("health.medication")}</Text>
           <View style={styles.chipRow}>
             {medications.map((item) => (
               <Chip
                 key={item}
-                label={item}
+                label={optionLabel("medication", item)}
                 selected={medication === item}
                 onPress={() => setMedication(item)}
               />
             ))}
           </View>
 
-          <Text style={styles.label}>Track Measurements</Text>
+          <Text style={styles.label}>{t("health.track_measurements")}</Text>
           <View style={styles.chipRow}>
             {availableMeasurements.map((field) => (
               <Chip
                 key={field}
-                label={field}
+                label={optionLabel("measurements", field)}
                 selected={measurementFields.includes(field)}
                 onPress={() => toggleMeasureField(field)}
               />
             ))}
           </View>
 
-          <Text style={styles.label}>Weekly Weight Loss Target (kg/week)</Text>
+          <Text style={styles.label}>{t("health.weekly_target")} ({t("common.unit_kg")}/{t("common.week")})</Text>
           <TextInput
             style={styles.input}
             value={lossRate}
@@ -386,7 +396,7 @@ export default function Health() {
             onPress={() => void handleSaveSetup()}
             disabled={savingSetup}
           >
-            <Text style={styles.primaryBtnText}>{savingSetup ? "Guardando..." : "Save"}</Text>
+            <Text style={styles.primaryBtnText}>{savingSetup ? `${t("common.save")}...` : t("common.save")}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
@@ -395,34 +405,34 @@ export default function Health() {
         <>
           <View style={styles.heroCard}>
             <View>
-              <Text style={styles.heroDay}>Today</Text>
-              <Text style={styles.heroMetric}>Weight: {dashboard.currentWeight?.toFixed(1) ?? "--"}kg</Text>
-              <Text style={styles.heroMetric}>Goal: {dashboard.goalWeight?.toFixed(1) ?? "--"}kg</Text>
+              <Text style={styles.heroDay}>{t("common.day_today")}</Text>
+              <Text style={styles.heroMetric}>{t("health.weight_value")}: {dashboard.currentWeight?.toFixed(1) ?? t("common.value_not_available")}{t("common.unit_kg")}</Text>
+              <Text style={styles.heroMetric}>{t("health.goal_value")}: {dashboard.goalWeight?.toFixed(1) ?? t("common.value_not_available")}{t("common.unit_kg")}</Text>
               <Text style={styles.heroSub}>
-                Next Injection: {dashboard.nextInjectionInDays ?? "--"} days
+                {t("health.next_injection")}: {dashboard.nextInjectionInDays ?? t("common.value_not_available")} {t("health.days")}
               </Text>
-              <Text style={styles.heroSub}>Medication: {toTitle(dashboard.medication)}</Text>
+              <Text style={styles.heroSub}>{t("health.medication")}: {optionLabel("medication", dashboard.medication)}</Text>
             </View>
             <TouchableOpacity style={styles.ghostBtn} onPress={() => setEditingSetup(true)}>
-              <Text style={styles.ghostBtnText}>Editar setup</Text>
+              <Text style={styles.ghostBtnText}>{t("health.edit_setup")}</Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Progress</Text>
+            <Text style={styles.cardTitle}>{t("health.progress_title")}</Text>
             <Text style={styles.statText}>
-              Difference from goal: {dashboard.differenceFromGoal?.toFixed(1) ?? "--"}kg
+              {t("health.difference_from_goal")}: {dashboard.differenceFromGoal?.toFixed(1) ?? t("common.value_not_available")}{t("common.unit_kg")}
             </Text>
             <Text style={styles.statText}>
-              Progress: {dashboard.progressPct !== undefined ? `${dashboard.progressPct.toFixed(1)}%` : "--"}
+              {t("health.progress")}: {dashboard.progressPct !== undefined ? `${dashboard.progressPct.toFixed(1)}%` : t("common.value_not_available")}
             </Text>
             <Text style={styles.statText}>
-              Estimated goal date: {dashboard.estimatedGoalDayKey ?? "--"}
+              {t("health.estimated_goal_date")}: {dashboard.estimatedGoalDayKey ?? t("common.value_not_available")}
             </Text>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Weight Trend</Text>
+            <Text style={styles.cardTitle}>{t("health.weight_trend")}</Text>
             <WeightTrendChart
               points={dashboard.weightHistory}
               goalWeight={dashboard.goalWeight}
@@ -430,49 +440,49 @@ export default function Health() {
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Latest Entry</Text>
+            <Text style={styles.cardTitle}>{t("health.latest_entry")}</Text>
             {dashboard.latestEntries.length === 0 ? (
-              <Text style={styles.cardSubtitle}>Sin entradas hoy todavía.</Text>
+              <Text style={styles.cardSubtitle}>{t("health.no_entries_today")}</Text>
             ) : (
               dashboard.latestEntries.map((item, idx) => (
-                <Text key={`${item.label}-${idx}`} style={styles.listItem}>• {item.label}</Text>
+                <Text key={`${item.label}-${idx}`} style={styles.listItem}>• {localizeEntryLabel(item.label)}</Text>
               ))
             )}
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Weekly Summary</Text>
-            <Text style={styles.statText}>Weight logs: {dashboard.weeklySummary.weightsLogged}</Text>
-            <Text style={styles.statText}>Injections: {dashboard.weeklySummary.injectionsLogged}</Text>
-            <Text style={styles.statText}>Side effects: {dashboard.weeklySummary.sideEffectsLogged}</Text>
-            <Text style={styles.statText}>Medication streak: {dashboard.medicationStreakWeeks} weeks</Text>
+            <Text style={styles.cardTitle}>{t("health.weekly_summary")}</Text>
+            <Text style={styles.statText}>{t("health.weight_logs")}: {dashboard.weeklySummary.weightsLogged}</Text>
+            <Text style={styles.statText}>{t("health.injections")}: {dashboard.weeklySummary.injectionsLogged}</Text>
+            <Text style={styles.statText}>{t("health.side_effects")}: {dashboard.weeklySummary.sideEffectsLogged}</Text>
+            <Text style={styles.statText}>{t("health.medication_streak")}: {dashboard.medicationStreakWeeks} {t("health.weeks")}</Text>
           </View>
         </>
       ) : null}
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Quick Actions</Text>
+        <Text style={styles.cardTitle}>{t("health.quick_actions")}</Text>
         <View style={styles.quickRow}>
           <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("weight")}>
-            <Text style={styles.quickBtnText}>Log Weight</Text>
+            <Text style={styles.quickBtnText}>{t("health.log_weight")}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("injection")}>
-            <Text style={styles.quickBtnText}>Log Injection</Text>
+            <Text style={styles.quickBtnText}>{t("health.log_injection")}</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.quickRow}>
           <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("effects")}>
-            <Text style={styles.quickBtnText}>Log Side Effects</Text>
+            <Text style={styles.quickBtnText}>{t("health.log_side_effects")}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.quickBtn} onPress={() => setActiveAction("measurements")}>
-            <Text style={styles.quickBtnText}>Log Measurements</Text>
+            <Text style={styles.quickBtnText}>{t("health.log_measurements")}</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       {activeAction === "weight" ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Log Weight</Text>
+          <Text style={styles.cardTitle}>{t("health.log_weight")}</Text>
           <TextInput
             style={styles.input}
             value={weightInput}
@@ -484,30 +494,30 @@ export default function Health() {
             style={styles.input}
             value={weightNote}
             onChangeText={setWeightNote}
-            placeholder="Optional note"
+            placeholder={t("common.optional_note")}
           />
           <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogWeight()}>
-            <Text style={styles.primaryBtnText}>Guardar</Text>
+            <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
 
       {activeAction === "injection" ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Log Injection</Text>
-          <Text style={styles.label}>Medication</Text>
+          <Text style={styles.cardTitle}>{t("health.log_injection")}</Text>
+          <Text style={styles.label}>{t("health.medication")}</Text>
           <View style={styles.chipRow}>
             {medications.map((item) => (
               <Chip
                 key={item}
-                label={item}
+                label={optionLabel("medication", item)}
                 selected={injMedication === item}
                 onPress={() => setInjMedication(item)}
               />
             ))}
           </View>
 
-          <Text style={styles.label}>Dose (mg)</Text>
+          <Text style={styles.label}>{t("health.dose")} ({t("common.unit_mg")})</Text>
           <TextInput
             style={styles.input}
             value={injDose}
@@ -515,24 +525,24 @@ export default function Health() {
             keyboardType="decimal-pad"
           />
 
-          <Text style={styles.label}>Injection Site</Text>
+          <Text style={styles.label}>{t("health.injection_site")}</Text>
           <View style={styles.chipRow}>
             {["stomach", "arm", "thigh", "other"].map((site) => (
               <Chip
                 key={site}
-                label={site}
+                label={optionLabel("injection_sites", site)}
                 selected={injSite === site}
                 onPress={() => setInjSite(site)}
               />
             ))}
           </View>
 
-          <Text style={styles.label}>Side Effects</Text>
+          <Text style={styles.label}>{t("health.side_effects")}</Text>
           <View style={styles.chipRow}>
             {sideEffects.map((effect) => (
               <Chip
                 key={effect}
-                label={effect}
+                label={optionLabel("effects", effect)}
                 selected={injEffects.includes(effect)}
                 onPress={() => toggleSelection(effect, setInjEffects)}
               />
@@ -543,23 +553,23 @@ export default function Health() {
             style={styles.input}
             value={injNotes}
             onChangeText={setInjNotes}
-            placeholder="Notes"
+            placeholder={t("common.notes")}
           />
 
           <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogInjection()}>
-            <Text style={styles.primaryBtnText}>Guardar</Text>
+            <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
 
       {activeAction === "effects" ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Log Side Effects</Text>
+          <Text style={styles.cardTitle}>{t("health.log_side_effects")}</Text>
           <View style={styles.chipRow}>
             {sideEffects.map((effect) => (
               <Chip
                 key={effect}
-                label={effect}
+                label={optionLabel("effects", effect)}
                 selected={effectSelection.includes(effect)}
                 onPress={() => toggleSelection(effect, setEffectSelection)}
               />
@@ -569,23 +579,23 @@ export default function Health() {
             style={styles.input}
             value={effectNotes}
             onChangeText={setEffectNotes}
-            placeholder="Notes"
+            placeholder={t("common.notes")}
           />
           <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogEffects()}>
-            <Text style={styles.primaryBtnText}>Guardar</Text>
+            <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
           </TouchableOpacity>
         </View>
       ) : null}
 
       {activeAction === "measurements" ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Log Measurements</Text>
+          <Text style={styles.cardTitle}>{t("health.log_measurements")}</Text>
           {selectedMeasurementFields.length === 0 ? (
-            <Text style={styles.cardSubtitle}>Activa mediciones en setup primero.</Text>
+            <Text style={styles.cardSubtitle}>{t("health.activate_measurements_first")}</Text>
           ) : (
             selectedMeasurementFields.map((field) => (
               <View key={field} style={styles.measureRow}>
-                <Text style={styles.measureLabel}>{toTitle(field)}</Text>
+                <Text style={styles.measureLabel}>{optionLabel("measurements", field)}</Text>
                 <TextInput
                   style={styles.measureInput}
                   value={measurementValues[field] ?? ""}
@@ -603,11 +613,11 @@ export default function Health() {
             style={styles.input}
             value={measurementNote}
             onChangeText={setMeasurementNote}
-            placeholder="Notes"
+            placeholder={t("common.notes")}
           />
 
           <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogMeasurements()}>
-            <Text style={styles.primaryBtnText}>Guardar</Text>
+            <Text style={styles.primaryBtnText}>{t("common.save")}</Text>
           </TouchableOpacity>
         </View>
       ) : null}

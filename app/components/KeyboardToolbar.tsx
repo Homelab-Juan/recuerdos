@@ -17,18 +17,19 @@
  */
 
 import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
 } from 'react';
 import { Keyboard } from 'react-native';
 import {
-  KeyboardToolbar as RNKCKeyboardToolbar,
+    KeyboardToolbar as RNKCKeyboardToolbar,
 } from 'react-native-keyboard-controller';
+import { t } from '../../src/i18n';
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 
@@ -44,7 +45,7 @@ type KeyboardToolbarContextValue = {
 };
 
 const DEFAULT_ACTION: KeyboardToolbarAction = {
-  label: 'Hecho',
+  label: t('keyboard.done'),
   onPress: () => Keyboard.dismiss(),
 };
 

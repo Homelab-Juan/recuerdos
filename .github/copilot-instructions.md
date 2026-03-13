@@ -148,6 +148,17 @@ When adding new write paths over arrays of exercise IDs or routine-linked data, 
 - **Convex codegen**: never edit anything under `convex/_generated/` manually.
 - **Keyboard UX**: if a screen contains multiple workout/routine text inputs, wire the toolbar label/action with `useKeyboardAction(...)` instead of inventing another accessory pattern.
 
+## i18n Rules
+
+- **Do not hardcode user-facing UI text in components.**
+- Use the shared translator from `src/i18n/index.ts` via `t("domain.key")`.
+- `src/i18n/en.ts` is the fallback source-of-truth dictionary.
+- `src/i18n/es.ts` is the default active locale dictionary.
+- Locale fallback order is: active locale → `en` → raw key path.
+- Keep keys English and domain-based (for example `health.current_weight`, `routines.new_routine`).
+- Medication brand names (`Mounjaro`, `Ozempic`, `Wegovy`, `Zepbound`, `Semaglutide`, `Tirzepatide`) must remain untranslated.
+- When introducing new UI text, add keys in both dictionaries in the same change.
+
 ## Active Files Worth Knowing
 
 | File | Role |

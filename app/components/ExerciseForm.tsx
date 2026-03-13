@@ -8,6 +8,7 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { t } from '../../src/i18n';
 import { useKeyboardAction } from './KeyboardToolbar';
 
 // ─── ExerciseForm ─────────────────────────────────────────────────────────────
@@ -53,7 +54,7 @@ export function ExerciseForm({
 
   const submit = () => onSubmit({ name, sets, reps, trackSides, notes });
 
-  useKeyboardAction('Guardar', () => {
+  useKeyboardAction(t('common.save'), () => {
     Keyboard.dismiss();
     submit();
   });
@@ -64,20 +65,20 @@ export function ExerciseForm({
         style={styles.input}
         value={name}
         onChangeText={setName}
-        placeholder="Nombre del ejercicio"
+        placeholder={t('exercise_form.exercise_name_placeholder')}
         returnKeyType="done"
         onSubmitEditing={submit}
         autoFocus={autoFocusName}
       />
       <View style={styles.row}>
-        <Text style={styles.label}>Series</Text>
+        <Text style={styles.label}>{t('exercise_form.sets')}</Text>
         <TextInput
           style={[styles.input, styles.numInput]}
           value={sets}
           onChangeText={setSets}
           keyboardType="number-pad"
         />
-        <Text style={styles.label}>Reps</Text>
+        <Text style={styles.label}>{t('exercise_form.reps')}</Text>
         <TextInput
           style={[styles.input, styles.numInput]}
           value={reps}
@@ -87,7 +88,7 @@ export function ExerciseForm({
       </View>
       <View style={styles.toggleRow}>
         <View style={styles.toggleLabelCol}>
-          <Text style={styles.toggleLabel}>Registrar izq. y der. por separado</Text>
+          <Text style={styles.toggleLabel}>{t('exercise_form.track_sides')}</Text>
         </View>
         <Switch
           value={trackSides}
@@ -100,7 +101,7 @@ export function ExerciseForm({
         style={[styles.input, styles.notesInput]}
         value={notes}
         onChangeText={setNotes}
-        placeholder="Notas (opcional)"
+        placeholder={t('exercise_form.notes_optional')}
         multiline
         numberOfLines={2}
       />
@@ -114,7 +115,7 @@ export function ExerciseForm({
         </TouchableOpacity>
         {onCancel && (
           <TouchableOpacity style={styles.cancelBtn} onPress={onCancel}>
-            <Text style={styles.cancelBtnText}>Cancelar</Text>
+            <Text style={styles.cancelBtnText}>{t('common.cancel')}</Text>
           </TouchableOpacity>
         )}
       </View>

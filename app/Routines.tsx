@@ -18,6 +18,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { api } from '../convex/_generated/api';
 import type { Id } from '../convex/_generated/dataModel';
+import { t } from '../src/i18n';
 import type { ExerciseFormValues } from './components/ExerciseForm';
 import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from './components/ExerciseForm';
 import { SortableList } from './components/SortableList';
@@ -113,10 +114,10 @@ function ExerciseRow({
         <View style={styles.exNameRow}>
           <Text style={styles.exName} numberOfLines={1}>{exercise.name}</Text>
           {exercise.trackSides && (
-            <Text style={styles.exSideBadge}>I/D</Text>
+            <Text style={styles.exSideBadge}>{t('routines.sides_badge')}</Text>
           )}
         </View>
-        <Text style={styles.exMeta}>{exercise.sets} series × {exercise.reps} reps</Text>
+        <Text style={styles.exMeta}>{exercise.sets} {t('routines.sets_x_reps')} {exercise.reps}</Text>
         {exercise.notes ? (
           <Text style={styles.exNotes} numberOfLines={1}>{exercise.notes}</Text>
         ) : null}
@@ -156,12 +157,12 @@ function CreateRoutineModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
         <TouchableOpacity activeOpacity={1} style={styles.modalSheet}>
-          <Text style={styles.modalTitle}>Nueva rutina</Text>
+          <Text style={styles.modalTitle}>{t('routines.new_routine')}</Text>
           <TextInput
             style={styles.input}
             value={name}
             onChangeText={setName}
-            placeholder="Ej. Push A, Piernas, Full Body…"
+            placeholder={t('routines.new_routine_placeholder')}
             autoFocus
             returnKeyType="done"
             onSubmitEditing={commit}
@@ -171,7 +172,7 @@ function CreateRoutineModal({
             onPress={commit}
             disabled={!name.trim()}
           >
-            <Text style={styles.saveBtnText}>Crear rutina</Text>
+            <Text style={styles.saveBtnText}>{t('routines.create_routine')}</Text>
           </TouchableOpacity>
         </TouchableOpacity>
       </TouchableOpacity>
@@ -194,10 +195,10 @@ function RoutineHeader({
     <View style={styles.routineHeader}>
       <Text style={styles.routineName} numberOfLines={1}>{routine.name}</Text>
       <TouchableOpacity style={styles.headerAction} onPress={onRename}>
-        <Text style={styles.headerActionText}>Renombrar</Text>
+        <Text style={styles.headerActionText}>{t('common.rename')}</Text>
       </TouchableOpacity>
       <TouchableOpacity style={styles.headerActionDanger} onPress={onDelete}>
-        <Text style={styles.headerActionDangerText}>Eliminar</Text>
+        <Text style={styles.headerActionDangerText}>{t('common.delete')}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -257,11 +258,11 @@ export default function Routines() {
   const handleDelete = () => {
     if (!selectedRoutine) return;
     Alert.alert(
-      'Eliminar rutina',
-      `¿Eliminar "${selectedRoutine.name}" y todos sus ejercicios?`,
+      t('routines.delete_routine_title'),
+      t('routines.delete_routine_confirm').replace('{name}', selectedRoutine.name),
       [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Eliminar', style: 'destructive', onPress: () => deleteRoutine({ routineId: selectedRoutine._id }) },
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.delete'), style: 'destructive', onPress: () => deleteRoutine({ routineId: selectedRoutine._id }) },
       ],
     );
   };
@@ -304,16 +305,16 @@ export default function Routines() {
       setEditingId(null);
     } catch (err) {
       Alert.alert(
-        'No se puede actualizar',
-        err instanceof Error ? err.message : 'Error al guardar el ejercicio.',
+        t('routines.cannot_update_title'),
+        err instanceof Error ? err.message : t('routines.cannot_update_fallback'),
       );
     }
   };
 
   const handleDeleteExercise = (ex: Exercise) => {
-    Alert.alert('Eliminar', `¿Eliminar "${ex.name}"?`, [
-      { text: 'Cancelar' },
-      { text: 'Eliminar', style: 'destructive', onPress: () => deleteExercise({ exerciseId: ex._id }) },
+    Alert.alert(t('routines.delete_exercise_title'), t('routines.delete_exercise_confirm').replace('{name}', ex.name), [
+      { text: t('common.cancel') },
+      { text: t('common.delete'), style: 'destructive', onPress: () => deleteExercise({ exerciseId: ex._id }) },
     ]);
   };
 
@@ -338,7 +339,7 @@ export default function Routines() {
       bottomOffset={35 + 44}
     >
       <View style={styles.titleRow}>
-        <Text style={styles.screenTitle}>Mis Rutinas</Text>
+        <Text style={styles.screenTitle}>{t('routines.title')}</Text>
       </View>
 
       {/* Routine rail */}
@@ -357,7 +358,7 @@ export default function Routines() {
 
       {routines.length === 0 && (
         <Text style={styles.emptyState}>
-          Sin rutinas.{'\n'}Pulsa ＋ para crear tu primera rutina.
+          {t('routines.no_routines')}
         </Text>
       )}
 
@@ -396,7 +397,7 @@ export default function Routines() {
               trackSides: editingExercise.trackSides ?? false,
               notes: editingExercise.notes ?? '',
             }}
-            submitLabel="Guardar"
+            submitLabel={t('common.save')}
             onSubmit={handleSaveEdit}
             onCancel={() => setEditingId(null)}
             autoFocusName
@@ -423,16 +424,16 @@ export default function Routines() {
       )}
 
       {selectedRoutine && exercises?.length === 0 && (
-        <Text style={styles.emptyText}>Sin ejercicios. Añade uno abajo.</Text>
+        <Text style={styles.emptyText}>{t('routines.no_exercises')}</Text>
       )}
 
       {/* Add exercise form (shown only when a routine is selected) */}
       {selectedRoutine && (
         <View style={styles.addForm}>
-          <Text style={styles.addTitle}>+ Nuevo ejercicio</Text>
+          <Text style={styles.addTitle}>{t('routines.new_exercise')}</Text>
           <ExerciseForm
             initialValues={DEFAULT_EXERCISE_VALUES}
-            submitLabel="Añadir ejercicio"
+            submitLabel={t('routines.add_exercise')}
             onSubmit={handleAddExercise}
           />
         </View>

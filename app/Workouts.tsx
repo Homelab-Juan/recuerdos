@@ -15,13 +15,22 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import type { Id } from '../convex/_generated/dataModel';
+import { t } from '../src/i18n';
 import { DayPlannerModal } from './components/DayPlannerModal';
 import { useKeyboardAction } from './components/KeyboardToolbar';
 import { TODAY_KEY, useWorkoutDay, type Exercise, type Log } from './hooks/useWorkoutDay';
 import { formatDayKeyLong, getWeekDays, toDayKey } from './utils/dateUtils';
 
 
-const DAYS_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const DAYS_SHORT = [
+  t('workouts.days_short.mon'),
+  t('workouts.days_short.tue'),
+  t('workouts.days_short.wed'),
+  t('workouts.days_short.thu'),
+  t('workouts.days_short.fri'),
+  t('workouts.days_short.sat'),
+  t('workouts.days_short.sun'),
+];
 
 // ─── Week nav + day tabs ──────────────────────────────────────────────────────
 
@@ -265,10 +274,10 @@ const ExerciseCard = React.memo(function ExerciseCard({
         <View style={styles.setHeader}>
           <Text style={styles.setHeaderNum}>#</Text>
           {exercise.trackSides && <View style={{ width: 28 }} />}
-          <Text style={styles.setHeaderPrev}>Ult.</Text>
-          <Text style={styles.setHeaderLabel}>Reps</Text>
-          <Text style={styles.setHeaderPrev}>Ult.</Text>
-          <Text style={styles.setHeaderLabel}>Peso (kg)</Text>
+          <Text style={styles.setHeaderPrev}>{t('workouts.previous_short')}</Text>
+          <Text style={styles.setHeaderLabel}>{t('workouts.reps')}</Text>
+          <Text style={styles.setHeaderPrev}>{t('workouts.previous_short')}</Text>
+          <Text style={styles.setHeaderLabel}>{t('workouts.weight_kg')}</Text>
           <View style={{ width: 20 }} />
         </View>
         {Array.from({ length: exercise.sets }, (_, i) => {
@@ -288,14 +297,14 @@ const ExerciseCard = React.memo(function ExerciseCard({
             return (
               <React.Fragment key={`${dayKey}-${i}`}>
                 <SetRow setNumber={i + 1} exerciseId={exercise._id}
-                  sideLabel="Izq"
+                  sideLabel={t('workouts.left_short')}
                   initialReps={logL ? String(logL.reps) : ''}
                   initialWeight={logL ? String(logL.weight) : ''}
                   prevReps={prevLogL ? String(prevLogL.reps) : undefined}
                   prevWeight={prevLogL ? String(prevLogL.weight) : undefined}
                   onLog={(r, w) => onLog(exercise._id, i + 1, r, w, 'left')} />
                 <SetRow setNumber={null} exerciseId={exercise._id}
-                  sideLabel="Der"
+                  sideLabel={t('workouts.right_short')}
                   initialReps={logR ? String(logR.reps) : ''}
                   initialWeight={logR ? String(logR.weight) : ''}
                   prevReps={prevLogR ? String(prevLogR.reps) : undefined}
@@ -329,7 +338,7 @@ const ExerciseCard = React.memo(function ExerciseCard({
         <View style={styles.sessionNotesSection}>
           {previousNote ? (
             <View style={styles.previousNoteRow}>
-              <Text style={styles.previousNoteLabel}>Última vez: </Text>
+              <Text style={styles.previousNoteLabel}>{t('workouts.last_time')} </Text>
               <Text style={styles.previousNoteText} numberOfLines={2}>{previousNote}</Text>
             </View>
           ) : null}
@@ -344,17 +353,17 @@ const ExerciseCard = React.memo(function ExerciseCard({
               catch { setNoteSaveError(true); }
               finally { setNoteSaving(false); }
             }}
-            placeholder="Notas de hoy…"
+            placeholder={t('workouts.notes_today_placeholder')}
             placeholderTextColor="#bbb"
             multiline
             returnKeyType="done"
             blurOnSubmit
           />
           {noteSaving && (
-            <Text style={styles.noteSavingText}>Guardando…</Text>
+            <Text style={styles.noteSavingText}>{t('workouts.saving')}</Text>
           )}
           {noteSaveError && (
-            <Text style={styles.noteSaveErrorText}>Error al guardar. Inténtalo de nuevo.</Text>
+            <Text style={styles.noteSaveErrorText}>{t('workouts.save_error')}</Text>
           )}
         </View>
       </Animated.View>
@@ -392,7 +401,7 @@ export default function Workouts() {
   // While this tab is mounted, label the toolbar button 'Guardar' so it
   // clearly signals that dismissing the keyboard commits the active input.
   // (TextInput.onBlur → commit() fires automatically on keyboard hide.)
-  useKeyboardAction('Guardar', () => Keyboard.dismiss());
+  useKeyboardAction(t('common.save'), () => Keyboard.dismiss());
 
   const weekDays = getWeekDays(weekOffset);
 
@@ -411,11 +420,11 @@ export default function Workouts() {
     >
       <View style={styles.titleRow}>
         <TouchableOpacity onPress={goToToday} activeOpacity={isOnToday ? 1 : 0.6}>
-          <Text style={styles.title}>Entrenamiento</Text>
+          <Text style={styles.title}>{t('workouts.title')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.routineBadge} onPress={() => setPlannerVisible(true)}>
           <Text style={styles.routineBadgeText} numberOfLines={1}>
-            {displayContext === undefined ? '…' : displayContext === null ? 'Descanso' : displayContext.routine.name}
+            {displayContext === undefined ? '…' : displayContext === null ? t('workouts.rest_day') : displayContext.routine.name}
           </Text>
           <Text style={styles.routineBadgeChevron}>▾</Text>
         </TouchableOpacity>
@@ -447,16 +456,16 @@ export default function Workouts() {
 
 
 
-      {isLoading && <Text style={styles.hint}>Cargando…</Text>}
+      {isLoading && <Text style={styles.hint}>{t('workouts.loading_day')}</Text>}
 
       {!isLoading && displayContext === null && (
         <View style={styles.noRoutineBox}>
-          <Text style={styles.noRoutineTitle}>Día sin rutina asignada</Text>
+          <Text style={styles.noRoutineTitle}>{t('workouts.day_without_routine')}</Text>
           <Text style={styles.noRoutineSubtitle}>
-            Pulsa el badge superior para asignar una rutina a este día.
+            {t('workouts.day_without_routine_subtitle')}
           </Text>
           <TouchableOpacity style={styles.assignBtn} onPress={() => setPlannerVisible(true)}>
-            <Text style={styles.assignBtnText}>Asignar rutina</Text>
+            <Text style={styles.assignBtnText}>{t('workouts.assign_routine')}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -483,8 +492,7 @@ export default function Workouts() {
 
       {displayExercises?.length === 0 && displayContext && (
         <Text style={styles.hint}>
-          La rutina &quot;{displayContext.routine.name}&quot; no tiene ejercicios.{'\n'}
-          Añádelos en la pestaña Rutinas.
+          {t('workouts.no_exercises_in_routine').replace('{name}', displayContext.routine.name)}
         </Text>
       )}
     </KeyboardAwareScrollView>

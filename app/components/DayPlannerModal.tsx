@@ -1,16 +1,17 @@
 import { useMutation, useQuery } from 'convex/react';
 import React from 'react';
 import {
-  ActivityIndicator,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
+import { t } from '../../src/i18n';
 import { formatDayKeyLong } from '../utils/dateUtils';
 
 // ─── DayPlannerModal ──────────────────────────────────────────────────────────
@@ -70,7 +71,7 @@ export function DayPlannerModal({
           {/* Header */}
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>Asignar rutina</Text>
+              <Text style={styles.title}>{t('day_planner.title')}</Text>
               <Text style={styles.subtitle} numberOfLines={1}>{displayDate}</Text>
             </View>
             <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
@@ -88,7 +89,7 @@ export function DayPlannerModal({
           {/* Empty state */}
           {routinesData && routines.length === 0 && (
             <Text style={styles.emptyText}>
-              Sin rutinas. Crea una en la pestaña Rutinas.
+              {t('day_planner.no_routines')}
             </Text>
           )}
 
@@ -126,7 +127,7 @@ export function DayPlannerModal({
                 currentRoutineId === null && styles.restDayTextActive,
               ]}
             >
-              {currentRoutineId === null ? '✓ Día de descanso' : 'Marcar como descanso'}
+              {currentRoutineId === null ? t('day_planner.checked_rest_day') : t('day_planner.mark_rest_day')}
             </Text>
           </TouchableOpacity>
         </TouchableOpacity>
