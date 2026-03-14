@@ -207,6 +207,9 @@ const es = {
     loading_info: "Cargando información del usuario...",
     greeting: "Hola",
   },
+  settings: {
+    user_title: "Usuario",
+  },
   medication: {
     mounjaro: "Mounjaro",
     ozempic: "Ozempic",

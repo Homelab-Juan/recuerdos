@@ -1,0 +1,502 @@
+import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
+import { HealthDashboardSection } from '@/features/health/components/dashboard/HealthDashboardSection';
+import { HealthQuickActionsCard } from '@/features/health/components/dashboard/HealthQuickActionsCard';
+import { HealthSetupCard } from '@/features/health/components/setup/HealthSetupCard';
+import { EntryEditModal } from '@/features/health/editors/EntryEditModal';
+import type { HealthQuickAction } from '@/features/health/types/health.types';
+import { useConvexMutation } from '@/lib/convex/mutations';
+import { api, useConvexQuery } from '@/lib/convex/queries';
+import { t } from '@/src/i18n';
+import { toDayKey } from '@/utils/dateUtils';
+import React, { useMemo, useState } from "react";
+import {
+    Keyboard,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+} from "react-native";
+
+const DEFAULT_MEDICATIONS = [
+  "mounjaro",
+  "ozempic",
+  "wegovy",
+  "zepbound",
+  "semaglutide",
+  "tirzepatide",
+  "none",
+] as const;
+
+const DEFAULT_SIDE_EFFECTS = [
+  "nausea",
+  "fatigue",
+  "headache",
+  "constipation",
+  "diarrhea",
+  "bloating",
+  "none",
+] as const;
+
+const DEFAULT_MEASUREMENT_FIELDS = [
+  "body_fat",
+  "waist",
+  "hips",
+  "chest",
+  "arms",
+  "thighs",
+  "calves",
+  "neck",
+] as const;
+
+const INJECTION_SITES = ["stomach", "arm", "thigh", "other"] as const;
+
+function optionLabel(domain: "medication" | "effects" | "measurements" | "injection_sites", value: string): string {
+  return t(`${domain}.${value}`);
+}
+
+function parseLocalizedDecimal(value: string): number {
+  return Number.parseFloat(value.trim().replace(/,/g, "."));
+}
+
+export function HealthDashboardScreen() {
+  const todayKey = toDayKey(new Date());
+  const setup = useConvexQuery(api.health.getSetupState, {});
+  const dashboard = useConvexQuery(
+    api.health.getDashboard,
+    setup?.isConfigured ? { dayKey: todayKey, historyDays: 365 } : "skip",
+  );
+  const refData = useConvexQuery(api.health.getReferenceData, {});
+
+  const saveSetup = useConvexMutation(api.health.saveSetup);
+  const logWeight = useConvexMutation(api.health.logWeight);
+  const logInjection = useConvexMutation(api.health.logInjection);
+  const logInjectionDayEffects = useConvexMutation(api.health.logInjectionDayEffects);
+  const logMeasurements = useConvexMutation(api.health.logMeasurements);
+  const createHealthMeasurement = useConvexMutation(api.health.createHealthMeasurement);
+  const migrateLegacyHealthMeasurements = useConvexMutation(api.health.migrateLegacyHealthMeasurements);
+
+  const [editingSetup, setEditingSetup] = useState(false);
+  const [savingSetup, setSavingSetup] = useState(false);
+  const [activeAction, setActiveAction] = useState<HealthQuickAction>(null);
+
+  const [currentWeight, setCurrentWeight] = useState("");
+  const [goalWeight, setGoalWeight] = useState("");
+  const [lossRate, setLossRate] = useState("0.5");
+  const [medication, setMedication] = useState<string>("none");
+  const [measurementFields, setMeasurementFields] = useState<string[]>([]);
+  const hasRunMeasurementMigrationRef = React.useRef(false);
+
+  const medications = (refData?.medications ?? DEFAULT_MEDICATIONS) as readonly string[];
+  const sideEffects = (refData?.sideEffects ?? DEFAULT_SIDE_EFFECTS) as readonly string[];
+  const availableMeasurements = (refData?.measurementFields ?? DEFAULT_MEASUREMENT_FIELDS) as readonly string[];
+
+  const activeCycleDay = useConvexQuery(
+    api.health.getActiveInjectionCycleDay,
+    setup?.isConfigured ? { dayKey: todayKey } : "skip",
+  );
+
+  const selectedMeasurementFields = useMemo(() => {
+    if (setup?.measurementFields && setup.measurementFields.length > 0) {
+      return setup.measurementFields;
+    }
+    return measurementFields;
+  }, [setup?.measurementFields, measurementFields]);
+
+  React.useEffect(() => {
+    if (!setup) return;
+    if (setup.currentWeight !== undefined) setCurrentWeight(String(setup.currentWeight));
+    if (setup.goalWeight !== undefined) setGoalWeight(String(setup.goalWeight));
+    if (setup.desiredLossRate !== undefined) setLossRate(String(setup.desiredLossRate));
+    setMedication(setup.medication ?? "none");
+    setMeasurementFields(setup.measurementFields ?? []);
+  }, [setup]);
+
+  React.useEffect(() => {
+    if (!setup) return;
+    if ((!setup.isConfigured || editingSetup) && activeAction !== null) {
+      setActiveAction(null);
+    }
+  }, [setup, editingSetup, activeAction]);
+
+  React.useEffect(() => {
+    if (!setup?.isConfigured || hasRunMeasurementMigrationRef.current) return;
+    hasRunMeasurementMigrationRef.current = true;
+    void migrateLegacyHealthMeasurements({ limit: 600 });
+  }, [migrateLegacyHealthMeasurements, setup?.isConfigured]);
+
+  useKeyboardAction(t("keyboard.done"), () => Keyboard.dismiss());
+
+  const toggleMeasureField = (field: string) => {
+    setMeasurementFields((prev) =>
+      prev.includes(field) ? prev.filter((item) => item !== field) : [...prev, field],
+    );
+  };
+
+  const handleSaveSetup = async () => {
+    const cw = parseLocalizedDecimal(currentWeight);
+    const gw = parseLocalizedDecimal(goalWeight);
+    const rate = parseLocalizedDecimal(lossRate);
+
+    if (Number.isNaN(cw) || Number.isNaN(gw) || Number.isNaN(rate)) return;
+
+    setSavingSetup(true);
+    try {
+      await saveSetup({
+        currentWeight: cw,
+        goalWeight: gw,
+        desiredLossRate: rate,
+        medication: medication as
+          | "mounjaro"
+          | "ozempic"
+          | "wegovy"
+          | "zepbound"
+          | "semaglutide"
+          | "tirzepatide"
+          | "none",
+        measurementFields,
+        dayKey: todayKey,
+      });
+      setEditingSetup(false);
+    } finally {
+      setSavingSetup(false);
+    }
+  };
+
+  const handleLogWeight = async (payload: { weight: number; note?: string }) => {
+    await logWeight({
+      dayKey: todayKey,
+      weight: payload.weight,
+      ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
+    });
+    setActiveAction(null);
+  };
+
+  const handleLogInjection = async (payload: {
+    medication: string;
+    doseMg: number;
+    site: string;
+    notes?: string;
+  }) => {
+    await logInjection({
+      dayKey: todayKey,
+      medication: payload.medication as
+        | "mounjaro"
+        | "ozempic"
+        | "wegovy"
+        | "zepbound"
+        | "semaglutide"
+        | "tirzepatide"
+        | "none",
+      doseMg: payload.doseMg,
+      site: payload.site,
+      ...(payload.notes?.trim() ? { notes: payload.notes.trim() } : {}),
+    });
+    setActiveAction(null);
+  };
+
+  const handleLogEffects = async (
+    selectedEffects: { effect: string; severity?: number }[],
+    notes: string,
+  ) => {
+    if (!activeCycleDay) return;
+    if (selectedEffects.length === 0 && !notes.trim()) return;
+
+    await logInjectionDayEffects({
+      injectionEventId: activeCycleDay.injectionEventId,
+      dayKey: activeCycleDay.dayKey,
+      cycleDay: activeCycleDay.cycleDay,
+      sideEffects: selectedEffects,
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    });
+    setActiveAction(null);
+  };
+
+  const handleLogMeasurements = async (payload: {
+    values: Record<string, number>;
+    note?: string;
+  }) => {
+    if (Object.keys(payload.values).length === 0) return;
+
+    await logMeasurements({
+      dayKey: todayKey,
+      data: payload.values,
+      ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
+    });
+    setActiveAction(null);
+  };
+
+  const handleCreateHealthMeasurement = async (payload: {
+    type: "blood_pressure" | "glucose";
+    occurredAt: number;
+    values: Record<string, number>;
+    note?: string;
+  }) => {
+    await createHealthMeasurement({
+      type: payload.type,
+      occurredAt: payload.occurredAt,
+      values: payload.values,
+      ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
+    });
+    setActiveAction(null);
+  };
+
+  if (!setup) {
+    return (
+      <View style={styles.centerWrap}>
+        <Text style={styles.loadingText}>{t("health.loading")}</Text>
+      </View>
+    );
+  }
+
+  const showSetup = !setup.isConfigured || editingSetup;
+  const showEffectsNoCycle = !showSetup && activeAction === "effects" && !activeCycleDay;
+  const showEffectsEditor = !showSetup && activeAction === "effects" && Boolean(activeCycleDay);
+
+  return (
+    <>
+      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        {showSetup ? (
+          <HealthSetupCard
+            currentWeight={currentWeight}
+            onChangeCurrentWeight={setCurrentWeight}
+            goalWeight={goalWeight}
+            onChangeGoalWeight={setGoalWeight}
+            medication={medication}
+            onSelectMedication={setMedication}
+            medications={medications}
+            measurementFields={measurementFields}
+            onToggleMeasurementField={toggleMeasureField}
+            availableMeasurements={availableMeasurements}
+            lossRate={lossRate}
+            onChangeLossRate={setLossRate}
+            savingSetup={savingSetup}
+            onSave={() => void handleSaveSetup()}
+            optionLabel={optionLabel}
+          />
+        ) : null}
+
+        {!showSetup && dashboard ? (
+          <HealthDashboardSection
+            dashboard={dashboard}
+            onPressEditSetup={() => setEditingSetup(true)}
+            optionLabel={optionLabel}
+            quickActions={<HealthQuickActionsCard onSelectAction={setActiveAction} />}
+          />
+        ) : null}
+      </ScrollView>
+
+      <Modal
+        visible={showEffectsNoCycle}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setActiveAction(null)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setActiveAction(null)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.modalSheet}>
+            <ScrollView
+              style={styles.modalScroll}
+              contentContainerStyle={styles.modalScrollContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.noCycleCard}>
+                <Text style={styles.noCycleTitle}>{t("health.log_side_effects")}</Text>
+                <Text style={styles.noCycleSubtitle}>{t("health.no_active_cycle")}</Text>
+                <TouchableOpacity style={styles.noCycleBtn} onPress={() => setActiveAction("injection")}>
+                  <Text style={styles.noCycleBtnText}>{t("health.log_injection")}</Text>
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      <EntryEditModal
+        visible={!showSetup && activeAction === "weight"}
+        mode="weight"
+        title={t("health.log_weight")}
+        initialDayKey={todayKey}
+        initialWeight=""
+        initialNote=""
+        dateFieldMode="locked"
+        lockedDateValue={todayKey}
+        onClose={() => setActiveAction(null)}
+        optionLabel={(domain, value) => optionLabel(domain, value)}
+        onSaveWeight={(payload) => {
+          void handleLogWeight({
+            weight: payload.weight,
+            ...(payload.note ? { note: payload.note } : {}),
+          });
+        }}
+      />
+
+      <EntryEditModal
+        visible={!showSetup && activeAction === "measurements"}
+        mode="measurements"
+        title={t("health.log_measurements")}
+        initialDayKey={todayKey}
+        initialMeasurementValues={{}}
+        measurementFields={selectedMeasurementFields}
+        initialNote=""
+        dateFieldMode="locked"
+        lockedDateValue={todayKey}
+        onClose={() => setActiveAction(null)}
+        optionLabel={(domain, value) => optionLabel(domain, value)}
+        onSaveMeasurements={(payload) => {
+          void handleLogMeasurements({
+            values: payload.values,
+            ...(payload.note ? { note: payload.note } : {}),
+          });
+        }}
+      />
+
+      <EntryEditModal
+        visible={!showSetup && activeAction === "blood_pressure"}
+        mode="health_measurement"
+        title={t("health.log_blood_pressure")}
+        healthMeasurementType="blood_pressure"
+        initialOccurredAt={Date.now()}
+        initialHealthMeasurementValues={{}}
+        initialNote=""
+        onClose={() => setActiveAction(null)}
+        optionLabel={(domain, value) => optionLabel(domain, value)}
+        onSaveHealthMeasurement={(payload) => {
+          void handleCreateHealthMeasurement(payload);
+        }}
+      />
+
+      <EntryEditModal
+        visible={!showSetup && activeAction === "glucose"}
+        mode="health_measurement"
+        title={t("health.log_blood_glucose")}
+        healthMeasurementType="glucose"
+        initialOccurredAt={Date.now()}
+        initialHealthMeasurementValues={{}}
+        initialNote=""
+        onClose={() => setActiveAction(null)}
+        optionLabel={(domain, value) => optionLabel(domain, value)}
+        onSaveHealthMeasurement={(payload) => {
+          void handleCreateHealthMeasurement(payload);
+        }}
+      />
+
+      <EntryEditModal
+        visible={!showSetup && activeAction === "injection"}
+        mode="injection"
+        title={t("health.log_injection")}
+        initialDayKey={todayKey}
+        initialMedication={setup.medication ?? "mounjaro"}
+        initialDoseMg="5"
+        initialInjectionSite="stomach"
+        availableMedications={medications}
+        availableInjectionSites={[...INJECTION_SITES]}
+        showMedicationField={false}
+        showInjectionSideEffects={false}
+        showNoteField={false}
+        dateFieldMode="locked"
+        lockedDateValue={todayKey}
+        onClose={() => setActiveAction(null)}
+        optionLabel={(domain, value) => optionLabel(domain, value)}
+        onSaveInjection={(payload) => {
+          void handleLogInjection(payload);
+        }}
+      />
+
+      <EntryEditModal
+        visible={showEffectsEditor}
+        mode="side_effects"
+        title={t("health.log_side_effects")}
+        initialDayKey={todayKey}
+        initialSideEffects={activeCycleDay?.existingEffects ?? []}
+        availableSideEffects={sideEffects}
+        initialNote={activeCycleDay?.existingNotes ?? ""}
+        dateFieldMode="locked"
+        lockedDateValue={todayKey}
+        onClose={() => setActiveAction(null)}
+        optionLabel={(domain, value) => optionLabel(domain, value)}
+        onSaveSideEffects={(payload) => {
+          void handleLogEffects(payload.sideEffects, payload.notes ?? "");
+        }}
+      />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#eef1ef",
+  },
+  content: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 110,
+    gap: 12,
+  },
+  centerWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loadingText: {
+    color: "#3f4f46",
+    fontWeight: "600",
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(26, 34, 30, 0.36)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 24,
+  },
+  modalSheet: {
+    width: "100%",
+    maxWidth: 560,
+    maxHeight: "88%",
+  },
+  modalScroll: {
+    width: "100%",
+  },
+  modalScrollContent: {
+    paddingBottom: 12,
+  },
+  noCycleCard: {
+    width: "100%",
+    backgroundColor: "#f7f8f7",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#d8dfdb",
+    padding: 14,
+  },
+  noCycleTitle: {
+    color: "#1f352d",
+    fontSize: 17,
+    fontWeight: "800",
+  },
+  noCycleSubtitle: {
+    marginTop: 6,
+    marginBottom: 10,
+    color: "#5f786b",
+    fontSize: 14,
+  },
+  noCycleBtn: {
+    marginTop: 6,
+    borderRadius: 12,
+    backgroundColor: "#1f6d4a",
+    alignItems: "center",
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+  },
+  noCycleBtnText: {
+    color: "#f0fff6",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+});
