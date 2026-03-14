@@ -1,7 +1,11 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
-type HealthHistoryTab = "weights" | "measurements" | "injections";
+type HealthHistoryTab =
+  | "weights"
+  | "measurements"
+  | "constants"
+  | "injections";
 
 type HealthHistoryTabsProps = {
   activeTab: HealthHistoryTab;
@@ -10,7 +14,12 @@ type HealthHistoryTabsProps = {
 };
 
 export function HealthHistoryTabs({ activeTab, onSelectTab, labels }: HealthHistoryTabsProps) {
-  const tabs: HealthHistoryTab[] = ["weights", "measurements", "injections"];
+  const tabs: HealthHistoryTab[] = [
+    "weights",
+    "measurements",
+    "constants",
+    "injections",
+  ];
 
   return (
     <View style={styles.wrap}>

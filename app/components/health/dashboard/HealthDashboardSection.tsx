@@ -14,12 +14,6 @@ type DashboardData = {
   estimatedGoalDayKey?: string;
   weightHistory: { dayKey: string; weight: number }[];
   latestEntries: { label: string }[];
-  weeklySummary: {
-    weightsLogged: number;
-    injectionsLogged: number;
-    sideEffectsLogged: number;
-  };
-  medicationStreakWeeks: number;
   latestInjection?: { data?: unknown } | null;
 };
 
@@ -32,12 +26,6 @@ type HealthDashboardSectionProps = {
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
-}
-
-function toShortDayLabel(dayKey: string): string {
-  const date = new Date(`${dayKey}T12:00:00`);
-  if (Number.isNaN(date.getTime())) return dayKey;
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 function toShortDayLabelFromMs(ms: number): string {
@@ -443,42 +431,6 @@ export function HealthDashboardSection({
         <Text style={shared.cardTitle}>{t("health.weight_trend")}</Text>
         <WeightTrendChart points={dashboard.weightHistory} goalWeight={dashboard.goalWeight} />
       </View>
-
-      <View style={shared.card}>
-        <Text style={shared.cardTitle}>{t("health.weekly_summary")}</Text>
-        <View style={styles.weeklyRow}>
-          <View style={styles.weeklyMainCol}>
-            <Text style={styles.statText}>{t("health.weight_logs")}: {dashboard.weeklySummary.weightsLogged}</Text>
-            <Text style={styles.statText}>{t("health.injections")}: {dashboard.weeklySummary.injectionsLogged}</Text>
-            <Text style={styles.statText}>{t("health.side_effects")}: {dashboard.weeklySummary.sideEffectsLogged}</Text>
-            <Text style={styles.statText}>{t("health.medication_streak")}: {dashboard.medicationStreakWeeks}</Text>
-          </View>
-          <View style={styles.weeklyAsideCol}>
-            <View style={styles.asideBadge}>
-              <Text style={styles.asideBadgeTitle}>{t("health.side_effects")}</Text>
-              <Text style={styles.asideBadgeValue}>
-                {dashboard.weeklySummary.sideEffectsLogged > 0
-                  ? String(dashboard.weeklySummary.sideEffectsLogged)
-                  : "-"}
-              </Text>
-            </View>
-            <View style={styles.streakCard}>
-              <Text style={styles.streakLabel}>{t("health.medication_streak")}</Text>
-              <View style={styles.streakTrack}>
-                <View
-                  style={[
-                    styles.streakFill,
-                    {
-                      width: `${clamp((dashboard.medicationStreakWeeks / 8) * 100, 0, 100)}%`,
-                    },
-                  ]}
-                />
-              </View>
-            </View>
-          </View>
-        </View>
-      </View>
-
       <View style={shared.card}>
         <Text style={shared.cardTitle}>{t("health.progress_title")}</Text>
         <View style={styles.progressTrack}>
@@ -754,58 +706,5 @@ const styles = StyleSheet.create({
   },
   emptyChartText: {
     color: "#577565",
-  },
-  weeklyRow: {
-    marginTop: 4,
-    flexDirection: "row",
-    gap: 12,
-  },
-  weeklyMainCol: {
-    flex: 1,
-  },
-  weeklyAsideCol: {
-    width: 170,
-    gap: 10,
-  },
-  asideBadge: {
-    borderRadius: 12,
-    backgroundColor: "#e7eeea",
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-  },
-  asideBadgeTitle: {
-    color: "#20352c",
-    fontWeight: "600",
-    fontSize: 13,
-  },
-  asideBadgeValue: {
-    marginTop: 2,
-    color: "#284539",
-    fontSize: 18,
-    fontWeight: "700",
-  },
-  streakCard: {
-    borderRadius: 12,
-    backgroundColor: "#e1ebe6",
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    gap: 6,
-  },
-  streakLabel: {
-    color: "#304b3f",
-    fontWeight: "600",
-    fontSize: 13,
-  },
-  streakTrack: {
-    width: "100%",
-    height: 8,
-    borderRadius: 999,
-    backgroundColor: "#c7d3cd",
-    overflow: "hidden",
-  },
-  streakFill: {
-    height: "100%",
-    borderRadius: 999,
-    backgroundColor: "#2f7a5c",
   },
 });

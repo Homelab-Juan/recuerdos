@@ -66,6 +66,32 @@ type InjectionPayload = {
   cycleLength: number;
 };
 
+type HealthMeasurementType = "blood_pressure" | "glucose";
+
+type HealthMeasurementValues = {
+  systolic?: number;
+  diastolic?: number;
+  glucose?: number;
+};
+
+type HealthMeasurementPayload = {
+  type: HealthMeasurementType;
+  values: HealthMeasurementValues;
+  unit: string;
+  note?: string;
+};
+
+const HEALTH_MEASUREMENT_DEFS = {
+  blood_pressure: {
+    unit: "mmHg",
+    requiredFields: ["systolic", "diastolic"],
+  },
+  glucose: {
+    unit: "mg/dL",
+    requiredFields: ["glucose"],
+  },
+} as const satisfies Record<HealthMeasurementType, { unit: string; requiredFields: string[] }>;
+
 function isObjectLike(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object";
 }
@@ -114,6 +140,106 @@ function readLegacyInjectionPayload(data: Record<string, unknown>): InjectionPay
 
 function readAnyInjectionPayload(data: Record<string, unknown>): InjectionPayload | null {
   return readInjectionPayload(data) ?? readLegacyInjectionPayload(data);
+}
+
+function isHealthMeasurementType(value: unknown): value is HealthMeasurementType {
+  return value === "blood_pressure" || value === "glucose";
+}
+
+function readHealthMeasurementValues(value: unknown): HealthMeasurementValues {
+  if (!isObjectLike(value)) return {};
+
+  const values: HealthMeasurementValues = {};
+  if (typeof value.systolic === "number" && !Number.isNaN(value.systolic)) {
+    values.systolic = value.systolic;
+  }
+  if (typeof value.diastolic === "number" && !Number.isNaN(value.diastolic)) {
+    values.diastolic = value.diastolic;
+  }
+  if (typeof value.glucose === "number" && !Number.isNaN(value.glucose)) {
+    values.glucose = value.glucose;
+  }
+
+  return values;
+}
+
+function normalizeHealthMeasurementPayload(
+  type: HealthMeasurementType,
+  values: HealthMeasurementValues,
+  note?: string,
+): HealthMeasurementPayload {
+  const definition = HEALTH_MEASUREMENT_DEFS[type];
+  const normalizedValues = readHealthMeasurementValues(values);
+
+  for (const field of definition.requiredFields) {
+    const value = normalizedValues[field as keyof HealthMeasurementValues];
+    if (typeof value !== "number" || Number.isNaN(value) || value <= 0) {
+      throw new Error("Valores de constantes inválidos");
+    }
+  }
+
+  return {
+    type,
+    values: normalizedValues,
+    unit: definition.unit,
+    ...(note?.trim() ? { note: note.trim() } : {}),
+  };
+}
+
+function readHealthMeasurementPayload(data: Record<string, unknown>): HealthMeasurementPayload | null {
+  const subtype = getHealthSubtype(data);
+
+  if (subtype === "measurement") {
+    const payload = isObjectLike(data.payload) ? data.payload : null;
+    if (!payload || !isHealthMeasurementType(payload.type)) return null;
+
+    try {
+      return normalizeHealthMeasurementPayload(
+        payload.type,
+        readHealthMeasurementValues(payload.values),
+        typeof payload.note === "string" ? payload.note : undefined,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  if (subtype === "blood_pressure") {
+    const payload = isObjectLike(data.payload) ? data.payload : null;
+    if (!payload) return null;
+
+    try {
+      return normalizeHealthMeasurementPayload(
+        "blood_pressure",
+        {
+          systolic: typeof payload.systolic === "number" ? payload.systolic : undefined,
+          diastolic: typeof payload.diastolic === "number" ? payload.diastolic : undefined,
+        },
+        typeof payload.note === "string" ? payload.note : undefined,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  if (subtype === "blood_glucose") {
+    const payload = isObjectLike(data.payload) ? data.payload : null;
+    if (!payload) return null;
+
+    try {
+      return normalizeHealthMeasurementPayload(
+        "glucose",
+        {
+          glucose: typeof payload.glucose === "number" ? payload.glucose : undefined,
+        },
+        typeof payload.note === "string" ? payload.note : undefined,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
 }
 
 function readHealthSideEffects(data: Record<string, unknown>): SideEffectEntry[] {
@@ -338,6 +464,17 @@ const measurementDataValidator = v.object({
   neck: v.optional(v.number()),
 });
 
+const healthMeasurementTypeValidator = v.union(
+  v.literal("blood_pressure"),
+  v.literal("glucose"),
+);
+
+const healthMeasurementValuesValidator = v.object({
+  systolic: v.optional(v.number()),
+  diastolic: v.optional(v.number()),
+  glucose: v.optional(v.number()),
+});
+
 const sideEffectEntryValidator = v.object({
   effect: v.string(),
   severity: v.optional(v.number()),
@@ -453,6 +590,11 @@ function eventIsMeasurements(event: Doc<"trackerEvents">): boolean {
   return event.trackerType === "measurement" && data.entryType === "measurements";
 }
 
+function eventIsHealthMeasurement(event: Doc<"trackerEvents">): boolean {
+  const data = (event.data ?? {}) as Record<string, unknown>;
+  return event.trackerType === "measurement" && readHealthMeasurementPayload(data) !== null;
+}
+
 function eventIsInjection(event: Doc<"trackerEvents">): boolean {
   if (event.trackerType !== "medication" || event.parentEventId) return false;
   const data = (event.data ?? {}) as Record<string, unknown>;
@@ -468,6 +610,16 @@ function readMeasurementValues(data: Record<string, unknown>): Record<string, nu
     }
   }
   return payload;
+}
+
+async function getMeasurementTrackerOrThrow(ctx: MutationCtx, userId: Id<"users">) {
+  const tracker = await ctx.db
+    .query("userTrackers")
+    .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "measurement"))
+    .first();
+
+  if (!tracker) throw new Error("Activa mediciones en la configuración");
+  return tracker;
 }
 
 function eventToSideEffectRow(event: Doc<"trackerEvents">): HistorySideEffectRow | null {
@@ -577,12 +729,6 @@ export const getDashboard = query({
         latestSideEffects: null,
         weightHistory: [],
         latestEntries: [],
-        weeklySummary: {
-          weightsLogged: 0,
-          injectionsLogged: 0,
-          sideEffectsLogged: 0,
-        },
-        medicationStreakWeeks: 0,
       };
     }
 
@@ -725,83 +871,16 @@ export const getDashboard = query({
         if (event.trackerType === "measurement" && data.entryType === "measurements") {
           return { label: "Measurements logged", dayKey: event.dayKey };
         }
+        const healthMeasurement =
+          event.trackerType === "measurement" ? readHealthMeasurementPayload(data) : null;
+        if (healthMeasurement?.type === "blood_pressure") {
+          return { label: "Blood pressure logged", dayKey: event.dayKey };
+        }
+        if (healthMeasurement?.type === "glucose") {
+          return { label: "Blood glucose logged", dayKey: event.dayKey };
+        }
         return { label: "Entry logged", dayKey: event.dayKey };
       });
-
-    const weekStart = addDays(dayKey, -6);
-    const weekMedicationEvents =
-      medicationTracker === null
-        ? []
-        : await ctx.db
-            .query("trackerEvents")
-            .withIndex("by_user_tracker_day", (q) =>
-              q
-                .eq("userId", userId)
-                .eq("trackerId", medicationTracker._id)
-                .gte("dayKey", weekStart)
-                .lte("dayKey", dayKey),
-            )
-            .collect();
-
-    const weekWeightEvents =
-      weightTracker === null
-        ? []
-        : await ctx.db
-            .query("trackerEvents")
-            .withIndex("by_user_tracker_day", (q) =>
-              q
-                .eq("userId", userId)
-                .eq("trackerId", weightTracker._id)
-                .gte("dayKey", weekStart)
-                .lte("dayKey", dayKey),
-            )
-            .collect();
-
-    const weeklySummary = {
-      weightsLogged: weekWeightEvents.filter((event) => {
-        if (event.deletedAt) return false;
-        const data = event.data as Record<string, unknown>;
-        return data.entryType === "weight";
-      }).length,
-      injectionsLogged: weekMedicationEvents.filter((event) => {
-        if (event.deletedAt) return false;
-        const data = event.data as Record<string, unknown>;
-        return readAnyInjectionPayload(data) !== null;
-      }).length,
-      sideEffectsLogged: weekMedicationEvents.filter((event) => {
-        if (event.deletedAt) return false;
-        const data = event.data as Record<string, unknown>;
-        return readAnySideEffects(data).length > 0;
-      }).length,
-    };
-
-    // Streak = count consecutive weeks (including current) with at least one injection.
-    let medicationStreakWeeks = 0;
-    if (medicationTracker !== null) {
-      for (let offset = 0; offset < 12; offset += 1) {
-        const end = addDays(dayKey, -offset * 7);
-        const start = addDays(end, -6);
-        const events = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_tracker_day", (q) =>
-            q
-              .eq("userId", userId)
-              .eq("trackerId", medicationTracker._id)
-              .gte("dayKey", start)
-              .lte("dayKey", end),
-          )
-          .collect();
-
-        const hasInjection = events.some((event) => {
-          if (event.deletedAt) return false;
-          const data = event.data as Record<string, unknown>;
-          return readAnyInjectionPayload(data) !== null;
-        });
-
-        if (!hasInjection) break;
-        medicationStreakWeeks += 1;
-      }
-    }
 
     return {
       setupReady: Boolean(weightTracker && activeGoal),
@@ -817,8 +896,6 @@ export const getDashboard = query({
       latestSideEffects,
       weightHistory,
       latestEntries,
-      weeklySummary,
-      medicationStreakWeeks,
     };
   },
 });
@@ -1392,6 +1469,48 @@ export const listMeasurementHistory = query({
   },
 });
 
+export const listHealthMeasurements = query({
+  args: {
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { limit }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const safeLimit = Math.max(10, Math.min(limit ?? 120, 300));
+    const { measurementTracker } = await getUserHealthTrackers(ctx, userId);
+    if (!measurementTracker) return [];
+
+    const events = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_tracker_time", (q) =>
+        q.eq("userId", userId).eq("trackerId", measurementTracker._id),
+      )
+      .order("desc")
+      .take(safeLimit * 3);
+
+    return events
+      .filter((event) => !event.deletedAt && eventIsHealthMeasurement(event))
+      .slice(0, safeLimit)
+      .map((event) => {
+        const data = (event.data ?? {}) as Record<string, unknown>;
+        const payload = readHealthMeasurementPayload(data);
+        if (!payload) return null;
+
+        return {
+          eventId: event._id,
+          dayKey: event.dayKey,
+          occurredAt: event.occurredAt,
+          type: payload.type,
+          values: payload.values,
+          unit: payload.unit,
+          note: payload.note,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  },
+});
+
 export const listSideEffectsHistory = query({
   args: {
     limit: v.optional(v.number()),
@@ -1565,6 +1684,42 @@ export const logMeasurements = mutation({
   },
 });
 
+export const createHealthMeasurement = mutation({
+  args: {
+    type: healthMeasurementTypeValidator,
+    occurredAt: v.number(),
+    values: healthMeasurementValuesValidator,
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    const tracker = await getMeasurementTrackerOrThrow(ctx, userId);
+    const payload = normalizeHealthMeasurementPayload(args.type, args.values, args.note);
+
+    const occurredAt = Math.round(args.occurredAt);
+    const dayKey = toDayKey(new Date(occurredAt));
+    const now = Date.now();
+
+    await ctx.db.insert("trackerEvents", {
+      userId,
+      trackerId: tracker._id,
+      trackerType: "measurement",
+      occurredAt,
+      dayKey,
+      data: {
+        entryType: "health",
+        subType: "measurement",
+        payload,
+      },
+      source: "manual",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await ctx.db.patch(tracker._id, { lastEventAt: occurredAt, enabled: true });
+  },
+});
+
 export const updateWeightEntry = mutation({
   args: {
     eventId: v.id("trackerEvents"),
@@ -1620,6 +1775,58 @@ export const updateMeasurementEntry = mutation({
       },
       updatedAt: Date.now(),
     });
+  },
+});
+
+export const updateHealthMeasurement = mutation({
+  args: {
+    eventId: v.id("trackerEvents"),
+    type: healthMeasurementTypeValidator,
+    occurredAt: v.number(),
+    values: healthMeasurementValuesValidator,
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, { eventId, type, occurredAt, values, note }) => {
+    const userId = await requireAuth(ctx);
+    const payload = normalizeHealthMeasurementPayload(type, values, note);
+
+    const event = await getOwnedEventOrThrow(ctx, userId, eventId);
+    if (!eventIsHealthMeasurement(event)) {
+      throw new Error("El evento no es una constante");
+    }
+
+    const normalizedOccurredAt = Math.round(occurredAt);
+    await ctx.db.patch(eventId, {
+      dayKey: toDayKey(new Date(normalizedOccurredAt)),
+      occurredAt: normalizedOccurredAt,
+      data: {
+        entryType: "health",
+        subType: "measurement",
+        payload,
+      },
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const deleteHealthMeasurement = mutation({
+  args: {
+    eventId: v.id("trackerEvents"),
+  },
+  handler: async (ctx, { eventId }) => {
+    const userId = await requireAuth(ctx);
+
+    const event = await getOwnedEventOrThrow(ctx, userId, eventId);
+    if (!eventIsHealthMeasurement(event)) {
+      throw new Error("El evento no es una constante");
+    }
+
+    await ctx.db.patch(eventId, {
+      deletedAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+
+    return { deleted: true };
   },
 });
 
@@ -1901,6 +2108,67 @@ export const getReferenceData = query({
     sideEffects: SIDE_EFFECT_OPTIONS,
     measurementFields: MEASUREMENT_FIELDS,
   }),
+});
+
+export const migrateLegacyHealthMeasurements = mutation({
+  args: {
+    dryRun: v.optional(v.boolean()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { dryRun, limit }) => {
+    const userId = await requireAuth(ctx);
+    const { measurementTracker } = await getUserHealthTrackers(ctx, userId);
+    if (!measurementTracker) {
+      return { scanned: 0, migrated: 0, skipped: 0, dryRun: Boolean(dryRun) };
+    }
+
+    const safeLimit = Math.max(10, Math.min(limit ?? 300, 1000));
+    const events = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_tracker_time", (q) =>
+        q.eq("userId", userId).eq("trackerId", measurementTracker._id),
+      )
+      .order("desc")
+      .take(safeLimit);
+
+    const legacyEvents = events.filter((event) => {
+      if (event.deletedAt) return false;
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      const subtype = getHealthSubtype(data);
+      return subtype === "blood_pressure" || subtype === "blood_glucose";
+    });
+
+    let migrated = 0;
+    let skipped = 0;
+
+    for (const event of legacyEvents) {
+      const payload = readHealthMeasurementPayload((event.data ?? {}) as Record<string, unknown>);
+      if (!payload) {
+        skipped += 1;
+        continue;
+      }
+
+      if (!dryRun) {
+        await ctx.db.patch(event._id, {
+          data: {
+            entryType: "health",
+            subType: "measurement",
+            payload,
+          },
+          updatedAt: Date.now(),
+        });
+      }
+
+      migrated += 1;
+    }
+
+    return {
+      scanned: legacyEvents.length,
+      migrated,
+      skipped,
+      dryRun: Boolean(dryRun),
+    };
+  },
 });
 
 export const migrateLegacySideEffectsToCycleChildren = mutation({

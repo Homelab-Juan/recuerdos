@@ -5,16 +5,20 @@ import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import { t } from "../src/i18n";
 import {
-  EntryEditModal,
-  HealthHistoryTabs,
-  HistoryList,
-  InjectionCycleCard,
-  InjectionDayEditor,
+    EntryEditModal,
+    HealthHistoryTabs,
+    HistoryList,
+    InjectionCycleCard,
+    InjectionDayEditor,
 } from "./components/health";
 import { healthSharedStyles as shared } from "./components/health/common/styles";
 import { toDayKey } from "./utils/dateUtils";
 
-type HistoryTab = "weights" | "measurements" | "injections";
+type HistoryTab =
+  | "weights"
+  | "measurements"
+  | "constants"
+  | "injections";
 
 const DEFAULT_SIDE_EFFECTS = [
   "nausea",
@@ -63,6 +67,38 @@ function formatDate(dayKey: string): string {
   });
 }
 
+function formatDateTime(timestamp: number): string {
+  const value = new Date(timestamp);
+  if (Number.isNaN(value.getTime())) return "";
+  return value.toLocaleString(undefined, {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function healthMeasurementTypeLabel(type: "blood_pressure" | "glucose"): string {
+  return type === "blood_pressure"
+    ? t("health.measurement_type_blood_pressure")
+    : t("health.measurement_type_glucose");
+}
+
+function formatHealthMeasurementValue(entry: {
+  type: "blood_pressure" | "glucose";
+  values: Record<string, number | undefined>;
+  unit: string;
+}): string {
+  if (entry.type === "blood_pressure") {
+    const systolic = entry.values.systolic;
+    const diastolic = entry.values.diastolic;
+    return `${systolic ?? "--"}/${diastolic ?? "--"} ${entry.unit}`;
+  }
+
+  return `${entry.values.glucose ?? "--"} ${entry.unit}`;
+}
+
 export default function HealthHistoryScreen() {
   const todayKey = toDayKey(new Date());
   const setup = useQuery(api.health.getSetupState, {});
@@ -74,6 +110,10 @@ export default function HealthHistoryScreen() {
   );
   const measurementHistory = useQuery(
     api.health.listMeasurementHistory,
+    setup?.isConfigured ? { limit: 140 } : "skip",
+  );
+  const healthMeasurementHistory = useQuery(
+    api.health.listHealthMeasurements,
     setup?.isConfigured ? { limit: 140 } : "skip",
   );
   const injectionCycles = useQuery(
@@ -98,6 +138,14 @@ export default function HealthHistoryScreen() {
     fields: string[];
   }>(null);
 
+  const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | {
+    id: Id<"trackerEvents">;
+    type: "blood_pressure" | "glucose";
+    occurredAt: number;
+    values: Record<string, string>;
+    note: string;
+  }>(null);
+
   const [editingInjection, setEditingInjection] = React.useState<null | {
     id: Id<"trackerEvents">;
     dayKey: string;
@@ -118,14 +166,18 @@ export default function HealthHistoryScreen() {
 
   const updateWeightEntry = useMutation(api.health.updateWeightEntry);
   const updateMeasurementEntry = useMutation(api.health.updateMeasurementEntry);
+  const updateHealthMeasurement = useMutation(api.health.updateHealthMeasurement);
   const updateInjectionEntry = useMutation(api.health.updateInjectionEntry);
   const updateSideEffectsEntry = useMutation(api.health.updateSideEffectsEntry);
   const updateEntryDayKey = useMutation(api.health.updateEntryDayKey);
   const deleteHistoryEntry = useMutation(api.health.deleteHistoryEntry);
+  const deleteHealthMeasurement = useMutation(api.health.deleteHealthMeasurement);
   const logInjectionDayEffects = useMutation(api.health.logInjectionDayEffects);
   const deleteInjectionDayEffects = useMutation(api.health.deleteInjectionDayEffects);
   const migrateLegacySideEffects = useMutation(api.health.migrateLegacySideEffectsToCycleChildren);
+  const migrateLegacyHealthMeasurements = useMutation(api.health.migrateLegacyHealthMeasurements);
   const hasRunCleanupRef = React.useRef(false);
+  const hasRunMeasurementMigrationRef = React.useRef(false);
 
   const sideEffectOptions = (refData?.sideEffects ?? DEFAULT_SIDE_EFFECTS) as readonly string[];
   const medicationOptions = (refData?.medications ?? DEFAULT_MEDICATIONS) as readonly string[];
@@ -134,6 +186,7 @@ export default function HealthHistoryScreen() {
   const tabLabels = {
     weights: t("health.history_tab_weights"),
     measurements: t("health.history_tab_measurements"),
+    constants: t("health.history_tab_constants"),
     injections: t("health.history_tab_injections"),
   } as const;
 
@@ -142,6 +195,12 @@ export default function HealthHistoryScreen() {
     hasRunCleanupRef.current = true;
     void migrateLegacySideEffects({ limit: 600 });
   }, [migrateLegacySideEffects, setup?.isConfigured]);
+
+  React.useEffect(() => {
+    if (!setup?.isConfigured || hasRunMeasurementMigrationRef.current) return;
+    hasRunMeasurementMigrationRef.current = true;
+    void migrateLegacyHealthMeasurements({ limit: 600 });
+  }, [migrateLegacyHealthMeasurements, setup?.isConfigured]);
 
   const selectedCycleDay = React.useMemo(() => {
     if (!editingCycle || !selectedCycle) return null;
@@ -194,6 +253,21 @@ export default function HealthHistoryScreen() {
     });
   };
 
+  const openHealthMeasurementEditor = (id: string) => {
+    const item = (healthMeasurementHistory ?? []).find((entry) => String(entry.eventId) === id);
+    if (!item) return;
+    const values = Object.fromEntries(
+      Object.entries(item.values).map(([key, value]) => [key, String(value ?? "")]),
+    );
+    setEditingHealthMeasurement({
+      id: item.eventId,
+      type: item.type,
+      occurredAt: item.occurredAt,
+      values,
+      note: item.note ?? "",
+    });
+  };
+
   if (!setup) {
     return (
       <View style={styles.centerWrap}>
@@ -230,6 +304,13 @@ export default function HealthHistoryScreen() {
     };
   });
 
+  const healthMeasurementRows = (healthMeasurementHistory ?? []).map((entry) => ({
+    id: String(entry.eventId),
+    title: healthMeasurementTypeLabel(entry.type),
+    subtitle: [formatDateTime(entry.occurredAt), entry.note].filter(Boolean).join(" · "),
+    valueText: formatHealthMeasurementValue(entry),
+  }));
+
   const renderTabContent = () => {
     if (activeTab === "weights") {
       return (
@@ -263,6 +344,26 @@ export default function HealthHistoryScreen() {
               const item = (measurementHistory ?? []).find((entry) => String(entry.eventId) === id);
               if (!item) return;
               void deleteHistoryEntry({ eventId: item.eventId });
+            })
+          }
+          editLabel={t("common.edit")}
+          deleteLabel={t("common.delete")}
+        />
+      );
+    }
+
+    if (activeTab === "constants") {
+      return (
+        <HistoryList
+          items={healthMeasurementRows}
+          emptyText={t("health.history_empty_constants")}
+          onPressItem={openHealthMeasurementEditor}
+          onPressEdit={openHealthMeasurementEditor}
+          onPressDelete={(id) =>
+            onConfirmDelete(() => {
+              const item = (healthMeasurementHistory ?? []).find((entry) => String(entry.eventId) === id);
+              if (!item) return;
+              void deleteHealthMeasurement({ eventId: item.eventId });
             })
           }
           editLabel={t("common.edit")}
@@ -389,6 +490,29 @@ export default function HealthHistoryScreen() {
             });
           })();
           setEditingMeasurements(null);
+        }}
+      />
+
+      <EntryEditModal
+        visible={editingHealthMeasurement !== null}
+        mode="health_measurement"
+        title={t("health.history_edit_constant")}
+        healthMeasurementType={editingHealthMeasurement?.type}
+        initialOccurredAt={editingHealthMeasurement?.occurredAt}
+        initialHealthMeasurementValues={editingHealthMeasurement?.values}
+        initialNote={editingHealthMeasurement?.note}
+        onClose={() => setEditingHealthMeasurement(null)}
+        optionLabel={(domain, value) => optionLabel(domain, value)}
+        onSaveHealthMeasurement={(payload) => {
+          if (!editingHealthMeasurement) return;
+          void updateHealthMeasurement({
+            eventId: editingHealthMeasurement.id,
+            type: payload.type,
+            occurredAt: payload.occurredAt,
+            values: payload.values,
+            ...(payload.note ? { note: payload.note } : {}),
+          });
+          setEditingHealthMeasurement(null);
         }}
       />
 

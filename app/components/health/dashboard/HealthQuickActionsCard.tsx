@@ -3,7 +3,13 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { t } from "../../../../src/i18n";
 import { healthSharedStyles as shared } from "../common/styles";
 
-type ActionKind = "weight" | "injection" | "effects" | "measurements";
+type ActionKind =
+  | "weight"
+  | "injection"
+  | "effects"
+  | "measurements"
+  | "blood_pressure"
+  | "glucose";
 
 type HealthQuickActionsCardProps = {
   onSelectAction: (action: ActionKind) => void;
@@ -25,6 +31,12 @@ export function HealthQuickActionsCard({ onSelectAction }: HealthQuickActionsCar
         </TouchableOpacity>
         <TouchableOpacity style={styles.quickBtn} onPress={() => onSelectAction("measurements")} activeOpacity={0.85}>
           <Text style={styles.quickBtnText}>{t("health.log_measurements")}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.quickBtn} onPress={() => onSelectAction("blood_pressure")} activeOpacity={0.85}>
+          <Text style={styles.quickBtnText}>{t("health.log_blood_pressure")}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.quickBtn} onPress={() => onSelectAction("glucose")} activeOpacity={0.85}>
+          <Text style={styles.quickBtnText}>{t("health.log_blood_glucose")}</Text>
         </TouchableOpacity>
       </View>
     </View>

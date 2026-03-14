@@ -27,10 +27,62 @@ type SideEffectEntry = {
   severity?: number;
 };
 
-type EntryEditMode = "weight" | "measurements" | "side_effects" | "injection" | "date_only";
+type HealthMeasurementType = "blood_pressure" | "glucose";
+
+type EntryEditMode =
+  | "weight"
+  | "measurements"
+  | "side_effects"
+  | "injection"
+  | "health_measurement"
+  | "date_only";
 
 function parseLocalizedDecimal(value: string): number {
   return Number.parseFloat(value.trim().replace(/,/g, "."));
+}
+
+function formatDisplayTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function mergeDatePart(timestamp: number, nextDate: Date): number {
+  const current = new Date(timestamp);
+  const merged = new Date(nextDate);
+  merged.setHours(
+    current.getHours(),
+    current.getMinutes(),
+    current.getSeconds(),
+    current.getMilliseconds(),
+  );
+  return merged.getTime();
+}
+
+function mergeTimePart(timestamp: number, nextTime: Date): number {
+  const merged = new Date(timestamp);
+  merged.setHours(nextTime.getHours(), nextTime.getMinutes(), 0, 0);
+  return merged.getTime();
+}
+
+function getHealthMeasurementConfig(type: HealthMeasurementType) {
+  if (type === "blood_pressure") {
+    return {
+      unitLabel: "common.unit_mmhg",
+      fields: [
+        { key: "systolic", label: "health.blood_pressure_systolic", placeholder: "120" },
+        { key: "diastolic", label: "health.blood_pressure_diastolic", placeholder: "80" },
+      ],
+    } as const;
+  }
+
+  return {
+    unitLabel: "common.unit_mgdl",
+    fields: [{ key: "glucose", label: "health.blood_glucose_value", placeholder: "95" }],
+  } as const;
 }
 
 type EntryEditModalProps = {
@@ -42,6 +94,15 @@ type EntryEditModalProps = {
   lockedDateValue?: string;
   onSaveWeight?: (payload: { dayKey: string; weight: number; note?: string }) => void;
   initialWeight?: string;
+  onSaveHealthMeasurement?: (payload: {
+    type: HealthMeasurementType;
+    occurredAt: number;
+    values: Record<string, number>;
+    note?: string;
+  }) => void;
+  healthMeasurementType?: HealthMeasurementType;
+  initialHealthMeasurementValues?: Record<string, string>;
+  initialOccurredAt?: number;
   onSaveMeasurements?: (payload: { dayKey: string; values: Record<string, number>; note?: string }) => void;
   initialMeasurementValues?: Record<string, string>;
   measurementFields?: string[];
@@ -82,6 +143,10 @@ export function EntryEditModal({
   lockedDateValue,
   onSaveWeight,
   initialWeight,
+  onSaveHealthMeasurement,
+  healthMeasurementType,
+  initialHealthMeasurementValues,
+  initialOccurredAt,
   onSaveMeasurements,
   initialMeasurementValues,
   measurementFields,
@@ -111,13 +176,31 @@ export function EntryEditModal({
   const keyboardWrapAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: keyboardShift.value }],
   }));
+  const defaultOccurredAt = React.useMemo(() => {
+    if (typeof initialOccurredAt === "number" && !Number.isNaN(initialOccurredAt)) {
+      return initialOccurredAt;
+    }
+    if (initialDayKey) {
+      return dayKeyToDate(initialDayKey).getTime();
+    }
+    return Date.now();
+  }, [initialDayKey, initialOccurredAt]);
+  const usesDateTimeField = mode === "health_measurement";
+  const healthMeasurementConfig = React.useMemo(() => {
+    return healthMeasurementType ? getHealthMeasurementConfig(healthMeasurementType) : null;
+  }, [healthMeasurementType]);
 
   const [dayKey, setDayKey] = React.useState(initialDayKey ?? "");
   const [showDatePicker, setShowDatePicker] = React.useState(false);
+  const [showTimePicker, setShowTimePicker] = React.useState(false);
+  const [occurredAtValue, setOccurredAtValue] = React.useState(defaultOccurredAt);
   const [weightValue, setWeightValue] = React.useState(initialWeight ?? "");
   const [note, setNote] = React.useState(initialNote ?? "");
   const [measurementValues, setMeasurementValues] = React.useState<Record<string, string>>(
     initialMeasurementValues ?? {},
+  );
+  const [healthMeasurementValues, setHealthMeasurementValues] = React.useState<Record<string, string>>(
+    initialHealthMeasurementValues ?? {},
   );
   const [medicationValue, setMedicationValue] = React.useState(initialMedication ?? "none");
   const [doseMgValue, setDoseMgValue] = React.useState(initialDoseMg ?? "");
@@ -128,6 +211,7 @@ export function EntryEditModal({
   React.useEffect(() => {
     if (!visible) {
       setShowDatePicker(false);
+      setShowTimePicker(false);
       return;
     }
     if (dateFieldMode === "locked") {
@@ -135,9 +219,11 @@ export function EntryEditModal({
     } else {
       setDayKey(initialDayKey ?? "");
     }
+    setOccurredAtValue(defaultOccurredAt);
     setWeightValue(initialWeight ?? "");
     setNote(initialNote ?? "");
     setMeasurementValues(initialMeasurementValues ?? {});
+    setHealthMeasurementValues(initialHealthMeasurementValues ?? {});
     setMedicationValue(initialMedication ?? "none");
     setDoseMgValue(initialDoseMg ?? "");
     setInjectionSiteValue(initialInjectionSite ?? "stomach");
@@ -153,9 +239,11 @@ export function EntryEditModal({
     setSeverityMap(nextSeverityMap);
   }, [
     visible,
+    defaultOccurredAt,
     initialWeight,
     initialNote,
     initialMeasurementValues,
+    initialHealthMeasurementValues,
     initialSideEffects,
     initialDayKey,
     dateFieldMode,
@@ -218,6 +306,23 @@ export function EntryEditModal({
       onSaveWeight({
         dayKey: dayKey.trim(),
         weight: parsed,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      });
+      return;
+    }
+
+    if (mode === "health_measurement" && onSaveHealthMeasurement && healthMeasurementType) {
+      const payload: Record<string, number> = {};
+      for (const [field, raw] of Object.entries(healthMeasurementValues)) {
+        const parsed = parseLocalizedDecimal(raw);
+        if (!Number.isNaN(parsed)) payload[field] = parsed;
+      }
+      if (Object.keys(payload).length === 0) return;
+
+      onSaveHealthMeasurement({
+        type: healthMeasurementType,
+        occurredAt: occurredAtValue,
+        values: payload,
         ...(note.trim() ? { note: note.trim() } : {}),
       });
       return;
@@ -294,7 +399,79 @@ export function EntryEditModal({
             >
             <Text style={shared.cardTitle}>{title}</Text>
 
-            {showDateField ? (
+            {usesDateTimeField ? (
+              <>
+                <Text style={shared.label}>{t("health.history_datetime_label")}</Text>
+                <View style={styles.dateTimeRow}>
+                  <TouchableOpacity
+                    style={[shared.input, styles.dateTimeBtn]}
+                    onPress={() => {
+                      setShowTimePicker(false);
+                      setShowDatePicker((value) => !value);
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.dateValueText}>{formatDisplayDate(toDayKey(new Date(occurredAtValue)))}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[shared.input, styles.dateTimeBtn]}
+                    onPress={() => {
+                      setShowDatePicker(false);
+                      setShowTimePicker((value) => !value);
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.dateValueText}>{formatDisplayTime(occurredAtValue)}</Text>
+                  </TouchableOpacity>
+                </View>
+                {showDatePicker ? (
+                  <View style={styles.calendarContainer}>
+                    <DateTimePicker
+                      value={new Date(occurredAtValue)}
+                      mode="date"
+                      display={Platform.OS === "ios" ? "inline" : "default"}
+                      themeVariant="light"
+                      accentColor="#2d9e6b"
+                      style={styles.calendarPicker}
+                      onChange={(event, selected) => {
+                        if (Platform.OS !== "ios") setShowDatePicker(false);
+                        if (selected && event.type !== "dismissed") {
+                          setOccurredAtValue((current) => mergeDatePart(current, selected));
+                        }
+                      }}
+                    />
+                    {Platform.OS === "ios" ? (
+                      <TouchableOpacity style={styles.donePill} onPress={() => setShowDatePicker(false)}>
+                        <Text style={styles.donePillText}>{t("keyboard.done")}</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                ) : null}
+                {showTimePicker ? (
+                  <View style={styles.calendarContainer}>
+                    <DateTimePicker
+                      value={new Date(occurredAtValue)}
+                      mode="time"
+                      display={Platform.OS === "ios" ? "spinner" : "default"}
+                      themeVariant="light"
+                      accentColor="#2d9e6b"
+                      style={styles.calendarPicker}
+                      onChange={(event, selected) => {
+                        if (Platform.OS !== "ios") setShowTimePicker(false);
+                        if (selected && event.type !== "dismissed") {
+                          setOccurredAtValue((current) => mergeTimePart(current, selected));
+                        }
+                      }}
+                    />
+                    {Platform.OS === "ios" ? (
+                      <TouchableOpacity style={styles.donePill} onPress={() => setShowTimePicker(false)}>
+                        <Text style={styles.donePillText}>{t("keyboard.done")}</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                ) : null}
+              </>
+            ) : showDateField ? (
               <>
                 <Text style={shared.label}>{t("health.history_date_label")}</Text>
                 <TouchableOpacity
@@ -345,6 +522,27 @@ export function EntryEditModal({
                   onChangeText={setWeightValue}
                   placeholder="0"
                 />
+              </>
+            ) : null}
+
+            {mode === "health_measurement" && healthMeasurementConfig ? (
+              <>
+                {healthMeasurementConfig.fields.map((field) => (
+                  <React.Fragment key={field.key}>
+                    <Text style={shared.label}>{t(field.label)}</Text>
+                    <TextInput
+                      style={shared.input}
+                      keyboardType={field.key === "glucose" ? "decimal-pad" : "number-pad"}
+                      value={healthMeasurementValues[field.key] ?? ""}
+                      onChangeText={(value) =>
+                        setHealthMeasurementValues((prev) => ({ ...prev, [field.key]: value }))
+                      }
+                      placeholder={field.placeholder}
+                    />
+                  </React.Fragment>
+                ))}
+
+                <Text style={styles.inlineUnit}>{t("health.measurement_unit_label")}: {t(healthMeasurementConfig.unitLabel)}</Text>
               </>
             ) : null}
 
@@ -556,6 +754,14 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 6,
   },
+  dateTimeRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  dateTimeBtn: {
+    flex: 1,
+    justifyContent: "center",
+  },
   measureRow: {
     marginTop: 8,
     flexDirection: "row",
@@ -620,6 +826,11 @@ const styles = StyleSheet.create({
   datePlaceholderText: {
     color: "#9aada4",
     fontSize: 15,
+  },
+  inlineUnit: {
+    color: "#5f786b",
+    fontSize: 13,
+    fontWeight: "600",
   },
   calendarContainer: {
     backgroundColor: "#ffffff",

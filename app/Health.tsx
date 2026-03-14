@@ -1,26 +1,33 @@
 import { useMutation, useQuery } from "convex/react";
 import React, { useMemo, useState } from "react";
 import {
-  Keyboard,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Keyboard,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { api } from "../convex/_generated/api";
 import { t } from "../src/i18n";
 import {
-  EntryEditModal,
-  HealthDashboardSection,
-  HealthQuickActionsCard,
-  HealthSetupCard,
+    EntryEditModal,
+    HealthDashboardSection,
+    HealthQuickActionsCard,
+    HealthSetupCard,
 } from "./components/health";
 import { useKeyboardAction } from "./components/KeyboardToolbar";
 import { toDayKey } from "./utils/dateUtils";
 
-type QuickAction = "weight" | "injection" | "effects" | "measurements" | null;
+type QuickAction =
+  | "weight"
+  | "injection"
+  | "effects"
+  | "measurements"
+  | "blood_pressure"
+  | "glucose"
+  | null;
 
 const DEFAULT_MEDICATIONS = [
   "mounjaro",
@@ -77,6 +84,8 @@ export default function Health() {
   const logInjection = useMutation(api.health.logInjection);
   const logInjectionDayEffects = useMutation(api.health.logInjectionDayEffects);
   const logMeasurements = useMutation(api.health.logMeasurements);
+  const createHealthMeasurement = useMutation(api.health.createHealthMeasurement);
+  const migrateLegacyHealthMeasurements = useMutation(api.health.migrateLegacyHealthMeasurements);
 
   const [editingSetup, setEditingSetup] = useState(false);
   const [savingSetup, setSavingSetup] = useState(false);
@@ -87,6 +96,7 @@ export default function Health() {
   const [lossRate, setLossRate] = useState("0.5");
   const [medication, setMedication] = useState<string>("none");
   const [measurementFields, setMeasurementFields] = useState<string[]>([]);
+  const hasRunMeasurementMigrationRef = React.useRef(false);
 
   const medications = (refData?.medications ?? DEFAULT_MEDICATIONS) as readonly string[];
   const sideEffects = (refData?.sideEffects ?? DEFAULT_SIDE_EFFECTS) as readonly string[];
@@ -119,6 +129,12 @@ export default function Health() {
       setActiveAction(null);
     }
   }, [setup, editingSetup, activeAction]);
+
+  React.useEffect(() => {
+    if (!setup?.isConfigured || hasRunMeasurementMigrationRef.current) return;
+    hasRunMeasurementMigrationRef.current = true;
+    void migrateLegacyHealthMeasurements({ limit: 600 });
+  }, [migrateLegacyHealthMeasurements, setup?.isConfigured]);
 
   useKeyboardAction(t("keyboard.done"), () => Keyboard.dismiss());
 
@@ -216,6 +232,21 @@ export default function Health() {
     await logMeasurements({
       dayKey: todayKey,
       data: payload.values,
+      ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
+    });
+    setActiveAction(null);
+  };
+
+  const handleCreateHealthMeasurement = async (payload: {
+    type: "blood_pressure" | "glucose";
+    occurredAt: number;
+    values: Record<string, number>;
+    note?: string;
+  }) => {
+    await createHealthMeasurement({
+      type: payload.type,
+      occurredAt: payload.occurredAt,
+      values: payload.values,
       ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
     });
     setActiveAction(null);
@@ -332,6 +363,36 @@ export default function Health() {
             values: payload.values,
             ...(payload.note ? { note: payload.note } : {}),
           });
+        }}
+      />
+
+      <EntryEditModal
+        visible={!showSetup && activeAction === "blood_pressure"}
+        mode="health_measurement"
+        title={t("health.log_blood_pressure")}
+        healthMeasurementType="blood_pressure"
+        initialOccurredAt={Date.now()}
+        initialHealthMeasurementValues={{}}
+        initialNote=""
+        onClose={() => setActiveAction(null)}
+        optionLabel={(domain, value) => optionLabel(domain, value)}
+        onSaveHealthMeasurement={(payload) => {
+          void handleCreateHealthMeasurement(payload);
+        }}
+      />
+
+      <EntryEditModal
+        visible={!showSetup && activeAction === "glucose"}
+        mode="health_measurement"
+        title={t("health.log_blood_glucose")}
+        healthMeasurementType="glucose"
+        initialOccurredAt={Date.now()}
+        initialHealthMeasurementValues={{}}
+        initialNote=""
+        onClose={() => setActiveAction(null)}
+        optionLabel={(domain, value) => optionLabel(domain, value)}
+        onSaveHealthMeasurement={(payload) => {
+          void handleCreateHealthMeasurement(payload);
         }}
       />
 

@@ -42,11 +42,70 @@ function asStringArray(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string");
 }
 
+function readHealthMeasurement(item: HealthActivityItem): {
+  type: "blood_pressure" | "glucose";
+  values: Record<string, number>;
+  unit: string;
+} | null {
+  if (item.entryType !== "health") return null;
+
+  if (item.subType === "measurement") {
+    const payload = (item.data.payload ?? {}) as Record<string, unknown>;
+    const values = (payload.values ?? {}) as Record<string, unknown>;
+    if (payload.type === "blood_pressure") {
+      const systolic = asNumber(values.systolic);
+      const diastolic = asNumber(values.diastolic);
+      if (systolic === null || diastolic === null) return null;
+      return {
+        type: "blood_pressure",
+        values: { systolic, diastolic },
+        unit: typeof payload.unit === "string" ? payload.unit : t("common.unit_mmhg"),
+      };
+    }
+
+    if (payload.type === "glucose") {
+      const glucose = asNumber(values.glucose);
+      if (glucose === null) return null;
+      return {
+        type: "glucose",
+        values: { glucose },
+        unit: typeof payload.unit === "string" ? payload.unit : t("common.unit_mgdl"),
+      };
+    }
+  }
+
+  if (item.subType === "blood_pressure") {
+    const payload = (item.data.payload ?? {}) as Record<string, unknown>;
+    const systolic = asNumber(payload.systolic);
+    const diastolic = asNumber(payload.diastolic);
+    if (systolic === null || diastolic === null) return null;
+    return {
+      type: "blood_pressure",
+      values: { systolic, diastolic },
+      unit: typeof payload.unit === "string" ? payload.unit : t("common.unit_mmhg"),
+    };
+  }
+
+  if (item.subType === "blood_glucose") {
+    const payload = (item.data.payload ?? {}) as Record<string, unknown>;
+    const glucose = asNumber(payload.glucose);
+    if (glucose === null) return null;
+    return {
+      type: "glucose",
+      values: { glucose },
+      unit: typeof payload.unit === "string" ? payload.unit : t("common.unit_mgdl"),
+    };
+  }
+
+  return null;
+}
+
 function formatSummary(
   item: HealthActivityItem,
   optionLabel: (domain: "medication" | "effects" | "measurements" | "injection_sites", value: string) => string,
 ): string {
   const data = item.data;
+  const healthMeasurement = readHealthMeasurement(item);
 
   if (item.entryType === "weight") {
     const weight = asNumber(data.weight);
@@ -92,6 +151,14 @@ function formatSummary(
     return effects.map((effect) => optionLabel("effects", effect)).join(", ");
   }
 
+  if (healthMeasurement?.type === "blood_pressure") {
+    return `${t("health.measurement_type_blood_pressure")} · ${healthMeasurement.values.systolic}/${healthMeasurement.values.diastolic} ${healthMeasurement.unit}`;
+  }
+
+  if (healthMeasurement?.type === "glucose") {
+    return `${t("health.measurement_type_glucose")} · ${healthMeasurement.values.glucose} ${healthMeasurement.unit}`;
+  }
+
   if (item.entryType === "injection") {
     const medication = typeof data.medication === "string" ? optionLabel("medication", data.medication) : t("common.none");
     const doseMg = asNumber(data.doseMg);
@@ -133,6 +200,7 @@ function formatSummary(
 }
 
 function formatTitle(item: HealthActivityItem): string {
+  if (readHealthMeasurement(item)) return t("health.constants_title");
   if (item.entryType === "health" && item.subType === "injection") return t("health.log_injection");
   if (item.entryType === "health" && item.subType === "injection_day_effects") return t("health.log_side_effects");
   if (item.entryType === "weight") return t("health.log_weight");
@@ -153,8 +221,9 @@ export function HealthActivityTimelineCard({ items, optionLabel }: HealthActivit
           const rootNote = typeof item.data.note === "string" ? item.data.note.trim() : "";
           const rootNotes = typeof item.data.notes === "string" ? item.data.notes.trim() : "";
           const payload = (item.data.payload ?? {}) as Record<string, unknown>;
+          const payloadNote = typeof payload.note === "string" ? payload.note.trim() : "";
           const payloadNotes = typeof payload.notes === "string" ? payload.notes.trim() : "";
-          const detailNote = payloadNotes || rootNote || rootNotes;
+          const detailNote = payloadNote || payloadNotes || rootNote || rootNotes;
 
           return (
             <View key={String(item.eventId)} style={styles.itemRow}>
