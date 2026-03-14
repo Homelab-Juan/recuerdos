@@ -1,8 +1,9 @@
 import { useAuthClient } from '@/lib/auth/authClient';
 import { t } from '@/src/i18n';
+import { Body } from '@/ui/components';
+import { Screen } from '@/ui/layout';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
 
 export default function SignOutRoute() {
   const router = useRouter();
@@ -16,8 +17,8 @@ export default function SignOutRoute() {
   }, [router, signOut]);
 
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>{t('app.loading')}</Text>
-    </View>
+    <Screen className="items-center justify-center">
+      <Body>{t('app.loading')}</Body>
+    </Screen>
   );
 }

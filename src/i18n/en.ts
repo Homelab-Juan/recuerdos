@@ -189,6 +189,7 @@ const en = {
   },
   day_planner: {
     title: "Assign routine",
+    select_routine: "Select a routine",
     no_routines: "No routines. Create one in the Routines tab.",
     mark_rest_day: "Mark as rest day",
     checked_rest_day: "✓ Rest day",
@@ -209,6 +210,14 @@ const en = {
   },
   settings: {
     user_title: "User",
+    theme_title: "Theme",
+    theme_subtitle: "Choose a calm pastel palette for your workspace.",
+    theme_pastel: "Pastel",
+    theme_mint: "Mint",
+    theme_sunset: "Sunset",
+    current_theme: "Current",
+    apply_theme: "Apply",
+    theme_active: "Active",
   },
   medication: {
     mounjaro: "Mounjaro",

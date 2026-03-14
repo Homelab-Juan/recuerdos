@@ -189,6 +189,7 @@ const es = {
   },
   day_planner: {
     title: "Asignar rutina",
+    select_routine: "Selecciona una rutina",
     no_routines: "Sin rutinas. Crea una en la pestaña Rutinas.",
     mark_rest_day: "Marcar como descanso",
     checked_rest_day: "✓ Día de descanso",
@@ -209,6 +210,14 @@ const es = {
   },
   settings: {
     user_title: "Usuario",
+    theme_title: "Tema",
+    theme_subtitle: "Elige una paleta pastel tranquila para tu espacio.",
+    theme_pastel: "Pastel",
+    theme_mint: "Menta",
+    theme_sunset: "Atardecer",
+    current_theme: "Actual",
+    apply_theme: "Aplicar",
+    theme_active: "Activo",
   },
   medication: {
     mounjaro: "Mounjaro",

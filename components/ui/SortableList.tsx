@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  type SharedValue,
+    useAnimatedStyle,
+    useSharedValue,
+    withSpring,
+    type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -24,7 +24,7 @@ type ItemProps<T> = {
   count: number;
   itemHeight: number;
   slots: SharedValue<number[]>;
-  renderItem: (item: T, isDragging: boolean) => React.ReactNode;
+  renderItem: (item: T, isDragging: boolean, index: number, count: number) => React.ReactNode;
   keyExtractor: (item: T) => string;
   onDrop: (slots: number[]) => void;
 };
@@ -116,7 +116,7 @@ function SortableItem<T>({
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View style={animStyle}>
-        {renderItem(item, isDragging)}
+        {renderItem(item, isDragging, index, count)}
       </Animated.View>
     </GestureDetector>
   );
@@ -127,7 +127,7 @@ function SortableItem<T>({
 type SortableListProps<T> = {
   data: T[];
   itemHeight: number;
-  renderItem: (item: T, isDragging: boolean) => React.ReactNode;
+  renderItem: (item: T, isDragging: boolean, index: number, count: number) => React.ReactNode;
   keyExtractor: (item: T) => string;
   /** Called with keys in new visual order after a drop */
   onReorder: (orderedKeys: string[]) => void;

@@ -1,16 +1,17 @@
 import { t } from '@/src/i18n';
+import { Body } from '@/ui/components';
+import { Screen } from '@/ui/layout';
 import { AuthLoading, Authenticated, Unauthenticated } from 'convex/react';
 import { Redirect } from 'expo-router';
-import { Text, View } from 'react-native';
 import "../global.css";
 
 export default function IndexRoute() {
   return (
     <>
       <AuthLoading>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Text>{t("app.loading")}</Text>
-        </View>
+        <Screen className="items-center justify-center">
+          <Body>{t("app.loading")}</Body>
+        </Screen>
       </AuthLoading>
       <Unauthenticated>
         <Redirect href="/auth/signin" />

@@ -1,5 +1,6 @@
 import { healthSharedStyles as shared } from '@/features/health/styles/health.styles';
 import { t } from '@/src/i18n';
+import { PopupOverlay } from '@/ui/components/PopupOverlay';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import DateTimePicker from "@react-native-community/datetimepicker";
 import React from "react";
@@ -385,7 +386,7 @@ export function EntryEditModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose}>
+      <PopupOverlay onClose={onClose} preset="center" horizontalPadding={28} verticalPadding={28}>
         <Animated.View style={[styles.keyboardWrap, keyboardWrapAnimatedStyle]}>
           <TouchableOpacity
             activeOpacity={1}
@@ -431,7 +432,7 @@ export function EntryEditModal({
                       mode="date"
                       display={Platform.OS === "ios" ? "inline" : "default"}
                       themeVariant="light"
-                      accentColor="#2d9e6b"
+                      accentColor="#6b8af7"
                       style={styles.calendarPicker}
                       onChange={(event, selected) => {
                         if (Platform.OS !== "ios") setShowDatePicker(false);
@@ -454,7 +455,7 @@ export function EntryEditModal({
                       mode="time"
                       display={Platform.OS === "ios" ? "spinner" : "default"}
                       themeVariant="light"
-                      accentColor="#2d9e6b"
+                      accentColor="#6b8af7"
                       style={styles.calendarPicker}
                       onChange={(event, selected) => {
                         if (Platform.OS !== "ios") setShowTimePicker(false);
@@ -490,7 +491,7 @@ export function EntryEditModal({
                       mode="date"
                       display={Platform.OS === "ios" ? "inline" : "default"}
                       themeVariant="light"
-                      accentColor="#2d9e6b"
+                      accentColor="#6b8af7"
                       style={styles.calendarPicker}
                       onChange={(event, selected) => {
                         if (Platform.OS !== "ios") setShowDatePicker(false);
@@ -717,20 +718,12 @@ export function EntryEditModal({
             </ScrollView>
           </TouchableOpacity>
         </Animated.View>
-      </TouchableOpacity>
+      </PopupOverlay>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(26, 34, 30, 0.36)",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 28,
-    paddingVertical: 28,
-  },
   sheet: {
     maxWidth: 560,
   },
@@ -740,10 +733,10 @@ const styles = StyleSheet.create({
   },
   scroll: {
     width: "100%",
-    backgroundColor: "#f7f8f7",
+    backgroundColor: "#ffffff",
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#d8dfdb",
+    borderColor: "#e3e8f5",
   },
   scrollContent: {
     padding: 22,
@@ -770,18 +763,18 @@ const styles = StyleSheet.create({
   },
   measureLabel: {
     width: 110,
-    color: "#2d483d",
+    color: "#2a324b",
     fontWeight: "600",
     fontSize: 13,
   },
   measureInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#d2ddd7",
+    borderColor: "#d9e0f0",
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: "#fbfdfb",
+    backgroundColor: "#fdfdff",
   },
   chipWrap: {
     flexDirection: "row",
@@ -797,38 +790,38 @@ const styles = StyleSheet.create({
   },
   severityLabel: {
     width: 140,
-    color: "#2d453a",
+    color: "#2a324b",
     fontWeight: "600",
     fontSize: 13,
   },
   severityInput: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#d2ddd7",
+    borderColor: "#d9e0f0",
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: "#fbfdfb",
-    color: "#1f3128",
+    backgroundColor: "#fdfdff",
+    color: "#2a324b",
     fontSize: 14,
   },
   lockedInput: {
-    backgroundColor: "#eef2ef",
-    color: "#6d7f75",
+    backgroundColor: "#f2f5fd",
+    color: "#8b94ae",
   },
   dateBtn: {
     justifyContent: "center",
   },
   dateValueText: {
-    color: "#1f3128",
+    color: "#2a324b",
     fontSize: 15,
   },
   datePlaceholderText: {
-    color: "#9aada4",
+    color: "#9aa4bf",
     fontSize: 15,
   },
   inlineUnit: {
-    color: "#5f786b",
+    color: "#6e7894",
     fontSize: 13,
     fontWeight: "600",
   },
@@ -836,7 +829,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#ffffff",
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#d8dfdb",
+    borderColor: "#e3e8f5",
     overflow: "hidden",
     paddingBottom: 8,
     alignItems: "center",
@@ -846,7 +839,7 @@ const styles = StyleSheet.create({
   },
   donePill: {
     alignSelf: "flex-end",
-    backgroundColor: "#2d9e6b",
+    backgroundColor: "#6b8af7",
     borderRadius: 20,
     paddingHorizontal: 20,
     paddingVertical: 8,

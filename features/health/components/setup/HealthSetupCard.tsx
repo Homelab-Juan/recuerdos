@@ -1,7 +1,9 @@
-import { healthSharedStyles as shared } from '@/features/health/styles/health.styles';
 import { t } from '@/src/i18n';
+import { Badge, Body, Button, Caption, Card, Input } from '@/ui/components';
+import { Stack } from '@/ui/layout';
+import { useTheme } from '@/ui/theme';
 import React from "react";
-import { Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 type HealthSetupCardProps = {
   currentWeight: string;
@@ -30,14 +32,22 @@ function SetupChip({
   selected: boolean;
   onPress: () => void;
 }) {
+  const { colors, tokens } = useTheme();
+
   return (
-    <TouchableOpacity
-      style={[shared.chip, selected && shared.chipSelected]}
+    <Pressable
+      style={{
+        borderWidth: 1,
+        borderColor: selected ? colors.primary : colors.border,
+        backgroundColor: selected ? colors.primarySoft : colors.card,
+        borderRadius: tokens.radius.xl,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+      }}
       onPress={onPress}
-      activeOpacity={0.8}
     >
-      <Text style={[shared.chipText, selected && shared.chipTextSelected]}>{label}</Text>
-    </TouchableOpacity>
+      <Caption style={{ color: selected ? colors.primary : colors.text, fontWeight: '600' }}>{label}</Caption>
+    </Pressable>
   );
 }
 
@@ -58,69 +68,71 @@ export function HealthSetupCard({
   onSave,
   optionLabel,
 }: HealthSetupCardProps) {
-  return (
-    <View style={shared.card}>
-      <Text style={shared.cardTitle}>{t("health.setup_title")}</Text>
-      <Text style={shared.cardSubtitle}>{t("health.setup_subtitle")}</Text>
+  const { colors } = useTheme();
 
-      <Text style={shared.label}>{t("health.current_weight")} ({t("common.unit_kg")})</Text>
-      <TextInput
-        style={shared.input}
+  return (
+    <Card>
+      <Stack space={12}>
+        <Input
+          label={`${t("health.current_weight")} (${t("common.unit_kg")})`}
         value={currentWeight}
         onChangeText={onChangeCurrentWeight}
         keyboardType="decimal-pad"
         placeholder="88"
       />
 
-      <Text style={shared.label}>{t("health.goal_weight")} ({t("common.unit_kg")})</Text>
-      <TextInput
-        style={shared.input}
+        <Input
+          label={`${t("health.goal_weight")} (${t("common.unit_kg")})`}
         value={goalWeight}
         onChangeText={onChangeGoalWeight}
         keyboardType="decimal-pad"
         placeholder="50"
       />
 
-      <Text style={shared.label}>{t("health.medication")}</Text>
-      <View style={shared.chipRow}>
-        {medications.map((item) => (
-          <SetupChip
-            key={item}
-            label={optionLabel("medication", item)}
-            selected={medication === item}
-            onPress={() => onSelectMedication(item)}
-          />
-        ))}
-      </View>
+        <View className="gap-3">
+          <Body>{t("health.medication")}</Body>
+          <View className="flex-row flex-wrap gap-2">
+            {medications.map((item) => (
+              <SetupChip
+                key={item}
+                label={optionLabel("medication", item)}
+                selected={medication === item}
+                onPress={() => onSelectMedication(item)}
+              />
+            ))}
+          </View>
+        </View>
 
-      <Text style={shared.label}>{t("health.track_measurements")}</Text>
-      <View style={shared.chipRow}>
-        {availableMeasurements.map((field) => (
-          <SetupChip
-            key={field}
-            label={optionLabel("measurements", field)}
-            selected={measurementFields.includes(field)}
-            onPress={() => onToggleMeasurementField(field)}
-          />
-        ))}
-      </View>
+        <View className="gap-3">
+          <Body>{t("health.track_measurements")}</Body>
+          <View className="flex-row flex-wrap gap-2">
+            {availableMeasurements.map((field) => (
+              <SetupChip
+                key={field}
+                label={optionLabel("measurements", field)}
+                selected={measurementFields.includes(field)}
+                onPress={() => onToggleMeasurementField(field)}
+              />
+            ))}
+          </View>
+        </View>
 
-      <Text style={shared.label}>{t("health.weekly_target")} ({t("common.unit_kg")}/{t("common.week")})</Text>
-      <TextInput
-        style={shared.input}
+        <Input
+          label={`${t("health.weekly_target")} (${t("common.unit_kg")}/${t("common.week")})`}
         value={lossRate}
         onChangeText={onChangeLossRate}
         keyboardType="decimal-pad"
         placeholder="0.5"
       />
 
-      <TouchableOpacity
-        style={[shared.primaryBtn, savingSetup && shared.primaryBtnDisabled]}
-        onPress={onSave}
-        disabled={savingSetup}
-      >
-        <Text style={shared.primaryBtnText}>{savingSetup ? `${t("common.save")}...` : t("common.save")}</Text>
-      </TouchableOpacity>
-    </View>
+        <View className="flex-row items-center justify-between">
+          <Badge label={measurementFields.length > 0 ? `${measurementFields.length} ${t('health.track_measurements').toLowerCase()}` : t('common.none')} tone="primary" />
+          <Button label={savingSetup ? `${t("common.save")}...` : t("common.save")} onPress={onSave} disabled={savingSetup} fullWidth={false} />
+        </View>
+        <Caption color="subtext" style={{ color: colors.subtext }}>
+          {t("health.setup_subtitle")}
+        </Caption>
+      </Stack>
+    </Card>
   );
 }

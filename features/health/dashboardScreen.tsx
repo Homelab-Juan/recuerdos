@@ -1,71 +1,68 @@
 import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
-import { HealthDashboardSection } from '@/features/health/components/dashboard/HealthDashboardSection';
-import { HealthQuickActionsCard } from '@/features/health/components/dashboard/HealthQuickActionsCard';
-import { HealthSetupCard } from '@/features/health/components/setup/HealthSetupCard';
-import { EntryEditModal } from '@/features/health/editors/EntryEditModal';
-import type { HealthQuickAction } from '@/features/health/types/health.types';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, useConvexQuery } from '@/lib/convex/queries';
 import { t } from '@/src/i18n';
 import { toDayKey } from '@/utils/dateUtils';
-import React, { useMemo, useState } from "react";
-import {
-    Keyboard,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
-} from "react-native";
+import React, { useMemo, useState } from 'react';
+import { ActivityIndicator, Keyboard, ScrollView, View } from 'react-native';
+import { Body, Button, Card, EmptyState, Modal } from '../../ui/components';
+import { Stack } from '../../ui/layout';
+import { useTheme } from '../../ui/theme';
+import { HealthDashboardSection } from './components/dashboard/HealthDashboardSection';
+import { HealthQuickActionsCard } from './components/dashboard/HealthQuickActionsCard';
+import { HealthSetupCard } from './components/setup/HealthSetupCard';
+import { devHealthLog } from './devLog';
+import { EntryEditModal } from './editors/EntryEditModal';
+import type { HealthQuickAction } from './types/health.types';
 
 const DEFAULT_MEDICATIONS = [
-  "mounjaro",
-  "ozempic",
-  "wegovy",
-  "zepbound",
-  "semaglutide",
-  "tirzepatide",
-  "none",
+  'mounjaro',
+  'ozempic',
+  'wegovy',
+  'zepbound',
+  'semaglutide',
+  'tirzepatide',
+  'none',
 ] as const;
 
 const DEFAULT_SIDE_EFFECTS = [
-  "nausea",
-  "fatigue",
-  "headache",
-  "constipation",
-  "diarrhea",
-  "bloating",
-  "none",
+  'nausea',
+  'fatigue',
+  'headache',
+  'constipation',
+  'diarrhea',
+  'bloating',
+  'none',
 ] as const;
 
 const DEFAULT_MEASUREMENT_FIELDS = [
-  "body_fat",
-  "waist",
-  "hips",
-  "chest",
-  "arms",
-  "thighs",
-  "calves",
-  "neck",
+  'body_fat',
+  'waist',
+  'hips',
+  'chest',
+  'arms',
+  'thighs',
+  'calves',
+  'neck',
 ] as const;
 
-const INJECTION_SITES = ["stomach", "arm", "thigh", "other"] as const;
+const INJECTION_SITES = ['stomach', 'arm', 'thigh', 'other'] as const;
 
-function optionLabel(domain: "medication" | "effects" | "measurements" | "injection_sites", value: string): string {
+function optionLabel(domain: 'medication' | 'effects' | 'measurements' | 'injection_sites', value: string): string {
   return t(`${domain}.${value}`);
 }
 
 function parseLocalizedDecimal(value: string): number {
-  return Number.parseFloat(value.trim().replace(/,/g, "."));
+  return Number.parseFloat(value.trim().replace(/,/g, '.'));
 }
 
 export function HealthDashboardScreen() {
+  const { colors } = useTheme();
   const todayKey = toDayKey(new Date());
   const setup = useConvexQuery(api.health.getSetupState, {});
   const dashboard = useConvexQuery(
     api.health.getDashboard,
-    setup?.isConfigured ? { dayKey: todayKey, historyDays: 365 } : "skip",
+    setup?.isConfigured ? { dayKey: todayKey, historyDays: 365 } : 'skip',
   );
   const refData = useConvexQuery(api.health.getReferenceData, {});
 
@@ -80,11 +77,10 @@ export function HealthDashboardScreen() {
   const [editingSetup, setEditingSetup] = useState(false);
   const [savingSetup, setSavingSetup] = useState(false);
   const [activeAction, setActiveAction] = useState<HealthQuickAction>(null);
-
-  const [currentWeight, setCurrentWeight] = useState("");
-  const [goalWeight, setGoalWeight] = useState("");
-  const [lossRate, setLossRate] = useState("0.5");
-  const [medication, setMedication] = useState<string>("none");
+  const [currentWeight, setCurrentWeight] = useState('');
+  const [goalWeight, setGoalWeight] = useState('');
+  const [lossRate, setLossRate] = useState('0.5');
+  const [medication, setMedication] = useState<string>('none');
   const [measurementFields, setMeasurementFields] = useState<string[]>([]);
   const hasRunMeasurementMigrationRef = React.useRef(false);
 
@@ -94,7 +90,7 @@ export function HealthDashboardScreen() {
 
   const activeCycleDay = useConvexQuery(
     api.health.getActiveInjectionCycleDay,
-    setup?.isConfigured ? { dayKey: todayKey } : "skip",
+    setup?.isConfigured ? { dayKey: todayKey } : 'skip',
   );
 
   const selectedMeasurementFields = useMemo(() => {
@@ -109,7 +105,7 @@ export function HealthDashboardScreen() {
     if (setup.currentWeight !== undefined) setCurrentWeight(String(setup.currentWeight));
     if (setup.goalWeight !== undefined) setGoalWeight(String(setup.goalWeight));
     if (setup.desiredLossRate !== undefined) setLossRate(String(setup.desiredLossRate));
-    setMedication(setup.medication ?? "none");
+    setMedication(setup.medication ?? 'none');
     setMeasurementFields(setup.measurementFields ?? []);
   }, [setup]);
 
@@ -126,7 +122,7 @@ export function HealthDashboardScreen() {
     void migrateLegacyHealthMeasurements({ limit: 600 });
   }, [migrateLegacyHealthMeasurements, setup?.isConfigured]);
 
-  useKeyboardAction(t("keyboard.done"), () => Keyboard.dismiss());
+  useKeyboardAction(t('keyboard.done'), () => Keyboard.dismiss());
 
   const toggleMeasureField = (field: string) => {
     setMeasurementFields((prev) =>
@@ -147,14 +143,7 @@ export function HealthDashboardScreen() {
         currentWeight: cw,
         goalWeight: gw,
         desiredLossRate: rate,
-        medication: medication as
-          | "mounjaro"
-          | "ozempic"
-          | "wegovy"
-          | "zepbound"
-          | "semaglutide"
-          | "tirzepatide"
-          | "none",
+        medication: medication as 'mounjaro' | 'ozempic' | 'wegovy' | 'zepbound' | 'semaglutide' | 'tirzepatide' | 'none',
         measurementFields,
         dayKey: todayKey,
       });
@@ -173,22 +162,10 @@ export function HealthDashboardScreen() {
     setActiveAction(null);
   };
 
-  const handleLogInjection = async (payload: {
-    medication: string;
-    doseMg: number;
-    site: string;
-    notes?: string;
-  }) => {
+  const handleLogInjection = async (payload: { medication: string; doseMg: number; site: string; notes?: string }) => {
     await logInjection({
       dayKey: todayKey,
-      medication: payload.medication as
-        | "mounjaro"
-        | "ozempic"
-        | "wegovy"
-        | "zepbound"
-        | "semaglutide"
-        | "tirzepatide"
-        | "none",
+      medication: payload.medication as 'mounjaro' | 'ozempic' | 'wegovy' | 'zepbound' | 'semaglutide' | 'tirzepatide' | 'none',
       doseMg: payload.doseMg,
       site: payload.site,
       ...(payload.notes?.trim() ? { notes: payload.notes.trim() } : {}),
@@ -196,10 +173,7 @@ export function HealthDashboardScreen() {
     setActiveAction(null);
   };
 
-  const handleLogEffects = async (
-    selectedEffects: { effect: string; severity?: number }[],
-    notes: string,
-  ) => {
+  const handleLogEffects = async (selectedEffects: { effect: string; severity?: number }[], notes: string) => {
     if (!activeCycleDay) return;
     if (selectedEffects.length === 0 && !notes.trim()) return;
 
@@ -213,10 +187,7 @@ export function HealthDashboardScreen() {
     setActiveAction(null);
   };
 
-  const handleLogMeasurements = async (payload: {
-    values: Record<string, number>;
-    note?: string;
-  }) => {
+  const handleLogMeasurements = async (payload: { values: Record<string, number>; note?: string }) => {
     if (Object.keys(payload.values).length === 0) return;
 
     await logMeasurements({
@@ -227,12 +198,7 @@ export function HealthDashboardScreen() {
     setActiveAction(null);
   };
 
-  const handleCreateHealthMeasurement = async (payload: {
-    type: "blood_pressure" | "glucose";
-    occurredAt: number;
-    values: Record<string, number>;
-    note?: string;
-  }) => {
+  const handleCreateHealthMeasurement = async (payload: { type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, number>; note?: string }) => {
     await createHealthMeasurement({
       type: payload.type,
       occurredAt: payload.occurredAt,
@@ -242,85 +208,122 @@ export function HealthDashboardScreen() {
     setActiveAction(null);
   };
 
+  const showSetup = !setup?.isConfigured || editingSetup;
+  const showDashboardLoading = !showSetup && dashboard === undefined;
+  const showDashboardEmpty = !showSetup && dashboard === null;
+  const showEffectsNoCycle = !showSetup && activeAction === 'effects' && !activeCycleDay;
+  const showEffectsEditor = !showSetup && activeAction === 'effects' && Boolean(activeCycleDay);
+
+  React.useEffect(() => {
+    devHealthLog('dashboard_mount', { dayKey: todayKey });
+    return () => devHealthLog('dashboard_unmount', { dayKey: todayKey });
+  }, [todayKey]);
+
+  React.useEffect(() => {
+    devHealthLog('dashboard_query_state', {
+      setupState: setup === undefined ? 'loading' : setup === null ? 'null' : 'ready',
+      isConfigured: setup?.isConfigured,
+      dashboardState: dashboard === undefined ? 'loading' : dashboard === null ? 'null' : 'ready',
+      refDataState: refData === undefined ? 'loading' : refData === null ? 'null' : 'ready',
+      activeCycleDayState: activeCycleDay === undefined ? 'loading' : activeCycleDay === null ? 'null' : 'ready',
+    });
+  }, [setup, dashboard, refData, activeCycleDay]);
+
+  React.useEffect(() => {
+    devHealthLog('dashboard_render_branch', {
+      showSetup,
+      showDashboardLoading,
+      showDashboardEmpty,
+      showDashboardContent: !showSetup && Boolean(dashboard),
+      activeAction,
+      showEffectsNoCycle,
+      showEffectsEditor,
+    });
+  }, [showSetup, showDashboardLoading, showDashboardEmpty, dashboard, activeAction, showEffectsNoCycle, showEffectsEditor]);
+
   if (!setup) {
     return (
-      <View style={styles.centerWrap}>
-        <Text style={styles.loadingText}>{t("health.loading")}</Text>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
+        <Body>{t('health.loading')}</Body>
       </View>
     );
   }
 
-  const showSetup = !setup.isConfigured || editingSetup;
-  const showEffectsNoCycle = !showSetup && activeAction === "effects" && !activeCycleDay;
-  const showEffectsEditor = !showSetup && activeAction === "effects" && Boolean(activeCycleDay);
-
   return (
     <>
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        {showSetup ? (
-          <HealthSetupCard
-            currentWeight={currentWeight}
-            onChangeCurrentWeight={setCurrentWeight}
-            goalWeight={goalWeight}
-            onChangeGoalWeight={setGoalWeight}
-            medication={medication}
-            onSelectMedication={setMedication}
-            medications={medications}
-            measurementFields={measurementFields}
-            onToggleMeasurementField={toggleMeasureField}
-            availableMeasurements={availableMeasurements}
-            lossRate={lossRate}
-            onChangeLossRate={setLossRate}
-            savingSetup={savingSetup}
-            onSave={() => void handleSaveSetup()}
-            optionLabel={optionLabel}
-          />
-        ) : null}
-
-        {!showSetup && dashboard ? (
-          <HealthDashboardSection
-            dashboard={dashboard}
-            onPressEditSetup={() => setEditingSetup(true)}
-            optionLabel={optionLabel}
-            quickActions={<HealthQuickActionsCard onSelectAction={setActiveAction} />}
-          />
-        ) : null}
-      </ScrollView>
-
-      <Modal
-        visible={showEffectsNoCycle}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setActiveAction(null)}
-      >
-        <TouchableOpacity
-          style={styles.modalBackdrop}
-          activeOpacity={1}
-          onPress={() => setActiveAction(null)}
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }}
+          keyboardShouldPersistTaps="handled"
         >
-          <TouchableOpacity activeOpacity={1} style={styles.modalSheet}>
-            <ScrollView
-              style={styles.modalScroll}
-              contentContainerStyle={styles.modalScrollContent}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              <View style={styles.noCycleCard}>
-                <Text style={styles.noCycleTitle}>{t("health.log_side_effects")}</Text>
-                <Text style={styles.noCycleSubtitle}>{t("health.no_active_cycle")}</Text>
-                <TouchableOpacity style={styles.noCycleBtn} onPress={() => setActiveAction("injection")}>
-                  <Text style={styles.noCycleBtnText}>{t("health.log_injection")}</Text>
-                </TouchableOpacity>
+          <Stack space={16}>
+          {showSetup ? (
+            <View>
+              <HealthSetupCard
+                currentWeight={currentWeight}
+                onChangeCurrentWeight={setCurrentWeight}
+                goalWeight={goalWeight}
+                onChangeGoalWeight={setGoalWeight}
+                medication={medication}
+                onSelectMedication={setMedication}
+                medications={medications}
+                measurementFields={measurementFields}
+                onToggleMeasurementField={toggleMeasureField}
+                availableMeasurements={availableMeasurements}
+                lossRate={lossRate}
+                onChangeLossRate={setLossRate}
+                savingSetup={savingSetup}
+                onSave={() => void handleSaveSetup()}
+                optionLabel={optionLabel}
+              />
+            </View>
+          ) : null}
+
+          {!showSetup && dashboard ? (
+            <View>
+              <HealthDashboardSection
+                dashboard={dashboard}
+                onPressEditSetup={() => setEditingSetup(true)}
+                optionLabel={optionLabel}
+                quickActions={<HealthQuickActionsCard onSelectAction={setActiveAction} />}
+              />
+            </View>
+          ) : null}
+
+          {showDashboardLoading ? (
+            <Card>
+              <View className="min-h-32 items-center justify-center gap-3">
+                <ActivityIndicator color={colors.primary} />
+                <Body color="subtext">{t('common.loading')}</Body>
               </View>
-            </ScrollView>
-          </TouchableOpacity>
-        </TouchableOpacity>
+            </Card>
+          ) : null}
+
+          {showDashboardEmpty ? (
+            <EmptyState
+              title={t('health.activity_empty')}
+              description={t('health.no_entries_today')}
+              actionLabel={t('health.edit_setup')}
+              onAction={() => setEditingSetup(true)}
+            />
+          ) : null}
+          </Stack>
+        </ScrollView>
+      </View>
+
+      <Modal visible={showEffectsNoCycle} onClose={() => setActiveAction(null)}>
+        <Stack space={12}>
+          <Body>{t('health.log_side_effects')}</Body>
+          <Body color="subtext">{t('health.no_active_cycle')}</Body>
+          <Button label={t('health.log_injection')} onPress={() => setActiveAction('injection')} />
+        </Stack>
       </Modal>
 
       <EntryEditModal
-        visible={!showSetup && activeAction === "weight"}
+        visible={!showSetup && activeAction === 'weight'}
         mode="weight"
-        title={t("health.log_weight")}
+        title={t('health.log_weight')}
         initialDayKey={todayKey}
         initialWeight=""
         initialNote=""
@@ -337,9 +340,9 @@ export function HealthDashboardScreen() {
       />
 
       <EntryEditModal
-        visible={!showSetup && activeAction === "measurements"}
+        visible={!showSetup && activeAction === 'measurements'}
         mode="measurements"
-        title={t("health.log_measurements")}
+        title={t('health.log_measurements')}
         initialDayKey={todayKey}
         initialMeasurementValues={{}}
         measurementFields={selectedMeasurementFields}
@@ -357,9 +360,9 @@ export function HealthDashboardScreen() {
       />
 
       <EntryEditModal
-        visible={!showSetup && activeAction === "blood_pressure"}
+        visible={!showSetup && activeAction === 'blood_pressure'}
         mode="health_measurement"
-        title={t("health.log_blood_pressure")}
+        title={t('health.log_blood_pressure')}
         healthMeasurementType="blood_pressure"
         initialOccurredAt={Date.now()}
         initialHealthMeasurementValues={{}}
@@ -372,9 +375,9 @@ export function HealthDashboardScreen() {
       />
 
       <EntryEditModal
-        visible={!showSetup && activeAction === "glucose"}
+        visible={!showSetup && activeAction === 'glucose'}
         mode="health_measurement"
-        title={t("health.log_blood_glucose")}
+        title={t('health.log_blood_glucose')}
         healthMeasurementType="glucose"
         initialOccurredAt={Date.now()}
         initialHealthMeasurementValues={{}}
@@ -387,11 +390,11 @@ export function HealthDashboardScreen() {
       />
 
       <EntryEditModal
-        visible={!showSetup && activeAction === "injection"}
+        visible={!showSetup && activeAction === 'injection'}
         mode="injection"
-        title={t("health.log_injection")}
+        title={t('health.log_injection')}
         initialDayKey={todayKey}
-        initialMedication={setup.medication ?? "mounjaro"}
+        initialMedication={setup.medication ?? 'mounjaro'}
         initialDoseMg="5"
         initialInjectionSite="stomach"
         availableMedications={medications}
@@ -411,92 +414,19 @@ export function HealthDashboardScreen() {
       <EntryEditModal
         visible={showEffectsEditor}
         mode="side_effects"
-        title={t("health.log_side_effects")}
+        title={t('health.log_side_effects')}
         initialDayKey={todayKey}
         initialSideEffects={activeCycleDay?.existingEffects ?? []}
         availableSideEffects={sideEffects}
-        initialNote={activeCycleDay?.existingNotes ?? ""}
+        initialNote={activeCycleDay?.existingNotes ?? ''}
         dateFieldMode="locked"
         lockedDateValue={todayKey}
         onClose={() => setActiveAction(null)}
         optionLabel={(domain, value) => optionLabel(domain, value)}
         onSaveSideEffects={(payload) => {
-          void handleLogEffects(payload.sideEffects, payload.notes ?? "");
+          void handleLogEffects(payload.sideEffects, payload.notes ?? '');
         }}
       />
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#eef1ef",
-  },
-  content: {
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 110,
-    gap: 12,
-  },
-  centerWrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  loadingText: {
-    color: "#3f4f46",
-    fontWeight: "600",
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(26, 34, 30, 0.36)",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 24,
-  },
-  modalSheet: {
-    width: "100%",
-    maxWidth: 560,
-    maxHeight: "88%",
-  },
-  modalScroll: {
-    width: "100%",
-  },
-  modalScrollContent: {
-    paddingBottom: 12,
-  },
-  noCycleCard: {
-    width: "100%",
-    backgroundColor: "#f7f8f7",
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: "#d8dfdb",
-    padding: 14,
-  },
-  noCycleTitle: {
-    color: "#1f352d",
-    fontSize: 17,
-    fontWeight: "800",
-  },
-  noCycleSubtitle: {
-    marginTop: 6,
-    marginBottom: 10,
-    color: "#5f786b",
-    fontSize: 14,
-  },
-  noCycleBtn: {
-    marginTop: 6,
-    borderRadius: 12,
-    backgroundColor: "#1f6d4a",
-    alignItems: "center",
-    paddingVertical: 11,
-    paddingHorizontal: 14,
-  },
-  noCycleBtnText: {
-    color: "#f0fff6",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-});

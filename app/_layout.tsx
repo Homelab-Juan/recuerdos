@@ -2,10 +2,11 @@ import { KeyboardToolbar, KeyboardToolbarProvider } from '@/components/ui/Keyboa
 import { secureStorage, useAuthClient } from '@/lib/auth/authClient';
 import { convexClient } from '@/lib/convex/client';
 import { t } from '@/src/i18n';
+import { ThemeProvider, useTheme } from '@/ui/theme';
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { Authenticated } from "convex/react";
 import { Stack, usePathname, useRouter } from "expo-router";
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, Text, TouchableOpacity, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
  
@@ -18,10 +19,11 @@ const NAV_ITEMS = [
 
 function HeaderUserButton() {
   const router = useRouter();
+  const { colors } = useTheme();
 
   return (
-    <TouchableOpacity style={styles.headerButton} onPress={() => router.push('/settings/user')}>
-      <Text style={styles.headerButtonText}>{t('settings.user_title')}</Text>
+    <TouchableOpacity className="px-2 py-1" onPress={() => router.push('/settings/user')}>
+      <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '600' }}>{t('settings.user_title')}</Text>
     </TouchableOpacity>
   );
 }
@@ -29,16 +31,17 @@ function HeaderUserButton() {
 function HeaderSignOutButton() {
   const router = useRouter();
   const { signOut } = useAuthClient();
+  const { colors } = useTheme();
 
   return (
     <TouchableOpacity
-      style={styles.headerButton}
+      className="px-2 py-1"
       onPress={async () => {
         await signOut();
         router.replace('/auth/signin');
       }}
     >
-      <Text style={styles.headerButtonText}>{t('auth.sign_out')}</Text>
+      <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '600' }}>{t('auth.sign_out')}</Text>
     </TouchableOpacity>
   );
 }
@@ -46,6 +49,7 @@ function HeaderSignOutButton() {
 function BottomNavigation() {
   const pathname = usePathname();
   const router = useRouter();
+  const { colors } = useTheme();
 
   if (pathname.startsWith('/auth')) {
     return null;
@@ -53,17 +57,29 @@ function BottomNavigation() {
 
   return (
     <Authenticated>
-      <View style={styles.tabBar}>
+      <View
+        className="flex-row border-t"
+        style={{
+          backgroundColor: colors.card,
+          borderTopColor: colors.border,
+          minHeight: 76,
+          paddingBottom: 4,
+        }}
+      >
         {NAV_ITEMS.map((item) => {
           const isActive = pathname === item.href;
 
           return (
             <TouchableOpacity
               key={item.href}
-              style={[styles.tabBarButton, isActive && styles.tabBarButtonActive]}
+              className="flex-1 items-center justify-center py-4"
+              style={[
+                { minHeight: 72 },
+                isActive ? { borderTopWidth: 2, borderTopColor: colors.primary } : undefined,
+              ]}
               onPress={() => router.replace(item.href)}
             >
-              <Text style={[styles.tabBarLabel, isActive && styles.tabBarLabelActive]}>
+              <Text style={{ color: isActive ? colors.primary : colors.subtext, fontSize: 15, fontWeight: isActive ? '700' : '600' }}>
                 {t(item.label)}
               </Text>
             </TouchableOpacity>
@@ -86,101 +102,66 @@ export default function RootLayout() {
               : undefined
           }
         >
-          <KeyboardToolbarProvider>
-            <View style={styles.root}>
-              <View style={styles.stackWrap}>
-                <Stack>
-                  <Stack.Screen name="index" options={{ headerShown: false }} />
-                  <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
-                  <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
-                  <Stack.Screen
-                    name="workouts/index"
-                    options={{
-                      title: t('tabs.workouts'),
-                      headerLeft: HeaderUserButton,
-                      headerRight: HeaderSignOutButton,
+          <ThemeProvider>
+            <KeyboardToolbarProvider>
+              <View className="flex-1">
+                <View className="flex-1">
+                  <Stack
+                    screenOptions={{
+                      headerShadowVisible: false,
                     }}
-                  />
-                  <Stack.Screen
-                    name="routines/index"
-                    options={{
-                      title: t('tabs.routines'),
-                      headerLeft: HeaderUserButton,
-                      headerRight: HeaderSignOutButton,
-                    }}
-                  />
-                  <Stack.Screen
-                    name="health/index"
-                    options={{
-                      title: t('tabs.health'),
-                      headerLeft: HeaderUserButton,
-                      headerRight: HeaderSignOutButton,
-                    }}
-                  />
-                  <Stack.Screen
-                    name="health/history"
-                    options={{
-                      title: t('health.history_title'),
-                      headerLeft: HeaderUserButton,
-                      headerRight: HeaderSignOutButton,
-                    }}
-                  />
-                  <Stack.Screen
-                    name="settings/user"
-                    options={{
-                      title: t('settings.user_title'),
-                      headerRight: HeaderSignOutButton,
-                    }}
-                  />
-                </Stack>
+                  >
+                    <Stack.Screen name="index" options={{ headerShown: false }} />
+                    <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
+                    <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
+                    <Stack.Screen
+                      name="workouts/index"
+                      options={{
+                        title: t('tabs.workouts'),
+                        headerLeft: HeaderUserButton,
+                        headerRight: HeaderSignOutButton,
+                      }}
+                    />
+                    <Stack.Screen
+                      name="routines/index"
+                      options={{
+                        title: t('tabs.routines'),
+                        headerLeft: HeaderUserButton,
+                        headerRight: HeaderSignOutButton,
+                      }}
+                    />
+                    <Stack.Screen
+                      name="health/index"
+                      options={{
+                        title: t('tabs.health'),
+                        headerLeft: HeaderUserButton,
+                        headerRight: HeaderSignOutButton,
+                      }}
+                    />
+                    <Stack.Screen
+                      name="health/history"
+                      options={{
+                        title: t('health.history_title'),
+                        headerLeft: HeaderUserButton,
+                        headerRight: HeaderSignOutButton,
+                      }}
+                    />
+                    <Stack.Screen
+                      name="settings/user"
+                      options={{
+                        title: t('settings.user_title'),
+                        headerRight: HeaderSignOutButton,
+                      }}
+                    />
+                  </Stack>
+                </View>
+                <BottomNavigation />
               </View>
-              <BottomNavigation />
-            </View>
-            <KeyboardToolbar />
-          </KeyboardToolbarProvider>
+              <KeyboardToolbar />
+            </KeyboardToolbarProvider>
+          </ThemeProvider>
         </ConvexAuthProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
-
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  stackWrap: {
-    flex: 1,
-  },
-  headerButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  headerButtonText: {
-    color: '#2563eb',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#fff',
-    borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
-  },
-  tabBarButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  tabBarButtonActive: {
-    borderTopWidth: 2,
-    borderTopColor: '#2563eb',
-  },
-  tabBarLabel: {
-    color: '#6b7280',
-    fontSize: 13,
-  },
-  tabBarLabelActive: {
-    color: '#2563eb',
-    fontWeight: '700',
-  },
-});

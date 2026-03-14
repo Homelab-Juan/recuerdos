@@ -1,6 +1,8 @@
 import { t } from '@/src/i18n';
+import { Badge, Button, Caption, Card, TitleM } from '@/ui/components';
+import { useTheme } from '@/ui/theme';
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 type InjectionCycleCardProps = {
   cycle: {
@@ -26,147 +28,54 @@ export function InjectionCycleCard({
   onPressEditCycle,
   onPressDeleteCycle,
 }: InjectionCycleCardProps) {
+  const { colors, tokens } = useTheme();
+
   return (
-    <View style={styles.card}>
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.title}>{optionLabel("medication", cycle.injection.medication)}</Text>
-          <Text style={styles.subtitle}>
+    <Card>
+      <View className="gap-4">
+        <View className="flex-row items-start justify-between gap-3">
+          <View className="flex-1 gap-1">
+            <TitleM>{optionLabel("medication", cycle.injection.medication)}</TitleM>
+            <Caption>
             {cycle.injection.doseMg} {t("common.unit_mg")} · {cycle.injection.dayKey}
-          </Text>
+            </Caption>
+          </View>
+          <View className="flex-row gap-2">
+            <Button label={t("common.edit")} variant="secondary" fullWidth={false} onPress={() => onPressEditCycle(cycle.injection._id)} />
+            <Button label={t("common.delete")} variant="danger" fullWidth={false} onPress={() => onPressDeleteCycle(cycle.injection._id)} />
+          </View>
         </View>
-        <View style={styles.actionsCol}>
-          <TouchableOpacity
-            style={styles.editBtn}
-            onPress={() => onPressEditCycle(cycle.injection._id)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.editText}>{t("common.edit")}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.deleteBtn}
-            onPress={() => onPressDeleteCycle(cycle.injection._id)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.deleteText}>{t("common.delete")}</Text>
-          </TouchableOpacity>
+
+        <View className="flex-row flex-wrap gap-2">
+          {cycle.dayStatuses.map((day) => {
+            const tone = !day.reached ? colors.background : day.effectsCount > 0 ? colors.dangerSoft : colors.successSoft;
+            const textTone = !day.reached ? colors.subtext : day.effectsCount > 0 ? colors.danger : colors.success;
+
+            return (
+              <Pressable
+                key={`${cycle.injection._id}-${day.cycleDay}`}
+                onPress={() => onPressDay(cycle.injection._id, day.cycleDay)}
+                style={{
+                  minWidth: 44,
+                  borderRadius: tokens.radius.xl,
+                  paddingVertical: 8,
+                  paddingHorizontal: 12,
+                  backgroundColor: tone,
+                  borderWidth: 1,
+                  borderColor: day.effectsCount > 0 ? colors.danger : day.reached ? colors.success : colors.border,
+                }}
+              >
+                <Caption style={{ color: textTone, fontWeight: '700', textAlign: 'center' }}>D{day.cycleDay}</Caption>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View className="flex-row gap-2">
+          <Badge label={t('health.days_logged')} tone="primary" />
+          <Caption>{cycle.dayStatuses.filter((day) => day.reached).length}</Caption>
         </View>
       </View>
-
-      <View style={styles.dayStrip}>
-        {cycle.dayStatuses.map((day) => {
-          const hasEffects = day.effectsCount > 0;
-          const toneStyle = !day.reached
-            ? styles.dayChipFuture
-            : hasEffects
-              ? styles.dayChipWithEffects
-              : styles.dayChipNoEffects;
-
-          return (
-            <TouchableOpacity
-              key={`${cycle.injection._id}-${day.cycleDay}`}
-              style={[styles.dayChip, toneStyle]}
-              onPress={() => onPressDay(cycle.injection._id, day.cycleDay)}
-              activeOpacity={0.82}
-            >
-              <Text style={styles.dayChipText}>D{day.cycleDay}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-    </View>
+    </Card>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: "#f8fbf9",
-    borderWidth: 1,
-    borderColor: "#d2ddd7",
-    borderRadius: 14,
-    padding: 12,
-    gap: 10,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 10,
-  },
-  headerLeft: {
-    flex: 1,
-  },
-  title: {
-    color: "#1f352d",
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  subtitle: {
-    color: "#4b6b5e",
-    fontSize: 12,
-    fontWeight: "600",
-    marginTop: 2,
-  },
-  deleteBtn: {
-    borderWidth: 1,
-    borderColor: "#d7b6b0",
-    backgroundColor: "#f8e6e2",
-    borderRadius: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-  },
-  actionsCol: {
-    gap: 6,
-  },
-  editBtn: {
-    borderWidth: 1,
-    borderColor: "#9eb8aa",
-    backgroundColor: "#e4ece7",
-    borderRadius: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-  },
-  editText: {
-    color: "#2d5545",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  deleteText: {
-    color: "#8d3f31",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  dayStrip: {
-    flexDirection: "row",
-    gap: 6,
-    flexWrap: "wrap",
-  },
-  dayChip: {
-    minWidth: 38,
-    borderRadius: 999,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    alignItems: "center",
-  },
-  dayChipNoEffects: {
-    backgroundColor: "#e7efe9",
-    borderWidth: 1,
-    borderColor: "#c8d7cd",
-  },
-  dayChipWithEffects: {
-    backgroundColor: "#f6e7c3",
-    borderWidth: 1,
-    borderColor: "#ccae63",
-  },
-  dayChipFuture: {
-    backgroundColor: "#f1f4f2",
-    borderWidth: 1,
-    borderColor: "#d8dfdb",
-    opacity: 0.7,
-  },
-  dayChipText: {
-    color: "#29453a",
-    fontWeight: "700",
-    fontSize: 12,
-  },
-});

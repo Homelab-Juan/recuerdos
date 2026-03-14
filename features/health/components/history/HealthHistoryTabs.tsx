@@ -1,5 +1,6 @@
+import { Button } from '@/ui/components';
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { View } from "react-native";
 
 type HealthHistoryTab =
   | "weights"
@@ -22,48 +23,19 @@ export function HealthHistoryTabs({ activeTab, onSelectTab, labels }: HealthHist
   ];
 
   return (
-    <View style={styles.wrap}>
+    <View className="flex-row flex-wrap gap-2">
       {tabs.map((tab) => {
         const active = tab === activeTab;
         return (
-          <TouchableOpacity
+          <Button
             key={tab}
-            style={[styles.btn, active && styles.btnActive]}
-            activeOpacity={0.85}
             onPress={() => onSelectTab(tab)}
-          >
-            <Text style={[styles.btnText, active && styles.btnTextActive]}>{labels[tab]}</Text>
-          </TouchableOpacity>
+            label={labels[tab]}
+            variant={active ? 'primary' : 'secondary'}
+            fullWidth={false}
+          />
         );
       })}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  btn: {
-    borderRadius: 999,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: "#ecf2ee",
-    borderWidth: 1,
-    borderColor: "#d1ddd5",
-  },
-  btnActive: {
-    backgroundColor: "#1f6d4a",
-    borderColor: "#1f6d4a",
-  },
-  btnText: {
-    color: "#2b4b3d",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  btnTextActive: {
-    color: "#f0fff6",
-  },
-});

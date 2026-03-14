@@ -1,62 +1,38 @@
-import { healthSharedStyles as shared } from '@/features/health/styles/health.styles';
 import type { HealthQuickAction } from '@/features/health/types/health.types';
 import { t } from '@/src/i18n';
-import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { QuickActionCard, Section } from '@/ui/components';
+import { Grid } from '@/ui/layout';
+import { Activity, HeartPulse, Scale, Stethoscope, Syringe } from 'lucide-react-native';
+import React from 'react';
 
 type HealthQuickActionsCardProps = {
   onSelectAction: (action: Exclude<HealthQuickAction, null>) => void;
 };
 
 export function HealthQuickActionsCard({ onSelectAction }: HealthQuickActionsCardProps) {
+  const actions: { key: Exclude<HealthQuickAction, null>; label: string; icon: React.ReactNode }[] = [
+    { key: 'weight', label: t('health.log_weight'), icon: <Scale size={18} color={ICON_COLOR} /> },
+    { key: 'injection', label: t('health.log_injection'), icon: <Syringe size={18} color={ICON_COLOR} /> },
+    { key: 'effects', label: t('health.log_side_effects'), icon: <HeartPulse size={18} color={ICON_COLOR} /> },
+    { key: 'measurements', label: t('health.log_measurements'), icon: <Activity size={18} color={ICON_COLOR} /> },
+    { key: 'blood_pressure', label: t('health.log_blood_pressure'), icon: <Stethoscope size={18} color={ICON_COLOR} /> },
+    { key: 'glucose', label: t('health.log_blood_glucose'), icon: <Activity size={18} color={ICON_COLOR} /> },
+  ];
+
   return (
-    <View style={shared.card}>
-      <Text style={shared.cardTitle}>{t("health.quick_actions")}</Text>
-      <View style={styles.quickWrap}>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => onSelectAction("weight")} activeOpacity={0.85}>
-          <Text style={styles.quickBtnText}>{t("health.log_weight")}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => onSelectAction("injection")} activeOpacity={0.85}>
-          <Text style={styles.quickBtnText}>{t("health.log_injection")}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => onSelectAction("effects")} activeOpacity={0.85}>
-          <Text style={styles.quickBtnText}>{t("health.log_side_effects")}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => onSelectAction("measurements")} activeOpacity={0.85}>
-          <Text style={styles.quickBtnText}>{t("health.log_measurements")}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => onSelectAction("blood_pressure")} activeOpacity={0.85}>
-          <Text style={styles.quickBtnText}>{t("health.log_blood_pressure")}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickBtn} onPress={() => onSelectAction("glucose")} activeOpacity={0.85}>
-          <Text style={styles.quickBtnText}>{t("health.log_blood_glucose")}</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+    <Section title={t('health.quick_actions')}>
+      <Grid>
+        {actions.map((action) => (
+          <QuickActionCard
+            key={action.key}
+            icon={action.icon}
+            label={action.label}
+            onPress={() => onSelectAction(action.key)}
+          />
+        ))}
+      </Grid>
+    </Section>
   );
 }
 
-const styles = StyleSheet.create({
-  quickWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 10,
-  },
-  quickBtn: {
-    minWidth: "48%",
-    flexGrow: 1,
-    backgroundColor: "#dfe8e3",
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-  },
-  quickBtnText: {
-    color: "#1f3d31",
-    fontWeight: "700",
-    fontSize: 14,
-    textAlign: "center",
-  },
-});
+const ICON_COLOR = '#64748b';

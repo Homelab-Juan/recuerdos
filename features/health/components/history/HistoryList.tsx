@@ -1,5 +1,7 @@
+import { Body, Button, Caption, Card, EmptyState, TitleM } from '@/ui/components';
+import { Stack } from '@/ui/layout';
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 type HistoryListItem = {
   id: string;
@@ -28,110 +30,30 @@ export function HistoryList({
   deleteLabel,
 }: HistoryListProps) {
   if (items.length === 0) {
-    return <Text style={styles.emptyText}>{emptyText}</Text>;
+    return <EmptyState title={emptyText} />;
   }
 
   return (
-    <View style={styles.wrap}>
+    <Stack space={12}>
       {items.map((item) => (
-        <TouchableOpacity
-          key={item.id}
-          style={styles.row}
-          onPress={() => onPressItem(item.id)}
-          activeOpacity={0.86}
-        >
-          <View style={styles.rowTop}>
-            <Text style={styles.title}>{item.title}</Text>
-            <Text style={styles.value}>{item.valueText}</Text>
-          </View>
-          {item.subtitle ? <Text style={styles.subtitle}>{item.subtitle}</Text> : null}
-          <View style={styles.actions}>
-            <TouchableOpacity
-              style={[styles.actionBtn, styles.editBtn]}
-              onPress={() => onPressEdit(item.id)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.editText}>{editLabel}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionBtn, styles.deleteBtn]}
-              onPress={() => onPressDelete(item.id)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.deleteText}>{deleteLabel}</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
+        <Card key={item.id}>
+          <Stack space={12}>
+            <Pressable onPress={() => onPressItem(item.id)}>
+              <View className="flex-row items-start justify-between gap-3">
+                <View className="flex-1">
+                  <TitleM>{item.title}</TitleM>
+                  {item.subtitle ? <Caption color="subtext">{item.subtitle}</Caption> : null}
+                </View>
+                <Body style={{ fontWeight: '600' }}>{item.valueText}</Body>
+              </View>
+            </Pressable>
+            <View className="flex-row justify-end gap-2">
+              <Button label={editLabel} variant="secondary" fullWidth={false} onPress={() => onPressEdit(item.id)} />
+              <Button label={deleteLabel} variant="danger" fullWidth={false} onPress={() => onPressDelete(item.id)} />
+            </View>
+          </Stack>
+        </Card>
       ))}
-    </View>
+    </Stack>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: {
-    gap: 10,
-  },
-  emptyText: {
-    color: "#527166",
-    fontWeight: "600",
-    paddingVertical: 16,
-  },
-  row: {
-    borderWidth: 1,
-    borderColor: "#d3ddd8",
-    backgroundColor: "#f8fbf9",
-    borderRadius: 14,
-    padding: 12,
-    gap: 8,
-  },
-  rowTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 12,
-  },
-  title: {
-    flex: 1,
-    color: "#243f34",
-    fontWeight: "700",
-    fontSize: 14,
-  },
-  value: {
-    color: "#173f2e",
-    fontWeight: "800",
-    fontSize: 14,
-  },
-  subtitle: {
-    color: "#537468",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  actions: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  actionBtn: {
-    borderRadius: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-  },
-  editBtn: {
-    borderColor: "#9eb8aa",
-    backgroundColor: "#e4ece7",
-  },
-  deleteBtn: {
-    borderColor: "#d7b6b0",
-    backgroundColor: "#f8e6e2",
-  },
-  editText: {
-    color: "#2d5545",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  deleteText: {
-    color: "#8d3f31",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-});
