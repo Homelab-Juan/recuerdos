@@ -13,6 +13,7 @@ import { HealthQuickActionsCard } from './components/dashboard/HealthQuickAction
 import { HealthSetupCard } from './components/setup/HealthSetupCard';
 import { devHealthLog } from './devLog';
 import { EntryEditModal } from './editors/EntryEditModal';
+import { useHealthKitSync } from './hooks';
 import type { HealthQuickAction } from './types/health.types';
 
 const DEFAULT_MEDICATIONS = [
@@ -59,6 +60,7 @@ function parseLocalizedDecimal(value: string): number {
 export function HealthDashboardScreen() {
   const { colors } = useTheme();
   const todayKey = toDayKey(new Date());
+  useHealthKitSync();
   const setup = useConvexQuery(api.health.getSetupState, {});
   const dashboard = useConvexQuery(
     api.health.getDashboard,

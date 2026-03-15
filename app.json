@@ -10,7 +10,10 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.recuerdos.app"
+      "bundleIdentifier": "com.recuerdos.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.recuerdos.app",
@@ -29,6 +32,15 @@
     },
     "plugins": [
       "expo-router",
+      "expo-dev-client",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Esta app lee datos de salud para mostrar tu actividad y bienestar.",
+          "NSHealthUpdateUsageDescription": "Esta app escribe datos de salud para registrar tu actividad.",
+          "background": true
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -47,6 +59,13 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "5cef777a-4048-4ba6-ba4e-62a7159366c3"
+      }
+    },
+    "owner": "moto999999"
   }
 }

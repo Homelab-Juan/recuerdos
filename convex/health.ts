@@ -725,6 +725,7 @@ export const getDashboard = query({
         desiredLossRate: undefined,
         medication: "none",
         nextInjectionInDays: undefined,
+        stepsToday: undefined,
         latestInjection: null,
         latestSideEffects: null,
         weightHistory: [],
@@ -853,6 +854,19 @@ export const getDashboard = query({
       .withIndex("by_user_day", (q) => q.eq("userId", userId).eq("dayKey", dayKey))
       .collect();
 
+    const stepsToday = dayEvents
+      .filter((event) => {
+        if (event.deletedAt) return false;
+        if (event.trackerType !== "steps") return false;
+        const data = (event.data ?? {}) as Record<string, unknown>;
+        return data.entryType === "steps" && typeof data.steps === "number";
+      })
+      .sort((a, b) => b.occurredAt - a.occurredAt)
+      .map((event) => {
+        const data = (event.data ?? {}) as Record<string, unknown>;
+        return Math.max(0, Math.round(data.steps as number));
+      })[0];
+
     const latestEntries = dayEvents
       .filter((event) => !event.deletedAt)
       .sort((a, b) => b.occurredAt - a.occurredAt)
@@ -892,6 +906,7 @@ export const getDashboard = query({
       desiredLossRate,
       medication,
       nextInjectionInDays,
+      stepsToday,
       latestInjection,
       latestSideEffects,
       weightHistory,
@@ -2333,5 +2348,107 @@ export const getActivityFeed = query({
           data,
         };
       });
+  },
+});
+
+// ── HealthKit background sync ─────────────────────────────────────────────────
+// Idempotent upsert called from the iOS client after reading HealthKit data.
+// Each call for a given (dayKey, metric) overwrites the previous HealthKit
+// snapshot so repeated background deliveries are safe.
+export const upsertHealthKitSnapshot = mutation({
+  args: {
+    dayKey: v.string(),
+    steps: v.optional(v.number()),
+    weightKg: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    const now = Date.now();
+
+    // ── weight ────────────────────────────────────────────────────────────────
+    if (args.weightKg !== undefined && args.weightKg > 0) {
+      const weightTracker = await ctx.db
+        .query("userTrackers")
+        .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "weight"))
+        .first();
+
+      if (weightTracker) {
+        const existingWeight = await ctx.db
+          .query("trackerEvents")
+          .withIndex("by_user_tracker_day", (q) =>
+            q.eq("userId", userId).eq("trackerId", weightTracker._id).eq("dayKey", args.dayKey),
+          )
+          .filter((q) => q.eq(q.field("source"), "healthkit"))
+          .first();
+
+        if (existingWeight) {
+          await ctx.db.patch(existingWeight._id, {
+            data: { entryType: "weight", weight: args.weightKg },
+            occurredAt: now,
+            updatedAt: now,
+          });
+        } else {
+          await ctx.db.insert("trackerEvents", {
+            userId,
+            trackerId: weightTracker._id,
+            trackerType: "weight",
+            occurredAt: now,
+            dayKey: args.dayKey,
+            data: { entryType: "weight", weight: args.weightKg },
+            source: "healthkit",
+            createdAt: now,
+            updatedAt: now,
+          });
+          await ctx.db.patch(weightTracker._id, { lastEventAt: now });
+        }
+      }
+    }
+
+    // ── steps ─────────────────────────────────────────────────────────────────
+    if (args.steps !== undefined && args.steps >= 0) {
+      // Auto-create the steps tracker the first time HealthKit delivers steps.
+      const existingStepsTracker = await ctx.db
+        .query("userTrackers")
+        .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
+        .first();
+
+      const stepsTrackerId: Id<"userTrackers"> =
+        existingStepsTracker?._id ??
+        (await ctx.db.insert("userTrackers", {
+          userId,
+          type: "steps",
+          name: "Pasos",
+          enabled: true,
+          sortOrder: 10,
+          config: { source: "healthkit" },
+        }));
+
+      const existingSteps = await ctx.db
+        .query("trackerEvents")
+        .withIndex("by_user_tracker_day", (q) =>
+          q.eq("userId", userId).eq("trackerId", stepsTrackerId).eq("dayKey", args.dayKey),
+        )
+        .first();
+
+      if (existingSteps) {
+        await ctx.db.patch(existingSteps._id, {
+          data: { entryType: "steps", steps: args.steps },
+          updatedAt: now,
+        });
+      } else {
+        await ctx.db.insert("trackerEvents", {
+          userId,
+          trackerId: stepsTrackerId,
+          trackerType: "steps",
+          occurredAt: now,
+          dayKey: args.dayKey,
+          data: { entryType: "steps", steps: args.steps },
+          source: "healthkit",
+          createdAt: now,
+          updatedAt: now,
+        });
+        await ctx.db.patch(stepsTrackerId, { lastEventAt: now });
+      }
+    }
   },
 });

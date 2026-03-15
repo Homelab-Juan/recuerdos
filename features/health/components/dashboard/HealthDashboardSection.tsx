@@ -9,6 +9,7 @@ import { View } from 'react-native';
 type DashboardData = {
   currentWeight?: number;
   goalWeight?: number;
+  stepsToday?: number;
   nextInjectionInDays?: number;
   medication: string;
   differenceFromGoal?: number;
@@ -136,6 +137,10 @@ export function HealthDashboardSection({ dashboard, onPressEditSetup, optionLabe
             label={t('health.next_injection')}
             value={nextInjectionLabel}
             hint={optionLabel('medication', dashboard.medication)}
+          />
+          <StatCard
+            label={t('health.steps_today')}
+            value={`${dashboard.stepsToday?.toLocaleString() ?? t('common.value_not_available')} ${t('common.unit_steps')}`}
           />
           <StatCard
             label={t('health.estimated_goal_date')}
