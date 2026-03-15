@@ -20,6 +20,11 @@ type HealthSetupCardProps = {
   onChangeLossRate: (value: string) => void;
   savingSetup: boolean;
   onSave: () => void;
+  canConnectHealth?: boolean;
+  connectingHealth?: boolean;
+  onConnectHealth?: () => void;
+  healthConnectionStatus?: 'unavailable' | 'connected' | 'failed';
+  lastHealthSyncAt?: number;
   optionLabel: (domain: "medication" | "measurements", value: string) => string;
 };
 
@@ -66,9 +71,28 @@ export function HealthSetupCard({
   onChangeLossRate,
   savingSetup,
   onSave,
+  canConnectHealth,
+  connectingHealth,
+  onConnectHealth,
+  healthConnectionStatus,
+  lastHealthSyncAt,
   optionLabel,
 }: HealthSetupCardProps) {
   const { colors } = useTheme();
+
+  const healthStatusText =
+    healthConnectionStatus === 'connected'
+      ? t('health.health_connected')
+      : healthConnectionStatus === 'failed'
+        ? t('health.health_connection_failed')
+        : healthConnectionStatus === 'unavailable'
+          ? t('health.health_unavailable_expo_go')
+          : undefined;
+
+  const lastSyncText =
+    lastHealthSyncAt === undefined
+      ? t('health.health_never_synced')
+      : `${t('health.health_last_sync')}: ${new Date(lastHealthSyncAt).toLocaleString()}`;
 
   return (
     <Card>
@@ -129,6 +153,19 @@ export function HealthSetupCard({
           <Badge label={measurementFields.length > 0 ? `${measurementFields.length} ${t('health.track_measurements').toLowerCase()}` : t('common.none')} tone="primary" />
           <Button label={savingSetup ? `${t("common.save")}...` : t("common.save")} onPress={onSave} disabled={savingSetup} fullWidth={false} />
         </View>
+        {canConnectHealth && onConnectHealth ? (
+          <View className="gap-2">
+            <Button
+              label={connectingHealth ? t('health.connecting_health') : t('health.connect_health')}
+              onPress={onConnectHealth}
+              disabled={Boolean(connectingHealth)}
+              variant="secondary"
+              fullWidth={false}
+            />
+            {healthStatusText ? <Caption color="subtext">{healthStatusText}</Caption> : null}
+            <Caption color="subtext">{lastSyncText}</Caption>
+          </View>
+        ) : null}
         <Caption color="subtext" style={{ color: colors.subtext }}>
           {t("health.setup_subtitle")}
         </Caption>

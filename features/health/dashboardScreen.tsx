@@ -60,7 +60,13 @@ function parseLocalizedDecimal(value: string): number {
 export function HealthDashboardScreen() {
   const { colors } = useTheme();
   const todayKey = toDayKey(new Date());
-  useHealthKitSync();
+  const {
+    canConnectHealth,
+    connectingHealth,
+    healthConnectionStatus,
+    lastHealthSyncAt,
+    requestHealthConnect,
+  } = useHealthKitSync();
   const setup = useConvexQuery(api.health.getSetupState, {});
   const dashboard = useConvexQuery(
     api.health.getDashboard,
@@ -277,6 +283,13 @@ export function HealthDashboardScreen() {
                 onChangeLossRate={setLossRate}
                 savingSetup={savingSetup}
                 onSave={() => void handleSaveSetup()}
+                canConnectHealth={canConnectHealth}
+                connectingHealth={connectingHealth}
+                onConnectHealth={() => {
+                  void requestHealthConnect();
+                }}
+                healthConnectionStatus={healthConnectionStatus}
+                lastHealthSyncAt={lastHealthSyncAt}
                 optionLabel={optionLabel}
               />
             </View>
