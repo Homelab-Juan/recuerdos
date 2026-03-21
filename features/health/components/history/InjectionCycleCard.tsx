@@ -1,5 +1,5 @@
 import { t } from '@/src/i18n';
-import { Badge, Button, Caption, Card, TitleM } from '@/ui/components';
+import { Button, Caption, Card, TitleM } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import React from "react";
 import { Pressable, View } from "react-native";
@@ -69,11 +69,6 @@ export function InjectionCycleCard({
               </Pressable>
             );
           })}
-        </View>
-
-        <View className="flex-row gap-2">
-          <Badge label={t('health.days_logged')} tone="primary" />
-          <Caption>{cycle.dayStatuses.filter((day) => day.reached).length}</Caption>
         </View>
       </View>
     </Card>

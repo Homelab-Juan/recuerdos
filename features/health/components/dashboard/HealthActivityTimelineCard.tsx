@@ -2,21 +2,18 @@ import { t } from '@/src/i18n';
 import { Body, Caption, Card, EmptyState, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import React from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 type HealthActivityItem = {
-  eventId: unknown;
-  dayKey: string;
+  eventId: string;
   occurredAt: number;
-  trackerType: string;
-  entryType: string;
-  subType?: string;
-  data: Record<string, unknown>;
+  title: string;
+  summary: string;
 };
 
 type HealthActivityTimelineCardProps = {
   items: HealthActivityItem[];
-  optionLabel: (domain: 'medication' | 'effects' | 'measurements' | 'injection_sites', value: string) => string;
+  onPressItem?: (eventId: string) => void;
 };
 
 function formatDateTime(ts: number): string {
@@ -31,19 +28,7 @@ function formatDateTime(ts: number): string {
   });
 }
 
-function formatSummary(item: HealthActivityItem): string {
-  const note = typeof item.data.note === 'string' ? item.data.note : '';
-  return note || t('health.activity_summary_generic');
-}
-
-function formatTitle(item: HealthActivityItem): string {
-  if (item.entryType === 'weight') return t('health.log_weight');
-  if (item.entryType === 'injection') return t('health.log_injection');
-  if (item.entryType === 'measurements') return t('health.log_measurements');
-  return t('health.activity_entry_generic');
-}
-
-export function HealthActivityTimelineCard({ items }: HealthActivityTimelineCardProps) {
+export function HealthActivityTimelineCard({ items, onPressItem }: HealthActivityTimelineCardProps) {
   if (items.length === 0) {
     return <EmptyState title={t('health.activity_empty')} />;
   }
@@ -56,13 +41,25 @@ export function HealthActivityTimelineCard({ items }: HealthActivityTimelineCard
       <Card.Content>
         <Stack space={12}>
           {items.map((item) => (
-            <View key={String(item.eventId)} className="gap-1 rounded-xl border p-3" style={{ borderColor: '#e3e8f5' }}>
+            <Pressable
+              key={item.eventId}
+              onPress={() => onPressItem?.(item.eventId)}
+              accessibilityRole="button"
+              className="gap-1 rounded-xl border p-3"
+              style={({ pressed }) => ({
+                borderColor: '#e3e8f5',
+                opacity: pressed ? 0.75 : 1,
+              })}
+            >
               <View className="flex-row items-start justify-between gap-3">
-                <Body>{formatTitle(item)}</Body>
+                <Body>{item.title}</Body>
                 <Caption color="subtext">{formatDateTime(item.occurredAt)}</Caption>
               </View>
-              <Caption color="subtext">{formatSummary(item)}</Caption>
-            </View>
+              <Caption color="subtext">{item.summary}</Caption>
+              <View className="items-end">
+                <Caption color="subtext">{t('common.edit')} {'>'}</Caption>
+              </View>
+            </Pressable>
           ))}
         </Stack>
       </Card.Content>

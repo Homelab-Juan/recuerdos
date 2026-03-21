@@ -2,7 +2,7 @@ import type { HealthQuickAction } from '@/features/health/types/health.types';
 import { t } from '@/src/i18n';
 import { QuickActionCard, Section } from '@/ui/components';
 import { Grid } from '@/ui/layout';
-import { Activity, Footprints, HeartPulse, Scale, Stethoscope, Syringe } from 'lucide-react-native';
+import { Activity, Droplets, HeartPulse, Scale, Stethoscope, Syringe } from 'lucide-react-native';
 import React from 'react';
 
 type HealthQuickActionsCardProps = {
@@ -12,17 +12,16 @@ type HealthQuickActionsCardProps = {
 
 export function HealthQuickActionsCard({ onSelectAction, showInjectionActions = true }: HealthQuickActionsCardProps) {
   const actions: { key: Exclude<HealthQuickAction, null>; label: string; icon: React.ReactNode }[] = [
-    { key: 'weight', label: t('health.log_weight'), icon: <Scale size={18} color={ICON_COLOR} /> },
-    { key: 'steps', label: t('health.log_steps'), icon: <Footprints size={18} color={ICON_COLOR} /> },
-    { key: 'measurements', label: t('health.log_measurements'), icon: <Activity size={18} color={ICON_COLOR} /> },
-    { key: 'blood_pressure', label: t('health.log_blood_pressure'), icon: <Stethoscope size={18} color={ICON_COLOR} /> },
-    { key: 'glucose', label: t('health.log_blood_glucose'), icon: <Activity size={18} color={ICON_COLOR} /> },
+    { key: 'weight', label: t('health.quick_action_weight'), icon: <Scale size={18} color={ICON_COLOR} /> },
+    { key: 'measurements', label: t('health.quick_action_measurements'), icon: <Activity size={18} color={ICON_COLOR} /> },
+    { key: 'blood_pressure', label: t('health.quick_action_blood_pressure'), icon: <Stethoscope size={18} color={ICON_COLOR} /> },
+    { key: 'glucose', label: t('health.quick_action_blood_glucose'), icon: <Droplets size={18} color={ICON_COLOR} /> },
   ];
 
   if (showInjectionActions) {
     actions.splice(2, 0,
-      { key: 'injection', label: t('health.log_injection'), icon: <Syringe size={18} color={ICON_COLOR} /> },
-      { key: 'effects', label: t('health.log_side_effects'), icon: <HeartPulse size={18} color={ICON_COLOR} /> },
+      { key: 'injection', label: t('health.quick_action_injection'), icon: <Syringe size={18} color={ICON_COLOR} /> },
+      { key: 'effects', label: t('health.quick_action_side_effects'), icon: <HeartPulse size={18} color={ICON_COLOR} /> },
     );
   }
 

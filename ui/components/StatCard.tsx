@@ -2,31 +2,74 @@ import { Card } from '@/ui/components/Card';
 import { Body, Caption, TitleM } from '@/ui/components/Typography';
 import { useTheme } from '@/ui/theme';
 import React from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 type StatCardProps = {
   label: string;
   value: string;
   hint?: string;
   progress?: number;
+  onPress?: () => void;
+  fixedHeight?: number;
+  onMeasureHeight?: (height: number) => void;
+  contentAlign?: 'top' | 'center';
 };
 
-export function StatCard({ label, value, hint, progress }: StatCardProps) {
+export function StatCard({
+  label,
+  value,
+  hint,
+  progress,
+  onPress,
+  fixedHeight,
+  onMeasureHeight,
+  contentAlign = 'top',
+}: StatCardProps) {
   const { colors } = useTheme();
   const safeProgress = progress === undefined ? undefined : Math.min(100, Math.max(0, progress));
 
+  const content = (
+    <Card.Content
+      style={
+        fixedHeight
+          ? {
+              minHeight: fixedHeight,
+              justifyContent: contentAlign === 'center' ? 'center' : 'flex-start',
+            }
+          : contentAlign === 'center'
+            ? { justifyContent: 'center' }
+            : undefined
+      }
+      onLayout={
+        onMeasureHeight
+          ? (event) => {
+              onMeasureHeight(event.nativeEvent.layout.height);
+            }
+          : undefined
+      }
+    >
+      <Caption color="subtext" numberOfLines={1} ellipsizeMode="tail" style={{ marginBottom: 4 }}>
+        {label}
+      </Caption>
+      <TitleM>{value}</TitleM>
+      {hint ? <Body color="subtext">{hint}</Body> : null}
+      {safeProgress !== undefined ? (
+        <View className="mt-3 h-2.5 overflow-hidden rounded-full" style={{ backgroundColor: colors.primarySoft }}>
+          <View className="h-full rounded-full" style={{ width: `${safeProgress}%`, backgroundColor: colors.success }} />
+        </View>
+      ) : null}
+    </Card.Content>
+  );
+
   return (
     <Card>
-      <Card.Content>
-        <Caption color="subtext">{label}</Caption>
-        <TitleM>{value}</TitleM>
-        {hint ? <Body color="subtext">{hint}</Body> : null}
-        {safeProgress !== undefined ? (
-          <View className="mt-3 h-2.5 overflow-hidden rounded-full" style={{ backgroundColor: colors.primarySoft }}>
-            <View className="h-full rounded-full" style={{ width: `${safeProgress}%`, backgroundColor: colors.success }} />
-          </View>
-        ) : null}
-      </Card.Content>
+      {onPress ? (
+        <Pressable onPress={onPress} accessibilityRole="button">
+          {content}
+        </Pressable>
+      ) : (
+        content
+      )}
     </Card>
   );
 }

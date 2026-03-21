@@ -18,6 +18,7 @@ type HistoryListProps = {
   onPressDelete: (id: string) => void;
   editLabel: string;
   deleteLabel: string;
+  valueLayout?: 'inline' | 'stacked';
 };
 
 export function HistoryList({
@@ -28,6 +29,7 @@ export function HistoryList({
   onPressDelete,
   editLabel,
   deleteLabel,
+  valueLayout = 'inline',
 }: HistoryListProps) {
   if (items.length === 0) {
     return <EmptyState title={emptyText} />;
@@ -39,13 +41,23 @@ export function HistoryList({
         <Card key={item.id}>
           <Stack space={12}>
             <Pressable onPress={() => onPressItem(item.id)}>
-              <View className="flex-row items-start justify-between gap-3">
-                <View className="flex-1">
-                  <TitleM>{item.title}</TitleM>
-                  {item.subtitle ? <Caption color="subtext">{item.subtitle}</Caption> : null}
+              {valueLayout === 'stacked' ? (
+                <View className="gap-2">
+                  <View>
+                    <TitleM>{item.title}</TitleM>
+                    {item.subtitle ? <Caption color="subtext">{item.subtitle}</Caption> : null}
+                  </View>
+                  <Body style={{ fontWeight: '600' }}>{item.valueText}</Body>
                 </View>
-                <Body style={{ fontWeight: '600' }}>{item.valueText}</Body>
-              </View>
+              ) : (
+                <View className="flex-row items-start justify-between gap-3">
+                  <View className="flex-1">
+                    <TitleM>{item.title}</TitleM>
+                    {item.subtitle ? <Caption color="subtext">{item.subtitle}</Caption> : null}
+                  </View>
+                  <Body style={{ fontWeight: '600', flexShrink: 1, textAlign: 'right' }}>{item.valueText}</Body>
+                </View>
+              )}
             </Pressable>
             <View className="flex-row justify-end gap-2">
               <Button label={editLabel} variant="secondary" fullWidth={false} onPress={() => onPressEdit(item.id)} />

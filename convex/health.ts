@@ -693,6 +693,7 @@ export const getSetupState = query({
         isConfigured: false,
         currentWeight: undefined,
         currentSteps: undefined,
+        monthlyGoalDailySteps: undefined,
         goalWeight: undefined,
         desiredLossRate: 0.5,
         medication: "none" as MedicationOption,
@@ -746,11 +747,23 @@ export const getSetupState = query({
     const latestStepsData = (latestStepsEvent?.data ?? {}) as Record<string, unknown>;
     const currentSteps =
       typeof latestStepsData.steps === "number" ? Math.round(latestStepsData.steps) : undefined;
+    const stepsConfig = (stepsTracker?.config ?? {}) as Record<string, unknown>;
+    const monthlyGoalDailyStepsRaw =
+      typeof stepsConfig.monthlyGoalDailySteps === "number"
+        ? stepsConfig.monthlyGoalDailySteps
+        : typeof stepsConfig.goalDaily === "number"
+          ? stepsConfig.goalDaily
+          : undefined;
+    const monthlyGoalDailySteps =
+      typeof monthlyGoalDailyStepsRaw === "number" && monthlyGoalDailyStepsRaw > 0
+        ? Math.round(monthlyGoalDailyStepsRaw)
+        : undefined;
 
     return {
       isConfigured: Boolean(weightTracker && activeWeightGoal),
       currentWeight,
       currentSteps,
+      monthlyGoalDailySteps,
       goalWeight: activeWeightGoal?.targetValue,
       desiredLossRate: activeWeightGoal?.desiredRate ?? 0.5,
       medication: selectedMedication,
@@ -1026,29 +1039,29 @@ export const getDashboard = query({
       .map((event) => {
         const data = event.data as Record<string, unknown>;
         if (event.trackerType === "weight" && data.entryType === "weight") {
-          return { label: "Weight logged", dayKey: event.dayKey };
+          return { label: "dashboard.entry_weight_logged", dayKey: event.dayKey };
         }
         if (event.trackerType === "steps" && data.entryType === "steps") {
-          return { label: "Steps logged", dayKey: event.dayKey };
+          return { label: "dashboard.entry_logged", dayKey: event.dayKey };
         }
         if (event.trackerType === "medication" && readAnyInjectionPayload(data) !== null) {
-          return { label: "Injection logged", dayKey: event.dayKey };
+          return { label: "dashboard.entry_injection_logged", dayKey: event.dayKey };
         }
         if (event.trackerType === "medication" && readAnySideEffects(data).length > 0) {
-          return { label: "Side effects", dayKey: event.dayKey };
+          return { label: "dashboard.entry_side_effects", dayKey: event.dayKey };
         }
         if (event.trackerType === "measurement" && data.entryType === "measurements") {
-          return { label: "Measurements logged", dayKey: event.dayKey };
+          return { label: "dashboard.entry_measurements_logged", dayKey: event.dayKey };
         }
         const healthMeasurement =
           event.trackerType === "measurement" ? readHealthMeasurementPayload(data) : null;
         if (healthMeasurement?.type === "blood_pressure") {
-          return { label: "Blood pressure logged", dayKey: event.dayKey };
+          return { label: "dashboard.entry_blood_pressure_logged", dayKey: event.dayKey };
         }
         if (healthMeasurement?.type === "glucose") {
-          return { label: "Blood glucose logged", dayKey: event.dayKey };
+          return { label: "dashboard.entry_blood_glucose_logged", dayKey: event.dayKey };
         }
-        return { label: "Entry logged", dayKey: event.dayKey };
+        return { label: "dashboard.entry_logged", dayKey: event.dayKey };
       });
 
     return {
@@ -1086,6 +1099,7 @@ export const saveSetup = mutation({
     currentWeight: v.number(),
     goalWeight: v.number(),
     desiredLossRate: v.number(),
+    dailyGoalSteps: v.optional(v.number()),
     medication: v.union(
       v.literal("mounjaro"),
       v.literal("ozempic"),
@@ -1107,6 +1121,9 @@ export const saveSetup = mutation({
     if (args.desiredLossRate <= 0) {
       throw new Error("La tasa de pérdida debe ser mayor que 0");
     }
+    if (args.dailyGoalSteps !== undefined && Math.round(args.dailyGoalSteps) <= 0) {
+      throw new Error("La meta diaria de pasos debe ser mayor que 0");
+    }
 
     const selectedFields = args.measurementFields.filter((field) =>
       (MEASUREMENT_FIELDS as readonly string[]).includes(field),
@@ -1121,13 +1138,35 @@ export const saveSetup = mutation({
       { unit: "kg" },
     );
 
-    await ensureTracker(
+    const existingStepsTracker = await ctx.db
+      .query("userTrackers")
+      .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
+      .first();
+    const existingStepsConfig = (existingStepsTracker?.config ?? {}) as Record<string, unknown>;
+    const existingDailyGoalRaw =
+      typeof existingStepsConfig.monthlyGoalDailySteps === "number"
+        ? existingStepsConfig.monthlyGoalDailySteps
+        : typeof existingStepsConfig.goalDaily === "number"
+          ? existingStepsConfig.goalDaily
+          : undefined;
+    const normalizedDailyGoalSteps =
+      args.dailyGoalSteps !== undefined
+        ? Math.round(args.dailyGoalSteps)
+        : typeof existingDailyGoalRaw === "number" && existingDailyGoalRaw > 0
+          ? Math.round(existingDailyGoalRaw)
+          : 10000;
+
+    const stepsTrackerId = await ensureTracker(
       ctx,
       userId,
       "steps",
       "Steps",
       true,
-      { unit: "steps", goalDaily: 10000, monthlyGoalDailySteps: 10000 },
+      {
+        unit: "steps",
+        goalDaily: normalizedDailyGoalSteps,
+        monthlyGoalDailySteps: normalizedDailyGoalSteps,
+      },
     );
 
     await ensureTracker(
@@ -1201,19 +1240,14 @@ export const saveSetup = mutation({
       });
     }
 
-    const sameDayWeight = await ctx.db
-      .query("trackerEvents")
-      .withIndex("by_user_tracker_day", (q) =>
-        q.eq("userId", userId).eq("trackerId", weightTrackerId).eq("dayKey", startDayKey),
-      )
-      .collect();
+    const latestWeightEvent = await getLatestWeightForTracker(ctx, userId, weightTrackerId);
+    const latestWeightData = (latestWeightEvent?.data ?? {}) as Record<string, unknown>;
+    const latestWeightValue =
+      typeof latestWeightData.weight === "number" ? latestWeightData.weight : undefined;
+    const shouldInsertWeight =
+      latestWeightValue === undefined || Math.abs(latestWeightValue - args.currentWeight) > 0.0001;
 
-    const hasWeight = sameDayWeight.some((event) => {
-      const data = event.data as Record<string, unknown>;
-      return !event.deletedAt && data.entryType === "weight";
-    });
-
-    if (!hasWeight) {
+    if (shouldInsertWeight) {
       await ctx.db.insert("trackerEvents", {
         userId,
         trackerId: weightTrackerId,
@@ -1223,7 +1257,6 @@ export const saveSetup = mutation({
         data: {
           entryType: "weight",
           weight: args.currentWeight,
-          note: "Initial setup",
         },
         source: "setup",
         createdAt: now,

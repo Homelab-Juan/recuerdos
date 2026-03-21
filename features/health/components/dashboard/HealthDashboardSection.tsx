@@ -3,8 +3,9 @@ import { t } from '@/src/i18n';
 import { Badge, Body, Button, Caption, Card, ChartCard, Section, StatCard, TitleL } from '@/ui/components';
 import { Grid, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
+import { formatDisplayDate } from '@/utils/dateUtils';
 import React from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 type DashboardData = {
   currentWeight?: number;
@@ -26,17 +27,24 @@ type DashboardData = {
   progressPct?: number;
   estimatedGoalDayKey?: string;
   weightHistory: { dayKey: string; weight: number }[];
-  latestEntries: { label: string }[];
   latestInjection?: { data?: unknown } | null;
+};
+
+type DashboardActivityItem = {
+  eventId: string;
+  occurredAt: number;
+  title: string;
+  summary: string;
 };
 
 type HealthDashboardSectionProps = {
   dashboard: DashboardData;
   onPressEditSetup: () => void;
-  onSaveMonthlyStepsGoal: (dailyGoalSteps: number) => void;
-  savingStepsGoal?: boolean;
+  onPressEditStepsGoal: () => void;
   showInjectionFeatures?: boolean;
   optionLabel: (domain: 'medication' | 'injection_sites', value: string) => string;
+  activityItems: DashboardActivityItem[];
+  onPressActivityItem: (eventId: string) => void;
   quickActions?: React.ReactNode;
 };
 
@@ -93,40 +101,27 @@ function WeightTrendBars({ points, goalWeight }: { points: { dayKey: string; wei
 export function HealthDashboardSection({
   dashboard,
   onPressEditSetup,
-  onSaveMonthlyStepsGoal,
-  savingStepsGoal,
+  onPressEditStepsGoal,
   showInjectionFeatures = true,
   optionLabel,
+  activityItems,
+  onPressActivityItem,
   quickActions,
 }: HealthDashboardSectionProps) {
   const { colors, tokens } = useTheme();
   const progressPct = clamp(dashboard.progressPct ?? 0, 0, 100);
-  const [stepsGoalInput, setStepsGoalInput] = React.useState(
-    dashboard.monthlyGoalDailySteps ? String(Math.round(dashboard.monthlyGoalDailySteps)) : '',
-  );
+  const [progressCardsHeight, setProgressCardsHeight] = React.useState<number | undefined>(undefined);
   const nextInjectionLabel = dashboard.nextInjectionInDays !== undefined
     ? `${dashboard.nextInjectionInDays} ${t('health.days')}`
     : t('common.value_not_available');
 
-  React.useEffect(() => {
-    const next = dashboard.monthlyGoalDailySteps ? String(Math.round(dashboard.monthlyGoalDailySteps)) : '';
-    setStepsGoalInput(next);
-  }, [dashboard.monthlyGoalDailySteps]);
-
-  const handleSaveStepsGoal = () => {
-    const parsed = Number.parseInt(stepsGoalInput.trim(), 10);
-    if (Number.isNaN(parsed) || parsed <= 0) return;
-    onSaveMonthlyStepsGoal(parsed);
-  };
-
-  const activityItems = (dashboard.latestEntries ?? []).map((entry, index) => ({
-    eventId: `${index}`,
-    dayKey: '',
-    occurredAt: Date.now() - index * 3600000,
-    trackerType: 'health',
-    entryType: 'health',
-    data: { note: entry.label },
-  }));
+  const handleProgressCardMeasure = React.useCallback((height: number) => {
+    if (!Number.isFinite(height) || height <= 0) return;
+    setProgressCardsHeight((prev) => {
+      if (prev === undefined) return height;
+      return height > prev ? height : prev;
+    });
+  }, []);
 
   return (
     <Stack space={16}>
@@ -164,27 +159,45 @@ export function HealthDashboardSection({
         </Stack>
       </Card>
 
+      {quickActions}
+
       <Section title={t('health.progress_title')}>
         <Grid>
           <StatCard
             label={t('health.goal_weight')}
             value={`${dashboard.goalWeight?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
+            fixedHeight={progressCardsHeight}
+            onMeasureHeight={handleProgressCardMeasure}
+            contentAlign="center"
           />
           <StatCard
             label={t('health.difference_from_goal')}
             value={`${dashboard.differenceFromGoal?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
             progress={progressPct}
+            fixedHeight={progressCardsHeight}
+            onMeasureHeight={handleProgressCardMeasure}
+            contentAlign="center"
           />
           {showInjectionFeatures ? (
             <StatCard
               label={t('health.next_injection')}
               value={nextInjectionLabel}
               hint={optionLabel('medication', dashboard.medication)}
+              fixedHeight={progressCardsHeight}
+              onMeasureHeight={handleProgressCardMeasure}
+              contentAlign="center"
             />
           ) : null}
           <StatCard
             label={t('health.estimated_goal_date')}
-            value={dashboard.estimatedGoalDayKey ?? t('common.value_not_available')}
+            value={
+              dashboard.estimatedGoalDayKey
+                ? formatDisplayDate(dashboard.estimatedGoalDayKey)
+                : t('common.value_not_available')
+            }
+            fixedHeight={progressCardsHeight}
+            onMeasureHeight={handleProgressCardMeasure}
+            contentAlign="center"
           />
         </Grid>
       </Section>
@@ -212,6 +225,7 @@ export function HealthDashboardSection({
               <StatCard
                 label={t('health.monthly_daily_goal')}
                 value={formatInt(dashboard.monthlyGoalDailySteps)}
+                onPress={onPressEditStepsGoal}
               />
               <StatCard
                 label={t('health.required_daily_steps')}
@@ -223,40 +237,9 @@ export function HealthDashboardSection({
               />
             </Grid>
 
-            <Body color="subtext">
-              {t('health.steps_answer_prefix')} {formatInt(dashboard.requiredDailySteps)} {t('health.steps_unit_suffix')}
-            </Body>
-
-            <View className="flex-row items-end gap-2">
-              <View style={{ flex: 1, gap: 6 }}>
-                <Caption color="subtext">{t('health.set_monthly_goal')}</Caption>
-                <TextInput
-                  value={stepsGoalInput}
-                  onChangeText={setStepsGoalInput}
-                  keyboardType="number-pad"
-                  placeholder="9000"
-                  style={{
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    borderRadius: tokens.radius.md,
-                    paddingHorizontal: 12,
-                    paddingVertical: 10,
-                    color: colors.text,
-                    backgroundColor: colors.card,
-                  }}
-                />
-              </View>
-              <Button
-                label={savingStepsGoal ? t('common.loading') : t('common.save')}
-                fullWidth={false}
-                onPress={handleSaveStepsGoal}
-              />
-            </View>
           </Stack>
         </Card>
       </Section>
-
-      {quickActions}
 
       <ChartCard title={t('health.weight_trend')} subtitle={t('health.latest_entry')}>
         <WeightTrendBars points={dashboard.weightHistory} goalWeight={dashboard.goalWeight} />
@@ -264,7 +247,7 @@ export function HealthDashboardSection({
 
       <HealthActivityTimelineCard
         items={activityItems}
-        optionLabel={(domain, value) => optionLabel(domain as 'medication' | 'injection_sites', value)}
+        onPressItem={onPressActivityItem}
       />
     </Stack>
   );

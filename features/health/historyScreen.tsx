@@ -246,6 +246,7 @@ export function HealthHistoryScreen() {
       return (
         <HistoryList
           items={measurementRows}
+          valueLayout="stacked"
           emptyText={t('health.history_empty_measurements')}
           onPressItem={openMeasurementsEditor}
           onPressEdit={openMeasurementsEditor}

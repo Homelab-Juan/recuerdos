@@ -45,21 +45,25 @@ type QuickActionCardProps = {
 };
 
 export function QuickActionCard({ icon, label, description, onPress }: QuickActionCardProps) {
-  const { colors, tokens } = useTheme();
+  const { colors } = useTheme();
 
   return (
-    <Pressable
-      onPress={onPress}
-      className="min-h-24 rounded-xl border p-4"
-      style={{
-        backgroundColor: colors.primarySoft,
-        borderColor: colors.border,
-        borderRadius: tokens.radius.lg,
-      }}
-    >
-      <View className="mb-2 self-start">{icon}</View>
-      <Body style={{ fontWeight: '600' }}>{label}</Body>
-      {description ? <Caption color="subtext">{description}</Caption> : null}
-    </Pressable>
+    <Card style={{ backgroundColor: colors.primarySoft, borderColor: colors.border }}>
+      <Pressable
+        onPress={onPress}
+        className="flex-row items-center justify-center gap-3 px-4 py-2"
+        style={({ pressed }) => ({
+          opacity: pressed ? 0.75 : 1,
+        })}
+      >
+        <View>{icon}</View>
+        <View>
+          <Body numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9} style={{ fontWeight: '600', textAlign: 'center' }}>
+            {label}
+          </Body>
+          {description ? <Caption color="subtext">{description}</Caption> : null}
+        </View>
+      </Pressable>
+    </Card>
   );
 }

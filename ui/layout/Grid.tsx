@@ -14,11 +14,14 @@ export function Grid({ children, columns = 2, gap = 12, className }: GridProps) 
 
   return (
     <View className={className} style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -(gap / 2) }}>
-      {childArray.map((child, index) => (
-        <View key={index} style={{ width: widthPct, paddingHorizontal: gap / 2, marginBottom: gap }}>
-          {child}
-        </View>
-      ))}
+      {childArray.map((child, index) => {
+        const isLastRow = index >= childArray.length - columns;
+        return (
+          <View key={index} style={{ width: widthPct, paddingHorizontal: gap / 2, marginBottom: isLastRow ? 0 : gap }}>
+            {child}
+          </View>
+        );
+      })}
     </View>
   );
 }
