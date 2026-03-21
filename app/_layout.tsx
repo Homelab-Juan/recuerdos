@@ -1,5 +1,5 @@
 import { KeyboardToolbar, KeyboardToolbarProvider } from '@/components/ui/KeyboardToolbar';
-import { useAuthClient } from '@/lib/auth/authClient';
+import { useViewer } from '@/hooks/useViewer';
 import { convexClient } from '@/lib/convex/client';
 import { t } from '@/src/i18n';
 import { secureStorage } from '@/src/lib/mmkv';
@@ -7,7 +7,7 @@ import { ThemeProvider, useTheme } from '@/ui/theme';
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { Authenticated } from "convex/react";
 import { Stack, usePathname, useRouter } from "expo-router";
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Image, Text, TouchableOpacity, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
  
@@ -18,31 +18,73 @@ const NAV_ITEMS = [
   { href: '/health/history', label: 'tabs.health_history' as const },
 ] as const;
 
-function HeaderUserButton() {
-  const router = useRouter();
+function HeaderTitleComponent({ title }: { title: string }) {
   const { colors } = useTheme();
-
   return (
-    <TouchableOpacity className="px-2 py-1" onPress={() => router.push('/settings/user')}>
-      <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '600' }}>{t('settings.user_title')}</Text>
-    </TouchableOpacity>
+    <Text style={{ color: colors.primary, fontSize: 16, fontWeight: '600' }}>
+      {title}
+    </Text>
   );
 }
 
-function HeaderSignOutButton() {
+function UserInitials({ email }: { email?: string }) {
+  const initials = email
+    ?.split('@')[0]
+    .split('.')
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2) || 'US';
+  
+  const { colors } = useTheme();
+
+  return (
+    <View
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: colors.primary,
+        justifyContent: 'center',
+        alignItems: 'center',
+      }}
+    >
+      <Text style={{ color: colors.card, fontSize: 12, fontWeight: '700' }}>{initials}</Text>
+    </View>
+  );
+}
+
+function HeaderUserButton() {
   const router = useRouter();
-  const { signOut } = useAuthClient();
+  const viewer = useViewer();
   const { colors } = useTheme();
 
   return (
     <TouchableOpacity
-      className="px-2 py-1"
-      onPress={async () => {
-        await signOut();
-        router.replace('/auth/signin');
-      }}
+      className="px-2 py-1 flex-row items-center gap-2"
+      onPress={() => router.push('/settings/user')}
     >
-      <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '600' }}>{t('auth.sign_out')}</Text>
+      {viewer?.image ? (
+        <View
+          style={{
+            width: 32,
+            height: 32,
+            borderRadius: 16,
+            overflow: 'hidden',
+            borderWidth: 1,
+            borderColor: colors.border,
+          }}
+        >
+          <Image
+            source={{ uri: viewer.image }}
+            style={{ width: 32, height: 32 }}
+            resizeMode="cover"
+          />
+        </View>
+      ) : (
+        <UserInitials email={viewer?.emails?.[0]} />
+      )}
+        <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '600' }}>{t('settings.user_title')}</Text>
     </TouchableOpacity>
   );
 }
@@ -90,6 +132,58 @@ function BottomNavigation() {
     </Authenticated>
   );
 }
+
+function StackNavigator() {
+  const { colors } = useTheme();
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShadowVisible: false,
+        headerTitleAlign: 'center',
+        headerTitleStyle: { color: colors.primary, fontWeight: '600', fontSize: 16 },
+      }}
+    >
+      <Stack.Screen name="index" options={{ headerShown: false }} />
+      <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
+      <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="workouts/index"
+        options={{
+          title: t('tabs.workouts'),
+          headerLeft: HeaderUserButton,
+        }}
+      />
+      <Stack.Screen
+        name="routines/index"
+        options={{
+          title: t('tabs.routines'),
+          headerLeft: HeaderUserButton,
+        }}
+      />
+      <Stack.Screen
+        name="health/index"
+        options={{
+          title: t('tabs.health'),
+          headerLeft: HeaderUserButton,
+        }}
+      />
+      <Stack.Screen
+        name="health/history"
+        options={{
+          title: t('health.history_title'),
+          headerLeft: HeaderUserButton,
+        }}
+      />
+      <Stack.Screen
+        name="settings/user"
+        options={{
+          title: t('settings.user_title'),
+        }}
+      />
+    </Stack>
+  );
+}
  
 export default function RootLayout() {
   return (
@@ -103,54 +197,7 @@ export default function RootLayout() {
             <KeyboardToolbarProvider>
               <View className="flex-1">
                 <View className="flex-1">
-                  <Stack
-                    screenOptions={{
-                      headerShadowVisible: false,
-                    }}
-                  >
-                    <Stack.Screen name="index" options={{ headerShown: false }} />
-                    <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
-                    <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
-                    <Stack.Screen
-                      name="workouts/index"
-                      options={{
-                        title: t('tabs.workouts'),
-                        headerLeft: HeaderUserButton,
-                        headerRight: HeaderSignOutButton,
-                      }}
-                    />
-                    <Stack.Screen
-                      name="routines/index"
-                      options={{
-                        title: t('tabs.routines'),
-                        headerLeft: HeaderUserButton,
-                        headerRight: HeaderSignOutButton,
-                      }}
-                    />
-                    <Stack.Screen
-                      name="health/index"
-                      options={{
-                        title: t('tabs.health'),
-                        headerLeft: HeaderUserButton,
-                        headerRight: HeaderSignOutButton,
-                      }}
-                    />
-                    <Stack.Screen
-                      name="health/history"
-                      options={{
-                        title: t('health.history_title'),
-                        headerLeft: HeaderUserButton,
-                        headerRight: HeaderSignOutButton,
-                      }}
-                    />
-                    <Stack.Screen
-                      name="settings/user"
-                      options={{
-                        title: t('settings.user_title'),
-                        headerRight: HeaderSignOutButton,
-                      }}
-                    />
-                  </Stack>
+                  <StackNavigator />
                 </View>
                 <BottomNavigation />
               </View>
@@ -162,3 +209,4 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+

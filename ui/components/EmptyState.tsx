@@ -36,7 +36,9 @@ export function EmptyState({
       <TitleM align="center">{title}</TitleM>
       {description ? <Caption color="subtext" align="center">{description}</Caption> : null}
       {actionLabel && onAction ? (
-        <Button label={actionLabel} variant="secondary" onPress={onAction} fullWidth={false} />
+        <View className="self-center">
+          <Button label={actionLabel} variant="secondary" onPress={onAction} fullWidth={false} />
+        </View>
       ) : null}
     </View>
   );

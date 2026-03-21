@@ -1,15 +1,17 @@
 import { useViewer } from '@/hooks/useViewer';
-import { ProtectedRoute } from '@/lib/auth/authClient';
+import { ProtectedRoute, useAuthClient } from '@/lib/auth/authClient';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Badge, Body, Button, Caption, Card, Section, TitleL, TitleM } from '@/ui/components';
+import { Body, Button, Caption, Card, Section, TitleL, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
+import { themes, type ThemeName } from '@/ui/theme/themes';
 import * as Clipboard from 'expo-clipboard';
+import { useRouter } from 'expo-router';
 import React from 'react';
-import { Alert, Image, ScrollView, View } from 'react-native';
+import { Alert, Image, ScrollView, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 
 function getInitials(name?: string | null, email?: string | null): string {
   const source = (name?.trim() || email?.trim() || '').toUpperCase();
@@ -21,12 +23,16 @@ function getInitials(name?: string | null, email?: string | null): string {
 
 function UserSettingsScreen() {
   const user = useViewer();
+  const router = useRouter();
+  const { signOut } = useAuthClient();
   const { themeName, setTheme, colors, tokens } = useTheme();
+  const { width } = useWindowDimensions();
   const ingestionSecret = useCachedQuery(api.users.getExternalIngestionSecret, {});
   const ensureIngestionSecret = useConvexMutation(api.users.ensureExternalIngestionSecret);
   const regenerateIngestionSecret = useConvexMutation(api.users.regenerateExternalIngestionSecret);
   const [isGeneratingSecret, setIsGeneratingSecret] = React.useState(false);
   const [isRegeneratingSecret, setIsRegeneratingSecret] = React.useState(false);
+  const [isSigningOut, setIsSigningOut] = React.useState(false);
 
   React.useEffect(() => {
     if (ingestionSecret !== null && ingestionSecret !== undefined) return;
@@ -45,11 +51,13 @@ function UserSettingsScreen() {
 
   const initials = getInitials(user.name, user.email);
 
-  const themes = [
+  const themeOptions = [
     { id: 'pastel', label: t('settings.theme_pastel') },
     { id: 'mint', label: t('settings.theme_mint') },
     { id: 'sunset', label: t('settings.theme_sunset') },
   ] as const;
+  const columnCount = width >= 390 ? 3 : 2;
+  const tileWidth = columnCount === 3 ? '31.5%' : '48.5%';
 
   const handleCopySecret = async () => {
     if (!ingestionSecret) return;
@@ -80,6 +88,16 @@ function UserSettingsScreen() {
         },
       ],
     );
+  };
+
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    try {
+      await signOut();
+      router.replace('/auth/signin');
+    } finally {
+      setIsSigningOut(false);
+    }
   };
 
   return (
@@ -123,44 +141,76 @@ function UserSettingsScreen() {
             </View>
           </Card>
 
-          <Section title={t('settings.theme_title')} subtitle={t('settings.theme_subtitle')}>
-            <Stack space={12}>
-              {themes.map((theme) => {
+          <Section title={t('settings.theme_title')}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {themeOptions.map((theme) => {
                 const active = themeName === theme.id;
+                const preview = themes[theme.id as ThemeName].colors;
 
                 return (
-                  <Card key={theme.id}>
-                    <View className="flex-row items-center justify-between gap-3">
-                      <View className="flex-row items-center gap-2">
+                  <TouchableOpacity
+                    key={theme.id}
+                    onPress={() => setTheme(theme.id)}
+                    activeOpacity={0.9}
+                    style={{
+                      width: tileWidth,
+                      borderWidth: 1,
+                      borderColor: active ? colors.primary : colors.border,
+                      borderRadius: tokens.radius.lg,
+                      backgroundColor: active ? colors.primarySoft : colors.card,
+                      paddingHorizontal: 10,
+                      paddingVertical: 10,
+                      minHeight: 94,
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <View className="flex-row items-center justify-between gap-2">
+                      <Body style={{ fontWeight: '700', color: active ? colors.primary : colors.text }}>{theme.label}</Body>
+                    </View>
+
+                    <View className="flex-row items-center gap-2" style={{ marginTop: 10 }}>
+                      {[preview.primary, preview.success, preview.danger].map((tone, index) => (
                         <View
+                          key={`${theme.id}-${index}`}
                           style={{
-                            width: 10,
-                            height: 10,
-                            borderRadius: 5,
-                            backgroundColor: active ? colors.primary : colors.subtext,
+                            width: 14,
+                            height: 14,
+                            borderRadius: 7,
+                            backgroundColor: tone,
+                            borderWidth: 1,
+                            borderColor: preview.border,
                           }}
                         />
-                        <Body>{theme.label}</Body>
-                      </View>
-                      {active ? <Badge label={t('settings.current_theme')} tone="primary" /> : null}
+                      ))}
                     </View>
-                    <Card.Actions style={{ marginTop: tokens.spacing[12] }}>
-                      <Button
-                        label={active ? t('settings.theme_active') : t('settings.apply_theme')}
-                        variant={active ? 'secondary' : 'primary'}
-                        disabled={active}
-                        onPress={() => setTheme(theme.id)}
+
+                    <View
+                      style={{
+                        marginTop: 10,
+                        height: 8,
+                        borderRadius: 999,
+                        backgroundColor: preview.background,
+                        borderWidth: 1,
+                        borderColor: preview.border,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: '52%',
+                          height: '100%',
+                          borderRadius: 999,
+                          backgroundColor: preview.primary,
+                        }}
                       />
-                    </Card.Actions>
-                  </Card>
+                    </View>
+                  </TouchableOpacity>
                 );
               })}
-            </Stack>
+            </View>
           </Section>
 
           <Section
             title={t('settings.external_secret_title')}
-            subtitle={t('settings.external_secret_subtitle')}
           >
             <Card>
               <Card.Content>
@@ -183,22 +233,35 @@ function UserSettingsScreen() {
                   <Caption color="danger">{t('settings.external_secret_private_warning')}</Caption>
                 </Stack>
               </Card.Content>
-              <Card.Actions>
-                <Button
-                  label={t('settings.external_secret_copy')}
-                  variant="primary"
-                  onPress={() => void handleCopySecret()}
-                  disabled={!ingestionSecret || isGeneratingSecret || isRegeneratingSecret}
-                />
-                <Button
-                  label={t('settings.external_secret_regenerate_action')}
-                  variant="danger"
-                  onPress={handleRegenerateSecret}
-                  disabled={isGeneratingSecret || isRegeneratingSecret}
-                />
+              <Card.Actions style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      label={t('settings.external_secret_copy')}
+                      variant="primary"
+                      onPress={() => void handleCopySecret()}
+                      disabled={!ingestionSecret || isGeneratingSecret || isRegeneratingSecret}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      label={t('settings.external_secret_regenerate_action')}
+                      variant="danger"
+                      onPress={handleRegenerateSecret}
+                      disabled={isGeneratingSecret || isRegeneratingSecret}
+                    />
+                  </View>
+                </View>
               </Card.Actions>
             </Card>
           </Section>
+
+          <Button
+            label={t('auth.sign_out')}
+            variant="danger"
+            onPress={() => void handleSignOut()}
+            disabled={isSigningOut}
+          />
         </Stack>
       </ScrollView>
     </View>

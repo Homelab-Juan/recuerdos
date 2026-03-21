@@ -4,16 +4,15 @@ import { t } from '@/src/i18n';
 import { Body, Button, Caption, EmptyState, IconButton, TitleM } from '@/ui/components';
 import { PopupOverlay } from '@/ui/components/PopupOverlay';
 import { useTheme } from '@/ui/theme';
-import { formatDayKeyLong } from '@/utils/dateUtils';
 import { X } from 'lucide-react-native';
 import React from 'react';
 import {
-    ActivityIndicator,
-    Modal,
-    Pressable,
-    ScrollView,
-    useWindowDimensions,
-    View,
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -54,8 +53,6 @@ export function DayPlannerModal({
     onClose();
   };
 
-  const displayDate = formatDayKeyLong(dayKey);
-
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <PopupOverlay onClose={onClose} preset="bottom-sheet">
@@ -84,7 +81,6 @@ export function DayPlannerModal({
           >
             <View style={{ flex: 1, paddingRight: 8 }}>
               <TitleM>{t('day_planner.title')}</TitleM>
-              <Caption color="subtext" numberOfLines={1}>{displayDate}</Caption>
             </View>
             {isTablet ? (
               <Button label={t('common.close')} variant="ghost" fullWidth={false} onPress={onClose} />

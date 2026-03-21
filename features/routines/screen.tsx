@@ -6,7 +6,7 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Badge, Body, Button, Card, EmptyState, IconButton, Input, Modal, TitleL, TitleM } from '@/ui/components';
+import { Badge, Body, Button, Card, EmptyState, IconButton, Input, Modal, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react-native';
@@ -22,6 +22,7 @@ function RoutineRail({ routines, selectedId, onSelect, onAdd }: { routines: Rout
 
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4, gap: 10 }}>
+      <IconButton icon={<Plus size={18} color={colors.primary} />} tone="primary" onPress={onAdd} />
       {routines.map((routine) => {
         const active = routine._id === selectedId;
         return (
@@ -42,7 +43,6 @@ function RoutineRail({ routines, selectedId, onSelect, onAdd }: { routines: Rout
           </Pressable>
         );
       })}
-      <IconButton icon={<Plus size={18} color={colors.primary} />} tone="primary" onPress={onAdd} />
     </ScrollView>
   );
 }
@@ -149,7 +149,7 @@ function EditExerciseModal({
 }
 
 export function RoutinesScreen() {
-  const { colors } = useTheme();
+  const { colors, tokens } = useTheme();
   const [selectedId, setSelectedId] = useState<Id<'routines'> | null>(null);
   const [editingId, setEditingId] = useState<Id<'exercises'> | null>(null);
   const [createModalVisible, setCreateModalVisible] = useState(false);
@@ -255,10 +255,6 @@ export function RoutinesScreen() {
   return (
     <KeyboardAwareScrollView style={{ flex: 1, backgroundColor: colors.background }} keyboardShouldPersistTaps="handled" bottomOffset={79} contentContainerStyle={{ padding: 16, gap: 16 }}>
       <Stack space={16}>
-        <View className="flex-row items-center justify-between gap-3">
-          <TitleL>{t('routines.title')}</TitleL>
-          <Button label={t('routines.new_routine')} variant="secondary" fullWidth={false} onPress={() => setCreateModalVisible(true)} />
-        </View>
 
         <RoutineRail routines={routines} selectedId={selectedId} onSelect={setSelectedId} onAdd={() => setCreateModalVisible(true)} />
         <CreateRoutineModal visible={createModalVisible} onCreate={handleCreate} onClose={() => setCreateModalVisible(false)} />
@@ -274,12 +270,41 @@ export function RoutinesScreen() {
         {selectedRoutine ? (
           <Card>
             <Stack space={12}>
-              <View className="flex-row items-center justify-between gap-3">
-                <TitleM numberOfLines={1}>{selectedRoutine.name}</TitleM>
-                <View className="flex-row gap-2">
-                  <Button label={t('common.rename')} variant="secondary" fullWidth={false} onPress={startRename} />
-                  <Button label={t('common.delete')} variant="danger" fullWidth={false} onPress={handleDelete} />
-                </View>
+              <View style={{ width: '100%' }}>
+                <TitleM numberOfLines={3} style={{ flexShrink: 1 }}>{selectedRoutine.name}</TitleM>
+              </View>
+              <View className="flex-row items-center gap-2" style={{ flexWrap: 'wrap' }}>
+                <Pressable
+                  onPress={startRename}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    borderRadius: tokens.radius.lg,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    backgroundColor: colors.primarySoft,
+                  }}
+                >
+                  <Pencil size={16} color={colors.primary} />
+                  <Body color="primary">{t('common.rename')}</Body>
+                </Pressable>
+
+                <Pressable
+                  onPress={handleDelete}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    borderRadius: tokens.radius.lg,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    backgroundColor: colors.dangerSoft,
+                  }}
+                >
+                  <Trash2 size={16} color={colors.danger} />
+                  <Body color="danger">{t('common.delete')}</Body>
+                </Pressable>
               </View>
               {renamingRoutine ? (
                 <Input value={renameText} onChangeText={setRenameText} autoFocus returnKeyType="done" onSubmitEditing={commitRename} onBlur={commitRename} selectTextOnFocus />

@@ -5,10 +5,10 @@ import type { Exercise, Log } from '@/features/workouts/types/workout.types';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Badge, Body, Button, Caption, Card, Divider, EmptyState, Input, TitleL, TitleM } from '@/ui/components';
+import { Badge, Body, Button, Caption, Card, Divider, EmptyState, Input, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { formatDayKeyLong, getWeekDays, toDayKey } from '@/utils/dateUtils';
+import { getWeekDays, toDayKey } from '@/utils/dateUtils';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -28,7 +28,7 @@ function parseLocalizedDecimal(value: string): number {
   return Number.parseFloat(value.trim().replace(/,/g, '.'));
 }
 
-function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, onPrev, onNext, onSelectDay }: { weekOffset: number; days: Date[]; selectedKey: string; assignedDayKeys: string[]; onPrev: () => void; onNext: () => void; onSelectDay: (key: string) => void }) {
+function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, onPrev, onNext, onSelectDay, onDateRangePress }: { weekOffset: number; days: Date[]; selectedKey: string; assignedDayKeys: string[]; onPrev: () => void; onNext: () => void; onSelectDay: (key: string) => void; onDateRangePress?: () => void }) {
   const { colors, tokens } = useTheme();
   const assigned = new Set(assignedDayKeys);
   const monday = days[0];
@@ -37,10 +37,12 @@ function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, onPrev, onNex
 
   return (
     <Card>
-      <Stack space={12}>
+      <Stack space={4}>
         <View className="flex-row items-center justify-between">
           <Button label="‹" variant="ghost" fullWidth={false} onPress={onPrev} />
-          <Body>{formatRange(monday)} - {formatRange(sunday)}</Body>
+          <Pressable onPress={onDateRangePress}>
+            <Body>{formatRange(monday)} - {formatRange(sunday)}</Body>
+          </Pressable>
           <Button label="›" variant="ghost" fullWidth={false} onPress={onNext} disabled={weekOffset >= 0} />
         </View>
         <View className="flex-row gap-2">
@@ -141,7 +143,7 @@ function SetRow({ setNumber, showSetNumber = true, initialReps, initialWeight, o
     <View className="flex-row items-center gap-2 py-2">
       {showSetNumber ? (
         <View style={{ width: 34, alignItems: 'center', justifyContent: 'center' }}>
-          <Body style={{ fontWeight: '700', fontSize: 20, lineHeight: 24 }}>{setNumber !== null ? String(setNumber) : ''}</Body>
+          <Body style={{ fontWeight: '700', fontSize: 18 }}>{setNumber !== null ? String(setNumber) : ''}</Body>
         </View>
       ) : null}
       {sideLabel ? (
@@ -150,10 +152,10 @@ function SetRow({ setNumber, showSetNumber = true, initialReps, initialWeight, o
         </View>
       ) : null}
       <View className="flex-1">
-        <Input value={reps} onChangeText={setReps} onFocus={() => { repsFocused.current = true; }} onBlur={() => { repsFocused.current = false; void commit(); }} keyboardType="number-pad" placeholder={prevReps ?? '—'} />
+        <Input value={reps} onChangeText={setReps} onFocus={() => { repsFocused.current = true; }} onBlur={() => { repsFocused.current = false; void commit(); }} keyboardType="number-pad" placeholder={prevReps ?? '—'} style={{ fontSize: 16, textAlign: 'center' }} />
       </View>
       <View className="flex-1">
-        <Input value={weight} onChangeText={setWeight} onFocus={() => { weightFocused.current = true; }} onBlur={() => { weightFocused.current = false; void commit(); }} keyboardType="decimal-pad" placeholder={prevWeight ?? '—'} />
+        <Input value={weight} onChangeText={setWeight} onFocus={() => { weightFocused.current = true; }} onBlur={() => { weightFocused.current = false; void commit(); }} keyboardType="decimal-pad" placeholder={prevWeight ?? '—'} style={{ fontSize: 16, textAlign: 'center' }} />
       </View>
       <View style={{ width: 24, alignItems: 'center' }}>
         {saving ? <ActivityIndicator size="small" color={colors.subtext} /> : (
@@ -202,8 +204,19 @@ const ExerciseCard = React.memo(function ExerciseCard({ exercise, logs, dayKey, 
       </Pressable>
 
       <Animated.View style={bodyStyle}>
-        <Stack space={12}>
+        <Stack space={8}>
           <Divider />
+          <View className="flex-row items-center gap-2 px-1" style={{ marginBottom: -6, marginTop: 4 }}>
+            <View style={{ width: 34 }} />
+            {exercise.trackSides ? <View style={{ width: 54 }} /> : null}
+            <View className="flex-1">
+              <Caption color="subtext" style={{ fontWeight: '600', textAlign: 'center' }}>Reps</Caption>
+            </View>
+            <View className="flex-1">
+              <Caption color="subtext" style={{ fontWeight: '600', textAlign: 'center' }}>Peso</Caption>
+            </View>
+            <View style={{ width: 24 }} />
+          </View>
           {Array.from({ length: exercise.sets }, (_, index) => {
             if (exercise.trackSides) {
               const leftLog = logs.find((log) => log.exerciseId === exercise._id && log.setNumber === index + 1 && log.side === 'left');
@@ -213,9 +226,9 @@ const ExerciseCard = React.memo(function ExerciseCard({ exercise, logs, dayKey, 
               return (
                 <View key={`${dayKey}-${index}`} className="flex-row items-stretch gap-2">
                   <View style={{ width: 34, alignItems: 'center', justifyContent: 'center' }}>
-                    <Body style={{ fontWeight: '700', fontSize: 20, lineHeight: 24 }}>{index + 1}</Body>
+                    <Body style={{ fontWeight: '700' }}>{index + 1}</Body>
                   </View>
-                  <View className="flex-1 gap-1">
+                  <View className="flex-1 gap-0">
                     <SetRow
                       setNumber={null}
                       showSetNumber={false}
@@ -275,7 +288,7 @@ const ExerciseCard = React.memo(function ExerciseCard({ exercise, logs, dayKey, 
             placeholder={t('workouts.notes_today_placeholder')}
             multiline
             numberOfLines={3}
-            style={{ minHeight: 84, textAlignVertical: 'top', paddingTop: 12 }}
+            style={{ minHeight: 72, textAlignVertical: 'top', paddingTop: 8 }}
           />
           {noteSaving ? <Caption color="subtext">{t('workouts.saving')}</Caption> : null}
           {noteSaveError ? <Caption color="danger">{t('workouts.save_error')}</Caption> : null}
@@ -319,7 +332,6 @@ export function WorkoutsScreen() {
     endKey: weekEndKey,
   });
   const assignedDayKeys = (weekAssignments ?? []).map((entry) => entry.dayKey);
-  const isOnToday = selectedDayKey === TODAY_KEY;
 
   const goToToday = () => {
     setWeekOffset(0);
@@ -330,19 +342,6 @@ export function WorkoutsScreen() {
     <>
       <KeyboardAwareScrollView style={{ flex: 1, backgroundColor: colors.background }} keyboardShouldPersistTaps="handled" bottomOffset={79} contentContainerStyle={{ padding: 16, gap: 16 }}>
         <Stack space={16}>
-          <View className="flex-row items-center justify-between gap-3">
-            <Pressable onPress={goToToday}>
-              <TitleL>{t('workouts.title')}</TitleL>
-            </Pressable>
-            <Button
-              label={displayContext === undefined ? '…' : displayContext === null ? t('workouts.rest_day') : displayContext.routine.name}
-              variant={isOnToday ? 'primary' : 'secondary'}
-              fullWidth={false}
-              onPress={() => setPlannerVisible(true)}
-            />
-          </View>
-
-          <Caption color="subtext">{formatDayKeyLong(selectedDayKey)}</Caption>
 
           <WeekNav
             weekOffset={weekOffset}
@@ -355,20 +354,24 @@ export function WorkoutsScreen() {
               resetDayOpenProbe();
               setSelectedDayKey(key);
             }}
+            onDateRangePress={goToToday}
           />
+
+          {!isLoading && displayContext ? (
+            <Pressable onPress={() => setPlannerVisible(true)}>
+              <Badge label={displayContext.routine.name} tone="primary" />
+            </Pressable>
+          ) : null}
 
           {isLoading ? <Body color="subtext">{t('workouts.loading_day')}</Body> : null}
 
           {!isLoading && displayContext === null ? (
             <EmptyState
               title={t('workouts.day_without_routine')}
-              description={t('workouts.day_without_routine_subtitle')}
               actionLabel={t('workouts.assign_routine')}
               onAction={() => setPlannerVisible(true)}
             />
           ) : null}
-
-          {!isLoading && displayContext ? <Badge label={displayContext.routine.name} tone="primary" /> : null}
 
           {displayExercises && displayLogs ? displayExercises.map((exercise) => (
             <ExerciseCard
@@ -385,7 +388,7 @@ export function WorkoutsScreen() {
           )) : null}
 
           {displayExercises?.length === 0 && displayContext ? (
-            <EmptyState title={t('workouts.no_exercises_in_routine').replace('{name}', displayContext.routine.name)} />
+            <Body color="subtext">{t('workouts.no_exercises_in_routine').replace('{name}', displayContext.routine.name)}</Body>
           ) : null}
         </Stack>
       </KeyboardAwareScrollView>
