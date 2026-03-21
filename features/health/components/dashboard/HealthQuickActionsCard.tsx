@@ -12,16 +12,16 @@ type HealthQuickActionsCardProps = {
 
 export function HealthQuickActionsCard({ onSelectAction, showInjectionActions = true }: HealthQuickActionsCardProps) {
   const actions: { key: Exclude<HealthQuickAction, null>; label: string; icon: React.ReactNode }[] = [
-    { key: 'weight', label: t('health.quick_action_weight'), icon: <Scale size={18} color={ICON_COLOR} /> },
-    { key: 'measurements', label: t('health.quick_action_measurements'), icon: <Activity size={18} color={ICON_COLOR} /> },
-    { key: 'blood_pressure', label: t('health.quick_action_blood_pressure'), icon: <Stethoscope size={18} color={ICON_COLOR} /> },
-    { key: 'glucose', label: t('health.quick_action_blood_glucose'), icon: <Droplets size={18} color={ICON_COLOR} /> },
+    { key: 'weight', label: t('health.quick_action_weight'), icon: <Scale size={16} color={ICON_COLOR} /> },
+    { key: 'measurements', label: t('health.quick_action_measurements'), icon: <Activity size={16} color={ICON_COLOR} /> },
+    { key: 'blood_pressure', label: t('health.quick_action_blood_pressure'), icon: <Stethoscope size={16} color={ICON_COLOR} /> },
+    { key: 'glucose', label: t('health.quick_action_blood_glucose'), icon: <Droplets size={16} color={ICON_COLOR} /> },
   ];
 
   if (showInjectionActions) {
     actions.splice(2, 0,
-      { key: 'injection', label: t('health.quick_action_injection'), icon: <Syringe size={18} color={ICON_COLOR} /> },
-      { key: 'effects', label: t('health.quick_action_side_effects'), icon: <HeartPulse size={18} color={ICON_COLOR} /> },
+      { key: 'injection', label: t('health.quick_action_injection'), icon: <Syringe size={16} color={ICON_COLOR} /> },
+      { key: 'effects', label: t('health.quick_action_side_effects'), icon: <HeartPulse size={16} color={ICON_COLOR} /> },
     );
   }
 

@@ -6,7 +6,7 @@ import { toDayKey } from '@/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
-import { Body, Caption, Card, EmptyState, TitleL } from '../../ui/components';
+import { Body, Card, EmptyState } from '../../ui/components';
 import { Stack } from '../../ui/layout';
 import { useTheme } from '../../ui/theme';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
@@ -315,10 +315,6 @@ export function HealthHistoryScreen() {
         >
           <View>
             <Card>
-              <Card.Header>
-                <TitleL>{t('health.history_title')}</TitleL>
-                <Caption color="subtext">{t('health.history_subtitle')}</Caption>
-              </Card.Header>
               <Card.Content>
                 <Stack space={16}>
                   <HealthHistoryTabs activeTab={activeTab} onSelectTab={setActiveTab} labels={tabLabels} tabs={visibleTabs} />

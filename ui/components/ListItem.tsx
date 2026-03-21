@@ -51,7 +51,7 @@ export function QuickActionCard({ icon, label, description, onPress }: QuickActi
     <Card style={{ backgroundColor: colors.primarySoft, borderColor: colors.border }}>
       <Pressable
         onPress={onPress}
-        className="flex-row items-center justify-center gap-3 px-4 py-2"
+        className="flex-row items-center justify-center gap-4 px-4 py-0.5"
         style={({ pressed }) => ({
           opacity: pressed ? 0.75 : 1,
         })}
