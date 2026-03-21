@@ -66,13 +66,26 @@ function normalizeTimestampToDayKey(raw: string): string {
   throw new Error("timestamp_invalid");
 }
 
-function parseNumericField(value: unknown, field: string): number {
+function parseNumericField(value: unknown, field: string, options?: { emptyAsZero?: boolean }): number {
+  const emptyAsZero = options?.emptyAsZero ?? false;
+
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new Error(`${field}_invalid`);
     return value;
   }
+
+  if (value === null || value === undefined) {
+    if (emptyAsZero) return 0;
+    throw new Error(`${field}_invalid`);
+  }
+
   if (typeof value === "string") {
-    const parsed = Number.parseFloat(value.trim().replace(/,/g, "."));
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+      if (emptyAsZero) return 0;
+      throw new Error(`${field}_invalid`);
+    }
+    const parsed = Number.parseFloat(trimmed.replace(/,/g, "."));
     if (!Number.isFinite(parsed)) throw new Error(`${field}_invalid`);
     return parsed;
   }
@@ -82,6 +95,10 @@ function parseNumericField(value: unknown, field: string): number {
 function parseNumericArray(value: unknown, field: string): number[] {
   if (!Array.isArray(value)) throw new Error(`${field}_invalid`);
   return value.map((entry, idx) => parseNumericField(entry, `${field}_${idx}`));
+}
+
+function roundWeight(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 function decodeBase64ToUtf8(base64: string): string {
@@ -130,10 +147,14 @@ function parseDecodedPayload(decodedJson: string): ParsedPayload {
   if (typeof payload.timestamp !== "string") throw new Error("timestamp_missing");
 
   const timestampDayKey = normalizeTimestampToDayKey(payload.timestamp);
-  const stepsToday = Math.round(parseNumericField(payload.steps_today, "steps_today"));
-  const weightToday = parseNumericField(payload.weight_today, "weight_today");
+  const stepsToday = Math.round(
+    parseNumericField(payload.steps_today, "steps_today", { emptyAsZero: true }),
+  );
+  const weightToday = roundWeight(
+    parseNumericField(payload.weight_today, "weight_today", { emptyAsZero: true }),
+  );
   const steps = parseNumericArray(payload.steps, "steps").map((entry) => Math.round(entry));
-  const weight = parseNumericArray(payload.weight, "weight");
+  const weight = parseNumericArray(payload.weight, "weight").map((entry) => roundWeight(entry));
 
   if (stepsToday < 0) throw new Error("steps_today_invalid");
   if (weightToday < 0) throw new Error("weight_today_invalid");
