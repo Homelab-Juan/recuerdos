@@ -3,7 +3,8 @@ import type { Exercise, Routine } from '@/features/routines/types/routine.types'
 import type { ExerciseFormValues } from '@/features/workouts/components/ExerciseForm';
 import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/features/workouts/components/ExerciseForm';
 import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id, useConvexQuery } from '@/lib/convex/queries';
+import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
 import { Badge, Body, Button, Card, EmptyState, IconButton, Input, Modal, TitleL, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
@@ -155,7 +156,7 @@ export function RoutinesScreen() {
   const [renamingRoutine, setRenamingRoutine] = useState(false);
   const [renameText, setRenameText] = useState('');
 
-  const routinesData = useConvexQuery(api.routines.listAll);
+  const routinesData = useCachedQuery(api.routines.listAll);
   const routines: Routine[] = routinesData ?? [];
 
   useEffect(() => {
@@ -168,7 +169,7 @@ export function RoutinesScreen() {
   }, [routinesData, selectedId]);
 
   const selectedRoutine = routines.find((routine) => routine._id === selectedId) ?? null;
-  const exercises = useConvexQuery(api.routines.getExercises, selectedId ? { routineId: selectedId } : 'skip') as Exercise[] | undefined;
+  const exercises = useCachedQuery(api.routines.getExercises, selectedId ? { routineId: selectedId } : 'skip') as Exercise[] | undefined;
 
   const createRoutine = useConvexMutation(api.routines.createRoutine);
   const renameRoutine = useConvexMutation(api.routines.renameRoutine);

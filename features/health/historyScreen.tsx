@@ -1,5 +1,6 @@
 import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id, useConvexQuery } from '@/lib/convex/queries';
+import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
 import { toDayKey } from '@/utils/dateUtils';
 import { useRouter } from 'expo-router';
@@ -60,8 +61,8 @@ export function HealthHistoryScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const todayKey = toDayKey(new Date());
-  const setup = useConvexQuery(api.health.getSetupState, {});
-  const refData = useConvexQuery(api.health.getReferenceData, {});
+  const setup = useCachedQuery(api.health.getSetupState, {});
+  const refData = useCachedQuery(api.health.getReferenceData, {});
 
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
   const [editingWeight, setEditingWeight] = React.useState<null | { id: Id<'trackerEvents'>; dayKey: string; weight: string; note: string }>(null);

@@ -1,24 +1,18 @@
 import { t } from '@/src/i18n';
+import { clearAll as clearCachedQueries, secureStorage } from '@/src/lib/mmkv';
 import { useAuthActions } from '@convex-dev/auth/react';
 import { makeRedirectUri } from 'expo-auth-session';
-import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { Alert, Platform } from 'react-native';
 
 WebBrowser.maybeCompleteAuthSession();
-
-export const secureStorage = {
-  getItem: SecureStore.getItemAsync,
-  setItem: SecureStore.setItemAsync,
-  removeItem: SecureStore.deleteItemAsync,
-};
 
 const redirectTo = makeRedirectUri({ scheme: 'recuerdos' });
 
 type AuthProvider = 'github' | 'google';
 
 export function useAuthClient() {
-  const { signIn, signOut } = useAuthActions();
+  const { signIn, signOut: rawSignOut } = useAuthActions();
 
   const signInWithProvider = async (provider: AuthProvider) => {
     try {
@@ -47,6 +41,14 @@ export function useAuthClient() {
     }
   };
 
+  const signOut = async () => {
+    try {
+      await rawSignOut();
+    } finally {
+      clearCachedQueries();
+    }
+  };
+
   return {
     signInWithProvider,
     signOut,
@@ -54,3 +56,5 @@ export function useAuthClient() {
 }
 
 export { ProtectedRoute, PublicOnlyRoute } from './authRoutes';
+export { secureStorage };
+

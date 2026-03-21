@@ -1,12 +1,13 @@
 import { KeyboardToolbar, KeyboardToolbarProvider } from '@/components/ui/KeyboardToolbar';
-import { secureStorage, useAuthClient } from '@/lib/auth/authClient';
+import { useAuthClient } from '@/lib/auth/authClient';
 import { convexClient } from '@/lib/convex/client';
 import { t } from '@/src/i18n';
+import { secureStorage } from '@/src/lib/mmkv';
 import { ThemeProvider, useTheme } from '@/ui/theme';
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { Authenticated } from "convex/react";
 import { Stack, usePathname, useRouter } from "expo-router";
-import { Platform, Text, TouchableOpacity, View } from 'react-native';
+import { Text, TouchableOpacity, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
  
@@ -96,11 +97,7 @@ export default function RootLayout() {
       <KeyboardProvider>
         <ConvexAuthProvider
           client={convexClient}
-          storage={
-            Platform.OS === "android" || Platform.OS === "ios"
-              ? secureStorage
-              : undefined
-          }
+          storage={secureStorage}
         >
           <ThemeProvider>
             <KeyboardToolbarProvider>

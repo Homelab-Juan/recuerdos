@@ -2,7 +2,8 @@ import { DayPlannerModal } from '@/components/ui/DayPlannerModal';
 import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
 import { TODAY_KEY, useWorkoutDay } from '@/features/workouts/hooks/useWorkoutDay';
 import type { Exercise, Log } from '@/features/workouts/types/workout.types';
-import { api, type Id, useConvexQuery } from '@/lib/convex/queries';
+import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
 import { Badge, Body, Button, Caption, Card, Divider, EmptyState, Input, TitleL, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
@@ -313,7 +314,7 @@ export function WorkoutsScreen() {
   const weekDays = getWeekDays(weekOffset);
   const weekStartKey = toDayKey(weekDays[0]);
   const weekEndKey = toDayKey(weekDays[6]);
-  const weekAssignments = useConvexQuery(api.calendar.getAssignmentsForRange, {
+  const weekAssignments = useCachedQuery(api.calendar.getAssignmentsForRange, {
     startKey: weekStartKey,
     endKey: weekEndKey,
   });

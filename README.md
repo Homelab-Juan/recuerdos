@@ -1,132 +1,119 @@
 # Recuerdos
 
-Recuerdos is a multi-tenant workout tracker built with Expo / React Native on the client and Convex on the backend. The current product is centered on planning a workout routine per calendar day and logging completed sets from the Entreno tab, while creating and maintaining reusable routine templates from the Rutinas tab.
+Recuerdos is a multi-tenant personal tracker app built with Expo / React Native on the client and Convex on the backend.
 
-The app UI is primarily in Spanish. Authentication is powered by `@convex-dev/auth` with GitHub and Google providers.
+The product started as workout tracking and is now in an additive transition toward a modular life tracker platform.
+
+The UI is mostly Spanish. Authentication is powered by `@convex-dev/auth` with GitHub and Google providers.
 
 ## Current Product Scope
 
-The mounted app shell currently exposes two main tabs:
+Mounted app routes today:
 
-- **Entreno**: calendar-driven workout execution for a selected day.
-- **Rutinas**: routine and exercise template management.
-
-The main shell lives in `app/index.tsx`. Expo Router is used for app entry and layout, but the actual tab switching logic is implemented manually so both main screens stay mounted and preserve state.
-
-## Stack
-
-- Expo 54
-- React Native 0.81
-- React 19
-- Convex
-- `@convex-dev/auth`
-- `react-native-reanimated`
-- `react-native-gesture-handler`
-- `react-native-keyboard-controller`
-- `react-native-worklets`
-
-## Domain Model
-
-The app currently uses these core records:
-
-```text
-routines             reusable workout templates
-exercises            ordered exercises inside a routine
-calendarAssignments  mapping of (userId, YYYY-MM-DD) -> routineId
-workoutLogs          per-set logged performance for a day
-exerciseNotes        per-exercise, per-day free-text notes
-```
-
-Important details:
-
-- `routines` are templates only and are not tied to weekdays or dates.
-- `calendarAssignments` is the only place where a routine is bound to a day.
-- `exercises.trackSides` enables separate left/right logging for a set.
-- `exercises.notes` stores template-level notes.
-- `exerciseNotes.notes` stores session-level notes for a specific day.
-- `workoutLogs.side` is optional and only used when side tracking is enabled.
-
-`routineDays` was intentionally removed and should not be reintroduced.
+- **Entreno** (`/workouts`): calendar-driven workout logging.
+- **Rutinas** (`/routines`): routine template and exercise management.
+- **Salud** (`/health`): dashboard + quick health logging.
+- **Historial Salud** (`/health/history`): edit/delete history flows.
+- **Ajustes de usuario** (`/settings/user`).
 
 ## App Architecture
 
-### Root Layout
+### Routing and Shell
 
-`app/_layout.tsx` mounts the main providers:
+- `app/index.tsx` is redirect-only:
+	- unauthenticated -> `/auth/signin`
+	- authenticated -> `/workouts`
+- `app/_layout.tsx` is the real shell:
+	- mounts providers (`GestureHandlerRootView`, `KeyboardProvider`, `ConvexAuthProvider`, `ThemeProvider`, `KeyboardToolbarProvider`)
+	- registers stack screens
+	- renders bottom navigation for workouts, routines, health dashboard, and health history
+- Route files in `app/*` are thin wrappers around feature screens behind `ProtectedRoute`.
 
-- `GestureHandlerRootView`
-- `KeyboardProvider`
-- `ConvexAuthProvider`
-- `KeyboardToolbarProvider`
+### Feature Organization
 
-It also mounts the global keyboard accessory from `app/components/KeyboardToolbar.tsx`.
+- `features/workouts/*`: workout UI + hooks (`useWorkoutDay`).
+- `features/routines/*`: routine and exercise CRUD UI.
+- `features/health/*`: health dashboard, timeline, editors, and hooks.
+- `components/ui/*`: cross-feature UI utilities (day planner modal, keyboard toolbar, sortable list, route boundary).
+- `ui/*`: design system primitives, layout, and theming.
 
-### Main Shell
+## Backend Data Model
 
-`app/index.tsx` handles:
+### Workout Tables (Stable)
 
-- auth loading / signed-out / signed-in states
-- top-level tab switching
-- preserving both `Workouts` and `Routines` trees by hiding inactive tabs with `display: 'none'`
+```text
+routines             reusable templates
+exercises            ordered exercises per routine
+calendarAssignments  maps (userId, YYYY-MM-DD) -> routineId
+workoutLogs          one record per set (+ optional side)
+exerciseNotes        one per exercise/day
+```
 
-### Workout Flow
+Important notes:
 
-`app/Workouts.tsx` is calendar-driven and stores the selected day as a `YYYY-MM-DD` string.
+- `routineDays` is intentionally removed.
+- `exercises.trackSides` enables left/right set logging.
+- `exercises.notes` is template-level note text.
+- `exerciseNotes.notes` is session/day note text.
+- `exercises.deletedAt` is soft-delete; active views exclude deleted rows.
 
-It currently uses these live queries:
+### Generic Tracker Foundations (Live)
 
-- `calendar.getTodayContext({ dayKey })`
-- `routines.getExercises({ routineId })` when a routine is assigned
-- `workoutLogs.getLogsForDay({ dayKey })`
-- `workoutLogs.getNotesForDay({ dayKey })`
-- `workoutLogs.getPreviousLogsForExercises({ exerciseIds, beforeDayKey })` when exercises exist
-- `workoutLogs.getPreviousNotesForExercises({ exerciseIds, beforeDayKey })` when exercises exist
+```text
+userTrackers
+trackerEvents
+trackerItems
+trackerGoals
+```
 
-The screen also keeps a local in-memory cache keyed by `dayKey` so previously visited days do not flash blank while subscriptions swap.
+Health currently uses these tracker types:
 
-### Routine Flow
+- `weight`
+- `medication`
+- `measurement`
 
-`app/Routines.tsx` manages:
+Health event patterns are stored in `trackerEvents.data` and include injection cycle child events (`parentEventId`, `cycleDay`) for side effects.
 
-- routine creation
-- routine rename and deletion
-- exercise creation and editing
-- optional side-tracking per exercise
-- template notes per exercise
-- drag-and-drop ordering through `app/components/SortableList.tsx`
+## Query and Subscription Conventions
 
-### Day Planning
+Workout:
 
-`app/components/DayPlannerModal.tsx` lets the user:
+- Use `calendar.getTodayContext` for day header.
+- Use `workoutLogs.getSessionData({ dayKey })` for logs + notes batch reads.
+- Use `"skip"` when scoped subscriptions should not run.
+- Do not subscribe per exercise card.
+- Keep previous-session hints batched by exercise IDs.
+- `useWorkoutDay` caches by `dayKey` to avoid blank flashes during query swaps.
 
-- assign a routine to a selected day
-- switch an existing assignment
-- mark the day as rest
+Routines:
 
-It intentionally subscribes to `api.routines.listAll` only while visible.
+- `routines.getExercises` reads by `by_routine_order` and excludes soft-deleted exercises.
+- Day planner routine list is subscribed only while the modal is visible.
 
-## Convex Layout
+Health:
 
-- `convex/schema.ts`: tables and indexes
-- `convex/calendar.ts`: day assignment queries and mutations
-- `convex/routines.ts`: routine and exercise CRUD
-- `convex/workoutLogs.ts`: set logging, exercise notes, previous-session lookups, and volume analytics
-- `convex/auth.ts`: auth provider configuration
-- `convex/http.ts`: auth HTTP route mounting
-- `convex/users.ts`: current viewer lookup
+- Setup-gated reads use `"skip"` when setup is incomplete.
+- History combines batched timeline queries (weights, measurements, constants, injections).
+- Soft-delete semantics are used for history entries.
+
+## Convex Modules
+
+- `convex/schema.ts`
+- `convex/calendar.ts`
+- `convex/routines.ts`
+- `convex/workoutLogs.ts`
+- `convex/health.ts`
+- `convex/auth.ts`
+- `convex/http.ts`
+- `convex/authHelpers.ts`
+
+Never edit files in `convex/_generated/` manually.
 
 ## Local Development
 
-### Prerequisites
-
-- Node.js
-- npm
-- Expo tooling for your target platform
-- A Convex project
-
 ### Environment
 
-At minimum, the app expects:
+Expected variables:
 
 - `EXPO_PUBLIC_CONVEX_URL`
 - `AUTH_GITHUB_ID`
@@ -134,61 +121,22 @@ At minimum, the app expects:
 - `AUTH_GOOGLE_ID`
 - `AUTH_GOOGLE_SECRET`
 
-The Expo app scheme is `recuerdos`.
+Expo scheme: `recuerdos`.
 
-### Install
+### Commands
 
 ```bash
 npm install
-```
-
-### Run the app
-
-```bash
 npx expo start
-```
-
-### Run Convex dev
-
-```bash
 npx convex dev
-```
-
-### Lint
-
-```bash
+npx convex codegen
 npx expo lint
-```
-
-### Type-check
-
-```bash
 npx tsc --noEmit 2>&1
 ```
 
-### Regenerate Convex types only
+## Legacy / Starter Leftovers
 
-```bash
-npx convex codegen
-```
+Non-canonical unless explicitly being cleaned up:
 
-Never edit anything under `convex/_generated/` manually.
-
-## Data and Query Conventions
-
-- Always use `YYYY-MM-DD` day keys.
-- Prefer `calendar.getTodayContext` instead of separate assignment and routine lookups for the active day header.
-- Use `'skip'` when a Convex subscription should not run.
-- Batch-fetch day logs and notes, then distribute them client-side.
-- Do not open one subscription per exercise card.
-- Exercise ownership must be resolved through the parent routine because exercises do not carry `userId`.
-
-## Current Leftovers
-
-These files exist but are not part of the active product flow:
-
-- `convex/tasks.ts` and the `tasks` table in `convex/schema.ts`
-- `app/components/RoutinePickerModal.tsx`
-- `app/UserConfig.tsx`
-
-They should be treated as starter or legacy leftovers unless explicitly being cleaned up.
+- `tasks` table in `convex/schema.ts`
+- `convex/tasks.ts`

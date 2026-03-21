@@ -1,10 +1,11 @@
-import { api, type Id, useConvexQuery } from '@/lib/convex/queries';
+import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { useMemo } from 'react';
 
 export function useInjectionCycle(
   editingCycle: { injectionEventId: Id<'trackerEvents'>; cycleDay: number } | null,
 ) {
-  const selectedCycle = useConvexQuery(
+  const selectedCycle = useCachedQuery(
     api.health.getInjectionCycle,
     editingCycle ? { injectionEventId: editingCycle.injectionEventId } : 'skip',
   );

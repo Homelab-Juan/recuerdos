@@ -1,19 +1,20 @@
-import { api, useConvexQuery } from '@/lib/convex/queries';
+import { api } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 
 export function useHealthTimeline(enabled: boolean, todayKey: string, limit = 140) {
-  const weightHistory = useConvexQuery(
+  const weightHistory = useCachedQuery(
     api.health.listWeightHistory,
     enabled ? { limit } : 'skip',
   );
-  const measurementHistory = useConvexQuery(
+  const measurementHistory = useCachedQuery(
     api.health.listMeasurementHistory,
     enabled ? { limit } : 'skip',
   );
-  const healthMeasurementHistory = useConvexQuery(
+  const healthMeasurementHistory = useCachedQuery(
     api.health.listHealthMeasurements,
     enabled ? { limit } : 'skip',
   );
-  const injectionCycles = useConvexQuery(
+  const injectionCycles = useCachedQuery(
     api.health.listInjectionCycles,
     enabled ? { dayKey: todayKey, limit: 24 } : 'skip',
   );

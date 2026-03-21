@@ -1,6 +1,7 @@
 import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
 import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, useConvexQuery } from '@/lib/convex/queries';
+import { api } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
 import { toDayKey } from '@/utils/dateUtils';
 import React, { useMemo, useState } from 'react';
@@ -59,12 +60,12 @@ function parseLocalizedDecimal(value: string): number {
 export function HealthDashboardScreen() {
   const { colors } = useTheme();
   const todayKey = toDayKey(new Date());
-  const setup = useConvexQuery(api.health.getSetupState, {});
-  const dashboard = useConvexQuery(
+  const setup = useCachedQuery(api.health.getSetupState, {});
+  const dashboard = useCachedQuery(
     api.health.getDashboard,
     setup?.isConfigured ? { dayKey: todayKey, historyDays: 365 } : 'skip',
   );
-  const refData = useConvexQuery(api.health.getReferenceData, {});
+  const refData = useCachedQuery(api.health.getReferenceData, {});
 
   const saveSetup = useConvexMutation(api.health.saveSetup);
   const logWeight = useConvexMutation(api.health.logWeight);
@@ -88,7 +89,7 @@ export function HealthDashboardScreen() {
   const sideEffects = (refData?.sideEffects ?? DEFAULT_SIDE_EFFECTS) as readonly string[];
   const availableMeasurements = (refData?.measurementFields ?? DEFAULT_MEASUREMENT_FIELDS) as readonly string[];
 
-  const activeCycleDay = useConvexQuery(
+  const activeCycleDay = useCachedQuery(
     api.health.getActiveInjectionCycleDay,
     setup?.isConfigured ? { dayKey: todayKey } : 'skip',
   );

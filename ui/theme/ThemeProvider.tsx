@@ -1,7 +1,8 @@
+import { getStringItem, setStringItem } from '@/src/lib/mmkv';
 import { DEFAULT_THEME, themes, type ThemeColors, type ThemeName } from '@/ui/theme/themes';
 import { tokens } from '@/ui/theme/tokens';
 import { vars } from 'nativewind';
-import React, { createContext, useCallback, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 type ThemeContextValue = {
@@ -19,19 +20,56 @@ type ThemeProviderProps = {
 };
 
 const THEME_SEQUENCE: ThemeName[] = ['pastel', 'mint', 'sunset'];
+const THEME_STORAGE_KEY = 'ui.theme.name';
+
+function isThemeName(value: string | null): value is ThemeName {
+  return value !== null && value in themes;
+}
+
+async function readStoredTheme(): Promise<ThemeName | null> {
+  const value = getStringItem(THEME_STORAGE_KEY) ?? null;
+  return isThemeName(value) ? value : null;
+}
+
+async function persistTheme(name: ThemeName) {
+  setStringItem(THEME_STORAGE_KEY, name);
+}
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
   const [themeName, setThemeName] = useState<ThemeName>(DEFAULT_THEME);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    const hydrateTheme = async () => {
+      try {
+        const storedTheme = await readStoredTheme();
+        if (isMounted && storedTheme) {
+          setThemeName(storedTheme);
+        }
+      } catch {
+        // Ignore storage errors and keep default theme.
+      }
+    };
+
+    void hydrateTheme();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const setTheme = useCallback((name: ThemeName) => {
     setThemeName(name);
-    // Reserved for persistence (SecureStore / backend profile preferences).
+    void persistTheme(name);
   }, []);
 
   const toggleTheme = useCallback(() => {
     setThemeName((current) => {
       const index = THEME_SEQUENCE.indexOf(current);
-      return THEME_SEQUENCE[(index + 1) % THEME_SEQUENCE.length];
+      const nextTheme = THEME_SEQUENCE[(index + 1) % THEME_SEQUENCE.length];
+      void persistTheme(nextTheme);
+      return nextTheme;
     });
   }, []);
 

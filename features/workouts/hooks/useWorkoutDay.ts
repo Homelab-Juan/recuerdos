@@ -1,17 +1,9 @@
 import type { Exercise, Log, NoteDoc, Routine } from '@/features/workouts/types/workout.types';
 import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id, useConvexQuery } from '@/lib/convex/queries';
+import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { toDayKey } from '@/utils/dateUtils';
 import { useCallback, useEffect, useRef } from 'react';
-
-type CachedDay = {
-  dayContext: { routine: { _id: Id<'routines'>; name: string } } | null;
-  exercises: Exercise[];
-  logs: Log[];
-  exerciseNotes: NoteDoc[];
-  previousNotes: NoteDoc[];
-  previousLogs: Log[];
-};
 
 // ─── Dev telemetry (dev-only, no-op in prod) ──────────────────────────────────
 
@@ -37,33 +29,33 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean) {
   const prevSessionDayKeyRef = useRef<string | null>(null);
 
   // ── Server subscriptions ────────────────────────────────────────────────
-  const dayContext = useConvexQuery(api.calendar.getTodayContext, { dayKey: selectedDayKey });
+  const dayContext = useCachedQuery(api.calendar.getTodayContext, { dayKey: selectedDayKey });
   const routineId: Id<'routines'> | undefined = dayContext?.routine._id;
 
-  const exercises = useConvexQuery(
+  const exercises = useCachedQuery(
     api.routines.getExercises,
     routineId ? { routineId } : 'skip',
   ) as Exercise[] | undefined;
 
-  const sessionData = useConvexQuery(api.workoutLogs.getSessionData, { dayKey: selectedDayKey });
+  const sessionData = useCachedQuery(api.workoutLogs.getSessionData, { dayKey: selectedDayKey });
 
   const exerciseIds = exercises?.map((e) => e._id);
 
-  const previousLogs = useConvexQuery(
+  const previousLogs = useCachedQuery(
     api.workoutLogs.getPreviousLogsForExercises,
     exerciseIds && exerciseIds.length > 0
       ? { exerciseIds, beforeDayKey: selectedDayKey }
       : 'skip',
   );
 
-  const previousNotes = useConvexQuery(
+  const previousNotes = useCachedQuery(
     api.workoutLogs.getPreviousNotesForExercises,
     exerciseIds && exerciseIds.length > 0
       ? { exerciseIds, beforeDayKey: selectedDayKey }
       : 'skip',
   );
 
-  const plannerRoutinesData = useConvexQuery(
+  const plannerRoutinesData = useCachedQuery(
     api.routines.listAll,
     plannerVisible ? {} : 'skip',
   );
@@ -110,32 +102,13 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean) {
     [selectedDayKey, unassignDay],
   );
 
-  // ── Day cache ───────────────────────────────────────────────────────────
-  const dayCache = useRef<Map<string, CachedDay>>(new Map());
-  const exercisesReady = !routineId || exercises !== undefined;
-
-  useEffect(() => {
-    if (dayContext !== undefined && sessionData !== undefined && exercisesReady) {
-      dayCache.current.set(selectedDayKey, {
-        dayContext: dayContext as CachedDay['dayContext'],
-        exercises: (exercises ?? []) as Exercise[],
-        logs: (sessionData.logs ?? []) as Log[],
-        exerciseNotes: (sessionData.notes ?? []) as NoteDoc[],
-        previousNotes: (previousNotes ?? []) as NoteDoc[],
-        previousLogs: (previousLogs ?? []) as Log[],
-      });
-    }
-  }, [selectedDayKey, dayContext, exercises, sessionData, exercisesReady, previousNotes, previousLogs]);
-
-  const cached = dayCache.current.get(selectedDayKey);
-
   // ── Derived display values ───────────────────────────────────────────────
-  const displayContext = dayContext !== undefined ? (dayContext as CachedDay['dayContext']) : cached?.dayContext;
-  const displayExercises = exercises !== undefined ? (exercises as Exercise[]) : cached?.exercises;
-  const displayLogs = sessionData !== undefined ? (sessionData.logs as Log[]) : cached?.logs;
-  const displayNotes = sessionData !== undefined ? (sessionData.notes as NoteDoc[]) : (cached?.exerciseNotes ?? []);
-  const displayPreviousNotes = previousNotes !== undefined ? (previousNotes as NoteDoc[]) : (cached?.previousNotes ?? []);
-  const displayPreviousLogs = previousLogs !== undefined ? (previousLogs as Log[]) : (cached?.previousLogs ?? []);
+  const displayContext = dayContext;
+  const displayExercises = (exercises ?? []) as Exercise[];
+  const displayLogs = (sessionData?.logs ?? []) as Log[];
+  const displayNotes = (sessionData?.notes ?? []) as NoteDoc[];
+  const displayPreviousNotes = (previousNotes ?? []) as NoteDoc[];
+  const displayPreviousLogs = (previousLogs ?? []) as Log[];
 
   const isLoading = displayContext === undefined;
 
