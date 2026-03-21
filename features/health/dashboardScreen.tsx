@@ -69,6 +69,8 @@ export function HealthDashboardScreen() {
 
   const saveSetup = useConvexMutation(api.health.saveSetup);
   const logWeight = useConvexMutation(api.health.logWeight);
+  const logSteps = useConvexMutation(api.health.logSteps);
+  const setMonthlyStepsGoal = useConvexMutation(api.health.setMonthlyStepsGoal);
   const logInjection = useConvexMutation(api.health.logInjection);
   const logInjectionDayEffects = useConvexMutation(api.health.logInjectionDayEffects);
   const logMeasurements = useConvexMutation(api.health.logMeasurements);
@@ -77,6 +79,7 @@ export function HealthDashboardScreen() {
 
   const [editingSetup, setEditingSetup] = useState(false);
   const [savingSetup, setSavingSetup] = useState(false);
+  const [savingStepsGoal, setSavingStepsGoal] = useState(false);
   const [activeAction, setActiveAction] = useState<HealthQuickAction>(null);
   const [currentWeight, setCurrentWeight] = useState('');
   const [goalWeight, setGoalWeight] = useState('');
@@ -161,6 +164,24 @@ export function HealthDashboardScreen() {
       ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
     });
     setActiveAction(null);
+  };
+
+  const handleLogSteps = async (payload: { steps: number; note?: string }) => {
+    await logSteps({
+      dayKey: todayKey,
+      steps: Math.round(payload.steps),
+      ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
+    });
+    setActiveAction(null);
+  };
+
+  const handleSaveMonthlyStepsGoal = async (dailyGoalSteps: number) => {
+    setSavingStepsGoal(true);
+    try {
+      await setMonthlyStepsGoal({ dailyGoalSteps: Math.round(dailyGoalSteps) });
+    } finally {
+      setSavingStepsGoal(false);
+    }
   };
 
   const handleLogInjection = async (payload: { medication: string; doseMg: number; site: string; notes?: string }) => {
@@ -286,6 +307,10 @@ export function HealthDashboardScreen() {
               <HealthDashboardSection
                 dashboard={dashboard}
                 onPressEditSetup={() => setEditingSetup(true)}
+                onSaveMonthlyStepsGoal={(dailyGoalSteps) => {
+                  void handleSaveMonthlyStepsGoal(dailyGoalSteps);
+                }}
+                savingStepsGoal={savingStepsGoal}
                 optionLabel={optionLabel}
                 quickActions={<HealthQuickActionsCard onSelectAction={setActiveAction} />}
               />
@@ -335,6 +360,25 @@ export function HealthDashboardScreen() {
         onSaveWeight={(payload) => {
           void handleLogWeight({
             weight: payload.weight,
+            ...(payload.note ? { note: payload.note } : {}),
+          });
+        }}
+      />
+
+      <EntryEditModal
+        visible={!showSetup && activeAction === 'steps'}
+        mode="steps"
+        title={t('health.log_steps')}
+        initialDayKey={todayKey}
+        initialSteps=""
+        initialNote=""
+        dateFieldMode="locked"
+        lockedDateValue={todayKey}
+        onClose={() => setActiveAction(null)}
+        optionLabel={(domain, value) => optionLabel(domain, value)}
+        onSaveSteps={(payload) => {
+          void handleLogSteps({
+            steps: payload.steps,
             ...(payload.note ? { note: payload.note } : {}),
           });
         }}

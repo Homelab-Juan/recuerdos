@@ -1,10 +1,15 @@
 import { useViewer } from '@/hooks/useViewer';
 import { ProtectedRoute } from '@/lib/auth/authClient';
+import { useConvexMutation } from '@/lib/convex/mutations';
+import { api } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
 import { Badge, Body, Button, Caption, Card, Section, TitleL, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { Image, ScrollView, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import React from 'react';
+import { Alert, Image, ScrollView, View } from 'react-native';
 
 function getInitials(name?: string | null, email?: string | null): string {
   const source = (name?.trim() || email?.trim() || '').toUpperCase();
@@ -17,6 +22,18 @@ function getInitials(name?: string | null, email?: string | null): string {
 function UserSettingsScreen() {
   const user = useViewer();
   const { themeName, setTheme, colors, tokens } = useTheme();
+  const ingestionSecret = useCachedQuery(api.users.getExternalIngestionSecret, {});
+  const ensureIngestionSecret = useConvexMutation(api.users.ensureExternalIngestionSecret);
+  const regenerateIngestionSecret = useConvexMutation(api.users.regenerateExternalIngestionSecret);
+  const [isGeneratingSecret, setIsGeneratingSecret] = React.useState(false);
+  const [isRegeneratingSecret, setIsRegeneratingSecret] = React.useState(false);
+
+  React.useEffect(() => {
+    if (ingestionSecret !== null && ingestionSecret !== undefined) return;
+    if (isGeneratingSecret) return;
+    setIsGeneratingSecret(true);
+    void ensureIngestionSecret({}).finally(() => setIsGeneratingSecret(false));
+  }, [ensureIngestionSecret, ingestionSecret, isGeneratingSecret]);
 
   if (!user) {
     return (
@@ -33,6 +50,37 @@ function UserSettingsScreen() {
     { id: 'mint', label: t('settings.theme_mint') },
     { id: 'sunset', label: t('settings.theme_sunset') },
   ] as const;
+
+  const handleCopySecret = async () => {
+    if (!ingestionSecret) return;
+    await Clipboard.setStringAsync(ingestionSecret);
+    Alert.alert(t('settings.external_secret_copied_title'), t('settings.external_secret_copied_message'));
+  };
+
+  const handleRegenerateSecret = () => {
+    Alert.alert(
+      t('settings.external_secret_regenerate_title'),
+      t('settings.external_secret_regenerate_message'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('settings.external_secret_regenerate_action'),
+          style: 'destructive',
+          onPress: () => {
+            setIsRegeneratingSecret(true);
+            void regenerateIngestionSecret({})
+              .then(() => {
+                Alert.alert(
+                  t('settings.external_secret_regenerated_title'),
+                  t('settings.external_secret_regenerated_message'),
+                );
+              })
+              .finally(() => setIsRegeneratingSecret(false));
+          },
+        },
+      ],
+    );
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -108,6 +156,48 @@ function UserSettingsScreen() {
                 );
               })}
             </Stack>
+          </Section>
+
+          <Section
+            title={t('settings.external_secret_title')}
+            subtitle={t('settings.external_secret_subtitle')}
+          >
+            <Card>
+              <Card.Content>
+                <Stack space={12}>
+                  <Caption color="subtext">{t('settings.external_secret_description')}</Caption>
+                  <View
+                    style={{
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                      borderRadius: tokens.radius.md,
+                      backgroundColor: colors.card,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                    }}
+                  >
+                    <Body style={{ fontFamily: 'monospace' }}>
+                      {ingestionSecret ?? t('settings.external_secret_loading')}
+                    </Body>
+                  </View>
+                  <Caption color="danger">{t('settings.external_secret_private_warning')}</Caption>
+                </Stack>
+              </Card.Content>
+              <Card.Actions>
+                <Button
+                  label={t('settings.external_secret_copy')}
+                  variant="primary"
+                  onPress={() => void handleCopySecret()}
+                  disabled={!ingestionSecret || isGeneratingSecret || isRegeneratingSecret}
+                />
+                <Button
+                  label={t('settings.external_secret_regenerate_action')}
+                  variant="danger"
+                  onPress={handleRegenerateSecret}
+                  disabled={isGeneratingSecret || isRegeneratingSecret}
+                />
+              </Card.Actions>
+            </Card>
           </Section>
         </Stack>
       </ScrollView>

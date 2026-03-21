@@ -1,0 +1,452 @@
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
+import { httpAction, internalMutation } from "./_generated/server";
+
+type ParsedPayload = {
+  secret: string;
+  timestampDayKey: string;
+  originalTimestamp: string;
+  stepsToday: number;
+  weightToday: number;
+  steps: number[];
+  weight: number[];
+};
+
+function jsonResponse(status: number, body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function toDayKey(date: Date): string {
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
+function parseDayKey(dayKey: string): Date {
+  return new Date(`${dayKey}T12:00:00.000Z`);
+}
+
+function toMonthKey(dayKey: string): string {
+  return dayKey.slice(0, 7);
+}
+
+function normalizeTimestampToDayKey(raw: string): string {
+  const value = raw.trim();
+
+  const ddmmyyyy = value.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (ddmmyyyy) {
+    const [, day, month, year] = ddmmyyyy;
+    const dayKey = `${year}-${month}-${day}`;
+    const parsed = parseDayKey(dayKey);
+    if (!Number.isNaN(parsed.getTime()) && toDayKey(parsed) === dayKey) {
+      return dayKey;
+    }
+    throw new Error("timestamp_invalid");
+  }
+
+  const yyyymmdd = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (yyyymmdd) {
+    const dayKey = value;
+    const parsed = parseDayKey(dayKey);
+    if (!Number.isNaN(parsed.getTime()) && toDayKey(parsed) === dayKey) {
+      return dayKey;
+    }
+  }
+
+  throw new Error("timestamp_invalid");
+}
+
+function parseNumericField(value: unknown, field: string): number {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error(`${field}_invalid`);
+    return value;
+  }
+  if (typeof value === "string") {
+    const parsed = Number.parseFloat(value.trim().replace(/,/g, "."));
+    if (!Number.isFinite(parsed)) throw new Error(`${field}_invalid`);
+    return parsed;
+  }
+  throw new Error(`${field}_invalid`);
+}
+
+function parseNumericArray(value: unknown, field: string): number[] {
+  if (!Array.isArray(value)) throw new Error(`${field}_invalid`);
+  return value.map((entry, idx) => parseNumericField(entry, `${field}_${idx}`));
+}
+
+function decodeBase64ToUtf8(base64: string): string {
+  const cleaned = base64.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  const padded = cleaned.padEnd(Math.ceil(cleaned.length / 4) * 4, "=");
+  const binary = atob(padded);
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+function extractBase64Payload(bodyText: string, contentTypeHeader: string | null): string {
+  const body = bodyText.trim();
+  if (!body) throw new Error("payload_missing");
+
+  const isJson = (contentTypeHeader ?? "").includes("application/json");
+  if (!isJson) {
+    return body;
+  }
+
+  const parsed = JSON.parse(body) as unknown;
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("payload_missing");
+  }
+
+  const candidate = (parsed as Record<string, unknown>).payloadBase64
+    ?? (parsed as Record<string, unknown>).payload
+    ?? (parsed as Record<string, unknown>).data;
+
+  if (typeof candidate !== "string" || candidate.trim().length === 0) {
+    throw new Error("payload_missing");
+  }
+
+  return candidate.trim();
+}
+
+function parseDecodedPayload(decodedJson: string): ParsedPayload {
+  const value = JSON.parse(decodedJson) as unknown;
+  if (!value || typeof value !== "object") {
+    throw new Error("json_invalid");
+  }
+
+  const payload = value as Record<string, unknown>;
+  const secret = typeof payload.secret === "string" ? payload.secret.trim() : "";
+  if (!secret) throw new Error("secret_missing");
+
+  if (typeof payload.timestamp !== "string") throw new Error("timestamp_missing");
+
+  const timestampDayKey = normalizeTimestampToDayKey(payload.timestamp);
+  const stepsToday = Math.round(parseNumericField(payload.steps_today, "steps_today"));
+  const weightToday = parseNumericField(payload.weight_today, "weight_today");
+  const steps = parseNumericArray(payload.steps, "steps").map((entry) => Math.round(entry));
+  const weight = parseNumericArray(payload.weight, "weight");
+
+  if (stepsToday < 0) throw new Error("steps_today_invalid");
+  if (weightToday < 0) throw new Error("weight_today_invalid");
+
+  return {
+    secret,
+    timestampDayKey,
+    originalTimestamp: payload.timestamp,
+    stepsToday,
+    weightToday,
+    steps,
+    weight,
+  };
+}
+
+async function sha256(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function ensureTracker(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  type: "steps" | "weight",
+): Promise<Id<"userTrackers">> {
+  const tracker = await ctx.db
+    .query("userTrackers")
+    .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", type))
+    .first();
+
+  if (tracker) {
+    if (!tracker.enabled) {
+      await ctx.db.patch(tracker._id, { enabled: true, archivedAt: undefined });
+    }
+    return tracker._id;
+  }
+
+  const existing = await ctx.db
+    .query("userTrackers")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .collect();
+
+  return await ctx.db.insert("userTrackers", {
+    userId,
+    type,
+    name: type === "weight" ? "Weight" : "Steps",
+    enabled: true,
+    sortOrder: existing.length,
+    config: type === "weight" ? { unit: "kg" } : { unit: "steps", goalDaily: 10000, monthlyGoalDailySteps: 10000 },
+  });
+}
+
+async function upsertDayEvent(
+  ctx: MutationCtx,
+  args: {
+    userId: Id<"users">;
+    trackerId: Id<"userTrackers">;
+    trackerType: "steps" | "weight";
+    dayKey: string;
+    occurredAt: number;
+    data: Record<string, unknown>;
+    source: string;
+  },
+) {
+  const candidates = await ctx.db
+    .query("trackerEvents")
+    .withIndex("by_user_tracker_day", (q) =>
+      q.eq("userId", args.userId).eq("trackerId", args.trackerId).eq("dayKey", args.dayKey),
+    )
+    .collect();
+
+  const matching = candidates
+    .filter((event: Doc<"trackerEvents">) => {
+      if (event.deletedAt) return false;
+      const eventData = (event.data ?? {}) as Record<string, unknown>;
+      return eventData.entryType === args.data.entryType;
+    })
+    .sort((a: Doc<"trackerEvents">, b: Doc<"trackerEvents">) => b.occurredAt - a.occurredAt);
+
+  const now = Date.now();
+  if (matching.length > 0) {
+    await ctx.db.patch(matching[0]._id, {
+      occurredAt: args.occurredAt,
+      data: args.data,
+      source: args.source,
+      updatedAt: now,
+      deletedAt: undefined,
+    });
+    return;
+  }
+
+  await ctx.db.insert("trackerEvents", {
+    userId: args.userId,
+    trackerId: args.trackerId,
+    trackerType: args.trackerType,
+    occurredAt: args.occurredAt,
+    dayKey: args.dayKey,
+    data: args.data,
+    source: args.source,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
+function utcNoonTimestamp(dayKey: string): number {
+  const parsed = parseDayKey(dayKey);
+  return parsed.getTime();
+}
+
+function dayKeyInMonth(year: number, monthIndex: number, day: number): string {
+  const date = new Date(Date.UTC(year, monthIndex, day, 12, 0, 0, 0));
+  return toDayKey(date);
+}
+
+export const ingestHealthPayloadInternal = internalMutation({
+  args: {
+    secret: v.string(),
+    timestampDayKey: v.string(),
+    originalTimestamp: v.string(),
+    stepsToday: v.number(),
+    weightToday: v.number(),
+    steps: v.array(v.number()),
+    weight: v.array(v.number()),
+    requestHash: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const secretDoc = await ctx.db
+      .query("userIngestionSecrets")
+      .withIndex("by_secret", (q) => q.eq("secret", args.secret))
+      .first();
+
+    if (!secretDoc) {
+      return { ok: false, code: "invalid_secret", message: "Secret inválido" };
+    }
+
+    const now = Date.now();
+    const duplicate = await ctx.db
+      .query("ingestionRequestLogs")
+      .withIndex("by_user_hash", (q) =>
+        q.eq("userId", secretDoc.userId).eq("requestHash", args.requestHash),
+      )
+      .first();
+
+    if (duplicate) {
+      return {
+        ok: false,
+        code: "replayed_payload",
+        message: "Payload repetido detectado",
+      };
+    }
+
+    if (args.stepsToday < 0 || args.weightToday < 0) {
+      return { ok: false, code: "validation_failed", message: "Valores de hoy inválidos" };
+    }
+
+    const referenceDate = parseDayKey(args.timestampDayKey);
+    if (Number.isNaN(referenceDate.getTime())) {
+      return { ok: false, code: "validation_failed", message: "Timestamp inválido" };
+    }
+
+    const maxFutureMs = 36 * 60 * 60 * 1000;
+    const maxPastMs = 400 * 24 * 60 * 60 * 1000;
+    if (referenceDate.getTime() > now + maxFutureMs || referenceDate.getTime() < now - maxPastMs) {
+      return {
+        ok: false,
+        code: "timestamp_out_of_range",
+        message: "Timestamp fuera de rango permitido",
+      };
+    }
+
+    const userId = secretDoc.userId;
+    const weightTrackerId = await ensureTracker(ctx, userId, "weight");
+    const stepsTrackerId = await ensureTracker(ctx, userId, "steps");
+
+    const year = referenceDate.getUTCFullYear();
+    const monthIndex = referenceDate.getUTCMonth();
+    const referenceDay = referenceDate.getUTCDate();
+    const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0, 12, 0, 0, 0)).getUTCDate();
+
+    let stepsWritten = 0;
+    let weightWritten = 0;
+
+    const maxHistoricEntries = Math.min(daysInMonth, 31);
+
+    for (let i = 0; i < Math.min(args.steps.length, maxHistoricEntries); i += 1) {
+      const day = i + 1;
+      if (day >= referenceDay) continue;
+      const stepsValue = Math.round(args.steps[i]);
+      if (!Number.isFinite(stepsValue) || stepsValue < 0 || stepsValue > 250000) continue;
+
+      const dayKey = dayKeyInMonth(year, monthIndex, day);
+      await upsertDayEvent(ctx, {
+        userId,
+        trackerId: stepsTrackerId,
+        trackerType: "steps",
+        dayKey,
+        occurredAt: utcNoonTimestamp(dayKey),
+        data: { entryType: "steps", steps: stepsValue, sourceDetail: "external_ingestion" },
+        source: "external_ingestion",
+      });
+      stepsWritten += 1;
+    }
+
+    for (let i = 0; i < Math.min(args.weight.length, maxHistoricEntries); i += 1) {
+      const day = i + 1;
+      if (day >= referenceDay) continue;
+      const weightValue = args.weight[i];
+      if (!Number.isFinite(weightValue) || weightValue < 0 || weightValue > 500) continue;
+      if (weightValue === 0) continue;
+
+      const dayKey = dayKeyInMonth(year, monthIndex, day);
+      await upsertDayEvent(ctx, {
+        userId,
+        trackerId: weightTrackerId,
+        trackerType: "weight",
+        dayKey,
+        occurredAt: utcNoonTimestamp(dayKey),
+        data: { entryType: "weight", weight: weightValue, sourceDetail: "external_ingestion" },
+        source: "external_ingestion",
+      });
+      weightWritten += 1;
+    }
+
+    await upsertDayEvent(ctx, {
+      userId,
+      trackerId: stepsTrackerId,
+      trackerType: "steps",
+      dayKey: args.timestampDayKey,
+      occurredAt: now,
+      data: { entryType: "steps", steps: Math.round(args.stepsToday), sourceDetail: "external_ingestion" },
+      source: "external_ingestion",
+    });
+    stepsWritten += 1;
+
+    if (args.weightToday > 0 && args.weightToday <= 500) {
+      await upsertDayEvent(ctx, {
+        userId,
+        trackerId: weightTrackerId,
+        trackerType: "weight",
+        dayKey: args.timestampDayKey,
+        occurredAt: now,
+        data: { entryType: "weight", weight: args.weightToday, sourceDetail: "external_ingestion" },
+        source: "external_ingestion",
+      });
+      weightWritten += 1;
+    }
+
+    await ctx.db.patch(secretDoc._id, { lastUsedAt: now });
+    await ctx.db.patch(weightTrackerId, { lastEventAt: now });
+    await ctx.db.patch(stepsTrackerId, { lastEventAt: now });
+
+    await ctx.db.insert("ingestionRequestLogs", {
+      userId,
+      requestHash: args.requestHash,
+      monthKey: toMonthKey(args.timestampDayKey),
+      receivedAt: now,
+      source: "public_http",
+    });
+
+    return {
+      ok: true,
+      code: "ingested",
+      message: "Datos recibidos",
+      summary: {
+        monthKey: toMonthKey(args.timestampDayKey),
+        timestamp: args.originalTimestamp,
+        stepsWritten,
+        weightWritten,
+      },
+    };
+  },
+});
+
+export const ingestHealthHttp = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return jsonResponse(405, {
+      ok: false,
+      code: "method_not_allowed",
+      message: "Usa POST",
+    });
+  }
+
+  try {
+    const bodyText = await request.text();
+    const payloadBase64 = extractBase64Payload(bodyText, request.headers.get("content-type"));
+    const decodedJson = decodeBase64ToUtf8(payloadBase64);
+    const parsed = parseDecodedPayload(decodedJson);
+    const requestHash = await sha256(decodedJson);
+
+    const result = await ctx.runMutation(internal.publicIngestion.ingestHealthPayloadInternal, {
+      secret: parsed.secret,
+      timestampDayKey: parsed.timestampDayKey,
+      originalTimestamp: parsed.originalTimestamp,
+      stepsToday: parsed.stepsToday,
+      weightToday: parsed.weightToday,
+      steps: parsed.steps,
+      weight: parsed.weight,
+      requestHash,
+    });
+
+    if (!result.ok) {
+      const status = result.code === "invalid_secret" ? 401 : result.code === "replayed_payload" ? 409 : 400;
+      return jsonResponse(status, result);
+    }
+
+    return jsonResponse(200, result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "invalid_request";
+    return jsonResponse(400, {
+      ok: false,
+      code: "invalid_request",
+      message,
+    });
+  }
+});

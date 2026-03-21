@@ -4,10 +4,21 @@ import { Badge, Body, Button, Caption, Card, ChartCard, Section, StatCard, Title
 import { Grid, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import React from 'react';
-import { View } from 'react-native';
+import { TextInput, View } from 'react-native';
 
 type DashboardData = {
   currentWeight?: number;
+  currentSteps?: number;
+  todaySteps: number;
+  monthlyGoalDailySteps?: number;
+  currentAverageDailySteps?: number;
+  totalStepsSoFar: number;
+  targetTotalSteps?: number;
+  remainingSteps?: number;
+  remainingDays?: number;
+  requiredDailySteps?: number;
+  daysInMonth?: number;
+  daysPassed?: number;
   goalWeight?: number;
   nextInjectionInDays?: number;
   medication: string;
@@ -22,12 +33,19 @@ type DashboardData = {
 type HealthDashboardSectionProps = {
   dashboard: DashboardData;
   onPressEditSetup: () => void;
+  onSaveMonthlyStepsGoal: (dailyGoalSteps: number) => void;
+  savingStepsGoal?: boolean;
   optionLabel: (domain: 'medication' | 'injection_sites', value: string) => string;
   quickActions?: React.ReactNode;
 };
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
+}
+
+function formatInt(value?: number): string {
+  if (value === undefined || Number.isNaN(value)) return t('common.value_not_available');
+  return new Intl.NumberFormat().format(Math.round(value));
 }
 
 function WeightTrendBars({ points, goalWeight }: { points: { dayKey: string; weight: number }[]; goalWeight?: number }) {
@@ -71,12 +89,33 @@ function WeightTrendBars({ points, goalWeight }: { points: { dayKey: string; wei
   );
 }
 
-export function HealthDashboardSection({ dashboard, onPressEditSetup, optionLabel, quickActions }: HealthDashboardSectionProps) {
+export function HealthDashboardSection({
+  dashboard,
+  onPressEditSetup,
+  onSaveMonthlyStepsGoal,
+  savingStepsGoal,
+  optionLabel,
+  quickActions,
+}: HealthDashboardSectionProps) {
   const { colors, tokens } = useTheme();
   const progressPct = clamp(dashboard.progressPct ?? 0, 0, 100);
+  const [stepsGoalInput, setStepsGoalInput] = React.useState(
+    dashboard.monthlyGoalDailySteps ? String(Math.round(dashboard.monthlyGoalDailySteps)) : '',
+  );
   const nextInjectionLabel = dashboard.nextInjectionInDays !== undefined
     ? `${dashboard.nextInjectionInDays} ${t('health.days')}`
     : t('common.value_not_available');
+
+  React.useEffect(() => {
+    const next = dashboard.monthlyGoalDailySteps ? String(Math.round(dashboard.monthlyGoalDailySteps)) : '';
+    setStepsGoalInput(next);
+  }, [dashboard.monthlyGoalDailySteps]);
+
+  const handleSaveStepsGoal = () => {
+    const parsed = Number.parseInt(stepsGoalInput.trim(), 10);
+    if (Number.isNaN(parsed) || parsed <= 0) return;
+    onSaveMonthlyStepsGoal(parsed);
+  };
 
   const activityItems = (dashboard.latestEntries ?? []).map((entry, index) => ({
     eventId: `${index}`,
@@ -142,6 +181,73 @@ export function HealthDashboardSection({ dashboard, onPressEditSetup, optionLabe
             value={dashboard.estimatedGoalDayKey ?? t('common.value_not_available')}
           />
         </Grid>
+      </Section>
+
+      <Section title={t('health.steps_module_title')}>
+        <Card>
+          <Stack space={14}>
+            <View className="flex-row items-start justify-between gap-3">
+              <View className="flex-1 gap-1">
+                <Caption color="subtext">{t('common.day_today')}</Caption>
+                <TitleL>{formatInt(dashboard.todaySteps)}</TitleL>
+                <Caption color="subtext">{t('health.steps_unit_label')}</Caption>
+              </View>
+              <Badge
+                label={`${t('health.remaining_days')}: ${formatInt(dashboard.remainingDays)}`}
+                tone="neutral"
+              />
+            </View>
+
+            <Grid>
+              <StatCard
+                label={t('health.current_avg_daily_steps')}
+                value={formatInt(dashboard.currentAverageDailySteps)}
+              />
+              <StatCard
+                label={t('health.monthly_daily_goal')}
+                value={formatInt(dashboard.monthlyGoalDailySteps)}
+              />
+              <StatCard
+                label={t('health.required_daily_steps')}
+                value={formatInt(dashboard.requiredDailySteps)}
+              />
+              <StatCard
+                label={t('health.remaining_steps')}
+                value={formatInt(dashboard.remainingSteps)}
+              />
+            </Grid>
+
+            <Body color="subtext">
+              {t('health.steps_answer_prefix')} {formatInt(dashboard.requiredDailySteps)} {t('health.steps_unit_suffix')}
+            </Body>
+
+            <View className="flex-row items-end gap-2">
+              <View style={{ flex: 1, gap: 6 }}>
+                <Caption color="subtext">{t('health.set_monthly_goal')}</Caption>
+                <TextInput
+                  value={stepsGoalInput}
+                  onChangeText={setStepsGoalInput}
+                  keyboardType="number-pad"
+                  placeholder="9000"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    borderRadius: tokens.radius.md,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    color: colors.text,
+                    backgroundColor: colors.card,
+                  }}
+                />
+              </View>
+              <Button
+                label={savingStepsGoal ? t('common.loading') : t('common.save')}
+                fullWidth={false}
+                onPress={handleSaveStepsGoal}
+              />
+            </View>
+          </Stack>
+        </Card>
       </Section>
 
       {quickActions}

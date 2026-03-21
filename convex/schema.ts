@@ -181,6 +181,26 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_user_tracker", ["userId", "trackerId"])
     .index("by_user_active", ["userId", "active"]),
+
+  userIngestionSecrets: defineTable({
+    userId: v.id("users"),
+    secret: v.string(),
+    createdAt: v.number(),
+    rotatedAt: v.optional(v.number()),
+    lastUsedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_secret", ["secret"]),
+
+  ingestionRequestLogs: defineTable({
+    userId: v.id("users"),
+    requestHash: v.string(),
+    monthKey: v.string(),
+    receivedAt: v.number(),
+    source: v.string(),
+  })
+    .index("by_user_hash", ["userId", "requestHash"])
+    .index("by_user_receivedAt", ["userId", "receivedAt"]),
 });
 
 export default schema;

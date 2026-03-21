@@ -32,6 +32,7 @@ type HealthMeasurementType = "blood_pressure" | "glucose";
 
 type EntryEditMode =
   | "weight"
+  | "steps"
   | "measurements"
   | "side_effects"
   | "injection"
@@ -95,6 +96,8 @@ type EntryEditModalProps = {
   lockedDateValue?: string;
   onSaveWeight?: (payload: { dayKey: string; weight: number; note?: string }) => void;
   initialWeight?: string;
+  onSaveSteps?: (payload: { dayKey: string; steps: number; note?: string }) => void;
+  initialSteps?: string;
   onSaveHealthMeasurement?: (payload: {
     type: HealthMeasurementType;
     occurredAt: number;
@@ -144,6 +147,8 @@ export function EntryEditModal({
   lockedDateValue,
   onSaveWeight,
   initialWeight,
+  onSaveSteps,
+  initialSteps,
   onSaveHealthMeasurement,
   healthMeasurementType,
   initialHealthMeasurementValues,
@@ -196,6 +201,7 @@ export function EntryEditModal({
   const [showTimePicker, setShowTimePicker] = React.useState(false);
   const [occurredAtValue, setOccurredAtValue] = React.useState(defaultOccurredAt);
   const [weightValue, setWeightValue] = React.useState(initialWeight ?? "");
+  const [stepsValue, setStepsValue] = React.useState(initialSteps ?? "");
   const [note, setNote] = React.useState(initialNote ?? "");
   const [measurementValues, setMeasurementValues] = React.useState<Record<string, string>>(
     initialMeasurementValues ?? {},
@@ -222,6 +228,7 @@ export function EntryEditModal({
     }
     setOccurredAtValue(defaultOccurredAt);
     setWeightValue(initialWeight ?? "");
+    setStepsValue(initialSteps ?? "");
     setNote(initialNote ?? "");
     setMeasurementValues(initialMeasurementValues ?? {});
     setHealthMeasurementValues(initialHealthMeasurementValues ?? {});
@@ -242,6 +249,7 @@ export function EntryEditModal({
     visible,
     defaultOccurredAt,
     initialWeight,
+    initialSteps,
     initialNote,
     initialMeasurementValues,
     initialHealthMeasurementValues,
@@ -307,6 +315,17 @@ export function EntryEditModal({
       onSaveWeight({
         dayKey: dayKey.trim(),
         weight: parsed,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      });
+      return;
+    }
+
+    if (mode === "steps" && onSaveSteps) {
+      const parsed = Math.round(parseLocalizedDecimal(stepsValue));
+      if (Number.isNaN(parsed) || parsed < 0) return;
+      onSaveSteps({
+        dayKey: dayKey.trim(),
+        steps: parsed,
         ...(note.trim() ? { note: note.trim() } : {}),
       });
       return;
@@ -521,6 +540,19 @@ export function EntryEditModal({
                   keyboardType="decimal-pad"
                   value={weightValue}
                   onChangeText={setWeightValue}
+                  placeholder="0"
+                />
+              </>
+            ) : null}
+
+            {mode === "steps" ? (
+              <>
+                <Text style={shared.label}>{t("health.today_steps")}</Text>
+                <TextInput
+                  style={shared.input}
+                  keyboardType="number-pad"
+                  value={stepsValue}
+                  onChangeText={setStepsValue}
                   placeholder="0"
                 />
               </>

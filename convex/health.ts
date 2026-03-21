@@ -39,7 +39,7 @@ const MEASUREMENT_FIELDS = [
 ] as const;
 
 type MedicationOption = (typeof MEDICATION_OPTIONS)[number];
-type TrackerType = "weight" | "medication" | "measurement";
+type TrackerType = "weight" | "steps" | "medication" | "measurement";
 
 type TrackerDoc = Doc<"userTrackers">;
 
@@ -330,6 +330,24 @@ function dayDiff(fromDayKey: string, toDayKeyValue: string): number {
   return Math.round((to - from) / (24 * 60 * 60 * 1000));
 }
 
+function getMonthBounds(dayKey: string): { monthStartDayKey: string; monthEndDayKey: string; daysInMonth: number; daysPassed: number } {
+  const date = parseDayKey(dayKey);
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysPassed = Math.max(1, Math.min(daysInMonth, date.getDate()));
+
+  const monthStart = new Date(year, month, 1, 12, 0, 0, 0);
+  const monthEnd = new Date(year, month, daysInMonth, 12, 0, 0, 0);
+
+  return {
+    monthStartDayKey: toDayKey(monthStart),
+    monthEndDayKey: toDayKey(monthEnd),
+    daysInMonth,
+    daysPassed,
+  };
+}
+
 function isValidDayKey(dayKey: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return false;
   const date = parseDayKey(dayKey);
@@ -383,6 +401,7 @@ async function getTrackersByType(
 
   const byType: Record<TrackerType, TrackerDoc | null> = {
     weight: null,
+    steps: null,
     medication: null,
     measurement: null,
   };
@@ -390,6 +409,7 @@ async function getTrackersByType(
   for (const tracker of trackers) {
     if (tracker.archivedAt) continue;
     if (tracker.type === "weight" && !byType.weight) byType.weight = tracker;
+    if (tracker.type === "steps" && !byType.steps) byType.steps = tracker;
     if (tracker.type === "medication" && !byType.medication) byType.medication = tracker;
     if (tracker.type === "measurement" && !byType.measurement) byType.measurement = tracker;
   }
@@ -450,6 +470,24 @@ async function getLatestWeightForTracker(
     if (event.deletedAt) return false;
     const data = event.data as Record<string, unknown>;
     return data.entryType === "weight" && typeof data.weight === "number";
+  });
+}
+
+async function getLatestStepsForTracker(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  trackerId: Id<"userTrackers">,
+) {
+  const events = await ctx.db
+    .query("trackerEvents")
+    .withIndex("by_user_tracker_time", (q) => q.eq("userId", userId).eq("trackerId", trackerId))
+    .order("desc")
+    .take(20);
+
+  return events.find((event) => {
+    if (event.deletedAt) return false;
+    const data = event.data as Record<string, unknown>;
+    return data.entryType === "steps" && typeof data.steps === "number";
   });
 }
 
@@ -563,6 +601,7 @@ async function getUserHealthTrackers(ctx: QueryCtx, userId: Id<"users">) {
   const trackers = await getTrackersByType(ctx, userId);
   return {
     weightTracker: trackers.weight,
+    stepsTracker: trackers.steps,
     medicationTracker: trackers.medication,
     measurementTracker: trackers.measurement,
   };
@@ -583,6 +622,11 @@ async function getOwnedEventOrThrow(
 function eventIsWeight(event: Doc<"trackerEvents">): boolean {
   const data = (event.data ?? {}) as Record<string, unknown>;
   return event.trackerType === "weight" && data.entryType === "weight";
+}
+
+function eventIsSteps(event: Doc<"trackerEvents">): boolean {
+  const data = (event.data ?? {}) as Record<string, unknown>;
+  return event.trackerType === "steps" && data.entryType === "steps";
 }
 
 function eventIsMeasurements(event: Doc<"trackerEvents">): boolean {
@@ -628,7 +672,6 @@ function eventToSideEffectRow(event: Doc<"trackerEvents">): HistorySideEffectRow
   if (sideEffects.length === 0) return null;
 
   const notes = readEffectNotes(data);
-  const subtype = getHealthSubtype(data);
   return {
     eventId: event._id,
     dayKey: event.dayKey,
@@ -649,6 +692,7 @@ export const getSetupState = query({
       return {
         isConfigured: false,
         currentWeight: undefined,
+        currentSteps: undefined,
         goalWeight: undefined,
         desiredLossRate: 0.5,
         medication: "none" as MedicationOption,
@@ -658,6 +702,7 @@ export const getSetupState = query({
 
     const trackers = await getTrackersByType(ctx, userId);
     const weightTracker = trackers.weight;
+    const stepsTracker = trackers.steps;
     const medicationTracker = trackers.medication;
     const measurementTracker = trackers.measurement;
 
@@ -696,9 +741,16 @@ export const getSetupState = query({
       (item): item is string => typeof item === "string",
     );
 
+    const latestStepsEvent =
+      stepsTracker !== null ? await getLatestStepsForTracker(ctx, userId, stepsTracker._id) : null;
+    const latestStepsData = (latestStepsEvent?.data ?? {}) as Record<string, unknown>;
+    const currentSteps =
+      typeof latestStepsData.steps === "number" ? Math.round(latestStepsData.steps) : undefined;
+
     return {
       isConfigured: Boolean(weightTracker && activeWeightGoal),
       currentWeight,
+      currentSteps,
       goalWeight: activeWeightGoal?.targetValue,
       desiredLossRate: activeWeightGoal?.desiredRate ?? 0.5,
       medication: selectedMedication,
@@ -718,6 +770,17 @@ export const getDashboard = query({
       return {
         setupReady: false,
         currentWeight: undefined,
+        currentSteps: undefined,
+        todaySteps: 0,
+        monthlyGoalDailySteps: undefined,
+        currentAverageDailySteps: undefined,
+        totalStepsSoFar: 0,
+        targetTotalSteps: undefined,
+        remainingSteps: undefined,
+        remainingDays: undefined,
+        requiredDailySteps: undefined,
+        daysInMonth: undefined,
+        daysPassed: undefined,
         goalWeight: undefined,
         progressPct: undefined,
         differenceFromGoal: undefined,
@@ -728,12 +791,14 @@ export const getDashboard = query({
         latestInjection: null,
         latestSideEffects: null,
         weightHistory: [],
+        stepsHistory: [],
         latestEntries: [],
       };
     }
 
     const trackers = await getTrackersByType(ctx, userId);
     const weightTracker = trackers.weight;
+    const stepsTracker = trackers.steps;
     const medicationTracker = trackers.medication;
 
     const activeGoal =
@@ -781,6 +846,41 @@ export const getDashboard = query({
     const weightHistory = Array.from(weightPointsMap.entries())
       .map(([key, value]) => ({ dayKey: key, weight: value.weight }))
       .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+
+    const stepsEvents =
+      stepsTracker === null
+        ? []
+        : await ctx.db
+            .query("trackerEvents")
+            .withIndex("by_user_tracker_day", (q) =>
+              q
+                .eq("userId", userId)
+                .eq("trackerId", stepsTracker._id)
+                .gte("dayKey", startDayKey)
+                .lte("dayKey", dayKey),
+            )
+            .collect();
+
+    const stepsPointsMap = new Map<string, { occurredAt: number; steps: number }>();
+    for (const event of stepsEvents) {
+      if (event.deletedAt) continue;
+      const data = event.data as Record<string, unknown>;
+      if (data.entryType !== "steps" || typeof data.steps !== "number") continue;
+      const prev = stepsPointsMap.get(event.dayKey);
+      if (!prev || prev.occurredAt < event.occurredAt) {
+        stepsPointsMap.set(event.dayKey, {
+          occurredAt: event.occurredAt,
+          steps: Math.round(data.steps),
+        });
+      }
+    }
+
+    const stepsHistory = Array.from(stepsPointsMap.entries())
+      .map(([key, value]) => ({ dayKey: key, steps: value.steps }))
+      .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+
+    const currentSteps =
+      stepsHistory.length > 0 ? stepsHistory[stepsHistory.length - 1].steps : undefined;
 
     const currentWeight =
       weightHistory.length > 0
@@ -833,6 +933,64 @@ export const getDashboard = query({
             .order("desc")
             .take(90);
 
+    const stepsConfig = (stepsTracker?.config ?? {}) as Record<string, unknown>;
+    const monthlyGoalDailyStepsRaw =
+      typeof stepsConfig.monthlyGoalDailySteps === "number"
+        ? stepsConfig.monthlyGoalDailySteps
+        : typeof stepsConfig.goalDaily === "number"
+          ? stepsConfig.goalDaily
+          : undefined;
+    const monthlyGoalDailySteps =
+      typeof monthlyGoalDailyStepsRaw === "number" && monthlyGoalDailyStepsRaw > 0
+        ? Math.round(monthlyGoalDailyStepsRaw)
+        : undefined;
+
+    const { monthStartDayKey, monthEndDayKey, daysInMonth, daysPassed } = getMonthBounds(dayKey);
+    const monthStepsEvents =
+      stepsTracker === null
+        ? []
+        : await ctx.db
+            .query("trackerEvents")
+            .withIndex("by_user_tracker_day", (q) =>
+              q
+                .eq("userId", userId)
+                .eq("trackerId", stepsTracker._id)
+                .gte("dayKey", monthStartDayKey)
+                .lte("dayKey", monthEndDayKey),
+            )
+            .collect();
+
+    const monthByDay = new Map<string, { occurredAt: number; steps: number }>();
+    for (const event of monthStepsEvents) {
+      if (event.deletedAt) continue;
+      const data = event.data as Record<string, unknown>;
+      if (data.entryType !== "steps" || typeof data.steps !== "number") continue;
+      const prev = monthByDay.get(event.dayKey);
+      if (!prev || prev.occurredAt < event.occurredAt) {
+        monthByDay.set(event.dayKey, {
+          occurredAt: event.occurredAt,
+          steps: Math.round(data.steps),
+        });
+      }
+    }
+
+    const totalStepsSoFar = Array.from(monthByDay.entries())
+      .filter(([loggedDay]) => loggedDay <= dayKey)
+      .reduce((sum, [, value]) => sum + value.steps, 0);
+    const todaySteps = monthByDay.get(dayKey)?.steps ?? 0;
+    const currentAverageDailySteps = totalStepsSoFar / daysPassed;
+    const targetTotalSteps =
+      monthlyGoalDailySteps !== undefined ? monthlyGoalDailySteps * daysInMonth : undefined;
+    const remainingSteps =
+      targetTotalSteps !== undefined ? Math.max(0, targetTotalSteps - totalStepsSoFar) : undefined;
+    const remainingDays = Math.max(0, daysInMonth - daysPassed);
+    const requiredDailySteps =
+      targetTotalSteps === undefined
+        ? undefined
+        : remainingDays > 0
+          ? Math.max(0, (targetTotalSteps - totalStepsSoFar) / remainingDays)
+          : Math.max(0, targetTotalSteps - totalStepsSoFar);
+
     const latestInjection = medicationEvents.find((event) => {
       if (event.deletedAt) return false;
       const data = event.data as Record<string, unknown>;
@@ -862,6 +1020,9 @@ export const getDashboard = query({
         if (event.trackerType === "weight" && data.entryType === "weight") {
           return { label: "Weight logged", dayKey: event.dayKey };
         }
+        if (event.trackerType === "steps" && data.entryType === "steps") {
+          return { label: "Steps logged", dayKey: event.dayKey };
+        }
         if (event.trackerType === "medication" && readAnyInjectionPayload(data) !== null) {
           return { label: "Injection logged", dayKey: event.dayKey };
         }
@@ -885,6 +1046,17 @@ export const getDashboard = query({
     return {
       setupReady: Boolean(weightTracker && activeGoal),
       currentWeight,
+      currentSteps,
+      todaySteps,
+      monthlyGoalDailySteps,
+      currentAverageDailySteps,
+      totalStepsSoFar,
+      targetTotalSteps,
+      remainingSteps,
+      remainingDays,
+      requiredDailySteps,
+      daysInMonth,
+      daysPassed,
       goalWeight,
       progressPct,
       differenceFromGoal,
@@ -895,6 +1067,7 @@ export const getDashboard = query({
       latestInjection,
       latestSideEffects,
       weightHistory,
+      stepsHistory,
       latestEntries,
     };
   },
@@ -938,6 +1111,15 @@ export const saveSetup = mutation({
       "Weight",
       true,
       { unit: "kg" },
+    );
+
+    await ensureTracker(
+      ctx,
+      userId,
+      "steps",
+      "Steps",
+      true,
+      { unit: "steps", goalDaily: 10000, monthlyGoalDailySteps: 10000 },
     );
 
     await ensureTracker(
@@ -1079,6 +1261,83 @@ export const logWeight = mutation({
     });
 
     await ctx.db.patch(tracker._id, { lastEventAt: now });
+  },
+});
+
+export const logSteps = mutation({
+  args: {
+    dayKey: v.string(),
+    steps: v.number(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    if (args.steps < 0) throw new Error("Los pasos no pueden ser negativos");
+
+    const tracker = await ctx.db
+      .query("userTrackers")
+      .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
+      .first();
+
+    if (!tracker) throw new Error("Configura el tracker de pasos primero");
+
+    const now = Date.now();
+    await ctx.db.insert("trackerEvents", {
+      userId,
+      trackerId: tracker._id,
+      trackerType: "steps",
+      occurredAt: now,
+      dayKey: args.dayKey,
+      data: {
+        entryType: "steps",
+        steps: Math.round(args.steps),
+        ...(args.note ? { note: args.note } : {}),
+      },
+      source: "manual",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await ctx.db.patch(tracker._id, { lastEventAt: now });
+  },
+});
+
+export const setMonthlyStepsGoal = mutation({
+  args: {
+    dailyGoalSteps: v.number(),
+  },
+  handler: async (ctx, { dailyGoalSteps }) => {
+    const userId = await requireAuth(ctx);
+    const normalizedGoal = Math.round(dailyGoalSteps);
+    if (normalizedGoal <= 0) {
+      throw new Error("La meta diaria de pasos debe ser mayor que 0");
+    }
+
+    const tracker = await ctx.db
+      .query("userTrackers")
+      .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
+      .first();
+
+    if (!tracker) {
+      await ensureTracker(ctx, userId, "steps", "Steps", true, {
+        unit: "steps",
+        goalDaily: normalizedGoal,
+        monthlyGoalDailySteps: normalizedGoal,
+      });
+      return { dailyGoalSteps: normalizedGoal };
+    }
+
+    const currentConfig = (tracker.config ?? {}) as Record<string, unknown>;
+    await ctx.db.patch(tracker._id, {
+      enabled: true,
+      config: {
+        ...currentConfig,
+        goalDaily: normalizedGoal,
+        monthlyGoalDailySteps: normalizedGoal,
+      },
+    });
+
+    return { dailyGoalSteps: normalizedGoal };
   },
 });
 
@@ -1433,6 +1692,42 @@ export const listWeightHistory = query({
   },
 });
 
+export const listStepsHistory = query({
+  args: {
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { limit }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const safeLimit = Math.max(10, Math.min(limit ?? 120, 300));
+    const { stepsTracker } = await getUserHealthTrackers(ctx, userId);
+    if (!stepsTracker) return [];
+
+    const events = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_tracker_time", (q) =>
+        q.eq("userId", userId).eq("trackerId", stepsTracker._id),
+      )
+      .order("desc")
+      .take(safeLimit * 2);
+
+    return events
+      .filter((event) => !event.deletedAt && eventIsSteps(event))
+      .slice(0, safeLimit)
+      .map((event) => {
+        const data = (event.data ?? {}) as Record<string, unknown>;
+        return {
+          eventId: event._id,
+          dayKey: event.dayKey,
+          occurredAt: event.occurredAt,
+          steps: Math.round(data.steps as number),
+          note: typeof data.note === "string" ? data.note : undefined,
+        };
+      });
+  },
+});
+
 export const listMeasurementHistory = query({
   args: {
     limit: v.optional(v.number()),
@@ -1738,6 +2033,34 @@ export const updateWeightEntry = mutation({
     const nextData = {
       entryType: "weight",
       weight,
+      ...(note?.trim() ? { note: note.trim() } : {}),
+    };
+
+    await ctx.db.patch(eventId, {
+      data: nextData,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const updateStepsEntry = mutation({
+  args: {
+    eventId: v.id("trackerEvents"),
+    steps: v.number(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, { eventId, steps, note }) => {
+    const userId = await requireAuth(ctx);
+    if (steps < 0) throw new Error("Los pasos no pueden ser negativos");
+
+    const event = await getOwnedEventOrThrow(ctx, userId, eventId);
+    if (!eventIsSteps(event)) {
+      throw new Error("El evento no es de pasos");
+    }
+
+    const nextData = {
+      entryType: "steps",
+      steps: Math.round(steps),
       ...(note?.trim() ? { note: note.trim() } : {}),
     };
 

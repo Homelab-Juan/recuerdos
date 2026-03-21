@@ -1,5 +1,6 @@
 export type HealthQuickAction =
   | 'weight'
+  | 'steps'
   | 'injection'
   | 'effects'
   | 'measurements'

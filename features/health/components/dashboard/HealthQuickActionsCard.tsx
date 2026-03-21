@@ -2,7 +2,7 @@ import type { HealthQuickAction } from '@/features/health/types/health.types';
 import { t } from '@/src/i18n';
 import { QuickActionCard, Section } from '@/ui/components';
 import { Grid } from '@/ui/layout';
-import { Activity, HeartPulse, Scale, Stethoscope, Syringe } from 'lucide-react-native';
+import { Activity, Footprints, HeartPulse, Scale, Stethoscope, Syringe } from 'lucide-react-native';
 import React from 'react';
 
 type HealthQuickActionsCardProps = {
@@ -12,6 +12,7 @@ type HealthQuickActionsCardProps = {
 export function HealthQuickActionsCard({ onSelectAction }: HealthQuickActionsCardProps) {
   const actions: { key: Exclude<HealthQuickAction, null>; label: string; icon: React.ReactNode }[] = [
     { key: 'weight', label: t('health.log_weight'), icon: <Scale size={18} color={ICON_COLOR} /> },
+    { key: 'steps', label: t('health.log_steps'), icon: <Footprints size={18} color={ICON_COLOR} /> },
     { key: 'injection', label: t('health.log_injection'), icon: <Syringe size={18} color={ICON_COLOR} /> },
     { key: 'effects', label: t('health.log_side_effects'), icon: <HeartPulse size={18} color={ICON_COLOR} /> },
     { key: 'measurements', label: t('health.log_measurements'), icon: <Activity size={18} color={ICON_COLOR} /> },
