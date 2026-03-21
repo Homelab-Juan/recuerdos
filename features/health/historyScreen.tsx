@@ -70,8 +70,14 @@ export function HealthHistoryScreen() {
   const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | { id: Id<'trackerEvents'>; type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, string>; note: string }>(null);
   const [editingInjection, setEditingInjection] = React.useState<null | { id: Id<'trackerEvents'>; dayKey: string; medication: string; doseMg: string; site: string }>(null);
   const [editingCycle, setEditingCycle] = React.useState<{ injectionEventId: Id<'trackerEvents'>; cycleDay: number } | null>(null);
+  const hasMedicationTracking = setup?.medication !== 'none';
 
-  const { weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles } = useHealthTimeline(Boolean(setup?.isConfigured), todayKey);
+  const { weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles } = useHealthTimeline(
+    Boolean(setup?.isConfigured),
+    todayKey,
+    140,
+    hasMedicationTracking,
+  );
   const { selectedCycleDay } = useInjectionCycle(editingCycle);
 
   const updateWeightEntry = useConvexMutation(api.health.updateWeightEntry);
@@ -99,6 +105,15 @@ export function HealthHistoryScreen() {
     constants: t('health.history_tab_constants'),
     injections: t('health.history_tab_injections'),
   } as const;
+  const visibleTabs: HealthHistoryTab[] = hasMedicationTracking
+    ? ['weights', 'measurements', 'constants', 'injections']
+    : ['weights', 'measurements', 'constants'];
+
+  React.useEffect(() => {
+    if (!hasMedicationTracking && activeTab === 'injections') {
+      setActiveTab('weights');
+    }
+  }, [hasMedicationTracking, activeTab]);
 
   React.useEffect(() => {
     devHealthLog('history_mount', { dayKey: todayKey });
@@ -305,7 +320,7 @@ export function HealthHistoryScreen() {
               </Card.Header>
               <Card.Content>
                 <Stack space={16}>
-                  <HealthHistoryTabs activeTab={activeTab} onSelectTab={setActiveTab} labels={tabLabels} />
+                  <HealthHistoryTabs activeTab={activeTab} onSelectTab={setActiveTab} labels={tabLabels} tabs={visibleTabs} />
                   {renderTabContent()}
                 </Stack>
               </Card.Content>

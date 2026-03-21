@@ -12,10 +12,11 @@ type HealthHistoryTabsProps = {
   activeTab: HealthHistoryTab;
   onSelectTab: (tab: HealthHistoryTab) => void;
   labels: Record<HealthHistoryTab, string>;
+  tabs?: HealthHistoryTab[];
 };
 
-export function HealthHistoryTabs({ activeTab, onSelectTab, labels }: HealthHistoryTabsProps) {
-  const tabs: HealthHistoryTab[] = [
+export function HealthHistoryTabs({ activeTab, onSelectTab, labels, tabs }: HealthHistoryTabsProps) {
+  const visibleTabs: HealthHistoryTab[] = tabs ?? [
     "weights",
     "measurements",
     "constants",
@@ -24,7 +25,7 @@ export function HealthHistoryTabs({ activeTab, onSelectTab, labels }: HealthHist
 
   return (
     <View className="flex-row flex-wrap gap-2">
-      {tabs.map((tab) => {
+      {visibleTabs.map((tab) => {
         const active = tab === activeTab;
         return (
           <Button

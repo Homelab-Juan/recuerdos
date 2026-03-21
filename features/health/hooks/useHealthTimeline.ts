@@ -1,7 +1,12 @@
 import { api } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 
-export function useHealthTimeline(enabled: boolean, todayKey: string, limit = 140) {
+export function useHealthTimeline(
+  enabled: boolean,
+  todayKey: string,
+  limit = 140,
+  includeInjectionCycles = true,
+) {
   const weightHistory = useCachedQuery(
     api.health.listWeightHistory,
     enabled ? { limit } : 'skip',
@@ -16,7 +21,7 @@ export function useHealthTimeline(enabled: boolean, todayKey: string, limit = 14
   );
   const injectionCycles = useCachedQuery(
     api.health.listInjectionCycles,
-    enabled ? { dayKey: todayKey, limit: 24 } : 'skip',
+    enabled && includeInjectionCycles ? { dayKey: todayKey, limit: 24 } : 'skip',
   );
 
   return {

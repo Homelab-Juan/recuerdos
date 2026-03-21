@@ -35,6 +35,7 @@ type HealthDashboardSectionProps = {
   onPressEditSetup: () => void;
   onSaveMonthlyStepsGoal: (dailyGoalSteps: number) => void;
   savingStepsGoal?: boolean;
+  showInjectionFeatures?: boolean;
   optionLabel: (domain: 'medication' | 'injection_sites', value: string) => string;
   quickActions?: React.ReactNode;
 };
@@ -94,6 +95,7 @@ export function HealthDashboardSection({
   onPressEditSetup,
   onSaveMonthlyStepsGoal,
   savingStepsGoal,
+  showInjectionFeatures = true,
   optionLabel,
   quickActions,
 }: HealthDashboardSectionProps) {
@@ -144,7 +146,9 @@ export function HealthDashboardSection({
 
           <View className="flex-row items-center justify-between gap-3">
             <Badge label={`${t('health.progress')}: ${Math.round(progressPct)}%`} tone="success" />
-            <Caption color="subtext">{t('health.next_injection')}: {nextInjectionLabel}</Caption>
+            {showInjectionFeatures ? (
+              <Caption color="subtext">{t('health.next_injection')}: {nextInjectionLabel}</Caption>
+            ) : null}
           </View>
 
           <View
@@ -171,11 +175,13 @@ export function HealthDashboardSection({
             value={`${dashboard.differenceFromGoal?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
             progress={progressPct}
           />
-          <StatCard
-            label={t('health.next_injection')}
-            value={nextInjectionLabel}
-            hint={optionLabel('medication', dashboard.medication)}
-          />
+          {showInjectionFeatures ? (
+            <StatCard
+              label={t('health.next_injection')}
+              value={nextInjectionLabel}
+              hint={optionLabel('medication', dashboard.medication)}
+            />
+          ) : null}
           <StatCard
             label={t('health.estimated_goal_date')}
             value={dashboard.estimatedGoalDayKey ?? t('common.value_not_available')}
@@ -185,7 +191,7 @@ export function HealthDashboardSection({
 
       <Section title={t('health.steps_module_title')}>
         <Card>
-          <Stack space={14}>
+          <Stack space={16}>
             <View className="flex-row items-start justify-between gap-3">
               <View className="flex-1 gap-1">
                 <Caption color="subtext">{t('common.day_today')}</Caption>

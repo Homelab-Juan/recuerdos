@@ -91,10 +91,11 @@ export function HealthDashboardScreen() {
   const medications = (refData?.medications ?? DEFAULT_MEDICATIONS) as readonly string[];
   const sideEffects = (refData?.sideEffects ?? DEFAULT_SIDE_EFFECTS) as readonly string[];
   const availableMeasurements = (refData?.measurementFields ?? DEFAULT_MEASUREMENT_FIELDS) as readonly string[];
+  const hasMedicationTracking = setup?.medication !== 'none';
 
   const activeCycleDay = useCachedQuery(
     api.health.getActiveInjectionCycleDay,
-    setup?.isConfigured ? { dayKey: todayKey } : 'skip',
+    setup?.isConfigured && hasMedicationTracking ? { dayKey: todayKey } : 'skip',
   );
 
   const selectedMeasurementFields = useMemo(() => {
@@ -119,6 +120,12 @@ export function HealthDashboardScreen() {
       setActiveAction(null);
     }
   }, [setup, editingSetup, activeAction]);
+
+  React.useEffect(() => {
+    if (!hasMedicationTracking && (activeAction === 'injection' || activeAction === 'effects')) {
+      setActiveAction(null);
+    }
+  }, [hasMedicationTracking, activeAction]);
 
   React.useEffect(() => {
     if (!setup?.isConfigured || hasRunMeasurementMigrationRef.current) return;
@@ -233,7 +240,7 @@ export function HealthDashboardScreen() {
   const showSetup = !setup?.isConfigured || editingSetup;
   const showDashboardLoading = !showSetup && dashboard === undefined;
   const showDashboardEmpty = !showSetup && dashboard === null;
-  const showEffectsNoCycle = !showSetup && activeAction === 'effects' && !activeCycleDay;
+  const showEffectsNoCycle = !showSetup && hasMedicationTracking && activeAction === 'effects' && !activeCycleDay;
   const showEffectsEditor = !showSetup && activeAction === 'effects' && Boolean(activeCycleDay);
 
   React.useEffect(() => {
@@ -311,8 +318,9 @@ export function HealthDashboardScreen() {
                   void handleSaveMonthlyStepsGoal(dailyGoalSteps);
                 }}
                 savingStepsGoal={savingStepsGoal}
+                showInjectionFeatures={hasMedicationTracking}
                 optionLabel={optionLabel}
-                quickActions={<HealthQuickActionsCard onSelectAction={setActiveAction} />}
+                quickActions={<HealthQuickActionsCard onSelectAction={setActiveAction} showInjectionActions={hasMedicationTracking} />}
               />
             </View>
           ) : null}
@@ -435,7 +443,7 @@ export function HealthDashboardScreen() {
       />
 
       <EntryEditModal
-        visible={!showSetup && activeAction === 'injection'}
+        visible={!showSetup && hasMedicationTracking && activeAction === 'injection'}
         mode="injection"
         title={t('health.log_injection')}
         initialDayKey={todayKey}
@@ -457,7 +465,7 @@ export function HealthDashboardScreen() {
       />
 
       <EntryEditModal
-        visible={showEffectsEditor}
+        visible={hasMedicationTracking && showEffectsEditor}
         mode="side_effects"
         title={t('health.log_side_effects')}
         initialDayKey={todayKey}

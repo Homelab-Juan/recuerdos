@@ -917,13 +917,15 @@ export const getDashboard = query({
       typeof medicationConfig.selectedMedication === "string"
         ? coerceMedication(medicationConfig.selectedMedication)
         : "none";
+    const hasMedicationTracking =
+      medication !== "none" && medicationTracker !== null && medicationTracker.enabled !== false;
     const intervalDays =
       typeof medicationConfig.intervalDays === "number" && medicationConfig.intervalDays > 0
         ? medicationConfig.intervalDays
         : 7;
 
     const medicationEvents =
-      medicationTracker === null
+      medicationTracker === null || !hasMedicationTracking
         ? []
         : await ctx.db
             .query("trackerEvents")
@@ -1004,7 +1006,9 @@ export const getDashboard = query({
     }) ?? null;
 
     const nextInjectionInDays =
-      latestInjection !== null ? Math.max(0, intervalDays - dayDiff(latestInjection.dayKey, dayKey)) : undefined;
+      hasMedicationTracking && latestInjection !== null
+        ? Math.max(0, intervalDays - dayDiff(latestInjection.dayKey, dayKey))
+        : undefined;
 
     const dayEvents = await ctx.db
       .query("trackerEvents")
@@ -1013,6 +1017,10 @@ export const getDashboard = query({
 
     const latestEntries = dayEvents
       .filter((event) => !event.deletedAt)
+      .filter((event) => {
+        if (hasMedicationTracking) return true;
+        return event.trackerType !== "medication";
+      })
       .sort((a, b) => b.occurredAt - a.occurredAt)
       .slice(0, 5)
       .map((event) => {
@@ -1518,6 +1526,13 @@ export const getActiveInjectionCycleDay = query({
     const medicationTracker = trackers.medication;
     if (!medicationTracker) return null;
 
+    const medicationConfig = (medicationTracker.config ?? {}) as Record<string, unknown>;
+    const selectedMedication =
+      typeof medicationConfig.selectedMedication === "string"
+        ? coerceMedication(medicationConfig.selectedMedication)
+        : "none";
+    if (selectedMedication === "none" || medicationTracker.enabled === false) return null;
+
     const events = await ctx.db
       .query("trackerEvents")
       .withIndex("by_user_tracker_time", (q) =>
@@ -1818,6 +1833,13 @@ export const listSideEffectsHistory = query({
     const { medicationTracker } = await getUserHealthTrackers(ctx, userId);
     if (!medicationTracker) return [];
 
+    const medicationConfig = (medicationTracker.config ?? {}) as Record<string, unknown>;
+    const selectedMedication =
+      typeof medicationConfig.selectedMedication === "string"
+        ? coerceMedication(medicationConfig.selectedMedication)
+        : "none";
+    if (selectedMedication === "none" || medicationTracker.enabled === false) return [];
+
     const events = await ctx.db
       .query("trackerEvents")
       .withIndex("by_user_tracker_time", (q) =>
@@ -1849,6 +1871,13 @@ export const listInjectionCycles = query({
     const trackers = await getTrackersByType(ctx, userId);
     const medicationTracker = trackers.medication;
     if (!medicationTracker) return [];
+
+    const medicationConfig = (medicationTracker.config ?? {}) as Record<string, unknown>;
+    const selectedMedication =
+      typeof medicationConfig.selectedMedication === "string"
+        ? coerceMedication(medicationConfig.selectedMedication)
+        : "none";
+    if (selectedMedication === "none" || medicationTracker.enabled === false) return [];
 
     const events = await ctx.db
       .query("trackerEvents")
