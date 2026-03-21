@@ -153,6 +153,8 @@ const en = {
     history_empty_blood_glucose: "No blood glucose entries yet.",
     history_empty_effects: "No side effects entries yet.",
     history_empty_injections: "No injection cycles yet.",
+    history_measurement_count_one: "measurement",
+    history_measurement_count_other: "measurements",
     history_no_side_effects: "No side effects",
     blood_pressure_systolic: "Systolic",
     blood_pressure_diastolic: "Diastolic",

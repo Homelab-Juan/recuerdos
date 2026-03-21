@@ -35,15 +35,15 @@ function formatDate(dayKey: string): string {
 }
 
 function formatDateTime(timestamp: number): string {
-  const value = new Date(timestamp);
-  if (Number.isNaN(value.getTime())) return '';
-  return value.toLocaleString(undefined, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const d = new Date(timestamp);
+  if (Number.isNaN(d.getTime())) return '';
+  const datePart = d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+  const timePart = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${datePart} - ${timePart}`;
+}
+
+function measurementCountLabel(count: number): string {
+  return `${count} ${count === 1 ? t('health.history_measurement_count_one') : t('health.history_measurement_count_other')}`;
 }
 
 function healthMeasurementTypeLabel(type: 'blood_pressure' | 'glucose'): string {
@@ -198,12 +198,13 @@ export function HealthHistoryScreen() {
     id: String(entry.eventId),
     title: formatDate(entry.dayKey),
     subtitle: entry.note,
-    valueText: Object.entries(entry.values).map(([field, value]) => `${optionLabel('measurements', field)}: ${value}`).join(' · '),
+    valueText: measurementCountLabel(Object.keys(entry.values).length),
+    detailsText: Object.entries(entry.values).map(([field, value]) => `${optionLabel('measurements', field)}: ${value}`).join(' · '),
   }));
   const healthMeasurementRows = (healthMeasurementHistory ?? []).map((entry) => ({
     id: String(entry.eventId),
-    title: healthMeasurementTypeLabel(entry.type),
-    subtitle: [formatDateTime(entry.occurredAt), entry.note].filter(Boolean).join(' · '),
+    title: formatDateTime(entry.occurredAt),
+    subtitle: [healthMeasurementTypeLabel(entry.type), entry.note].filter(Boolean).join(' · '),
     valueText: formatHealthMeasurementValue(entry),
   }));
 
@@ -246,7 +247,6 @@ export function HealthHistoryScreen() {
       return (
         <HistoryList
           items={measurementRows}
-          valueLayout="stacked"
           emptyText={t('health.history_empty_measurements')}
           onPressItem={openMeasurementsEditor}
           onPressEdit={openMeasurementsEditor}

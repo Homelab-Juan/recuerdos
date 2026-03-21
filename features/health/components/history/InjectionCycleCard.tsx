@@ -1,6 +1,7 @@
 import { t } from '@/src/i18n';
-import { Button, Caption, Card, TitleM } from '@/ui/components';
+import { Body, Caption, Card, IconButton, TitleM } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
+import { Pencil, Trash2 } from 'lucide-react-native';
 import React from "react";
 import { Pressable, View } from "react-native";
 
@@ -29,21 +30,39 @@ export function InjectionCycleCard({
   onPressDeleteCycle,
 }: InjectionCycleCardProps) {
   const { colors, tokens } = useTheme();
+  const dateText = new Date(`${cycle.injection.dayKey}T12:00:00`).toLocaleDateString(undefined, {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 
   return (
     <Card>
       <View className="gap-4">
-        <View className="flex-row items-start justify-between gap-3">
-          <View className="flex-1 gap-1">
-            <TitleM>{optionLabel("medication", cycle.injection.medication)}</TitleM>
-            <Caption>
-            {cycle.injection.doseMg} {t("common.unit_mg")} · {cycle.injection.dayKey}
-            </Caption>
+        <View className="gap-2">
+          <View className="flex-row items-start justify-between gap-3">
+            <View className="flex-1 gap-1">
+              <TitleM>{dateText}</TitleM>
+              <Caption>{optionLabel("medication", cycle.injection.medication)}</Caption>
+            </View>
+            <View className="flex-row gap-2">
+              <IconButton
+                icon={<Pencil size={16} color={colors.primary} />}
+                tone="primary"
+                className="min-h-9 min-w-9 px-2"
+                accessibilityLabel={t("common.edit")}
+                onPress={() => onPressEditCycle(cycle.injection._id)}
+              />
+              <IconButton
+                icon={<Trash2 size={16} color={colors.danger} />}
+                tone="danger"
+                className="min-h-9 min-w-9 px-2"
+                accessibilityLabel={t("common.delete")}
+                onPress={() => onPressDeleteCycle(cycle.injection._id)}
+              />
+            </View>
           </View>
-          <View className="flex-row gap-2">
-            <Button label={t("common.edit")} variant="secondary" fullWidth={false} onPress={() => onPressEditCycle(cycle.injection._id)} />
-            <Button label={t("common.delete")} variant="danger" fullWidth={false} onPress={() => onPressDeleteCycle(cycle.injection._id)} />
-          </View>
+          <Body style={{ fontWeight: '600' }}>{cycle.injection.doseMg} {t("common.unit_mg")}</Body>
         </View>
 
         <View className="flex-row flex-wrap gap-2">
@@ -70,6 +89,7 @@ export function InjectionCycleCard({
             );
           })}
         </View>
+
       </View>
     </Card>
   );
