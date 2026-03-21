@@ -110,6 +110,7 @@ export function HealthDashboardSection({
 }: HealthDashboardSectionProps) {
   const { colors, tokens } = useTheme();
   const progressPct = clamp(dashboard.progressPct ?? 0, 0, 100);
+  const progressPctLabel = `${progressPct.toFixed(1)}%`;
   const [progressCardsHeight, setProgressCardsHeight] = React.useState<number | undefined>(undefined);
   const nextInjectionLabel = dashboard.nextInjectionInDays !== undefined
     ? `${dashboard.nextInjectionInDays} ${t('health.days')}`
@@ -140,7 +141,7 @@ export function HealthDashboardSection({
           </View>
 
           <View className="flex-row items-center justify-between gap-3">
-            <Badge label={`${t('health.progress')}: ${Math.round(progressPct)}%`} tone="success" />
+            <Badge label={`${t('health.progress')}: ${progressPctLabel}`} tone="success" />
             {showInjectionFeatures ? (
               <Caption color="subtext">{t('health.next_injection')}: {nextInjectionLabel}</Caption>
             ) : null}

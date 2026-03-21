@@ -901,7 +901,14 @@ export const getDashboard = query({
         : activeGoal?.startValue;
 
     const goalWeight = activeGoal?.targetValue;
-    const startWeight = activeGoal?.startValue;
+    const earliestHistoryWeight = weightHistory.length > 0 ? weightHistory[0].weight : undefined;
+    const startWeightCandidates = [activeGoal?.startValue, earliestHistoryWeight].filter(
+      (value): value is number => typeof value === "number" && Number.isFinite(value),
+    );
+    const startWeight =
+      startWeightCandidates.length > 0
+        ? startWeightCandidates.reduce((max, value) => (value > max ? value : max))
+        : undefined;
     const desiredLossRate = activeGoal?.desiredRate;
 
     const differenceFromGoal =
@@ -1211,15 +1218,32 @@ export const saveSetup = mutation({
     const now = Date.now();
 
     if (currentGoal) {
+      const shouldResetStartBaseline =
+        typeof currentGoal.startValue !== "number"
+        || !Number.isFinite(currentGoal.startValue)
+        || Math.abs(currentGoal.targetValue - args.goalWeight) > 0.0001;
+      const stableCurrentStartValue =
+        typeof currentGoal.startValue === "number" && Number.isFinite(currentGoal.startValue)
+          ? currentGoal.startValue
+          : args.currentWeight;
+      const nextStartValue = shouldResetStartBaseline ? args.currentWeight : stableCurrentStartValue;
+      const nextStartDayKey = shouldResetStartBaseline ? startDayKey : currentGoal.startDayKey;
+      const nextEstimatedGoalDayKey = estimateGoalDayKey(
+        nextStartValue,
+        args.goalWeight,
+        args.desiredLossRate,
+        nextStartDayKey,
+      );
+
       await ctx.db.patch(currentGoal._id, {
         title: "Weight Goal",
         metricKey: "weight",
-        startValue: args.currentWeight,
+        startValue: nextStartValue,
         targetValue: args.goalWeight,
         desiredRate: args.desiredLossRate,
         unit: "kg",
-        startDayKey,
-        estimatedGoalDayKey,
+        startDayKey: nextStartDayKey,
+        estimatedGoalDayKey: nextEstimatedGoalDayKey,
         updatedAt: now,
       });
     } else {
