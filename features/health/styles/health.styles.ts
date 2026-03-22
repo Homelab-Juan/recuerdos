@@ -5,7 +5,7 @@ export const healthSharedStyles = StyleSheet.create({
     backgroundColor: "#ffffff",
     borderRadius: 18,
     padding: 14,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: "#e3e8f5",
     shadowColor: "#000",
     shadowOpacity: 0.06,
@@ -32,7 +32,7 @@ export const healthSharedStyles = StyleSheet.create({
     fontSize: 13,
   },
   input: {
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: "#d9e0f0",
     backgroundColor: "#fdfdff",
     borderRadius: 10,
@@ -62,7 +62,7 @@ export const healthSharedStyles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: "#d9e0f0",
     backgroundColor: "#f5f7ff",
     borderRadius: 999,

@@ -34,7 +34,7 @@ function RoutineRail({ routines, selectedId, onSelect, onAdd }: { routines: Rout
               paddingVertical: 10,
               borderRadius: tokens.radius.xl,
               backgroundColor: active ? colors.primarySoft : colors.card,
-              borderWidth: 1,
+              borderWidth: 1.5,
               borderColor: active ? colors.primary : colors.border,
               maxWidth: 160,
             }}
@@ -149,7 +149,7 @@ function EditExerciseModal({
 }
 
 export function RoutinesScreen() {
-  const { colors, tokens } = useTheme();
+  const { colors } = useTheme();
   const [selectedId, setSelectedId] = useState<Id<'routines'> | null>(null);
   const [editingId, setEditingId] = useState<Id<'exercises'> | null>(null);
   const [createModalVisible, setCreateModalVisible] = useState(false);
@@ -274,37 +274,23 @@ export function RoutinesScreen() {
                 <TitleM numberOfLines={3} style={{ flexShrink: 1 }}>{selectedRoutine.name}</TitleM>
               </View>
               <View className="flex-row items-center gap-2" style={{ flexWrap: 'wrap' }}>
-                <Pressable
+                <Button
+                  label={t('common.rename')}
+                  leftIcon={<Pencil size={16} color={colors.text} />}
                   onPress={startRename}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    borderRadius: tokens.radius.lg,
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                    backgroundColor: colors.primarySoft,
-                  }}
-                >
-                  <Pencil size={16} color={colors.primary} />
-                  <Body color="primary">{t('common.rename')}</Body>
-                </Pressable>
+                  variant="primary"
+                  fullWidth={false}
+                  className="min-h-11 px-3"
+                />
 
-                <Pressable
+                <Button
+                  label={t('common.delete')}
+                  leftIcon={<Trash2 size={16} color={colors.text} />}
                   onPress={handleDelete}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    borderRadius: tokens.radius.lg,
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                    backgroundColor: colors.dangerSoft,
-                  }}
-                >
-                  <Trash2 size={16} color={colors.danger} />
-                  <Body color="danger">{t('common.delete')}</Body>
-                </Pressable>
+                  variant="danger"
+                  fullWidth={false}
+                  className="min-h-11 px-3"
+                />
               </View>
               {renamingRoutine ? (
                 <Input value={renameText} onChangeText={setRenameText} autoFocus returnKeyType="done" onSubmitEditing={commitRename} onBlur={commitRename} selectTextOnFocus />

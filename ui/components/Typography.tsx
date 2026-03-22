@@ -57,11 +57,11 @@ function Typography({
   };
 
   const colorMap = {
-    text: colors.text,
-    subtext: colors.subtext,
-    primary: colors.primary,
-    danger: colors.danger,
-    success: colors.success,
+    text: '#000000',
+    subtext: '#000000',
+    primary: '#000000',
+    danger: '#000000',
+    success: '#000000',
   };
 
   return (

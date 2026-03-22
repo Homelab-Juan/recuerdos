@@ -19,7 +19,7 @@ type ThemeProviderProps = {
   children: React.ReactNode;
 };
 
-const THEME_SEQUENCE: ThemeName[] = ['pastel', 'mint', 'sunset'];
+const THEME_SEQUENCE: ThemeName[] = ['cupcake'];
 const THEME_STORAGE_KEY = 'ui.theme.name';
 
 function isThemeName(value: string | null): value is ThemeName {

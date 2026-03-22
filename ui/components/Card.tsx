@@ -18,6 +18,7 @@ const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props })
         {
           backgroundColor: colors.card,
           borderColor: colors.border,
+          borderWidth: 2,
           borderRadius: tokens.radius.lg,
         },
         tokens.shadows.sm,

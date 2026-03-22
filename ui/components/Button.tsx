@@ -35,12 +35,12 @@ export function Button({
     primary: {
       backgroundColor: colors.primary,
       borderColor: colors.primary,
-      borderWidth: 1,
+      borderWidth: 2,
     },
     secondary: {
-      backgroundColor: colors.primarySoft,
-      borderColor: colors.border,
-      borderWidth: 1,
+      backgroundColor: '#f2f2f2',
+      borderColor: '#d1d5db',
+      borderWidth: 2,
     },
     ghost: {
       backgroundColor: 'transparent',
@@ -49,15 +49,8 @@ export function Button({
     danger: {
       backgroundColor: colors.dangerSoft,
       borderColor: colors.dangerSoft,
-      borderWidth: 1,
+      borderWidth: 2,
     },
-  };
-
-  const textColorByVariant: Record<ButtonVariant, 'text' | 'subtext' | 'danger' | 'primary'> = {
-    primary: 'text',
-    secondary: 'primary',
-    ghost: 'primary',
-    danger: 'danger',
   };
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -90,10 +83,10 @@ export function Button({
     >
       {leftIcon}
       <Body
-        color={textColorByVariant[variant]}
+        color="text"
         style={{
-          fontWeight: tokens.textWeights.semibold,
-          color: variant === 'primary' ? '#ffffff' : undefined,
+          fontWeight: tokens.textWeights.regular,
+          color: '#3b3b3b',
         }}
       >
         {label}

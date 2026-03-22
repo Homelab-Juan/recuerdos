@@ -232,9 +232,7 @@ const es = {
   settings: {
     user_title: "Usuario",
     theme_title: "Tema",
-    theme_pastel: "Pastel",
-    theme_mint: "Menta",
-    theme_sunset: "Atardecer",
+    theme_cupcake: "Cupcake",
     current_theme: "Actual",
     apply_theme: "Aplicar",
     theme_active: "Activo",

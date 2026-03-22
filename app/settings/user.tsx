@@ -7,11 +7,11 @@ import { t } from '@/src/i18n';
 import { Body, Button, Caption, Card, Section, TitleL, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { themes, type ThemeName } from '@/ui/theme/themes';
+import { themes } from '@/ui/theme/themes';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { Alert, Image, ScrollView, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Alert, Image, ScrollView, View } from 'react-native';
 
 function getInitials(name?: string | null, email?: string | null): string {
   const source = (name?.trim() || email?.trim() || '').toUpperCase();
@@ -25,8 +25,7 @@ function UserSettingsScreen() {
   const user = useViewer();
   const router = useRouter();
   const { signOut } = useAuthClient();
-  const { themeName, setTheme, colors, tokens } = useTheme();
-  const { width } = useWindowDimensions();
+  const { colors, tokens } = useTheme();
   const ingestionSecret = useCachedQuery(api.users.getExternalIngestionSecret, {});
   const ensureIngestionSecret = useConvexMutation(api.users.ensureExternalIngestionSecret);
   const regenerateIngestionSecret = useConvexMutation(api.users.regenerateExternalIngestionSecret);
@@ -51,13 +50,8 @@ function UserSettingsScreen() {
 
   const initials = getInitials(user.name, user.email);
 
-  const themeOptions = [
-    { id: 'pastel', label: t('settings.theme_pastel') },
-    { id: 'mint', label: t('settings.theme_mint') },
-    { id: 'sunset', label: t('settings.theme_sunset') },
-  ] as const;
-  const columnCount = width >= 390 ? 3 : 2;
-  const tileWidth = columnCount === 3 ? '31.5%' : '48.5%';
+  const currentTheme = themes.cupcake;
+  const themeSwatches = currentTheme.palette;
 
   const handleCopySecret = async () => {
     if (!ingestionSecret) return;
@@ -118,7 +112,7 @@ function UserSettingsScreen() {
                   backgroundColor: colors.primarySoft,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  borderWidth: 1,
+                  borderWidth: 1.5,
                   borderColor: colors.border,
                   overflow: 'hidden',
                 }}
@@ -142,70 +136,41 @@ function UserSettingsScreen() {
           </Card>
 
           <Section title={t('settings.theme_title')}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {themeOptions.map((theme) => {
-                const active = themeName === theme.id;
-                const preview = themes[theme.id as ThemeName].colors;
-
-                return (
-                  <TouchableOpacity
-                    key={theme.id}
-                    onPress={() => setTheme(theme.id)}
-                    activeOpacity={0.9}
+            <View style={{ backgroundColor: colors.card, borderRadius: 12, padding: 16, borderWidth: 1.5, borderColor: colors.border }}>
+              <Body style={{ fontWeight: '700', marginBottom: 12, color: colors.text }}>Cupcake</Body>
+              <View className="flex-row items-center gap-2" style={{ marginBottom: 12 }}>
+                {themeSwatches.map((tone, index) => (
+                  <View
+                    key={index}
                     style={{
-                      width: tileWidth,
-                      borderWidth: 1,
-                      borderColor: active ? colors.primary : colors.border,
-                      borderRadius: tokens.radius.lg,
-                      backgroundColor: active ? colors.primarySoft : colors.card,
-                      paddingHorizontal: 10,
-                      paddingVertical: 10,
-                      minHeight: 94,
-                      justifyContent: 'space-between',
+                      width: 16,
+                      height: 16,
+                      borderRadius: 8,
+                      backgroundColor: tone,
+                      borderWidth: 1.5,
+                      borderColor: colors.border,
                     }}
-                  >
-                    <View className="flex-row items-center justify-between gap-2">
-                      <Body style={{ fontWeight: '700', color: active ? colors.primary : colors.text }}>{theme.label}</Body>
-                    </View>
-
-                    <View className="flex-row items-center gap-2" style={{ marginTop: 10 }}>
-                      {[preview.primary, preview.success, preview.danger].map((tone, index) => (
-                        <View
-                          key={`${theme.id}-${index}`}
-                          style={{
-                            width: 14,
-                            height: 14,
-                            borderRadius: 7,
-                            backgroundColor: tone,
-                            borderWidth: 1,
-                            borderColor: preview.border,
-                          }}
-                        />
-                      ))}
-                    </View>
-
-                    <View
-                      style={{
-                        marginTop: 10,
-                        height: 8,
-                        borderRadius: 999,
-                        backgroundColor: preview.background,
-                        borderWidth: 1,
-                        borderColor: preview.border,
-                      }}
-                    >
-                      <View
-                        style={{
-                          width: '52%',
-                          height: '100%',
-                          borderRadius: 999,
-                          backgroundColor: preview.primary,
-                        }}
-                      />
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+                  />
+                ))}
+              </View>
+              <View
+                style={{
+                  height: 8,
+                  borderRadius: 999,
+                  backgroundColor: colors.background,
+                  borderWidth: 1.5,
+                  borderColor: colors.border,
+                }}
+              >
+                <View
+                  style={{
+                    width: '52%',
+                    height: '100%',
+                    borderRadius: 999,
+                    backgroundColor: colors.primary,
+                  }}
+                />
+              </View>
             </View>
           </Section>
 
@@ -218,7 +183,7 @@ function UserSettingsScreen() {
                   <Caption color="subtext">{t('settings.external_secret_description')}</Caption>
                   <View
                     style={{
-                      borderWidth: 1,
+                      borderWidth: 1.5,
                       borderColor: colors.border,
                       borderRadius: tokens.radius.md,
                       backgroundColor: colors.card,

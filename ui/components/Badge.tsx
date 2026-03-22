@@ -19,10 +19,10 @@ export function Badge({ label, tone = 'neutral' }: BadgeProps) {
   };
 
   const textColor = {
-    primary: colors.primary,
-    success: colors.success,
-    danger: colors.danger,
-    neutral: colors.subtext,
+    primary: '#000000',
+    success: '#000000',
+    danger: '#000000',
+    neutral: '#000000',
   };
 
   return (

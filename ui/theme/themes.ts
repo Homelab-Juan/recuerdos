@@ -1,11 +1,14 @@
-export type ThemeName = 'pastel' | 'mint' | 'sunset';
+export type ThemeName = 'cupcake';
 
 export type ThemeColors = {
   primary: string;
   primarySoft: string;
+  accent: string;
+  accentSoft: string;
   background: string;
   card: string;
   border: string;
+  navbar: string;
   text: string;
   subtext: string;
   success: string;
@@ -17,61 +20,32 @@ export type ThemeColors = {
 type ThemeDefinition = {
   name: ThemeName;
   label: string;
+  palette: [string, string, string, string, string, string, string];
   colors: ThemeColors;
 };
 
 export const themes: Record<ThemeName, ThemeDefinition> = {
-  pastel: {
-    name: 'pastel',
-    label: 'Pastel',
+  cupcake: {
+    name: 'cupcake',
+    label: 'Cupcake',
+    palette: ['#f4f0e8', '#f4f0e8', '#D9CDE4', '#F7C7D9', '#B9E3DD', '#A6CCE3', '#000000'],
     colors: {
-      primary: '#6B8AF7',
-      primarySoft: '#E8EDFF',
-      background: '#F6F7FB',
-      card: '#FFFFFF',
-      border: '#E3E8F5',
-      text: '#2A324B',
-      subtext: '#6E7894',
-      success: '#2E9E79',
-      successSoft: '#DCF5EC',
-      danger: '#D85B70',
-      dangerSoft: '#FCE8EC',
-    },
-  },
-  mint: {
-    name: 'mint',
-    label: 'Mint',
-    colors: {
-      primary: '#3E9B87',
-      primarySoft: '#DFF5EF',
-      background: '#F3FAF8',
-      card: '#FFFFFF',
-      border: '#D6ECE6',
-      text: '#1D3D36',
-      subtext: '#5B7C74',
-      success: '#2C9A68',
-      successSoft: '#DBF4E8',
-      danger: '#C8676B',
-      dangerSoft: '#F9E4E5',
-    },
-  },
-  sunset: {
-    name: 'sunset',
-    label: 'Sunset',
-    colors: {
-      primary: '#D9855D',
-      primarySoft: '#FCE8DF',
-      background: '#FFF8F4',
-      card: '#FFFFFF',
-      border: '#F3DDD1',
-      text: '#4C322A',
-      subtext: '#8A6B61',
-      success: '#5D9A71',
-      successSoft: '#E1F2E6',
-      danger: '#C45A56',
-      dangerSoft: '#FBE5E3',
+      primary: '#A6CCE3',
+      primarySoft: '#f4f0e8',
+      accent: '#F7C7D9',
+      accentSoft: '#FCE4EC',
+      background: '#f4f0e8',
+      card: '#f4f0e8',
+      border: '#F7C7D9',
+      navbar: '#D9CDE4',
+      text: '#000000',
+      subtext: '#000000',
+      success: '#B9E3DD',
+      successSoft: '#E0F2F1',
+      danger: '#F7C7D9',
+      dangerSoft: '#FCE4EC',
     },
   },
 };
 
-export const DEFAULT_THEME: ThemeName = 'pastel';
+export const DEFAULT_THEME: ThemeName = 'cupcake';

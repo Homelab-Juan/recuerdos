@@ -234,9 +234,7 @@ const en = {
   settings: {
     user_title: "User",
     theme_title: "Theme",
-    theme_pastel: "Pastel",
-    theme_mint: "Mint",
-    theme_sunset: "Sunset",
+    theme_cupcake: "Cupcake",
     current_theme: "Current",
     apply_theme: "Apply",
     theme_active: "Active",

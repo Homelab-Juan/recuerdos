@@ -361,7 +361,7 @@ export function HealthDashboardSection({
               className="min-h-8 px-3 items-center justify-center"
               style={{
                 borderRadius: tokens.radius.md,
-                borderWidth: 1,
+                borderWidth: 1.5,
                 borderColor: weightTrendRange === 'all' ? colors.primary : colors.border,
                 backgroundColor: weightTrendRange === 'all' ? colors.primary : colors.primarySoft,
               }}
@@ -375,7 +375,7 @@ export function HealthDashboardSection({
               className="min-h-8 px-3 items-center justify-center"
               style={{
                 borderRadius: tokens.radius.md,
-                borderWidth: 1,
+                borderWidth: 1.5,
                 borderColor: weightTrendRange === 'last_month' ? colors.primary : colors.border,
                 backgroundColor: weightTrendRange === 'last_month' ? colors.primary : colors.primarySoft,
               }}

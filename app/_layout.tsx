@@ -18,42 +18,6 @@ const NAV_ITEMS = [
   { href: '/health/history', label: 'tabs.health_history' as const },
 ] as const;
 
-function HeaderTitleComponent({ title }: { title: string }) {
-  const { colors } = useTheme();
-  return (
-    <Text style={{ color: colors.primary, fontSize: 16, fontWeight: '600' }}>
-      {title}
-    </Text>
-  );
-}
-
-function UserInitials({ email }: { email?: string }) {
-  const initials = email
-    ?.split('@')[0]
-    .split('.')
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2) || 'US';
-  
-  const { colors } = useTheme();
-
-  return (
-    <View
-      style={{
-        width: 32,
-        height: 32,
-        borderRadius: 16,
-        backgroundColor: colors.primary,
-        justifyContent: 'center',
-        alignItems: 'center',
-      }}
-    >
-      <Text style={{ color: colors.card, fontSize: 12, fontWeight: '700' }}>{initials}</Text>
-    </View>
-  );
-}
-
 function HeaderUserButton() {
   const router = useRouter();
   const viewer = useViewer();
@@ -61,30 +25,28 @@ function HeaderUserButton() {
 
   return (
     <TouchableOpacity
-      className="px-2 py-1 flex-row items-center gap-2"
+      className="px-2 py-1"
       onPress={() => router.push('/settings/user')}
     >
-      {viewer?.image ? (
-        <View
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 16,
-            overflow: 'hidden',
-            borderWidth: 1,
-            borderColor: colors.border,
-          }}
-        >
+      <View
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: 16,
+          overflow: 'hidden',
+          borderWidth: 1.5,
+          borderColor: colors.border,
+          backgroundColor: colors.card,
+        }}
+      >
+        {viewer?.image ? (
           <Image
             source={{ uri: viewer.image }}
             style={{ width: 32, height: 32 }}
             resizeMode="cover"
           />
-        </View>
-      ) : (
-        <UserInitials email={viewer?.emails?.[0]} />
-      )}
-        <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '600' }}>{t('settings.user_title')}</Text>
+        ) : null}
+      </View>
     </TouchableOpacity>
   );
 }
@@ -103,7 +65,7 @@ function BottomNavigation() {
       <View
         className="flex-row border-t"
         style={{
-          backgroundColor: colors.card,
+          backgroundColor: colors.navbar,
           borderTopColor: colors.border,
           minHeight: 76,
           paddingBottom: 4,
@@ -122,7 +84,7 @@ function BottomNavigation() {
               ]}
               onPress={() => router.replace(item.href)}
             >
-              <Text style={{ color: isActive ? colors.primary : colors.subtext, fontSize: 15, fontWeight: isActive ? '700' : '600' }}>
+              <Text style={{ color: '#3b3b3b', fontSize: 15, fontWeight: isActive ? '700' : '600' }}>
                 {t(item.label)}
               </Text>
             </TouchableOpacity>
@@ -140,8 +102,10 @@ function StackNavigator() {
     <Stack
       screenOptions={{
         headerShadowVisible: false,
+        headerStyle: { backgroundColor: colors.background },
+        headerTintColor: '#000000',
         headerTitleAlign: 'center',
-        headerTitleStyle: { color: colors.primary, fontWeight: '600', fontSize: 16 },
+        headerTitleStyle: { color: '#000000', fontWeight: '600', fontSize: 16 },
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />

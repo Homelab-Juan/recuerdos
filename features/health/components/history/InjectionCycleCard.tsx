@@ -80,7 +80,7 @@ export function InjectionCycleCard({
                   paddingVertical: 8,
                   paddingHorizontal: 12,
                   backgroundColor: tone,
-                  borderWidth: 1,
+                  borderWidth: 1.5,
                   borderColor: day.effectsCount > 0 ? colors.danger : day.reached ? colors.success : colors.border,
                 }}
               >

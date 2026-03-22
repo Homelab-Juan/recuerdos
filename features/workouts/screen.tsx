@@ -57,7 +57,7 @@ function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, onPrev, onNex
                 onPress={() => onSelectDay(key)}
                 style={{
                   flex: 1,
-                  borderWidth: 1,
+                  borderWidth: 1.5,
                   borderColor: isSelected ? colors.primary : colors.border,
                   backgroundColor: isSelected ? colors.primarySoft : colors.card,
                   borderRadius: tokens.radius.md,
@@ -65,8 +65,8 @@ function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, onPrev, onNex
                   alignItems: 'center',
                 }}
               >
-                <Caption style={{ color: isSelected ? colors.primary : isToday ? colors.success : colors.subtext }}>{label}</Caption>
-                <Body style={{ fontWeight: '700', color: isSelected ? colors.primary : colors.text }}>{days[index].getDate()}</Body>
+                <Caption style={{ color: '#000000' }}>{label}</Caption>
+                <Body style={{ fontWeight: '700', color: '#000000' }}>{days[index].getDate()}</Body>
                 <View
                   style={{
                     marginTop: 4,
@@ -76,7 +76,7 @@ function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, onPrev, onNex
                     backgroundColor: hasRoutine
                       ? (isSelected ? colors.primary : isToday ? colors.success : colors.primary)
                       : 'transparent',
-                    borderWidth: hasRoutine && !isSelected ? 1 : 0,
+                    borderWidth: hasRoutine && !isSelected ? 1.5 : 0,
                     borderColor: colors.card,
                     opacity: hasRoutine ? 1 : 0,
                   }}
@@ -358,9 +358,13 @@ export function WorkoutsScreen() {
           />
 
           {!isLoading && displayContext ? (
-            <Pressable onPress={() => setPlannerVisible(true)}>
-              <Badge label={displayContext.routine.name} tone="primary" />
-            </Pressable>
+            <Button
+              label={displayContext.routine.name}
+              variant="primary"
+              fullWidth={false}
+              className="self-start max-w-full"
+              onPress={() => setPlannerVisible(true)}
+            />
           ) : null}
 
           {isLoading ? <Body color="subtext">{t('workouts.loading_day')}</Body> : null}

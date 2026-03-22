@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
     width: "100%",
     backgroundColor: "#ffffff",
     borderRadius: 18,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: "#e3e8f5",
   },
   scrollContent: {
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
   },
   severityInput: {
     flex: 1,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: "#d9e0f0",
     borderRadius: 10,
     paddingHorizontal: 12,
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
   deleteBtn: {
     marginTop: 4,
     backgroundColor: "#f8e6e2",
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: "#d7b6b0",
     borderRadius: 10,
     alignItems: "center",
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
   calendarContainer: {
     backgroundColor: "#ffffff",
     borderRadius: 14,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: "#e3e8f5",
     overflow: "hidden",
     paddingBottom: 8,

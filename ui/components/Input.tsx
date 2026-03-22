@@ -19,7 +19,7 @@ export function Input({ label, hint, error, className, style, ...props }: InputP
         className={`min-h-11 px-3 ${className ?? ''}`}
         style={[
           {
-            borderWidth: 1,
+            borderWidth: 2,
             borderColor: error ? colors.danger : colors.border,
             borderRadius: tokens.radius.md,
             backgroundColor: colors.card,

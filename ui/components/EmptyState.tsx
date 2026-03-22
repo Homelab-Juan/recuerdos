@@ -26,7 +26,7 @@ export function EmptyState({
       className="items-center gap-3 px-5 py-6"
       style={{
         borderRadius: tokens.radius.lg,
-        borderWidth: 1,
+        borderWidth: 2,
         borderStyle: 'dashed',
         borderColor: colors.border,
         backgroundColor: colors.card,

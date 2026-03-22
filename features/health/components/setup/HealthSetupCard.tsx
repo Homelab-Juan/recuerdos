@@ -40,7 +40,7 @@ function SetupChip({
   return (
     <Pressable
       style={{
-        borderWidth: 1,
+        borderWidth: 1.5,
         borderColor: selected ? colors.primary : colors.border,
         backgroundColor: selected ? colors.primarySoft : colors.card,
         borderRadius: tokens.radius.xl,
