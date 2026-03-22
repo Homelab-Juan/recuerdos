@@ -4,10 +4,10 @@
 
 Evolve from workout-only toward a modular life tracker platform where new domains can be added with minimal schema churn.
 
-This document now reflects two truths at the same time:
+This document reflects both:
 
-- what is already implemented in the current app,
-- what remains as planned architecture.
+- what is currently implemented in the app,
+- what remains part of the planned architecture.
 
 ## 2) Current State Snapshot (March 2026)
 
@@ -21,12 +21,18 @@ Mounted routes:
 - `/health/history` (Salud history)
 - `/settings/user`
 
+Auth routes:
+
+- `/auth/signin`
+- `/auth/signout`
+
 Architecture:
 
 - `app/index.tsx` is redirect-only entry.
 - `app/_layout.tsx` mounts providers and the bottom navigation shell.
 - Feature logic lives in `features/workouts`, `features/routines`, and `features/health`.
-- Route files under `app/*` are thin wrappers around feature screens.
+- Route files under `app/*` are thin wrappers around feature screens behind `ProtectedRoute`.
+- Health routes are wrapped with `RouteErrorBoundary`.
 
 ### 2.2 Backend Surface (Convex)
 
@@ -45,6 +51,12 @@ Modular tracker foundations are live:
 - `trackerItems`
 - `trackerGoals`
 
+Ingestion/security foundations are live:
+
+- `userIngestionSecrets`
+- `ingestionRequestLogs`
+- `POST /public/health-ingest` (`convex/http.ts` -> `convex/publicIngestion.ts`)
+
 Not yet implemented in schema:
 
 - `trackerCatalog`
@@ -53,21 +65,34 @@ Not yet implemented in schema:
 
 ### 2.3 Health Module Reality
 
-Health is implemented on top of generic primitives with three tracker types:
+Health is implemented on top of generic primitives with tracker types:
 
 - `weight`
+- `steps`
 - `medication`
 - `measurement`
 
 Current event modeling in `trackerEvents.data`:
 
 - Weight: `{ entryType: "weight", weight, note? }`
+- Steps: `{ entryType: "steps", steps, ... }`
 - Body measurements: `{ entryType: "measurements", ...fields, note? }`
-- Constants (blood pressure / glucose): `{ entryType: "health", subType: "measurement", payload }`
+- Constants (blood pressure/glucose): `{ entryType: "health", subType: "measurement", payload }`
 - Injection: `{ entryType: "health", subType: "injection", payload }`
 - Injection day effects (child events): `{ entryType: "health", subType: "injection_day_effects", payload }` plus `parentEventId` and `cycleDay`
 
 This gives a concrete parent/child cycle model for medication effects without adding dedicated tables.
+
+### 2.4 Steps Status
+
+Steps support is implemented backend-first and dashboard-visible:
+
+- Setup captures daily steps goal.
+- Dashboard renders steps KPI module and monthly pacing calculations.
+- Backend APIs include `logSteps`, `setMonthlyStepsGoal`, and `listStepsHistory`.
+- External ingestion writes steps events through public endpoint.
+
+Quick-action manual logging for steps is not currently mounted in the dashboard quick-action grid.
 
 ## 3) Architecture Principles (Unchanged)
 
@@ -105,10 +130,17 @@ trackerGoals         goal definitions per tracker
 
 Current important fields:
 
-- `userTrackers.type` is the tracker discriminator (`weight`, `medication`, `measurement`, etc.).
+- `userTrackers.type` is the tracker discriminator (`weight`, `steps`, `medication`, `measurement`, etc.).
 - `trackerEvents.trackerType` is denormalized for query efficiency.
 - `trackerEvents.parentEventId`, `cycleDay`, `cycleLength` support injection cycles.
 - `deletedAt` is the default soft-delete pattern for tracker events/items.
+
+### 4.3 Ingestion and Security Tables
+
+```text
+userIngestionSecrets per-user secret used by external ingestion clients
+ingestionRequestLogs dedupe/idempotency and trace of ingestion requests
+```
 
 ## 5) Index Strategy (Current)
 
@@ -144,16 +176,23 @@ Generic tracker indexes:
 - `trackerGoals.by_user_tracker`
 - `trackerGoals.by_user_active`
 
+Ingestion/security indexes:
+
+- `userIngestionSecrets.by_user`
+- `userIngestionSecrets.by_secret`
+- `ingestionRequestLogs.by_user_hash`
+- `ingestionRequestLogs.by_user_receivedAt`
+
 ## 6) Query and Subscription Rules
 
 ### 6.0 Cross-Feature Cache Layer (Current)
 
 - Frontend query reads use a shared stale-while-revalidate hook: `src/hooks/useCachedQuery.ts`.
-- Cache backend is MMKV via `src/lib/mmkv.ts` (native) with a compatible web fallback.
+- Cache backend is MMKV via `src/lib/mmkv.ts` (native) with compatible web and memory fallbacks.
 - Cache writes must follow Convex loading semantics:
-	- `undefined` means loading and must not be persisted.
-	- `null` is valid data and can be cached.
-- Cache keys are deterministic using query function name + serialized args.
+  - `undefined` means loading and must not be persisted.
+  - `null` is valid data and can be cached.
+- Cache keys are deterministic: query function name + stable serialized args.
 - Auth/token persistence for `ConvexAuthProvider` uses MMKV-backed `secureStorage`.
 - Sign-out clears MMKV cache (`clearAll`) to avoid cross-account data leakage.
 
@@ -163,15 +202,29 @@ Generic tracker indexes:
 - Keep `routines.getExercises` scoped via `"skip"` when no routine is selected.
 - Fetch logs/notes with `workoutLogs.getSessionData` instead of per-exercise subscriptions.
 - Fetch previous-session hints in batched queries by exercise IDs.
-- Use `useCachedQuery` across day-context/session/previous-session reads to prevent blank UI while subscriptions switch.
+- Keep orchestration in `features/workouts/hooks/useWorkoutDay.ts`.
 
-### 6.2 Health
+### 6.2 Routines
 
-- Use setup-gated reads (`"skip"` when setup is incomplete).
-- Keep timeline reads batched (`listWeightHistory`, `listMeasurementHistory`, `listHealthMeasurements`, `listInjectionCycles`).
-- Prefer MMKV-backed `useCachedQuery` for setup, dashboard, reference, timeline, and cycle reads.
-- Keep lifecycle mutations soft-delete based (`deletedAt`) and maintain parent/child invariants for cycle events.
-- Migration mutations remain available (`migrateLegacyHealthMeasurements`, `migrateLegacySideEffectsToCycleChildren`) and are safe to rerun with limits.
+- Keep list reads in `routines.listAll` and exercise reads in `routines.getExercises`.
+- `routines.getExercises` must remain ordered via `by_routine_order` and exclude soft-deleted rows.
+- Reorder through `routines.reorderExercises` (batch patch semantics).
+- `DayPlannerModal` subscribes to `routines.listAll` only while visible.
+
+### 6.3 Health
+
+- Use setup-gated reads (`"skip"` until configured).
+- Keep timeline reads batched via `useHealthTimeline`.
+- Use parent/child invariants for injection cycle data.
+- Keep lifecycle mutations soft-delete oriented where defined.
+- Keep migration mutations rerunnable with limits from guarded effects.
+
+### 6.4 Public Ingestion
+
+- Endpoint accepts base64 payload and normalizes date + numeric fields.
+- Request idempotency uses hashed request logs.
+- Ingestion upserts day-level weight/steps events through tracker primitives.
+- Ingestion creates/enables required `userTrackers` rows on demand.
 
 ## 7) Ownership and Auth Pattern
 
@@ -186,7 +239,30 @@ For exercises, ownership is always through the parent routine (exercise rows do 
 
 For cycle children (injection-day effects), enforce valid parent injection and valid `cycleDay` bounds.
 
-## 8) Planned Next Layer (Not Implemented Yet)
+## 8) Implemented API Surface (High-Level)
+
+Workout APIs:
+
+- Calendar assignment and range context.
+- Routine CRUD + exercise CRUD/reorder.
+- Set logging, notes upsert, session reads, previous-session hints, volume range.
+
+Health APIs:
+
+- Setup and dashboard (`getSetupState`, `getDashboard`, `saveSetup`).
+- Entry logging (`logWeight`, `logSteps`, `logMeasurements`, `createHealthMeasurement`, `logInjection`, `logInjectionDayEffects`).
+- History reads (`listWeightHistory`, `listStepsHistory`, `listMeasurementHistory`, `listHealthMeasurements`, `listInjectionCycles`, `listSideEffectsHistory`).
+- Entry update/delete flows (`update*`, `delete*`, `deleteHistoryEntry`, `updateEntryDayKey`).
+- Cycle utilities (`getActiveInjectionCycleDay`, `getInjectionCycle`).
+- Reference/migration/feed (`getReferenceData`, migration mutations, `getActivityFeed`).
+
+User and ingestion APIs:
+
+- `users.viewer`.
+- ingestion secret lifecycle (`getExternalIngestionSecret`, `ensureExternalIngestionSecret`, `regenerateExternalIngestionSecret`).
+- public ingestion internal + HTTP entrypoint.
+
+## 9) Planned Next Layer (Not Implemented Yet)
 
 The long-term modular architecture still targets:
 
@@ -197,25 +273,25 @@ The long-term modular architecture still targets:
 
 These should be introduced additively without disrupting the current workout and health flows.
 
-## 9) Migration Guidance
+## 10) Migration Guidance
 
 Phase A (current):
 
 - Workout remains specialized.
 - Health runs on generic primitives.
-- Tracker foundations exist in schema.
+- Tracker + ingestion foundations exist in schema and APIs.
 
 Phase B:
 
-- Add generic tracker CRUD modules (`trackers.ts`, `trackerEvents.ts`, `trackerItems.ts`, `trackerGoals.ts`) as reusable APIs.
-- Move non-workout domains directly onto primitives.
+- Extract broader generic tracker CRUD modules for non-health domains.
+- Move new non-workout features directly onto primitives.
 
 Phase C:
 
 - Add catalog + dashboard metadata tables when there is concrete product usage.
 - Keep new read paths index-first and user-scoped.
 
-## 10) Performance and Safety Checklist
+## 11) Performance and Safety Checklist
 
 - Every primary query should start from user-scoped indexes.
 - Prefer batched reads over per-card subscriptions.
@@ -223,6 +299,6 @@ Phase C:
 - Never cache Convex `undefined` loading states.
 - Clear MMKV cache on sign-out before another user session begins.
 - Keep day keys canonical: `YYYY-MM-DD`.
-- Use soft-delete (`deletedAt`) by default for tracker events/items.
+- Use soft-delete (`deletedAt`) by default for tracker events/items where applicable.
 - Use defensive null/empty returns on unauthenticated queries where practical.
 - Never edit `convex/_generated/*` manually.
