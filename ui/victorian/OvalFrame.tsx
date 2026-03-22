@@ -23,22 +23,6 @@ export function OvalFrame({ size = 72, children, style, ...props }: OvalFramePro
       ]}
       {...props}
     >
-      <View
-        style={[
-          styles.ring,
-          {
-            borderRadius: size,
-          },
-        ]}
-      />
-      <View
-        style={[
-          styles.fill,
-          {
-            borderRadius: size,
-          },
-        ]}
-      />
       <View style={styles.content}>{children}</View>
     </View>
   );

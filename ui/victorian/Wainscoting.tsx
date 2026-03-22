@@ -2,8 +2,12 @@ import { V } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { StyleSheet, View, type ViewProps } from 'react-native';
 
-export function Wainscoting({ style, ...props }: ViewProps) {
-  const { children, ...rest } = props;
+type WainscotingProps = ViewProps & {
+  children: React.ReactNode;
+};
+
+export function Wainscoting({ style, children, ...rest }: WainscotingProps) {
+  const childArray = React.Children.toArray(children);
 
   return (
     <View style={[styles.container, style]} {...rest}>
@@ -14,26 +18,19 @@ export function Wainscoting({ style, ...props }: ViewProps) {
       </View>
 
       <View style={styles.panelRow}>
-        <View style={styles.panelOuter}>
-          <View style={styles.panelMiddle}>
-            <View style={styles.panelInner} />
-          </View>
-        </View>
-        <View style={styles.divider} />
-        <View style={styles.panelOuter}>
-          <View style={styles.panelMiddle}>
-            <View style={styles.panelInner} />
-          </View>
-        </View>
-        <View style={styles.divider} />
-        <View style={styles.panelOuter}>
-          <View style={styles.panelMiddle}>
-            <View style={styles.panelInner} />
-          </View>
-        </View>
+        {childArray.map((child, index) => (
+          <React.Fragment key={index}>
+            {index > 0 && <View style={styles.divider} />}
+            <View style={styles.panelOuter}>
+              <View style={styles.panelMiddle}>
+                <View style={styles.panelInner}>
+                  {child}
+                </View>
+              </View>
+            </View>
+          </React.Fragment>
+        ))}
       </View>
-
-      {children ? <View style={styles.contentLayer}>{children}</View> : null}
 
       <View style={styles.baseMolding} />
     </View>
@@ -59,18 +56,10 @@ const styles = StyleSheet.create({
   },
   panelRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 12,
     gap: 8,
-    minHeight: 64,
-  },
-  contentLayer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 8,
-    bottom: 8,
   },
   panelOuter: {
     flex: 1,
@@ -78,7 +67,7 @@ const styles = StyleSheet.create({
     borderColor: V.goldDark,
     borderRadius: 4,
     padding: 3,
-    minHeight: 64,
+    minHeight: 52,
     backgroundColor: V.creamDark,
   },
   panelMiddle: {
@@ -92,6 +81,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: V.cream,
     borderRadius: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   divider: {
     width: 14,
@@ -99,6 +90,7 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     backgroundColor: V.goldDark,
     opacity: 0.7,
+    alignSelf: 'center',
   },
   baseMolding: {
     height: 8,

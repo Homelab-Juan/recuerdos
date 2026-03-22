@@ -94,7 +94,6 @@ const styles = StyleSheet.create({
     borderColor: V.gold,
   },
   superDot: {
-    position: 'absolute',
     width: 4,
     height: 4,
     borderRadius: 2,

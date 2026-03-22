@@ -2,8 +2,6 @@ import { V } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
-const MAX_COLUMNS = 40;
-const MAX_ROWS = 60;
 const TARGET_CELL_WIDTH = 64;
 const TARGET_CELL_HEIGHT = 88;
 
@@ -11,8 +9,8 @@ export function WallpaperBackground() {
   const { width, height } = useWindowDimensions();
 
   const { cellWidth, cells } = React.useMemo(() => {
-    const cols = Math.max(1, Math.min(MAX_COLUMNS, Math.ceil(width / TARGET_CELL_WIDTH)));
-    const rows = Math.max(1, Math.min(MAX_ROWS, Math.ceil(height / TARGET_CELL_HEIGHT)));
+    const cols = Math.max(1, Math.ceil(width / TARGET_CELL_WIDTH));
+    const rows = Math.max(1, Math.ceil(height / TARGET_CELL_HEIGHT));
     const total = cols * rows;
 
     return {
