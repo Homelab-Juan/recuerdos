@@ -5,104 +5,407 @@ import type { Exercise, Log } from '@/features/workouts/types/workout.types';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Badge, Body, Button, Caption, Card, Divider, EmptyState, Input, TitleM } from '@/ui/components';
+import { Badge, Body, Caption, Card, Divider, Input, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { V } from '@/ui/theme/victorianTokens';
-import { DayOrnament, OrnateCard, OrnateFrame } from '@/ui/victorian';
-import { getWeekDays, toDayKey } from '@/utils/dateUtils';
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, View } from 'react-native';
+import { OrnateCard, OrnateFrame } from '@/ui/victorian';
+import { dayKeyToDate, getWeekDays, toDayKey } from '@/utils/dateUtils';
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, View, type ViewToken } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-
-const DAYS_SHORT = [
-  t('workouts.days_short.mon'),
-  t('workouts.days_short.tue'),
-  t('workouts.days_short.wed'),
-  t('workouts.days_short.thu'),
-  t('workouts.days_short.fri'),
-  t('workouts.days_short.sat'),
-  t('workouts.days_short.sun'),
-];
 
 function parseLocalizedDecimal(value: string): number {
   return Number.parseFloat(value.trim().replace(/,/g, '.'));
 }
 
-function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, stepsReachedByDayKey, workoutDoneByDayKey, onPrev, onNext, onSelectDay, onDateRangePress }: { weekOffset: number; days: Date[]; selectedKey: string; assignedDayKeys: string[]; stepsReachedByDayKey: Record<string, boolean>; workoutDoneByDayKey: Record<string, boolean>; onPrev: () => void; onNext: () => void; onSelectDay: (key: string) => void; onDateRangePress?: () => void }) {
+const CARD_WIDTH = 54;
+const CARD_GAP = 7;
+const CARD_STRIDE = CARD_WIDTH + CARD_GAP;
+const WINDOW_SIZE = 4;
+const INITIAL_PAST_DAYS = 365;
+const FUTURE_DAYS = 7;
+const PREPEND_CHUNK_DAYS = 30;
+
+function shiftDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setDate(date.getDate() + days);
+  return next;
+}
+
+function makeDateRange(start: Date, end: Date): Date[] {
+  const arr: Date[] = [];
+  const cursor = new Date(start);
+  while (cursor <= end) {
+    arr.push(new Date(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return arr;
+}
+
+function formatDayLabel(date: Date): string {
+  return date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+}
+
+function getWeekOffsetFromDayKey(dayKey: string): number {
+  const selected = dayKeyToDate(dayKey);
+  const today = new Date();
+  const getMonday = (d: Date) => {
+    const monday = new Date(d);
+    monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    monday.setHours(0, 0, 0, 0);
+    return monday;
+  };
+  const diffMs = getMonday(selected).getTime() - getMonday(today).getTime();
+  return Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
+}
+
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// DayCard achievement tiers
+//
+//  none     → plain single border (V.gold)
+//  partial  → steps only OR workout only → double border (outer + mid ring)
+//  full     → steps AND workout → triple border + corner rosettes
+//
+// The selected state overrides border colour to colors.primary but keeps
+// the same structural depth so the achievement is still readable.
+// ---------------------------------------------------------------------------
+
+type AchievementTier = 'none' | 'partial' | 'full';
+
+function getAchievementTier(stepsReached: boolean, workoutDone: boolean): AchievementTier {
+  if (stepsReached && workoutDone) return 'full';
+  if (stepsReached || workoutDone) return 'partial';
+  return 'none';
+}
+
+type DayCardProps = {
+  date: Date;
+  isSelected: boolean;
+  isToday: boolean;
+  isFuture: boolean;
+  stepsReached: boolean;
+  workoutDone: boolean;
+  onPress: (key: string) => void;
+  onLongPress: () => void;
+};
+
+const DayCard = function DayCard({
+  date,
+  isSelected,
+  isToday,
+  isFuture,
+  stepsReached,
+  workoutDone,
+  onPress,
+  onLongPress,
+}: DayCardProps) {
   const { colors } = useTheme();
-  const assigned = new Set(assignedDayKeys);
-  const monday = days[0];
-  const sunday = days[6];
-  const formatRange = (date: Date) => date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+  const dayKey = toDayKey(date);
+  const tier = getAchievementTier(stepsReached, workoutDone);
+
+  const isPast = !isFuture && !isToday;
+  const opacity = isPast && !isSelected ? 0.62 : 1;
+
+  // Border colours shift when selected; gold family otherwise
+  const outerBorderColor = isSelected ? colors.primary : V.goldDark;
+  const midBorderColor   = isSelected ? colors.primary : V.gold;
+  const innerBorderColor = isSelected ? colors.primary : V.creamDark;
+
+  const backgroundColor = isSelected ? V.creamDark : V.creamLight;
+  const textColor       = isSelected ? colors.card  : colors.text;
+
+  // All tiers share the same outer Pressable dimensions.
+  // Border rings are rendered as absolute-positioned overlays so they never
+  // consume layout space or shrink the content area.
+  const CARD_HEIGHT = 58;
+  const BORDER_RADIUS = 8;
+
+  const rings = tier === 'none' ? null : tier === 'partial' ? (
+    // Double border: one absolute ring inset by 2px
+    <View pointerEvents="none" style={{
+      ...StyleSheet.absoluteFillObject,
+      borderWidth: 1,
+      borderColor: midBorderColor,
+      borderRadius: BORDER_RADIUS - 2,
+      margin: 2,
+    }} />
+  ) : (
+    // Triple border: two absolute rings inset by 2px and 4px
+    <>
+      <View pointerEvents="none" style={{
+        ...StyleSheet.absoluteFillObject,
+        borderWidth: 1,
+        borderColor: midBorderColor,
+        borderRadius: BORDER_RADIUS - 2,
+        margin: 2,
+      }} />
+      <View pointerEvents="none" style={{
+        ...StyleSheet.absoluteFillObject,
+        borderWidth: 1,
+        borderColor: innerBorderColor,
+        borderRadius: BORDER_RADIUS - 4,
+        margin: 4,
+      }} />
+      {/* corner rosettes */}
+      {(['topLeft', 'topRight', 'bottomLeft', 'bottomRight'] as const).map((pos) => (
+        <View
+          key={pos}
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            width: 5, height: 5, borderRadius: 3,
+            backgroundColor: V.goldDark,
+            borderWidth: 1, borderColor: V.gold,
+            opacity: 0.85,
+            ...(pos === 'topLeft'     ? { top: 2, left: 2 }     : {}),
+            ...(pos === 'topRight'    ? { top: 2, right: 2 }    : {}),
+            ...(pos === 'bottomLeft'  ? { bottom: 2, left: 2 }  : {}),
+            ...(pos === 'bottomRight' ? { bottom: 2, right: 2 } : {}),
+          }}
+        />
+      ))}
+    </>
+  );
+
+  return (
+    <Pressable
+      onPress={() => onPress(dayKey)}
+      onLongPress={onLongPress}
+      style={{
+        width: CARD_WIDTH,
+        height: CARD_HEIGHT,
+        marginRight: CARD_GAP,
+        borderRadius: BORDER_RADIUS,
+        borderWidth: tier === 'none' ? (isSelected ? 2 : 1) : 2,
+        borderColor: outerBorderColor,
+        backgroundColor,
+        alignItems: 'center',
+        justifyContent: 'center',
+        opacity,
+      }}
+    >
+      {rings}
+      <Text style={{ color: textColor, fontSize: 12, fontFamily: 'Georgia' }}>
+        {date.toLocaleDateString('es-ES', { weekday: 'short' })}
+      </Text>
+      <Text style={{ fontWeight: '700', fontSize: 16, color: textColor, fontFamily: 'Georgia' }}>
+        {date.getDate()}
+      </Text>
+
+    </Pressable>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// DayStripDatePicker
+// ---------------------------------------------------------------------------
+
+type DayStripDatePickerProps = {
+  selectedDayKey: string;
+  assignedDayKeys: string[];
+  stepsReachedByDayKey: Record<string, boolean>;
+  workoutDoneByDayKey: Record<string, boolean>;
+  onSelectDay: (key: string) => void;
+  onTodayPress?: () => void;
+};
+
+function DayStripDatePicker({
+  selectedDayKey,
+  assignedDayKeys,
+  stepsReachedByDayKey,
+  workoutDoneByDayKey,
+  onSelectDay,
+  onTodayPress,
+}: DayStripDatePickerProps) {
+  const [dates, setDates] = useState<Date[]>(() => {
+    const today = new Date();
+    return makeDateRange(shiftDays(today, -INITIAL_PAST_DAYS), shiftDays(today, FUTURE_DAYS));
+  });
+
+  const [visibleStartIndex, setVisibleStartIndex] = useState(0);
+
+  const listRef = useRef<FlatList<Date> | null>(null);
+  const initializedRef = useRef(false);
+  const isPrependingRef = useRef(false);
+  const datesRef = useRef<Date[]>(dates);
+
+
+  useEffect(() => {
+    datesRef.current = dates;
+  }, [dates]);
+
+  const todayIndex = useMemo(
+    () => dates.findIndex((d) => toDayKey(d) === TODAY_KEY),
+    [dates],
+  );
+
+  const maxStartIndex = useMemo(
+    () => Math.max(0, todayIndex + FUTURE_DAYS - (WINDOW_SIZE - 1)),
+    [todayIndex],
+  );
+
+  // Scroll to default position (today - 2) on first render
+  useEffect(() => {
+    if (initializedRef.current || todayIndex === -1) return;
+    const initialIndex = Math.max(0, todayIndex - 2);
+    setVisibleStartIndex(initialIndex);
+    listRef.current?.scrollToIndex({ index: initialIndex, animated: false });
+    initializedRef.current = true;
+  }, [todayIndex]);
+
+  // Scroll back to today when selectedDayKey changes to TODAY_KEY
+  // (e.g. long press on any card)
+  useEffect(() => {
+    if (selectedDayKey !== TODAY_KEY || todayIndex === -1) return;
+    const targetIndex = Math.max(0, todayIndex - 2);
+    setVisibleStartIndex(targetIndex);
+    listRef.current?.scrollToIndex({ index: targetIndex, animated: true });
+  }, [selectedDayKey, todayIndex]);
+
+  // Derived range label — no state/effect needed
+  const rangeLabel = useMemo(() => {
+    const start = dates[visibleStartIndex];
+    const end = dates[Math.min(dates.length - 1, visibleStartIndex + WINDOW_SIZE - 1)];
+    if (!start || !end) return '';
+    return `${formatDayLabel(start)} – ${formatDayLabel(end)}`;
+  }, [dates, visibleStartIndex]);
+
+  const prependPastDates = useCallback(() => {
+    if (isPrependingRef.current) return;
+    const firstDate = datesRef.current[0];
+    if (!firstDate) return;
+
+    isPrependingRef.current = true;
+    const newDates = makeDateRange(
+      shiftDays(firstDate, -PREPEND_CHUNK_DAYS),
+      shiftDays(firstDate, -1),
+    );
+
+    setDates((prev) => [...newDates, ...prev]);
+    setVisibleStartIndex((prev) => {
+      const next = prev + newDates.length;
+      requestAnimationFrame(() => {
+        listRef.current?.scrollToIndex({ index: next, animated: false });
+        isPrependingRef.current = false;
+      });
+      return next;
+    });
+  }, []);
+
+  // Keep a stable ref to prependPastDates so onViewableItemsChanged never goes stale
+  const prependRef = useRef(prependPastDates);
+  useEffect(() => {
+    prependRef.current = prependPastDates;
+  }, [prependPastDates]);
+
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    if (!viewableItems?.length) return;
+    const indexes = viewableItems
+      .map((item) => item.index)
+      .filter((i): i is number => typeof i === 'number')
+      .sort((a, b) => a - b);
+    if (!indexes.length) return;
+
+    const first = indexes[0];
+    setVisibleStartIndex(first);
+
+    if (first <= 2) {
+      prependRef.current();
+    }
+  }).current;
+
+  const handlePageShift = useCallback(
+    (direction: 'prev' | 'next') => {
+      setVisibleStartIndex((prev) => {
+        const target =
+          direction === 'prev'
+            ? Math.max(0, prev - WINDOW_SIZE)
+            : Math.min(maxStartIndex, prev + WINDOW_SIZE);
+        listRef.current?.scrollToIndex({ index: target, animated: true });
+        return target;
+      });
+    },
+    [maxStartIndex],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: Date }) => {
+      const dayKey = toDayKey(item);
+      return (
+        <DayCard
+          date={item}
+          isSelected={dayKey === selectedDayKey}
+          isToday={dayKey === TODAY_KEY}
+          isFuture={dayKey > TODAY_KEY}
+          stepsReached={Boolean(stepsReachedByDayKey[dayKey])}
+          workoutDone={Boolean(workoutDoneByDayKey[dayKey])}
+          onPress={onSelectDay}
+          onLongPress={onTodayPress ?? (() => {})}
+        />
+      );
+    },
+    [selectedDayKey, stepsReachedByDayKey, workoutDoneByDayKey, onSelectDay, onTodayPress],
+  );
+
+  const getItemLayout = useCallback(
+    (_: unknown, index: number) => ({
+      length: CARD_STRIDE,
+      offset: CARD_STRIDE * index,
+      index,
+    }),
+    [],
+  );
+
+  const keyExtractor = useCallback((item: Date) => toDayKey(item), []);
 
   return (
     <OrnateFrame>
-      <Stack space={4}>
-        <View className="flex-row items-center justify-between">
-          <Button label="‹" variant="ghost" fullWidth={false} onPress={onPrev} />
-          <Pressable onPress={onDateRangePress}>
-            <Body>{formatRange(monday)} - {formatRange(sunday)}</Body>
-          </Pressable>
-          <Button label="›" variant="ghost" fullWidth={false} onPress={onNext} disabled={weekOffset >= 0} />
-        </View>
-        <View className="flex-row gap-2">
-          {DAYS_SHORT.map((label, index) => {
-            const key = toDayKey(days[index]);
-            const isSelected = key === selectedKey;
-            const isToday = key === TODAY_KEY;
-            const hasRoutine = assigned.has(key);
-            const stepsReached = Boolean(stepsReachedByDayKey[key]);
-            const workoutDone = Boolean(workoutDoneByDayKey[key]);
-            return (
-              <Pressable
-                key={key}
-                onPress={() => onSelectDay(key)}
-                style={{
-                  flex: 1,
-                  borderWidth: 2,
-                  borderColor: isSelected ? V.goldDark : V.goldDark,
-                  backgroundColor: isSelected ? V.creamDark : V.creamLight,
-                  borderRadius: 8,
-                  paddingVertical: 8,
-                  paddingHorizontal: 2,
-                  alignItems: 'center',
-                  position: 'relative',
-                  overflow: 'hidden',
-                }}
-              >
-                <View pointerEvents="none" style={{ position: 'absolute', top: 2, left: 2, right: 2, bottom: 2, borderWidth: 1, borderColor: V.gold, borderRadius: 6 }} />
-                <View pointerEvents="none" style={{ position: 'absolute', top: 4, left: 4, right: 4, bottom: 4, borderWidth: 1, borderColor: V.creamDark, borderRadius: 5 }} />
-                <Caption style={{ color: V.text }}>{label}</Caption>
-                <Body style={{ fontWeight: '700', color: V.text }}>{days[index].getDate()}</Body>
-                <View
-                  style={{
-                    marginTop: 2,
-                    width: 8,
-                    height: 8,
-                    borderRadius: 999,
-                    backgroundColor: hasRoutine
-                      ? (isSelected ? colors.primary : isToday ? colors.success : colors.primary)
-                      : 'transparent',
-                    borderWidth: hasRoutine && !isSelected ? 1.5 : 0,
-                    borderColor: colors.card,
-                    opacity: hasRoutine ? 1 : 0,
-                  }}
-                />
-                <View style={{ position: 'absolute', bottom: 4, alignSelf: 'center' }}>
-                  <DayOrnament stepsReached={stepsReached} workoutDone={workoutDone} />
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-      </Stack>
+      <FlatList
+        ref={listRef}
+        data={dates}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        decelerationRate="fast"
+        snapToInterval={CARD_STRIDE}
+        snapToAlignment="start"
+        contentContainerStyle={{ paddingHorizontal: CARD_GAP / 2 }}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
+        getItemLayout={getItemLayout}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
+      />
     </OrnateFrame>
   );
 }
 
-function SetRow({ setNumber, showSetNumber = true, initialReps, initialWeight, onLog, sideLabel, prevReps, prevWeight }: { setNumber: number | null; showSetNumber?: boolean; initialReps: string; initialWeight: string; onLog: (reps: number, weight: number) => Promise<unknown>; sideLabel?: string; prevReps?: string; prevWeight?: string }) {
+// ---------------------------------------------------------------------------
+// SetRow
+// ---------------------------------------------------------------------------
+
+function SetRow({
+  setNumber,
+  showSetNumber = true,
+  initialReps,
+  initialWeight,
+  onLog,
+  sideLabel,
+  prevReps,
+  prevWeight,
+}: {
+  setNumber: number | null;
+  showSetNumber?: boolean;
+  initialReps: string;
+  initialWeight: string;
+  onLog: (reps: number, weight: number) => Promise<unknown>;
+  sideLabel?: string;
+  prevReps?: string;
+  prevWeight?: string;
+}) {
   const { colors } = useTheme();
   const [reps, setReps] = useState(initialReps);
   const [weight, setWeight] = useState(initialWeight);
@@ -155,7 +458,9 @@ function SetRow({ setNumber, showSetNumber = true, initialReps, initialWeight, o
     <View className="flex-row items-center gap-2 py-2">
       {showSetNumber ? (
         <View style={{ width: 34, alignItems: 'center', justifyContent: 'center' }}>
-          <Body style={{ fontWeight: '700', fontSize: 18 }}>{setNumber !== null ? String(setNumber) : ''}</Body>
+          <Body style={{ fontWeight: '700', fontSize: 18 }}>
+            {setNumber !== null ? String(setNumber) : ''}
+          </Body>
         </View>
       ) : null}
       {sideLabel ? (
@@ -163,14 +468,44 @@ function SetRow({ setNumber, showSetNumber = true, initialReps, initialWeight, o
           <Badge label={sideLabel} tone="primary" />
         </View>
       ) : null}
-      <View className="flex-1">
-        <Input value={reps} onChangeText={setReps} onFocus={() => { repsFocused.current = true; }} onBlur={() => { repsFocused.current = false; void commit(); }} keyboardType="number-pad" placeholder={prevReps ?? '—'} style={{ fontSize: 16, textAlign: 'center' }} />
+      <View className="flex-1" style={{ position: 'relative' }}>
+        <Input
+          value={reps}
+          onChangeText={setReps}
+          onFocus={() => { repsFocused.current = true; }}
+          onBlur={() => { repsFocused.current = false; void commit(); }}
+          keyboardType="number-pad"
+          placeholder="—"
+          placeholderTextColor={V.textMuted}
+          style={{ fontSize: 16, textAlign: 'center' }}
+        />
+        {!reps && prevReps ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontSize: 16, color: V.textMuted, opacity: 0.45, fontFamily: 'Georgia' }}>{prevReps}</Text>
+          </View>
+        ) : null}
       </View>
-      <View className="flex-1">
-        <Input value={weight} onChangeText={setWeight} onFocus={() => { weightFocused.current = true; }} onBlur={() => { weightFocused.current = false; void commit(); }} keyboardType="decimal-pad" placeholder={prevWeight ?? '—'} style={{ fontSize: 16, textAlign: 'center' }} />
+      <View className="flex-1" style={{ position: 'relative' }}>
+        <Input
+          value={weight}
+          onChangeText={setWeight}
+          onFocus={() => { weightFocused.current = true; }}
+          onBlur={() => { weightFocused.current = false; void commit(); }}
+          keyboardType="decimal-pad"
+          placeholder="—"
+          placeholderTextColor={V.textMuted}
+          style={{ fontSize: 16, textAlign: 'center' }}
+        />
+        {!weight && prevWeight ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontSize: 16, color: V.textMuted, opacity: 0.45, fontFamily: 'Georgia' }}>{prevWeight}</Text>
+          </View>
+        ) : null}
       </View>
       <View style={{ width: 24, alignItems: 'center' }}>
-        {saving ? <ActivityIndicator size="small" color={colors.subtext} /> : (
+        {saving ? (
+          <ActivityIndicator size="small" color={colors.subtext} />
+        ) : (
           <>
             <Animated.Text style={[{ position: 'absolute', color: colors.success, fontWeight: '700' }, savedStyle]}>✓</Animated.Text>
             <Animated.Text style={[{ position: 'absolute', color: colors.danger, fontWeight: '700' }, errorStyle]}>✗</Animated.Text>
@@ -181,7 +516,29 @@ function SetRow({ setNumber, showSetNumber = true, initialReps, initialWeight, o
   );
 }
 
-const ExerciseCard = React.memo(function ExerciseCard({ exercise, logs, dayKey, onLog, todayNote, previousNote, onSaveNote, previousLogs }: { exercise: Exercise; logs: Log[]; dayKey: string; onLog: (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => Promise<unknown>; todayNote?: string; previousNote?: string; onSaveNote: (notes: string) => Promise<unknown>; previousLogs?: Log[] }) {
+// ---------------------------------------------------------------------------
+// ExerciseCard
+// ---------------------------------------------------------------------------
+
+const ExerciseCard = React.memo(function ExerciseCard({
+  exercise,
+  logs,
+  dayKey,
+  onLog,
+  todayNote,
+  previousNote,
+  onSaveNote,
+  previousLogs,
+}: {
+  exercise: Exercise;
+  logs: Log[];
+  dayKey: string;
+  onLog: (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => Promise<unknown>;
+  todayNote?: string;
+  previousNote?: string;
+  onSaveNote: (notes: string) => Promise<unknown>;
+  previousLogs?: Log[];
+}) {
   const [open, setOpen] = useState(true);
   const [noteText, setNoteText] = useState(todayNote ?? '');
   const [noteSaving, setNoteSaving] = useState(false);
@@ -200,7 +557,11 @@ const ExerciseCard = React.memo(function ExerciseCard({ exercise, logs, dayKey, 
 
   const rowCount = exercise.trackSides ? exercise.sets * 2 : exercise.sets;
   const expandedHeight = rowCount * 76 + 180;
-  const bodyStyle = useAnimatedStyle(() => ({ opacity: openProgress.value, maxHeight: openProgress.value * expandedHeight, overflow: 'hidden' }));
+  const bodyStyle = useAnimatedStyle(() => ({
+    opacity: openProgress.value,
+    maxHeight: openProgress.value * expandedHeight,
+    overflow: 'hidden',
+  }));
 
   return (
     <Card>
@@ -229,6 +590,7 @@ const ExerciseCard = React.memo(function ExerciseCard({ exercise, logs, dayKey, 
             </View>
             <View style={{ width: 24 }} />
           </View>
+
           {Array.from({ length: exercise.sets }, (_, index) => {
             if (exercise.trackSides) {
               const leftLog = logs.find((log) => log.exerciseId === exercise._id && log.setNumber === index + 1 && log.side === 'left');
@@ -282,7 +644,9 @@ const ExerciseCard = React.memo(function ExerciseCard({ exercise, logs, dayKey, 
           })}
 
           {exercise.notes ? <Body color="subtext">{exercise.notes}</Body> : null}
-          {previousNote ? <Caption color="subtext">{t('workouts.last_time')} {previousNote}</Caption> : null}
+          {previousNote ? (
+            <Caption color="subtext">{t('workouts.last_time')} {previousNote}</Caption>
+          ) : null}
           <Input
             value={noteText}
             onChangeText={(value) => { setNoteText(value); setNoteSaveError(false); }}
@@ -310,11 +674,16 @@ const ExerciseCard = React.memo(function ExerciseCard({ exercise, logs, dayKey, 
   );
 });
 
+// ---------------------------------------------------------------------------
+// WorkoutsScreen
+// ---------------------------------------------------------------------------
+
 export function WorkoutsScreen() {
   const { colors } = useTheme();
-  const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDayKey, setSelectedDayKey] = useState(TODAY_KEY);
   const [plannerVisible, setPlannerVisible] = useState(false);
+
+  const weekOffset = useMemo(() => getWeekOffsetFromDayKey(selectedDayKey), [selectedDayKey]);
 
   const {
     isLoading,
@@ -345,75 +714,88 @@ export function WorkoutsScreen() {
     startKey: weekStartKey,
     endKey: weekEndKey,
   });
-  const assignedDayKeys = (weekAssignments ?? []).map((entry) => entry.dayKey);
 
-  const goToToday = () => {
-    setWeekOffset(0);
+  // Memoised to avoid a new array reference every render
+  const assignedDayKeys = useMemo(
+    () => (weekAssignments ?? []).map((entry) => entry.dayKey),
+    [weekAssignments],
+  );
+
+  const handleSelectDay = useCallback((key: string) => {
+    resetDayOpenProbe();
+    setSelectedDayKey(key);
+  }, [resetDayOpenProbe]);
+
+  const goToToday = useCallback(() => {
     setSelectedDayKey(TODAY_KEY);
-  };
+  }, []);
 
   return (
     <>
-      <KeyboardAwareScrollView style={{ flex: 1, backgroundColor: 'transparent' }} keyboardShouldPersistTaps="handled" bottomOffset={79} contentContainerStyle={{ padding: 16, gap: 16 }}>
+      <KeyboardAwareScrollView
+        style={{ flex: 1, backgroundColor: 'transparent' }}
+        keyboardShouldPersistTaps="handled"
+        bottomOffset={79}
+        contentContainerStyle={{ padding: 16, gap: 16 }}
+      >
         <Stack space={16}>
-
-          <WeekNav
-            weekOffset={weekOffset}
-            days={weekDays}
-            selectedKey={selectedDayKey}
+          <DayStripDatePicker
+            selectedDayKey={selectedDayKey}
             assignedDayKeys={assignedDayKeys}
             stepsReachedByDayKey={stepsReachedByDayKey}
             workoutDoneByDayKey={workoutDoneByDayKey}
-            onPrev={() => setWeekOffset((value) => value - 1)}
-            onNext={() => setWeekOffset((value) => Math.min(value + 1, 0))}
-            onSelectDay={(key) => {
-              resetDayOpenProbe();
-              setSelectedDayKey(key);
-            }}
-            onDateRangePress={goToToday}
+            onSelectDay={handleSelectDay}
+            onTodayPress={goToToday}
           />
 
           {!isLoading && displayContext ? (
-            <Button
-              label={displayContext.routine.name}
-              variant="primary"
-              fullWidth={false}
-              className="self-start max-w-full"
+            <Pressable
               onPress={() => setPlannerVisible(true)}
-            />
+              style={wsStyles.routineBtn}
+            >
+              <View pointerEvents="none" style={wsStyles.routineBtnMid} />
+              <View pointerEvents="none" style={wsStyles.routineBtnInner} />
+              <Text style={wsStyles.routineBtnLabel} numberOfLines={1}>{displayContext.routine.name}</Text>
+            </Pressable>
           ) : null}
 
           {isLoading ? <Body color="subtext">{t('workouts.loading_day')}</Body> : null}
 
           {!isLoading && displayContext === null ? (
             <OrnateCard>
-              <EmptyState
-                title={t('workouts.day_without_routine')}
-                actionLabel={t('workouts.assign_routine')}
-                onAction={() => setPlannerVisible(true)}
-                containerStyle={{ borderColor: V.gold, borderStyle: 'dashed', backgroundColor: V.creamLight }}
-              />
+              <View style={{ borderColor: V.gold, borderStyle: 'dashed', borderWidth: 1, borderRadius: 8, padding: 16, alignItems: 'center', gap: 12, backgroundColor: V.creamLight }}>
+                <Body>{t('workouts.day_without_routine')}</Body>
+                <Pressable onPress={() => setPlannerVisible(true)} style={wsStyles.routineBtn}>
+                  <View pointerEvents="none" style={wsStyles.routineBtnMid} />
+                  <View pointerEvents="none" style={wsStyles.routineBtnInner} />
+                  <Text style={wsStyles.routineBtnLabel}>{t('workouts.assign_routine')}</Text>
+                </Pressable>
+              </View>
             </OrnateCard>
           ) : null}
 
           {displayContext ? (
             <OrnateCard>
               <Stack space={12}>
-                {displayExercises && displayLogs ? displayExercises.map((exercise) => (
-                  <ExerciseCard
-                    key={exercise._id}
-                    exercise={exercise}
-                    logs={displayLogs}
-                    dayKey={selectedDayKey}
-                    onLog={handleLog}
-                    todayNote={displayNotes.find((note) => note.exerciseId === exercise._id)?.notes}
-                    previousNote={displayPreviousNotes.find((note) => note.exerciseId === exercise._id)?.notes}
-                    onSaveNote={(notes) => handleSaveNote(exercise._id, notes)}
-                    previousLogs={displayPreviousLogs}
-                  />
-                )) : null}
+                {displayExercises && displayLogs
+                  ? displayExercises.map((exercise) => (
+                    <ExerciseCard
+                      key={exercise._id}
+                      exercise={exercise}
+                      logs={displayLogs}
+                      dayKey={selectedDayKey}
+                      onLog={handleLog}
+                      todayNote={displayNotes.find((note) => note.exerciseId === exercise._id)?.notes}
+                      previousNote={displayPreviousNotes.find((note) => note.exerciseId === exercise._id)?.notes}
+                      onSaveNote={(notes) => handleSaveNote(exercise._id, notes)}
+                      previousLogs={displayPreviousLogs}
+                    />
+                  ))
+                  : null}
                 {displayExercises?.length === 0 ? (
-                  <Body color="subtext">{t('workouts.no_exercises_in_routine').replace('{name}', displayContext.routine.name)}</Body>
+                  <Body color="subtext">
+                    {t('workouts.no_exercises_in_routine').replace('{name}', displayContext.routine.name)}
+                  </Body>
                 ) : null}
               </Stack>
             </OrnateCard>
@@ -434,3 +816,38 @@ export function WorkoutsScreen() {
     </>
   );
 }
+
+const wsStyles = StyleSheet.create({
+  routineBtn: {
+    borderWidth: 2,
+    borderColor: V.goldDark,
+    borderRadius: 12,
+    backgroundColor: '#E0F2F1',
+    position: 'relative',
+    overflow: 'hidden',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+  },
+  routineBtnMid: {
+    position: 'absolute',
+    top: 2, right: 2, bottom: 2, left: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.12)',
+    borderRadius: 10,
+  },
+  routineBtnInner: {
+    position: 'absolute',
+    top: 4, right: 4, bottom: 4, left: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.07)',
+    borderRadius: 8,
+  },
+  routineBtnLabel: {
+    color: V.text,
+    fontFamily: 'Georgia',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+});

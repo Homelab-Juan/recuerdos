@@ -1,12 +1,12 @@
 import { t } from '@/src/i18n';
-import { Badge, Body, Button, Caption, Card, ChartCard, Section, StatCard, TitleL } from '@/ui/components';
+import { Badge, Body, Caption, Card, ChartCard, Section, StatCard, TitleL } from '@/ui/components';
 import { Grid, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { V } from '@/ui/theme/victorianTokens';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import { Pencil } from 'lucide-react-native';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, Pressable as RNPressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 type WeightTrendRange = 'all' | 'last_month';
@@ -112,10 +112,10 @@ function WeightTrendBars({ points }: { points: { dayKey: string; weight: number 
               <Line x1={0} y1={chartHeight} x2={chartWidth} y2={chartHeight} stroke={colors.border} strokeWidth={1} />
 
               {areaPath ? <Path d={areaPath} fill={colors.primarySoft} opacity={0.55} /> : null}
-              {linePath ? <Path d={linePath} stroke={colors.primary} strokeWidth={3} fill="none" /> : null}
+              {linePath ? <Path d={linePath} stroke="#5BB8AD" strokeWidth={3} fill="none" /> : null}
 
               {pointCoords.map((pt) => (
-                <Circle key={pt.dayKey} cx={pt.x} cy={pt.y} r={5.5} fill={colors.card} stroke={colors.primary} strokeWidth={3} />
+                <Circle key={pt.dayKey} cx={pt.x} cy={pt.y} r={5.5} fill={colors.card} stroke="#5BB8AD" strokeWidth={3} />
               ))}
             </Svg>
           ) : null}
@@ -219,14 +219,14 @@ export function HealthDashboardSection({
               </TitleL>
             </View>
             <Stack space={4} className="ml-auto items-end">
-              <Button
-                label={t('health.edit_setup')}
-                variant="primary"
-                fullWidth={false}
-                className="min-h-9 px-3"
-                rightIcon={<Pencil size={14} color={V.text} />}
-                onPress={onPressEditSetup}
-              />
+              <RNPressable onPress={onPressEditSetup} style={hdStyles.actionBtn}>
+                <View pointerEvents="none" style={hdStyles.actionBtnMid} />
+                <View pointerEvents="none" style={hdStyles.actionBtnInner} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={hdStyles.actionBtnLabel}>{t('health.edit_setup')}</Text>
+                  <Pencil size={14} color={V.text} />
+                </View>
+              </RNPressable>
             </Stack>
           </View>
 
@@ -243,7 +243,7 @@ export function HealthDashboardSection({
               overflow: 'hidden',
             }}
           >
-            <View style={{ height: '100%', width: `${progressPct}%`, backgroundColor: colors.success }} />
+            <View style={{ height: '100%', width: `${progressPct}%`, backgroundColor: '#B9E3DD' }} />
           </View>
 
           <View className="flex-row items-center justify-between">
@@ -277,6 +277,7 @@ export function HealthDashboardSection({
             label={t('health.difference_from_goal')}
             value={`${dashboard.differenceFromGoal?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
             progress={progressPct}
+            progressColor="#B9E3DD"
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
@@ -361,8 +362,8 @@ export function HealthDashboardSection({
               style={{
                 borderRadius: tokens.radius.md,
                 borderWidth: 1.5,
-                borderColor: weightTrendRange === 'all' ? colors.primary : colors.border,
-                backgroundColor: weightTrendRange === 'all' ? colors.primary : colors.primarySoft,
+                borderColor: weightTrendRange === 'all' ? '#a8d5cf' : colors.border,
+                backgroundColor: weightTrendRange === 'all' ? '#E0F2F1' : colors.primarySoft,
               }}
             >
               <Caption color={weightTrendRange === 'all' ? 'text' : 'subtext'}>
@@ -375,8 +376,8 @@ export function HealthDashboardSection({
               style={{
                 borderRadius: tokens.radius.md,
                 borderWidth: 1.5,
-                borderColor: weightTrendRange === 'last_month' ? colors.primary : colors.border,
-                backgroundColor: weightTrendRange === 'last_month' ? colors.primary : colors.primarySoft,
+                borderColor: weightTrendRange === 'last_month' ? '#a8d5cf' : colors.border,
+                backgroundColor: weightTrendRange === 'last_month' ? '#E0F2F1' : colors.primarySoft,
               }}
             >
               <Caption color={weightTrendRange === 'last_month' ? 'text' : 'subtext'}>
@@ -392,12 +393,11 @@ export function HealthDashboardSection({
           <Card.Content>
             <View className="gap-3">
               <Body color="subtext">{t('health.history_open_prompt')}</Body>
-              <Button
-                label={t('health.open_history')}
-                variant="primary"
-                fullWidth={false}
-                onPress={onPressOpenHistory}
-              />
+              <RNPressable onPress={onPressOpenHistory} style={[hdStyles.actionBtn, { alignSelf: 'flex-start' }]}>
+                <View pointerEvents="none" style={hdStyles.actionBtnMid} />
+                <View pointerEvents="none" style={hdStyles.actionBtnInner} />
+                <Text style={hdStyles.actionBtnLabel}>{t('health.open_history')}</Text>
+              </RNPressable>
             </View>
           </Card.Content>
         </Card>
@@ -405,3 +405,38 @@ export function HealthDashboardSection({
     </Stack>
   );
 }
+
+const hdStyles = StyleSheet.create({
+  actionBtn: {
+    borderWidth: 2,
+    borderColor: V.goldDark,
+    borderRadius: 10,
+    backgroundColor: '#E0F2F1',
+    position: 'relative',
+    overflow: 'hidden',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionBtnMid: {
+    position: 'absolute',
+    top: 2, right: 2, bottom: 2, left: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.12)',
+    borderRadius: 8,
+  },
+  actionBtnInner: {
+    position: 'absolute',
+    top: 4, right: 4, bottom: 4, left: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.07)',
+    borderRadius: 6,
+  },
+  actionBtnLabel: {
+    color: V.text,
+    fontFamily: 'Georgia',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+});

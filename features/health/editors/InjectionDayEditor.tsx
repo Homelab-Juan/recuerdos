@@ -6,22 +6,22 @@ import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import DateTimePicker from "@react-native-community/datetimepicker";
 import React from "react";
 import {
-    Keyboard,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    useWindowDimensions,
-    View,
+  Keyboard,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import Animated, {
-    Easing,
-    useAnimatedStyle,
-    useSharedValue,
-    withTiming,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
 } from "react-native-reanimated";
 
 type SideEffectEntry = {
@@ -247,7 +247,7 @@ export function InjectionDayEditor({
             </TouchableOpacity>
 
             {hasExistingEntry ? (
-              <TouchableOpacity style={styles.deleteBtn} onPress={onDelete}>
+              <TouchableOpacity style={shared.deleteBtn} onPress={onDelete}>
                 <Text style={styles.deleteText}>{t("common.delete")}</Text>
               </TouchableOpacity>
             ) : null}
@@ -311,15 +311,6 @@ const styles = StyleSheet.create({
     backgroundColor: V.cream,
     color: V.text,
     fontSize: 14,
-  },
-  deleteBtn: {
-    marginTop: 4,
-    backgroundColor: V.cream,
-    borderWidth: 1.5,
-    borderColor: V.goldDark,
-    borderRadius: 10,
-    alignItems: "center",
-    paddingVertical: 10,
   },
   deleteText: {
     color: V.text,

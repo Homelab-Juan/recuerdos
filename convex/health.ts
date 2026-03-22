@@ -1772,7 +1772,9 @@ export const listStepsHistory = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
 
-    const safeLimit = Math.max(10, Math.min(limit ?? 120, 300));
+    // Cap raised to 800 to cover the day strip (365 past days × potentially
+    // 2 events per day from external ingestion + manual entry).
+    const safeLimit = Math.max(10, Math.min(limit ?? 120, 800));
     const { stepsTracker } = await getUserHealthTrackers(ctx, userId);
     if (!stepsTracker) return [];
 
@@ -1784,8 +1786,18 @@ export const listStepsHistory = query({
       .order("desc")
       .take(safeLimit * 2);
 
-    return events
-      .filter((event) => !event.deletedAt && eventIsSteps(event))
+    const filtered = events.filter((event) => !event.deletedAt && eventIsSteps(event));
+
+    // Deduplicate by dayKey — keep the most recent event per day (already
+    // desc-ordered by occurredAt, so first seen wins).
+    const seenDays = new Set<string>();
+    const deduplicated = filtered.filter((event) => {
+      if (seenDays.has(event.dayKey)) return false;
+      seenDays.add(event.dayKey);
+      return true;
+    });
+
+    return deduplicated
       .slice(0, safeLimit)
       .map((event) => {
         const data = (event.data ?? {}) as Record<string, unknown>;

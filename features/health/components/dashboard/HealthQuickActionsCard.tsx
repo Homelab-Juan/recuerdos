@@ -34,7 +34,7 @@ export function HealthQuickActionsCard({ onSelectAction, showInjectionActions = 
             key={action.key}
             icon={action.icon}
             label={action.label}
-            cardStyle={{ borderColor: V.goldDark, backgroundColor: V.creamLight }}
+            cardStyle={{ borderColor: V.goldDark, backgroundColor: '#E0F2F1' }}
             onPress={() => onSelectAction(action.key)}
           />
         ))}

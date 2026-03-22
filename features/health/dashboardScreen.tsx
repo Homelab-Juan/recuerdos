@@ -364,7 +364,7 @@ export function HealthDashboardScreen() {
         <Stack space={12}>
           <Body>{t('health.log_side_effects')}</Body>
           <Body color="subtext">{t('health.no_active_cycle')}</Body>
-          <Button label={t('health.log_injection')} onPress={() => setActiveAction('injection')} />
+          <Button label={t('health.log_injection')} onPress={() => setActiveAction('injection')} style={{ backgroundColor: '#E0F2F1' }} />
         </Stack>
       </Modal>
 

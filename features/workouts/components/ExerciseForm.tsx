@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: V.goldDark,
     borderRadius: 12,
-    backgroundColor: V.creamLight,
+    backgroundColor: '#E0F2F1',
     position: 'relative',
     overflow: 'hidden',
   },
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     bottom: 2,
     left: 2,
     borderWidth: 1,
-    borderColor: V.gold,
+    borderColor: 'rgba(0,0,0,0.12)',
     borderRadius: 10,
   },
   buttonInner: {
@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
     bottom: 4,
     left: 4,
     borderWidth: 1,
-    borderColor: V.creamDark,
+    borderColor: 'rgba(0,0,0,0.07)',
     borderRadius: 8,
   },
   buttonLabel: {

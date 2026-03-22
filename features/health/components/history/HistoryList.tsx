@@ -1,10 +1,10 @@
-import { Body, Caption, EmptyState, IconButton, TitleM } from '@/ui/components';
+import { Body, Caption, EmptyState, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { OrnateCard } from '@/ui/victorian';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import React from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, StyleSheet, View } from 'react-native';
 
 type HistoryListItem = {
   id: string;
@@ -52,20 +52,20 @@ export function HistoryList({
                 </View>
               </Pressable>
               <View className="flex-row gap-2">
-                <IconButton
-                  icon={<Pencil size={16} color={colors.primary} />}
-                  tone="primary"
-                  className="min-h-9 min-w-9 px-2"
-                  accessibilityLabel={editLabel}
+                  <Pressable
                   onPress={() => onPressEdit(item.id)}
-                />
-                <IconButton
-                  icon={<Trash2 size={16} color={colors.danger} />}
-                  tone="danger"
-                  className="min-h-9 min-w-9 px-2"
-                  accessibilityLabel={deleteLabel}
+                  accessibilityLabel={editLabel}
+                  style={hlStyles.editBtn}
+                >
+                  <Pencil size={16} color={colors.primary} />
+                </Pressable>
+                <Pressable
                   onPress={() => onPressDelete(item.id)}
-                />
+                  accessibilityLabel={deleteLabel}
+                  style={hlStyles.deleteBtn}
+                >
+                  <Trash2 size={16} color={colors.danger} />
+                </Pressable>
               </View>
             </View>
             <Pressable onPress={() => onPressItem(item.id)}>
@@ -80,3 +80,26 @@ export function HistoryList({
     </Stack>
   );
 }
+
+const hlStyles = StyleSheet.create({
+  editBtn: {
+    width: 36, height: 36,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#a8d5cf',
+    backgroundColor: '#E0F2F1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  deleteBtn: {
+    width: 36, height: 36,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#f0b8cc',
+    backgroundColor: '#FCE4EC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+});

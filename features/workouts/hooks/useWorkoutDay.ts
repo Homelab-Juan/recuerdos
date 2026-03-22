@@ -61,14 +61,19 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, w
   );
 
   const weekDays = getWeekDays(weekOffset);
-  const weekStartKey = toDayKey(weekDays[0]);
-  const weekEndKey = toDayKey(weekDays[6]);
+
+  // Cover the full day strip (365 past + 7 future) so achievement tier
+  // badges render correctly for all visible days, not just the current week.
+  // Computed once outside render — same calendar day won't cause re-subscriptions.
+  const today = new Date();
+  const stripStartKey = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 365));
+  const stripEndKey   = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7));
 
   const weekVolume = useCachedQuery(api.workoutLogs.getVolumeForRange, {
-    startKey: weekStartKey,
-    endKey: weekEndKey,
+    startKey: stripStartKey,
+    endKey: stripEndKey,
   });
-  const stepsHistory = useCachedQuery(api.health.listStepsHistory, { limit: 200 });
+  const stepsHistory = useCachedQuery(api.health.listStepsHistory, { limit: 800 });
   const healthSetup = useCachedQuery(api.health.getSetupState, {});
 
   // ── Mutations ───────────────────────────────────────────────────────────
@@ -126,14 +131,16 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, w
   const workoutDoneByDayKey = Object.fromEntries(
     (weekVolume ?? []).map((row) => [row.dayKey, row.volume > 0]),
   ) as Record<string, boolean>;
+
+  // Map every entry in stepsHistory (covers full strip range) rather than
+  // only the 7 days in weekDays, so the achievement tier is correct for
+  // all visible days in the scrollable strip.
   const stepsReachedByDayKey = Object.fromEntries(
-    weekDays.map((day) => {
-      const dayKey = toDayKey(day);
-      const entry = (stepsHistory ?? []).find((item) => item.dayKey === dayKey);
-      const reached = entry
-        ? (monthlyGoalDailySteps ? entry.steps >= monthlyGoalDailySteps : entry.steps > 0)
-        : false;
-      return [dayKey, reached];
+    (stepsHistory ?? []).map((entry) => {
+      const reached = monthlyGoalDailySteps
+        ? entry.steps >= monthlyGoalDailySteps
+        : entry.steps > 0;
+      return [entry.dayKey, reached];
     }),
   ) as Record<string, boolean>;
 

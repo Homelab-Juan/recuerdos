@@ -44,12 +44,21 @@ export const healthSharedStyles = StyleSheet.create({
   },
   primaryBtn: {
     marginTop: 12,
-    backgroundColor: V.creamLight,
+    backgroundColor: "#E0F2F1",
     borderWidth: 2,
     borderColor: V.goldDark,
     borderRadius: 10,
     alignItems: "center",
     paddingVertical: 12,
+  },
+  deleteBtn: {
+    marginTop: 4,
+    backgroundColor: "#FCE4EC",
+    borderWidth: 1.5,
+    borderColor: V.goldDark,
+    borderRadius: 10,
+    alignItems: "center",
+    paddingVertical: 10,
   },
   primaryBtnDisabled: {
     opacity: 0.7,

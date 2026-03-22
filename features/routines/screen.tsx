@@ -24,18 +24,19 @@ type VictorianButtonProps = {
   disabled?: boolean;
   leftIcon?: React.ReactNode;
   className?: string;
+  tint?: string;
 };
 
-function VictorianButton({ label, onPress, disabled, leftIcon, className }: VictorianButtonProps) {
+function VictorianButton({ label, onPress, disabled, leftIcon, className, tint }: VictorianButtonProps) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       className={`min-h-11 flex-row items-center justify-center gap-2 px-4 ${className ?? ''}`}
-      style={[styles.victorianButtonOuter, disabled ? { opacity: 0.6 } : undefined]}
+      style={[styles.victorianButtonOuter, tint ? { backgroundColor: tint } : undefined, disabled ? { opacity: 0.6 } : undefined]}
     >
-      <View pointerEvents="none" style={styles.victorianButtonMid} />
-      <View pointerEvents="none" style={styles.victorianButtonInner} />
+      <View pointerEvents="none" style={[styles.victorianButtonMid, tint ? { borderColor: 'rgba(0,0,0,0.12)' } : undefined]} />
+      <View pointerEvents="none" style={[styles.victorianButtonInner, tint ? { borderColor: 'rgba(0,0,0,0.07)' } : undefined]} />
       <View className="flex-row items-center gap-2">
         {leftIcon}
         <Text style={styles.victorianButtonLabel}>{label}</Text>
@@ -47,13 +48,14 @@ function VictorianButton({ label, onPress, disabled, leftIcon, className }: Vict
 type VictorianIconButtonProps = {
   onPress: () => void;
   icon: React.ReactNode;
+  tint?: string;
 };
 
-function VictorianIconButton({ onPress, icon }: VictorianIconButtonProps) {
+function VictorianIconButton({ onPress, icon, tint }: VictorianIconButtonProps) {
   return (
-    <Pressable onPress={onPress} className="min-h-11 min-w-11 items-center justify-center px-3" style={styles.victorianButtonOuter}>
-      <View pointerEvents="none" style={styles.victorianButtonMid} />
-      <View pointerEvents="none" style={styles.victorianButtonInner} />
+    <Pressable onPress={onPress} className="min-h-11 min-w-11 items-center justify-center px-3" style={[styles.victorianButtonOuter, tint ? { backgroundColor: tint } : undefined]}>
+      <View pointerEvents="none" style={[styles.victorianButtonMid, tint ? { borderColor: 'rgba(0,0,0,0.12)' } : undefined]} />
+      <View pointerEvents="none" style={[styles.victorianButtonInner, tint ? { borderColor: 'rgba(0,0,0,0.07)' } : undefined]} />
       {icon}
     </Pressable>
   );
@@ -128,8 +130,8 @@ function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelete }: { 
             </Body>
           </View>
           <View className="flex-row gap-2">
-            <VictorianIconButton icon={<Pencil size={16} color={V.text} />} onPress={onEdit} />
-            <VictorianIconButton icon={<Trash2 size={16} color={V.text} />} onPress={onDelete} />
+            <VictorianIconButton icon={<Pencil size={16} color={V.text} />} onPress={onEdit} tint="#E0F2F1" />
+            <VictorianIconButton icon={<Trash2 size={16} color={V.text} />} onPress={onDelete} tint="#FCE4EC" />
           </View>
         </View>
       </View>
@@ -161,7 +163,7 @@ function CreateRoutineModal({ visible, onCreate, onClose }: { visible: boolean; 
           onSubmitEditing={commit}
           style={{ borderColor: V.gold, backgroundColor: V.cream }}
         />
-        <VictorianButton label={t('routines.create_routine')} onPress={commit} disabled={!name.trim()} />
+        <VictorianButton label={t('routines.create_routine')} onPress={commit} disabled={!name.trim()} tint="#E0F2F1" />
       </Stack>
     </Modal>
   );
@@ -333,12 +335,14 @@ export function RoutinesScreen() {
                   leftIcon={<Pencil size={16} color={V.text} />}
                   onPress={startRename}
                   className="px-3"
+                  tint="#E0F2F1"
                 />
                 <VictorianButton
                   label={t('common.delete')}
                   leftIcon={<Trash2 size={16} color={V.text} />}
                   onPress={handleDelete}
                   className="px-3"
+                  tint="#FCE4EC"
                 />
               </View>
               {renamingRoutine ? (
