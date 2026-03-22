@@ -25,7 +25,6 @@ const en = {
     workouts: "Workouts",
     routines: "Routines",
     health: "Health",
-    health_history: "Health History",
   },
   app: {
     loading: "Loading...",
@@ -153,6 +152,10 @@ const en = {
     history_empty_blood_glucose: "No blood glucose entries yet.",
     history_empty_effects: "No side effects entries yet.",
     history_empty_injections: "No injection cycles yet.",
+    dashboard_empty_title: "No data available",
+    dashboard_empty_description: "There is not enough data yet to display the dashboard.",
+    history_open_prompt: "Open your complete history to review and edit entries.",
+    open_history: "Open history",
     history_measurement_count_one: "measurement",
     history_measurement_count_other: "measurements",
     history_no_side_effects: "No side effects",

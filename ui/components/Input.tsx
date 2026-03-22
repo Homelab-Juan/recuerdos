@@ -1,5 +1,6 @@
 import { Body, Caption } from '@/ui/components/Typography';
 import { useTheme } from '@/ui/theme';
+import { V } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 
@@ -20,14 +21,14 @@ export function Input({ label, hint, error, className, style, ...props }: InputP
         style={[
           {
             borderWidth: 2,
-            borderColor: error ? colors.danger : colors.border,
+            borderColor: error ? V.goldDark : V.gold,
             borderRadius: tokens.radius.md,
-            backgroundColor: colors.card,
-            color: colors.text,
+            backgroundColor: V.cream,
+            color: V.text,
           },
           style,
         ]}
-        placeholderTextColor={colors.subtext}
+        placeholderTextColor={V.textMuted}
         {...props}
       />
       {error ? <Body color="danger">{error}</Body> : hint ? <Caption color="subtext">{hint}</Caption> : null}

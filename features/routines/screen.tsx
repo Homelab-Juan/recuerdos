@@ -6,23 +6,63 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Badge, Body, Button, Card, EmptyState, IconButton, Input, Modal, TitleM } from '@/ui/components';
+import { Body, EmptyState, Input, Modal, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { V } from '@/ui/theme/victorianTokens';
+import { OrnateCard, OrnateFrame } from '@/ui/victorian';
 import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 const EXERCISE_HEIGHT = 76;
 
-function RoutineRail({ routines, selectedId, onSelect, onAdd }: { routines: Routine[]; selectedId: Id<'routines'> | null; onSelect: (id: Id<'routines'>) => void; onAdd: () => void }) {
-  const { colors, tokens } = useTheme();
+type VictorianButtonProps = {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  leftIcon?: React.ReactNode;
+  className?: string;
+};
 
+function VictorianButton({ label, onPress, disabled, leftIcon, className }: VictorianButtonProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      className={`min-h-11 flex-row items-center justify-center gap-2 px-4 ${className ?? ''}`}
+      style={[styles.victorianButtonOuter, disabled ? { opacity: 0.6 } : undefined]}
+    >
+      <View pointerEvents="none" style={styles.victorianButtonMid} />
+      <View pointerEvents="none" style={styles.victorianButtonInner} />
+      <View className="flex-row items-center gap-2">
+        {leftIcon}
+        <Text style={styles.victorianButtonLabel}>{label}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+type VictorianIconButtonProps = {
+  onPress: () => void;
+  icon: React.ReactNode;
+};
+
+function VictorianIconButton({ onPress, icon }: VictorianIconButtonProps) {
+  return (
+    <Pressable onPress={onPress} className="min-h-11 min-w-11 items-center justify-center px-3" style={styles.victorianButtonOuter}>
+      <View pointerEvents="none" style={styles.victorianButtonMid} />
+      <View pointerEvents="none" style={styles.victorianButtonInner} />
+      {icon}
+    </Pressable>
+  );
+}
+
+function RoutineRail({ routines, selectedId, onSelect, onAdd }: { routines: Routine[]; selectedId: Id<'routines'> | null; onSelect: (id: Id<'routines'>) => void; onAdd: () => void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4, gap: 10 }}>
-      <IconButton icon={<Plus size={18} color={colors.primary} />} tone="primary" onPress={onAdd} />
+      <VictorianIconButton icon={<Plus size={18} color={V.text} />} onPress={onAdd} />
       {routines.map((routine) => {
         const active = routine._id === selectedId;
         return (
@@ -32,14 +72,18 @@ function RoutineRail({ routines, selectedId, onSelect, onAdd }: { routines: Rout
             style={{
               paddingHorizontal: 14,
               paddingVertical: 10,
-              borderRadius: tokens.radius.xl,
-              backgroundColor: active ? colors.primarySoft : colors.card,
-              borderWidth: 1.5,
-              borderColor: active ? colors.primary : colors.border,
+              borderRadius: 999,
+              backgroundColor: active ? V.creamDark : V.creamLight,
+              borderWidth: 2,
+              borderColor: V.goldDark,
               maxWidth: 160,
+              position: 'relative',
+              overflow: 'hidden',
             }}
           >
-            <Body color={active ? 'primary' : 'text'} numberOfLines={1}>{routine.name}</Body>
+            <View pointerEvents="none" style={styles.railPillMid} />
+            <View pointerEvents="none" style={styles.railPillInner} />
+            <Body style={{ color: V.text }} numberOfLines={1}>{routine.name}</Body>
           </Pressable>
         );
       })}
@@ -48,7 +92,6 @@ function RoutineRail({ routines, selectedId, onSelect, onAdd }: { routines: Rout
 }
 
 function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelete }: { exercise: Exercise; isDragging: boolean; showDivider: boolean; onEdit: () => void; onDelete: () => void }) {
-  const { colors } = useTheme();
   const scale = useSharedValue(1);
 
   useEffect(() => {
@@ -61,19 +104,23 @@ function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelete }: { 
     <Animated.View style={animatedStyle}>
       <View
         style={{
-          backgroundColor: isDragging ? colors.primarySoft : colors.card,
+          backgroundColor: isDragging ? V.creamDark : V.creamLight,
           borderBottomWidth: showDivider ? 1 : 0,
-          borderBottomColor: colors.border,
+          borderBottomColor: `${V.gold}66`,
           paddingVertical: 6,
           paddingHorizontal: 8,
         }}
       >
         <View className="flex-row items-center gap-3">
-          <GripVertical size={18} color={colors.subtext} />
+          <GripVertical size={18} color={V.textMuted} />
           <View className="flex-1 gap-1">
             <View className="flex-row items-center gap-2">
               <TitleM numberOfLines={1}>{exercise.name}</TitleM>
-              {exercise.trackSides ? <Badge label={t('routines.sides_badge')} tone="primary" /> : null}
+              {exercise.trackSides ? (
+                <View style={styles.sidesBadge}>
+                  <Text style={styles.sidesBadgeText}>{t('routines.sides_badge')}</Text>
+                </View>
+              ) : null}
             </View>
             <Body color="subtext" numberOfLines={1}>
               {exercise.sets} {t('routines.sets_x_reps')} {exercise.reps}
@@ -81,8 +128,8 @@ function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelete }: { 
             </Body>
           </View>
           <View className="flex-row gap-2">
-            <IconButton icon={<Pencil size={16} color={colors.primary} />} tone="primary" onPress={onEdit} />
-            <IconButton icon={<Trash2 size={16} color={colors.danger} />} tone="danger" onPress={onDelete} />
+            <VictorianIconButton icon={<Pencil size={16} color={V.text} />} onPress={onEdit} />
+            <VictorianIconButton icon={<Trash2 size={16} color={V.text} />} onPress={onDelete} />
           </View>
         </View>
       </View>
@@ -105,8 +152,16 @@ function CreateRoutineModal({ visible, onCreate, onClose }: { visible: boolean; 
     <Modal visible={visible} onClose={onClose}>
       <Stack space={12}>
         <TitleM>{t('routines.new_routine')}</TitleM>
-        <Input value={name} onChangeText={setName} placeholder={t('routines.new_routine_placeholder')} autoFocus returnKeyType="done" onSubmitEditing={commit} />
-        <Button label={t('routines.create_routine')} onPress={commit} disabled={!name.trim()} />
+        <Input
+          value={name}
+          onChangeText={setName}
+          placeholder={t('routines.new_routine_placeholder')}
+          autoFocus
+          returnKeyType="done"
+          onSubmitEditing={commit}
+          style={{ borderColor: V.gold, backgroundColor: V.cream }}
+        />
+        <VictorianButton label={t('routines.create_routine')} onPress={commit} disabled={!name.trim()} />
       </Stack>
     </Modal>
   );
@@ -149,7 +204,6 @@ function EditExerciseModal({
 }
 
 export function RoutinesScreen() {
-  const { colors } = useTheme();
   const [selectedId, setSelectedId] = useState<Id<'routines'> | null>(null);
   const [editingId, setEditingId] = useState<Id<'exercises'> | null>(null);
   const [createModalVisible, setCreateModalVisible] = useState(false);
@@ -253,7 +307,7 @@ export function RoutinesScreen() {
   const editingExercise = exercises?.find((exercise) => exercise._id === editingId) ?? null;
 
   return (
-    <KeyboardAwareScrollView style={{ flex: 1, backgroundColor: colors.background }} keyboardShouldPersistTaps="handled" bottomOffset={79} contentContainerStyle={{ padding: 16, gap: 16 }}>
+    <KeyboardAwareScrollView style={{ flex: 1, backgroundColor: 'transparent' }} keyboardShouldPersistTaps="handled" bottomOffset={79} contentContainerStyle={{ padding: 16, gap: 16 }}>
       <Stack space={16}>
 
         <RoutineRail routines={routines} selectedId={selectedId} onSelect={setSelectedId} onAdd={() => setCreateModalVisible(true)} />
@@ -268,39 +322,43 @@ export function RoutinesScreen() {
         {routines.length === 0 ? <EmptyState title={t('routines.no_routines')} /> : null}
 
         {selectedRoutine ? (
-          <Card>
+          <OrnateCard>
             <Stack space={12}>
               <View style={{ width: '100%' }}>
                 <TitleM numberOfLines={3} style={{ flexShrink: 1 }}>{selectedRoutine.name}</TitleM>
               </View>
               <View className="flex-row items-center gap-2" style={{ flexWrap: 'wrap' }}>
-                <Button
+                <VictorianButton
                   label={t('common.rename')}
-                  leftIcon={<Pencil size={16} color={colors.text} />}
+                  leftIcon={<Pencil size={16} color={V.text} />}
                   onPress={startRename}
-                  variant="primary"
-                  fullWidth={false}
-                  className="min-h-11 px-3"
+                  className="px-3"
                 />
-
-                <Button
+                <VictorianButton
                   label={t('common.delete')}
-                  leftIcon={<Trash2 size={16} color={colors.text} />}
+                  leftIcon={<Trash2 size={16} color={V.text} />}
                   onPress={handleDelete}
-                  variant="danger"
-                  fullWidth={false}
-                  className="min-h-11 px-3"
+                  className="px-3"
                 />
               </View>
               {renamingRoutine ? (
-                <Input value={renameText} onChangeText={setRenameText} autoFocus returnKeyType="done" onSubmitEditing={commitRename} onBlur={commitRename} selectTextOnFocus />
+                <Input
+                  value={renameText}
+                  onChangeText={setRenameText}
+                  autoFocus
+                  returnKeyType="done"
+                  onSubmitEditing={commitRename}
+                  onBlur={commitRename}
+                  selectTextOnFocus
+                  style={{ borderColor: V.gold, backgroundColor: V.cream }}
+                />
               ) : null}
             </Stack>
-          </Card>
+          </OrnateCard>
         ) : null}
 
         {exercises && exercises.length > 0 ? (
-          <Card style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+          <OrnateFrame contentStyle={{ paddingHorizontal: 8, paddingVertical: 4 }}>
             <SortableList
               data={exercises}
               itemHeight={EXERCISE_HEIGHT}
@@ -316,20 +374,90 @@ export function RoutinesScreen() {
                 />
               )}
             />
-          </Card>
+          </OrnateFrame>
         ) : null}
 
         {selectedRoutine && exercises?.length === 0 ? <EmptyState title={t('routines.no_exercises')} /> : null}
 
         {selectedRoutine ? (
-          <Card>
+          <OrnateCard>
             <Stack space={12}>
               <TitleM>{t('routines.new_exercise')}</TitleM>
               <ExerciseForm initialValues={DEFAULT_EXERCISE_VALUES} submitLabel={t('routines.add_exercise')} onSubmit={handleAddExercise} />
             </Stack>
-          </Card>
+          </OrnateCard>
         ) : null}
       </Stack>
     </KeyboardAwareScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  victorianButtonOuter: {
+    borderWidth: 2,
+    borderColor: V.goldDark,
+    borderRadius: 12,
+    backgroundColor: V.creamLight,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  victorianButtonMid: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderWidth: 1,
+    borderColor: V.gold,
+    borderRadius: 10,
+  },
+  victorianButtonInner: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderWidth: 1,
+    borderColor: V.creamDark,
+    borderRadius: 8,
+  },
+  victorianButtonLabel: {
+    color: V.text,
+    fontFamily: 'Georgia',
+    fontWeight: '600',
+  },
+  sidesBadge: {
+    borderWidth: 1.5,
+    borderColor: V.goldDark,
+    borderRadius: 999,
+    backgroundColor: V.cream,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  sidesBadgeText: {
+    color: V.textMuted,
+    fontFamily: 'Georgia',
+    fontWeight: '600',
+    fontSize: 11,
+  },
+  railPillMid: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderWidth: 1,
+    borderColor: V.gold,
+    borderRadius: 999,
+  },
+  railPillInner: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderWidth: 1,
+    borderColor: V.creamDark,
+    borderRadius: 999,
+  },
+});

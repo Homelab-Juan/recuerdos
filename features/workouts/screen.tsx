@@ -8,6 +8,8 @@ import { t } from '@/src/i18n';
 import { Badge, Body, Button, Caption, Card, Divider, EmptyState, Input, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
+import { V } from '@/ui/theme/victorianTokens';
+import { DayOrnament, OrnateCard, OrnateFrame } from '@/ui/victorian';
 import { getWeekDays, toDayKey } from '@/utils/dateUtils';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, View } from 'react-native';
@@ -28,15 +30,15 @@ function parseLocalizedDecimal(value: string): number {
   return Number.parseFloat(value.trim().replace(/,/g, '.'));
 }
 
-function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, onPrev, onNext, onSelectDay, onDateRangePress }: { weekOffset: number; days: Date[]; selectedKey: string; assignedDayKeys: string[]; onPrev: () => void; onNext: () => void; onSelectDay: (key: string) => void; onDateRangePress?: () => void }) {
-  const { colors, tokens } = useTheme();
+function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, stepsReachedByDayKey, workoutDoneByDayKey, onPrev, onNext, onSelectDay, onDateRangePress }: { weekOffset: number; days: Date[]; selectedKey: string; assignedDayKeys: string[]; stepsReachedByDayKey: Record<string, boolean>; workoutDoneByDayKey: Record<string, boolean>; onPrev: () => void; onNext: () => void; onSelectDay: (key: string) => void; onDateRangePress?: () => void }) {
+  const { colors } = useTheme();
   const assigned = new Set(assignedDayKeys);
   const monday = days[0];
   const sunday = days[6];
   const formatRange = (date: Date) => date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
 
   return (
-    <Card>
+    <OrnateFrame>
       <Stack space={4}>
         <View className="flex-row items-center justify-between">
           <Button label="‹" variant="ghost" fullWidth={false} onPress={onPrev} />
@@ -51,25 +53,32 @@ function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, onPrev, onNex
             const isSelected = key === selectedKey;
             const isToday = key === TODAY_KEY;
             const hasRoutine = assigned.has(key);
+            const stepsReached = Boolean(stepsReachedByDayKey[key]);
+            const workoutDone = Boolean(workoutDoneByDayKey[key]);
             return (
               <Pressable
                 key={key}
                 onPress={() => onSelectDay(key)}
                 style={{
                   flex: 1,
-                  borderWidth: 1.5,
-                  borderColor: isSelected ? colors.primary : colors.border,
-                  backgroundColor: isSelected ? colors.primarySoft : colors.card,
-                  borderRadius: tokens.radius.md,
-                  paddingVertical: 10,
+                  borderWidth: 2,
+                  borderColor: isSelected ? V.goldDark : V.goldDark,
+                  backgroundColor: isSelected ? V.creamDark : V.creamLight,
+                  borderRadius: 8,
+                  paddingVertical: 8,
+                  paddingHorizontal: 2,
                   alignItems: 'center',
+                  position: 'relative',
+                  overflow: 'hidden',
                 }}
               >
-                <Caption style={{ color: '#000000' }}>{label}</Caption>
-                <Body style={{ fontWeight: '700', color: '#000000' }}>{days[index].getDate()}</Body>
+                <View pointerEvents="none" style={{ position: 'absolute', top: 2, left: 2, right: 2, bottom: 2, borderWidth: 1, borderColor: V.gold, borderRadius: 6 }} />
+                <View pointerEvents="none" style={{ position: 'absolute', top: 4, left: 4, right: 4, bottom: 4, borderWidth: 1, borderColor: V.creamDark, borderRadius: 5 }} />
+                <Caption style={{ color: V.text }}>{label}</Caption>
+                <Body style={{ fontWeight: '700', color: V.text }}>{days[index].getDate()}</Body>
                 <View
                   style={{
-                    marginTop: 4,
+                    marginTop: 2,
                     width: 8,
                     height: 8,
                     borderRadius: 999,
@@ -81,12 +90,15 @@ function WeekNav({ weekOffset, days, selectedKey, assignedDayKeys, onPrev, onNex
                     opacity: hasRoutine ? 1 : 0,
                   }}
                 />
+                <View style={{ position: 'absolute', bottom: 4, alignSelf: 'center' }}>
+                  <DayOrnament stepsReached={stepsReached} workoutDone={workoutDone} />
+                </View>
               </Pressable>
             );
           })}
         </View>
       </Stack>
-    </Card>
+    </OrnateFrame>
   );
 }
 
@@ -315,12 +327,14 @@ export function WorkoutsScreen() {
     routineId,
     plannerLoading,
     plannerRoutines,
+    stepsReachedByDayKey,
+    workoutDoneByDayKey,
     handleLog,
     handleSaveNote,
     handleAssignRoutine,
     handleUnassignDay,
     resetDayOpenProbe,
-  } = useWorkoutDay(selectedDayKey, plannerVisible);
+  } = useWorkoutDay(selectedDayKey, plannerVisible, weekOffset);
 
   useKeyboardAction(t('common.save'), () => Keyboard.dismiss());
 
@@ -340,7 +354,7 @@ export function WorkoutsScreen() {
 
   return (
     <>
-      <KeyboardAwareScrollView style={{ flex: 1, backgroundColor: colors.background }} keyboardShouldPersistTaps="handled" bottomOffset={79} contentContainerStyle={{ padding: 16, gap: 16 }}>
+      <KeyboardAwareScrollView style={{ flex: 1, backgroundColor: 'transparent' }} keyboardShouldPersistTaps="handled" bottomOffset={79} contentContainerStyle={{ padding: 16, gap: 16 }}>
         <Stack space={16}>
 
           <WeekNav
@@ -348,6 +362,8 @@ export function WorkoutsScreen() {
             days={weekDays}
             selectedKey={selectedDayKey}
             assignedDayKeys={assignedDayKeys}
+            stepsReachedByDayKey={stepsReachedByDayKey}
+            workoutDoneByDayKey={workoutDoneByDayKey}
             onPrev={() => setWeekOffset((value) => value - 1)}
             onNext={() => setWeekOffset((value) => Math.min(value + 1, 0))}
             onSelectDay={(key) => {
@@ -370,29 +386,37 @@ export function WorkoutsScreen() {
           {isLoading ? <Body color="subtext">{t('workouts.loading_day')}</Body> : null}
 
           {!isLoading && displayContext === null ? (
-            <EmptyState
-              title={t('workouts.day_without_routine')}
-              actionLabel={t('workouts.assign_routine')}
-              onAction={() => setPlannerVisible(true)}
-            />
+            <OrnateCard>
+              <EmptyState
+                title={t('workouts.day_without_routine')}
+                actionLabel={t('workouts.assign_routine')}
+                onAction={() => setPlannerVisible(true)}
+                containerStyle={{ borderColor: V.gold, borderStyle: 'dashed', backgroundColor: V.creamLight }}
+              />
+            </OrnateCard>
           ) : null}
 
-          {displayExercises && displayLogs ? displayExercises.map((exercise) => (
-            <ExerciseCard
-              key={exercise._id}
-              exercise={exercise}
-              logs={displayLogs}
-              dayKey={selectedDayKey}
-              onLog={handleLog}
-              todayNote={displayNotes.find((note) => note.exerciseId === exercise._id)?.notes}
-              previousNote={displayPreviousNotes.find((note) => note.exerciseId === exercise._id)?.notes}
-              onSaveNote={(notes) => handleSaveNote(exercise._id, notes)}
-              previousLogs={displayPreviousLogs}
-            />
-          )) : null}
-
-          {displayExercises?.length === 0 && displayContext ? (
-            <Body color="subtext">{t('workouts.no_exercises_in_routine').replace('{name}', displayContext.routine.name)}</Body>
+          {displayContext ? (
+            <OrnateCard>
+              <Stack space={12}>
+                {displayExercises && displayLogs ? displayExercises.map((exercise) => (
+                  <ExerciseCard
+                    key={exercise._id}
+                    exercise={exercise}
+                    logs={displayLogs}
+                    dayKey={selectedDayKey}
+                    onLog={handleLog}
+                    todayNote={displayNotes.find((note) => note.exerciseId === exercise._id)?.notes}
+                    previousNote={displayPreviousNotes.find((note) => note.exerciseId === exercise._id)?.notes}
+                    onSaveNote={(notes) => handleSaveNote(exercise._id, notes)}
+                    previousLogs={displayPreviousLogs}
+                  />
+                )) : null}
+                {displayExercises?.length === 0 ? (
+                  <Body color="subtext">{t('workouts.no_exercises_in_routine').replace('{name}', displayContext.routine.name)}</Body>
+                ) : null}
+              </Stack>
+            </OrnateCard>
           ) : null}
         </Stack>
       </KeyboardAwareScrollView>

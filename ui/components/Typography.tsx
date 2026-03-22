@@ -1,4 +1,5 @@
 import { useTheme } from '@/ui/theme';
+import { VFont } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { Text, type TextProps, type TextStyle } from 'react-native';
 
@@ -23,45 +24,45 @@ function Typography({
     titleXL: {
       fontSize: tokens.fontSizes.titleXL,
       lineHeight: tokens.lineHeights.titleXL,
-      fontWeight: tokens.textWeights.bold,
+      ...VFont.heading,
       letterSpacing: -0.4,
     },
     titleL: {
       fontSize: tokens.fontSizes.titleL,
       lineHeight: tokens.lineHeights.titleL,
-      fontWeight: tokens.textWeights.bold,
+      ...VFont.heading,
       letterSpacing: -0.2,
     },
     titleM: {
       fontSize: tokens.fontSizes.titleM,
       lineHeight: tokens.lineHeights.titleM,
-      fontWeight: tokens.textWeights.semibold,
+      ...VFont.heading,
     },
     body: {
       fontSize: tokens.fontSizes.body,
       lineHeight: tokens.lineHeights.body,
-      fontWeight: tokens.textWeights.regular,
+      ...VFont.body,
     },
     caption: {
       fontSize: tokens.fontSizes.caption,
       lineHeight: tokens.lineHeights.caption,
-      fontWeight: tokens.textWeights.medium,
+      ...VFont.label,
     },
     micro: {
       fontSize: tokens.fontSizes.micro,
       lineHeight: tokens.lineHeights.micro,
-      fontWeight: tokens.textWeights.medium,
+      ...VFont.label,
       textTransform: 'uppercase',
       letterSpacing: 0.4,
     },
   };
 
   const colorMap = {
-    text: '#000000',
-    subtext: '#000000',
-    primary: '#000000',
-    danger: '#000000',
-    success: '#000000',
+    text: colors.text,
+    subtext: colors.subtext,
+    primary: colors.text,
+    danger: colors.text,
+    success: colors.text,
   };
 
   return (

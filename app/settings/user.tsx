@@ -4,10 +4,12 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Body, Button, Caption, Card, Section, TitleL, TitleM } from '@/ui/components';
+import { Body, Button, Caption, Section, TitleL, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { themes } from '@/ui/theme/themes';
+import { V } from '@/ui/theme/victorianTokens';
+import { OrnateCard, OrnateFrame, OvalFrame } from '@/ui/victorian';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import React from 'react';
@@ -95,110 +97,96 @@ function UserSettingsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: V.cream }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }}
         keyboardShouldPersistTaps="handled"
       >
         <Stack space={16}>
-          <Card>
+          <OrnateFrame>
             <View className="items-center gap-4">
-              <View
-                style={{
-                  width: 92,
-                  height: 92,
-                  borderRadius: 46,
-                  backgroundColor: colors.primarySoft,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderWidth: 1.5,
-                  borderColor: colors.border,
-                  overflow: 'hidden',
-                }}
-              >
+              <OvalFrame size={92}>
                 {user.image ? (
                   <Image
                     source={{ uri: user.image }}
-                    style={{ width: 92, height: 92 }}
+                    style={{ width: 76, height: 102, borderRadius: 44 }}
                     resizeMode="cover"
                   />
                 ) : (
                   <TitleM color="primary">{initials}</TitleM>
                 )}
-              </View>
+              </OvalFrame>
 
               <View className="items-center gap-1">
                 <TitleL align="center">{t('user.greeting')} {user.name ?? ''}</TitleL>
                 {user.email ? <Caption color="subtext" align="center">{user.email}</Caption> : null}
               </View>
             </View>
-          </Card>
+          </OrnateFrame>
 
           <Section title={t('settings.theme_title')}>
-            <View style={{ backgroundColor: colors.card, borderRadius: 12, padding: 16, borderWidth: 1.5, borderColor: colors.border }}>
-              <Body style={{ fontWeight: '700', marginBottom: 12, color: colors.text }}>Cupcake</Body>
-              <View className="flex-row items-center gap-2" style={{ marginBottom: 12 }}>
-                {themeSwatches.map((tone, index) => (
-                  <View
-                    key={index}
-                    style={{
-                      width: 16,
-                      height: 16,
-                      borderRadius: 8,
-                      backgroundColor: tone,
-                      borderWidth: 1.5,
-                      borderColor: colors.border,
-                    }}
-                  />
-                ))}
-              </View>
-              <View
-                style={{
-                  height: 8,
-                  borderRadius: 999,
-                  backgroundColor: colors.background,
-                  borderWidth: 1.5,
-                  borderColor: colors.border,
-                }}
-              >
+            <OrnateCard>
+              <View style={{ backgroundColor: V.creamLight, borderRadius: 12, padding: 16, borderWidth: 1.5, borderColor: V.gold }}>
+                <Body style={{ fontWeight: '700', marginBottom: 12, color: colors.text }}>Cupcake</Body>
+                <View className="flex-row items-center gap-2" style={{ marginBottom: 12 }}>
+                  {themeSwatches.map((tone, index) => (
+                    <View
+                      key={index}
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: 8,
+                        backgroundColor: tone,
+                        borderWidth: 1.5,
+                        borderColor: colors.border,
+                      }}
+                    />
+                  ))}
+                </View>
                 <View
                   style={{
-                    width: '52%',
-                    height: '100%',
+                    height: 8,
                     borderRadius: 999,
-                    backgroundColor: colors.primary,
+                    backgroundColor: V.cream,
+                    borderWidth: 1.5,
+                    borderColor: V.gold,
                   }}
-                />
+                >
+                  <View
+                    style={{
+                      width: '52%',
+                      height: '100%',
+                      borderRadius: 999,
+                      backgroundColor: colors.primary,
+                    }}
+                  />
+                </View>
               </View>
-            </View>
+            </OrnateCard>
           </Section>
 
           <Section
             title={t('settings.external_secret_title')}
           >
-            <Card>
-              <Card.Content>
-                <Stack space={12}>
-                  <Caption color="subtext">{t('settings.external_secret_description')}</Caption>
-                  <View
-                    style={{
-                      borderWidth: 1.5,
-                      borderColor: colors.border,
-                      borderRadius: tokens.radius.md,
-                      backgroundColor: colors.card,
-                      paddingHorizontal: 12,
-                      paddingVertical: 10,
-                    }}
-                  >
-                    <Body style={{ fontFamily: 'monospace' }}>
-                      {ingestionSecret ?? t('settings.external_secret_loading')}
-                    </Body>
-                  </View>
-                  <Caption color="danger">{t('settings.external_secret_private_warning')}</Caption>
-                </Stack>
-              </Card.Content>
-              <Card.Actions style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+            <OrnateCard>
+              <Stack space={12}>
+                <Caption color="subtext">{t('settings.external_secret_description')}</Caption>
+                <View
+                  style={{
+                    borderWidth: 1.5,
+                    borderColor: V.gold,
+                    borderRadius: tokens.radius.md,
+                    backgroundColor: V.creamLight,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                  }}
+                >
+                  <Body style={{ fontFamily: 'monospace' }}>
+                    {ingestionSecret ?? t('settings.external_secret_loading')}
+                  </Body>
+                </View>
+                <Caption color="danger">{t('settings.external_secret_private_warning')}</Caption>
                 <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Button
@@ -217,16 +205,18 @@ function UserSettingsScreen() {
                     />
                   </View>
                 </View>
-              </Card.Actions>
-            </Card>
+              </Stack>
+            </OrnateCard>
           </Section>
 
-          <Button
-            label={t('auth.sign_out')}
-            variant="danger"
-            onPress={() => void handleSignOut()}
-            disabled={isSigningOut}
-          />
+          <OrnateCard>
+            <Button
+              label={t('auth.sign_out')}
+              variant="danger"
+              onPress={() => void handleSignOut()}
+              disabled={isSigningOut}
+            />
+          </OrnateCard>
         </Stack>
       </ScrollView>
     </View>

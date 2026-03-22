@@ -13,7 +13,7 @@ export default function HealthHistoryRoute() {
 
   return (
     <ProtectedRoute>
-      <RouteErrorBoundary contextLabel={t('tabs.health_history')}>
+      <RouteErrorBoundary contextLabel={t('health.history_title')}>
         <HealthHistoryScreen />
       </RouteErrorBoundary>
     </ProtectedRoute>

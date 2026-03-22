@@ -1,10 +1,11 @@
 import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
 import { t } from '@/src/i18n';
-import { Body, Button, Input } from '@/ui/components';
+import { Body, Input } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
+import { V } from '@/ui/theme/victorianTokens';
 import React, { useState } from 'react';
-import { Keyboard, Switch, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 export type ExerciseFormValues = {
   name: string;
@@ -60,6 +61,7 @@ export function ExerciseForm({
         returnKeyType="done"
         onSubmitEditing={submit}
         autoFocus={autoFocusName}
+        style={{ borderColor: V.gold, backgroundColor: V.cream }}
       />
 
       <View className="flex-row gap-3">
@@ -69,6 +71,7 @@ export function ExerciseForm({
             value={sets}
             onChangeText={setSets}
             keyboardType="number-pad"
+            style={{ borderColor: V.gold, backgroundColor: V.cream }}
           />
         </View>
         <View className="flex-1">
@@ -77,13 +80,14 @@ export function ExerciseForm({
             value={reps}
             onChangeText={setReps}
             keyboardType="number-pad"
+            style={{ borderColor: V.gold, backgroundColor: V.cream }}
           />
         </View>
       </View>
 
       <View
         className="min-h-12 flex-row items-center justify-between rounded-xl border px-3 py-3"
-        style={{ borderColor: colors.border, backgroundColor: colors.card }}
+        style={{ borderColor: V.gold, backgroundColor: V.cream }}
       >
         <View style={{ flex: 1, minWidth: 0, paddingRight: tokens.spacing[12] }}>
           <Body>{t('exercise_form.track_sides')}</Body>
@@ -92,8 +96,8 @@ export function ExerciseForm({
           <Switch
             value={trackSides}
             onValueChange={setTrackSides}
-            trackColor={{ false: colors.border, true: colors.primary }}
-            thumbColor={colors.card}
+            trackColor={{ false: V.creamDark, true: V.goldDark }}
+            thumbColor={V.creamLight}
           />
         </View>
       </View>
@@ -104,21 +108,64 @@ export function ExerciseForm({
         placeholder={t('exercise_form.notes_optional')}
         multiline
         numberOfLines={3}
-        style={{ minHeight: 88, textAlignVertical: 'top', paddingTop: 12 }}
+        style={{ minHeight: 88, textAlignVertical: 'top', paddingTop: 12, borderColor: V.gold, backgroundColor: V.cream }}
       />
 
       <View className="flex-row gap-3">
-        <Button
-          label={submitLabel}
+        <Pressable
           onPress={submit}
           disabled={!name.trim()}
-          fullWidth={!onCancel}
-          className={onCancel ? 'flex-1' : ''}
-        />
+          className={`min-h-11 items-center justify-center px-4 ${onCancel ? 'flex-1' : 'w-full'}`}
+          style={[styles.buttonOuter, !name.trim() ? { opacity: 0.6 } : undefined]}
+        >
+          <View pointerEvents="none" style={styles.buttonMid} />
+          <View pointerEvents="none" style={styles.buttonInner} />
+          <Text style={styles.buttonLabel}>{submitLabel}</Text>
+        </Pressable>
         {onCancel ? (
-          <Button label={t('common.cancel')} variant="ghost" onPress={onCancel} fullWidth={false} />
+          <Pressable onPress={onCancel} className="min-h-11 flex-1 items-center justify-center px-4" style={styles.buttonOuter}>
+            <View pointerEvents="none" style={styles.buttonMid} />
+            <View pointerEvents="none" style={styles.buttonInner} />
+            <Text style={styles.buttonLabel}>{t('common.cancel')}</Text>
+          </Pressable>
         ) : null}
       </View>
     </Stack>
   );
 }
+
+const styles = StyleSheet.create({
+  buttonOuter: {
+    borderWidth: 2,
+    borderColor: V.goldDark,
+    borderRadius: 12,
+    backgroundColor: V.creamLight,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  buttonMid: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderWidth: 1,
+    borderColor: V.gold,
+    borderRadius: 10,
+  },
+  buttonInner: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderWidth: 1,
+    borderColor: V.creamDark,
+    borderRadius: 8,
+  },
+  buttonLabel: {
+    color: V.text,
+    fontFamily: 'Georgia',
+    fontWeight: '600',
+  },
+});

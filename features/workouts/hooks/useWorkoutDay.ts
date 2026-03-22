@@ -2,7 +2,7 @@ import type { Exercise, Log, NoteDoc, Routine } from '@/features/workouts/types/
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
-import { toDayKey } from '@/utils/dateUtils';
+import { getWeekDays, toDayKey } from '@/utils/dateUtils';
 import { useCallback, useEffect, useRef } from 'react';
 
 // ─── Dev telemetry (dev-only, no-op in prod) ──────────────────────────────────
@@ -22,7 +22,7 @@ function devLog(event: string, data?: Record<string, unknown>) {
  * The caller (Workouts component) owns only UI-navigation state: weekOffset,
  * selectedDayKey, and plannerVisible.  Everything else lives here.
  */
-export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean) {
+export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, weekOffset = 0) {
   // ── Latency probes ──────────────────────────────────────────────────────
   const dayOpenTimeRef = useRef<number | null>(Date.now());
   const prevSessionRequestTimeRef = useRef<number | null>(null);
@@ -59,6 +59,17 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean) {
     api.routines.listAll,
     plannerVisible ? {} : 'skip',
   );
+
+  const weekDays = getWeekDays(weekOffset);
+  const weekStartKey = toDayKey(weekDays[0]);
+  const weekEndKey = toDayKey(weekDays[6]);
+
+  const weekVolume = useCachedQuery(api.workoutLogs.getVolumeForRange, {
+    startKey: weekStartKey,
+    endKey: weekEndKey,
+  });
+  const stepsHistory = useCachedQuery(api.health.listStepsHistory, { limit: 200 });
+  const healthSetup = useCachedQuery(api.health.getSetupState, {});
 
   // ── Mutations ───────────────────────────────────────────────────────────
   const logSet = useConvexMutation(api.workoutLogs.logSet);
@@ -111,6 +122,20 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean) {
   const displayPreviousLogs = (previousLogs ?? []) as Log[];
 
   const isLoading = displayContext === undefined;
+  const monthlyGoalDailySteps = healthSetup?.monthlyGoalDailySteps;
+  const workoutDoneByDayKey = Object.fromEntries(
+    (weekVolume ?? []).map((row) => [row.dayKey, row.volume > 0]),
+  ) as Record<string, boolean>;
+  const stepsReachedByDayKey = Object.fromEntries(
+    weekDays.map((day) => {
+      const dayKey = toDayKey(day);
+      const entry = (stepsHistory ?? []).find((item) => item.dayKey === dayKey);
+      const reached = entry
+        ? (monthlyGoalDailySteps ? entry.steps >= monthlyGoalDailySteps : entry.steps > 0)
+        : false;
+      return [dayKey, reached];
+    }),
+  ) as Record<string, boolean>;
 
   // ── Telemetry effects ────────────────────────────────────────────────────
 
@@ -157,6 +182,8 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean) {
     displayNotes,
     displayPreviousNotes,
     displayPreviousLogs,
+    stepsReachedByDayKey,
+    workoutDoneByDayKey,
     // Derived IDs used by caller
     routineId,
     plannerLoading: plannerVisible && plannerRoutinesData === undefined,

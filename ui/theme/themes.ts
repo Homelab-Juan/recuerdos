@@ -1,3 +1,5 @@
+import { V } from '@/ui/theme/victorianTokens';
+
 export type ThemeName = 'cupcake';
 
 export type ThemeColors = {
@@ -28,22 +30,22 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
   cupcake: {
     name: 'cupcake',
     label: 'Cupcake',
-    palette: ['#f4f0e8', '#f4f0e8', '#D9CDE4', '#F7C7D9', '#B9E3DD', '#A6CCE3', '#000000'],
+    palette: [V.cream, V.creamLight, V.creamDark, V.gold, V.goldDark, V.text, V.textMuted],
     colors: {
-      primary: '#A6CCE3',
-      primarySoft: '#f4f0e8',
-      accent: '#F7C7D9',
-      accentSoft: '#FCE4EC',
-      background: '#f4f0e8',
-      card: '#f4f0e8',
-      border: '#F7C7D9',
-      navbar: '#D9CDE4',
-      text: '#000000',
-      subtext: '#000000',
-      success: '#B9E3DD',
-      successSoft: '#E0F2F1',
-      danger: '#F7C7D9',
-      dangerSoft: '#FCE4EC',
+      primary: V.goldDark,
+      primarySoft: V.creamLight,
+      accent: V.gold,
+      accentSoft: V.cream,
+      background: V.cream,
+      card: V.creamLight,
+      border: V.gold,
+      navbar: V.creamLight,
+      text: V.text,
+      subtext: V.textMuted,
+      success: V.goldDark,
+      successSoft: V.cream,
+      danger: V.goldDark,
+      dangerSoft: V.cream,
     },
   },
 };

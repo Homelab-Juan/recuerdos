@@ -1,6 +1,7 @@
-import { Body, Caption, Card, EmptyState, IconButton, TitleM } from '@/ui/components';
+import { Body, Caption, EmptyState, IconButton, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
+import { OrnateCard } from '@/ui/victorian';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import React from "react";
 import { Pressable, View } from "react-native";
@@ -41,7 +42,7 @@ export function HistoryList({
   return (
     <Stack space={12}>
       {items.map((item) => (
-        <Card key={item.id}>
+        <OrnateCard key={item.id}>
           <Stack space={8}>
             <View className="flex-row items-start justify-between gap-3">
               <Pressable className="flex-1" onPress={() => onPressItem(item.id)}>
@@ -51,20 +52,20 @@ export function HistoryList({
                 </View>
               </Pressable>
               <View className="flex-row gap-2">
-              <IconButton
-                icon={<Pencil size={16} color={colors.primary} />}
-                tone="primary"
-                className="min-h-9 min-w-9 px-2"
-                accessibilityLabel={editLabel}
-                onPress={() => onPressEdit(item.id)}
-              />
-              <IconButton
-                icon={<Trash2 size={16} color={colors.danger} />}
-                tone="danger"
-                className="min-h-9 min-w-9 px-2"
-                accessibilityLabel={deleteLabel}
-                onPress={() => onPressDelete(item.id)}
-              />
+                <IconButton
+                  icon={<Pencil size={16} color={colors.primary} />}
+                  tone="primary"
+                  className="min-h-9 min-w-9 px-2"
+                  accessibilityLabel={editLabel}
+                  onPress={() => onPressEdit(item.id)}
+                />
+                <IconButton
+                  icon={<Trash2 size={16} color={colors.danger} />}
+                  tone="danger"
+                  className="min-h-9 min-w-9 px-2"
+                  accessibilityLabel={deleteLabel}
+                  onPress={() => onPressDelete(item.id)}
+                />
               </View>
             </View>
             <Pressable onPress={() => onPressItem(item.id)}>
@@ -74,7 +75,7 @@ export function HistoryList({
               </View>
             </Pressable>
           </Stack>
-        </Card>
+        </OrnateCard>
       ))}
     </Stack>
   );

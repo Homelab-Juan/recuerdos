@@ -1,4 +1,5 @@
 import { useTheme } from '@/ui/theme';
+import { V } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { View, type ViewProps } from 'react-native';
 
@@ -9,23 +10,27 @@ type CardComposition = React.FC<ViewProps> & {
 };
 
 const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props }) => {
-  const { colors, tokens } = useTheme();
+  const { tokens } = useTheme();
 
   return (
     <View
       className={`rounded-xl border p-4 ${className ?? ''}`}
       style={[
         {
-          backgroundColor: colors.card,
-          borderColor: colors.border,
+          backgroundColor: V.creamLight,
+          borderColor: V.goldDark,
           borderWidth: 2,
           borderRadius: tokens.radius.lg,
+          position: 'relative',
+          overflow: 'hidden',
         },
         tokens.shadows.sm,
         style,
       ]}
       {...props}
     >
+      <View pointerEvents="none" style={{ position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderWidth: 1, borderColor: V.gold, borderRadius: tokens.radius.lg - 3 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', top: 6, right: 6, bottom: 6, left: 6, borderWidth: 1, borderColor: V.creamDark, borderRadius: tokens.radius.lg - 6, opacity: 0.9 }} />
       {children}
     </View>
   );

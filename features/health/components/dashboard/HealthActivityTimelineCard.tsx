@@ -1,6 +1,7 @@
 import { t } from '@/src/i18n';
 import { Body, Caption, Card, EmptyState, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
+import { V } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -30,7 +31,7 @@ function formatDateTime(ts: number): string {
 
 export function HealthActivityTimelineCard({ items, onPressItem }: HealthActivityTimelineCardProps) {
   if (items.length === 0) {
-    return <EmptyState title={t('health.activity_empty')} />;
+    return <EmptyState title={t('health.dashboard_empty_title')} description={t('health.history_open_prompt')} />;
   }
 
   return (
@@ -47,7 +48,7 @@ export function HealthActivityTimelineCard({ items, onPressItem }: HealthActivit
               accessibilityRole="button"
               className="gap-1 rounded-xl border p-3"
               style={({ pressed }) => ({
-                borderColor: '#e3e8f5',
+                borderColor: V.gold,
                 opacity: pressed ? 0.75 : 1,
               })}
             >

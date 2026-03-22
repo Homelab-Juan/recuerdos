@@ -1,5 +1,6 @@
 import { Caption } from '@/ui/components/Typography';
 import { useTheme } from '@/ui/theme';
+import { V } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { View } from 'react-native';
 
@@ -9,20 +10,20 @@ type BadgeProps = {
 };
 
 export function Badge({ label, tone = 'neutral' }: BadgeProps) {
-  const { colors, tokens } = useTheme();
+  const { tokens } = useTheme();
 
   const background = {
-    primary: colors.primarySoft,
-    success: colors.successSoft,
-    danger: colors.dangerSoft,
-    neutral: colors.background,
+    primary: V.cream,
+    success: V.cream,
+    danger: V.cream,
+    neutral: V.creamLight,
   };
 
   const textColor = {
-    primary: '#000000',
-    success: '#000000',
-    danger: '#000000',
-    neutral: '#000000',
+    primary: V.text,
+    success: V.text,
+    danger: V.text,
+    neutral: V.textMuted,
   };
 
   return (
@@ -31,9 +32,11 @@ export function Badge({ label, tone = 'neutral' }: BadgeProps) {
       style={{
         backgroundColor: background[tone],
         borderRadius: tokens.radius.xl,
+        borderWidth: 1.5,
+        borderColor: V.goldDark,
       }}
     >
-      <Caption style={{ color: textColor[tone], fontWeight: tokens.textWeights.semibold }}>{label}</Caption>
+      <Caption style={{ color: textColor[tone], fontFamily: 'Georgia', fontWeight: '600' }}>{label}</Caption>
     </View>
   );
 }

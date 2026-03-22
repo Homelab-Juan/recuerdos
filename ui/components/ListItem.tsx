@@ -2,7 +2,7 @@ import { Card } from '@/ui/components/Card';
 import { Body, Caption, TitleM } from '@/ui/components/Typography';
 import { useTheme } from '@/ui/theme';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, type StyleProp, View, type ViewStyle } from 'react-native';
 
 type ListItemProps = {
   title: string;
@@ -42,13 +42,14 @@ type QuickActionCardProps = {
   label: string;
   description?: string;
   onPress: () => void;
+  cardStyle?: StyleProp<ViewStyle>;
 };
 
-export function QuickActionCard({ icon, label, description, onPress }: QuickActionCardProps) {
+export function QuickActionCard({ icon, label, description, onPress, cardStyle }: QuickActionCardProps) {
   const { colors } = useTheme();
 
   return (
-    <Card style={{ backgroundColor: colors.primarySoft, borderColor: colors.border }}>
+    <Card style={[{ backgroundColor: colors.primarySoft, borderColor: colors.border }, cardStyle]}>
       <Pressable
         onPress={onPress}
         className="flex-row items-center justify-center gap-4 px-4 py-0.5"

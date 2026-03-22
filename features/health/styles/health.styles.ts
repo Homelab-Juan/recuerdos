@@ -1,12 +1,13 @@
+import { V } from '@/ui/theme/victorianTokens';
 import { StyleSheet } from "react-native";
 
 export const healthSharedStyles = StyleSheet.create({
   card: {
-    backgroundColor: "#ffffff",
+    backgroundColor: V.creamLight,
     borderRadius: 18,
     padding: 14,
     borderWidth: 1.5,
-    borderColor: "#e3e8f5",
+    borderColor: V.gold,
     shadowColor: "#000",
     shadowOpacity: 0.06,
     shadowRadius: 10,
@@ -16,34 +17,36 @@ export const healthSharedStyles = StyleSheet.create({
   cardTitle: {
     fontSize: 17,
     fontWeight: "800",
-    color: "#2a324b",
+    color: V.text,
   },
   cardSubtitle: {
     marginTop: 4,
     marginBottom: 10,
-    color: "#6e7894",
+    color: V.textMuted,
     fontSize: 14,
   },
   label: {
     marginTop: 10,
     marginBottom: 4,
-    color: "#2a324b",
+    color: V.text,
     fontWeight: "600",
     fontSize: 13,
   },
   input: {
     borderWidth: 1.5,
-    borderColor: "#d9e0f0",
-    backgroundColor: "#fdfdff",
+    borderColor: V.gold,
+    backgroundColor: V.cream,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: "#2a324b",
+    color: V.text,
     fontSize: 14,
   },
   primaryBtn: {
     marginTop: 12,
-    backgroundColor: "#6b8af7",
+    backgroundColor: V.creamLight,
+    borderWidth: 2,
+    borderColor: V.goldDark,
     borderRadius: 10,
     alignItems: "center",
     paddingVertical: 12,
@@ -52,7 +55,7 @@ export const healthSharedStyles = StyleSheet.create({
     opacity: 0.7,
   },
   primaryBtnText: {
-    color: "#fff",
+    color: V.text,
     fontWeight: "700",
     fontSize: 14,
   },
@@ -63,22 +66,22 @@ export const healthSharedStyles = StyleSheet.create({
   },
   chip: {
     borderWidth: 1.5,
-    borderColor: "#d9e0f0",
-    backgroundColor: "#f5f7ff",
+    borderColor: V.gold,
+    backgroundColor: V.cream,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
   chipSelected: {
-    backgroundColor: "#e8edff",
-    borderColor: "#6b8af7",
+    backgroundColor: V.creamDark,
+    borderColor: V.goldDark,
   },
   chipText: {
-    color: "#5d6787",
+    color: V.textMuted,
     fontSize: 12,
     fontWeight: "600",
   },
   chipTextSelected: {
-    color: "#4662bf",
+    color: V.text,
   },
 });

@@ -1,8 +1,8 @@
-import { HealthActivityTimelineCard } from '@/features/health/components/dashboard/HealthActivityTimelineCard';
 import { t } from '@/src/i18n';
 import { Badge, Body, Button, Caption, Card, ChartCard, Section, StatCard, TitleL } from '@/ui/components';
 import { Grid, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
+import { V } from '@/ui/theme/victorianTokens';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import { Pencil } from 'lucide-react-native';
 import React from 'react';
@@ -34,21 +34,13 @@ type DashboardData = {
   latestInjection?: { data?: unknown } | null;
 };
 
-type DashboardActivityItem = {
-  eventId: string;
-  occurredAt: number;
-  title: string;
-  summary: string;
-};
-
 type HealthDashboardSectionProps = {
   dashboard: DashboardData;
   onPressEditSetup: () => void;
   onPressEditStepsGoal: () => void;
   showInjectionFeatures?: boolean;
   optionLabel: (domain: 'medication' | 'injection_sites', value: string) => string;
-  activityItems: DashboardActivityItem[];
-  onPressActivityItem: (eventId: string) => void;
+  onPressOpenHistory: () => void;
   quickActions?: React.ReactNode;
 };
 
@@ -150,8 +142,7 @@ export function HealthDashboardSection({
   onPressEditStepsGoal,
   showInjectionFeatures = true,
   optionLabel,
-  activityItems,
-  onPressActivityItem,
+  onPressOpenHistory,
   quickActions,
 }: HealthDashboardSectionProps) {
   const { colors, tokens } = useTheme();
@@ -210,7 +201,7 @@ export function HealthDashboardSection({
 
   return (
     <Stack space={16}>
-      <Card style={{ backgroundColor: colors.primarySoft, borderColor: colors.border }}>
+      <Card style={{ backgroundColor: V.creamLight, borderColor: V.gold }}>
         <Stack space={12}>
           <View className="flex-row items-start justify-between gap-2">
             <View className="flex-1 gap-1">
@@ -233,7 +224,7 @@ export function HealthDashboardSection({
                 variant="primary"
                 fullWidth={false}
                 className="min-h-9 px-3"
-                rightIcon={<Pencil size={14} color="#ffffff" />}
+                rightIcon={<Pencil size={14} color={V.text} />}
                 onPress={onPressEditSetup}
               />
             </Stack>
@@ -280,6 +271,7 @@ export function HealthDashboardSection({
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
+            cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
           />
           <StatCard
             label={t('health.difference_from_goal')}
@@ -288,6 +280,7 @@ export function HealthDashboardSection({
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
+            cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
           />
           {showInjectionFeatures ? (
             <StatCard
@@ -297,6 +290,7 @@ export function HealthDashboardSection({
               fixedHeight={progressCardsHeight}
               onMeasureHeight={handleProgressCardMeasure}
               contentAlign="center"
+              cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
             />
           ) : null}
           <StatCard
@@ -309,6 +303,7 @@ export function HealthDashboardSection({
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
+            cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
           />
         </Grid>
       </Section>
@@ -332,19 +327,23 @@ export function HealthDashboardSection({
               <StatCard
                 label={t('health.current_avg_daily_steps')}
                 value={formatInt(dashboard.currentAverageDailySteps)}
+                cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
               />
               <StatCard
                 label={t('health.monthly_daily_goal')}
                 value={formatInt(dashboard.monthlyGoalDailySteps)}
                 onPress={onPressEditStepsGoal}
+                cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
               />
               <StatCard
                 label={t('health.required_daily_steps')}
                 value={formatInt(dashboard.requiredDailySteps)}
+                cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
               />
               <StatCard
                 label={t('health.remaining_steps')}
                 value={formatInt(dashboard.remainingSteps)}
+                cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
               />
             </Grid>
 
@@ -388,10 +387,21 @@ export function HealthDashboardSection({
         </Stack>
       </ChartCard>
 
-      <HealthActivityTimelineCard
-        items={activityItems}
-        onPressItem={onPressActivityItem}
-      />
+      <Section title={t('health.history_title')}>
+        <Card>
+          <Card.Content>
+            <View className="gap-3">
+              <Body color="subtext">{t('health.history_open_prompt')}</Body>
+              <Button
+                label={t('health.open_history')}
+                variant="primary"
+                fullWidth={false}
+                onPress={onPressOpenHistory}
+              />
+            </View>
+          </Card.Content>
+        </Card>
+      </Section>
     </Stack>
   );
 }

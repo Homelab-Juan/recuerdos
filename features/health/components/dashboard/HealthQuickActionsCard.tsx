@@ -2,6 +2,7 @@ import type { HealthQuickAction } from '@/features/health/types/health.types';
 import { t } from '@/src/i18n';
 import { QuickActionCard, Section } from '@/ui/components';
 import { Grid } from '@/ui/layout';
+import { V } from '@/ui/theme/victorianTokens';
 import { Activity, Droplets, HeartPulse, Scale, Stethoscope, Syringe } from 'lucide-react-native';
 import React from 'react';
 
@@ -33,6 +34,7 @@ export function HealthQuickActionsCard({ onSelectAction, showInjectionActions = 
             key={action.key}
             icon={action.icon}
             label={action.label}
+            cardStyle={{ borderColor: V.goldDark, backgroundColor: V.creamLight }}
             onPress={() => onSelectAction(action.key)}
           />
         ))}
@@ -41,4 +43,4 @@ export function HealthQuickActionsCard({ onSelectAction, showInjectionActions = 
   );
 }
 
-const ICON_COLOR = '#64748b';
+const ICON_COLOR = V.textMuted;

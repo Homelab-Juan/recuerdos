@@ -1,6 +1,7 @@
 import { healthSharedStyles as shared } from '@/features/health/styles/health.styles';
 import { t } from '@/src/i18n';
 import { PopupOverlay } from '@/ui/components/PopupOverlay';
+import { V } from '@/ui/theme/victorianTokens';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import DateTimePicker from "@react-native-community/datetimepicker";
 import React from "react";
@@ -178,7 +179,7 @@ export function InjectionDayEditor({
                       mode="date"
                       display={Platform.OS === "ios" ? "inline" : "default"}
                       themeVariant="light"
-                      accentColor="#6b8af7"
+                      accentColor={V.goldDark}
                       style={styles.calendarPicker}
                       onChange={(event, selected) => {
                         if (Platform.OS !== "ios") setShowDatePicker(false);
@@ -268,10 +269,10 @@ const styles = StyleSheet.create({
   },
   scroll: {
     width: "100%",
-    backgroundColor: "#ffffff",
+    backgroundColor: V.creamLight,
     borderRadius: 18,
     borderWidth: 1.5,
-    borderColor: "#e3e8f5",
+    borderColor: V.gold,
   },
   scrollContent: {
     padding: 22,
@@ -296,32 +297,32 @@ const styles = StyleSheet.create({
   },
   severityLabel: {
     width: 140,
-    color: "#2a324b",
+    color: V.text,
     fontWeight: "600",
     fontSize: 13,
   },
   severityInput: {
     flex: 1,
     borderWidth: 1.5,
-    borderColor: "#d9e0f0",
+    borderColor: V.gold,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: "#fdfdff",
-    color: "#2a324b",
+    backgroundColor: V.cream,
+    color: V.text,
     fontSize: 14,
   },
   deleteBtn: {
     marginTop: 4,
-    backgroundColor: "#f8e6e2",
+    backgroundColor: V.cream,
     borderWidth: 1.5,
-    borderColor: "#d7b6b0",
+    borderColor: V.goldDark,
     borderRadius: 10,
     alignItems: "center",
     paddingVertical: 10,
   },
   deleteText: {
-    color: "#8d3f31",
+    color: V.text,
     fontWeight: "700",
     fontSize: 13,
   },
@@ -329,18 +330,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   dateValueText: {
-    color: "#2a324b",
+    color: V.text,
     fontSize: 15,
   },
   datePlaceholderText: {
-    color: "#9aa4bf",
+    color: V.textMuted,
     fontSize: 15,
   },
   calendarContainer: {
-    backgroundColor: "#ffffff",
+    backgroundColor: V.creamLight,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: "#e3e8f5",
+    borderColor: V.gold,
     overflow: "hidden",
     paddingBottom: 8,
     alignItems: "center",
@@ -350,7 +351,9 @@ const styles = StyleSheet.create({
   },
   donePill: {
     alignSelf: "flex-end",
-    backgroundColor: "#6b8af7",
+    backgroundColor: V.cream,
+    borderWidth: 1.5,
+    borderColor: V.goldDark,
     borderRadius: 20,
     paddingHorizontal: 20,
     paddingVertical: 8,
@@ -358,7 +361,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   donePillText: {
-    color: "#fff",
+    color: V.text,
     fontWeight: "700",
     fontSize: 14,
   },

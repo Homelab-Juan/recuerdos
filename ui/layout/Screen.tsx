@@ -18,13 +18,14 @@ export function Screen({
   className,
   contentClassName,
 }: ScreenProps) {
-  const { colors } = useTheme();
+  useTheme();
 
   if (scrollable) {
     return (
-      <SafeAreaView className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: colors.background }}>
+      <SafeAreaView className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
         <ScrollView
           className="flex-1"
+          style={{ backgroundColor: 'transparent' }}
           contentContainerClassName={`${padded ? 'px-4 pb-8 pt-4' : ''} ${contentClassName ?? ''}`}
           keyboardShouldPersistTaps="handled"
         >
@@ -35,7 +36,7 @@ export function Screen({
   }
 
   return (
-    <SafeAreaView className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: colors.background }}>
+    <SafeAreaView className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
       <View className={`flex-1 ${padded ? 'px-4 pb-8 pt-4' : ''} ${contentClassName ?? ''}`}>{children}</View>
     </SafeAreaView>
   );

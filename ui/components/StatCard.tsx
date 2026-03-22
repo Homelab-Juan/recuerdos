@@ -2,7 +2,7 @@ import { Card } from '@/ui/components/Card';
 import { Body, Caption, TitleM } from '@/ui/components/Typography';
 import { useTheme } from '@/ui/theme';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, type StyleProp, View, type ViewStyle } from 'react-native';
 
 type StatCardProps = {
   label: string;
@@ -13,6 +13,7 @@ type StatCardProps = {
   fixedHeight?: number;
   onMeasureHeight?: (height: number) => void;
   contentAlign?: 'top' | 'center';
+  cardStyle?: StyleProp<ViewStyle>;
 };
 
 export function StatCard({
@@ -24,6 +25,7 @@ export function StatCard({
   fixedHeight,
   onMeasureHeight,
   contentAlign = 'top',
+  cardStyle,
 }: StatCardProps) {
   const { colors } = useTheme();
   const safeProgress = progress === undefined ? undefined : Math.min(100, Math.max(0, progress));
@@ -62,7 +64,7 @@ export function StatCard({
   );
 
   return (
-    <Card>
+    <Card style={cardStyle}>
       {onPress ? (
         <Pressable onPress={onPress} accessibilityRole="button">
           {content}

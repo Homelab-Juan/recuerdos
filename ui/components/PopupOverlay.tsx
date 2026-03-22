@@ -1,3 +1,4 @@
+import { V } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -28,6 +29,13 @@ const PRESETS: Record<PopupPreset, { align: 'center' | 'bottom'; horizontalPaddi
   },
 };
 
+function withAlpha(hex: string, opacity: number): string {
+  const alpha = Math.round(Math.min(1, Math.max(0, opacity)) * 255)
+    .toString(16)
+    .padStart(2, '0');
+  return `${hex}${alpha}`;
+}
+
 export function PopupOverlay({
   onClose,
   children,
@@ -54,7 +62,7 @@ export function PopupOverlay({
         flex: 1,
         justifyContent: resolvedAlign === 'bottom' ? 'flex-end' : 'center',
         alignItems: resolvedAlign === 'bottom' ? 'stretch' : 'center',
-        backgroundColor: `rgba(18, 24, 38, ${resolvedBackdropOpacity})`,
+        backgroundColor: withAlpha(V.goldDark, resolvedBackdropOpacity),
         paddingHorizontal: resolvedHorizontalPadding,
         paddingVertical: resolvedVerticalPadding,
       }}
@@ -68,7 +76,8 @@ export function PopupOverlay({
                   width: 40,
                   height: 5,
                   borderRadius: 999,
-                  backgroundColor: 'rgba(235, 240, 252, 0.92)',
+                  backgroundColor: V.gold,
+                  opacity: 0.92,
                 }}
               />
             </View>

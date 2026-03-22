@@ -9,6 +9,7 @@ import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
 import { Body, Card, EmptyState } from '../../ui/components';
 import { Stack } from '../../ui/layout';
 import { useTheme } from '../../ui/theme';
+import { OrnateFrame } from '../../ui/victorian';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
 import { HistoryList } from './components/history/HistoryList';
 import { InjectionCycleCard } from './components/history/InjectionCycleCard';
@@ -175,7 +176,7 @@ export function HealthHistoryScreen() {
 
   if (!setup) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>
         <Body>{t('health.loading')}</Body>
       </View>
     );
@@ -183,7 +184,7 @@ export function HealthHistoryScreen() {
 
   if (!setup.isConfigured) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, paddingHorizontal: 16 }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent', paddingHorizontal: 16 }}>
         <EmptyState
           title={t('health.history_requires_setup')}
           actionLabel={t('tabs.health')}
@@ -307,21 +308,19 @@ export function HealthHistoryScreen() {
 
   return (
     <>
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: 'transparent' }}>
         <ScrollView
-          style={{ flex: 1 }}
+          style={{ flex: 1, backgroundColor: 'transparent' }}
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }}
           keyboardShouldPersistTaps="handled"
         >
           <View>
-            <Card>
-              <Card.Content>
-                <Stack space={16}>
-                  <HealthHistoryTabs activeTab={activeTab} onSelectTab={setActiveTab} labels={tabLabels} tabs={visibleTabs} />
-                  {renderTabContent()}
-                </Stack>
-              </Card.Content>
-            </Card>
+            <OrnateFrame>
+              <Stack space={16}>
+                <HealthHistoryTabs activeTab={activeTab} onSelectTab={setActiveTab} labels={tabLabels} tabs={visibleTabs} />
+                {renderTabContent()}
+              </Stack>
+            </OrnateFrame>
           </View>
         </ScrollView>
       </View>

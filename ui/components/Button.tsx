@@ -1,7 +1,8 @@
 import { Body } from '@/ui/components/Typography';
 import { useTheme } from '@/ui/theme';
+import { V, VFont } from '@/ui/theme/victorianTokens';
 import React from 'react';
-import { Pressable, type PressableProps, type ViewStyle } from 'react-native';
+import { Pressable, View, type PressableProps, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -28,27 +29,28 @@ export function Button({
   onPressOut,
   ...props
 }: ButtonProps) {
-  const { colors, tokens } = useTheme();
+  const { tokens } = useTheme();
   const scale = useSharedValue(1);
 
   const variantStyles: Record<ButtonVariant, ViewStyle> = {
     primary: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
+      backgroundColor: V.creamLight,
+      borderColor: V.goldDark,
       borderWidth: 2,
     },
     secondary: {
-      backgroundColor: '#f2f2f2',
-      borderColor: '#d1d5db',
+      backgroundColor: V.cream,
+      borderColor: V.goldDark,
       borderWidth: 2,
     },
     ghost: {
-      backgroundColor: 'transparent',
-      borderWidth: 0,
+      backgroundColor: V.creamLight,
+      borderColor: V.gold,
+      borderWidth: 2,
     },
     danger: {
-      backgroundColor: colors.dangerSoft,
-      borderColor: colors.dangerSoft,
+      backgroundColor: V.cream,
+      borderColor: V.goldDark,
       borderWidth: 2,
     },
   };
@@ -81,12 +83,14 @@ export function Button({
       }}
       {...props}
     >
+      <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 2, bottom: 2, left: 2, borderWidth: 1, borderColor: V.gold, borderRadius: tokens.radius.md - 2 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', top: 4, right: 4, bottom: 4, left: 4, borderWidth: 1, borderColor: V.creamDark, borderRadius: tokens.radius.md - 4 }} />
       {leftIcon}
       <Body
         color="text"
         style={{
-          fontWeight: tokens.textWeights.regular,
-          color: '#3b3b3b',
+          ...VFont.label,
+          color: V.text,
         }}
       >
         {label}
