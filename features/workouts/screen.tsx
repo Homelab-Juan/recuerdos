@@ -464,7 +464,7 @@ function SetRow({
         </View>
       ) : null}
       {sideLabel ? (
-        <View style={{ width: 54, alignItems: 'flex-start', justifyContent: 'center' }}>
+        <View style={{ width: 34, alignItems: 'center', justifyContent: 'center' }}>
           <Badge label={sideLabel} tone="primary" />
         </View>
       ) : null}
@@ -475,7 +475,7 @@ function SetRow({
           onFocus={() => { repsFocused.current = true; }}
           onBlur={() => { repsFocused.current = false; void commit(); }}
           keyboardType="number-pad"
-          placeholder="—"
+          placeholder={prevReps ? '' : '—'}
           placeholderTextColor={V.textMuted}
           style={{ fontSize: 16, textAlign: 'center' }}
         />
@@ -492,7 +492,7 @@ function SetRow({
           onFocus={() => { weightFocused.current = true; }}
           onBlur={() => { weightFocused.current = false; void commit(); }}
           keyboardType="decimal-pad"
-          placeholder="—"
+          placeholder={prevWeight ? '' : '—'}
           placeholderTextColor={V.textMuted}
           style={{ fontSize: 16, textAlign: 'center' }}
         />
@@ -571,7 +571,6 @@ const ExerciseCard = React.memo(function ExerciseCard({
             <TitleM>{exercise.name}</TitleM>
             <Caption color="subtext">{exercise.sets} × {exercise.reps}</Caption>
           </View>
-          {exercise.trackSides ? <Badge label={t('routines.sides_badge')} tone="primary" /> : null}
           <Caption color="subtext">{open ? '▲' : '▼'}</Caption>
         </View>
       </Pressable>
@@ -581,7 +580,7 @@ const ExerciseCard = React.memo(function ExerciseCard({
           <Divider />
           <View className="flex-row items-center gap-2 px-1" style={{ marginBottom: -6, marginTop: 4 }}>
             <View style={{ width: 34 }} />
-            {exercise.trackSides ? <View style={{ width: 54 }} /> : null}
+            {exercise.trackSides ? <View style={{ width: 34 }} /> : null}
             <View className="flex-1">
               <Caption color="subtext" style={{ fontWeight: '600', textAlign: 'center' }}>Reps</Caption>
             </View>
