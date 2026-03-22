@@ -10,6 +10,7 @@ type StatCardProps = {
   hint?: string;
   progress?: number;
   progressColor?: string;
+  progressBackgroundColor?: string;
   onPress?: () => void;
   fixedHeight?: number;
   onMeasureHeight?: (height: number) => void;
@@ -23,6 +24,7 @@ export function StatCard({
   hint,
   progress,
   progressColor,
+  progressBackgroundColor,
   onPress,
   fixedHeight,
   onMeasureHeight,
@@ -58,7 +60,10 @@ export function StatCard({
       <TitleM>{value}</TitleM>
       {hint ? <Body color="subtext">{hint}</Body> : null}
       {safeProgress !== undefined ? (
-        <View className="mt-3 h-2.5 overflow-hidden rounded-full" style={{ backgroundColor: colors.primarySoft }}>
+        <View
+          className="mt-3 h-2.5 overflow-hidden rounded-full"
+          style={{ backgroundColor: progressBackgroundColor ?? colors.primarySoft }}
+        >
           <View className="h-full rounded-full" style={{ width: `${safeProgress}%`, backgroundColor: progressColor ?? colors.success }} />
         </View>
       ) : null}

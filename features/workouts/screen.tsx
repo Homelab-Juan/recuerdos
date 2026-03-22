@@ -697,6 +697,9 @@ export function WorkoutsScreen() {
     plannerRoutines,
     stepsReachedByDayKey,
     workoutDoneByDayKey,
+    stepsForSelectedDay,
+    stepsGauge,
+    stepsRemaining,
     handleLog,
     handleSaveNote,
     handleAssignRoutine,
@@ -746,6 +749,43 @@ export function WorkoutsScreen() {
             onSelectDay={handleSelectDay}
             onTodayPress={goToToday}
           />
+
+          {selectedDayKey <= TODAY_KEY ? (
+            <OrnateCard>
+              <Stack space={12}>
+                <View className="flex-row items-center justify-between">
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                    <TitleM style={{ fontSize: 30, lineHeight: 36 }}>{formatNumber(stepsForSelectedDay)}</TitleM>
+                    <Caption color="subtext" style={{ fontSize: 17, lineHeight: 22 }}>{t('health.steps_unit_label')}</Caption>
+                  </View>
+                  {selectedDayKey === TODAY_KEY ? (
+                    <Badge
+                      label={`▽ ${stepsGauge.remainingDays}`}
+                      tone="neutral"
+                    />
+                  ) : null}
+                </View>
+
+              {selectedDayKey === TODAY_KEY ? (
+                <View className="flex-col gap-2">
+                  <Card style={wsStyles.statsCardContent}>
+                    <View className="flex-row items-center justify-between">
+                      <Caption color="subtext">{t('health.required_daily_steps')}</Caption>
+                      <TitleM>{formatNumber(Math.round(stepsGauge.requiredDailySteps))}</TitleM>
+                    </View>
+                  </Card>
+
+                  <Card style={wsStyles.statsCardContent}>
+                    <View className="flex-row items-center justify-between">
+                      <Caption color="subtext">{t('health.remaining_steps')}</Caption>
+                      <TitleM>{formatNumber(Math.round(stepsGauge.remainingMonthlySteps))}</TitleM>
+                    </View>
+                  </Card>
+                </View>
+              ) : null}
+            </Stack>
+          </OrnateCard>
+          ) : null}
 
           {!isLoading && displayContext ? (
             <Pressable
@@ -816,6 +856,13 @@ export function WorkoutsScreen() {
   );
 }
 
+function formatNumber(value: number): string {
+  const n = Math.round(value);
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(n).toString();
+  return sign + abs.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
 const wsStyles = StyleSheet.create({
   routineBtn: {
     borderWidth: 2,
@@ -826,7 +873,7 @@ const wsStyles = StyleSheet.create({
     overflow: 'hidden',
     paddingHorizontal: 14,
     paddingVertical: 9,
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     maxWidth: '100%',
   },
   routineBtnMid: {
@@ -848,5 +895,15 @@ const wsStyles = StyleSheet.create({
     fontFamily: 'Georgia',
     fontWeight: '600',
     fontSize: 14,
+  },
+  statsBox: {
+    width: '48%',
+    padding: 10,
+    marginBottom: 10,
+  },
+  statsCardContent: {
+    width: '100%',
+    padding: 10,
+    marginBottom: 10,
   },
 });

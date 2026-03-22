@@ -1,5 +1,5 @@
 import { t } from '@/src/i18n';
-import { Badge, Body, Caption, Card, ChartCard, Section, StatCard, TitleL } from '@/ui/components';
+import { Body, Caption, Card, ChartCard, Section, StatCard, TitleL } from '@/ui/components';
 import { Grid, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { V } from '@/ui/theme/victorianTokens';
@@ -208,7 +208,7 @@ export function HealthDashboardSection({
               <View className="flex-row items-center gap-2">
                 <Caption color="subtext">{t('common.day_today')}</Caption>
                 {weightDeltaLabel ? (
-                  <Caption color={weightDeltaDirection === 'down' ? 'success' : 'danger'}>
+                  <Caption style={{ color: '#4CB3A7' }}>
                     {weightDeltaLabel}
                   </Caption>
                 ) : null}
@@ -239,11 +239,11 @@ export function HealthDashboardSection({
             style={{
               height: 14,
               borderRadius: tokens.radius.xl,
-              backgroundColor: colors.card,
+              backgroundColor: '#B9E3DD',
               overflow: 'hidden',
             }}
           >
-            <View style={{ height: '100%', width: `${progressPct}%`, backgroundColor: '#B9E3DD' }} />
+            <View style={{ height: '100%', width: `${progressPct}%`, backgroundColor: '#4CB3A7' }} />
           </View>
 
           <View className="flex-row items-center justify-between">
@@ -277,7 +277,8 @@ export function HealthDashboardSection({
             label={t('health.difference_from_goal')}
             value={`${dashboard.differenceFromGoal?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
             progress={progressPct}
-            progressColor="#B9E3DD"
+            progressBackgroundColor="#B9E3DD"
+            progressColor="#4CB3A7"
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
@@ -309,48 +310,7 @@ export function HealthDashboardSection({
         </Grid>
       </Section>
 
-      <Section title={t('health.steps_module_title')}>
-        <Card>
-          <Stack space={16}>
-            <View className="flex-row items-start justify-between gap-3">
-              <View className="flex-1 gap-1">
-                <Caption color="subtext">{t('common.day_today')}</Caption>
-                <TitleL>{formatInt(dashboard.todaySteps)}</TitleL>
-                <Caption color="subtext">{t('health.steps_unit_label')}</Caption>
-              </View>
-              <Badge
-                label={`${t('health.remaining_days')}: ${formatInt(dashboard.remainingDays)}`}
-                tone="neutral"
-              />
-            </View>
 
-            <Grid>
-              <StatCard
-                label={t('health.current_avg_daily_steps')}
-                value={formatInt(dashboard.currentAverageDailySteps)}
-                cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
-              />
-              <StatCard
-                label={t('health.monthly_daily_goal')}
-                value={formatInt(dashboard.monthlyGoalDailySteps)}
-                onPress={onPressEditStepsGoal}
-                cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
-              />
-              <StatCard
-                label={t('health.required_daily_steps')}
-                value={formatInt(dashboard.requiredDailySteps)}
-                cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
-              />
-              <StatCard
-                label={t('health.remaining_steps')}
-                value={formatInt(dashboard.remainingSteps)}
-                cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
-              />
-            </Grid>
-
-          </Stack>
-        </Card>
-      </Section>
 
       <ChartCard title={t('health.weight_trend')}>
         <Stack space={8}>

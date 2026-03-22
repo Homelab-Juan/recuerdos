@@ -75,6 +75,10 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, w
   });
   const stepsHistory = useCachedQuery(api.health.listStepsHistory, { limit: 800 });
   const healthSetup = useCachedQuery(api.health.getSetupState, {});
+  const stepsDashboard = useCachedQuery(
+    api.health.getDashboard,
+    healthSetup?.isConfigured ? { dayKey: selectedDayKey, historyDays: 365 } : 'skip',
+  );
 
   // ── Mutations ───────────────────────────────────────────────────────────
   const logSet = useConvexMutation(api.workoutLogs.logSet);
@@ -144,6 +148,23 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, w
     }),
   ) as Record<string, boolean>;
 
+  const stepsForSelectedDay =
+    stepsDashboard?.todaySteps ?? stepsHistory?.find((entry) => entry.dayKey === selectedDayKey)?.steps ?? 0;
+
+  const stepsGauge = {
+    todaySteps: stepsDashboard?.todaySteps ?? 0,
+    remainingDays: stepsDashboard?.remainingDays ?? 0,
+    averageDailySteps: stepsDashboard?.currentAverageDailySteps ?? 0,
+    monthlyGoalDailySteps: stepsDashboard?.monthlyGoalDailySteps,
+    requiredDailySteps: stepsDashboard?.requiredDailySteps ?? 0,
+    remainingMonthlySteps: stepsDashboard?.remainingSteps ?? 0,
+  };
+
+  const stepsRemaining =
+    stepsGauge.monthlyGoalDailySteps !== undefined
+      ? Math.max(0, stepsGauge.monthlyGoalDailySteps - stepsGauge.todaySteps)
+      : undefined;
+
   // ── Telemetry effects ────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -191,6 +212,10 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, w
     displayPreviousLogs,
     stepsReachedByDayKey,
     workoutDoneByDayKey,
+    // Selected-day step metrics
+    stepsForSelectedDay,
+    stepsGauge,
+    stepsRemaining,
     // Derived IDs used by caller
     routineId,
     plannerLoading: plannerVisible && plannerRoutinesData === undefined,
