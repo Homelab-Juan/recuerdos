@@ -55,7 +55,8 @@ function formatInt(value?: number): string {
 
 function WeightTrendBars({ points }: { points: { dayKey: string; weight: number }[] }) {
   const { colors } = useTheme();
-  const visiblePoints = points.slice(Math.max(0, points.length - 6));
+  const maxVisiblePoints = 8;
+  const visiblePoints = points.slice(Math.max(0, points.length - maxVisiblePoints));
   const [chartWidth, setChartWidth] = React.useState(0);
 
   const values = visiblePoints.map((item) => item.weight);
@@ -66,7 +67,7 @@ function WeightTrendBars({ points }: { points: { dayKey: string; weight: number 
   const yRange = Math.max(1, yMax - yMin);
 
   const chartHeight = 120;
-  const leftAxisWidth = 52;
+  const leftAxisWidth = 64;
   const bottomLabelsHeight = 30;
   const tickValues = Array.from({ length: 5 }, (_, idx) => yMin + (yRange * (4 - idx)) / 4);
 
@@ -100,7 +101,7 @@ function WeightTrendBars({ points }: { points: { dayKey: string; weight: number 
       <View className="flex-row" onLayout={(event) => setChartWidth(event.nativeEvent.layout.width - leftAxisWidth)}>
         <View style={{ width: leftAxisWidth, height: chartHeight }} className="justify-between pr-2">
           {tickValues.map((tick) => (
-            <Caption key={String(tick)} color="subtext" align="right">
+            <Caption key={String(tick)} color="subtext" align="right" numberOfLines={1} ellipsizeMode="tail" style={{ fontSize: 12 }}>
               {Math.round(tick)} {t('common.unit_kg')}
             </Caption>
           ))}
@@ -111,7 +112,7 @@ function WeightTrendBars({ points }: { points: { dayKey: string; weight: number 
             <Svg width="100%" height="100%" viewBox={`0 0 ${chartWidth} ${chartHeight}`}>
               <Line x1={0} y1={chartHeight} x2={chartWidth} y2={chartHeight} stroke={colors.border} strokeWidth={1} />
 
-              {areaPath ? <Path d={areaPath} fill={colors.primarySoft} opacity={0.55} /> : null}
+              {areaPath ? <Path d={areaPath} fill="#5BB8AD" opacity={0.18} /> : null}
               {linePath ? <Path d={linePath} stroke="#5BB8AD" strokeWidth={3} fill="none" /> : null}
 
               {pointCoords.map((pt) => (
@@ -124,14 +125,44 @@ function WeightTrendBars({ points }: { points: { dayKey: string; weight: number 
 
       <View className="flex-row">
         <View style={{ width: leftAxisWidth }} />
-        <View className="flex-row justify-between" style={{ flex: 1, minHeight: bottomLabelsHeight }}>
-          {visiblePoints.map((entry) => (
-            <Caption key={`${entry.dayKey}_x`} color="subtext">
-              {entry.dayKey.slice(5)}
-            </Caption>
-          ))}
+        <View
+          className="flex-row justify-between"
+          style={{ flex: 1, minHeight: bottomLabelsHeight }}
+        >
+          {(() => {
+            const maxLabels = 3;
+            const count = visiblePoints.length;
+            if (count === 0) return null;
+
+            // Elige índices distribuidos: primero, medio(s), último
+            const indices =
+              count <= maxLabels
+                ? visiblePoints.map((_, i) => i)
+                : count === 2
+                ? [0, 1]
+                : Array.from({ length: maxLabels }, (_, i) =>
+                    Math.round((i * (count - 1)) / (maxLabels - 1))
+                  );
+
+            return indices.map((idx) => {
+              const entry = visiblePoints[idx];
+              const day = entry.dayKey.slice(8, 10);
+              const month = entry.dayKey.slice(5, 7);
+              return (
+                <Caption
+                  key={`${entry.dayKey}_x`}
+                  color="subtext"
+                  numberOfLines={1}
+                  style={{ fontSize: 11 }}
+                >
+                  {`${day}/${month}`}
+                </Caption>
+              );
+            });
+          })()}
         </View>
       </View>
+
     </Stack>
   );
 }
