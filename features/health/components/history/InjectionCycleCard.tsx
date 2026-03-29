@@ -21,6 +21,9 @@ type InjectionCycleCardProps = {
   onPressDay: (injectionEventId: string, cycleDay: number) => void;
   onPressEditCycle: (injectionEventId: string) => void;
   onPressDeleteCycle: (injectionEventId: string) => void;
+  selectedCycleDay?: number | null;
+  isActiveCycle?: boolean;
+  isTodayCycle?: boolean;
 };
 
 export function InjectionCycleCard({
@@ -29,6 +32,9 @@ export function InjectionCycleCard({
   onPressDay,
   onPressEditCycle,
   onPressDeleteCycle,
+  selectedCycleDay = null,
+  isActiveCycle = false,
+  isTodayCycle = false,
 }: InjectionCycleCardProps) {
   const { colors, tokens } = useTheme();
   const dateText = new Date(`${cycle.injection.dayKey}T12:00:00`).toLocaleDateString(undefined, {
@@ -68,8 +74,23 @@ export function InjectionCycleCard({
 
         <View className="flex-row flex-wrap gap-2">
           {cycle.dayStatuses.map((day) => {
-            const tone = !day.reached ? colors.background : day.effectsCount > 0 ? colors.dangerSoft : colors.successSoft;
-            const textTone = !day.reached ? colors.subtext : day.effectsCount > 0 ? colors.danger : colors.success;
+            const isSelected =
+              selectedCycleDay === day.cycleDay ||
+              (selectedCycleDay == null && (isActiveCycle || isTodayCycle) && day.cycleDay === 1);
+            const tone = isSelected
+              ? colors.actionEdit
+              : !day.reached
+              ? colors.background
+              : day.effectsCount > 0
+              ? colors.dangerSoft
+              : colors.successSoft;
+            const textTone = isSelected
+              ? colors.primary
+              : !day.reached
+              ? colors.subtext
+              : day.effectsCount > 0
+              ? colors.danger
+              : colors.success;
 
             return (
               <Pressable
@@ -82,7 +103,7 @@ export function InjectionCycleCard({
                   paddingHorizontal: 12,
                   backgroundColor: tone,
                   borderWidth: 1.5,
-                  borderColor: day.effectsCount > 0 ? colors.danger : day.reached ? colors.success : colors.border,
+                  borderColor: isSelected ? colors.primary : day.effectsCount > 0 ? colors.danger : day.reached ? colors.success : colors.border,
                 }}
               >
                 <Caption style={{ color: textTone, fontWeight: '700', textAlign: 'center' }}>D{day.cycleDay}</Caption>

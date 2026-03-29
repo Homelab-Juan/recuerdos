@@ -73,7 +73,10 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     });
   }, []);
 
-  const colors = themes[themeName].colors;
+  const themeDef = themes[themeName];
+  const colors = themeDef.useVictorianWallpaper
+    ? { ...themeDef.colors, background: 'transparent' }
+    : themeDef.colors;
 
   const themeVars = useMemo(
     () =>

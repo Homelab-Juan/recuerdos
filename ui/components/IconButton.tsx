@@ -1,13 +1,13 @@
 import { useTheme } from '@/ui/theme';
 import React from 'react';
-import { Pressable, type PressableProps, View } from 'react-native';
+import { Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 
 type IconButtonProps = PressableProps & {
   icon: React.ReactNode;
   tone?: 'neutral' | 'primary' | 'danger' | 'edit';
 };
 
-export function IconButton({ icon, tone = 'neutral', disabled, className, ...props }: IconButtonProps) {
+export function IconButton({ icon, tone = 'neutral', disabled, className, style, ...props }: IconButtonProps) {
   const { tokens, colors } = useTheme();
   const resolvedIconColor =
     tone === 'primary' ? colors.primary : tone === 'danger' ? colors.danger : tone === 'edit' ? colors.primary : undefined;
@@ -29,19 +29,23 @@ export function IconButton({ icon, tone = 'neutral', disabled, className, ...pro
     edit: colors.primary,
   };
 
+  const baseStyle = {
+    borderRadius: tokens.radius.md,
+    borderWidth: 2,
+    backgroundColor: toneBg[tone],
+    borderColor: toneBorder[tone],
+    position: 'relative' as const,
+    overflow: 'hidden' as const,
+    opacity: disabled ? 0.6 : 1,
+  };
+
+  const mergedStyle: StyleProp<ViewStyle> = [baseStyle, style as StyleProp<ViewStyle>];
+
   return (
     <Pressable
       className={`min-h-11 min-w-11 items-center justify-center px-3 ${className ?? ''}`}
       disabled={disabled}
-      style={{
-        borderRadius: tokens.radius.md,
-        borderWidth: 2,
-        backgroundColor: toneBg[tone],
-        borderColor: toneBorder[tone],
-        position: 'relative',
-        overflow: 'hidden',
-        opacity: disabled ? 0.6 : 1,
-      }}
+      style={mergedStyle}
       {...props}
     >
       <View

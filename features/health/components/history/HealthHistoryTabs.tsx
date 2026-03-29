@@ -29,12 +29,12 @@ export function HealthHistoryTabs({ activeTab, onSelectTab, labels, tabs }: Heal
         const active = tab === activeTab;
         return (
           <Button
-            key={tab}
-            onPress={() => onSelectTab(tab)}
-            label={labels[tab]}
-            variant={active ? 'primary' : 'secondary'}
-            fullWidth={false}
-          />
+              key={tab}
+              onPress={() => onSelectTab(tab)}
+              label={labels[tab]}
+              variant={active ? 'edit' : 'secondary'}
+              fullWidth={false}
+            />
         );
       })}
     </View>

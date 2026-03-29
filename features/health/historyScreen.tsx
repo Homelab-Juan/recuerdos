@@ -79,7 +79,7 @@ export function HealthHistoryScreen() {
     140,
     hasMedicationTracking,
   );
-  const { selectedCycleDay } = useInjectionCycle(editingCycle);
+  const { selectedCycleDay, selectedCycle } = useInjectionCycle(editingCycle);
 
   const updateWeightEntry = useConvexMutation(api.health.updateWeightEntry);
   const updateMeasurementEntry = useConvexMutation(api.health.updateMeasurementEntry);
@@ -291,6 +291,9 @@ export function HealthHistoryScreen() {
               cycle={{ ...cycle, injection: { ...cycle.injection, _id: String(cycle.injection._id) } }}
               optionLabel={optionLabel}
               onPressDay={(injectionEventId, cycleDay) => setEditingCycle({ injectionEventId: injectionEventId as Id<'trackerEvents'>, cycleDay })}
+              selectedCycleDay={selectedCycleDay?.cycleDay ?? null}
+              isActiveCycle={Boolean(selectedCycle && String(selectedCycle.injection._id) === String(cycle.injection._id))}
+              isTodayCycle={String(cycle.injection.dayKey) === String(todayKey)}
               onPressDeleteCycle={(injectionEventId) => onConfirmDelete(() => {
                 void deleteHistoryEntry({ eventId: injectionEventId as Id<'trackerEvents'> });
               })}
