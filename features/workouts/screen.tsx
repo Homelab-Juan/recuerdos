@@ -791,7 +791,8 @@ export function WorkoutsScreen() {
               label={displayContext.routine.name}
               fullWidth={false}
               onPress={() => setPlannerVisible(true)}
-              style={{ backgroundColor: '#E0F2F1', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, alignSelf: 'center', maxWidth: '100%' }}
+              variant="edit"
+              style={{ paddingHorizontal: 14, paddingVertical: 9, alignSelf: 'center', maxWidth: '100%' }}
             />
           ) : null}
 
@@ -805,7 +806,8 @@ export function WorkoutsScreen() {
                   label={t('workouts.assign_routine')}
                   fullWidth={false}
                   onPress={() => setPlannerVisible(true)}
-                  style={{ backgroundColor: '#E0F2F1', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, alignSelf: 'center' }}
+                  variant="edit"
+                  style={{ paddingHorizontal: 14, paddingVertical: 9, alignSelf: 'center' }}
                 />
               </View>
             </OrnateCard>

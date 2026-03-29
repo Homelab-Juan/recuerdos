@@ -6,13 +6,13 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Body, Button, EmptyState, IconButton, Input, Modal, TitleM } from '@/ui/components';
+import { Body, Button, Chip, EmptyState, IconButton, Input, Modal, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { V } from '@/ui/theme/victorianTokens';
 import { OrnateCard, OrnateFrame } from '@/ui/victorian';
 import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
@@ -24,28 +24,17 @@ function RoutineRail({ routines, selectedId, onSelect, onAdd }: { routines: Rout
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4, gap: 10 }}>
       <IconButton icon={<Plus size={18} color={V.text} />} onPress={onAdd} />
-      {routines.map((routine) => {
+        {routines.map((routine) => {
         const active = routine._id === selectedId;
         return (
-          <Pressable
+          <Chip
             key={routine._id}
+            selected={active}
             onPress={() => onSelect(routine._id)}
-            style={{
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-              borderRadius: 999,
-              backgroundColor: active ? V.creamDark : V.creamLight,
-              borderWidth: 2,
-              borderColor: V.goldDark,
-              maxWidth: 160,
-              position: 'relative',
-              overflow: 'hidden',
-            }}
+            style={{ maxWidth: 160, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999 }}
           >
-            <View pointerEvents="none" style={styles.railPillMid} />
-            <View pointerEvents="none" style={styles.railPillInner} />
             <Body style={{ color: V.text }} numberOfLines={1}>{routine.name}</Body>
-          </Pressable>
+          </Chip>
         );
       })}
     </ScrollView>
@@ -89,8 +78,8 @@ function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelete }: { 
             </Body>
           </View>
           <View className="flex-row gap-2">
-            <IconButton icon={<Pencil size={16} color={V.text} />} onPress={onEdit} style={{ backgroundColor: '#E0F2F1' }} />
-            <IconButton icon={<Trash2 size={16} color={V.text} />} onPress={onDelete} style={{ backgroundColor: '#FCE4EC' }} />
+            <IconButton icon={<Pencil size={16} />} onPress={onEdit} tone="edit" />
+            <IconButton icon={<Trash2 size={16} />} onPress={onDelete} tone="danger" />
           </View>
         </View>
       </View>
@@ -122,7 +111,7 @@ function CreateRoutineModal({ visible, onCreate, onClose }: { visible: boolean; 
           onSubmitEditing={commit}
           style={{ borderColor: V.gold, backgroundColor: V.cream }}
         />
-        <Button label={t('routines.create_routine')} onPress={commit} disabled={!name.trim()} style={{ backgroundColor: '#E0F2F1' }} />
+        <Button label={t('routines.create_routine')} onPress={commit} disabled={!name.trim()} variant="edit" />
       </Stack>
     </Modal>
   );
@@ -291,19 +280,19 @@ export function RoutinesScreen() {
               <View className="flex-row items-center gap-2" style={{ flexWrap: 'wrap' }}>
                 <Button
                   label={t('common.rename')}
-                  leftIcon={<Pencil size={16} color={V.text} />}
+                  leftIcon={<Pencil size={16} />}
                   onPress={startRename}
                   fullWidth={false}
                   className="px-3"
-                  style={{ backgroundColor: '#E0F2F1' }}
+                  variant="edit"
                 />
                 <Button
                   label={t('common.delete')}
-                  leftIcon={<Trash2 size={16} color={V.text} />}
+                  leftIcon={<Trash2 size={16} />}
                   onPress={handleDelete}
                   fullWidth={false}
                   className="px-3"
-                  style={{ backgroundColor: '#FCE4EC' }}
+                  variant="danger"
                 />
               </View>
               {renamingRoutine ? (

@@ -1,11 +1,11 @@
 import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
 import { t } from '@/src/i18n';
-import { Body, Input } from '@/ui/components';
+import { Body, Button, Input } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { V } from '@/ui/theme/victorianTokens';
 import React, { useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Keyboard, Switch, View } from 'react-native';
 
 export type ExerciseFormValues = {
   name: string;
@@ -112,60 +112,30 @@ export function ExerciseForm({
       />
 
       <View className="flex-row gap-3">
-        <Pressable
-          onPress={submit}
-          disabled={!name.trim()}
-          className={`min-h-11 items-center justify-center px-4 ${onCancel ? 'flex-1' : 'w-full'}`}
-          style={[styles.buttonOuter, !name.trim() ? { opacity: 0.6 } : undefined]}
-        >
-          <View pointerEvents="none" style={styles.buttonMid} />
-          <View pointerEvents="none" style={styles.buttonInner} />
-          <Text style={styles.buttonLabel}>{submitLabel}</Text>
-        </Pressable>
         {onCancel ? (
-          <Pressable onPress={onCancel} className="min-h-11 flex-1 items-center justify-center px-4" style={styles.buttonOuter}>
-            <View pointerEvents="none" style={styles.buttonMid} />
-            <View pointerEvents="none" style={styles.buttonInner} />
-            <Text style={styles.buttonLabel}>{t('common.cancel')}</Text>
-          </Pressable>
-        ) : null}
+          <>
+            <Button
+              label={submitLabel}
+              onPress={submit}
+              disabled={!name.trim()}
+              fullWidth={false}
+              className="flex-1"
+              variant="edit"
+            />
+            <Button
+              label={t('common.cancel')}
+              onPress={onCancel}
+              fullWidth={false}
+              className="flex-1"
+              variant="secondary"
+            />
+          </>
+        ) : (
+          <Button label={submitLabel} onPress={submit} disabled={!name.trim()} variant="edit" />
+        )}
       </View>
     </Stack>
   );
 }
 
-const styles = StyleSheet.create({
-  buttonOuter: {
-    borderWidth: 2,
-    borderColor: V.goldDark,
-    borderRadius: 12,
-    backgroundColor: '#E0F2F1',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  buttonMid: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    bottom: 2,
-    left: 2,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.12)',
-    borderRadius: 10,
-  },
-  buttonInner: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    bottom: 4,
-    left: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.07)',
-    borderRadius: 8,
-  },
-  buttonLabel: {
-    color: V.text,
-    fontFamily: 'Georgia',
-    fontWeight: '600',
-  },
-});
+// button styles were replaced by shared `Button` component

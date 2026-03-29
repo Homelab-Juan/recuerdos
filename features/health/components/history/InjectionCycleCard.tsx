@@ -1,10 +1,10 @@
 import { t } from '@/src/i18n';
-import { Body, Caption, TitleM } from '@/ui/components';
+import { Body, Caption, IconButton, TitleM } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { OrnateCard } from '@/ui/victorian';
 import { Pencil, Trash2 } from 'lucide-react-native';
-import React from "react";
-import { Pressable, StyleSheet, View } from 'react-native';
+import React from 'react';
+import { Pressable, View } from 'react-native';
 
 type InjectionCycleCardProps = {
   cycle: {
@@ -47,20 +47,20 @@ export function InjectionCycleCard({
               <Caption>{optionLabel("medication", cycle.injection.medication)}</Caption>
             </View>
             <View className="flex-row gap-2">
-              <Pressable
+              <IconButton
+                icon={<Pencil size={16} />}
+                tone="edit"
+                accessibilityLabel={t('common.edit')}
                 onPress={() => onPressEditCycle(cycle.injection._id)}
-                accessibilityLabel={t("common.edit")}
-                style={iccStyles.editBtn}
-              >
-                <Pencil size={16} color={colors.primary} />
-              </Pressable>
-              <Pressable
+                style={{ width: 36, height: 36 }}
+              />
+              <IconButton
+                icon={<Trash2 size={16} />}
+                tone="danger"
+                accessibilityLabel={t('common.delete')}
                 onPress={() => onPressDeleteCycle(cycle.injection._id)}
-                accessibilityLabel={t("common.delete")}
-                style={iccStyles.deleteBtn}
-              >
-                <Trash2 size={16} color={colors.danger} />
-              </Pressable>
+                style={{ width: 36, height: 36 }}
+              />
             </View>
           </View>
           <Body style={{ fontWeight: '600' }}>{cycle.injection.doseMg} {t("common.unit_mg")}</Body>
@@ -96,25 +96,4 @@ export function InjectionCycleCard({
   );
 }
 
-const iccStyles = StyleSheet.create({
-  editBtn: {
-    width: 36, height: 36,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#a8d5cf',
-    backgroundColor: '#E0F2F1',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  deleteBtn: {
-    width: 36, height: 36,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#f0b8cc',
-    backgroundColor: '#FCE4EC',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-});
+// Replaced small action pressables with shared `IconButton`

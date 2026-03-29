@@ -1,0 +1,41 @@
+import { Caption } from '@/ui/components/Typography';
+import { useTheme } from '@/ui/theme';
+import React from 'react';
+import { Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+
+type ChipProps = PressableProps & {
+  children?: React.ReactNode;
+  selected?: boolean;
+  style?: StyleProp<ViewStyle>;
+};
+
+export function Chip({ children, selected = false, style, ...props }: ChipProps) {
+  const { colors, tokens } = useTheme();
+
+  const baseStyle: ViewStyle = {
+    borderWidth: 2,
+    borderColor: selected ? colors.primary : colors.border,
+    backgroundColor: selected ? colors.actionEdit : colors.card,
+    borderRadius: tokens.radius.xl,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    position: 'relative',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  } as ViewStyle;
+
+  return (
+    <Pressable style={[baseStyle, style]} {...props}>
+      <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 2, bottom: 2, left: 2, borderWidth: 1, borderColor: 'rgba(0,0,0,0.12)', borderRadius: tokens.radius.xl - 2 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', top: 4, right: 4, bottom: 4, left: 4, borderWidth: 1, borderColor: 'rgba(0,0,0,0.07)', borderRadius: tokens.radius.xl - 4 }} />
+      {typeof children === 'string' || typeof children === 'number' ? (
+        <Caption style={{ color: colors.text, fontWeight: '600' }}>{children}</Caption>
+      ) : (
+        children
+      )}
+    </Pressable>
+  );
+}
+
+export default Chip;

@@ -1,9 +1,9 @@
 import { t } from '@/src/i18n';
-import { Badge, Body, Button, Caption, Card, Input } from '@/ui/components';
+import { Body, Button, Card, Chip, Input } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import React from "react";
-import { Pressable, View } from "react-native";
+import React from 'react';
+import { View } from 'react-native';
 
 type HealthSetupCardProps = {
   currentWeight: string;
@@ -26,33 +26,7 @@ type HealthSetupCardProps = {
   optionLabel: (domain: "medication" | "measurements", value: string) => string;
 };
 
-function SetupChip({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const { colors, tokens } = useTheme();
 
-  return (
-    <Pressable
-      style={{
-        borderWidth: 1.5,
-        borderColor: selected ? colors.primary : colors.border,
-        backgroundColor: selected ? colors.primarySoft : colors.card,
-        borderRadius: tokens.radius.xl,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-      }}
-      onPress={onPress}
-    >
-      <Caption style={{ color: selected ? colors.primary : colors.text, fontWeight: '600' }}>{label}</Caption>
-    </Pressable>
-  );
-}
 
 export function HealthSetupCard({
   currentWeight,
@@ -108,12 +82,9 @@ export function HealthSetupCard({
           <Body>{t("health.medication")}</Body>
           <View className="flex-row flex-wrap gap-2">
             {medications.map((item) => (
-              <SetupChip
-                key={item}
-                label={optionLabel("medication", item)}
-                selected={medication === item}
-                onPress={() => onSelectMedication(item)}
-              />
+              <Chip key={item} selected={medication === item} onPress={() => onSelectMedication(item)}>
+                {optionLabel('medication', item)}
+              </Chip>
             ))}
           </View>
         </View>
@@ -122,12 +93,9 @@ export function HealthSetupCard({
           <Body>{t("health.track_measurements")}</Body>
           <View className="flex-row flex-wrap gap-2">
             {availableMeasurements.map((field) => (
-              <SetupChip
-                key={field}
-                label={optionLabel("measurements", field)}
-                selected={measurementFields.includes(field)}
-                onPress={() => onToggleMeasurementField(field)}
-              />
+              <Chip key={field} selected={measurementFields.includes(field)} onPress={() => onToggleMeasurementField(field)}>
+                {optionLabel('measurements', field)}
+              </Chip>
             ))}
           </View>
         </View>
@@ -141,12 +109,8 @@ export function HealthSetupCard({
       />
 
         <View className="flex-row items-center justify-between">
-          <Badge label={measurementFields.length > 0 ? `${measurementFields.length} ${t('health.track_measurements').toLowerCase()}` : t('common.none')} tone="primary" />
-          <Button label={savingSetup ? `${t("common.save")}...` : t("common.save")} onPress={onSave} disabled={savingSetup} fullWidth={false} />
+          <Button label={savingSetup ? `${t("common.save")}...` : t("common.save")} onPress={onSave} disabled={savingSetup} fullWidth={false} variant="edit" />
         </View>
-        <Caption color="subtext" style={{ color: colors.subtext }}>
-          {t("health.setup_subtitle")}
-        </Caption>
       </Stack>
     </Card>
   );

@@ -1,13 +1,13 @@
 import { Body } from '@/ui/components/Typography';
 import { useTheme } from '@/ui/theme';
-import { V, VFont } from '@/ui/theme/victorianTokens';
+import { VFont } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { Pressable, View, type PressableProps, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'edit';
 
-type ButtonProps = Omit<PressableProps, 'style'> & {
+type ButtonProps = PressableProps & {
   label: string;
   variant?: ButtonVariant;
   leftIcon?: React.ReactNode;
@@ -27,30 +27,35 @@ export function Button({
   className,
   onPressIn,
   onPressOut,
+  style,
   ...props
 }: ButtonProps) {
-  const { tokens } = useTheme();
+  const { tokens, colors } = useTheme();
   const scale = useSharedValue(1);
-
   const variantStyles: Record<ButtonVariant, ViewStyle> = {
     primary: {
-      backgroundColor: V.creamLight,
-      borderColor: V.goldDark,
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
       borderWidth: 2,
     },
     secondary: {
-      backgroundColor: V.cream,
-      borderColor: V.goldDark,
+      backgroundColor: colors.card,
+      borderColor: colors.primary,
       borderWidth: 2,
     },
     ghost: {
-      backgroundColor: V.creamLight,
-      borderColor: V.gold,
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.accent,
       borderWidth: 2,
     },
     danger: {
-      backgroundColor: V.cream,
-      borderColor: V.goldDark,
+      backgroundColor: colors.actionDelete,
+      borderColor: colors.primary,
+      borderWidth: 2,
+    },
+    edit: {
+      backgroundColor: colors.actionEdit,
+      borderColor: colors.primary,
       borderWidth: 2,
     },
   };
@@ -72,6 +77,7 @@ export function Button({
         },
         variantStyles[variant],
         animatedStyle,
+        style,
       ]}
       onPressIn={(event) => {
         scale.value = withTiming(0.97, { duration: 90 });
@@ -83,14 +89,38 @@ export function Button({
       }}
       {...props}
     >
-      <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 2, bottom: 2, left: 2, borderWidth: 1, borderColor: V.gold, borderRadius: tokens.radius.md - 2 }} />
-      <View pointerEvents="none" style={{ position: 'absolute', top: 4, right: 4, bottom: 4, left: 4, borderWidth: 1, borderColor: V.creamDark, borderRadius: tokens.radius.md - 4 }} />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 2,
+          right: 2,
+          bottom: 2,
+          left: 2,
+          borderWidth: 1,
+          borderColor: 'rgba(0,0,0,0.12)',
+          borderRadius: tokens.radius.md - 2,
+        }}
+      />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 4,
+          right: 4,
+          bottom: 4,
+          left: 4,
+          borderWidth: 1,
+          borderColor: 'rgba(0,0,0,0.07)',
+          borderRadius: tokens.radius.md - 4,
+        }}
+      />
       {leftIcon}
       <Body
         color="text"
         style={{
           ...VFont.label,
-          color: V.text,
+          color: colors.text,
         }}
       >
         {label}

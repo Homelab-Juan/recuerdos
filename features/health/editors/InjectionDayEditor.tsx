@@ -1,6 +1,8 @@
-import { healthSharedStyles as shared } from '@/features/health/styles/health.styles';
+import { makeHealthSharedStyles } from '@/features/health/styles/health.styles';
 import { t } from '@/src/i18n';
+import { Button, Chip } from '@/ui/components';
 import { PopupOverlay } from '@/ui/components/PopupOverlay';
+import { useTheme } from '@/ui/theme';
 import { V } from '@/ui/theme/victorianTokens';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -65,6 +67,9 @@ export function InjectionDayEditor({
   const keyboardWrapAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: keyboardShift.value }],
   }));
+
+  const { colors } = useTheme();
+  const shared = React.useMemo(() => makeHealthSharedStyles(colors), [colors]);
 
   const [dayKey, setDayKey] = React.useState(initialDayKey);
   const [showDatePicker, setShowDatePicker] = React.useState(false);
@@ -201,23 +206,16 @@ export function InjectionDayEditor({
               </>
             ) : null}
 
-            <View style={styles.chipWrap}>
-              {sideEffects.map((effect) => {
-                const selected = selectedEffects.includes(effect);
-                return (
-                  <TouchableOpacity
-                    key={effect}
-                    style={[shared.chip, selected && shared.chipSelected]}
-                    onPress={() => toggleEffect(effect)}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={[shared.chipText, selected && shared.chipTextSelected]}>
-                      {optionLabel("effects", effect)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+                      <View style={styles.chipWrap}>
+                        {sideEffects.map((effect) => {
+                          const selected = selectedEffects.includes(effect);
+                          return (
+                            <Chip key={effect} selected={selected} onPress={() => toggleEffect(effect)}>
+                              {optionLabel('effects', effect)}
+                            </Chip>
+                          );
+                        })}
+                      </View>
 
             {selectedEffects.map((effect) => (
               <View key={`sev-${effect}`} style={styles.severityRow}>
@@ -242,14 +240,10 @@ export function InjectionDayEditor({
               placeholder={t("common.optional_note")}
             />
 
-            <TouchableOpacity style={[shared.primaryBtn, styles.saveBtn]} onPress={handleSave}>
-              <Text style={shared.primaryBtnText}>{t("common.save")}</Text>
-            </TouchableOpacity>
+            <Button label={t('common.save')} onPress={handleSave} variant="edit" />
 
             {hasExistingEntry ? (
-              <TouchableOpacity style={shared.deleteBtn} onPress={onDelete}>
-                <Text style={styles.deleteText}>{t("common.delete")}</Text>
-              </TouchableOpacity>
+              <Button label={t('common.delete')} onPress={onDelete} variant="danger" />
             ) : null}
             </ScrollView>
           </TouchableOpacity>

@@ -17,6 +17,8 @@ export type ThemeColors = {
   successSoft: string;
   danger: string;
   dangerSoft: string;
+  actionEdit: string;
+  actionDelete: string;
 };
 
 type ThemeDefinition = {
@@ -46,6 +48,8 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       successSoft: V.cream,
       danger: V.goldDark,
       dangerSoft: V.cream,
+        actionEdit: '#E0F2F1',
+        actionDelete: '#FCE4EC',
     },
   },
 };

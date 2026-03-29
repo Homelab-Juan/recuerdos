@@ -2,6 +2,7 @@ export { Badge } from '@/ui/components/Badge';
 export { Button } from '@/ui/components/Button';
 export { Card } from '@/ui/components/Card';
 export { ChartCard } from '@/ui/components/ChartCard';
+export { Chip } from '@/ui/components/Chip';
 export { Divider } from '@/ui/components/Divider';
 export { EmptyState } from '@/ui/components/EmptyState';
 export { IconButton } from '@/ui/components/IconButton';

@@ -1,12 +1,12 @@
 import { t } from '@/src/i18n';
-import { Body, Caption, Card, ChartCard, Section, StatCard, TitleL } from '@/ui/components';
+import { Body, Button, Caption, Card, ChartCard, Section, StatCard, TitleL } from '@/ui/components';
 import { Grid, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { V } from '@/ui/theme/victorianTokens';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import { Pencil } from 'lucide-react-native';
 import React from 'react';
-import { Pressable, Pressable as RNPressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 type WeightTrendRange = 'all' | 'last_month';
@@ -177,6 +177,40 @@ export function HealthDashboardSection({
   quickActions,
 }: HealthDashboardSectionProps) {
   const { colors, tokens } = useTheme();
+  const hdStyles = React.useMemo(() => StyleSheet.create({
+    actionBtn: {
+      borderWidth: 2,
+      borderColor: colors.primary,
+      borderRadius: 10,
+      backgroundColor: colors.actionEdit,
+      position: 'relative',
+      overflow: 'hidden',
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    actionBtnMid: {
+      position: 'absolute',
+      top: 2, right: 2, bottom: 2, left: 2,
+      borderWidth: 1,
+      borderColor: 'rgba(0,0,0,0.12)',
+      borderRadius: 8,
+    },
+    actionBtnInner: {
+      position: 'absolute',
+      top: 4, right: 4, bottom: 4, left: 4,
+      borderWidth: 1,
+      borderColor: 'rgba(0,0,0,0.07)',
+      borderRadius: 6,
+    },
+    actionBtnLabel: {
+      color: colors.text,
+      fontFamily: 'Georgia',
+      fontWeight: '600',
+      fontSize: 14,
+    },
+  }), [colors]);
   const progressPct = clamp(dashboard.progressPct ?? 0, 0, 100);
   const progressPctLabel = `${progressPct.toFixed(1)}%`;
   const startWeightCandidates = [...dashboard.weightHistory.map((point) => point.weight), dashboard.currentWeight]
@@ -232,7 +266,7 @@ export function HealthDashboardSection({
 
   return (
     <Stack space={16}>
-      <Card style={{ backgroundColor: V.creamLight, borderColor: V.gold }}>
+      <Card style={{ backgroundColor: colors.card, borderColor: colors.border }}>
         <Stack space={12}>
           <View className="flex-row items-start justify-between gap-2">
             <View className="flex-1 gap-1">
@@ -250,14 +284,13 @@ export function HealthDashboardSection({
               </TitleL>
             </View>
             <Stack space={4} className="ml-auto items-end">
-              <RNPressable onPress={onPressEditSetup} style={hdStyles.actionBtn}>
-                <View pointerEvents="none" style={hdStyles.actionBtnMid} />
-                <View pointerEvents="none" style={hdStyles.actionBtnInner} />
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={hdStyles.actionBtnLabel}>{t('health.edit_setup')}</Text>
-                  <Pencil size={14} color={V.text} />
-                </View>
-              </RNPressable>
+              <Button
+                variant="edit"
+                fullWidth={false}
+                label={t('health.edit_setup')}
+                rightIcon={<Pencil size={14} color={colors.text} />}
+                onPress={onPressEditSetup}
+              />
             </Stack>
           </View>
 
@@ -266,7 +299,7 @@ export function HealthDashboardSection({
             <Body color="subtext">{progressPctLabel}</Body>
           </View>
 
-          <View
+            <View
             style={{
               height: 14,
               borderRadius: tokens.radius.xl,
@@ -296,13 +329,13 @@ export function HealthDashboardSection({
 
       <Section title={t('health.progress_title')}>
         <Grid>
-          <StatCard
+            <StatCard
             label={t('health.goal_weight')}
             value={`${dashboard.goalWeight?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
-            cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
+              cardStyle={{ borderColor: colors.border, backgroundColor: colors.card }}
           />
           <StatCard
             label={t('health.difference_from_goal')}
@@ -347,28 +380,21 @@ export function HealthDashboardSection({
         <Stack space={8}>
           <WeightTrendBars points={filteredWeightHistory} />
           <View className="flex-row items-center justify-center gap-2">
-            <Pressable
+            <Button
+              label={t('health.range_all')}
+              fullWidth={false}
               onPress={() => setWeightTrendRange('all')}
-              className="min-h-8 px-3 items-center justify-center"
-              style={{
-                borderRadius: tokens.radius.md,
-                borderWidth: 1.5,
-                borderColor: weightTrendRange === 'all' ? '#a8d5cf' : colors.border,
-                backgroundColor: weightTrendRange === 'all' ? '#E0F2F1' : colors.primarySoft,
-              }}
-            >
-              <Caption color={weightTrendRange === 'all' ? 'text' : 'subtext'}>
-                {t('health.range_all')}
-              </Caption>
-            </Pressable>
+              variant={weightTrendRange === 'all' ? 'edit' : 'secondary'}
+              style={{ paddingHorizontal: 12, paddingVertical: 6 }}
+            />
             <Pressable
               onPress={() => setWeightTrendRange('last_month')}
               className="min-h-8 px-3 items-center justify-center"
               style={{
                 borderRadius: tokens.radius.md,
                 borderWidth: 1.5,
-                borderColor: weightTrendRange === 'last_month' ? '#a8d5cf' : colors.border,
-                backgroundColor: weightTrendRange === 'last_month' ? '#E0F2F1' : colors.primarySoft,
+                borderColor: weightTrendRange === 'last_month' ? colors.primary : colors.border,
+                backgroundColor: weightTrendRange === 'last_month' ? colors.actionEdit : colors.primarySoft,
               }}
             >
               <Caption color={weightTrendRange === 'last_month' ? 'text' : 'subtext'}>
@@ -381,53 +407,14 @@ export function HealthDashboardSection({
 
       <Section title={t('health.history_title')}>
         <Card>
-          <Card.Content>
+              <Card.Content>
             <View className="gap-3">
               <Body color="subtext">{t('health.history_open_prompt')}</Body>
-              <RNPressable onPress={onPressOpenHistory} style={[hdStyles.actionBtn, { alignSelf: 'flex-start' }]}>
-                <View pointerEvents="none" style={hdStyles.actionBtnMid} />
-                <View pointerEvents="none" style={hdStyles.actionBtnInner} />
-                <Text style={hdStyles.actionBtnLabel}>{t('health.open_history')}</Text>
-              </RNPressable>
+              <Button variant="edit" fullWidth={false} label={t('health.open_history')} onPress={onPressOpenHistory} />
             </View>
           </Card.Content>
         </Card>
       </Section>
     </Stack>
   );
-}
-
-const hdStyles = StyleSheet.create({
-  actionBtn: {
-    borderWidth: 2,
-    borderColor: V.goldDark,
-    borderRadius: 10,
-    backgroundColor: '#E0F2F1',
-    position: 'relative',
-    overflow: 'hidden',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionBtnMid: {
-    position: 'absolute',
-    top: 2, right: 2, bottom: 2, left: 2,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.12)',
-    borderRadius: 8,
-  },
-  actionBtnInner: {
-    position: 'absolute',
-    top: 4, right: 4, bottom: 4, left: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.07)',
-    borderRadius: 6,
-  },
-  actionBtnLabel: {
-    color: V.text,
-    fontFamily: 'Georgia',
-    fontWeight: '600',
-    fontSize: 14,
-  },
-});
+  }

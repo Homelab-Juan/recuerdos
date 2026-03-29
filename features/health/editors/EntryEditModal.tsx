@@ -1,28 +1,30 @@
-import { healthSharedStyles as shared } from '@/features/health/styles/health.styles';
+import { makeHealthSharedStyles } from '@/features/health/styles/health.styles';
 import { t } from '@/src/i18n';
+import { Button, Chip } from '@/ui/components';
 import { PopupOverlay } from '@/ui/components/PopupOverlay';
+import { useTheme } from '@/ui/theme';
 import { V } from '@/ui/theme/victorianTokens';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import { parseLocalizedDecimal } from '@/utils/numberUtils';
 import DateTimePicker from "@react-native-community/datetimepicker";
 import React from "react";
 import {
-    Keyboard,
-    Modal,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    useWindowDimensions,
-    View,
+  Keyboard,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import Animated, {
-    Easing,
-    useAnimatedStyle,
-    useSharedValue,
-    withTiming,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
 } from "react-native-reanimated";
 
 type SideEffectEntry = {
@@ -172,6 +174,8 @@ export function EntryEditModal({
   initialDayKey,
 }: EntryEditModalProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { colors } = useTheme();
+  const shared = React.useMemo(() => makeHealthSharedStyles(colors), [colors]);
   const modalHorizontalPadding = 28;
   const modalVerticalPadding = 28;
   const sheetWidth = Math.min(560, Math.max(280, windowWidth - modalHorizontalPadding * 2));
@@ -609,16 +613,9 @@ export function EntryEditModal({
                       {(availableMedications ?? []).map((item) => {
                         const selected = medicationValue === item;
                         return (
-                          <TouchableOpacity
-                            key={item}
-                            style={[shared.chip, selected && shared.chipSelected]}
-                            onPress={() => setMedicationValue(item)}
-                            activeOpacity={0.8}
-                          >
-                            <Text style={[shared.chipText, selected && shared.chipTextSelected]}>
-                              {optionLabel("medication", item)}
-                            </Text>
-                          </TouchableOpacity>
+                          <Chip key={item} selected={selected} onPress={() => setMedicationValue(item)}>
+                            {optionLabel('medication', item)}
+                          </Chip>
                         );
                       })}
                     </View>
@@ -639,16 +636,9 @@ export function EntryEditModal({
                   {(availableInjectionSites ?? []).map((site) => {
                     const selected = injectionSiteValue === site;
                     return (
-                      <TouchableOpacity
-                        key={site}
-                        style={[shared.chip, selected && shared.chipSelected]}
-                        onPress={() => setInjectionSiteValue(site)}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={[shared.chipText, selected && shared.chipTextSelected]}>
-                          {optionLabel("injection_sites", site)}
-                        </Text>
-                      </TouchableOpacity>
+                      <Chip key={site} selected={selected} onPress={() => setInjectionSiteValue(site)}>
+                        {optionLabel('injection_sites', site)}
+                      </Chip>
                     );
                   })}
                 </View>
@@ -660,16 +650,9 @@ export function EntryEditModal({
                       {(availableSideEffects ?? []).map((effect) => {
                         const selected = selectedEffects.includes(effect);
                         return (
-                          <TouchableOpacity
-                            key={effect}
-                            style={[shared.chip, selected && shared.chipSelected]}
-                            onPress={() => toggleEffect(effect)}
-                            activeOpacity={0.8}
-                          >
-                            <Text style={[shared.chipText, selected && shared.chipTextSelected]}>
-                              {optionLabel("effects", effect)}
-                            </Text>
-                          </TouchableOpacity>
+                          <Chip key={effect} selected={selected} onPress={() => toggleEffect(effect)}>
+                            {optionLabel('effects', effect)}
+                          </Chip>
                         );
                       })}
                     </View>
@@ -699,16 +682,9 @@ export function EntryEditModal({
                   {(availableSideEffects ?? []).map((effect) => {
                     const selected = selectedEffects.includes(effect);
                     return (
-                      <TouchableOpacity
-                        key={effect}
-                        style={[shared.chip, selected && shared.chipSelected]}
-                        onPress={() => toggleEffect(effect)}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={[shared.chipText, selected && shared.chipTextSelected]}>
-                          {optionLabel("effects", effect)}
-                        </Text>
-                      </TouchableOpacity>
+                      <Chip key={effect} selected={selected} onPress={() => toggleEffect(effect)}>
+                        {optionLabel('effects', effect)}
+                      </Chip>
                     );
                   })}
                 </View>
@@ -742,9 +718,7 @@ export function EntryEditModal({
               </>
             ) : null}
 
-            <TouchableOpacity style={[shared.primaryBtn, styles.saveBtn]} onPress={handleSave}>
-              <Text style={shared.primaryBtnText}>{t("common.save")}</Text>
-            </TouchableOpacity>
+            <Button label={t('common.save')} onPress={handleSave} variant="edit" />
             </ScrollView>
           </TouchableOpacity>
         </Animated.View>

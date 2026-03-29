@@ -44,7 +44,6 @@ const en = {
     title: "Health",
     loading: "Loading health...",
     setup_title: "Health Setup",
-    setup_subtitle: "Quick setup on one screen.",
     current_weight: "Current Weight",
     goal_weight: "Goal Weight",
     medication: "Medication",

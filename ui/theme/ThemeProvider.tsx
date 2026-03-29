@@ -89,6 +89,8 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         '--color-success-soft': colors.successSoft,
         '--color-danger': colors.danger,
         '--color-danger-soft': colors.dangerSoft,
+        '--color-action-edit': colors.actionEdit,
+        '--color-action-delete': colors.actionDelete,
         '--radius-sm': `${tokens.radius.sm}px`,
         '--radius-md': `${tokens.radius.md}px`,
         '--radius-lg': `${tokens.radius.lg}px`,
