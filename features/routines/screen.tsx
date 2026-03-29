@@ -6,7 +6,7 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Body, EmptyState, Input, Modal, TitleM } from '@/ui/components';
+import { Body, Button, EmptyState, IconButton, Input, Modal, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { V } from '@/ui/theme/victorianTokens';
 import { OrnateCard, OrnateFrame } from '@/ui/victorian';
@@ -18,53 +18,12 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 
 const EXERCISE_HEIGHT = 76;
 
-type VictorianButtonProps = {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  leftIcon?: React.ReactNode;
-  className?: string;
-  tint?: string;
-};
 
-function VictorianButton({ label, onPress, disabled, leftIcon, className, tint }: VictorianButtonProps) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      className={`min-h-11 flex-row items-center justify-center gap-2 px-4 ${className ?? ''}`}
-      style={[styles.victorianButtonOuter, tint ? { backgroundColor: tint } : undefined, disabled ? { opacity: 0.6 } : undefined]}
-    >
-      <View pointerEvents="none" style={[styles.victorianButtonMid, tint ? { borderColor: 'rgba(0,0,0,0.12)' } : undefined]} />
-      <View pointerEvents="none" style={[styles.victorianButtonInner, tint ? { borderColor: 'rgba(0,0,0,0.07)' } : undefined]} />
-      <View className="flex-row items-center gap-2">
-        {leftIcon}
-        <Text style={styles.victorianButtonLabel}>{label}</Text>
-      </View>
-    </Pressable>
-  );
-}
-
-type VictorianIconButtonProps = {
-  onPress: () => void;
-  icon: React.ReactNode;
-  tint?: string;
-};
-
-function VictorianIconButton({ onPress, icon, tint }: VictorianIconButtonProps) {
-  return (
-    <Pressable onPress={onPress} className="min-h-11 min-w-11 items-center justify-center px-3" style={[styles.victorianButtonOuter, tint ? { backgroundColor: tint } : undefined]}>
-      <View pointerEvents="none" style={[styles.victorianButtonMid, tint ? { borderColor: 'rgba(0,0,0,0.12)' } : undefined]} />
-      <View pointerEvents="none" style={[styles.victorianButtonInner, tint ? { borderColor: 'rgba(0,0,0,0.07)' } : undefined]} />
-      {icon}
-    </Pressable>
-  );
-}
 
 function RoutineRail({ routines, selectedId, onSelect, onAdd }: { routines: Routine[]; selectedId: Id<'routines'> | null; onSelect: (id: Id<'routines'>) => void; onAdd: () => void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4, gap: 10 }}>
-      <VictorianIconButton icon={<Plus size={18} color={V.text} />} onPress={onAdd} />
+      <IconButton icon={<Plus size={18} color={V.text} />} onPress={onAdd} />
       {routines.map((routine) => {
         const active = routine._id === selectedId;
         return (
@@ -130,8 +89,8 @@ function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelete }: { 
             </Body>
           </View>
           <View className="flex-row gap-2">
-            <VictorianIconButton icon={<Pencil size={16} color={V.text} />} onPress={onEdit} tint="#E0F2F1" />
-            <VictorianIconButton icon={<Trash2 size={16} color={V.text} />} onPress={onDelete} tint="#FCE4EC" />
+            <IconButton icon={<Pencil size={16} color={V.text} />} onPress={onEdit} style={{ backgroundColor: '#E0F2F1' }} />
+            <IconButton icon={<Trash2 size={16} color={V.text} />} onPress={onDelete} style={{ backgroundColor: '#FCE4EC' }} />
           </View>
         </View>
       </View>
@@ -163,7 +122,7 @@ function CreateRoutineModal({ visible, onCreate, onClose }: { visible: boolean; 
           onSubmitEditing={commit}
           style={{ borderColor: V.gold, backgroundColor: V.cream }}
         />
-        <VictorianButton label={t('routines.create_routine')} onPress={commit} disabled={!name.trim()} tint="#E0F2F1" />
+        <Button label={t('routines.create_routine')} onPress={commit} disabled={!name.trim()} style={{ backgroundColor: '#E0F2F1' }} />
       </Stack>
     </Modal>
   );
@@ -330,19 +289,21 @@ export function RoutinesScreen() {
                 <TitleM numberOfLines={3} style={{ flexShrink: 1 }}>{selectedRoutine.name}</TitleM>
               </View>
               <View className="flex-row items-center gap-2" style={{ flexWrap: 'wrap' }}>
-                <VictorianButton
+                <Button
                   label={t('common.rename')}
                   leftIcon={<Pencil size={16} color={V.text} />}
                   onPress={startRename}
+                  fullWidth={false}
                   className="px-3"
-                  tint="#E0F2F1"
+                  style={{ backgroundColor: '#E0F2F1' }}
                 />
-                <VictorianButton
+                <Button
                   label={t('common.delete')}
                   leftIcon={<Trash2 size={16} color={V.text} />}
                   onPress={handleDelete}
+                  fullWidth={false}
                   className="px-3"
-                  tint="#FCE4EC"
+                  style={{ backgroundColor: '#FCE4EC' }}
                 />
               </View>
               {renamingRoutine ? (
@@ -397,39 +358,7 @@ export function RoutinesScreen() {
 }
 
 const styles = StyleSheet.create({
-  victorianButtonOuter: {
-    borderWidth: 2,
-    borderColor: V.goldDark,
-    borderRadius: 12,
-    backgroundColor: V.creamLight,
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  victorianButtonMid: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    bottom: 2,
-    left: 2,
-    borderWidth: 1,
-    borderColor: V.gold,
-    borderRadius: 10,
-  },
-  victorianButtonInner: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    bottom: 4,
-    left: 4,
-    borderWidth: 1,
-    borderColor: V.creamDark,
-    borderRadius: 8,
-  },
-  victorianButtonLabel: {
-    color: V.text,
-    fontFamily: 'Georgia',
-    fontWeight: '600',
-  },
+  
   sidesBadge: {
     borderWidth: 1.5,
     borderColor: V.goldDark,

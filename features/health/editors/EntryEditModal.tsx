@@ -3,6 +3,7 @@ import { t } from '@/src/i18n';
 import { PopupOverlay } from '@/ui/components/PopupOverlay';
 import { V } from '@/ui/theme/victorianTokens';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
+import { parseLocalizedDecimal } from '@/utils/numberUtils';
 import DateTimePicker from "@react-native-community/datetimepicker";
 import React from "react";
 import {
@@ -39,10 +40,6 @@ type EntryEditMode =
   | "injection"
   | "health_measurement"
   | "date_only";
-
-function parseLocalizedDecimal(value: string): number {
-  return Number.parseFloat(value.trim().replace(/,/g, "."));
-}
 
 function formatDisplayTime(timestamp: number): string {
   const date = new Date(timestamp);

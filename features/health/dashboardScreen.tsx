@@ -4,6 +4,7 @@ import { api } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
 import { toDayKey } from '@/utils/dateUtils';
+import { parseLocalizedDecimal } from '@/utils/numberUtils';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Keyboard, ScrollView, View } from 'react-native';
@@ -55,9 +56,7 @@ function optionLabel(domain: 'medication' | 'effects' | 'measurements' | 'inject
   return t(`${domain}.${value}`);
 }
 
-function parseLocalizedDecimal(value: string): number {
-  return Number.parseFloat(value.trim().replace(/,/g, '.'));
-}
+
 
 export function HealthDashboardScreen() {
   const router = useRouter();
@@ -190,17 +189,24 @@ export function HealthDashboardScreen() {
       setSavingSetup(false);
     }
   };
+  // helper to run an async op and then clear the active quick-action UI
+  const withClose = (fn: (...args: any[]) => Promise<any>) => async (...args: any[]) => {
+    try {
+      return await fn(...args);
+    } finally {
+      setActiveAction(null);
+    }
+  };
 
-  const handleLogWeight = async (payload: { dayKey: string; weight: number; note?: string }) => {
+  const handleLogWeight = withClose(async (payload: { dayKey: string; weight: number; note?: string }) => {
     await logWeight({
       dayKey: payload.dayKey,
       weight: payload.weight,
       ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
     });
-    setActiveAction(null);
-  };
+  });
 
-  const handleLogInjection = async (payload: { dayKey: string; medication: string; doseMg: number; site: string; notes?: string }) => {
+  const handleLogInjection = withClose(async (payload: { dayKey: string; medication: string; doseMg: number; site: string; notes?: string }) => {
     await logInjection({
       dayKey: payload.dayKey,
       medication: payload.medication as 'mounjaro' | 'ozempic' | 'wegovy' | 'zepbound' | 'semaglutide' | 'tirzepatide' | 'none',
@@ -208,10 +214,9 @@ export function HealthDashboardScreen() {
       site: payload.site,
       ...(payload.notes?.trim() ? { notes: payload.notes.trim() } : {}),
     });
-    setActiveAction(null);
-  };
+  });
 
-  const handleLogEffects = async (selectedEffects: { effect: string; severity?: number }[], notes: string) => {
+  const handleLogEffects = withClose(async (selectedEffects: { effect: string; severity?: number }[], notes: string) => {
     if (!activeCycleDay) return;
     if (selectedEffects.length === 0 && !notes.trim()) return;
 
@@ -222,10 +227,9 @@ export function HealthDashboardScreen() {
       sideEffects: selectedEffects,
       ...(notes.trim() ? { notes: notes.trim() } : {}),
     });
-    setActiveAction(null);
-  };
+  });
 
-  const handleLogMeasurements = async (payload: { dayKey: string; values: Record<string, number>; note?: string }) => {
+  const handleLogMeasurements = withClose(async (payload: { dayKey: string; values: Record<string, number>; note?: string }) => {
     if (Object.keys(payload.values).length === 0) return;
 
     await logMeasurements({
@@ -233,18 +237,16 @@ export function HealthDashboardScreen() {
       data: payload.values,
       ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
     });
-    setActiveAction(null);
-  };
+  });
 
-  const handleCreateHealthMeasurement = async (payload: { type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, number>; note?: string }) => {
+  const handleCreateHealthMeasurement = withClose(async (payload: { type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, number>; note?: string }) => {
     await createHealthMeasurement({
       type: payload.type,
       occurredAt: payload.occurredAt,
       values: payload.values,
       ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
     });
-    setActiveAction(null);
-  };
+  });
 
   const showSetup = !setup?.isConfigured || editingSetup;
   const showDashboardLoading = !showSetup && dashboard === undefined;
@@ -253,11 +255,13 @@ export function HealthDashboardScreen() {
   const showEffectsEditor = !showSetup && activeAction === 'effects' && Boolean(activeCycleDay);
 
   React.useEffect(() => {
+    if (!__DEV__) return;
     devHealthLog('dashboard_mount', { dayKey: todayKey });
     return () => devHealthLog('dashboard_unmount', { dayKey: todayKey });
   }, [todayKey]);
 
   React.useEffect(() => {
+    if (!__DEV__) return;
     devHealthLog('dashboard_query_state', {
       setupState: setup === undefined ? 'loading' : setup === null ? 'null' : 'ready',
       isConfigured: setup?.isConfigured,
@@ -268,6 +272,7 @@ export function HealthDashboardScreen() {
   }, [setup, dashboard, refData, activeCycleDay]);
 
   React.useEffect(() => {
+    if (!__DEV__) return;
     devHealthLog('dashboard_render_branch', {
       showSetup,
       showDashboardLoading,

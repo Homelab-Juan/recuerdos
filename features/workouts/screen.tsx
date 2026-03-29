@@ -5,21 +5,20 @@ import type { Exercise, Log } from '@/features/workouts/types/workout.types';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Badge, Body, Caption, Card, Divider, Input, TitleM } from '@/ui/components';
+import { Badge, Body, Button, Caption, Card, Divider, Input, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { V } from '@/ui/theme/victorianTokens';
 import { OrnateCard, OrnateFrame } from '@/ui/victorian';
 import { dayKeyToDate, getWeekDays, toDayKey } from '@/utils/dateUtils';
 
+import { formatNumber, parseLocalizedDecimal } from '@/utils/numberUtils';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, View, type ViewToken } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-function parseLocalizedDecimal(value: string): number {
-  return Number.parseFloat(value.trim().replace(/,/g, '.'));
-}
+
 
 const CARD_WIDTH = 54;
 const CARD_GAP = 7;
@@ -788,14 +787,12 @@ export function WorkoutsScreen() {
           ) : null}
 
           {!isLoading && displayContext ? (
-            <Pressable
+            <Button
+              label={displayContext.routine.name}
+              fullWidth={false}
               onPress={() => setPlannerVisible(true)}
-              style={wsStyles.routineBtn}
-            >
-              <View pointerEvents="none" style={wsStyles.routineBtnMid} />
-              <View pointerEvents="none" style={wsStyles.routineBtnInner} />
-              <Text style={wsStyles.routineBtnLabel} numberOfLines={1}>{displayContext.routine.name}</Text>
-            </Pressable>
+              style={{ backgroundColor: '#E0F2F1', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, alignSelf: 'center', maxWidth: '100%' }}
+            />
           ) : null}
 
           {isLoading ? <Body color="subtext">{t('workouts.loading_day')}</Body> : null}
@@ -804,11 +801,12 @@ export function WorkoutsScreen() {
             <OrnateCard>
               <View style={{ borderColor: V.gold, borderStyle: 'dashed', borderWidth: 1, borderRadius: 8, padding: 16, alignItems: 'center', gap: 12, backgroundColor: V.creamLight }}>
                 <Body>{t('workouts.day_without_routine')}</Body>
-                <Pressable onPress={() => setPlannerVisible(true)} style={wsStyles.routineBtn}>
-                  <View pointerEvents="none" style={wsStyles.routineBtnMid} />
-                  <View pointerEvents="none" style={wsStyles.routineBtnInner} />
-                  <Text style={wsStyles.routineBtnLabel}>{t('workouts.assign_routine')}</Text>
-                </Pressable>
+                <Button
+                  label={t('workouts.assign_routine')}
+                  fullWidth={false}
+                  onPress={() => setPlannerVisible(true)}
+                  style={{ backgroundColor: '#E0F2F1', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, alignSelf: 'center' }}
+                />
               </View>
             </OrnateCard>
           ) : null}
@@ -856,46 +854,7 @@ export function WorkoutsScreen() {
   );
 }
 
-function formatNumber(value: number): string {
-  const n = Math.round(value);
-  const sign = n < 0 ? '-' : '';
-  const abs = Math.abs(n).toString();
-  return sign + abs.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-}
-
 const wsStyles = StyleSheet.create({
-  routineBtn: {
-    borderWidth: 2,
-    borderColor: V.goldDark,
-    borderRadius: 12,
-    backgroundColor: '#E0F2F1',
-    position: 'relative',
-    overflow: 'hidden',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    alignSelf: 'center',
-    maxWidth: '100%',
-  },
-  routineBtnMid: {
-    position: 'absolute',
-    top: 2, right: 2, bottom: 2, left: 2,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.12)',
-    borderRadius: 10,
-  },
-  routineBtnInner: {
-    position: 'absolute',
-    top: 4, right: 4, bottom: 4, left: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.07)',
-    borderRadius: 8,
-  },
-  routineBtnLabel: {
-    color: V.text,
-    fontFamily: 'Georgia',
-    fontWeight: '600',
-    fontSize: 14,
-  },
   statsBox: {
     width: '48%',
     padding: 10,
