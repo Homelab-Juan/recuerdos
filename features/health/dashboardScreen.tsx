@@ -8,10 +8,9 @@ import { parseLocalizedDecimal } from '@/utils/numberUtils';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Keyboard, ScrollView, View } from 'react-native';
-import { Body, Button, Card, EmptyState, Modal } from '../../ui/components';
+import { Body, Button, Card, EmptyState, Modal, ThemedCard, ThemedFrame } from '../../ui/components';
 import { Stack } from '../../ui/layout';
 import { useTheme } from '../../ui/theme';
-import { OrnateCard, OrnateFrame } from '../../ui/victorian';
 import { HealthDashboardSection } from './components/dashboard/HealthDashboardSection';
 import { HealthQuickActionsCard } from './components/dashboard/HealthQuickActionsCard';
 import { HealthSetupCard } from './components/setup/HealthSetupCard';
@@ -327,7 +326,7 @@ export function HealthDashboardScreen() {
           ) : null}
 
           {!showSetup && dashboard ? (
-            <OrnateFrame>
+            <ThemedFrame>
               <HealthDashboardSection
                 dashboard={dashboard}
                 onPressEditSetup={openSetupEditor}
@@ -336,12 +335,12 @@ export function HealthDashboardScreen() {
                 optionLabel={optionLabel}
                 onPressOpenHistory={() => router.push('/health/history')}
                 quickActions={(
-                  <OrnateCard>
+                  <ThemedCard>
                     <HealthQuickActionsCard onSelectAction={setActiveAction} showInjectionActions={hasMedicationTracking} />
-                  </OrnateCard>
+                  </ThemedCard>
                 )}
               />
-            </OrnateFrame>
+            </ThemedFrame>
           ) : null}
 
           {showDashboardLoading ? (

@@ -6,10 +6,9 @@ import { toDayKey } from '@/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
-import { Body, Card, EmptyState } from '../../ui/components';
+import { Body, Card, EmptyState, ThemedFrame } from '../../ui/components';
 import { Stack } from '../../ui/layout';
 import { useTheme } from '../../ui/theme';
-import { OrnateFrame } from '../../ui/victorian';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
 import { HistoryList } from './components/history/HistoryList';
 import { InjectionCycleCard } from './components/history/InjectionCycleCard';
@@ -318,12 +317,12 @@ export function HealthHistoryScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View>
-            <OrnateFrame>
+            <ThemedFrame>
               <Stack space={16}>
                 <HealthHistoryTabs activeTab={activeTab} onSelectTab={setActiveTab} labels={tabLabels} tabs={visibleTabs} />
                 {renderTabContent()}
               </Stack>
-            </OrnateFrame>
+            </ThemedFrame>
           </View>
         </ScrollView>
       </View>

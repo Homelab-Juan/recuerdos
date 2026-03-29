@@ -1,6 +1,5 @@
 import { Body } from '@/ui/components/Typography';
 import { useTheme } from '@/ui/theme';
-import { VFont } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { Pressable, View, type PressableProps, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -30,8 +29,10 @@ export function Button({
   style,
   ...props
 }: ButtonProps) {
-  const { tokens, colors } = useTheme();
+  const { tokens, colors, fonts, themeName } = useTheme();
+  const isModern = themeName === 'modern';
   const scale = useSharedValue(1);
+
   const variantStyles: Record<ButtonVariant, ViewStyle> = {
     primary: {
       backgroundColor: colors.primarySoft,
@@ -64,6 +65,12 @@ export function Button({
     transform: [{ scale: scale.value }],
   }));
 
+  const labelFont = {
+    fontFamily: fonts.label.fontFamily,
+    fontWeight: fonts.label.fontWeight,
+    letterSpacing: fonts.label.letterSpacing ?? 0,
+  };
+
   return (
     <AnimatedPressable
       disabled={disabled}
@@ -89,37 +96,41 @@ export function Button({
       }}
       {...props}
     >
-      <View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          top: 2,
-          right: 2,
-          bottom: 2,
-          left: 2,
-          borderWidth: 1,
-          borderColor: 'rgba(0,0,0,0.12)',
-          borderRadius: tokens.radius.md - 2,
-        }}
-      />
-      <View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          top: 4,
-          right: 4,
-          bottom: 4,
-          left: 4,
-          borderWidth: 1,
-          borderColor: 'rgba(0,0,0,0.07)',
-          borderRadius: tokens.radius.md - 4,
-        }}
-      />
+      {!isModern && (
+        <>
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 2,
+              right: 2,
+              bottom: 2,
+              left: 2,
+              borderWidth: 1,
+              borderColor: 'rgba(0,0,0,0.12)',
+              borderRadius: tokens.radius.md - 2,
+            }}
+          />
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 4,
+              right: 4,
+              bottom: 4,
+              left: 4,
+              borderWidth: 1,
+              borderColor: 'rgba(0,0,0,0.07)',
+              borderRadius: tokens.radius.md - 4,
+            }}
+          />
+        </>
+      )}
       {leftIcon}
       <Body
         color="text"
         style={{
-          ...VFont.label,
+          ...labelFont,
           color: colors.text,
         }}
       >

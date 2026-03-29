@@ -1,0 +1,94 @@
+import { t } from '@/src/i18n';
+import { useTheme } from '@/ui/theme';
+import React from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+
+type ModernNavItem = {
+  href: '/workouts' | '/routines' | '/health';
+  label: 'tabs.workouts' | 'tabs.routines' | 'tabs.health';
+};
+
+type ModernBottomNavProps = {
+  items: readonly ModernNavItem[];
+  activePath: string;
+  onPress: (href: ModernNavItem['href']) => void;
+};
+
+export function ModernBottomNav({ items, activePath, onPress }: ModernBottomNavProps) {
+  const { colors } = useTheme();
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.navbar, borderTopColor: colors.border }]}>
+      <View style={styles.row}>
+        {items.map((item) => {
+          const isActive = activePath === item.href;
+
+          return (
+            <TouchableOpacity
+              key={item.href}
+              style={styles.tab}
+              onPress={() => onPress(item.href)}
+              activeOpacity={0.7}
+            >
+              {isActive && (
+                <View
+                  style={[
+                    styles.indicator,
+                    { backgroundColor: colors.primary },
+                  ]}
+                />
+              )}
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+                style={[
+                  styles.label,
+                  {
+                    color: isActive ? colors.primary : colors.subtext,
+                    fontWeight: isActive ? '600' : '400',
+                  },
+                ]}
+              >
+                {t(item.label)}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 28,
+  },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    paddingVertical: 6,
+  },
+  indicator: {
+    position: 'absolute',
+    top: 0,
+    width: 24,
+    height: 3,
+    borderRadius: 2,
+  },
+  label: {
+    fontSize: 13,
+    textAlign: 'center',
+    includeFontPadding: false,
+    letterSpacing: 0.3,
+  },
+});

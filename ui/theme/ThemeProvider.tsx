@@ -1,16 +1,25 @@
 import { getStringItem, setStringItem } from '@/src/lib/mmkv';
 import { DEFAULT_THEME, themes, type ThemeColors, type ThemeName } from '@/ui/theme/themes';
+import { VFont } from '@/ui/theme/victorianTokens';
 import { tokens } from '@/ui/theme/tokens';
 import { vars } from 'nativewind';
 import React, { createContext, useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+type ThemeFonts = {
+  display: { fontFamily: string; fontWeight: '400' | '600' | '700' };
+  body: { fontFamily: string; fontWeight: '400' | '600' | '700' };
+  label: { fontFamily: string; fontWeight: '400' | '600' | '700'; letterSpacing?: number };
+};
+
 type ThemeContextValue = {
   themeName: ThemeName;
   colors: ThemeColors;
+  fonts: ThemeFonts;
   setTheme: (name: ThemeName) => void;
   toggleTheme: () => void;
   availableThemes: ThemeName[];
+  useWallpaper: boolean;
 };
 
 export const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -19,7 +28,7 @@ type ThemeProviderProps = {
   children: React.ReactNode;
 };
 
-const THEME_SEQUENCE: ThemeName[] = ['cupcake'];
+const THEME_SEQUENCE: ThemeName[] = ['cupcake', 'modern'];
 const THEME_STORAGE_KEY = 'ui.theme.name';
 
 function isThemeName(value: string | null): value is ThemeName {
@@ -74,8 +83,12 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   }, []);
 
   const themeDef = themes[themeName];
-  const useVictorian = (themeDef as any)?.useVictorianWallpaper ?? false;
-  const colors = useVictorian ? { ...themeDef.colors, background: 'transparent' } : themeDef.colors;
+  const useWallpaper = themeDef.useWallpaper;
+
+  const colors = useMemo(
+    () => (useWallpaper ? { ...themeDef.colors, background: 'transparent' } : themeDef.colors),
+    [themeDef.colors, useWallpaper],
+  );
 
   const themeVars = useMemo(
     () =>
@@ -93,6 +106,13 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
         '--color-danger-soft': colors.dangerSoft,
         '--color-action-edit': colors.actionEdit,
         '--color-action-delete': colors.actionDelete,
+        '--color-surface-container-low': colors.surfaceContainerLow ?? colors.card,
+        '--color-surface-container': colors.surfaceContainer ?? colors.card,
+        '--color-surface-bright': colors.surfaceBright ?? colors.card,
+        '--color-on-primary': colors.onPrimary ?? colors.card,
+        '--color-on-surface': colors.onSurface ?? colors.text,
+        '--color-outline': colors.outline ?? colors.border,
+        '--color-outline-variant': colors.outlineVariant ?? colors.border,
         '--radius-sm': `${tokens.radius.sm}px`,
         '--radius-md': `${tokens.radius.md}px`,
         '--radius-lg': `${tokens.radius.lg}px`,
@@ -101,15 +121,33 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     [colors],
   );
 
+  const themeFonts: ThemeFonts = useMemo(
+    () =>
+      themeDef.fonts
+        ? {
+            display: themeDef.fonts.display,
+            body: themeDef.fonts.body,
+            label: { ...themeDef.fonts.body, fontWeight: '600', letterSpacing: 0.3 },
+          }
+        : {
+            display: { fontFamily: VFont.heading.fontFamily, fontWeight: VFont.heading.fontWeight },
+            body: { fontFamily: VFont.body.fontFamily, fontWeight: VFont.body.fontWeight },
+            label: { fontFamily: VFont.label.fontFamily, fontWeight: VFont.label.fontWeight, letterSpacing: VFont.label.letterSpacing },
+          },
+    [themeDef.fonts],
+  );
+
   const value = useMemo<ThemeContextValue>(
     () => ({
       themeName,
       colors,
+      fonts: themeFonts,
       setTheme,
       toggleTheme,
       availableThemes: THEME_SEQUENCE,
+      useWallpaper,
     }),
-    [themeName, colors, setTheme, toggleTheme],
+    [themeName, colors, themeFonts, setTheme, toggleTheme, useWallpaper],
   );
 
   return (

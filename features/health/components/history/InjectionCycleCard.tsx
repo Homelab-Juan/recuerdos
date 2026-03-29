@@ -1,7 +1,6 @@
 import { t } from '@/src/i18n';
-import { Body, Caption, IconButton, TitleM } from '@/ui/components';
+import { Body, Caption, IconButton, ThemedCard, TitleM } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import { OrnateCard } from '@/ui/victorian';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, View } from 'react-native';
@@ -44,7 +43,7 @@ export function InjectionCycleCard({
   });
 
   return (
-    <OrnateCard>
+    <ThemedCard>
       <View className="gap-4">
         <View className="gap-2">
           <View className="flex-row items-start justify-between gap-3">
@@ -113,7 +112,7 @@ export function InjectionCycleCard({
         </View>
 
       </View>
-    </OrnateCard>
+    </ThemedCard>
   );
 }
 

@@ -5,11 +5,10 @@ import type { Exercise, Log } from '@/features/workouts/types/workout.types';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Badge, Body, Button, Caption, Card, Divider, Input, TitleM } from '@/ui/components';
+import { Badge, Body, Button, Caption, Card, Divider, Input, ThemedCard, ThemedFrame, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { V } from '@/ui/theme/victorianTokens';
-import { OrnateCard, OrnateFrame } from '@/ui/victorian';
 import { dayKeyToDate, getWeekDays, toDayKey } from '@/utils/dateUtils';
 
 import { formatNumber, parseLocalizedDecimal } from '@/utils/numberUtils';
@@ -362,7 +361,7 @@ function DayStripDatePicker({
   const keyExtractor = useCallback((item: Date) => toDayKey(item), []);
 
   return (
-    <OrnateFrame>
+    <ThemedFrame>
       <FlatList
         ref={listRef}
         data={dates}
@@ -378,7 +377,7 @@ function DayStripDatePicker({
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
       />
-    </OrnateFrame>
+    </ThemedFrame>
   );
 }
 
@@ -753,7 +752,7 @@ export function WorkoutsScreen() {
           />
 
           {selectedDayKey <= TODAY_KEY ? (
-            <OrnateCard>
+            <ThemedCard>
               <Stack space={12}>
                 <View className="flex-row items-center justify-between">
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -808,7 +807,7 @@ export function WorkoutsScreen() {
                 </View>
               ) : null}
             </Stack>
-          </OrnateCard>
+          </ThemedCard>
           ) : null}
 
           {!isLoading && displayContext ? (
@@ -824,7 +823,7 @@ export function WorkoutsScreen() {
           {isLoading ? <Body color="subtext">{t('workouts.loading_day')}</Body> : null}
 
           {!isLoading && displayContext === null ? (
-            <OrnateCard>
+            <ThemedCard>
               <View style={{ borderColor: V.gold, borderStyle: 'dashed', borderWidth: 1, borderRadius: 8, padding: 16, alignItems: 'center', gap: 12, backgroundColor: V.creamLight }}>
                 <Body>{t('workouts.day_without_routine')}</Body>
                 <Button
@@ -835,11 +834,11 @@ export function WorkoutsScreen() {
                   style={{ paddingHorizontal: 14, paddingVertical: 9, alignSelf: 'center' }}
                 />
               </View>
-            </OrnateCard>
+            </ThemedCard>
           ) : null}
 
           {displayContext ? (
-            <OrnateCard>
+            <ThemedCard>
               <Stack space={12}>
                 {displayExercises && displayLogs
                   ? displayExercises.map((exercise) => (
@@ -862,7 +861,7 @@ export function WorkoutsScreen() {
                   </Body>
                 ) : null}
               </Stack>
-            </OrnateCard>
+            </ThemedCard>
           ) : null}
         </Stack>
       </KeyboardAwareScrollView>

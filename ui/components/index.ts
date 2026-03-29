@@ -12,5 +12,7 @@ export { Modal } from '@/ui/components/Modal';
 export { PopupOverlay } from '@/ui/components/PopupOverlay';
 export { Section } from '@/ui/components/Section';
 export { StatCard } from '@/ui/components/StatCard';
+export { ThemedCard } from '@/ui/components/ThemedCard';
+export { ThemedFrame } from '@/ui/components/ThemedFrame';
 export { Body, Caption, Micro, TitleL, TitleM, TitleXL } from '@/ui/components/Typography';
 

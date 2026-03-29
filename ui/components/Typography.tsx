@@ -1,5 +1,4 @@
 import { useTheme } from '@/ui/theme';
-import { VFont } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { Text, type TextProps, type TextStyle } from 'react-native';
 
@@ -18,40 +17,44 @@ function Typography({
   children,
   ...rest
 }: TypographyProps & { variant: Variant }) {
-  const { colors, tokens } = useTheme();
+  const { colors, tokens, fonts } = useTheme();
+
+  const displayFont = { fontFamily: fonts.display.fontFamily, fontWeight: fonts.display.fontWeight };
+  const bodyFont = { fontFamily: fonts.body.fontFamily, fontWeight: fonts.body.fontWeight };
+  const labelFont = { fontFamily: fonts.label.fontFamily, fontWeight: fonts.label.fontWeight, letterSpacing: fonts.label.letterSpacing ?? 0 };
 
   const variantStyles: Record<Variant, TextStyle> = {
     titleXL: {
       fontSize: tokens.fontSizes.titleXL,
       lineHeight: tokens.lineHeights.titleXL,
-      ...VFont.heading,
+      ...displayFont,
       letterSpacing: -0.4,
     },
     titleL: {
       fontSize: tokens.fontSizes.titleL,
       lineHeight: tokens.lineHeights.titleL,
-      ...VFont.heading,
+      ...displayFont,
       letterSpacing: -0.2,
     },
     titleM: {
       fontSize: tokens.fontSizes.titleM,
       lineHeight: tokens.lineHeights.titleM,
-      ...VFont.heading,
+      ...displayFont,
     },
     body: {
       fontSize: tokens.fontSizes.body,
       lineHeight: tokens.lineHeights.body,
-      ...VFont.body,
+      ...bodyFont,
     },
     caption: {
       fontSize: tokens.fontSizes.caption,
       lineHeight: tokens.lineHeights.caption,
-      ...VFont.label,
+      ...labelFont,
     },
     micro: {
       fontSize: tokens.fontSizes.micro,
       lineHeight: tokens.lineHeights.micro,
-      ...VFont.label,
+      ...labelFont,
       textTransform: 'uppercase',
       letterSpacing: 0.4,
     },

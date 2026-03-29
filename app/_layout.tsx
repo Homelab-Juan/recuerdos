@@ -4,15 +4,17 @@ import { convexClient } from '@/lib/convex/client';
 import { t } from '@/src/i18n';
 import { secureStorage } from '@/src/lib/mmkv';
 import { ThemeProvider, useTheme } from '@/ui/theme';
+import { themes } from '@/ui/theme/themes';
 import { V, VFont } from '@/ui/theme/victorianTokens';
 import { OrnateBottomNav, WallpaperBackground } from '@/ui/victorian';
+import { ModernBottomNav } from '@/ui/modern';
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { Authenticated } from "convex/react";
 import { Stack, usePathname, useRouter } from "expo-router";
 import { Image, TouchableOpacity, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
- 
+
 const NAV_ITEMS = [
   { href: '/workouts', label: 'tabs.workouts' as const },
   { href: '/routines', label: 'tabs.routines' as const },
@@ -55,24 +57,38 @@ function HeaderUserButton() {
 function BottomNavigation() {
   const pathname = usePathname();
   const router = useRouter();
+  const { themeName } = useTheme();
 
   if (pathname.startsWith('/auth')) {
     return null;
   }
 
+  const handlePress = (href: string) => router.replace(href as '/workouts');
+
   return (
     <Authenticated>
-      <OrnateBottomNav
-        items={NAV_ITEMS}
-        activePath={pathname}
-        onPress={(href) => router.replace(href)}
-      />
+      {themeName === 'modern' ? (
+        <ModernBottomNav
+          items={NAV_ITEMS}
+          activePath={pathname}
+          onPress={handlePress}
+        />
+      ) : (
+        <OrnateBottomNav
+          items={NAV_ITEMS}
+          activePath={pathname}
+          onPress={handlePress}
+        />
+      )}
     </Authenticated>
   );
 }
 
 function StackNavigator() {
-  const { colors } = useTheme();
+  const { themeName } = useTheme();
+  const isModern = themeName === 'modern';
+  const headerTintColor = isModern ? (themes[themeName].colors.onSurface ?? themes[themeName].colors.text) : V.text;
+  const headerFont = isModern ? {} : VFont.heading;
 
   return (
     <Stack
@@ -80,9 +96,9 @@ function StackNavigator() {
         headerShadowVisible: false,
         headerStyle: { backgroundColor: 'transparent' },
         contentStyle: { backgroundColor: 'transparent' },
-        headerTintColor: V.text,
+        headerTintColor,
         headerTitleAlign: 'center',
-        headerTitleStyle: { color: V.text, fontSize: 16, ...VFont.heading },
+        headerTitleStyle: { color: headerTintColor, fontSize: 16, ...headerFont },
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
@@ -125,7 +141,22 @@ function StackNavigator() {
     </Stack>
   );
 }
- 
+
+function AppShell() {
+  const { themeName, useWallpaper } = useTheme();
+  const themeDef = themes[themeName];
+
+  return (
+    <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }}>
+      {useWallpaper && <WallpaperBackground />}
+      <View className="flex-1">
+        <StackNavigator />
+      </View>
+      <BottomNavigation />
+    </View>
+  );
+}
+
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -136,13 +167,7 @@ export default function RootLayout() {
         >
           <ThemeProvider>
             <KeyboardToolbarProvider>
-              <View className="flex-1" style={{ backgroundColor: V.cream }}>
-                <WallpaperBackground />
-                <View className="flex-1">
-                  <StackNavigator />
-                </View>
-                <BottomNavigation />
-              </View>
+              <AppShell />
               <KeyboardToolbar />
             </KeyboardToolbarProvider>
           </ThemeProvider>
@@ -151,4 +176,3 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
-

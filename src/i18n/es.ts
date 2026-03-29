@@ -237,6 +237,7 @@ const es = {
     user_title: "Usuario",
     theme_title: "Tema",
     theme_cupcake: "Cupcake",
+    theme_modern: "Boticario Moderno",
     current_theme: "Actual",
     apply_theme: "Aplicar",
     theme_active: "Activo",

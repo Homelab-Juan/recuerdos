@@ -6,10 +6,9 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Body, Button, Chip, EmptyState, IconButton, Input, Modal, TitleM } from '@/ui/components';
+import { Body, Button, Chip, EmptyState, IconButton, Input, Modal, ThemedCard, ThemedFrame, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { V } from '@/ui/theme/victorianTokens';
-import { OrnateCard, OrnateFrame } from '@/ui/victorian';
 import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -272,7 +271,7 @@ export function RoutinesScreen() {
         {routines.length === 0 ? <EmptyState title={t('routines.no_routines')} /> : null}
 
         {selectedRoutine ? (
-          <OrnateCard>
+          <ThemedCard>
             <Stack space={12}>
               <View style={{ width: '100%' }}>
                 <TitleM numberOfLines={3} style={{ flexShrink: 1 }}>{selectedRoutine.name}</TitleM>
@@ -308,11 +307,11 @@ export function RoutinesScreen() {
                 />
               ) : null}
             </Stack>
-          </OrnateCard>
+          </ThemedCard>
         ) : null}
 
         {exercises && exercises.length > 0 ? (
-          <OrnateFrame contentStyle={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+          <ThemedFrame contentStyle={{ paddingHorizontal: 8, paddingVertical: 4 }}>
             <SortableList
               data={exercises}
               itemHeight={EXERCISE_HEIGHT}
@@ -328,18 +327,18 @@ export function RoutinesScreen() {
                 />
               )}
             />
-          </OrnateFrame>
+          </ThemedFrame>
         ) : null}
 
         {selectedRoutine && exercises?.length === 0 ? <EmptyState title={t('routines.no_exercises')} /> : null}
 
         {selectedRoutine ? (
-          <OrnateCard>
+          <ThemedCard>
             <Stack space={12}>
               <TitleM>{t('routines.new_exercise')}</TitleM>
               <ExerciseForm initialValues={DEFAULT_EXERCISE_VALUES} submitLabel={t('routines.add_exercise')} onSubmit={handleAddExercise} />
             </Stack>
-          </OrnateCard>
+          </ThemedCard>
         ) : null}
       </Stack>
     </KeyboardAwareScrollView>

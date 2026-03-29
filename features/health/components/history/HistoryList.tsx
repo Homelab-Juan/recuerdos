@@ -1,7 +1,6 @@
-import { Body, Caption, EmptyState, IconButton, TitleM } from '@/ui/components';
+import { Body, Caption, EmptyState, IconButton, ThemedCard, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { OrnateCard } from '@/ui/victorian';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import React from "react";
 import { Pressable, View } from 'react-native';
@@ -42,7 +41,7 @@ export function HistoryList({
   return (
     <Stack space={12}>
       {items.map((item) => (
-        <OrnateCard key={item.id}>
+        <ThemedCard key={item.id}>
           <Stack space={8}>
             <View className="flex-row items-start justify-between gap-3">
               <Pressable className="flex-1" onPress={() => onPressItem(item.id)}>
@@ -75,7 +74,7 @@ export function HistoryList({
               </View>
             </Pressable>
           </Stack>
-        </OrnateCard>
+        </ThemedCard>
       ))}
     </Stack>
   );

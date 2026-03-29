@@ -10,7 +10,43 @@ type CardComposition = React.FC<ViewProps> & {
 };
 
 const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props }) => {
-  const { tokens } = useTheme();
+  const { tokens, themeName, colors } = useTheme();
+  const isModern = themeName === 'modern';
+
+  if (isModern) {
+    return (
+      <View
+        className={`rounded-xl p-4 ${className ?? ''}`}
+        style={[
+          {
+            backgroundColor: colors.card,
+            borderRadius: tokens.radius.lg,
+            position: 'relative',
+            overflow: 'hidden',
+            borderWidth: 1,
+            borderColor: colors.outlineVariant ?? colors.border,
+          },
+          style,
+        ]}
+        {...props}
+      >
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 3,
+            right: 3,
+            bottom: 3,
+            left: 3,
+            borderWidth: 1,
+            borderColor: colors.outline ?? colors.border,
+            borderRadius: tokens.radius.lg - 3,
+          }}
+        />
+        {children}
+      </View>
+    );
+  }
 
   return (
     <View

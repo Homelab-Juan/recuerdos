@@ -1,4 +1,4 @@
-import { V } from '@/ui/theme/victorianTokens';
+import { useTheme } from '@/ui/theme';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -45,6 +45,7 @@ export function PopupOverlay({
   verticalPadding,
   backdropOpacity,
 }: PopupOverlayProps) {
+  const { colors } = useTheme();
   const defaults = PRESETS[preset];
   const resolvedAlign = align ?? defaults.align;
   const resolvedHorizontalPadding = horizontalPadding ?? defaults.horizontalPadding;
@@ -62,7 +63,7 @@ export function PopupOverlay({
         flex: 1,
         justifyContent: resolvedAlign === 'bottom' ? 'flex-end' : 'center',
         alignItems: resolvedAlign === 'bottom' ? 'stretch' : 'center',
-        backgroundColor: withAlpha(V.goldDark, resolvedBackdropOpacity),
+        backgroundColor: withAlpha(colors.onSurface ?? colors.text, resolvedBackdropOpacity),
         paddingHorizontal: resolvedHorizontalPadding,
         paddingVertical: resolvedVerticalPadding,
       }}
@@ -76,7 +77,7 @@ export function PopupOverlay({
                   width: 40,
                   height: 5,
                   borderRadius: 999,
-                  backgroundColor: V.gold,
+                  backgroundColor: colors.subtext,
                   opacity: 0.92,
                 }}
               />

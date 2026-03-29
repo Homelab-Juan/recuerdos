@@ -4,12 +4,12 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { t } from '@/src/i18n';
-import { Body, Button, Caption, Section, TitleL, TitleM } from '@/ui/components';
+import { Body, Button, Caption, Section, ThemedCard, ThemedFrame, TitleL, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { themes } from '@/ui/theme/themes';
 import { V } from '@/ui/theme/victorianTokens';
-import { OrnateCard, OrnateFrame, OvalFrame } from '@/ui/victorian';
+import { OvalFrame } from '@/ui/victorian';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import React from 'react';
@@ -27,7 +27,7 @@ function UserSettingsScreen() {
   const user = useViewer();
   const router = useRouter();
   const { signOut } = useAuthClient();
-  const { colors, tokens } = useTheme();
+  const { colors, tokens, themeName, setTheme, availableThemes } = useTheme();
   const ingestionSecret = useCachedQuery(api.users.getExternalIngestionSecret, {});
   const ensureIngestionSecret = useConvexMutation(api.users.ensureExternalIngestionSecret);
   const regenerateIngestionSecret = useConvexMutation(api.users.regenerateExternalIngestionSecret);
@@ -51,9 +51,6 @@ function UserSettingsScreen() {
   }
 
   const initials = getInitials(user.name, user.email);
-
-  const currentTheme = themes.cupcake;
-  const themeSwatches = currentTheme.palette;
 
   const handleCopySecret = async () => {
     if (!ingestionSecret) return;
@@ -104,7 +101,7 @@ function UserSettingsScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Stack space={16}>
-          <OrnateFrame>
+          <ThemedFrame>
             <View className="items-center gap-4">
               <OvalFrame size={92}>
                 {user.image ? (
@@ -123,53 +120,107 @@ function UserSettingsScreen() {
                 {user.email ? <Caption color="subtext" align="center">{user.email}</Caption> : null}
               </View>
             </View>
-          </OrnateFrame>
+          </ThemedFrame>
 
           <Section title={t('settings.theme_title')}>
-            <OrnateCard>
-              <View style={{ backgroundColor: V.creamLight, borderRadius: 12, padding: 16, borderWidth: 1.5, borderColor: V.gold }}>
-                <Body style={{ fontWeight: '700', marginBottom: 12, color: colors.text }}>Cupcake</Body>
-                <View className="flex-row items-center gap-2" style={{ marginBottom: 12 }}>
-                  {themeSwatches.map((tone, index) => (
+            <ThemedCard>
+              <Stack space={12}>
+                {availableThemes.map((name) => {
+                  const theme = themes[name];
+                  const isActive = name === themeName;
+
+                  return (
                     <View
-                      key={index}
+                      key={name}
                       style={{
-                        width: 16,
-                        height: 16,
-                        borderRadius: 8,
-                        backgroundColor: tone,
+                        backgroundColor: theme.colors.card,
+                        borderRadius: 12,
+                        padding: 16,
                         borderWidth: 1.5,
-                        borderColor: colors.border,
+                        borderColor: isActive ? colors.primary : colors.border,
                       }}
-                    />
-                  ))}
-                </View>
-                <View
-                  style={{
-                    height: 8,
-                    borderRadius: 999,
-                    backgroundColor: V.cream,
-                    borderWidth: 1.5,
-                    borderColor: V.gold,
-                  }}
-                >
-                  <View
-                    style={{
-                      width: '52%',
-                      height: '100%',
-                      borderRadius: 999,
-                      backgroundColor: colors.primary,
-                    }}
-                  />
-                </View>
-              </View>
-            </OrnateCard>
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                        <Body style={{ fontWeight: '700', color: colors.text }}>
+                          {t(`settings.theme_${name}` as never)}
+                        </Body>
+                        {isActive ? (
+                          <Caption color="primary" style={{ fontWeight: '600' }}>{t('settings.theme_active')}</Caption>
+                        ) : null}
+                      </View>
+                      <View className="flex-row items-center gap-2" style={{ marginBottom: 12 }}>
+                        {theme.palette.map((tone, index) => (
+                          <View
+                            key={index}
+                            style={{
+                              width: 16,
+                              height: 16,
+                              borderRadius: 8,
+                              backgroundColor: tone,
+                              borderWidth: 1.5,
+                              borderColor: colors.border,
+                            }}
+                          />
+                        ))}
+                        <View style={{ width: 1, height: 16, backgroundColor: colors.border, marginHorizontal: 4, opacity: 0.4 }} />
+                        <View
+                          style={{
+                            width: 16,
+                            height: 16,
+                            borderRadius: 8,
+                            backgroundColor: theme.colors.actionEdit,
+                            borderWidth: 1.5,
+                            borderColor: colors.border,
+                          }}
+                        />
+                        <View
+                          style={{
+                            width: 16,
+                            height: 16,
+                            borderRadius: 8,
+                            backgroundColor: theme.colors.actionDelete,
+                            borderWidth: 1.5,
+                            borderColor: colors.border,
+                          }}
+                        />
+                      </View>
+                      {!isActive ? (
+                        <Button
+                          label={t('settings.apply_theme')}
+                          variant="edit"
+                          onPress={() => setTheme(name)}
+                        />
+                      ) : (
+                        <View
+                          style={{
+                            height: 8,
+                            borderRadius: 999,
+                            backgroundColor: theme.colors.accentSoft,
+                            borderWidth: 1.5,
+                            borderColor: colors.border,
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              borderRadius: 999,
+                              backgroundColor: theme.colors.primary,
+                            }}
+                          />
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+              </Stack>
+            </ThemedCard>
           </Section>
 
           <Section
             title={t('settings.external_secret_title')}
           >
-            <OrnateCard>
+            <ThemedCard>
               <Stack space={12}>
                 <Caption color="subtext">{t('settings.external_secret_description')}</Caption>
                 <View
@@ -206,17 +257,17 @@ function UserSettingsScreen() {
                   </View>
                 </View>
               </Stack>
-            </OrnateCard>
+            </ThemedCard>
           </Section>
 
-          <OrnateCard>
+          <ThemedCard>
             <Button
               label={t('auth.sign_out')}
               variant="danger"
               onPress={() => void handleSignOut()}
               disabled={isSigningOut}
             />
-          </OrnateCard>
+          </ThemedCard>
         </Stack>
       </ScrollView>
     </View>
