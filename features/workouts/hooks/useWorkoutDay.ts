@@ -3,7 +3,7 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/src/hooks/useCachedQuery';
 import { getWeekDays, toDayKey } from '@/utils/dateUtils';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 // ─── Dev telemetry (dev-only, no-op in prod) ──────────────────────────────────
 
@@ -165,6 +165,46 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, w
       ? Math.max(0, stepsGauge.monthlyGoalDailySteps - stepsGauge.todaySteps)
       : undefined;
 
+  // Median and suggestion: compute the median daily steps for the current
+  // month (based on selectedDayKey) and produce a "fancy" suggested daily
+  // goal for next month rounded up to the next 100 (9100, 9200, ...).
+  const medianDailySteps = useMemo(() => {
+    const hist = (stepsDashboard?.stepsHistory ?? stepsHistory ?? []) as
+      | { dayKey: string; steps: number }[]
+      | undefined;
+    if (!hist || hist.length === 0) return undefined;
+    try {
+      const sel = new Date(selectedDayKey + 'T12:00:00');
+      const selMonth = sel.getMonth();
+      const selYear = sel.getFullYear();
+      const monthVals = hist
+        .filter((e) => {
+          if (!e?.dayKey) return false;
+          const d = new Date(e.dayKey + 'T12:00:00');
+          return d.getMonth() === selMonth && d.getFullYear() === selYear && typeof e.steps === 'number';
+        })
+        .map((e) => e.steps)
+        .filter((s) => typeof s === 'number');
+      if (monthVals.length === 0) return undefined;
+      monthVals.sort((a, b) => a - b);
+      const mid = Math.floor(monthVals.length / 2);
+      return monthVals.length % 2 === 1
+        ? monthVals[mid]
+        : Math.round((monthVals[mid - 1] + monthVals[mid]) / 2);
+    } catch {
+      return undefined;
+    }
+  }, [stepsDashboard, stepsHistory, selectedDayKey]);
+
+  const suggestedNextMonthlyDailyGoal = useMemo(() => {
+    if (!medianDailySteps) return undefined;
+    return Math.ceil(medianDailySteps / 100) * 100;
+  }, [medianDailySteps]);
+
+  const monthlyGoalAchieved =
+    stepsDashboard?.remainingSteps !== undefined && stepsDashboard?.remainingSteps === 0 &&
+    stepsDashboard?.monthlyGoalDailySteps !== undefined;
+
   // ── Telemetry effects ────────────────────────────────────────────────────
 
   useEffect(() => {
@@ -216,6 +256,10 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, w
     stepsForSelectedDay,
     stepsGauge,
     stepsRemaining,
+    // Median & suggestion when monthly goal achieved
+    medianDailySteps,
+    suggestedNextMonthlyDailyGoal,
+    monthlyGoalAchieved,
     // Derived IDs used by caller
     routineId,
     plannerLoading: plannerVisible && plannerRoutinesData === undefined,

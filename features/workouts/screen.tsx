@@ -699,6 +699,9 @@ export function WorkoutsScreen() {
     stepsForSelectedDay,
     stepsGauge,
     stepsRemaining,
+    medianDailySteps,
+    suggestedNextMonthlyDailyGoal,
+    monthlyGoalAchieved,
     handleLog,
     handleSaveNote,
     handleAssignRoutine,
@@ -767,19 +770,41 @@ export function WorkoutsScreen() {
 
               {selectedDayKey === TODAY_KEY ? (
                 <View className="flex-col gap-2">
-                  <Card style={wsStyles.statsCardContent}>
-                    <View className="flex-row items-center justify-between">
-                      <Caption color="subtext">{t('health.required_daily_steps')}</Caption>
-                      <TitleM>{formatNumber(Math.round(stepsGauge.requiredDailySteps))}</TitleM>
-                    </View>
-                  </Card>
+                      {stepsGauge.requiredDailySteps > 0 ? (
+                        <Card style={wsStyles.statsCardContent}>
+                          <View className="flex-row items-center justify-between">
+                            <Caption color="subtext">{t('health.required_daily_steps')}</Caption>
+                            <TitleM>{formatNumber(Math.round(stepsGauge.requiredDailySteps))}</TitleM>
+                          </View>
+                        </Card>
+                      ) : null}
 
-                  <Card style={wsStyles.statsCardContent}>
-                    <View className="flex-row items-center justify-between">
-                      <Caption color="subtext">{t('health.remaining_steps')}</Caption>
-                      <TitleM>{formatNumber(Math.round(stepsGauge.remainingMonthlySteps))}</TitleM>
-                    </View>
-                  </Card>
+                      {stepsGauge.remainingMonthlySteps > 0 ? (
+                        <Card style={wsStyles.statsCardContent}>
+                          <View className="flex-row items-center justify-between">
+                            <Caption color="subtext">{t('health.remaining_steps')}</Caption>
+                            <TitleM>{formatNumber(Math.round(stepsGauge.remainingMonthlySteps))}</TitleM>
+                          </View>
+                        </Card>
+                      ) : null}
+
+                      {monthlyGoalAchieved && medianDailySteps !== undefined ? (
+                        <View style={{ flexDirection: 'column' }}>
+                          <Card style={wsStyles.statsCardContent}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <Caption color="subtext">{t('health.current_median_daily_steps')}</Caption>
+                              <TitleM>{formatNumber(Math.round(medianDailySteps))}</TitleM>
+                            </View>
+                          </Card>
+
+                          <Card style={wsStyles.statsCardContent}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <Caption color="subtext">{t('health.suggested_next_month_goal')}</Caption>
+                              <TitleM>{formatNumber(suggestedNextMonthlyDailyGoal ?? 0)}</TitleM>
+                            </View>
+                          </Card>
+                        </View>
+                      ) : null}
                 </View>
               ) : null}
             </Stack>
