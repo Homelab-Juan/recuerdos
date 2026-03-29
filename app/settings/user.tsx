@@ -97,7 +97,7 @@ function UserSettingsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: V.cream }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }}
@@ -191,7 +191,7 @@ function UserSettingsScreen() {
                   <View style={{ flex: 1 }}>
                     <Button
                       label={t('settings.external_secret_copy')}
-                      variant="primary"
+                      variant="edit"
                       onPress={() => void handleCopySecret()}
                       disabled={!ingestionSecret || isGeneratingSecret || isRegeneratingSecret}
                     />

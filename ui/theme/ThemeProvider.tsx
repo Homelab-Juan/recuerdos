@@ -74,9 +74,8 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
   }, []);
 
   const themeDef = themes[themeName];
-  const colors = themeDef.useVictorianWallpaper
-    ? { ...themeDef.colors, background: 'transparent' }
-    : themeDef.colors;
+  const useVictorian = (themeDef as any)?.useVictorianWallpaper ?? false;
+  const colors = useVictorian ? { ...themeDef.colors, background: 'transparent' } : themeDef.colors;
 
   const themeVars = useMemo(
     () =>

@@ -26,12 +26,14 @@ type ThemeDefinition = {
   label: string;
   palette: [string, string, string, string, string, string, string];
   colors: ThemeColors;
+  useVictorianWallpaper?: boolean;
 };
 
 export const themes: Record<ThemeName, ThemeDefinition> = {
   cupcake: {
     name: 'cupcake',
     label: 'Cupcake',
+    useVictorianWallpaper: true,
     palette: [V.cream, V.creamLight, V.creamDark, V.gold, V.goldDark, V.text, V.textMuted],
     colors: {
       primary: V.goldDark,

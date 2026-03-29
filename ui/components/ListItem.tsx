@@ -46,7 +46,7 @@ type QuickActionCardProps = {
 };
 
 export function QuickActionCard({ icon, label, description, onPress, cardStyle }: QuickActionCardProps) {
-  const { colors } = useTheme();
+  const { colors, tokens } = useTheme();
 
   return (
     <Card style={[{ backgroundColor: colors.primarySoft, borderColor: colors.border }, cardStyle]}>
@@ -59,7 +59,7 @@ export function QuickActionCard({ icon, label, description, onPress, cardStyle }
       >
         <View>{icon}</View>
         <View>
-          <Body numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9} style={{ fontWeight: '600', textAlign: 'center' }}>
+          <Body numberOfLines={1} style={{ fontWeight: '600', textAlign: 'center', fontSize: tokens.fontSizes.body }}>
             {label}
           </Body>
           {description ? <Caption color="subtext">{description}</Caption> : null}
