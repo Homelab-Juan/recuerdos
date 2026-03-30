@@ -21,28 +21,13 @@ const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props })
           {
             backgroundColor: colors.card,
             borderRadius: tokens.radius.lg,
-            position: 'relative',
-            overflow: 'hidden',
             borderWidth: 1,
-            borderColor: colors.outlineVariant ?? colors.border,
+            borderColor: colors.primary,
           },
           style,
         ]}
         {...props}
       >
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: 3,
-            right: 3,
-            bottom: 3,
-            left: 3,
-            borderWidth: 1,
-            borderColor: colors.outline ?? colors.border,
-            borderRadius: tokens.radius.lg - 3,
-          }}
-        />
         {children}
       </View>
     );

@@ -95,6 +95,8 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       vars({
         '--color-primary': colors.primary,
         '--color-primary-soft': colors.primarySoft,
+        '--color-primary-container': colors.primaryContainer ?? colors.primarySoft,
+        '--color-on-primary-container': colors.onPrimaryContainer ?? colors.text,
         '--color-background': colors.background,
         '--color-card': colors.card,
         '--color-border': colors.border,

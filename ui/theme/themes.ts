@@ -6,6 +6,8 @@ export type ThemeName = 'cupcake' | 'modern';
 export type ThemeColors = {
   primary: string;
   primarySoft: string;
+  primaryContainer?: string;
+  onPrimaryContainer?: string;
   accent: string;
   accentSoft: string;
   background: string;
@@ -20,10 +22,15 @@ export type ThemeColors = {
   dangerSoft: string;
   actionEdit: string;
   actionDelete: string;
+  surfaceContainerLowest?: string;
   surfaceContainerLow?: string;
   surfaceContainer?: string;
+  surfaceContainerHigh?: string;
+  surfaceContainerHighest?: string;
   surfaceBright?: string;
   onPrimary?: string;
+  onSecondary?: string;
+  onSecondaryContainer?: string;
   onSurface?: string;
   outline?: string;
   outlineVariant?: string;
@@ -70,14 +77,16 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
   },
   modern: {
     name: 'modern',
-    label: 'Modern Apothecary',
+    label: 'Serene Pulse',
     useWallpaper: false,
-    palette: [M.surface, M.surfaceContainerLow, M.primary, M.primaryContainer, M.secondary, M.tertiary, M.onSurface],
+    palette: [M.surface, M.surfaceContainerLow, M.primaryContainer, M.primary, M.secondaryContainer, M.secondary, M.onSurface],
     colors: {
       primary: M.primary,
-      primarySoft: M.successSoft,
-      accent: M.tertiary,
-      accentSoft: M.surfaceContainerLow,
+      primarySoft: M.primaryContainer,
+      primaryContainer: M.primaryContainer,
+      onPrimaryContainer: M.onPrimaryContainer,
+      accent: M.secondary,
+      accentSoft: M.secondaryContainer,
       background: M.surface,
       card: M.surfaceContainerLow,
       border: M.outlineVariant,
@@ -90,17 +99,22 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       dangerSoft: M.dangerSoft,
       actionEdit: M.actionEdit,
       actionDelete: M.actionDelete,
+      surfaceContainerLowest: M.surfaceContainerLowest,
       surfaceContainerLow: M.surfaceContainerLow,
       surfaceContainer: M.surfaceContainer,
+      surfaceContainerHigh: M.surfaceContainerHigh,
+      surfaceContainerHighest: M.surfaceContainerHighest,
       surfaceBright: M.surfaceBright,
       onPrimary: M.onPrimary,
+      onSecondary: M.onSecondary,
+      onSecondaryContainer: M.onSecondaryContainer,
       onSurface: M.onSurface,
       outline: M.outline,
       outlineVariant: M.outlineVariant,
     },
     fonts: {
-      display: { fontFamily: 'Newsreader_700Bold', fontWeight: '700' },
-      body: { fontFamily: 'WorkSans_400Regular', fontWeight: '400' },
+      display: { fontFamily: 'Manrope_700Bold', fontWeight: '700' },
+      body: { fontFamily: 'Inter_400Regular', fontWeight: '400' },
     },
   },
 };

@@ -2,11 +2,10 @@ import { t } from '@/src/i18n';
 import { Body, Button, Caption, Card, ChartCard, Section, StatCard, TitleL } from '@/ui/components';
 import { Grid, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { V } from '@/ui/theme/victorianTokens';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import { Pencil } from 'lucide-react-native';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 type WeightTrendRange = 'all' | 'last_month';
@@ -341,12 +340,12 @@ export function HealthDashboardSection({
             label={t('health.difference_from_goal')}
             value={`${dashboard.differenceFromGoal?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
             progress={progressPct}
-            progressBackgroundColor="#B9E3DD"
-            progressColor="#4CB3A7"
+            progressBackgroundColor={colors.accentSoft ?? '#B8E1DD'}
+            progressColor={colors.accent ?? '#3F6663'}
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
-            cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
+            cardStyle={{ borderColor: colors.border, backgroundColor: colors.card }}
           />
           {showInjectionFeatures ? (
             <StatCard
@@ -356,7 +355,7 @@ export function HealthDashboardSection({
               fixedHeight={progressCardsHeight}
               onMeasureHeight={handleProgressCardMeasure}
               contentAlign="center"
-              cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
+              cardStyle={{ borderColor: colors.border, backgroundColor: colors.card }}
             />
           ) : null}
           <StatCard
@@ -369,7 +368,7 @@ export function HealthDashboardSection({
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
-            cardStyle={{ borderColor: V.gold, backgroundColor: V.creamLight }}
+            cardStyle={{ borderColor: colors.border, backgroundColor: colors.card }}
           />
         </Grid>
       </Section>
@@ -387,20 +386,13 @@ export function HealthDashboardSection({
               variant={weightTrendRange === 'all' ? 'edit' : 'secondary'}
               style={{ paddingHorizontal: 12, paddingVertical: 6 }}
             />
-            <Pressable
+            <Button
+              label={t('health.range_last_month')}
+              fullWidth={false}
               onPress={() => setWeightTrendRange('last_month')}
-              className="min-h-8 px-3 items-center justify-center"
-              style={{
-                borderRadius: tokens.radius.md,
-                borderWidth: 1.5,
-                borderColor: weightTrendRange === 'last_month' ? colors.primary : colors.border,
-                backgroundColor: weightTrendRange === 'last_month' ? colors.actionEdit : colors.primarySoft,
-              }}
-            >
-              <Caption color={weightTrendRange === 'last_month' ? 'text' : 'subtext'}>
-                {t('health.range_last_month')}
-              </Caption>
-            </Pressable>
+              variant={weightTrendRange === 'last_month' ? 'edit' : 'secondary'}
+              style={{ paddingHorizontal: 12, paddingVertical: 6 }}
+            />
           </View>
         </Stack>
       </ChartCard>

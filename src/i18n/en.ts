@@ -239,7 +239,7 @@ const en = {
     user_title: "User",
     theme_title: "Theme",
     theme_cupcake: "Cupcake",
-    theme_modern: "Modern Apothecary",
+    theme_modern: "Serene Pulse",
     current_theme: "Current",
     apply_theme: "Apply",
     theme_active: "Active",

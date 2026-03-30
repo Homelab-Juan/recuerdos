@@ -101,20 +101,21 @@ const DayCard = function DayCard({
   onPress,
   onLongPress,
 }: DayCardProps) {
-  const { colors } = useTheme();
+  const { colors, themeName } = useTheme();
+  const isModern = themeName === 'modern';
   const dayKey = toDayKey(date);
   const tier = getAchievementTier(stepsReached, workoutDone);
 
   const isPast = !isFuture && !isToday;
   const opacity = isPast && !isSelected ? 0.62 : 1;
 
-  // Border colours shift when selected; gold family otherwise
-  const outerBorderColor = isSelected ? colors.primary : V.goldDark;
-  const midBorderColor   = isSelected ? colors.primary : V.gold;
-  const innerBorderColor = isSelected ? colors.primary : V.creamDark;
+  // Border colours shift when selected; theme border otherwise
+  const outerBorderColor = isSelected ? colors.primary : colors.border;
+  const midBorderColor   = isSelected ? colors.primary : colors.border;
+  const innerBorderColor = isSelected ? colors.primary : colors.border;
 
-  const backgroundColor = isSelected ? V.creamDark : V.creamLight;
-  const textColor       = isSelected ? colors.card  : colors.text;
+  const backgroundColor = isSelected ? colors.actionEdit : colors.card;
+  const textColor       = isSelected ? colors.text : colors.subtext;
 
   // All tiers share the same outer Pressable dimensions.
   // Border rings are rendered as absolute-positioned overlays so they never
@@ -122,7 +123,7 @@ const DayCard = function DayCard({
   const CARD_HEIGHT = 58;
   const BORDER_RADIUS = 8;
 
-  const rings = tier === 'none' ? null : tier === 'partial' ? (
+  const rings = isModern || tier === 'none' ? null : tier === 'partial' ? (
     // Double border: one absolute ring inset by 2px
     <View pointerEvents="none" style={{
       ...StyleSheet.absoluteFillObject,
@@ -824,7 +825,7 @@ export function WorkoutsScreen() {
 
           {!isLoading && displayContext === null ? (
             <ThemedCard>
-              <View style={{ borderColor: V.gold, borderStyle: 'dashed', borderWidth: 1, borderRadius: 8, padding: 16, alignItems: 'center', gap: 12, backgroundColor: V.creamLight }}>
+              <View style={{ borderColor: colors.border, borderStyle: 'dashed', borderWidth: 1, borderRadius: 8, padding: 16, alignItems: 'center', gap: 12, backgroundColor: colors.card }}>
                 <Body>{t('workouts.day_without_routine')}</Body>
                 <Button
                   label={t('workouts.assign_routine')}

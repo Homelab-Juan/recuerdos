@@ -10,7 +10,8 @@ type InputProps = TextInputProps & {
 };
 
 export function Input({ label, hint, error, className, style, ...props }: InputProps) {
-  const { colors, tokens } = useTheme();
+  const { colors, tokens, themeName } = useTheme();
+  const isModern = themeName === 'modern';
 
   return (
     <View className="gap-2">
@@ -19,8 +20,8 @@ export function Input({ label, hint, error, className, style, ...props }: InputP
         className={`min-h-11 px-3 ${className ?? ''}`}
         style={[
           {
-            borderWidth: 2,
-            borderColor: error ? colors.danger : colors.border,
+            borderWidth: isModern ? 1 : 2,
+            borderColor: error ? colors.danger : isModern ? colors.primary : colors.border,
             borderRadius: tokens.radius.md,
             backgroundColor: colors.card,
             color: colors.text,

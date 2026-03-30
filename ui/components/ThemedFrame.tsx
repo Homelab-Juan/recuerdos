@@ -12,15 +12,12 @@ export function ThemedFrame({ children, style, contentStyle, ...props }: ThemedF
   const isModern = themeName === 'modern';
 
   if (isModern) {
-    const outerBorder = colors.outlineVariant ?? colors.border;
-    const innerBorder = colors.outline ?? colors.border;
-
     return (
       <View
         style={[
           modernStyles.outer,
           {
-            borderColor: outerBorder,
+            borderColor: colors.primary,
             backgroundColor: colors.card,
             borderRadius: tokens.radius.lg,
           },
@@ -28,16 +25,7 @@ export function ThemedFrame({ children, style, contentStyle, ...props }: ThemedF
         ]}
         {...props}
       >
-        <View
-          style={[
-            modernStyles.inner,
-            {
-              borderColor: innerBorder,
-              borderRadius: tokens.radius.lg - 3,
-            },
-            contentStyle,
-          ]}
-        >
+        <View style={[modernStyles.inner, contentStyle]}>
           {children}
         </View>
       </View>
@@ -67,8 +55,6 @@ const modernStyles = StyleSheet.create({
     overflow: 'hidden',
   },
   inner: {
-    borderWidth: 1,
-    margin: 3,
     paddingVertical: 20,
     paddingHorizontal: 12,
   },

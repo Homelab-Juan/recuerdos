@@ -33,31 +33,32 @@ export function Button({
   const isModern = themeName === 'modern';
   const scale = useSharedValue(1);
 
+  const editOrange = colors.actionEdit;
   const variantStyles: Record<ButtonVariant, ViewStyle> = {
     primary: {
-      backgroundColor: colors.primarySoft,
-      borderColor: colors.primary,
-      borderWidth: 2,
+      backgroundColor: isModern ? (colors.primaryContainer ?? colors.primarySoft) : colors.primarySoft,
+      borderColor: isModern ? editOrange : colors.primary,
+      borderWidth: isModern ? 0 : 2,
     },
     secondary: {
       backgroundColor: colors.card,
-      borderColor: colors.primary,
-      borderWidth: 2,
+      borderColor: isModern ? editOrange : colors.primary,
+      borderWidth: isModern ? 1 : 2,
     },
     ghost: {
-      backgroundColor: colors.primarySoft,
-      borderColor: colors.accent,
-      borderWidth: 2,
+      backgroundColor: isModern ? (colors.accentSoft ?? colors.primarySoft) : colors.primarySoft,
+      borderColor: isModern ? editOrange : colors.accent,
+      borderWidth: isModern ? 0 : 2,
     },
     danger: {
       backgroundColor: colors.actionDelete,
-      borderColor: colors.primary,
-      borderWidth: 2,
+      borderColor: isModern ? editOrange : colors.primary,
+      borderWidth: isModern ? 1 : 2,
     },
     edit: {
       backgroundColor: colors.actionEdit,
-      borderColor: colors.primary,
-      borderWidth: 2,
+      borderColor: isModern ? editOrange : colors.primary,
+      borderWidth: isModern ? 1 : 2,
     },
   };
 
@@ -79,7 +80,7 @@ export function Button({
       } ${className ?? ''}`}
       style={[
         {
-          borderRadius: tokens.radius.md,
+          borderRadius: isModern && variant === 'primary' ? tokens.radius.xl : tokens.radius.md,
           opacity: disabled ? 0.6 : 1,
         },
         variantStyles[variant],
@@ -126,12 +127,27 @@ export function Button({
           />
         </>
       )}
+      {isModern && variant === 'primary' && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            borderWidth: 2,
+            borderColor: editOrange + '1A',
+            borderRadius: tokens.radius.xl,
+          }}
+        />
+      )}
       {leftIcon}
       <Body
         color="text"
         style={{
           ...labelFont,
-          color: colors.text,
+          color: isModern && variant === 'primary' ? (colors.onPrimaryContainer ?? colors.text) : colors.text,
         }}
       >
         {label}
