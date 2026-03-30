@@ -34,6 +34,22 @@ Architecture:
 - Route files under `app/*` are thin wrappers around feature screens behind `ProtectedRoute`.
 - Health routes are wrapped with `RouteErrorBoundary`.
 
+### 2.1.1 Theming System
+
+The app supports multiple visual themes via `ui/theme/ThemeProvider.tsx`:
+
+- **Cupcake** (`cupcake`): Victorian aesthetic — ornate multi-borders, Georgia serif, gold/cream palette, wallpaper background.
+- **Serene Pulse** (`modern`): Editorial health — single borders, Manrope+Inter fonts, orange/mint palette, clean surfaces.
+
+Theme selection persists in MMKV. Every component that renders colors, fonts, or borders must consume the theme through `useTheme()` and never hardcode tokens from `victorianTokens.ts`.
+
+Key rules:
+- Base components in `ui/components/` must use `colors.*` and `fonts.*` from the context, never `V.*` or `VFont.*`.
+- Victorian-specific decorations (triple borders, rosettes, inner overlays) must be gated behind `themeName !== 'modern'`.
+- Card/frame wrappers should use `ThemedCard`/`ThemedFrame` from `ui/components/`, not `OrnateCard`/`OrnateFrame` from `ui/victorian/`.
+
+Full documentation: `docs/theming-system.md`.
+
 ### 2.2 Backend Surface (Convex)
 
 Workout domain remains specialized and production-critical:

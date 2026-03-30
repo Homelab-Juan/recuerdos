@@ -35,7 +35,7 @@ Auth routes:
   - mounts providers (`GestureHandlerRootView`, `KeyboardProvider`, `ConvexAuthProvider`, `ThemeProvider`, `KeyboardToolbarProvider`)
   - passes MMKV-backed `secureStorage` into `ConvexAuthProvider`
   - defines stack screens for workouts/routines/health/history/settings
-  - renders custom bottom navigation with four tabs (`/workouts`, `/routines`, `/health`, `/health/history`)
+  - `AppShell` component (inside `ThemeProvider`) conditionally renders wallpaper and selects bottom navigation based on active theme
 - Route files under `app/*` are thin wrappers around feature screens, typically behind `ProtectedRoute`.
 - Health routes use `RouteErrorBoundary` to isolate feature-level failures.
 - Feature code lives in `features/*`, shared UI in `ui/*`, and app-level helpers in `components/ui/*`.
@@ -182,6 +182,19 @@ Ingestion/security indexes:
 - Sign-out must clear MMKV cache (`clearAll`) to avoid cross-account data leakage.
 - Keep user-facing strings localized through `t(...)`, adding keys in both `src/i18n/en.ts` and `src/i18n/es.ts`.
 
+### Theming Rules
+
+The app supports multiple themes (currently `cupcake` = Victorian, `modern` = Serene Pulse). Every component must be theme-aware:
+
+- **Never** import `V`, `VFont`, or `VDepth` from `@/ui/theme/victorianTokens` in shared components under `ui/components/`. Those tokens are only for `ui/victorian/` and the theme definition itself.
+- **Always** use `const { colors, fonts, tokens, themeName } = useTheme()` for all color and font values.
+- **Gate** Victorian-specific decorations (triple borders, rosettes, inner border overlays) behind `if (themeName !== 'modern')`.
+- **Use** `ThemedCard` / `ThemedFrame` from `@/ui/components` instead of `OrnateCard` / `OrnateFrame` from `@/ui/victorian` when wrapping content in feature screens.
+- **Borders** should be 1px in modern, 2px in Victorian: `borderWidth: isModern ? 1 : 2`.
+- **Fonts** come from the context: `fonts.display` for headlines, `fonts.body` for body, `fonts.label` for captions. Never spread `VFont.*`.
+- Optional color fields (`colors.outlineVariant`, `colors.primaryContainer`, etc.) need fallbacks: `colors.outlineVariant ?? colors.border`.
+- Full documentation: `docs/theming-system.md`.
+
 Medication names should remain untranslated:
 
 - `Mounjaro`, `Ozempic`, `Wegovy`, `Zepbound`, `Semaglutide`, `Tirzepatide`
@@ -190,13 +203,13 @@ Medication names should remain untranslated:
 
 | File | Role |
 |---|---|
-| `app/_layout.tsx` | Root providers, stack config, bottom navigation |
+| `app/_layout.tsx` | Root providers, stack config, AppShell with theme-aware wallpaper/nav |
 | `app/index.tsx` | Auth redirect entry |
 | `app/workouts/index.tsx` | Protected workouts route wrapper |
 | `app/routines/index.tsx` | Protected routines route wrapper |
 | `app/health/index.tsx` | Protected health dashboard wrapper + route boundary |
 | `app/health/history.tsx` | Protected health history wrapper + route boundary |
-| `app/settings/user.tsx` | Profile/settings, ingestion secret tools, sign-out |
+| `app/settings/user.tsx` | Profile/settings, theme selector, ingestion secret tools, sign-out |
 | `features/workouts/screen.tsx` | Workout UI |
 | `features/workouts/hooks/useWorkoutDay.ts` | Workout orchestration + cached queries |
 | `features/routines/screen.tsx` | Routines/exercises management UI |
@@ -205,6 +218,19 @@ Medication names should remain untranslated:
 | `features/health/hooks/useHealthTimeline.ts` | Batched health timeline reads |
 | `components/ui/DayPlannerModal.tsx` | Day-to-routine assignment modal |
 | `components/ui/KeyboardToolbar.tsx` | Global keyboard accessory |
+| `ui/theme/themes.ts` | Theme definitions, ThemeName/ThemeColors types |
+| `ui/theme/modernTokens.ts` | Raw color tokens for Serene Pulse theme |
+| `ui/theme/victorianTokens.ts` | Raw color/font/depth tokens for Victorian theme |
+| `ui/theme/ThemeProvider.tsx` | Theme context, persistence, CSS var injection |
+| `ui/theme/useTheme.ts` | Theme context consumer hook |
+| `ui/components/Card.tsx` | Theme-aware card (Victorian triple-border vs modern single) |
+| `ui/components/Button.tsx` | Theme-aware button with per-theme styling |
+| `ui/components/ThemedFrame.tsx` | Theme-aware frame (replaces OrnateFrame in feature screens) |
+| `ui/components/ThemedCard.tsx` | Theme-aware card (replaces OrnateCard in feature screens) |
+| `ui/components/Typography.tsx` | Theme-aware text components (uses fonts from context) |
+| `ui/components/Chip.tsx` | Theme-aware selection chip |
+| `ui/victorian/` | Victorian-only components (OrnateCard, OrnateFrame, WallpaperBackground, etc.) |
+| `ui/modern/ModernBottomNav.tsx` | Modern theme bottom navigation |
 | `src/lib/mmkv.ts` | MMKV cache/auth storage adapter with web/memory fallback |
 | `src/hooks/useCachedQuery.ts` | Typed SWR query hook backed by MMKV |
 | `convex/schema.ts` | Tables and indexes |
