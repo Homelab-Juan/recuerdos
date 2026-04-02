@@ -1005,13 +1005,13 @@ export const getDashboard = query({
       monthlyGoalDailySteps !== undefined ? monthlyGoalDailySteps * daysInMonth : undefined;
     const remainingSteps =
       targetTotalSteps !== undefined ? Math.max(0, targetTotalSteps - totalStepsSoFar) : undefined;
-    const remainingDays = Math.max(0, daysInMonth - daysPassed);
+    // Include the selected day in the remaining-days window so daily required
+    // steps are spread across the full month horizon (today included).
+    const remainingDays = Math.max(1, daysInMonth - daysPassed + 1);
     const requiredDailySteps =
       targetTotalSteps === undefined
         ? undefined
-        : remainingDays > 0
-          ? Math.max(0, (targetTotalSteps - totalStepsSoFar) / remainingDays)
-          : Math.max(0, targetTotalSteps - totalStepsSoFar);
+        : Math.max(0, (targetTotalSteps - totalStepsSoFar) / remainingDays);
 
     const latestInjection = medicationEvents.find((event) => {
       if (event.deletedAt) return false;
