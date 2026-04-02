@@ -1,4 +1,4 @@
-import { RoutinesScreen } from '@/features/routines';
+import { RoutinesScreen } from '@/domains/routines';
 import { ProtectedRoute } from '@/lib/auth/authClient';
 
 export default function RoutinesRoute() {

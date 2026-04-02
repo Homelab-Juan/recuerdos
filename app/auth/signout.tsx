@@ -1,5 +1,5 @@
 import { useAuthClient } from '@/lib/auth/authClient';
-import { t } from '@/src/i18n';
+import { t } from '@/i18n';
 import { Body } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useRouter } from 'expo-router';

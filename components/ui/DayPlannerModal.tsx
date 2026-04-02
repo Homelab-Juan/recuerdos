@@ -1,6 +1,6 @@
-import type { Routine } from '@/features/workouts/types/workout.types';
+import type { Routine } from '@/domains/workouts/types/workout.types';
 import type { Id } from '@/lib/convex/queries';
-import { t } from '@/src/i18n';
+import { t } from '@/i18n';
 import { Body, Button, Caption, EmptyState, IconButton, TitleM } from '@/ui/components';
 import { PopupOverlay } from '@/ui/components/PopupOverlay';
 import { useTheme } from '@/ui/theme';

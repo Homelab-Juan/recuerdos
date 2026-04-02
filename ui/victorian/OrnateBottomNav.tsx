@@ -1,4 +1,4 @@
-import { t } from '@/src/i18n';
+import { t } from '@/i18n';
 import { V, VFont } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity } from 'react-native';

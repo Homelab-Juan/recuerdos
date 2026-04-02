@@ -25,3 +25,8 @@ export const VDepth = {
   radiusLg: 14,
   shadowColor: '#000000',
 } as const;
+
+export const VAction = {
+  editTint: '#E0F2F1',
+  deleteTint: '#FCE4EC',
+} as const;

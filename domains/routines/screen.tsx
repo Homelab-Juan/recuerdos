@@ -1,0 +1,383 @@
+import { SortableList } from '@/components/ui/SortableList';
+import type { Exercise, Routine } from '@/domains/routines/types/routine.types';
+import type { ExerciseFormValues } from '@/domains/workouts/components/ExerciseForm';
+import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/domains/workouts/components/ExerciseForm';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { t } from '@/i18n';
+import { useConvexMutation } from '@/lib/convex/mutations';
+import { api, type Id } from '@/lib/convex/queries';
+import { Body, Button, Chip, EmptyState, IconButton, Input, Modal, ThemedCard, ThemedFrame, TitleM } from '@/ui/components';
+import { Screen, Stack } from '@/ui/layout';
+import { V } from '@/ui/theme/victorianTokens';
+import { GripVertical, Pencil, Plus, Trash2 } from 'lucide-react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+
+const EXERCISE_HEIGHT = 76;
+
+
+
+function RoutineRail({ routines, selectedId, onSelect, onAdd }: { routines: Routine[]; selectedId: Id<'routines'> | null; onSelect: (id: Id<'routines'>) => void; onAdd: () => void }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4, gap: 10 }}>
+      <IconButton icon={<Plus size={18} color={V.text} />} onPress={onAdd} />
+        {routines.map((routine) => {
+        const active = routine._id === selectedId;
+        return (
+          <Chip
+            key={routine._id}
+            selected={active}
+            onPress={() => onSelect(routine._id)}
+            style={{ maxWidth: 160, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999 }}
+          >
+            <Body style={{ color: V.text }} numberOfLines={1}>{routine.name}</Body>
+          </Chip>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelete }: { exercise: Exercise; isDragging: boolean; showDivider: boolean; onEdit: () => void; onDelete: () => void }) {
+  const scale = useSharedValue(1);
+
+  useEffect(() => {
+    scale.value = withSpring(isDragging ? 1.02 : 1, { damping: 25, stiffness: 200 });
+  }, [isDragging, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
+  return (
+    <Animated.View style={animatedStyle}>
+      <View
+        style={{
+          backgroundColor: isDragging ? V.creamDark : V.creamLight,
+          borderBottomWidth: showDivider ? 1 : 0,
+          borderBottomColor: `${V.gold}66`,
+          paddingVertical: 6,
+          paddingHorizontal: 8,
+        }}
+      >
+        <View className="flex-row items-center gap-3">
+          <GripVertical size={18} color={V.textMuted} />
+          <View className="flex-1 gap-1">
+            <View className="flex-row items-center gap-2">
+              <TitleM numberOfLines={1}>{exercise.name}</TitleM>
+              {exercise.trackSides ? (
+                <View style={styles.sidesBadge}>
+                  <Text style={styles.sidesBadgeText}>{t('routines.sides_badge')}</Text>
+                </View>
+              ) : null}
+            </View>
+            <Body color="subtext" numberOfLines={1}>
+              {exercise.sets} {t('routines.sets_x_reps')} {exercise.reps}
+              {exercise.notes ? ` • ${exercise.notes}` : ''}
+            </Body>
+          </View>
+          <View className="flex-row gap-2">
+            <IconButton icon={<Pencil size={16} />} onPress={onEdit} tone="edit" />
+            <IconButton icon={<Trash2 size={16} />} onPress={onDelete} tone="danger" />
+          </View>
+        </View>
+      </View>
+    </Animated.View>
+  );
+}
+
+function CreateRoutineModal({ visible, onCreate, onClose }: { visible: boolean; onCreate: (name: string) => void; onClose: () => void }) {
+  const [name, setName] = useState('');
+
+  const commit = () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    onCreate(trimmed);
+    setName('');
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} onClose={onClose}>
+      <Stack space={12}>
+        <TitleM>{t('routines.new_routine')}</TitleM>
+        <Input
+          value={name}
+          onChangeText={setName}
+          placeholder={t('routines.new_routine_placeholder')}
+          autoFocus
+          returnKeyType="done"
+          onSubmitEditing={commit}
+          style={{ borderColor: V.gold, backgroundColor: V.cream }}
+        />
+        <Button label={t('routines.create_routine')} onPress={commit} disabled={!name.trim()} variant="edit" />
+      </Stack>
+    </Modal>
+  );
+}
+
+function EditExerciseModal({
+  visible,
+  exercise,
+  onSave,
+  onClose,
+}: {
+  visible: boolean;
+  exercise: Exercise | null;
+  onSave: (values: ExerciseFormValues) => void;
+  onClose: () => void;
+}) {
+  if (!exercise) return null;
+
+  return (
+    <Modal visible={visible} onClose={onClose}>
+      <Stack space={12}>
+        <TitleM>{t('common.edit')}</TitleM>
+        <ExerciseForm
+          key={exercise._id}
+          initialValues={{
+            name: exercise.name,
+            sets: String(exercise.sets),
+            reps: String(exercise.reps),
+            trackSides: exercise.trackSides ?? false,
+            notes: exercise.notes ?? '',
+          }}
+          submitLabel={t('common.save')}
+          onSubmit={onSave}
+          onCancel={onClose}
+          autoFocusName
+        />
+      </Stack>
+    </Modal>
+  );
+}
+
+export function RoutinesScreen() {
+  const [selectedId, setSelectedId] = useState<Id<'routines'> | null>(null);
+  const [editingId, setEditingId] = useState<Id<'exercises'> | null>(null);
+  const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [renamingRoutine, setRenamingRoutine] = useState(false);
+  const [renameText, setRenameText] = useState('');
+
+  const routinesData = useCachedQuery(api.routines.listAll);
+  const routines: Routine[] = routinesData ?? [];
+
+  useEffect(() => {
+    if (!routinesData) return;
+    if (selectedId === null && routinesData.length > 0) {
+      setSelectedId(routinesData[0]._id);
+    } else if (selectedId !== null && !routinesData.find((routine) => routine._id === selectedId)) {
+      setSelectedId(routinesData[0]?._id ?? null);
+    }
+  }, [routinesData, selectedId]);
+
+  const selectedRoutine = routines.find((routine) => routine._id === selectedId) ?? null;
+  const exercises = useCachedQuery(api.routines.getExercises, selectedId ? { routineId: selectedId } : 'skip') as Exercise[] | undefined;
+
+  const createRoutine = useConvexMutation(api.routines.createRoutine);
+  const renameRoutine = useConvexMutation(api.routines.renameRoutine);
+  const deleteRoutine = useConvexMutation(api.routines.deleteRoutine);
+  const addExercise = useConvexMutation(api.routines.addExercise);
+  const updateExercise = useConvexMutation(api.routines.updateExercise);
+  const deleteExercise = useConvexMutation(api.routines.deleteExercise);
+  const reorderExercises = useConvexMutation(api.routines.reorderExercises);
+
+  const handleCreate = async (name: string) => {
+    const id = await createRoutine({ name }) as Id<'routines'> | undefined;
+    if (id) {
+      setSelectedId(id);
+    }
+  };
+
+  const handleDelete = () => {
+    if (!selectedRoutine) return;
+    Alert.alert(t('routines.delete_routine_title'), t('routines.delete_routine_confirm').replace('{name}', selectedRoutine.name), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.delete'), style: 'destructive', onPress: () => deleteRoutine({ routineId: selectedRoutine._id }) },
+    ]);
+  };
+
+  const startRename = () => {
+    if (!selectedRoutine) return;
+    setRenameText(selectedRoutine.name);
+    setRenamingRoutine(true);
+  };
+
+  const commitRename = () => {
+    const trimmed = renameText.trim();
+    if (selectedId && trimmed) {
+      renameRoutine({ routineId: selectedId, name: trimmed });
+    }
+    setRenamingRoutine(false);
+  };
+
+  const handleAddExercise = async ({ name, sets, reps, trackSides, notes }: ExerciseFormValues) => {
+    if (!selectedId || !name.trim()) return;
+    await addExercise({
+      routineId: selectedId,
+      name: name.trim(),
+      sets: parseInt(sets) || 3,
+      reps: parseInt(reps) || 10,
+      ...(trackSides ? { trackSides: true } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    });
+  };
+
+  const handleSaveEdit = async ({ name, sets, reps, trackSides, notes }: ExerciseFormValues) => {
+    if (!editingId) return;
+    try {
+      await updateExercise({
+        exerciseId: editingId,
+        name,
+        sets: parseInt(sets) || 3,
+        reps: parseInt(reps) || 10,
+        trackSides,
+        notes: notes.trim(),
+      });
+      setEditingId(null);
+    } catch (error) {
+      Alert.alert(t('routines.cannot_update_title'), error instanceof Error ? error.message : t('routines.cannot_update_fallback'));
+    }
+  };
+
+  const handleDeleteExercise = (exercise: Exercise) => {
+    Alert.alert(t('routines.delete_exercise_title'), t('routines.delete_exercise_confirm').replace('{name}', exercise.name), [
+      { text: t('common.cancel') },
+      { text: t('common.delete'), style: 'destructive', onPress: () => deleteExercise({ exerciseId: exercise._id }) },
+    ]);
+  };
+
+  const handleReorder = useCallback((orderedKeys: string[]) => {
+    reorderExercises({
+      exercises: orderedKeys.map((id, index) => ({ id: id as Id<'exercises'>, order: index })),
+    });
+  }, [reorderExercises]);
+
+  const editingExercise = exercises?.find((exercise) => exercise._id === editingId) ?? null;
+
+  return (
+    <Screen scrollable keyboardAware bottomOffset={79}>
+      <Stack space={16}>
+
+        <RoutineRail routines={routines} selectedId={selectedId} onSelect={setSelectedId} onAdd={() => setCreateModalVisible(true)} />
+        <CreateRoutineModal visible={createModalVisible} onCreate={handleCreate} onClose={() => setCreateModalVisible(false)} />
+        <EditExerciseModal
+          visible={Boolean(editingExercise)}
+          exercise={editingExercise}
+          onSave={handleSaveEdit}
+          onClose={() => setEditingId(null)}
+        />
+
+        {routines.length === 0 ? <EmptyState title={t('routines.no_routines')} /> : null}
+
+        {selectedRoutine ? (
+          <ThemedCard>
+            <Stack space={12}>
+              <View style={{ width: '100%' }}>
+                <TitleM numberOfLines={3} style={{ flexShrink: 1 }}>{selectedRoutine.name}</TitleM>
+              </View>
+              <View className="flex-row items-center gap-2" style={{ flexWrap: 'wrap' }}>
+                <Button
+                  label={t('common.rename')}
+                  leftIcon={<Pencil size={16} />}
+                  onPress={startRename}
+                  fullWidth={false}
+                  className="px-3"
+                  variant="edit"
+                />
+                <Button
+                  label={t('common.delete')}
+                  leftIcon={<Trash2 size={16} />}
+                  onPress={handleDelete}
+                  fullWidth={false}
+                  className="px-3"
+                  variant="danger"
+                />
+              </View>
+              {renamingRoutine ? (
+                <Input
+                  value={renameText}
+                  onChangeText={setRenameText}
+                  autoFocus
+                  returnKeyType="done"
+                  onSubmitEditing={commitRename}
+                  onBlur={commitRename}
+                  selectTextOnFocus
+                  style={{ borderColor: V.gold, backgroundColor: V.cream }}
+                />
+              ) : null}
+            </Stack>
+          </ThemedCard>
+        ) : null}
+
+        {exercises && exercises.length > 0 ? (
+          <ThemedFrame contentStyle={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+            <SortableList
+              data={exercises}
+              itemHeight={EXERCISE_HEIGHT}
+              keyExtractor={(exercise) => exercise._id}
+              onReorder={handleReorder}
+              renderItem={(exercise, isDragging, index, count) => (
+                <ExerciseRow
+                  exercise={exercise}
+                  isDragging={isDragging}
+                  showDivider={index < count - 1}
+                  onEdit={() => setEditingId(exercise._id)}
+                  onDelete={() => handleDeleteExercise(exercise)}
+                />
+              )}
+            />
+          </ThemedFrame>
+        ) : null}
+
+        {selectedRoutine && exercises?.length === 0 ? <EmptyState title={t('routines.no_exercises')} /> : null}
+
+        {selectedRoutine ? (
+          <ThemedCard>
+            <Stack space={12}>
+              <TitleM>{t('routines.new_exercise')}</TitleM>
+              <ExerciseForm initialValues={DEFAULT_EXERCISE_VALUES} submitLabel={t('routines.add_exercise')} onSubmit={handleAddExercise} />
+            </Stack>
+          </ThemedCard>
+        ) : null}
+      </Stack>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  
+  sidesBadge: {
+    borderWidth: 1.5,
+    borderColor: V.goldDark,
+    borderRadius: 999,
+    backgroundColor: V.cream,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  sidesBadgeText: {
+    color: V.textMuted,
+    fontFamily: 'Georgia',
+    fontWeight: '600',
+    fontSize: 11,
+  },
+  railPillMid: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    bottom: 2,
+    left: 2,
+    borderWidth: 1,
+    borderColor: V.gold,
+    borderRadius: 999,
+  },
+  railPillInner: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderWidth: 1,
+    borderColor: V.creamDark,
+    borderRadius: 999,
+  },
+});

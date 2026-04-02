@@ -63,9 +63,9 @@ function Typography({
   const colorMap = {
     text: colors.text,
     subtext: colors.subtext,
-    primary: colors.text,
-    danger: colors.text,
-    success: colors.text,
+    primary: colors.primary,
+    danger: colors.danger,
+    success: colors.success,
   };
 
   return (

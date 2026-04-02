@@ -1,4 +1,4 @@
-import { t } from '@/src/i18n';
+import { t } from '@/i18n';
 import { AuthLoading, Authenticated, Unauthenticated } from 'convex/react';
 import { Redirect } from 'expo-router';
 import { Text, View } from 'react-native';

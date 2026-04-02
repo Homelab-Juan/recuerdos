@@ -1,5 +1,5 @@
-import { t } from '@/src/i18n';
-import { clearAll as clearCachedQueries, secureStorage } from '@/src/lib/mmkv';
+import { t } from '@/i18n';
+import { clearAll, clearConvexCache, secureStorage } from '@/lib/mmkv';
 import { useAuthActions } from '@convex-dev/auth/react';
 import { makeRedirectUri } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
@@ -45,7 +45,8 @@ export function useAuthClient() {
     try {
       await rawSignOut();
     } finally {
-      clearCachedQueries();
+      clearConvexCache();
+      clearAll();
     }
   };
 

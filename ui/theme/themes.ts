@@ -1,5 +1,5 @@
-import { V } from '@/ui/theme/victorianTokens';
 import { M } from '@/ui/theme/modernTokens';
+import { V, VAction } from '@/ui/theme/victorianTokens';
 
 export type ThemeName = 'cupcake' | 'modern';
 
@@ -67,12 +67,12 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       navbar: V.creamLight,
       text: V.text,
       subtext: V.textMuted,
-      success: V.goldDark,
-      successSoft: V.cream,
-      danger: V.goldDark,
-      dangerSoft: V.cream,
-      actionEdit: '#E0F2F1',
-      actionDelete: '#FCE4EC',
+      success: '#6B8E6B',
+      successSoft: '#E8F0E8',
+      danger: '#A06050',
+      dangerSoft: '#F2E6E3',
+      actionEdit: VAction.editTint,
+      actionDelete: VAction.deleteTint,
     },
   },
   modern: {

@@ -1,4 +1,4 @@
-import { t } from '@/src/i18n';
+import { t } from '@/i18n';
 import { useTheme } from '@/ui/theme';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';

@@ -9,6 +9,7 @@ type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'edit';
 type ButtonProps = PressableProps & {
   label: string;
   variant?: ButtonVariant;
+  tint?: string;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
   fullWidth?: boolean;
@@ -19,6 +20,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export function Button({
   label,
   variant = 'primary',
+  tint,
   leftIcon,
   rightIcon,
   fullWidth = true,
@@ -62,6 +64,10 @@ export function Button({
     },
   };
 
+  const resolvedVariantStyle: ViewStyle = tint
+    ? { ...variantStyles[variant], backgroundColor: tint }
+    : variantStyles[variant];
+
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
@@ -83,7 +89,7 @@ export function Button({
           borderRadius: isModern && variant === 'primary' ? tokens.radius.xl : tokens.radius.md,
           opacity: disabled ? 0.6 : 1,
         },
-        variantStyles[variant],
+        resolvedVariantStyle,
         animatedStyle,
         style,
       ]}

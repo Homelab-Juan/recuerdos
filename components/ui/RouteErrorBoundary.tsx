@@ -1,4 +1,4 @@
-import { t } from '@/src/i18n';
+import { t } from '@/i18n';
 import React from 'react';
 import { Text, View } from 'react-native';
 

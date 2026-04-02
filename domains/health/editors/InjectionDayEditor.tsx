@@ -1,0 +1,353 @@
+import { makeHealthSharedStyles } from '@/domains/health/styles/health.styles';
+import { t } from '@/i18n';
+import { Button, Chip } from '@/ui/components';
+import { PopupOverlay } from '@/ui/components/PopupOverlay';
+import { useTheme } from '@/ui/theme';
+import { V } from '@/ui/theme/victorianTokens';
+import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
+import DateTimePicker from "@react-native-community/datetimepicker";
+import React from "react";
+import {
+  Keyboard,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+
+type SideEffectEntry = {
+  effect: string;
+  severity?: number;
+};
+
+type InjectionDayEditorProps = {
+  visible: boolean;
+  cycleDay: number;
+  sideEffects: readonly string[];
+  initialEffects: SideEffectEntry[];
+  initialNotes: string;
+  initialDayKey: string;
+  hasExistingEntry: boolean;
+  onClose: () => void;
+  onSave: (payload: { dayKey: string; sideEffects: SideEffectEntry[]; notes?: string }) => void;
+  onDelete: () => void;
+  optionLabel: (domain: "effects", value: string) => string;
+};
+
+export function InjectionDayEditor({
+  visible,
+  cycleDay,
+  sideEffects,
+  initialEffects,
+  initialNotes,
+  initialDayKey,
+  hasExistingEntry,
+  onClose,
+  onSave,
+  onDelete,
+  optionLabel,
+}: InjectionDayEditorProps) {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const modalHorizontalPadding = 28;
+  const modalVerticalPadding = 28;
+  const sheetWidth = Math.min(560, Math.max(280, windowWidth - modalHorizontalPadding * 2));
+  const sheetMaxHeight = Math.max(320, windowHeight - modalVerticalPadding * 2);
+  const keyboardShift = useSharedValue(0);
+  const keyboardWrapAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: keyboardShift.value }],
+  }));
+
+  const { colors } = useTheme();
+  const shared = React.useMemo(() => makeHealthSharedStyles(colors), [colors]);
+
+  const [dayKey, setDayKey] = React.useState(initialDayKey);
+  const [showDatePicker, setShowDatePicker] = React.useState(false);
+  const [selectedEffects, setSelectedEffects] = React.useState<string[]>([]);
+  const [notes, setNotes] = React.useState("");
+  const [severityMap, setSeverityMap] = React.useState<Record<string, string>>({});
+
+  React.useEffect(() => {
+    if (!visible) {
+      setShowDatePicker(false);
+      return;
+    }
+
+    const nextSelected = initialEffects.map((item) => item.effect);
+    const nextSeverity: Record<string, string> = {};
+    for (const item of initialEffects) {
+      if (typeof item.severity === "number") {
+        nextSeverity[item.effect] = String(item.severity);
+      }
+    }
+
+    setSelectedEffects(nextSelected);
+    setSeverityMap(nextSeverity);
+    setNotes(initialNotes);
+    setDayKey(initialDayKey);
+  }, [visible, initialEffects, initialNotes, initialDayKey]);
+
+  React.useEffect(() => {
+    if (!visible) {
+      keyboardShift.value = 0;
+      return;
+    }
+
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, (event) => {
+      const height = event.endCoordinates?.height ?? 0;
+      const target = -Math.min(190, Math.max(92, height * 0.45));
+      keyboardShift.value = withTiming(target, {
+        duration: event.duration ?? 170,
+        easing: Easing.out(Easing.cubic),
+      });
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, (event) => {
+      keyboardShift.value = withTiming(0, {
+        duration: event.duration ?? 150,
+        easing: Easing.out(Easing.cubic),
+      });
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [keyboardShift, visible]);
+
+  const toggleEffect = (effect: string) => {
+    setSelectedEffects((prev) =>
+      prev.includes(effect) ? prev.filter((item) => item !== effect) : [...prev, effect],
+    );
+  };
+
+  const handleSave = () => {
+    const payload = selectedEffects.map((effect) => {
+      const raw = severityMap[effect] ?? "";
+      const value = Number.parseInt(raw, 10);
+      if (Number.isNaN(value)) return { effect };
+      return { effect, severity: value };
+    });
+
+    onSave({
+      dayKey,
+      sideEffects: payload,
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    });
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <PopupOverlay onClose={onClose} preset="center" horizontalPadding={28} verticalPadding={28}>
+        <Animated.View style={[styles.keyboardWrap, keyboardWrapAnimatedStyle]}>
+          <TouchableOpacity
+            activeOpacity={1}
+            style={[styles.sheet, { width: sheetWidth, maxHeight: sheetMaxHeight }]}
+          >
+            <ScrollView
+              style={styles.scroll}
+              contentContainerStyle={styles.scrollContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+            <Text style={shared.cardTitle}>{t("health.day_editor_title").replace("{day}", `D${cycleDay}`)}</Text>
+
+            {hasExistingEntry ? (
+              <>
+                <Text style={shared.label}>{t("health.history_date_label")}</Text>
+                <TouchableOpacity
+                  style={[shared.input, styles.dateBtn]}
+                  onPress={() => setShowDatePicker((v) => !v)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={dayKey ? styles.dateValueText : styles.datePlaceholderText}>
+                    {dayKey ? formatDisplayDate(dayKey) : t("health.select_date")}
+                  </Text>
+                </TouchableOpacity>
+                {showDatePicker ? (
+                  <View style={styles.calendarContainer}>
+                    <DateTimePicker
+                      value={dayKey ? dayKeyToDate(dayKey) : new Date()}
+                      mode="date"
+                      display={Platform.OS === "ios" ? "inline" : "default"}
+                      themeVariant="light"
+                      accentColor={V.goldDark}
+                      style={styles.calendarPicker}
+                      onChange={(event, selected) => {
+                        if (Platform.OS !== "ios") setShowDatePicker(false);
+                        if (selected && event.type !== "dismissed") {
+                          setDayKey(toDayKey(selected));
+                        }
+                      }}
+                    />
+                    {Platform.OS === "ios" ? (
+                      <TouchableOpacity
+                        style={styles.donePill}
+                        onPress={() => setShowDatePicker(false)}
+                      >
+                        <Text style={styles.donePillText}>{t("keyboard.done")}</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                ) : null}
+              </>
+            ) : null}
+
+                      <View style={styles.chipWrap}>
+                        {sideEffects.map((effect) => {
+                          const selected = selectedEffects.includes(effect);
+                          return (
+                            <Chip key={effect} selected={selected} onPress={() => toggleEffect(effect)}>
+                              {optionLabel('effects', effect)}
+                            </Chip>
+                          );
+                        })}
+                      </View>
+
+            {selectedEffects.map((effect) => (
+              <View key={`sev-${effect}`} style={styles.severityRow}>
+                <Text style={styles.severityLabel}>{optionLabel("effects", effect)}</Text>
+                <TextInput
+                  style={styles.severityInput}
+                  value={severityMap[effect] ?? ""}
+                  onChangeText={(value) =>
+                    setSeverityMap((prev) => ({ ...prev, [effect]: value }))
+                  }
+                  keyboardType="number-pad"
+                  placeholder={t("health.severity_optional")}
+                />
+              </View>
+            ))}
+
+            <Text style={shared.label}>{t("common.optional_note")}</Text>
+            <TextInput
+              style={shared.input}
+              value={notes}
+              onChangeText={setNotes}
+              placeholder={t("common.optional_note")}
+            />
+
+            <Button label={t('common.save')} onPress={handleSave} variant="edit" />
+
+            {hasExistingEntry ? (
+              <Button label={t('common.delete')} onPress={onDelete} variant="danger" />
+            ) : null}
+            </ScrollView>
+          </TouchableOpacity>
+        </Animated.View>
+      </PopupOverlay>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: {
+    maxWidth: 560,
+  },
+  keyboardWrap: {
+    width: "100%",
+    alignItems: "center",
+  },
+  scroll: {
+    width: "100%",
+    backgroundColor: V.creamLight,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: V.gold,
+  },
+  scrollContent: {
+    padding: 22,
+    paddingBottom: 36,
+    gap: 10,
+  },
+  saveBtn: {
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  chipWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  severityRow: {
+    marginTop: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  severityLabel: {
+    width: 140,
+    color: V.text,
+    fontWeight: "600",
+    fontSize: 13,
+  },
+  severityInput: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: V.gold,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: V.cream,
+    color: V.text,
+    fontSize: 14,
+  },
+  deleteText: {
+    color: V.text,
+    fontWeight: "700",
+    fontSize: 13,
+  },
+  dateBtn: {
+    justifyContent: "center",
+  },
+  dateValueText: {
+    color: V.text,
+    fontSize: 15,
+  },
+  datePlaceholderText: {
+    color: V.textMuted,
+    fontSize: 15,
+  },
+  calendarContainer: {
+    backgroundColor: V.creamLight,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: V.gold,
+    overflow: "hidden",
+    paddingBottom: 8,
+    alignItems: "center",
+  },
+  calendarPicker: {
+    width: "100%",
+  },
+  donePill: {
+    alignSelf: "flex-end",
+    backgroundColor: V.cream,
+    borderWidth: 1.5,
+    borderColor: V.goldDark,
+    borderRadius: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    marginTop: 4,
+    marginRight: 12,
+  },
+  donePillText: {
+    color: V.text,
+    fontWeight: "700",
+    fontSize: 14,
+  },
+});

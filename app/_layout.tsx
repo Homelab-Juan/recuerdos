@@ -1,8 +1,8 @@
 import { KeyboardToolbar, KeyboardToolbarProvider } from '@/components/ui/KeyboardToolbar';
 import { useViewer } from '@/hooks/useViewer';
 import { convexClient } from '@/lib/convex/client';
-import { t } from '@/src/i18n';
-import { secureStorage } from '@/src/lib/mmkv';
+import { t } from '@/i18n';
+import { secureStorage } from '@/lib/mmkv';
 import { ThemeProvider, useTheme } from '@/ui/theme';
 import { themes } from '@/ui/theme/themes';
 import { V, VFont } from '@/ui/theme/victorianTokens';

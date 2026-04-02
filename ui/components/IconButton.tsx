@@ -5,9 +5,10 @@ import { Pressable, View, type PressableProps, type StyleProp, type ViewStyle } 
 type IconButtonProps = PressableProps & {
   icon: React.ReactNode;
   tone?: 'neutral' | 'primary' | 'danger' | 'edit';
+  tint?: string;
 };
 
-export function IconButton({ icon, tone = 'neutral', disabled, className, style, ...props }: IconButtonProps) {
+export function IconButton({ icon, tone = 'neutral', tint, disabled, className, style, ...props }: IconButtonProps) {
   const { tokens, colors } = useTheme();
   const resolvedIconColor =
     tone === 'primary' ? colors.primary : tone === 'danger' ? colors.danger : tone === 'edit' ? colors.primary : undefined;
@@ -32,7 +33,7 @@ export function IconButton({ icon, tone = 'neutral', disabled, className, style,
   const baseStyle = {
     borderRadius: tokens.radius.md,
     borderWidth: 2,
-    backgroundColor: toneBg[tone],
+    backgroundColor: tint ?? toneBg[tone],
     borderColor: toneBorder[tone],
     position: 'relative' as const,
     overflow: 'hidden' as const,
