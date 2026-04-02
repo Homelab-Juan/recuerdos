@@ -1,24 +1,14 @@
 import type { Routine } from '@/domains/workouts/types/workout.types';
-import type { Id } from '@/lib/convex/queries';
 import { t } from '@/i18n';
+import type { Id } from '@/lib/convex/queries';
 import { Body, Button, Caption, EmptyState, IconButton, TitleM } from '@/ui/components';
 import { PopupOverlay } from '@/ui/components/PopupOverlay';
 import { useTheme } from '@/ui/theme';
 import { X } from 'lucide-react-native';
 import React from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-// ─── DayPlannerModal ──────────────────────────────────────────────────────────
-//
-// A focused routine-picker for a specific calendar day.
 export function DayPlannerModal({
   visible,
   dayKey,
@@ -40,8 +30,20 @@ export function DayPlannerModal({
 }) {
   const { colors, tokens } = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const isTablet = width >= 768;
+  const headerHeight = 96;
+  const footerHeight = 92;
+  const rowHeight = 84;
+  const listHeaderHeight = 44;
+  const maxAvailableHeight = Math.max(260, height - insets.top - insets.bottom - 24);
+  const availableBodyHeight = Math.max(140, maxAvailableHeight - headerHeight - footerHeight);
+  const desiredBodyHeight = loading
+    ? 120
+    : routines.length === 0
+      ? 180
+      : Math.min(listHeaderHeight + routines.length * rowHeight + 12, availableBodyHeight);
+  const sheetHeight = Math.max(220, Math.min(maxAvailableHeight, headerHeight + footerHeight + desiredBodyHeight));
 
   const handleSelect = async (routineId: Id<'routines'>) => {
     await onSelectRoutine(routineId);
@@ -54,17 +56,25 @@ export function DayPlannerModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
       <PopupOverlay onClose={onClose} preset="bottom-sheet">
         <View
           style={{
+            width: '100%',
+            height: sheetHeight,
             backgroundColor: colors.card,
             borderTopLeftRadius: tokens.radius.xl,
             borderTopRightRadius: tokens.radius.xl,
             borderWidth: 1.5,
             borderColor: colors.border,
-            maxHeight: '82%',
-            paddingBottom: Math.max(14, insets.bottom + 6),
+            overflow: 'hidden',
           }}
         >
           <View
@@ -81,6 +91,7 @@ export function DayPlannerModal({
           >
             <View style={{ flex: 1, paddingRight: 8 }}>
               <TitleM>{t('day_planner.title')}</TitleM>
+              <Caption color="subtext">{dayKey}</Caption>
             </View>
             {isTablet ? (
               <Button label={t('common.close')} variant="ghost" fullWidth={false} onPress={onClose} />
@@ -89,55 +100,70 @@ export function DayPlannerModal({
             )}
           </View>
 
-          {loading && (
-            <View style={{ paddingVertical: 22, alignItems: 'center' }}>
-              <ActivityIndicator color={colors.primary} />
-            </View>
-          )}
+          <View style={{ height: desiredBodyHeight, minHeight: 0 }}>
+            {loading ? (
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 24 }}>
+                <ActivityIndicator color={colors.primary} />
+              </View>
+            ) : routines.length === 0 ? (
+              <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 }}>
+                <EmptyState title={t('day_planner.no_routines')} />
+              </View>
+            ) : (
+              <FlatList
+                data={routines}
+                keyExtractor={(item) => item._id}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 12 }}
+                ListHeaderComponent={
+                  <View style={{ paddingTop: 10, paddingHorizontal: 4, paddingBottom: 8 }}>
+                    <Caption color="subtext">{t('day_planner.select_routine')}</Caption>
+                  </View>
+                }
+                renderItem={({ item }) => {
+                  const isActive = item._id === currentRoutineId;
+                  return (
+                    <Pressable
+                      onPress={() => {
+                        void handleSelect(item._id);
+                      }}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        borderRadius: tokens.radius.lg,
+                        borderWidth: 1.5,
+                        borderColor: isActive ? colors.primary : colors.border,
+                        backgroundColor: isActive ? colors.primarySoft : colors.card,
+                        paddingHorizontal: 14,
+                        paddingVertical: 13,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <Body color={isActive ? 'primary' : 'text'}>{item.name}</Body>
+                      {isActive ? (
+                        <Body color="primary" style={{ fontWeight: '700' }}>
+                          OK
+                        </Body>
+                      ) : null}
+                    </Pressable>
+                  );
+                }}
+              />
+            )}
+          </View>
 
-          {!loading && routines.length === 0 && (
-            <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
-              <EmptyState title={t('day_planner.no_routines')} />
-            </View>
-          )}
-
-          {!loading && routines.length > 0 ? (
-            <View style={{ paddingTop: 10, paddingHorizontal: 16 }}>
-              <Caption color="subtext">{t('day_planner.select_routine')}</Caption>
-            </View>
-          ) : null}
-
-          <ScrollView
-            style={{ maxHeight: 420, minHeight: routines.length > 0 ? 136 : undefined }}
-            contentContainerStyle={{ paddingTop: 8, paddingHorizontal: 12, paddingBottom: 8, gap: 8 }}
-            showsVerticalScrollIndicator={false}
+          <View
+            style={{
+              borderTopWidth: 1,
+              borderColor: colors.border,
+              paddingHorizontal: 16,
+              paddingTop: 12,
+              paddingBottom: Math.max(12, insets.bottom + 4),
+              backgroundColor: colors.card,
+            }}
           >
-            {routines.map((r) => {
-              const isActive = r._id === currentRoutineId;
-              return (
-                <Pressable
-                  key={r._id}
-                  onPress={() => handleSelect(r._id)}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    borderRadius: tokens.radius.lg,
-                    borderWidth: 1.5,
-                    borderColor: isActive ? colors.primary : colors.border,
-                    backgroundColor: isActive ? colors.primarySoft : colors.card,
-                    paddingHorizontal: 14,
-                    paddingVertical: 13,
-                  }}
-                >
-                  <Body color={isActive ? 'primary' : 'text'}>{r.name}</Body>
-                  {isActive ? <Body color="primary" style={{ fontWeight: '700' }}>OK</Body> : null}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          <View style={{ paddingHorizontal: 16, paddingTop: 14 }}>
             <Button
               label={currentRoutineId === null ? t('day_planner.checked_rest_day') : t('day_planner.mark_rest_day')}
               variant={currentRoutineId === null ? 'secondary' : 'danger'}
