@@ -1,6 +1,5 @@
 import { ThemedFrame } from '@/ui/components/ThemedFrame';
 import { useTheme } from '@/ui/theme';
-import { V } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 
@@ -16,9 +15,7 @@ export function ThemedCard({ children, style, contentStyle, ...props }: ThemedCa
     <ThemedFrame style={style} contentStyle={isModern ? modernFrameInner : victorianFrameInner} {...props}>
       <View
         style={[
-          isModern
-            ? { backgroundColor: colors.card, paddingHorizontal: 16, paddingVertical: 16, borderRadius: 6 }
-            : { backgroundColor: V.creamLight, paddingHorizontal: 16, paddingVertical: 16, borderRadius: 6 },
+          { backgroundColor: colors.card, paddingHorizontal: 16, paddingVertical: 16, borderRadius: 6 },
           contentStyle,
         ]}
       >

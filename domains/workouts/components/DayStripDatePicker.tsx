@@ -1,4 +1,4 @@
-import { TODAY_KEY } from '@/domains/workouts/hooks/useWorkoutDay';
+import { getTodayKey } from '@/domains/workouts/hooks/useWorkoutDay';
 import { ThemedFrame } from '@/ui/components';
 import { toDayKey } from '@/utils/dateUtils';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -43,6 +43,7 @@ export function DayStripDatePicker({
   onSelectDay,
   onTodayPress,
 }: DayStripDatePickerProps) {
+  const todayKey = getTodayKey();
   const [dates, setDates] = useState<Date[]>(() => {
     const today = new Date();
     return makeDateRange(shiftDays(today, -INITIAL_PAST_DAYS), shiftDays(today, FUTURE_DAYS));
@@ -59,7 +60,7 @@ export function DayStripDatePicker({
     datesRef.current = dates;
   }, [dates]);
 
-  const todayIndex = useMemo(() => dates.findIndex((d) => toDayKey(d) === TODAY_KEY), [dates]);
+  const todayIndex = useMemo(() => dates.findIndex((d) => toDayKey(d) === todayKey), [dates, todayKey]);
 
   useEffect(() => {
     if (initializedRef.current || todayIndex === -1) return;
@@ -70,11 +71,11 @@ export function DayStripDatePicker({
   }, [todayIndex]);
 
   useEffect(() => {
-    if (selectedDayKey !== TODAY_KEY || todayIndex === -1) return;
+    if (selectedDayKey !== todayKey || todayIndex === -1) return;
     const targetIndex = Math.max(0, todayIndex - 2);
     setVisibleStartIndex(targetIndex);
     listRef.current?.scrollToIndex({ index: targetIndex, animated: true });
-  }, [selectedDayKey, todayIndex]);
+  }, [selectedDayKey, todayIndex, todayKey]);
 
   const prependPastDates = useCallback(() => {
     if (isPrependingRef.current) return;
@@ -123,8 +124,8 @@ export function DayStripDatePicker({
         <DayCard
           date={item}
           isSelected={dayKey === selectedDayKey}
-          isToday={dayKey === TODAY_KEY}
-          isFuture={dayKey > TODAY_KEY}
+          isToday={dayKey === todayKey}
+          isFuture={dayKey > todayKey}
           stepsReached={Boolean(stepsReachedByDayKey[dayKey])}
           workoutDone={Boolean(workoutDoneByDayKey[dayKey])}
           onPress={onSelectDay}
@@ -132,7 +133,7 @@ export function DayStripDatePicker({
         />
       );
     },
-    [selectedDayKey, stepsReachedByDayKey, workoutDoneByDayKey, onSelectDay, onTodayPress],
+    [selectedDayKey, stepsReachedByDayKey, workoutDoneByDayKey, onSelectDay, onTodayPress, todayKey],
   );
 
   const getItemLayout = useCallback(

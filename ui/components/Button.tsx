@@ -114,7 +114,7 @@ export function Button({
               bottom: 2,
               left: 2,
               borderWidth: 1,
-              borderColor: 'rgba(0,0,0,0.12)',
+              borderColor: colors.border,
               borderRadius: tokens.radius.md - 2,
             }}
           />
@@ -127,7 +127,7 @@ export function Button({
               bottom: 4,
               left: 4,
               borderWidth: 1,
-              borderColor: 'rgba(0,0,0,0.07)',
+              borderColor: colors.outlineVariant ?? colors.border,
               borderRadius: tokens.radius.md - 4,
             }}
           />

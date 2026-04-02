@@ -32,7 +32,7 @@ export function Badge({ label, tone = 'neutral' }: BadgeProps) {
       style={{
         backgroundColor: background[tone],
         borderRadius: tokens.radius.xl,
-        borderWidth: isModern ? 1 : 1.5,
+        borderWidth: isModern ? 1 : 2,
         borderColor: colors.border,
       }}
     >

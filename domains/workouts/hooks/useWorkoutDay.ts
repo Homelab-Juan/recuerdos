@@ -1,13 +1,15 @@
 import type { Exercise, Log, NoteDoc, Routine } from '@/domains/workouts/types/workout.types';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { getWeekDays, toDayKey } from '@/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 // ─── Dev telemetry (dev-only, no-op in prod) ──────────────────────────────────
 
-const TODAY_KEY = toDayKey(new Date());
+export function getTodayKey() {
+  return toDayKey(new Date());
+}
 
 function devLog(event: string, data?: Record<string, unknown>) {
   if (__DEV__) console.log(`[workout] ${event}`, data);
@@ -274,4 +276,3 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, w
   };
 }
 
-export { TODAY_KEY };

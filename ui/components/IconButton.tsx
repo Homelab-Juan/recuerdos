@@ -9,7 +9,8 @@ type IconButtonProps = PressableProps & {
 };
 
 export function IconButton({ icon, tone = 'neutral', tint, disabled, className, style, ...props }: IconButtonProps) {
-  const { tokens, colors } = useTheme();
+  const { tokens, colors, themeName } = useTheme();
+  const isModern = themeName === 'modern';
   const resolvedIconColor =
     tone === 'primary' ? colors.primary : tone === 'danger' ? colors.danger : tone === 'edit' ? colors.primary : undefined;
   const resolvedIcon = React.isValidElement(icon) && resolvedIconColor
@@ -24,15 +25,15 @@ export function IconButton({ icon, tone = 'neutral', tint, disabled, className, 
   };
 
   const toneBorder: Record<string, string> = {
-    neutral: colors.primary,
+    neutral: colors.border,
     primary: colors.primary,
-    danger: colors.primary,
+    danger: colors.danger,
     edit: colors.primary,
   };
 
   const baseStyle = {
     borderRadius: tokens.radius.md,
-    borderWidth: 2,
+    borderWidth: isModern ? 1 : 2,
     backgroundColor: tint ?? toneBg[tone],
     borderColor: toneBorder[tone],
     position: 'relative' as const,
@@ -49,32 +50,36 @@ export function IconButton({ icon, tone = 'neutral', tint, disabled, className, 
       style={mergedStyle}
       {...props}
     >
-      <View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          top: 2,
-          right: 2,
-          bottom: 2,
-          left: 2,
-          borderWidth: 1,
-          borderColor: 'rgba(0,0,0,0.12)',
-          borderRadius: tokens.radius.md - 2,
-        }}
-      />
-      <View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          top: 4,
-          right: 4,
-          bottom: 4,
-          left: 4,
-          borderWidth: 1,
-          borderColor: 'rgba(0,0,0,0.07)',
-          borderRadius: tokens.radius.md - 4,
-        }}
-      />
+      {!isModern ? (
+        <>
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 2,
+              right: 2,
+              bottom: 2,
+              left: 2,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: tokens.radius.md - 2,
+            }}
+          />
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 4,
+              right: 4,
+              bottom: 4,
+              left: 4,
+              borderWidth: 1,
+              borderColor: colors.outlineVariant ?? colors.border,
+              borderRadius: tokens.radius.md - 4,
+            }}
+          />
+        </>
+      ) : null}
       {resolvedIcon}
     </Pressable>
   );

@@ -1,5 +1,5 @@
 import { useTheme } from '@/ui/theme';
-import { V, VDepth } from '@/ui/theme/victorianTokens';
+import { VDepth } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 
@@ -17,7 +17,7 @@ export function ThemedFrame({ children, style, contentStyle, ...props }: ThemedF
         style={[
           modernStyles.outer,
           {
-            borderColor: colors.primary,
+            borderColor: colors.border,
             backgroundColor: colors.card,
             borderRadius: tokens.radius.lg,
           },
@@ -32,18 +32,20 @@ export function ThemedFrame({ children, style, contentStyle, ...props }: ThemedF
     );
   }
 
+  const innerBorderColor = colors.outlineVariant ?? colors.border;
+
   return (
-    <View style={[victorianStyles.outer, style]} {...props}>
-      <View style={victorianStyles.midToneReveal}>
-        <View style={[victorianStyles.inner, contentStyle]}>
-          <View pointerEvents="none" style={victorianStyles.innerInsetGlow} />
+    <View style={[victorianStyles.outer, { borderColor: colors.border, backgroundColor: colors.card }, style]} {...props}>
+      <View style={[victorianStyles.midToneReveal, { borderColor: colors.border, backgroundColor: colors.background }]}>
+        <View style={[victorianStyles.inner, { borderColor: innerBorderColor, backgroundColor: colors.card }, contentStyle]}>
+          <View pointerEvents="none" style={[victorianStyles.innerInsetGlow, { borderColor: colors.border }]} />
           <View style={victorianStyles.content}>{children}</View>
         </View>
       </View>
-      <View style={[victorianStyles.rosette, victorianStyles.topLeft]} />
-      <View style={[victorianStyles.rosette, victorianStyles.topRight]} />
-      <View style={[victorianStyles.rosette, victorianStyles.bottomLeft]} />
-      <View style={[victorianStyles.rosette, victorianStyles.bottomRight]} />
+      <View style={[victorianStyles.rosette, { backgroundColor: colors.border, borderColor: innerBorderColor }, victorianStyles.topLeft]} />
+      <View style={[victorianStyles.rosette, { backgroundColor: colors.border, borderColor: innerBorderColor }, victorianStyles.topRight]} />
+      <View style={[victorianStyles.rosette, { backgroundColor: colors.border, borderColor: innerBorderColor }, victorianStyles.bottomLeft]} />
+      <View style={[victorianStyles.rosette, { backgroundColor: colors.border, borderColor: innerBorderColor }, victorianStyles.bottomRight]} />
     </View>
   );
 }
@@ -63,9 +65,7 @@ const modernStyles = StyleSheet.create({
 const victorianStyles = StyleSheet.create({
   outer: {
     borderWidth: VDepth.outerBorder,
-    borderColor: V.goldDark,
     borderRadius: VDepth.radiusMd,
-    backgroundColor: V.creamLight,
     elevation: 8,
     shadowColor: VDepth.shadowColor,
     shadowOpacity: 0.2,
@@ -75,27 +75,22 @@ const victorianStyles = StyleSheet.create({
   },
   midToneReveal: {
     borderWidth: VDepth.midBorder,
-    borderColor: V.gold,
     borderRadius: VDepth.radiusSm,
     margin: 3,
-    backgroundColor: V.cream,
     padding: 2,
   },
   inner: {
     borderWidth: VDepth.innerBorder,
-    borderColor: V.creamDark,
     borderRadius: 6,
     margin: 0,
     paddingVertical: 20,
     paddingHorizontal: 12,
-    backgroundColor: V.creamLight,
     overflow: 'hidden',
     position: 'relative',
   },
   innerInsetGlow: {
     ...StyleSheet.absoluteFillObject,
     borderWidth: VDepth.innerBorder,
-    borderColor: V.goldDark,
     opacity: 0.3,
     margin: 2,
     borderRadius: 4,
@@ -108,10 +103,8 @@ const victorianStyles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: V.goldDark,
     opacity: 0.55,
     borderWidth: 1,
-    borderColor: V.gold,
   },
   topLeft: { top: 3, left: 3 },
   topRight: { top: 3, right: 3 },

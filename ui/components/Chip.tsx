@@ -30,8 +30,32 @@ export function Chip({ children, selected = false, style, ...props }: ChipProps)
     <Pressable style={[baseStyle, style]} {...props}>
       {!isModern && (
         <>
-          <View pointerEvents="none" style={{ position: 'absolute', top: 2, right: 2, bottom: 2, left: 2, borderWidth: 1, borderColor: 'rgba(0,0,0,0.12)', borderRadius: tokens.radius.xl - 2 }} />
-          <View pointerEvents="none" style={{ position: 'absolute', top: 4, right: 4, bottom: 4, left: 4, borderWidth: 1, borderColor: 'rgba(0,0,0,0.07)', borderRadius: tokens.radius.xl - 4 }} />
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 2,
+              right: 2,
+              bottom: 2,
+              left: 2,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: tokens.radius.xl - 2,
+            }}
+          />
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 4,
+              right: 4,
+              bottom: 4,
+              left: 4,
+              borderWidth: 1,
+              borderColor: colors.outlineVariant ?? colors.border,
+              borderRadius: tokens.radius.xl - 4,
+            }}
+          />
         </>
       )}
       {typeof children === 'string' || typeof children === 'number' ? (

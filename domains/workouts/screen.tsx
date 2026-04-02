@@ -2,14 +2,14 @@ import { DayPlannerModal } from '@/components/ui/DayPlannerModal';
 import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
 import { DayStripDatePicker } from '@/domains/workouts/components/DayStripDatePicker';
 import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
-import { TODAY_KEY, useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
+import { getTodayKey, useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { t } from '@/i18n';
 import { Badge, Body, Button, Caption, Card, ThemedCard, TitleM } from '@/ui/components';
 import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate } from '@/utils/dateUtils';
 import { formatNumber } from '@/utils/numberUtils';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
 function getWeekOffsetFromDayKey(dayKey: string): number {
@@ -27,8 +27,9 @@ function getWeekOffsetFromDayKey(dayKey: string): number {
 
 export function WorkoutsScreen() {
   const { colors } = useTheme();
-  const [selectedDayKey, setSelectedDayKey] = useState(TODAY_KEY);
+  const [selectedDayKey, setSelectedDayKey] = useState(() => getTodayKey());
   const [plannerVisible, setPlannerVisible] = useState(false);
+  const [todayKey, setTodayKey] = useState(() => getTodayKey());
 
   const weekOffset = useMemo(() => getWeekOffsetFromDayKey(selectedDayKey), [selectedDayKey]);
 
@@ -59,6 +60,24 @@ export function WorkoutsScreen() {
 
   useKeyboardAction(t('common.save'), () => Keyboard.dismiss());
 
+  useEffect(() => {
+    const syncCurrentDay = () => {
+      const nextTodayKey = getTodayKey();
+      if (nextTodayKey === todayKey) return;
+
+      const wasOnPreviousToday = selectedDayKey === todayKey;
+      setTodayKey(nextTodayKey);
+
+      if (wasOnPreviousToday) {
+        resetDayOpenProbe();
+        setSelectedDayKey(nextTodayKey);
+      }
+    };
+
+    const intervalId = setInterval(syncCurrentDay, 60_000);
+    return () => clearInterval(intervalId);
+  }, [todayKey, selectedDayKey, resetDayOpenProbe]);
+
   const handleSelectDay = useCallback(
     (key: string) => {
       resetDayOpenProbe();
@@ -68,8 +87,10 @@ export function WorkoutsScreen() {
   );
 
   const goToToday = useCallback(() => {
-    setSelectedDayKey(TODAY_KEY);
-  }, []);
+    resetDayOpenProbe();
+    setTodayKey(getTodayKey());
+    setSelectedDayKey(getTodayKey());
+  }, [resetDayOpenProbe]);
 
   return (
     <>
@@ -83,7 +104,7 @@ export function WorkoutsScreen() {
             onTodayPress={goToToday}
           />
 
-          {selectedDayKey <= TODAY_KEY ? (
+          {selectedDayKey <= todayKey ? (
             <ThemedCard>
               <Stack space={12}>
                 <View className="flex-row items-center justify-between">
@@ -93,10 +114,10 @@ export function WorkoutsScreen() {
                       {t('health.steps_unit_label')}
                     </Caption>
                   </View>
-                  {selectedDayKey === TODAY_KEY ? <Badge label={`▽ ${stepsGauge.remainingDays}`} tone="neutral" /> : null}
+                  {selectedDayKey === todayKey ? <Badge label={`▽ ${stepsGauge.remainingDays}`} tone="neutral" /> : null}
                 </View>
 
-                {selectedDayKey === TODAY_KEY ? (
+                {selectedDayKey === todayKey ? (
                   <View className="flex-col gap-2">
                     {stepsGauge.requiredDailySteps > 0 ? (
                       <Card style={wsStyles.statsCardContent}>

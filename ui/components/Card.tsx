@@ -1,5 +1,4 @@
 import { useTheme } from '@/ui/theme';
-import { V } from '@/ui/theme/victorianTokens';
 import React from 'react';
 import { View, type ViewProps } from 'react-native';
 
@@ -12,6 +11,7 @@ type CardComposition = React.FC<ViewProps> & {
 const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props }) => {
   const { tokens, themeName, colors } = useTheme();
   const isModern = themeName === 'modern';
+  const innerBorder = colors.outlineVariant ?? colors.border;
 
   if (isModern) {
     return (
@@ -22,7 +22,7 @@ const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props })
             backgroundColor: colors.card,
             borderRadius: tokens.radius.lg,
             borderWidth: 1,
-            borderColor: colors.primary,
+            borderColor: colors.border,
           },
           style,
         ]}
@@ -38,8 +38,8 @@ const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props })
       className={`rounded-xl border p-4 ${className ?? ''}`}
       style={[
         {
-          backgroundColor: V.creamLight,
-          borderColor: V.goldDark,
+          backgroundColor: colors.card,
+          borderColor: colors.border,
           borderWidth: 2,
           borderRadius: tokens.radius.lg,
           position: 'relative',
@@ -50,8 +50,14 @@ const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props })
       ]}
       {...props}
     >
-      <View pointerEvents="none" style={{ position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderWidth: 1, borderColor: V.gold, borderRadius: tokens.radius.lg - 3 }} />
-      <View pointerEvents="none" style={{ position: 'absolute', top: 6, right: 6, bottom: 6, left: 6, borderWidth: 1, borderColor: V.creamDark, borderRadius: tokens.radius.lg - 6, opacity: 0.9 }} />
+      <View
+        pointerEvents="none"
+        style={{ position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderWidth: 1, borderColor: colors.border, borderRadius: tokens.radius.lg - 3 }}
+      />
+      <View
+        pointerEvents="none"
+        style={{ position: 'absolute', top: 6, right: 6, bottom: 6, left: 6, borderWidth: 1, borderColor: innerBorder, borderRadius: tokens.radius.lg - 6, opacity: 0.9 }}
+      />
       {children}
     </View>
   );

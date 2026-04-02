@@ -52,9 +52,8 @@ function formatInt(value?: number): string {
   return new Intl.NumberFormat().format(Math.round(value));
 }
 
-function WeightTrendBars({ points }: { points: { dayKey: string; weight: number }[] }) {
+function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: string; weight: number }[]; maxVisiblePoints?: number }) {
   const { colors } = useTheme();
-  const maxVisiblePoints = 8;
   const visiblePoints = points.slice(Math.max(0, points.length - maxVisiblePoints));
   const [chartWidth, setChartWidth] = React.useState(0);
 
@@ -246,9 +245,8 @@ export function HealthDashboardSection({
     if (weightTrendRange === 'all') return dashboard.weightHistory;
     if (dashboard.weightHistory.length === 0) return dashboard.weightHistory;
 
-    const latestDayKey = dashboard.weightHistory[dashboard.weightHistory.length - 1].dayKey;
-    const latestDate = dayKeyToDate(latestDayKey);
-    const startDate = new Date(latestDate);
+    const todayDate = dayKeyToDate(toDayKey(new Date()));
+    const startDate = new Date(todayDate);
     startDate.setDate(startDate.getDate() - 29);
     const startDayKey = toDayKey(startDate);
 
@@ -377,7 +375,7 @@ export function HealthDashboardSection({
 
       <ChartCard title={t('health.weight_trend')}>
         <Stack space={8}>
-          <WeightTrendBars points={filteredWeightHistory} />
+          <WeightTrendBars points={filteredWeightHistory} maxVisiblePoints={weightTrendRange === 'last_month' ? 31 : 8} />
           <View className="flex-row items-center justify-center gap-2">
             <Button
               label={t('health.range_all')}
