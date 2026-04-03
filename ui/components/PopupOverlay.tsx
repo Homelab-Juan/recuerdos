@@ -1,6 +1,6 @@
 import { useTheme } from '@/ui/theme';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 type PopupPreset = 'center' | 'bottom-sheet';
 
@@ -57,19 +57,27 @@ export function PopupOverlay({
     : { width: '100%' as const, maxWidth: 720, alignSelf: 'center' as const };
 
   return (
-    <Pressable
-      onPress={onClose}
+    <View
       style={{
         flex: 1,
         justifyContent: resolvedAlign === 'bottom' ? 'flex-end' : 'center',
         alignItems: resolvedAlign === 'bottom' ? 'stretch' : 'center',
-        backgroundColor: withAlpha(colors.onSurface ?? colors.text, resolvedBackdropOpacity),
         paddingHorizontal: resolvedHorizontalPadding,
         paddingVertical: resolvedVerticalPadding,
       }}
     >
-      <Pressable onPress={(event) => event.stopPropagation()} style={contentWrapperStyle}>
-        <View style={{ width: '100%' }}>
+      {/* Absolute fill backdrop that catches outer clicks */}
+      <Pressable
+        style={{
+          ...StyleSheet.absoluteFillObject,
+          backgroundColor: withAlpha(colors.onSurface ?? colors.text, resolvedBackdropOpacity),
+        }}
+        onPress={onClose}
+      />
+      
+      {/* Content wrapper with NO inner touch bounds unless elements use them */}
+      <View style={contentWrapperStyle} pointerEvents="box-none">
+        <View style={{ width: '100%' }} pointerEvents="auto">
           {isBottomSheet ? (
             <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 6 }} pointerEvents="none">
               <View
@@ -85,7 +93,7 @@ export function PopupOverlay({
           ) : null}
           {children}
         </View>
-      </Pressable>
-    </Pressable>
+      </View>
+    </View>
   );
 }

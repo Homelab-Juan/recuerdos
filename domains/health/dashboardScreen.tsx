@@ -289,7 +289,7 @@ export function HealthDashboardScreen() {
 
   return (
     <>
-      <Screen scrollable keyboardAware bottomOffset={79} padded={false} contentClassName="px-4 pt-4 pb-7">
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']} padded={false} contentClassName="px-4 pt-4 pb-7">
           <Stack space={16}>
           {showSetup ? (
             <View>

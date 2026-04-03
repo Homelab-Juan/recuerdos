@@ -94,7 +94,7 @@ export function WorkoutsScreen() {
 
   return (
     <>
-      <Screen scrollable keyboardAware bottomOffset={79}>
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
         <Stack space={16}>
           <DayStripDatePicker
             selectedDayKey={selectedDayKey}

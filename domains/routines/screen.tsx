@@ -255,7 +255,7 @@ export function RoutinesScreen() {
   const editingExercise = exercises?.find((exercise) => exercise._id === editingId) ?? null;
 
   return (
-    <Screen scrollable keyboardAware bottomOffset={79}>
+    <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <Stack space={16}>
 
         <RoutineRail routines={routines} selectedId={selectedId} onSelect={setSelectedId} onAdd={() => setCreateModalVisible(true)} />

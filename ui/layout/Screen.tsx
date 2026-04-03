@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Edge, SafeAreaView } from 'react-native-safe-area-context';
 
 type ScreenProps = {
   children: React.ReactNode;
@@ -9,6 +9,7 @@ type ScreenProps = {
   scrollable?: boolean;
   keyboardAware?: boolean;
   bottomOffset?: number;
+  safeAreaEdges?: Edge[];
   className?: string;
   contentClassName?: string;
 };
@@ -19,6 +20,7 @@ export function Screen({
   scrollable = false,
   keyboardAware = false,
   bottomOffset,
+  safeAreaEdges = ['top', 'bottom', 'left', 'right'],
   className,
   contentClassName,
 }: ScreenProps) {
@@ -27,7 +29,7 @@ export function Screen({
 
     if (keyboardAware) {
       return (
-        <SafeAreaView className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
+        <SafeAreaView edges={safeAreaEdges} className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
           <KeyboardAwareScrollView
             className="flex-1"
             style={{ backgroundColor: 'transparent' }}
@@ -42,7 +44,7 @@ export function Screen({
     }
 
     return (
-      <SafeAreaView className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
+      <SafeAreaView edges={safeAreaEdges} className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
         <ScrollView
           className="flex-1"
           style={{ backgroundColor: 'transparent' }}
@@ -56,7 +58,7 @@ export function Screen({
   }
 
   return (
-    <SafeAreaView className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
+    <SafeAreaView edges={safeAreaEdges} className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
       <View className={`flex-1 ${padded ? 'px-4 pb-8 pt-4' : ''} ${contentClassName ?? ''}`}>{children}</View>
     </SafeAreaView>
   );

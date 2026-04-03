@@ -2,6 +2,7 @@ import { t } from '@/i18n';
 import { useTheme } from '@/ui/theme';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type ModernNavItem = {
   href: '/workouts' | '/routines' | '/health';
@@ -16,10 +17,11 @@ type ModernBottomNavProps = {
 
 export function ModernBottomNav({ items, activePath, onPress }: ModernBottomNavProps) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
   return (
     <View style={[styles.container, { backgroundColor: colors.navbar, borderTopColor: colors.border }]}>
-      <View style={styles.row}>
+      <View style={[styles.row, { paddingBottom: Math.max(insets.bottom, 12) }]}> 
         {items.map((item) => {
           const isActive = activePath === item.href;
 
@@ -69,7 +71,7 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
     paddingHorizontal: 16,
     paddingTop: 10,
-    paddingBottom: 28,
+    paddingBottom: 12,
   },
   tab: {
     flex: 1,
