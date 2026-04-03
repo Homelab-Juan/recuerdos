@@ -106,7 +106,7 @@ const schema = defineSchema({
     .index("by_exercise_day", ["userId", "exerciseId", "dayKey"]),
 
   // ── Modular tracker primitives ─────────────────────────────────────────
-  // These tables enable adding new life trackers (weight, medication,
+  // These tables enable adding new life trackers (weight, calories, medication,
   // measurements, habits, inventory, etc.) without core schema rewrites.
   userTrackers: defineTable({
     userId: v.id("users"),

@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body, Button, Caption, Card, ChartCard, Section, StatCard, TitleL } from '@/ui/components';
+import { Badge, Body, Button, Caption, Card, ChartCard, Section, StatCard, ThemedCard, TitleL, TitleM } from '@/ui/components';
 import { Grid, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
@@ -10,15 +10,29 @@ import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 type WeightTrendRange = 'all' | 'last_month';
 
+const wsStyles = StyleSheet.create({
+  statsCardContent: {
+    width: '100%',
+    padding: 10,
+    marginBottom: 10,
+  },
+});
+
 type DashboardData = {
   currentWeight?: number;
   currentSteps?: number;
+  dailyGoalCalories?: number;
   todaySteps: number;
+  todayCalories: number;
   monthlyGoalDailySteps?: number;
+  weeklyGoalCalories?: number;
   currentAverageDailySteps?: number;
   totalStepsSoFar: number;
   targetTotalSteps?: number;
   remainingSteps?: number;
+  remainingCaloriesToday?: number;
+  remainingCaloriesWeek?: number;
+  remainingWeekDays?: number;
   remainingDays?: number;
   requiredDailySteps?: number;
   daysInMonth?: number;
@@ -321,6 +335,40 @@ export function HealthDashboardSection({
           </View>
         </Stack>
       </Card>
+
+      {dashboard.dailyGoalCalories !== undefined ? (
+        <ThemedCard>
+          <Stack space={12}>
+            <View className="flex-row items-center justify-between">
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                <TitleM style={{ fontSize: 30, lineHeight: 36 }}>{formatInt(dashboard.todayCalories)}</TitleM>
+                <Caption color="subtext" style={{ fontSize: 17, lineHeight: 22 }}>
+                  {t('health.calories_unit_label')}
+                </Caption>
+              </View>
+              {dashboard.remainingWeekDays !== undefined ? (
+                <Badge label={`▽ ${formatInt(dashboard.remainingWeekDays)}`} tone="neutral" />
+              ) : null}
+            </View>
+
+            <View className="flex-col gap-2">
+              <Card style={wsStyles.statsCardContent}>
+                <View className="flex-row items-center justify-between">
+                  <Caption color="subtext">{t('health.remaining_calories_today')}</Caption>
+                  <TitleM>{formatInt(dashboard.remainingCaloriesToday)}</TitleM>
+                </View>
+              </Card>
+
+              <Card style={wsStyles.statsCardContent}>
+                <View className="flex-row items-center justify-between">
+                  <Caption color="subtext">{t('health.remaining_calories_week')}</Caption>
+                  <TitleM>{formatInt(dashboard.remainingCaloriesWeek)}</TitleM>
+                </View>
+              </Card>
+            </View>
+          </Stack>
+        </ThemedCard>
+      ) : null}
 
       {quickActions}
 

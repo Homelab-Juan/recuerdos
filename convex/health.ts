@@ -39,7 +39,7 @@ const MEASUREMENT_FIELDS = [
 ] as const;
 
 type MedicationOption = (typeof MEDICATION_OPTIONS)[number];
-type TrackerType = "weight" | "steps" | "medication" | "measurement";
+type TrackerType = "weight" | "steps" | "calories" | "medication" | "measurement";
 
 type TrackerDoc = Doc<"userTrackers">;
 
@@ -390,6 +390,12 @@ function estimateGoalDayKey(
   return addDays(startDayKey, days);
 }
 
+function getWeekStartDayKey(dayKey: string): string {
+  const date = parseDayKey(dayKey);
+  const mondayOffset = (date.getDay() + 6) % 7;
+  return addDays(dayKey, -mondayOffset);
+}
+
 async function getTrackersByType(
   ctx: QueryCtx,
   userId: Id<"users">,
@@ -402,6 +408,7 @@ async function getTrackersByType(
   const byType: Record<TrackerType, TrackerDoc | null> = {
     weight: null,
     steps: null,
+    calories: null,
     medication: null,
     measurement: null,
   };
@@ -410,6 +417,7 @@ async function getTrackersByType(
     if (tracker.archivedAt) continue;
     if (tracker.type === "weight" && !byType.weight) byType.weight = tracker;
     if (tracker.type === "steps" && !byType.steps) byType.steps = tracker;
+    if (tracker.type === "calories" && !byType.calories) byType.calories = tracker;
     if (tracker.type === "medication" && !byType.medication) byType.medication = tracker;
     if (tracker.type === "measurement" && !byType.measurement) byType.measurement = tracker;
   }
@@ -602,6 +610,7 @@ async function getUserHealthTrackers(ctx: QueryCtx, userId: Id<"users">) {
   return {
     weightTracker: trackers.weight,
     stepsTracker: trackers.steps,
+    caloriesTracker: trackers.calories,
     medicationTracker: trackers.medication,
     measurementTracker: trackers.measurement,
   };
@@ -694,6 +703,7 @@ export const getSetupState = query({
         currentWeight: undefined,
         currentSteps: undefined,
         monthlyGoalDailySteps: undefined,
+        dailyGoalCalories: undefined,
         goalWeight: undefined,
         desiredLossRate: 0.5,
         medication: "none" as MedicationOption,
@@ -704,6 +714,7 @@ export const getSetupState = query({
     const trackers = await getTrackersByType(ctx, userId);
     const weightTracker = trackers.weight;
     const stepsTracker = trackers.steps;
+    const caloriesTracker = trackers.calories;
     const medicationTracker = trackers.medication;
     const measurementTracker = trackers.measurement;
 
@@ -759,11 +770,24 @@ export const getSetupState = query({
         ? Math.round(monthlyGoalDailyStepsRaw)
         : undefined;
 
+    const caloriesConfig = (caloriesTracker?.config ?? {}) as Record<string, unknown>;
+    const dailyGoalCaloriesRaw =
+      typeof caloriesConfig.goalDailyCalories === "number"
+        ? caloriesConfig.goalDailyCalories
+        : typeof caloriesConfig.goalDaily === "number"
+          ? caloriesConfig.goalDaily
+          : undefined;
+    const dailyGoalCalories =
+      typeof dailyGoalCaloriesRaw === "number" && dailyGoalCaloriesRaw > 0
+        ? Math.round(dailyGoalCaloriesRaw)
+        : undefined;
+
     return {
       isConfigured: Boolean(weightTracker && activeWeightGoal),
       currentWeight,
       currentSteps,
       monthlyGoalDailySteps,
+      dailyGoalCalories,
       goalWeight: activeWeightGoal?.targetValue,
       desiredLossRate: activeWeightGoal?.desiredRate ?? 0.5,
       medication: selectedMedication,
@@ -784,8 +808,14 @@ export const getDashboard = query({
         setupReady: false,
         currentWeight: undefined,
         currentSteps: undefined,
+        dailyGoalCalories: undefined,
         todaySteps: 0,
+        todayCalories: 0,
         monthlyGoalDailySteps: undefined,
+        weeklyGoalCalories: undefined,
+        remainingCaloriesToday: undefined,
+        remainingCaloriesWeek: undefined,
+        remainingWeekDays: undefined,
         currentAverageDailySteps: undefined,
         totalStepsSoFar: 0,
         targetTotalSteps: undefined,
@@ -812,6 +842,7 @@ export const getDashboard = query({
     const trackers = await getTrackersByType(ctx, userId);
     const weightTracker = trackers.weight;
     const stepsTracker = trackers.steps;
+    const caloriesTracker = trackers.calories;
     const medicationTracker = trackers.medication;
 
     const activeGoal =
@@ -967,6 +998,18 @@ export const getDashboard = query({
         ? Math.round(monthlyGoalDailyStepsRaw)
         : undefined;
 
+    const caloriesConfig = (caloriesTracker?.config ?? {}) as Record<string, unknown>;
+    const dailyGoalCaloriesRaw =
+      typeof caloriesConfig.goalDailyCalories === "number"
+        ? caloriesConfig.goalDailyCalories
+        : typeof caloriesConfig.goalDaily === "number"
+          ? caloriesConfig.goalDaily
+          : undefined;
+    const dailyGoalCalories =
+      typeof dailyGoalCaloriesRaw === "number" && dailyGoalCaloriesRaw > 0
+        ? Math.round(dailyGoalCaloriesRaw)
+        : undefined;
+
     const { monthStartDayKey, monthEndDayKey, daysInMonth, daysPassed } = getMonthBounds(dayKey);
     const monthStepsEvents =
       stepsTracker === null
@@ -1012,6 +1055,50 @@ export const getDashboard = query({
       targetTotalSteps === undefined
         ? undefined
         : Math.max(0, (targetTotalSteps - totalStepsSoFar) / remainingDays);
+
+    const weekStartDayKey = getWeekStartDayKey(dayKey);
+    const caloriesEvents =
+      caloriesTracker === null
+        ? []
+        : await ctx.db
+            .query("trackerEvents")
+            .withIndex("by_user_tracker_day", (q) =>
+              q
+                .eq("userId", userId)
+                .eq("trackerId", caloriesTracker._id)
+                .gte("dayKey", weekStartDayKey)
+                .lte("dayKey", dayKey),
+            )
+            .collect();
+
+    const caloriesPointsMap = new Map<string, { occurredAt: number; calories: number }>();
+    for (const event of caloriesEvents) {
+      if (event.deletedAt) continue;
+      const data = event.data as Record<string, unknown>;
+      if (data.entryType !== "calories" || typeof data.calories !== "number") continue;
+      const prev = caloriesPointsMap.get(event.dayKey);
+      if (!prev || prev.occurredAt < event.occurredAt) {
+        caloriesPointsMap.set(event.dayKey, {
+          occurredAt: event.occurredAt,
+          calories: Math.round(data.calories),
+        });
+      }
+    }
+
+    const todayCalories = caloriesPointsMap.get(dayKey)?.calories ?? 0;
+    const weeklyCaloriesConsumed = Array.from(caloriesPointsMap.entries())
+      .filter(([loggedDay]) => loggedDay <= dayKey)
+      .reduce((sum, [, value]) => sum + value.calories, 0);
+    const weeklyGoalCalories =
+      dailyGoalCalories !== undefined ? dailyGoalCalories * 7 : undefined;
+    const weekOffset = (parseDayKey(dayKey).getDay() + 6) % 7;
+    const remainingWeekDays = Math.max(1, 7 - weekOffset);
+    const remainingCaloriesToday =
+      dailyGoalCalories !== undefined ? Math.max(0, dailyGoalCalories - todayCalories) : undefined;
+    const remainingCaloriesWeek =
+      weeklyGoalCalories !== undefined
+        ? Math.max(0, weeklyGoalCalories - weeklyCaloriesConsumed)
+        : undefined;
 
     const latestInjection = medicationEvents.find((event) => {
       if (event.deletedAt) return false;
@@ -1075,8 +1162,14 @@ export const getDashboard = query({
       setupReady: Boolean(weightTracker && activeGoal),
       currentWeight,
       currentSteps,
+      dailyGoalCalories,
       todaySteps,
+      todayCalories,
       monthlyGoalDailySteps,
+      weeklyGoalCalories,
+      remainingCaloriesToday,
+      remainingCaloriesWeek,
+      remainingWeekDays,
       currentAverageDailySteps,
       totalStepsSoFar,
       targetTotalSteps,
@@ -1107,6 +1200,7 @@ export const saveSetup = mutation({
     goalWeight: v.number(),
     desiredLossRate: v.number(),
     dailyGoalSteps: v.optional(v.number()),
+    dailyGoalCalories: v.optional(v.number()),
     medication: v.union(
       v.literal("mounjaro"),
       v.literal("ozempic"),
@@ -1130,6 +1224,9 @@ export const saveSetup = mutation({
     }
     if (args.dailyGoalSteps !== undefined && Math.round(args.dailyGoalSteps) <= 0) {
       throw new Error("La meta diaria de pasos debe ser mayor que 0");
+    }
+    if (args.dailyGoalCalories !== undefined && Math.round(args.dailyGoalCalories) <= 0) {
+      throw new Error("La meta diaria de calorías debe ser mayor que 0");
     }
 
     const selectedFields = args.measurementFields.filter((field) =>
@@ -1163,17 +1260,43 @@ export const saveSetup = mutation({
           ? Math.round(existingDailyGoalRaw)
           : 10000;
 
-    const stepsTrackerId = await ensureTracker(
+    const existingCaloriesTracker = await ctx.db
+      .query("userTrackers")
+      .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "calories"))
+      .first();
+    const existingCaloriesConfig = (existingCaloriesTracker?.config ?? {}) as Record<string, unknown>;
+    const existingDailyGoalCaloriesRaw =
+      typeof existingCaloriesConfig.goalDailyCalories === "number"
+        ? existingCaloriesConfig.goalDailyCalories
+        : typeof existingCaloriesConfig.goalDaily === "number"
+          ? existingCaloriesConfig.goalDaily
+          : undefined;
+    const normalizedDailyGoalCalories =
+      args.dailyGoalCalories !== undefined
+        ? Math.round(args.dailyGoalCalories)
+        : typeof existingDailyGoalCaloriesRaw === "number" && existingDailyGoalCaloriesRaw > 0
+          ? Math.round(existingDailyGoalCaloriesRaw)
+          : undefined;
+
+    await ensureTracker(ctx, userId, "steps", "Steps", true, {
+      unit: "steps",
+      goalDaily: normalizedDailyGoalSteps,
+      monthlyGoalDailySteps: normalizedDailyGoalSteps,
+    });
+
+    await ensureTracker(
       ctx,
       userId,
-      "steps",
-      "Steps",
-      true,
-      {
-        unit: "steps",
-        goalDaily: normalizedDailyGoalSteps,
-        monthlyGoalDailySteps: normalizedDailyGoalSteps,
-      },
+      "calories",
+      "Calories",
+      normalizedDailyGoalCalories !== undefined,
+      normalizedDailyGoalCalories !== undefined
+        ? {
+            ...existingCaloriesConfig,
+            goalDaily: normalizedDailyGoalCalories,
+            goalDailyCalories: normalizedDailyGoalCalories,
+          }
+        : existingCaloriesConfig,
     );
 
     await ensureTracker(

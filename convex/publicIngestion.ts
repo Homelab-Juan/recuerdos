@@ -10,8 +10,10 @@ type ParsedPayload = {
   originalTimestamp: string;
   stepsToday: number;
   weightToday: number;
+  caloriesToday: number;
   steps: number[];
   weight: number[];
+  calories: number[];
 };
 
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
@@ -166,11 +168,16 @@ function parseDecodedPayload(decodedJson: string): ParsedPayload {
   const weightToday = roundWeight(
     parseNumericField(payload.weight_today, "weight_today", { emptyAsZero: true }),
   );
+  const caloriesToday = Math.round(
+    parseNumericField(payload.calories_today, "calories_today", { emptyAsZero: true }),
+  );
   const steps = parseNumericArray(payload.steps, "steps").map((entry) => Math.round(entry));
   const weight = parseNumericArray(payload.weight, "weight").map((entry) => roundWeight(entry));
+  const calories = parseNumericArray(payload.calories, "calories").map((entry) => Math.round(entry));
 
   if (stepsToday < 0) throw new Error("steps_today_invalid");
   if (weightToday < 0) throw new Error("weight_today_invalid");
+  if (caloriesToday < 0) throw new Error("calories_today_invalid");
 
   return {
     secret,
@@ -178,8 +185,10 @@ function parseDecodedPayload(decodedJson: string): ParsedPayload {
     originalTimestamp: payload.timestamp,
     stepsToday,
     weightToday,
+    caloriesToday,
     steps,
     weight,
+    calories,
   };
 }
 
@@ -192,7 +201,7 @@ async function sha256(value: string): Promise<string> {
 async function ensureTracker(
   ctx: MutationCtx,
   userId: Id<"users">,
-  type: "steps" | "weight",
+  type: "steps" | "weight" | "calories",
 ): Promise<Id<"userTrackers">> {
   const tracker = await ctx.db
     .query("userTrackers")
@@ -214,10 +223,15 @@ async function ensureTracker(
   return await ctx.db.insert("userTrackers", {
     userId,
     type,
-    name: type === "weight" ? "Weight" : "Steps",
+    name: type === "weight" ? "Weight" : type === "steps" ? "Steps" : "Calories",
     enabled: true,
     sortOrder: existing.length,
-    config: type === "weight" ? { unit: "kg" } : { unit: "steps", goalDaily: 10000, monthlyGoalDailySteps: 10000 },
+    config:
+      type === "weight"
+        ? { unit: "kg" }
+        : type === "steps"
+          ? { unit: "steps", goalDaily: 10000, monthlyGoalDailySteps: 10000 }
+          : { unit: "cal" },
   });
 }
 
@@ -226,7 +240,7 @@ async function upsertDayEvent(
   args: {
     userId: Id<"users">;
     trackerId: Id<"userTrackers">;
-    trackerType: "steps" | "weight";
+    trackerType: "steps" | "weight" | "calories";
     dayKey: string;
     occurredAt: number;
     data: Record<string, unknown>;
@@ -290,8 +304,10 @@ export const ingestHealthPayloadInternal = internalMutation({
     originalTimestamp: v.string(),
     stepsToday: v.number(),
     weightToday: v.number(),
+    caloriesToday: v.number(),
     steps: v.array(v.number()),
     weight: v.array(v.number()),
+    calories: v.array(v.number()),
     requestHash: v.string(),
   },
   handler: async (ctx, args) => {
@@ -323,6 +339,9 @@ export const ingestHealthPayloadInternal = internalMutation({
     if (args.stepsToday < 0 || args.weightToday < 0) {
       return { ok: false, code: "validation_failed", message: "Valores de hoy inválidos" };
     }
+    if (args.caloriesToday < 0) {
+      return { ok: false, code: "validation_failed", message: "Calorías de hoy inválidas" };
+    }
 
     const referenceDate = parseDayKey(args.timestampDayKey);
     if (Number.isNaN(referenceDate.getTime())) {
@@ -342,6 +361,7 @@ export const ingestHealthPayloadInternal = internalMutation({
     const userId = secretDoc.userId;
     const weightTrackerId = await ensureTracker(ctx, userId, "weight");
     const stepsTrackerId = await ensureTracker(ctx, userId, "steps");
+    const caloriesTrackerId = await ensureTracker(ctx, userId, "calories");
 
     const year = referenceDate.getUTCFullYear();
     const monthIndex = referenceDate.getUTCMonth();
@@ -350,6 +370,7 @@ export const ingestHealthPayloadInternal = internalMutation({
 
     let stepsWritten = 0;
     let weightWritten = 0;
+    let caloriesWritten = 0;
 
     const maxHistoricEntries = Math.min(daysInMonth, 31);
 
@@ -392,6 +413,25 @@ export const ingestHealthPayloadInternal = internalMutation({
       weightWritten += 1;
     }
 
+    for (let i = 0; i < Math.min(args.calories.length, maxHistoricEntries); i += 1) {
+      const day = i + 1;
+      if (day >= referenceDay) continue;
+      const caloriesValue = Math.round(args.calories[i]);
+      if (!Number.isFinite(caloriesValue) || caloriesValue < 0 || caloriesValue > 100000) continue;
+
+      const dayKey = dayKeyInMonth(year, monthIndex, day);
+      await upsertDayEvent(ctx, {
+        userId,
+        trackerId: caloriesTrackerId,
+        trackerType: "calories",
+        dayKey,
+        occurredAt: utcNoonTimestamp(dayKey),
+        data: { entryType: "calories", calories: caloriesValue, sourceDetail: "external_ingestion" },
+        source: "external_ingestion",
+      });
+      caloriesWritten += 1;
+    }
+
     await upsertDayEvent(ctx, {
       userId,
       trackerId: stepsTrackerId,
@@ -416,9 +456,27 @@ export const ingestHealthPayloadInternal = internalMutation({
       weightWritten += 1;
     }
 
+    if (args.caloriesToday >= 0 && args.caloriesToday <= 100000) {
+      await upsertDayEvent(ctx, {
+        userId,
+        trackerId: caloriesTrackerId,
+        trackerType: "calories",
+        dayKey: args.timestampDayKey,
+        occurredAt: now,
+        data: {
+          entryType: "calories",
+          calories: Math.round(args.caloriesToday),
+          sourceDetail: "external_ingestion",
+        },
+        source: "external_ingestion",
+      });
+      caloriesWritten += 1;
+    }
+
     await ctx.db.patch(secretDoc._id, { lastUsedAt: now });
     await ctx.db.patch(weightTrackerId, { lastEventAt: now });
     await ctx.db.patch(stepsTrackerId, { lastEventAt: now });
+    await ctx.db.patch(caloriesTrackerId, { lastEventAt: now });
 
     await ctx.db.insert("ingestionRequestLogs", {
       userId,
@@ -437,6 +495,7 @@ export const ingestHealthPayloadInternal = internalMutation({
         timestamp: args.originalTimestamp,
         stepsWritten,
         weightWritten,
+        caloriesWritten,
       },
     };
   },
@@ -464,8 +523,10 @@ export const ingestHealthHttp = httpAction(async (ctx, request) => {
       originalTimestamp: parsed.originalTimestamp,
       stepsToday: parsed.stepsToday,
       weightToday: parsed.weightToday,
+      caloriesToday: parsed.caloriesToday,
       steps: parsed.steps,
       weight: parsed.weight,
+      calories: parsed.calories,
       requestHash,
     });
 

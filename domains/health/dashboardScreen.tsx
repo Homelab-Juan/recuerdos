@@ -81,6 +81,7 @@ export function HealthDashboardScreen() {
   const [activeAction, setActiveAction] = useState<HealthQuickAction>(null);
   const [currentWeight, setCurrentWeight] = useState('');
   const [dailyStepsGoal, setDailyStepsGoal] = useState('');
+  const [dailyCaloriesGoal, setDailyCaloriesGoal] = useState('');
   const [goalWeight, setGoalWeight] = useState('');
   const [lossRate, setLossRate] = useState('0.5');
   const [medication, setMedication] = useState<string>('none');
@@ -106,6 +107,7 @@ export function HealthDashboardScreen() {
     if (!setup) return;
     if (setup.currentWeight !== undefined) setCurrentWeight(String(setup.currentWeight));
     setDailyStepsGoal(setup.monthlyGoalDailySteps !== undefined ? String(setup.monthlyGoalDailySteps) : '');
+    setDailyCaloriesGoal(setup.dailyGoalCalories !== undefined ? String(setup.dailyGoalCalories) : '');
     if (setup.goalWeight !== undefined) setGoalWeight(String(setup.goalWeight));
     if (setup.desiredLossRate !== undefined) setLossRate(String(setup.desiredLossRate));
     setMedication(setup.medication ?? 'none');
@@ -158,11 +160,18 @@ export function HealthDashboardScreen() {
     const gw = parseLocalizedDecimal(goalWeight);
     const rate = parseLocalizedDecimal(lossRate);
     const parsedDailyStepsGoal = dailyStepsGoal.trim() ? Number.parseInt(dailyStepsGoal.trim(), 10) : undefined;
+    const parsedDailyCaloriesGoal = dailyCaloriesGoal.trim() ? Number.parseInt(dailyCaloriesGoal.trim(), 10) : undefined;
 
     if (Number.isNaN(cw) || Number.isNaN(gw) || Number.isNaN(rate)) return;
     if (
       parsedDailyStepsGoal !== undefined &&
       (Number.isNaN(parsedDailyStepsGoal) || parsedDailyStepsGoal <= 0)
+    ) {
+      return;
+    }
+    if (
+      parsedDailyCaloriesGoal !== undefined &&
+      (Number.isNaN(parsedDailyCaloriesGoal) || parsedDailyCaloriesGoal <= 0)
     ) {
       return;
     }
@@ -174,6 +183,7 @@ export function HealthDashboardScreen() {
         goalWeight: gw,
         desiredLossRate: rate,
         ...(parsedDailyStepsGoal !== undefined ? { dailyGoalSteps: parsedDailyStepsGoal } : {}),
+        ...(parsedDailyCaloriesGoal !== undefined ? { dailyGoalCalories: parsedDailyCaloriesGoal } : {}),
         medication: medication as 'mounjaro' | 'ozempic' | 'wegovy' | 'zepbound' | 'semaglutide' | 'tirzepatide' | 'none',
         measurementFields,
         dayKey: todayKey,
@@ -298,6 +308,8 @@ export function HealthDashboardScreen() {
                 onChangeCurrentWeight={setCurrentWeight}
                 dailyStepsGoal={dailyStepsGoal}
                 onChangeDailyStepsGoal={setDailyStepsGoal}
+                dailyCaloriesGoal={dailyCaloriesGoal}
+                onChangeDailyCaloriesGoal={setDailyCaloriesGoal}
                 goalWeight={goalWeight}
                 onChangeGoalWeight={setGoalWeight}
                 medication={medication}

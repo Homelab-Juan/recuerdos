@@ -10,6 +10,8 @@ type HealthSetupCardProps = {
   onChangeCurrentWeight: (value: string) => void;
   dailyStepsGoal: string;
   onChangeDailyStepsGoal: (value: string) => void;
+  dailyCaloriesGoal: string;
+  onChangeDailyCaloriesGoal: (value: string) => void;
   goalWeight: string;
   onChangeGoalWeight: (value: string) => void;
   medication: string;
@@ -33,6 +35,8 @@ export function HealthSetupCard({
   onChangeCurrentWeight,
   dailyStepsGoal,
   onChangeDailyStepsGoal,
+  dailyCaloriesGoal,
+  onChangeDailyCaloriesGoal,
   goalWeight,
   onChangeGoalWeight,
   medication,
@@ -68,6 +72,14 @@ export function HealthSetupCard({
           keyboardType="number-pad"
           placeholder="9000"
           autoFocus={autoFocusDailyStepsGoal}
+        />
+
+        <Input
+          label={t("health.daily_calorie_goal")}
+          value={dailyCaloriesGoal}
+          onChangeText={onChangeDailyCaloriesGoal}
+          keyboardType="number-pad"
+          placeholder="2000"
         />
 
         <Input
