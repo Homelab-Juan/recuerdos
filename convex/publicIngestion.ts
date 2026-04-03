@@ -93,6 +93,19 @@ function parseNumericField(value: unknown, field: string, options?: { emptyAsZer
 }
 
 function parseNumericArray(value: unknown, field: string): number[] {
+  // Handle string representation of arrays (e.g., "[]" or "[1,2,3]")
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed === "[]" || trimmed === "" || trimmed.length === 0) {
+      return [];
+    }
+    try {
+      value = JSON.parse(trimmed);
+    } catch {
+      throw new Error(`${field}_invalid`);
+    }
+  }
+
   if (!Array.isArray(value)) throw new Error(`${field}_invalid`);
   return value.map((entry, idx) => parseNumericField(entry, `${field}_${idx}`));
 }
