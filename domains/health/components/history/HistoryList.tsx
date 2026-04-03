@@ -1,6 +1,5 @@
 import { Body, Caption, EmptyState, IconButton, ThemedCard, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import React from "react";
 import { Pressable, View } from 'react-native';
@@ -32,8 +31,6 @@ export function HistoryList({
   editLabel,
   deleteLabel,
 }: HistoryListProps) {
-  const { colors } = useTheme();
-
   if (items.length === 0) {
     return <EmptyState title={emptyText} />;
   }

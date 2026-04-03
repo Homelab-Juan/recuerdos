@@ -38,7 +38,7 @@ export function ExerciseForm({
   onCancel,
   autoFocusName = false,
 }: ExerciseFormProps) {
-  const { colors, tokens } = useTheme();
+  const { tokens } = useTheme();
   const [name, setName] = useState(initialValues.name);
   const [sets, setSets] = useState(initialValues.sets);
   const [reps, setReps] = useState(initialValues.reps);

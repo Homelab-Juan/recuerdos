@@ -1,7 +1,6 @@
 import { t } from '@/i18n';
 import { Body, Button, Card, Chip, Input } from '@/ui/components';
 import { Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
 import React from 'react';
 import { View } from 'react-native';
 
@@ -52,8 +51,6 @@ export function HealthSetupCard({
   onSave,
   optionLabel,
 }: HealthSetupCardProps) {
-  const { colors } = useTheme();
-
   return (
     <Card>
       <Stack space={12}>

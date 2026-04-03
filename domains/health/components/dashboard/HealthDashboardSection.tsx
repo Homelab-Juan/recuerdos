@@ -182,47 +182,13 @@ function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: s
 export function HealthDashboardSection({
   dashboard,
   onPressEditSetup,
-  onPressEditStepsGoal,
+  onPressEditStepsGoal: _onPressEditStepsGoal,
   showInjectionFeatures = true,
   optionLabel,
   onPressOpenHistory,
   quickActions,
 }: HealthDashboardSectionProps) {
   const { colors, tokens } = useTheme();
-  const hdStyles = React.useMemo(() => StyleSheet.create({
-    actionBtn: {
-      borderWidth: 2,
-      borderColor: colors.primary,
-      borderRadius: 10,
-      backgroundColor: colors.actionEdit,
-      position: 'relative',
-      overflow: 'hidden',
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    actionBtnMid: {
-      position: 'absolute',
-      top: 2, right: 2, bottom: 2, left: 2,
-      borderWidth: 1,
-      borderColor: 'rgba(0,0,0,0.12)',
-      borderRadius: 8,
-    },
-    actionBtnInner: {
-      position: 'absolute',
-      top: 4, right: 4, bottom: 4, left: 4,
-      borderWidth: 1,
-      borderColor: 'rgba(0,0,0,0.07)',
-      borderRadius: 6,
-    },
-    actionBtnLabel: {
-      color: colors.text,
-      fontFamily: 'Georgia',
-      fontWeight: '600',
-      fontSize: 14,
-    },
-  }), [colors]);
   const progressPct = clamp(dashboard.progressPct ?? 0, 0, 100);
   const progressPctLabel = `${progressPct.toFixed(1)}%`;
   const startWeightCandidates = [...dashboard.weightHistory.map((point) => point.weight), dashboard.currentWeight]

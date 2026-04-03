@@ -2,7 +2,7 @@ import type { Exercise, Log, NoteDoc, Routine } from '@/domains/workouts/types/w
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
-import { getWeekDays, toDayKey } from '@/utils/dateUtils';
+import { toDayKey } from '@/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 // ─── Dev telemetry (dev-only, no-op in prod) ──────────────────────────────────
@@ -24,7 +24,7 @@ function devLog(event: string, data?: Record<string, unknown>) {
  * The caller (Workouts component) owns only UI-navigation state: weekOffset,
  * selectedDayKey, and plannerVisible.  Everything else lives here.
  */
-export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, weekOffset = 0) {
+export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _weekOffset = 0) {
   // ── Latency probes ──────────────────────────────────────────────────────
   const dayOpenTimeRef = useRef<number | null>(Date.now());
   const prevSessionRequestTimeRef = useRef<number | null>(null);
@@ -61,8 +61,6 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, w
     api.routines.listAll,
     plannerVisible ? {} : 'skip',
   );
-
-  const weekDays = getWeekDays(weekOffset);
 
   // Cover the full day strip (365 past + 7 future) so achievement tier
   // badges render correctly for all visible days, not just the current week.
