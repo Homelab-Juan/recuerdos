@@ -19,13 +19,18 @@ export function OrnateBottomNav({ items, activePath, onPress }: OrnateBottomNavP
   return (
     <Wainscoting>
       {items.map((item) => {
-        const isActive = activePath === item.href;
+        const isActive = activePath === item.href || activePath.startsWith(`${item.href}/`);
 
         return (
           <TouchableOpacity
             key={item.href}
             style={styles.tab}
-            onPress={() => onPress(item.href)}
+            onPress={() => {
+              if (!isActive) {
+                onPress(item.href);
+              }
+            }}
+            disabled={isActive}
             activeOpacity={0.85}
           >
             <Text

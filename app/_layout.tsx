@@ -1,13 +1,13 @@
 import { KeyboardToolbar, KeyboardToolbarProvider } from '@/components/ui/KeyboardToolbar';
 import { useViewer } from '@/hooks/useViewer';
-import { convexClient } from '@/lib/convex/client';
 import { t } from '@/i18n';
+import { convexClient } from '@/lib/convex/client';
 import { secureStorage } from '@/lib/mmkv';
+import { ModernBottomNav } from '@/ui/modern';
 import { ThemeProvider, useTheme } from '@/ui/theme';
 import { themes } from '@/ui/theme/themes';
 import { V, VFont } from '@/ui/theme/victorianTokens';
 import { OrnateBottomNav, WallpaperBackground } from '@/ui/victorian';
-import { ModernBottomNav } from '@/ui/modern';
 import { ConvexAuthProvider } from "@convex-dev/auth/react";
 import { Authenticated } from "convex/react";
 import { Stack, usePathname, useRouter } from "expo-router";
@@ -63,7 +63,12 @@ function BottomNavigation() {
     return null;
   }
 
-  const handlePress = (href: string) => router.replace(href as '/workouts');
+  const handlePress = (href: (typeof NAV_ITEMS)[number]['href']) => {
+    if (pathname === href || pathname.startsWith(`${href}/`)) {
+      return;
+    }
+    router.navigate(href);
+  };
 
   return (
     <Authenticated>
@@ -96,6 +101,7 @@ function StackNavigator() {
         headerShadowVisible: false,
         headerStyle: { backgroundColor: 'transparent' },
         contentStyle: { backgroundColor: 'transparent' },
+          animation: 'none',
         headerTintColor,
         headerTitleAlign: 'center',
         headerTitleStyle: { color: headerTintColor, fontSize: 16, ...headerFont },

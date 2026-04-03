@@ -23,13 +23,18 @@ export function ModernBottomNav({ items, activePath, onPress }: ModernBottomNavP
     <View style={[styles.container, { backgroundColor: colors.navbar, borderTopColor: colors.border }]}>
       <View style={[styles.row, { paddingBottom: Math.max(insets.bottom, 12) }]}> 
         {items.map((item) => {
-          const isActive = activePath === item.href;
+          const isActive = activePath === item.href || activePath.startsWith(`${item.href}/`);
 
           return (
             <TouchableOpacity
               key={item.href}
               style={styles.tab}
-              onPress={() => onPress(item.href)}
+              onPress={() => {
+                if (!isActive) {
+                  onPress(item.href);
+                }
+              }}
+              disabled={isActive}
               activeOpacity={0.7}
             >
               {isActive && (
