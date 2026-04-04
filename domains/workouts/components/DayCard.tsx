@@ -45,15 +45,22 @@ export const DayCard = React.memo(function DayCard({
 
   const isPast = !isFuture && !isToday;
   const opacity = isPast && !isSelected ? 0.62 : 1;
+  const modernAccent = colors.primaryContainer ?? colors.primarySoft;
 
-  const outerBorderColor = isSelected ? colors.primary : colors.border;
-  const midBorderColor = isSelected ? colors.primary : colors.border;
-  const innerBorderColor = isSelected ? colors.primary : colors.border;
+  const outerBorderColor = isSelected
+    ? (isModern ? modernAccent : colors.primary)
+    : colors.border;
+  const midBorderColor = isSelected
+    ? (isModern ? modernAccent : colors.primary)
+    : colors.border;
+  const innerBorderColor = isSelected
+    ? (isModern ? modernAccent : colors.primary)
+    : colors.border;
 
   const backgroundColor = isSelected ? colors.actionEdit : colors.card;
   const textColor = isSelected ? colors.text : colors.subtext;
 
-  const rings = isModern || tier === 'none' ? null : tier === 'partial' ? (
+  const victorianRings = tier === 'none' ? null : tier === 'partial' ? (
     <View
       pointerEvents="none"
       style={{
@@ -109,6 +116,22 @@ export const DayCard = React.memo(function DayCard({
     </>
   );
 
+  const modernRings = workoutDone ? (
+    <View
+      pointerEvents="none"
+      style={{
+        ...StyleSheet.absoluteFillObject,
+        borderWidth: 1,
+        borderColor: modernAccent,
+        borderRadius: BORDER_RADIUS - 2,
+        margin: 2,
+        opacity: 0.9,
+      }}
+    />
+  ) : null;
+
+  const rings = isModern ? modernRings : victorianRings;
+
   return (
     <Pressable
       onPress={() => onPress(dayKey)}
@@ -118,7 +141,14 @@ export const DayCard = React.memo(function DayCard({
         height: CARD_HEIGHT,
         marginRight: CARD_GAP,
         borderRadius: BORDER_RADIUS,
-        borderWidth: tier === 'none' ? (isSelected ? 2 : 1) : 2,
+        borderWidth:
+          isModern
+            ? stepsReached
+              ? Math.max(2, isSelected ? 2 : 1)
+              : (isSelected ? 2 : 1)
+            : tier === 'none'
+              ? (isSelected ? 2 : 1)
+              : 2,
         borderColor: outerBorderColor,
         backgroundColor,
         alignItems: 'center',
