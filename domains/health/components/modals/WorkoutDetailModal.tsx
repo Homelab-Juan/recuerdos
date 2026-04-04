@@ -15,6 +15,15 @@ interface WorkoutDetailModalProps {
   onClose: () => void;
 }
 
+function formatHeaderDate(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yy = String(date.getFullYear()).slice(-2);
+  return `${dd}/${mm}/${yy}`;
+}
+
 export function WorkoutDetailModal({
   visible,
   workoutId,
@@ -77,7 +86,8 @@ export function WorkoutDetailModal({
   return (
     <SharedEditorModal
       visible={visible}
-      title={t('healthWorkouts.workout_detail')}
+      title={workout?.name ?? t('healthWorkouts.workout_detail')}
+      subtitle={workout ? formatHeaderDate(workout.startedAt) : undefined}
       onClose={onClose}
       width={sheetWidth}
       maxHeight={maxAvailableHeight}
@@ -99,20 +109,8 @@ export function WorkoutDetailModal({
         </View>
       ) : (
         <>
-          {/* Header */}
-          <View className="gap-2">
-            <Body style={{ fontSize: 18, fontWeight: '600' }}>
-              {workout.name}
-            </Body>
-            <Body color="subtext">
-              {new Date(workout.startedAt).toLocaleDateString()}
-            </Body>
-          </View>
-
           {/* HealthKit Data */}
           <View className="gap-3 p-3 border border-gray-200 rounded-lg">
-            <Body style={{ fontWeight: '600' }}>{t('health.title')}</Body>
-
             {/* Duration */}
             <View className="flex-row justify-between items-center">
               <Body color="subtext">{t('healthWorkouts.duration')}</Body>
@@ -162,7 +160,7 @@ export function WorkoutDetailModal({
 
           {/* User Metadata - Editable */}
           {isEditing ? (
-            <View className="gap-3 p-3 border border-gray-200 rounded-lg">
+            <View className="mt-2 gap-3 p-3 border border-gray-200 rounded-lg">
               <Body style={{ fontWeight: '600' }}>{t('common.edit')}</Body>
 
                     <View className="gap-1">
@@ -211,7 +209,7 @@ export function WorkoutDetailModal({
           ) : (
             <>
               {(workout.userMetaUrl || workout.userMetaLugar) && (
-                <View className="gap-2 p-3 border border-gray-200 rounded-lg">
+                <View className="mt-2 gap-2 p-3 border border-gray-200 rounded-lg">
                   {workout.userMetaUrl && (
                     <View>
                       <Body color="subtext">{t('healthWorkouts.video_url')}</Body>
@@ -234,20 +232,24 @@ export function WorkoutDetailModal({
                 </View>
               )}
 
-              <Button
-                label={t('common.edit')}
-                onPress={() => setIsEditing(true)}
-                variant="secondary"
-              />
+              <View className="flex-row gap-2">
+                <View className="flex-1">
+                  <Button
+                    label={t('common.edit')}
+                    onPress={() => setIsEditing(true)}
+                    variant="edit"
+                  />
+                </View>
+                <View className="flex-1">
+                  <Button
+                    label={t('common.delete')}
+                    onPress={() => void handleDelete()}
+                    variant="danger"
+                  />
+                </View>
+              </View>
             </>
           )}
-
-          {/* Delete Button */}
-          <Button
-            label={t('healthWorkouts.delete_workout')}
-            onPress={() => void handleDelete()}
-            variant="danger"
-          />
         </>
       )}
     </SharedEditorModal>

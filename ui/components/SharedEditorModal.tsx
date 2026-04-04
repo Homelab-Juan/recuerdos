@@ -10,6 +10,7 @@ import { PopupOverlay } from './PopupOverlay';
 type SharedEditorModalProps = {
   visible: boolean;
   title: string;
+  subtitle?: string;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
@@ -25,6 +26,7 @@ type SharedEditorModalProps = {
 export function SharedEditorModal({
   visible,
   title,
+  subtitle,
   onClose,
   children,
   footer,
@@ -136,7 +138,7 @@ export function SharedEditorModal({
           <View
             style={{
               flexDirection: 'row',
-              alignItems: 'center',
+              alignItems: 'flex-start',
               justifyContent: 'space-between',
               borderBottomWidth: 1,
               borderColor: colors.border,
@@ -144,20 +146,34 @@ export function SharedEditorModal({
               paddingVertical: 10,
             }}
           >
-            <Text
-              style={{
-                marginBottom: 0,
-                flex: 1,
-                paddingRight: 8,
-                fontSize: 28,
-                lineHeight: 32,
-                fontWeight: '700',
-                color: colors.text,
-              }}
-              numberOfLines={2}
-            >
-              {title}
-            </Text>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text
+                style={{
+                  marginBottom: 0,
+                  fontSize: 28,
+                  lineHeight: 32,
+                  fontWeight: '700',
+                  color: colors.text,
+                }}
+                numberOfLines={2}
+              >
+                {title}
+              </Text>
+              {subtitle ? (
+                <Text
+                  style={{
+                    marginTop: 4,
+                    fontSize: 14,
+                    lineHeight: 18,
+                    fontWeight: '500',
+                    color: colors.subtext,
+                  }}
+                  numberOfLines={1}
+                >
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
             <IconButton icon={<X size={18} color={colors.subtext} />} tone="neutral" onPress={onClose} />
           </View>
 
