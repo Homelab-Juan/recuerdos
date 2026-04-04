@@ -1,17 +1,13 @@
 import { KeyboardToolbar } from '@/components/ui/KeyboardToolbar';
 import { makeHealthSharedStyles } from '@/domains/health/styles/health.styles';
 import { t } from '@/i18n';
-import { Button, Chip, IconButton } from '@/ui/components';
-import { PopupOverlay } from '@/ui/components/PopupOverlay';
+import { Button, Chip, SharedEditorModal } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import { parseLocalizedDecimal } from '@/utils/numberUtils';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { X } from 'lucide-react-native';
 import React from 'react';
-import { Keyboard, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 
 type SideEffectEntry = {
   effect: string;
@@ -155,58 +151,13 @@ export function EntryEditModal({
   initialDayKey,
 }: EntryEditModalProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const shared = React.useMemo(() => makeHealthSharedStyles(colors), [colors]);
 
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
   const verticalPadding = 12;
   const sheetWidth = Math.min(560, Math.max(280, windowWidth - horizontalPadding * 2));
-  const [sheetHeight, setSheetHeight] = React.useState(300);
-  const [keyboardHeight, setKeyboardHeight] = React.useState(0);
-
-  const ACCESSORY_BAR_HEIGHT = 48; // Accounts for KeyboardToolbar accessory
-  const actualKeyboardHeight = keyboardHeight > 0 ? keyboardHeight + ACCESSORY_BAR_HEIGHT : 0;
-  const maxAvailableHeight = Math.max(240, windowHeight - insets.top - insets.bottom - actualKeyboardHeight - 20);
-
-  const keyboardTranslateY = useSharedValue(0);
-
-  React.useEffect(() => {
-    const targetTop = insets.top + 10;
-    const originalTop = (windowHeight - sheetHeight) / 2;
-    const offset = targetTop - originalTop;
-    const finalTranslate = keyboardHeight > 0 ? Math.min(0, offset) : 0;
-    keyboardTranslateY.value = withTiming(finalTranslate, { duration: 250 });
-  }, [keyboardHeight, windowHeight, sheetHeight, insets.top, keyboardTranslateY]);
-
-  const animatedTranslateStyle = useAnimatedStyle(() => {
-    return {
-      transform: [{ translateY: keyboardTranslateY.value }],
-    };
-  });
-
-  React.useEffect(() => {
-    if (!visible) {
-      setKeyboardHeight(0);
-      keyboardTranslateY.value = 0;
-      return;
-    }
-
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-
-    const showSub = Keyboard.addListener(showEvent, (event) => {
-      setKeyboardHeight(event.endCoordinates?.height ?? 0);
-    });
-    const hideSub = Keyboard.addListener(hideEvent, () => {
-      setKeyboardHeight(0);
-    });
-
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, [visible, keyboardTranslateY]);
+  const maxAvailableHeight = Math.max(240, windowHeight - 20);
 
   const defaultOccurredAt = React.useMemo(() => {
     if (typeof initialOccurredAt === 'number' && !Number.isNaN(initialOccurredAt)) {
@@ -402,56 +353,17 @@ export function EntryEditModal({
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-      statusBarTranslucent
-      navigationBarTranslucent
-    >
-      <PopupOverlay onClose={onClose} preset="center" horizontalPadding={horizontalPadding} verticalPadding={verticalPadding}>
-        <Animated.View
-          onLayout={(event) => {
-            const h = Math.ceil(event.nativeEvent.layout.height);
-            if (Math.abs(sheetHeight - h) > 3) setSheetHeight(h);
-          }}
-          style={[{
-            width: sheetWidth,
-            maxHeight: maxAvailableHeight,
-            borderRadius: 18,
-            borderWidth: 1.5,
-            borderColor: colors.border,
-            backgroundColor: colors.card,
-            overflow: 'hidden',
-          }, animatedTranslateStyle]}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              borderBottomWidth: 1,
-              borderColor: colors.border,
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-            }}
-          >
-            <Text style={[shared.cardTitle, { marginBottom: 0, flex: 1, paddingRight: 8 }]} numberOfLines={2}>
-              {title}
-            </Text>
-            <IconButton icon={<X size={18} color={colors.subtext} />} tone="neutral" onPress={onClose} />
-          </View>
-
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="none"
-            bounces={false}
-            style={{ flexShrink: 1 }}
-            contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 10 }}
-            showsVerticalScrollIndicator={false}
-          >
-            <View>
+    <>
+      <SharedEditorModal
+        visible={visible}
+        title={title}
+        onClose={onClose}
+        width={sheetWidth}
+        maxHeight={maxAvailableHeight}
+        horizontalPadding={horizontalPadding}
+        verticalPadding={verticalPadding}
+        footer={<Button label={t('common.save')} onPress={handleSave} variant="edit" />}
+      >
             {usesDateTimeField ? (
               <>
                 <Text style={shared.label}>{t('health.history_datetime_label')}</Text>
@@ -728,25 +640,9 @@ export function EntryEditModal({
                 <TextInput style={shared.input} value={note} onChangeText={setNote} placeholderTextColor={colors.subtext} placeholder={t('common.optional_note')} />
               </>
             ) : null}
-            </View>
-          </ScrollView>
-
-          <View
-            style={{
-              borderTopWidth: 1,
-              borderTopColor: colors.border,
-              paddingHorizontal: 16,
-              paddingTop: 10,
-              paddingBottom: Math.max(10, insets.bottom + 2),
-              backgroundColor: colors.card,
-            }}
-          >
-            <Button label={t('common.save')} onPress={handleSave} variant="edit" />
-          </View>
-        </Animated.View>
-      </PopupOverlay>
-      <KeyboardToolbar />
-    </Modal>
+      </SharedEditorModal>
+      {visible ? <KeyboardToolbar /> : null}
+    </>
   );
 }
 

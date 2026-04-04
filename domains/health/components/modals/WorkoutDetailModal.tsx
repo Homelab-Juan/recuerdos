@@ -5,8 +5,8 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { convertKJToKcal, formatDuration } from '@/utils/numberUtils';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
-import { Body, Button, Input, ThemedFrame } from '../../../../ui/components';
+import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
+import { Body, Button, Input, SharedEditorModal } from '../../../../ui/components';
 import { useTheme } from '../../../../ui/theme';
 
 interface WorkoutDetailModalProps {
@@ -21,11 +21,16 @@ export function WorkoutDetailModal({
   onClose,
 }: WorkoutDetailModalProps) {
   const { colors } = useTheme();
-  const { height } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [editingUrl, setEditingUrl] = useState('');
   const [editingLugar, setEditingLugar] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+
+  const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
+  const verticalPadding = 12;
+  const sheetWidth = Math.min(560, Math.max(280, windowWidth - horizontalPadding * 2));
+  const maxAvailableHeight = Math.max(240, windowHeight - 24);
 
   // Cast the workoutId to the proper type or 'skip'
   const queryArg = workoutId && workoutId !== '' ? { workoutId: workoutId as Id<'workouts'> } : 'skip';
@@ -70,102 +75,95 @@ export function WorkoutDetailModal({
   if (!visible) return null;
 
   return (
-    <Modal
+    <SharedEditorModal
       visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
+      title={t('healthWorkouts.workout_detail')}
+      onClose={onClose}
+      width={sheetWidth}
+      maxHeight={maxAvailableHeight}
+      horizontalPadding={horizontalPadding}
+      verticalPadding={verticalPadding}
+      footer={
+        <Button
+          label={t('common.close')}
+          onPress={onClose}
+          variant="secondary"
+        />
+      }
+      bodyContentContainerStyle={{ gap: 16, paddingBottom: 24 }}
     >
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }}>
-        <View
-          style={{
-            flex: 1,
-            justifyContent: 'flex-end',
-            backgroundColor: 'transparent',
-          }}
-        >
-          <ThemedFrame
-            style={{
-              borderTopLeftRadius: 16,
-              borderTopRightRadius: 16,
-              maxHeight: Math.min(height * 0.9, 700),
-            }}
-          >
-            {!workout ? (
-              <View className="items-center justify-center min-h-40 gap-3">
-                <ActivityIndicator color={colors.primary} />
-                <Body color="subtext">{t('common.loading')}</Body>
+      {!workout ? (
+        <View className="items-center justify-center min-h-40 gap-3">
+          <ActivityIndicator color={colors.primary} />
+          <Body color="subtext">{t('common.loading')}</Body>
+        </View>
+      ) : (
+        <>
+          {/* Header */}
+          <View className="gap-2">
+            <Body style={{ fontSize: 18, fontWeight: '600' }}>
+              {workout.name}
+            </Body>
+            <Body color="subtext">
+              {new Date(workout.startedAt).toLocaleDateString()}
+            </Body>
+          </View>
+
+          {/* HealthKit Data */}
+          <View className="gap-3 p-3 border border-gray-200 rounded-lg">
+            <Body style={{ fontWeight: '600' }}>{t('health.title')}</Body>
+
+            {/* Duration */}
+            <View className="flex-row justify-between items-center">
+              <Body color="subtext">{t('healthWorkouts.duration')}</Body>
+              <Body>
+                {formatDuration(workout.durationSeconds)}
+              </Body>
+            </View>
+
+            {/* Active Energy */}
+            {workout.activeEnergyKJ !== undefined && (
+              <View className="flex-row justify-between items-center">
+                <Body color="subtext">{t('healthWorkouts.active_energy')}</Body>
+                <Body>
+                  {convertKJToKcal(workout.activeEnergyKJ)} kcal
+                </Body>
               </View>
-            ) : (
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ gap: 16, paddingBottom: 24 }}
-              >
-                {/* Header */}
-                <View className="gap-2">
-                  <Body style={{ fontSize: 18, fontWeight: '600' }}>
-                    {workout.name}
-                  </Body>
-                  <Body color="subtext">
-                    {new Date(workout.startedAt).toLocaleDateString()}
-                  </Body>
-                </View>
+            )}
 
-                {/* HealthKit Data */}
-                <View className="gap-3 p-3 border border-gray-200 rounded-lg">
-                  <Body style={{ fontWeight: '600' }}>{t('health.title')}</Body>
+            {/* Heart Rate Data */}
+            {workout.avgHeartRate !== undefined && (
+              <View className="flex-row justify-between items-center">
+                <Body color="subtext">{t('healthWorkouts.avg_heart_rate')}</Body>
+                <Body>
+                  {Math.round(workout.avgHeartRate)} bpm
+                </Body>
+              </View>
+            )}
 
-                  {/* Duration */}
-                  <View className="flex-row justify-between items-center">
-                    <Body color="subtext">{t('healthWorkouts.duration')}</Body>
-                    <Body>
-                      {formatDuration(workout.durationSeconds)}
-                    </Body>
-                  </View>
+            {workout.maxHeartRate !== undefined && (
+              <View className="flex-row justify-between items-center">
+                <Body color="subtext">{t('healthWorkouts.max_heart_rate')}</Body>
+                <Body>
+                  {Math.round(workout.maxHeartRate)} bpm
+                </Body>
+              </View>
+            )}
 
-                  {/* Active Energy */}
-                  {workout.activeEnergyKJ !== undefined && (
-                    <View className="flex-row justify-between items-center">
-                      <Body color="subtext">{t('healthWorkouts.active_energy')}</Body>
-                      <Body>
-                        {convertKJToKcal(workout.activeEnergyKJ)} kcal
-                      </Body>
-                    </View>
-                  )}
+            {workout.minHeartRate !== undefined && (
+              <View className="flex-row justify-between items-center">
+                <Body color="subtext">{t('healthWorkouts.min_heart_rate')}</Body>
+                <Body>
+                  {Math.round(workout.minHeartRate)} bpm
+                </Body>
+              </View>
+            )}
+          </View>
 
-                  {/* Heart Rate Data */}
-                  {workout.avgHeartRate !== undefined && (
-                    <View className="flex-row justify-between items-center">
-                      <Body color="subtext">{t('healthWorkouts.avg_heart_rate')}</Body>
-                      <Body>
-                        {Math.round(workout.avgHeartRate)} bpm
-                      </Body>
-                    </View>
-                  )}
-
-                  {workout.maxHeartRate !== undefined && (
-                    <View className="flex-row justify-between items-center">
-                      <Body color="subtext">{t('healthWorkouts.max_heart_rate')}</Body>
-                      <Body>
-                        {Math.round(workout.maxHeartRate)} bpm
-                      </Body>
-                    </View>
-                  )}
-
-                  {workout.minHeartRate !== undefined && (
-                    <View className="flex-row justify-between items-center">
-                      <Body color="subtext">{t('healthWorkouts.min_heart_rate')}</Body>
-                      <Body>
-                        {Math.round(workout.minHeartRate)} bpm
-                      </Body>
-                    </View>
-                  )}
-                </View>
-
-                {/* User Metadata - Editable */}
-                {isEditing ? (
-                  <View className="gap-3 p-3 border border-gray-200 rounded-lg">
-                    <Body style={{ fontWeight: '600' }}>{t('common.edit')}</Body>
+          {/* User Metadata - Editable */}
+          {isEditing ? (
+            <View className="gap-3 p-3 border border-gray-200 rounded-lg">
+              <Body style={{ fontWeight: '600' }}>{t('common.edit')}</Body>
 
                     <View className="gap-1">
                       <Body color="subtext">{t('healthWorkouts.video_url')}</Body>
@@ -209,59 +207,49 @@ export function WorkoutDetailModal({
                         />
                       </View>
                     </View>
-                  </View>
-                ) : (
-                  <>
-                    {(workout.userMetaUrl || workout.userMetaLugar) && (
-                      <View className="gap-2 p-3 border border-gray-200 rounded-lg">
-                        {workout.userMetaUrl && (
-                          <View>
-                            <Body color="subtext">{t('healthWorkouts.video_url')}</Body>
-                            <Pressable>
-                              <Body
-                                style={{ color: colors.primary, textDecorationLine: 'underline' }}
-                                numberOfLines={1}
-                              >
-                                {workout.userMetaUrl}
-                              </Body>
-                            </Pressable>
-                          </View>
-                        )}
-                        {workout.userMetaLugar && (
-                          <View>
-                            <Body color="subtext">{t('healthWorkouts.location')}</Body>
-                            <Body>{workout.userMetaLugar}</Body>
-                          </View>
-                        )}
-                      </View>
-                    )}
+            </View>
+          ) : (
+            <>
+              {(workout.userMetaUrl || workout.userMetaLugar) && (
+                <View className="gap-2 p-3 border border-gray-200 rounded-lg">
+                  {workout.userMetaUrl && (
+                    <View>
+                      <Body color="subtext">{t('healthWorkouts.video_url')}</Body>
+                      <Pressable>
+                        <Body
+                          style={{ color: colors.primary, textDecorationLine: 'underline' }}
+                          numberOfLines={1}
+                        >
+                          {workout.userMetaUrl}
+                        </Body>
+                      </Pressable>
+                    </View>
+                  )}
+                  {workout.userMetaLugar && (
+                    <View>
+                      <Body color="subtext">{t('healthWorkouts.location')}</Body>
+                      <Body>{workout.userMetaLugar}</Body>
+                    </View>
+                  )}
+                </View>
+              )}
 
-                    <Button
-                      label={t('common.edit')}
-                      onPress={() => setIsEditing(true)}
-                      variant="secondary"
-                    />
-                  </>
-                )}
+              <Button
+                label={t('common.edit')}
+                onPress={() => setIsEditing(true)}
+                variant="secondary"
+              />
+            </>
+          )}
 
-                {/* Delete Button */}
-                <Button
-                  label={t('healthWorkouts.delete_workout')}
-                  onPress={() => void handleDelete()}
-                  variant="danger"
-                />
-
-                {/* Close Button */}
-                <Button
-                  label={t('common.close')}
-                  onPress={onClose}
-                  variant="secondary"
-                />
-              </ScrollView>
-            )}
-          </ThemedFrame>
-        </View>
-      </View>
-    </Modal>
+          {/* Delete Button */}
+          <Button
+            label={t('healthWorkouts.delete_workout')}
+            onPress={() => void handleDelete()}
+            variant="danger"
+          />
+        </>
+      )}
+    </SharedEditorModal>
   );
 }
