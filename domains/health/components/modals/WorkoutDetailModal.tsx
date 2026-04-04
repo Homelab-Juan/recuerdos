@@ -5,7 +5,7 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { convertKJToKcal, formatDuration } from '@/utils/numberUtils';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, useWindowDimensions, View } from 'react-native';
 import { Body, Button, Input, SharedEditorModal } from '../../../../ui/components';
 import { useTheme } from '../../../../ui/theme';
 
@@ -24,6 +24,31 @@ function formatHeaderDate(timestamp: number): string {
   return `${dd}/${mm}/${yy}`;
 }
 
+function extractYouTubeVideoId(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+
+    if (host.includes('youtu.be')) {
+      const id = parsed.pathname.replace(/^\//, '').split('/')[0];
+      return id || null;
+    }
+
+    if (host.includes('youtube.com')) {
+      const fromQuery = parsed.searchParams.get('v');
+      if (fromQuery) return fromQuery;
+
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      const embedIndex = parts.findIndex((part) => part === 'embed' || part === 'shorts');
+      if (embedIndex >= 0 && parts[embedIndex + 1]) return parts[embedIndex + 1];
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function WorkoutDetailModal({
   visible,
   workoutId,
@@ -35,6 +60,7 @@ export function WorkoutDetailModal({
   const [editingLugar, setEditingLugar] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [youtubeTitle, setYoutubeTitle] = useState<string | null>(null);
 
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
   const verticalPadding = 12;
@@ -59,6 +85,53 @@ export function WorkoutDetailModal({
       setIsEditing(false);
     }
   }, [workout, visible]);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const loadYoutubeTitle = async () => {
+      const url = workout?.userMetaUrl;
+      if (!url) {
+        setYoutubeTitle(null);
+        return;
+      }
+
+      const videoId = extractYouTubeVideoId(url);
+      if (!videoId) {
+        setYoutubeTitle(null);
+        return;
+      }
+
+      try {
+        const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`;
+        const response = await fetch(endpoint);
+        if (!response.ok) throw new Error('oembed_failed');
+        const data = (await response.json()) as { title?: unknown };
+        if (!isCancelled && typeof data.title === 'string' && data.title.trim().length > 0) {
+          setYoutubeTitle(data.title.trim());
+        }
+      } catch {
+        if (!isCancelled) setYoutubeTitle(null);
+      }
+    };
+
+    void loadYoutubeTitle();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [workout?.userMetaUrl]);
+
+  const handleOpenUrl = async (url: string) => {
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      }
+    } catch {
+      // no-op fallback
+    }
+  };
 
   const handleSave = async () => {
     if (!workout) return;
@@ -213,14 +286,52 @@ export function WorkoutDetailModal({
                   {workout.userMetaUrl && (
                     <View>
                       <Body color="subtext">{t('healthWorkouts.video_url')}</Body>
-                      <Pressable>
-                        <Body
-                          style={{ color: colors.primary, textDecorationLine: 'underline' }}
-                          numberOfLines={1}
-                        >
-                          {workout.userMetaUrl}
-                        </Body>
-                      </Pressable>
+                      {(() => {
+                        const videoId = extractYouTubeVideoId(workout.userMetaUrl);
+                        if (!videoId) {
+                          return (
+                            <Pressable onPress={() => void handleOpenUrl(workout.userMetaUrl!)}>
+                              <Body
+                                style={{ color: colors.primary, textDecorationLine: 'underline' }}
+                                numberOfLines={1}
+                              >
+                                {workout.userMetaUrl}
+                              </Body>
+                            </Pressable>
+                          );
+                        }
+
+                        const thumbnailUrl = `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`;
+                        return (
+                          <Pressable
+                            onPress={() => void handleOpenUrl(workout.userMetaUrl!)}
+                            style={{
+                              marginTop: 6,
+                              borderWidth: 1,
+                              borderColor: colors.border,
+                              borderRadius: 10,
+                              padding: 8,
+                              backgroundColor: colors.card,
+                            }}
+                          >
+                            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                              <Image
+                                source={{ uri: thumbnailUrl }}
+                                style={{ width: 96, height: 54, borderRadius: 8, backgroundColor: colors.background }}
+                                resizeMode="cover"
+                              />
+                              <View style={{ flex: 1 }}>
+                                <Body numberOfLines={2} style={{ fontWeight: '600' }}>
+                                  {youtubeTitle ?? `YouTube • ${videoId}`}
+                                </Body>
+                                <Body color="subtext" numberOfLines={1}>
+                                  {workout.userMetaUrl}
+                                </Body>
+                              </View>
+                            </View>
+                          </Pressable>
+                        );
+                      })()}
                     </View>
                   )}
                   {workout.userMetaLugar && (
