@@ -343,7 +343,7 @@ export function WorkoutDetailModal({
                 </View>
               )}
 
-              <View className="flex-row gap-2">
+              <View className="mt-3 flex-row gap-2">
                 <View className="flex-1">
                   <Button
                     label={t('common.edit')}
