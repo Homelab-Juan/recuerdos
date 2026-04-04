@@ -170,7 +170,7 @@ export function WorkoutDetailModal({
         <Button
           label={t('common.close')}
           onPress={onClose}
-          variant="secondary"
+          variant="edit"
         />
       }
       bodyContentContainerStyle={{ gap: 16, paddingBottom: 24 }}

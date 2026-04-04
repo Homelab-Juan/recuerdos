@@ -4,7 +4,7 @@ import React from 'react';
 import { Pressable, View, type PressableProps, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'edit';
+type ButtonVariant = 'primary' | 'standard' | 'secondary' | 'ghost' | 'danger' | 'edit';
 
 type ButtonProps = PressableProps & {
   label: string;
@@ -19,7 +19,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function Button({
   label,
-  variant = 'primary',
+  variant = 'edit',
   tint,
   leftIcon,
   rightIcon,
@@ -38,6 +38,11 @@ export function Button({
   const editOrange = colors.actionEdit;
   const variantStyles: Record<ButtonVariant, ViewStyle> = {
     primary: {
+      backgroundColor: isModern ? (colors.primaryContainer ?? colors.primarySoft) : colors.primarySoft,
+      borderColor: isModern ? editOrange : colors.primary,
+      borderWidth: isModern ? 0 : 2,
+    },
+    standard: {
       backgroundColor: isModern ? (colors.primaryContainer ?? colors.primarySoft) : colors.primarySoft,
       borderColor: isModern ? editOrange : colors.primary,
       borderWidth: isModern ? 0 : 2,
@@ -153,7 +158,10 @@ export function Button({
         color="text"
         style={{
           ...labelFont,
-          color: isModern && variant === 'primary' ? (colors.onPrimaryContainer ?? colors.text) : colors.text,
+          color:
+            isModern && (variant === 'primary' || variant === 'standard')
+              ? (colors.onPrimaryContainer ?? colors.text)
+              : colors.text,
         }}
       >
         {label}
