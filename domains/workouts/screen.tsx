@@ -1,5 +1,6 @@
 import { DayPlannerModal } from '@/components/ui/DayPlannerModal';
 import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
+import { WorkoutsCard } from '@/domains/health/components/dashboard/WorkoutsCard';
 import { DayStripDatePicker } from '@/domains/workouts/components/DayStripDatePicker';
 import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
 import { getTodayKey, useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
@@ -169,6 +170,8 @@ export function WorkoutsScreen() {
               style={{ paddingHorizontal: 14, paddingVertical: 9, alignSelf: 'center', maxWidth: '100%' }}
             />
           ) : null}
+
+          <WorkoutsCard dayKey={selectedDayKey} hideWhenEmpty />
 
           {isLoading ? <Body color="subtext">{t('workouts.loading_day')}</Body> : null}
 

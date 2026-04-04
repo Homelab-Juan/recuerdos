@@ -16,6 +16,56 @@ type ParsedPayload = {
   calories: number[];
 };
 
+type HealthKitMeasure = {
+  qty?: number;
+  units?: string;
+};
+
+type HeartRateData = {
+  date?: string;
+  Avg?: number;
+  Min?: number;
+  Max?: number;
+  avg?: number;
+  min?: number;
+  max?: number;
+  source?: string;
+  units?: string;
+};
+
+type ActiveEnergyData = {
+  date?: string;
+  qty?: number;
+  source?: string;
+  units?: string;
+};
+
+type WorkoutPayload = {
+  id: string;
+  name: string;
+  start: string;
+  end: string;
+  duration: number;
+  activeEnergyBurned?: HealthKitMeasure;
+  activeEnergy?: ActiveEnergyData[];
+  avgHeartRate?: HealthKitMeasure;
+  maxHeartRate?: HealthKitMeasure;
+  heartRate?: {
+    avg?: HealthKitMeasure;
+    max?: HealthKitMeasure;
+    min?: HealthKitMeasure;
+  };
+  heartRateData?: HeartRateData[];
+  intensity?: HealthKitMeasure;
+  temperature?: HealthKitMeasure;
+  humidity?: HealthKitMeasure;
+  metadata?: unknown;
+};
+
+type ParsedWorkoutsPayload = {
+  workouts: WorkoutPayload[];
+};
+
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -129,24 +179,27 @@ function extractBase64Payload(bodyText: string, contentTypeHeader: string | null
   if (!body) throw new Error("payload_missing");
 
   const isJson = (contentTypeHeader ?? "").includes("application/json");
-  if (!isJson) {
-    return body;
+  
+  // Try to parse as JSON if content-type suggests it
+  if (isJson) {
+    try {
+      const parsed = JSON.parse(body) as unknown;
+      if (parsed && typeof parsed === "object") {
+        const candidate = (parsed as Record<string, unknown>).payloadBase64
+          ?? (parsed as Record<string, unknown>).payload
+          ?? (parsed as Record<string, unknown>).data;
+
+        if (typeof candidate === "string" && candidate.trim().length > 0) {
+          return candidate.trim();
+        }
+      }
+    } catch {
+      // If JSON parsing fails, treat body as raw base64
+    }
   }
 
-  const parsed = JSON.parse(body) as unknown;
-  if (!parsed || typeof parsed !== "object") {
-    throw new Error("payload_missing");
-  }
-
-  const candidate = (parsed as Record<string, unknown>).payloadBase64
-    ?? (parsed as Record<string, unknown>).payload
-    ?? (parsed as Record<string, unknown>).data;
-
-  if (typeof candidate !== "string" || candidate.trim().length === 0) {
-    throw new Error("payload_missing");
-  }
-
-  return candidate.trim();
+  // If not JSON or JSON parsing failed, treat body as base64 directly
+  return body;
 }
 
 function parseDecodedPayload(decodedJson: string): ParsedPayload {
@@ -527,6 +580,285 @@ export const ingestHealthHttp = httpAction(async (ctx, request) => {
       steps: parsed.steps,
       weight: parsed.weight,
       calories: parsed.calories,
+      requestHash,
+    });
+
+    if (!result.ok) {
+      const status = result.code === "invalid_secret" ? 401 : result.code === "replayed_payload" ? 409 : 400;
+      return jsonResponse(status, result);
+    }
+
+    return jsonResponse(200, result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "invalid_request";
+    return jsonResponse(400, {
+      ok: false,
+      code: "invalid_request",
+      message,
+    });
+  }
+});
+
+// ───────────────────────────────────────────────────────────────────────────────
+// Workout Ingestion (Apple HealthKit bypass until HealthKit integration is available)
+// ───────────────────────────────────────────────────────────────────────────────
+
+function parseWorkoutsDecodedPayload(decodedJson: string): ParsedWorkoutsPayload {
+  const value = JSON.parse(decodedJson) as unknown;
+  if (!value || typeof value !== "object") {
+    throw new Error("json_invalid");
+  }
+
+  const payload = value as Record<string, unknown>;
+  const data = payload.data as Record<string, unknown> | undefined;
+  if (!Array.isArray(data?.workouts)) {
+    throw new Error("workouts_missing");
+  }
+
+  const workoutsRaw = data.workouts as unknown[];
+
+  const workouts: WorkoutPayload[] = [];
+  for (const item of workoutsRaw) {
+    if (!item || typeof item !== "object") continue;
+
+    const w = item as Record<string, unknown>;
+    const id = typeof w.id === "string" ? w.id.trim() : "";
+    const name = typeof w.name === "string" ? w.name.trim() : "";
+    const start = typeof w.start === "string" ? w.start.trim() : "";
+    const end = typeof w.end === "string" ? w.end.trim() : "";
+    const duration = typeof w.duration === "number" ? w.duration : 0;
+
+    if (!id || !name || !start || !end || duration <= 0) continue;
+
+    workouts.push({
+      id,
+      name,
+      start,
+      end,
+      duration,
+      activeEnergyBurned: w.activeEnergyBurned as HealthKitMeasure | undefined,
+      activeEnergy: w.activeEnergy as ActiveEnergyData[] | undefined,
+      avgHeartRate: w.avgHeartRate as HealthKitMeasure | undefined,
+      maxHeartRate: w.maxHeartRate as HealthKitMeasure | undefined,
+      heartRate: w.heartRate as
+        | {
+            avg?: HealthKitMeasure;
+            max?: HealthKitMeasure;
+            min?: HealthKitMeasure;
+          }
+        | undefined,
+      heartRateData: w.heartRateData as HeartRateData[] | undefined,
+      intensity: w.intensity as HealthKitMeasure | undefined,
+      temperature: w.temperature as HealthKitMeasure | undefined,
+      humidity: w.humidity as HealthKitMeasure | undefined,
+      metadata: w.metadata,
+    });
+  }
+
+  return { workouts };
+}
+
+function extractNumericValue(measure: HealthKitMeasure | undefined): number | undefined {
+  if (!measure) return undefined;
+  const qty = measure.qty;
+  if (typeof qty === "number" && Number.isFinite(qty) && qty >= 0) {
+    return qty;
+  }
+  return undefined;
+}
+
+export const ingestWorkoutPayloadInternal = internalMutation({
+  args: {
+    secret: v.string(),
+    workouts: v.array(
+      v.object({
+        id: v.string(),
+        name: v.string(),
+        start: v.string(),
+        end: v.string(),
+        duration: v.float64(),
+        activeEnergyBurned: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
+        avgHeartRate: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
+        maxHeartRate: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
+        heartRate: v.optional(
+          v.object({
+            avg: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
+            max: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
+            min: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
+          }),
+        ),
+        intensity: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
+        temperature: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
+        humidity: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
+        heartRateData: v.optional(v.array(v.any())),
+        activeEnergy: v.optional(v.array(v.any())),
+        metadata: v.optional(v.any()),
+      }),
+    ),
+    requestHash: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const secretDoc = await ctx.db
+      .query("userIngestionSecrets")
+      .withIndex("by_secret", (q) => q.eq("secret", args.secret))
+      .first();
+
+    if (!secretDoc) {
+      return { ok: false, code: "invalid_secret", message: "Secret inválido" };
+    }
+
+    const now = Date.now();
+    const duplicate = await ctx.db
+      .query("ingestionRequestLogs")
+      .withIndex("by_user_hash", (q) =>
+        q.eq("userId", secretDoc.userId).eq("requestHash", args.requestHash),
+      )
+      .first();
+
+    if (duplicate) {
+      return {
+        ok: false,
+        code: "replayed_payload",
+        message: "Payload repetido detectado",
+      };
+    }
+
+    const userId = secretDoc.userId;
+    let workoutsIngestedCount = 0;
+    let workoutsSkippedCount = 0;
+
+    for (const workout of args.workouts) {
+      // Skip "Interior Caminar" workouts
+      if (workout.name === "Interior Caminar") {
+        workoutsSkippedCount += 1;
+        continue;
+      }
+
+      try {
+        // Parse start time to get dayKey
+        const startDate = new Date(workout.start);
+        if (Number.isNaN(startDate.getTime())) {
+          workoutsSkippedCount += 1;
+          continue;
+        }
+
+        const dayKey = toDayKey(startDate);
+        const startedAt = startDate.getTime();
+        const endedAt = new Date(workout.end).getTime();
+
+        // Check for existing workout with same externalId (upsert)
+        const existing = await ctx.db
+          .query("workouts")
+          .withIndex("by_user_externalId", (q) =>
+            q.eq("userId", userId).eq("externalId", workout.id),
+          )
+          .first();
+
+        const healthKitData = {
+          activeEnergyBurnedKJ: extractNumericValue(workout.activeEnergyBurned),
+          avgHeartRate: extractNumericValue(workout.avgHeartRate),
+          maxHeartRate: extractNumericValue(workout.maxHeartRate),
+          minHeartRate: extractNumericValue(workout.heartRate?.min),
+          intensity: extractNumericValue(workout.intensity),
+          temperature: extractNumericValue(workout.temperature),
+          humidity: extractNumericValue(workout.humidity),
+          heartRateData: workout.heartRateData,
+          activeEnergyData: workout.activeEnergy,
+        };
+
+        const userMeta = {
+          url: undefined,
+          lugar: undefined,
+        };
+
+        if (existing) {
+          // Upsert: preserve user metadata, update healthKit data
+          await ctx.db.patch(existing._id, {
+            startedAt,
+            endedAt,
+            durationSeconds: workout.duration,
+            dayKey,
+            healthKitData,
+            source: "public_ingestion",
+            updatedAt: now,
+            deletedAt: undefined,
+          });
+        } else {
+          // Insert new workout
+          await ctx.db.insert("workouts", {
+            userId,
+            externalId: workout.id,
+            dayKey,
+            startedAt,
+            endedAt,
+            durationSeconds: workout.duration,
+            name: workout.name,
+            healthKitData,
+            userMeta,
+            source: "public_ingestion",
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+
+        workoutsIngestedCount += 1;
+      } catch {
+        workoutsSkippedCount += 1;
+      }
+    }
+
+    await ctx.db.patch(secretDoc._id, { lastUsedAt: now });
+
+    await ctx.db.insert("ingestionRequestLogs", {
+      userId,
+      requestHash: args.requestHash,
+      monthKey: toMonthKey(toDayKey(new Date())),
+      receivedAt: now,
+      source: "public_http_workouts",
+    });
+
+    return {
+      ok: true,
+      code: "ingested",
+      message: "Entrenamientos recibidos",
+      summary: {
+        ingestedCount: workoutsIngestedCount,
+        skippedCount: workoutsSkippedCount,
+      },
+    };
+  },
+});
+
+export const ingestWorkoutHttp = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return jsonResponse(405, {
+      ok: false,
+      code: "method_not_allowed",
+      message: "Usa POST",
+    });
+  }
+
+  try {
+    // Extract secret from header
+    const secret = request.headers.get("x-ingestion-secret");
+    if (!secret) {
+      return jsonResponse(401, {
+        ok: false,
+        code: "missing_secret",
+        message: "Header 'x-ingestion-secret' es requerido",
+      });
+    }
+
+    const bodyText = await request.text();
+    const payloadBase64 = extractBase64Payload(bodyText, request.headers.get("content-type"));
+    const decodedJson = decodeBase64ToUtf8(payloadBase64);
+    const parsed = parseWorkoutsDecodedPayload(decodedJson);
+    const requestHash = await sha256(decodedJson);
+
+    // Workout payloads are passed through directly - no transformation needed
+    const result = await ctx.runMutation(internal.publicIngestion.ingestWorkoutPayloadInternal, {
+      secret: secret.trim(),
+      workouts: parsed.workouts,
       requestHash,
     });
 

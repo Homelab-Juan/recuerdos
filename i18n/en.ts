@@ -304,6 +304,21 @@ const en = {
     entry_blood_glucose_logged: "Blood glucose logged",
     entry_logged: "Entry logged",
   },
+  healthWorkouts: {
+    title: "Workouts",
+    synced_workouts: "Synced Workouts",
+    no_workouts: "No workouts recorded",
+    workout_detail: "Workout Detail",
+    active_energy: "Active Energy",
+    duration: "Duration",
+    avg_heart_rate: "Avg Heart Rate",
+    max_heart_rate: "Max Heart Rate",
+    min_heart_rate: "Min Heart Rate",
+    video_url: "Video URL",
+    location: "Location",
+    delete_workout: "Delete Workout",
+    confirm_delete: "Delete this workout?",
+  },
 };
 
 export default en;

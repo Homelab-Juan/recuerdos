@@ -105,6 +105,53 @@ const schema = defineSchema({
     .index("by_exercise", ["userId", "exerciseId"])
     .index("by_exercise_day", ["userId", "exerciseId", "dayKey"]),
 
+  // ── HealthKit-compatible workouts ──────────────────────────────────────────
+  // Synced workout sessions from Apple HealthKit (via public ingestion endpoint).
+  // HealthKit fields are stored in `healthKitData` to keep them clearly separated
+  // from user-supplied metadata (`userMeta`). This separation ensures clean migration
+  // when HealthKit integration replaces the public endpoint.
+  //
+  // Idempotency: keyed by external `externalId` (workout id from source).
+  // Access patterns:
+  //   1. List workouts for a user         → by_user (for dashboard)
+  //   2. Get workouts for a specific day  → by_user_day
+  //   3. Lookup by externalId             → by_user_externalId (prevent duplicates)
+  workouts: defineTable({
+    userId: v.id("users"),
+    externalId: v.string(),      // Stable deduplication key from ingestion source
+    dayKey: v.string(),           // "YYYY-MM-DD" (derived from start time)
+    startedAt: v.number(),        // Timestamp (ms) when workout started
+    endedAt: v.number(),          // Timestamp (ms) when workout ended
+    durationSeconds: v.number(),  // Total workout duration
+    name: v.string(),             // Workout name (e.g., "Cycling", "Running")
+    // HealthKit-sourced fields (future-proof, independent of ingestion mechanism)
+    healthKitData: v.object({
+      activeEnergyBurnedKJ: v.optional(v.number()),     // kJ
+      avgHeartRate: v.optional(v.number()),             // bpm
+      maxHeartRate: v.optional(v.number()),             // bpm
+      minHeartRate: v.optional(v.number()),             // bpm
+      intensity: v.optional(v.number()),                // unitless intensity metric
+      temperature: v.optional(v.number()),              // °C
+      humidity: v.optional(v.number()),                 // percentage
+      // Raw arrays for histograms/detailed analysis (for future enhancements)
+      heartRateData: v.optional(v.array(v.any())),     // Array of {date, avg, min, max, source, units}
+      activeEnergyData: v.optional(v.array(v.any())),  // Array of {date, qty, source, units}
+    }),
+    // User-supplied metadata (survives HealthKit migration cleanly)
+    userMeta: v.object({
+      url: v.optional(v.string()),        // Video URL for workout session
+      lugar: v.optional(v.string()),      // Location/place where workout was done
+    }),
+    // Audit fields
+    source: v.optional(v.string()),       // "apple_healthkit", "public_ingestion", etc.
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    deletedAt: v.optional(v.number()),    // Soft-delete for data integrity
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_day", ["userId", "dayKey"])
+    .index("by_user_externalId", ["userId", "externalId"]),
+
   // ── Modular tracker primitives ─────────────────────────────────────────
   // These tables enable adding new life trackers (weight, calories, medication,
   // measurements, habits, inventory, etc.) without core schema rewrites.

@@ -302,6 +302,21 @@ const es = {
     entry_blood_glucose_logged: "Glucemia registrada",
     entry_logged: "Registro guardado",
   },
+  healthWorkouts: {
+    title: "Entrenamientos",
+    synced_workouts: "Entrenamientos sincronizados",
+    no_workouts: "No hay entrenamientos registrados",
+    workout_detail: "Detalle del entrenamiento",
+    active_energy: "Energía activa",
+    duration: "Duración",
+    avg_heart_rate: "Frecuencia cardíaca promedio",
+    max_heart_rate: "Frecuencia cardíaca máxima",
+    min_heart_rate: "Frecuencia cardíaca mínima",
+    video_url: "URL del vídeo",
+    location: "Lugar",
+    delete_workout: "Eliminar entrenamiento",
+    confirm_delete: "¿Eliminar este entrenamiento?",
+  },
 };
 
 export default es;

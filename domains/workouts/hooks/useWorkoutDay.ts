@@ -73,6 +73,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     startKey: stripStartKey,
     endKey: stripEndKey,
   });
+  const ingestedWorkouts = useCachedQuery(api.health.getWorkoutsForUser, { limit: 800 });
   const stepsHistory = useCachedQuery(api.health.listStepsHistory, { limit: 800 });
   const healthSetup = useCachedQuery(api.health.getSetupState, {});
   const stepsDashboard = useCachedQuery(
@@ -132,9 +133,18 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
 
   const isLoading = displayContext === undefined;
   const monthlyGoalDailySteps = healthSetup?.monthlyGoalDailySteps;
-  const workoutDoneByDayKey = Object.fromEntries(
+  const workoutDoneFromLogsByDayKey = Object.fromEntries(
     (weekVolume ?? []).map((row) => [row.dayKey, row.volume > 0]),
   ) as Record<string, boolean>;
+
+  const workoutDoneFromIngestionByDayKey = Object.fromEntries(
+    (ingestedWorkouts ?? []).map((workout) => [workout.dayKey, true]),
+  ) as Record<string, boolean>;
+
+  const workoutDoneByDayKey = {
+    ...workoutDoneFromLogsByDayKey,
+    ...workoutDoneFromIngestionByDayKey,
+  };
 
   // Map every entry in stepsHistory (covers full strip range) rather than
   // only the 7 days in weekDays, so the achievement tier is correct for
