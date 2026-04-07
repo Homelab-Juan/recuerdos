@@ -980,7 +980,7 @@ export const getDashboard = query({
         ? []
         : await ctx.db
             .query("trackerEvents")
-            .withIndex("by_user_tracker_time", (q) =>
+            .withIndex("by_user_tracker_day", (q) =>
               q.eq("userId", userId).eq("trackerId", medicationTracker._id),
             )
             .order("desc")
@@ -1715,7 +1715,7 @@ export const getActiveInjectionCycleDay = query({
 
     const events = await ctx.db
       .query("trackerEvents")
-      .withIndex("by_user_tracker_time", (q) =>
+      .withIndex("by_user_tracker_day", (q) =>
         q.eq("userId", userId).eq("trackerId", medicationTracker._id),
       )
       .order("desc")
