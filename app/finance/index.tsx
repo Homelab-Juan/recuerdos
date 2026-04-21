@@ -1,11 +1,11 @@
 import { RouteErrorBoundary } from '@/components/ui/RouteErrorBoundary';
-import { FinanceScreen } from '@/domains/finance';
+import { OverviewScreen } from '@/domains/finance';
 import { t } from '@/i18n';
 
-export default function FinanceRoute() {
+export default function FinanceOverviewRoute() {
   return (
-    <RouteErrorBoundary contextLabel={t('tabs.finance')}>
-      <FinanceScreen />
+    <RouteErrorBoundary contextLabel={t('finance.dashboard')}>
+      <OverviewScreen />
     </RouteErrorBoundary>
   );
 }

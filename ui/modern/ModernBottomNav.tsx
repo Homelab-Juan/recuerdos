@@ -5,15 +5,21 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type ModernNavItem = {
-  href: '/workouts' | '/routines' | '/health' | '/health/history' | '/finance';
-  label: 'tabs.workouts' | 'tabs.routines' | 'tabs.health' | 'tabs.finance' | 'common.day_today' | 'health.history_title';
+  href: string;
+  label: string;
 };
 
 type ModernBottomNavProps = {
   items: readonly ModernNavItem[];
   activePath: string;
-  onPress: (href: ModernNavItem['href']) => void;
+  onPress: (href: string) => void;
 };
+
+function isItemActive(itemHref: string, activePath: string): boolean {
+  if (activePath === itemHref) return true;
+  const trailingSlash = `${itemHref}/`;
+  return activePath.startsWith(trailingSlash) && itemHref.split('/').length > 2;
+}
 
 export function ModernBottomNav({ items, activePath, onPress }: ModernBottomNavProps) {
   const { colors } = useTheme();
@@ -23,7 +29,7 @@ export function ModernBottomNav({ items, activePath, onPress }: ModernBottomNavP
     <View style={[styles.container, { backgroundColor: colors.navbar, borderTopColor: colors.border }]}>
       <View style={[styles.row, { paddingBottom: Math.max(insets.bottom, 12) }]}> 
         {items.map((item) => {
-          const isActive = activePath === item.href || activePath.startsWith(`${item.href}/`);
+          const isActive = isItemActive(item.href, activePath);
 
           return (
             <TouchableOpacity

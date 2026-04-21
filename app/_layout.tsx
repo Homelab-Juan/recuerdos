@@ -29,7 +29,10 @@ const HEALTH_NAV_ITEMS = [
 ] as const;
 
 const FINANCE_NAV_ITEMS = [
-  { href: '/finance', label: 'tabs.finance' as const },
+  { href: '/finance', label: 'finance.dashboard' as const },
+  { href: '/finance/movimientos', label: 'finance.transactions' as const },
+  { href: '/finance/presupuesto', label: 'finance.planning' as const },
+  { href: '/finance/cuentas', label: 'finance.accounts' as const },
 ] as const;
 
 function HeaderUserButton() {
@@ -112,11 +115,8 @@ function BottomNavigation() {
       ? FINANCE_NAV_ITEMS
       : WORKOUT_NAV_ITEMS;
 
-  const handlePress = (href: (typeof navItems)[number]['href']) => {
-    if (pathname === href || pathname.startsWith(`${href}/`)) {
-      return;
-    }
-    router.navigate(href);
+  const handlePress = (href: string) => {
+    router.navigate(href as any);
   };
 
   return (
@@ -197,6 +197,33 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
       />
       <Stack.Screen
         name="finance/index"
+        options={{
+          title: APP_NAME,
+          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
+          headerTitle: HeaderHomeTitle,
+          headerRight: HeaderUserButton,
+        }}
+      />
+      <Stack.Screen
+        name="finance/movimientos"
+        options={{
+          title: APP_NAME,
+          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
+          headerTitle: HeaderHomeTitle,
+          headerRight: HeaderUserButton,
+        }}
+      />
+      <Stack.Screen
+        name="finance/presupuesto"
+        options={{
+          title: APP_NAME,
+          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
+          headerTitle: HeaderHomeTitle,
+          headerRight: HeaderUserButton,
+        }}
+      />
+      <Stack.Screen
+        name="finance/cuentas"
         options={{
           title: APP_NAME,
           headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
