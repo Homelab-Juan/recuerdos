@@ -9,12 +9,13 @@ This document reflects both:
 - what is currently implemented in the app,
 - what remains part of the planned architecture.
 
-## 2) Current State Snapshot (March 2026)
+## 2) Current State Snapshot (April 2026)
 
 ### 2.1 Frontend Surface
 
 Mounted routes:
 
+- `/` (Inicio dashboard)
 - `/workouts` (Entreno)
 - `/routines` (Rutinas)
 - `/health` (Salud dashboard)
@@ -28,9 +29,9 @@ Auth routes:
 
 Architecture:
 
-- `app/index.tsx` is redirect-only entry.
-- `app/_layout.tsx` mounts providers and the bottom navigation shell.
-- Feature logic lives in `features/workouts`, `features/routines`, and `features/health`.
+- `app/index.tsx` is a protected home dashboard route.
+- `app/_layout.tsx` mounts providers, stack screens, sidebar, and theme-aware bottom navigation.
+- Feature logic lives in `domains/workouts`, `domains/routines`, and `domains/health`.
 - Route files under `app/*` are thin wrappers around feature screens behind `ProtectedRoute`.
 - Health routes are wrapped with `RouteErrorBoundary`.
 
@@ -41,7 +42,7 @@ The app supports multiple visual themes via `ui/theme/ThemeProvider.tsx`:
 - **Cupcake** (`cupcake`): Victorian aesthetic — ornate multi-borders, Georgia serif, gold/cream palette, wallpaper background.
 - **Serene Pulse** (`modern`): Editorial health — single borders, Manrope+Inter fonts, orange/mint palette, clean surfaces.
 
-Theme selection persists in MMKV. Every component that renders colors, fonts, or borders must consume the theme through `useTheme()` and never hardcode tokens from `victorianTokens.ts`.
+Theme selection persists in MMKV and components should consume theme values through `useTheme()`.
 
 Key rules:
 - Base components in `ui/components/` must use `colors.*` and `fonts.*` from the context, never `V.*` or `VFont.*`.
@@ -72,12 +73,21 @@ Ingestion/security foundations are live:
 - `userIngestionSecrets`
 - `ingestionRequestLogs`
 - `POST /public/health-ingest` (`convex/http.ts` -> `convex/publicIngestion.ts`)
+- `POST /public/workout-ingest` (`convex/http.ts` -> `convex/publicIngestion.ts`)
+
+Workout ingestion storage is live:
+
+- `workouts`
 
 Not yet implemented in schema:
 
 - `trackerCatalog`
 - `dashboardLayouts`
 - `dashboardModules`
+
+Legacy leftover still present in schema (non-canonical):
+
+- `tasks`
 
 ### 2.3 Health Module Reality
 
@@ -158,6 +168,12 @@ userIngestionSecrets per-user secret used by external ingestion clients
 ingestionRequestLogs dedupe/idempotency and trace of ingestion requests
 ```
 
+### 4.4 Ingested Workout Sessions
+
+```text
+workouts persisted workout sessions ingested from external sources (e.g. HealthKit pipeline)
+```
+
 ## 5) Index Strategy (Current)
 
 Workout indexes:
@@ -199,12 +215,18 @@ Ingestion/security indexes:
 - `ingestionRequestLogs.by_user_hash`
 - `ingestionRequestLogs.by_user_receivedAt`
 
+Workout ingestion indexes:
+
+- `workouts.by_user`
+- `workouts.by_user_day`
+- `workouts.by_user_externalId`
+
 ## 6) Query and Subscription Rules
 
 ### 6.0 Cross-Feature Cache Layer (Current)
 
-- Frontend query reads use a shared stale-while-revalidate hook: `src/hooks/useCachedQuery.ts`.
-- Cache backend is MMKV via `src/lib/mmkv.ts` (native) with compatible web and memory fallbacks.
+- Frontend query reads use a shared stale-while-revalidate hook: `hooks/useCachedQuery.ts`.
+- Cache backend is MMKV via `lib/mmkv.ts` (native) with compatible web and memory fallbacks.
 - Cache writes must follow Convex loading semantics:
   - `undefined` means loading and must not be persisted.
   - `null` is valid data and can be cached.
@@ -218,7 +240,7 @@ Ingestion/security indexes:
 - Keep `routines.getExercises` scoped via `"skip"` when no routine is selected.
 - Fetch logs/notes with `workoutLogs.getSessionData` instead of per-exercise subscriptions.
 - Fetch previous-session hints in batched queries by exercise IDs.
-- Keep orchestration in `features/workouts/hooks/useWorkoutDay.ts`.
+- Keep orchestration in `domains/workouts/hooks/useWorkoutDay.ts`.
 
 ### 6.2 Routines
 
@@ -237,9 +259,10 @@ Ingestion/security indexes:
 
 ### 6.4 Public Ingestion
 
-- Endpoint accepts base64 payload and normalizes date + numeric fields.
+- Endpoints accept base64 payload and normalize date + numeric fields.
 - Request idempotency uses hashed request logs.
-- Ingestion upserts day-level weight/steps events through tracker primitives.
+- Health ingestion upserts day-level weight/steps/calories events through tracker primitives.
+- Workout ingestion upserts deduplicated workout sessions keyed by external IDs into `workouts`.
 - Ingestion creates/enables required `userTrackers` rows on demand.
 
 ## 7) Ownership and Auth Pattern
@@ -271,12 +294,13 @@ Health APIs:
 - Entry update/delete flows (`update*`, `delete*`, `deleteHistoryEntry`, `updateEntryDayKey`).
 - Cycle utilities (`getActiveInjectionCycleDay`, `getInjectionCycle`).
 - Reference/migration/feed (`getReferenceData`, migration mutations, `getActivityFeed`).
+- Workout session history (`getWorkoutsForUser`, `getWorkoutDetail`, `updateWorkoutUserMetadata`, `deleteWorkout`).
 
 User and ingestion APIs:
 
 - `users.viewer`.
 - ingestion secret lifecycle (`getExternalIngestionSecret`, `ensureExternalIngestionSecret`, `regenerateExternalIngestionSecret`).
-- public ingestion internal + HTTP entrypoint.
+- public ingestion internal + HTTP entrypoints for both health and workouts.
 
 ## 9) Planned Next Layer (Not Implemented Yet)
 
