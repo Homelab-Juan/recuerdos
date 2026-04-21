@@ -28,6 +28,10 @@ const HEALTH_NAV_ITEMS = [
   { href: '/health/history', label: 'health.history_title' as const },
 ] as const;
 
+const FINANCE_NAV_ITEMS = [
+  { href: '/finance', label: 'tabs.finance' as const },
+] as const;
+
 function HeaderUserButton() {
   const router = useRouter();
   const viewer = useViewer();
@@ -102,7 +106,11 @@ function BottomNavigation() {
     return null;
   }
 
-  const navItems = pathname.startsWith('/health') ? HEALTH_NAV_ITEMS : WORKOUT_NAV_ITEMS;
+  const navItems = pathname.startsWith('/health')
+    ? HEALTH_NAV_ITEMS
+    : pathname.startsWith('/finance')
+      ? FINANCE_NAV_ITEMS
+      : WORKOUT_NAV_ITEMS;
 
   const handlePress = (href: (typeof navItems)[number]['href']) => {
     if (pathname === href || pathname.startsWith(`${href}/`)) {
@@ -188,6 +196,15 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
         }}
       />
       <Stack.Screen
+        name="finance/index"
+        options={{
+          title: APP_NAME,
+          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
+          headerTitle: HeaderHomeTitle,
+          headerRight: HeaderUserButton,
+        }}
+      />
+      <Stack.Screen
         name="settings/user"
         options={{
           title: APP_NAME,
@@ -233,9 +250,9 @@ function AppShell() {
       {
         id: 'finance',
         label: 'Finanzas',
-        disabled: true,
         onPress: () => {
           setSidebarOpen(false);
+          router.navigate('/finance');
         },
       },
       {

@@ -170,12 +170,39 @@ const schema = defineSchema({
     .index("by_user_type", ["userId", "type"])
     .index("by_user_lastEvent", ["userId", "lastEventAt"]),
 
+  finance_groups: defineTable({
+    name: v.string(),
+    ownerId: v.id("users"),
+    createdAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"]),
+
+  finance_group_members: defineTable({
+    groupId: v.id("finance_groups"),
+    userId: v.id("users"),
+    role: v.optional(v.union(v.literal("owner"), v.literal("member"))),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_group", ["groupId"]),
+
   trackerEvents: defineTable({
     userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
     trackerId: v.id("userTrackers"),
     trackerType: v.string(),
     occurredAt: v.number(),
     dayKey: v.string(),
+    accountId: v.optional(v.id("trackerItems")),
+    categoryId: v.optional(v.id("trackerItems")),
+    toAccountId: v.optional(v.id("trackerItems")),
+    loanId: v.optional(v.id("trackerItems")),
+    savingId: v.optional(v.id("trackerItems")),
+    transactionKind: v.optional(v.string()),
+    amount: v.optional(v.number()),
+    splitGroupId: v.optional(v.string()),
+    splitStatus: v.optional(v.string()),
+    externalRef: v.optional(v.string()),
     parentEventId: v.optional(v.id("trackerEvents")),
     cycleDay: v.optional(v.number()),
     cycleLength: v.optional(v.number()),
@@ -189,13 +216,20 @@ const schema = defineSchema({
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_user_tracker_day", ["userId", "trackerId", "dayKey"])
     .index("by_user_tracker_time", ["userId", "trackerId", "occurredAt"])
+    .index("by_user_account_time", ["userId", "accountId", "occurredAt"])
+    .index("by_user_splitGroup", ["userId", "splitGroupId"])
+    .index("by_group_tracker_time", ["groupId", "trackerType", "occurredAt"])
+    .index("by_group_account_time", ["groupId", "accountId", "occurredAt"])
+    .index("by_group_splitGroup", ["groupId", "splitGroupId"])
     .index("by_user_parent", ["userId", "parentEventId"])
     .index("by_user_parent_cycleDay", ["userId", "parentEventId", "cycleDay"]),
 
   trackerItems: defineTable({
     userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
     trackerId: v.id("userTrackers"),
     trackerType: v.string(),
+    parentId: v.optional(v.id("trackerItems")),
     name: v.string(),
     status: v.string(),
     attributes: v.any(),
@@ -206,6 +240,10 @@ const schema = defineSchema({
     updatedAt: v.number(),
   })
     .index("by_user_tracker", ["userId", "trackerId"])
+    .index("by_user_tracker_type", ["userId", "trackerType"])
+    .index("by_user_parent", ["userId", "parentId"])
+    .index("by_group_tracker_type", ["groupId", "trackerType"])
+    .index("by_group_parent", ["groupId", "parentId"])
     .index("by_user_name", ["userId", "name"])
     .index("by_user_tracker_status", ["userId", "trackerId", "status"]),
 

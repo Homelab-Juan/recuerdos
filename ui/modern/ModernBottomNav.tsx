@@ -5,8 +5,8 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type ModernNavItem = {
-  href: '/workouts' | '/routines' | '/health' | '/health/history';
-  label: 'tabs.workouts' | 'tabs.routines' | 'tabs.health' | 'common.day_today' | 'health.history_title';
+  href: '/workouts' | '/routines' | '/health' | '/health/history' | '/finance';
+  label: 'tabs.workouts' | 'tabs.routines' | 'tabs.health' | 'tabs.finance' | 'common.day_today' | 'health.history_title';
 };
 
 type ModernBottomNavProps = {

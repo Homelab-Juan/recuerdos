@@ -5,8 +5,8 @@ import { StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { Wainscoting } from './Wainscoting';
 
 type OrnateNavItem = {
-  href: '/workouts' | '/routines' | '/health' | '/health/history';
-  label: 'tabs.workouts' | 'tabs.routines' | 'tabs.health' | 'common.day_today' | 'health.history_title';
+  href: '/workouts' | '/routines' | '/health' | '/health/history' | '/finance';
+  label: 'tabs.workouts' | 'tabs.routines' | 'tabs.health' | 'tabs.finance' | 'common.day_today' | 'health.history_title';
 };
 
 type OrnateBottomNavProps = {

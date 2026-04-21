@@ -1,6 +1,8 @@
 import { useHealthTimeline } from '@/domains/health/hooks/useHealthTimeline';
 import { getTodayKey, useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { ProtectedRoute } from '@/lib/auth/authClient';
+import { api } from '@/lib/convex/queries';
 import { Body, Caption, Card, TitleL, TitleM } from '@/ui/components';
 import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
@@ -15,7 +17,7 @@ type DomainCard = {
   title: string;
   subtitle: string;
   metrics: readonly { label: string; value: string }[];
-  href?: '/workouts' | '/health' | '/routines';
+  href?: '/workouts' | '/health' | '/routines' | '/finance';
 };
 
 function HomeScreen() {
@@ -25,6 +27,9 @@ function HomeScreen() {
 
   const workoutDay = useWorkoutDay(todayKey, false, 0);
   const healthTimeline = useHealthTimeline(true, todayKey, 60, true);
+  const monthKey = todayKey.slice(0, 7);
+  const financeSummary = useCachedQuery(api.finance.getMonthlySummary, { monthKey, scope: 'personal' });
+  const financeAccounts = useCachedQuery(api.finance.getAccountBalances, { scope: 'personal' });
 
   const latestHealthDayKey = useMemo(() => {
     const dayKeys = [
@@ -80,9 +85,22 @@ function HomeScreen() {
       id: 'finance',
       title: 'Finanzas',
       subtitle: 'Mes actual',
+      href: '/finance',
       metrics: [
-        { label: 'Gasto', value: '€1,240' },
-        { label: 'Ahorro', value: '€360' },
+        {
+          label: 'Balance',
+          value:
+            financeAccounts === undefined
+              ? 'Cargando...'
+              : new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(financeAccounts.netWorth),
+        },
+        {
+          label: 'Neto mensual',
+          value:
+            financeSummary === undefined
+              ? 'Cargando...'
+              : new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(financeSummary.netBalance),
+        },
       ],
     },
     {
