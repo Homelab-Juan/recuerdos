@@ -1,3 +1,92 @@
+import { getLocale, t } from '@/i18n';
+
+import type { FinanceTransactionKind } from './types/finance.types';
+
+export const FINANCE_TRANSACTION_ICONS: Record<string, string> = {
+  income: '💼',
+  expense: '🛒',
+  transfer: '↔️',
+  saving: '💙',
+  loan_payment: '🏠',
+  Alimentación: '🛒',
+  Transporte: '⛽',
+  Nómina: '💼',
+  Gasolina: '⛽',
+};
+
+const FINANCE_AMOUNT_FORMATTER = new Intl.NumberFormat('es-ES', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+function formatFinanceDateParts(dayKey: string): Date | null {
+  const [year, month, day] = dayKey.split('-').map((part) => Number.parseInt(part, 10));
+  if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
+    return null;
+  }
+
+  return new Date(year, month - 1, day);
+}
+
+function formatFinanceAbsoluteAmount(value: number): string {
+  return FINANCE_AMOUNT_FORMATTER.format(Math.abs(value));
+}
+
+export function formatFinanceAmount(value: number): string {
+  return `€${formatFinanceAbsoluteAmount(value)}`;
+}
+
+export function formatFinanceSignedAmount(value: number): string {
+  if (value > 0) return `+${formatFinanceAmount(value)}`;
+  if (value < 0) return `-${formatFinanceAmount(value)}`;
+  return formatFinanceAmount(0);
+}
+
+export function formatFinanceTransactionAmount(amount: number, kind: FinanceTransactionKind): string {
+  if (kind === 'income') return `+${formatFinanceAmount(amount)}`;
+  if (kind === 'expense') return `-${formatFinanceAmount(amount)}`;
+  return formatFinanceAmount(amount);
+}
+
+export function formatFinanceMonthLabel(monthKey: string, month: 'short' | 'long' = 'long'): string {
+  const [year, monthNumber] = monthKey.split('-').map((part) => Number.parseInt(part, 10));
+  if (!Number.isFinite(year) || !Number.isFinite(monthNumber)) return monthKey;
+
+  return new Intl.DateTimeFormat(getLocale(), { month, year: 'numeric' }).format(new Date(year, monthNumber - 1, 1));
+}
+
+export function formatFinanceRelativeDay(dayKey: string): string {
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+
+  if (dayKey === today) return t('common.day_today');
+  if (dayKey === yesterday) return t('finance.yesterday');
+
+  const date = formatFinanceDateParts(dayKey);
+  if (!date) return dayKey;
+
+  return new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'short' }).format(date);
+}
+
+export function formatFinanceDayHeaderLabel(dayKey: string): string {
+  const date = formatFinanceDateParts(dayKey);
+  if (!date) return dayKey;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const shortDate = new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'short' }).format(date);
+
+  if (dayKey === today || dayKey === yesterday) {
+    return `${formatFinanceRelativeDay(dayKey).toUpperCase()} · ${shortDate}`;
+  }
+
+  return shortDate;
+}
+
+export function getFinanceTransactionIcon(categoryName: string | undefined, kind: FinanceTransactionKind): string {
+  return FINANCE_TRANSACTION_ICONS[categoryName ?? ''] ?? FINANCE_TRANSACTION_ICONS[kind] ?? '💳';
+}
+
 export function toDayKey(date: Date): string {
   const yyyy = date.getFullYear();
   const mm = String(date.getMonth() + 1).padStart(2, '0');

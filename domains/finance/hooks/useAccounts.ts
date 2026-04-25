@@ -1,9 +1,11 @@
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
+import { useMemo } from 'react';
 
 import { useFinanceScope } from './useFinanceScope';
 
 export function useAccounts() {
   const { getScopeQueryParams } = useFinanceScope();
-  return useCachedQuery(api.finance.listAccounts, getScopeQueryParams());
+  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  return useCachedQuery(api.finance.listAccounts, scopeQueryParams);
 }

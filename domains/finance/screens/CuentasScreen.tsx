@@ -1,12 +1,19 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
-import { api } from '@/lib/convex/queries';
 import { Body, Button, Caption, Micro, ThemedCard, TitleXL } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { useFinanceDashboard, useFinanceScope } from '../hooks';
+import { useFinanceAccountsData } from '../hooks';
+import { formatFinanceAmount } from '../utils';
+
+type FinanceAccountsData = ReturnType<typeof useFinanceAccountsData>;
+type DashboardAccountRow = FinanceAccountsData['accounts'][number];
+type DashboardPlanRow = FinanceAccountsData['loanPlans'][number] & {
+  kind?: string;
+  amount: number;
+  name?: string;
+};
+type DashboardCategoryRow = FinanceAccountsData['rootCategories'][number];
 
 const ACCOUNT_TYPE_ICONS: Record<string, string> = {
   bank: '🏦',
@@ -45,7 +52,7 @@ function getCategoryTypeLabel(type: string) {
   }
 }
 
-function AccountRow({ account }: { account: any }) {
+function AccountRow({ account }: { account: DashboardAccountRow }) {
   const { colors } = useTheme();
   const icon = ACCOUNT_TYPE_ICONS[account.type ?? 'bank'] ?? '🏦';
   const typeLabel = getAccountTypeLabel(account.type ?? 'bank');
@@ -59,14 +66,12 @@ function AccountRow({ account }: { account: any }) {
         <Body style={styles.accountName}>{account.name}</Body>
         <Caption color="subtext" style={styles.accountType}>{typeLabel}</Caption>
       </View>
-      <Body style={styles.accountBalance}>
-        €{account.balance.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-      </Body>
+      <Body style={styles.accountBalance}>{formatFinanceAmount(account.balance)}</Body>
     </ThemedCard>
   );
 }
 
-function CategoryChip({ category }: { category: any }) {
+function CategoryChip({ category }: { category: DashboardCategoryRow }) {
   return (
     <ThemedCard style={styles.categoryChip}>
       <Caption color="subtext" style={styles.categoryType}>
@@ -77,7 +82,7 @@ function CategoryChip({ category }: { category: any }) {
   );
 }
 
-function LoanRow({ plan }: { plan: any }) {
+function LoanRow({ plan }: { plan: DashboardPlanRow }) {
   const { colors } = useTheme();
   return (
     <ThemedCard style={styles.accountRow}>
@@ -89,34 +94,18 @@ function LoanRow({ plan }: { plan: any }) {
         <Caption color="subtext" style={styles.accountType}>{t('finance.active_monthly')}</Caption>
       </View>
       <Body style={styles.accountBalance}>
-        €{(plan.amount ?? 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mes
+        {formatFinanceAmount(plan.amount ?? 0)}/mes
       </Body>
     </ThemedCard>
   );
 }
 
 export function CuentasScreen() {
-  const { dashboard, plans } = useFinanceDashboard();
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-
-  const categories = useCachedQuery(api.finance.listCategories, scopeQueryParams);
-
-  const accounts = dashboard?.accounts?.accounts ?? [];
-
-  const loanPlans = useMemo(
-    () => (plans ?? []).filter((p: any) => p.kind === 'loan'),
-    [plans],
-  );
-
-  const rootCategories = useMemo(
-    () => (categories ?? []).filter((c: any) => !c.parentId && c.isLeaf),
-    [categories],
-  );
+  useTheme();
+  const { accounts, loanPlans, rootCategories } = useFinanceAccountsData();
 
   return (
     <Screen scrollable safeAreaEdges={['left', 'right', 'bottom']}>
-      {/* Header */}
       <View style={styles.header}>
         <TitleXL style={styles.pageTitle}>{t('finance.accounts')}</TitleXL>
         <Caption color="subtext" style={styles.pageSubtitle}>
@@ -124,7 +113,6 @@ export function CuentasScreen() {
         </Caption>
       </View>
 
-      {/* My accounts */}
       <View style={styles.sectionHeader}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
         <Button label={`+ ${t('common.add')}`} variant="secondary" fullWidth={false} />
@@ -134,11 +122,10 @@ export function CuentasScreen() {
         <Caption color="subtext" align="center" style={styles.emptyText}>{t('finance.no_accounts')}</Caption>
       )}
 
-      {accounts.map((account: any) => (
+      {accounts.map((account: DashboardAccountRow) => (
         <AccountRow key={account.accountId} account={account} />
       ))}
 
-      {/* Categories */}
       <View style={[styles.sectionHeader, { marginTop: 24 }]}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
         <Button label={`+ ${t('finance.new_singular')}`} variant="secondary" fullWidth={false} />
@@ -149,12 +136,11 @@ export function CuentasScreen() {
       )}
 
       <View style={styles.categoryGrid}>
-        {rootCategories.map((cat: any) => (
+        {rootCategories.map((cat: DashboardCategoryRow) => (
           <CategoryChip key={cat.id} category={cat} />
         ))}
       </View>
 
-      {/* Loans */}
       <View style={[styles.sectionHeader, { marginTop: 24 }]}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.loans').toUpperCase()}</Micro>
         <Button label={`+ ${t('common.add')}`} variant="secondary" fullWidth={false} />
@@ -164,7 +150,7 @@ export function CuentasScreen() {
         <Caption color="subtext" align="center" style={styles.emptyText}>{t('finance.no_loans')}</Caption>
       )}
 
-      {loanPlans.map((plan: any) => (
+      {loanPlans.map((plan: DashboardPlanRow) => (
         <LoanRow key={plan.id} plan={plan} />
       ))}
 

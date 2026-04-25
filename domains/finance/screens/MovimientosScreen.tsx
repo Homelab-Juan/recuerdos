@@ -1,12 +1,12 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
-import { getLocale, t } from '@/i18n';
-import { api, type Id } from '@/lib/convex/queries';
+import { t } from '@/i18n';
+import { type Id } from '@/lib/convex/queries';
 import { Body, Button, Caption, Chip, Micro, ThemedCard, TitleXL } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useAccounts, useFinanceDashboard, useFinanceScope, useTransactions } from '../hooks';
+import { useState } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { FinanceAmountField, FinanceTransactionRow } from '../components';
+import { useFinanceTransactionsData } from '../hooks';
 import type { FinanceTransactionKind } from '../types/finance.types';
 import { toDayKey } from '../utils';
 
@@ -46,22 +46,6 @@ function getFilterLabel(filter: FilterType): string {
   }
 }
 
-function formatMonthYear(date: Date, month: 'short' | 'long' = 'short') {
-  return new Intl.DateTimeFormat(getLocale(), { month, year: 'numeric' }).format(date);
-}
-
-const CATEGORY_ICONS: Record<string, string> = {
-  income: '💼',
-  expense: '🛒',
-  transfer: '↔️',
-  saving: '💙',
-  loan_payment: '🏠',
-  Alimentación: '🛒',
-  Transporte: '⛽',
-  Nómina: '💼',
-  Gasolina: '⛽',
-};
-
 function KindChip({
   label,
   active,
@@ -94,40 +78,20 @@ function FilterChip({
   );
 }
 
-function TransactionRow({ tx, categoryName }: { tx: any; categoryName: string }) {
-  const { colors } = useTheme();
-  const isIncome = tx.kind === 'income';
-  const isExpense = tx.kind === 'expense';
-  const sign = isIncome ? '+' : isExpense ? '-' : '';
-  const amountColor = isIncome ? colors.success : isExpense ? colors.danger : colors.text;
-  const icon = CATEGORY_ICONS[categoryName] ?? CATEGORY_ICONS[tx.kind] ?? '💳';
-
-  return (
-    <View style={[styles.txRow, { borderTopColor: colors.border }]}>
-      <View style={[styles.txIconWrapper, { backgroundColor: colors.primarySoft }]}>
-        <Text style={styles.txIcon}>{icon}</Text>
-      </View>
-      <View style={styles.txInfo}>
-        <Body style={styles.txName}>{tx.name ?? categoryName ?? t('finance.transaction_singular')}</Body>
-        <Caption color="subtext" style={styles.txMeta}>{categoryName}</Caption>
-      </View>
-      <Body style={[styles.txAmount, { color: amountColor }]}> 
-        {sign}€{Math.abs(tx.amount).toFixed(2).replace('.', ',')}
-      </Body>
-    </View>
-  );
-}
 
 export function MovimientosScreen() {
   const { colors } = useTheme();
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  const { monthKey } = useFinanceDashboard();
-  const { transactions, createTransaction, updateTransaction, softDeleteTransaction } = useTransactions({ monthKey });
-  const accounts = useAccounts();
-  const categories = useCachedQuery(api.finance.listCategories, scopeQueryParams);
-
+  const monthKey = toDayKey(new Date()).slice(0, 7);
   const [filter, setFilter] = useState<FilterType>('all');
+  const {
+    createTransaction,
+    updateTransaction,
+    accounts,
+    leafCategories,
+    groupedTransactions,
+    txCount,
+    monthLabel,
+  } = useFinanceTransactionsData(monthKey, filter);
   const [editingId, setEditingId] = useState<Id<'trackerEvents'> | null>(null);
   const [dayKey, setDayKey] = useState(toDayKey(new Date()));
   const [kind, setKind] = useState<FinanceKindFull>('expense');
@@ -138,64 +102,28 @@ export function MovimientosScreen() {
   const [toAccountId, setToAccountId] = useState<Id<'trackerItems'> | undefined>(undefined);
   const [splitGroupId, setSplitGroupId] = useState('');
 
-  const categoryMap = useMemo(() => {
-    const map = new Map<string, string>();
-    (categories ?? []).forEach((c) => map.set(c.id, c.name));
-    return map;
-  }, [categories]);
 
-  const leafCategories = useMemo(() => (categories ?? []).filter((c) => c.isLeaf), [categories]);
-
-  const filteredTransactions = useMemo(() => {
-    if (!transactions) return [];
-    if (filter === 'all') return transactions;
-    return transactions.filter((tx) => tx.kind === filter);
-  }, [transactions, filter]);
-
-  const groupedTransactions = useMemo(() => {
-    const groups: Record<string, typeof filteredTransactions> = {};
-    for (const tx of filteredTransactions) {
-      if (!groups[tx.dayKey]) groups[tx.dayKey] = [];
-      groups[tx.dayKey].push(tx);
-    }
-    return Object.entries(groups).sort(([a], [b]) => b.localeCompare(a));
-  }, [filteredTransactions]);
-
-  const formatDayLabel = (dk: string) => {
-    const today = new Date().toISOString().slice(0, 10);
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-    const [y, m, d] = dk.split('-').map((part) => parseInt(part, 10));
-    const date = new Date(y, m - 1, d);
-    const dayMonth = new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'short' }).format(date);
-    if (dk === today) return `${t('common.day_today').toUpperCase()} · ${dayMonth}`;
-    if (dk === yesterday) return `${t('finance.yesterday').toUpperCase()} · ${dayMonth}`;
-    return dayMonth;
-  };
-
-  const selectedAccount = (accounts ?? []).find((a) => a.id === accountId);
+  const selectedAccount = accounts.find((a) => a.id === accountId);
 
   const onSubmit = async () => {
     const amount = Number.parseFloat(amountText.replace(',', '.'));
     if (!accountId || !Number.isFinite(amount) || amount <= 0) return;
-    if (kind !== 'transfer' && !categoryId) return;
+    if (!categoryId) return;
     if (kind === 'transfer' && (!toAccountId || accountId === toAccountId)) return;
 
     const payload = {
-      groupId: scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined,
       dayKey,
       accountId,
       amount,
-      categoryId: kind === 'transfer' ? undefined : categoryId,
+      categoryId,
       kind,
       ...(kind === 'transfer' && toAccountId ? { toAccountId } : {}),
       ...(splitGroupId.trim() ? { splitGroupId: splitGroupId.trim() } : {}),
     };
 
     if (editingId) {
-      // @ts-ignore
       await updateTransaction({ transactionId: editingId, ...payload });
     } else {
-      // @ts-ignore
       await createTransaction(payload);
     }
 
@@ -206,13 +134,8 @@ export function MovimientosScreen() {
     setCategoryId(undefined);
   };
 
-  const txCount = (transactions ?? []).length;
-  const [yr, mStr] = monthKey.split('-').map((part) => parseInt(part, 10));
-  const monthLabel = formatMonthYear(new Date(yr, mStr - 1, 1));
-
   return (
     <Screen scrollable keyboardAware safeAreaEdges={['left', 'right', 'bottom']}>
-      {/* Header */}
       <View style={styles.header}>
         <TitleXL style={styles.pageTitle}>{t('finance.transactions')}</TitleXL>
         <Caption color="subtext" style={styles.pageSubtitle}>
@@ -220,33 +143,19 @@ export function MovimientosScreen() {
         </Caption>
       </View>
 
-      {/* Filter chips */}
       <View style={styles.filterRow}>
         {FILTERS.map((f) => (
           <FilterChip key={f} label={getFilterLabel(f)} active={filter === f} onPress={() => setFilter(f)} />
         ))}
       </View>
 
-      {/* New transaction form */}
       <ThemedCard style={styles.formCard}>
         <Body style={styles.formTitle}>
           {editingId ? t('finance.edit_transaction') : t('finance.add_transaction')}
         </Body>
 
-        {/* Big amount */}
-        <View style={styles.amountRow}>
-          <Body color="subtext" style={styles.currencySymbol}>€</Body>
-          <TextInput
-            value={amountText}
-            onChangeText={setAmountText}
-            placeholder="0,00"
-            placeholderTextColor={colors.subtext}
-            keyboardType="decimal-pad"
-            style={[styles.amountInput, { color: colors.text }]}
-          />
-        </View>
+        <FinanceAmountField value={amountText} onChangeText={setAmountText} />
 
-        {/* Kind */}
         <Micro color="subtext" style={styles.fieldLabel}>{t('finance.kind').toUpperCase()}</Micro>
         <View style={styles.chipRow}>
           {ALL_KINDS.map((k) => (
@@ -254,7 +163,6 @@ export function MovimientosScreen() {
           ))}
         </View>
 
-        {/* Date + Account */}
         <View style={styles.twoCol}>
           <View style={styles.halfCol}>
             <Micro color="subtext" style={styles.fieldLabel}>{t('finance.day_key').toUpperCase()}</Micro>
@@ -298,34 +206,26 @@ export function MovimientosScreen() {
           </View>
         </View>
 
-        {/* Category */}
-        {kind !== 'transfer' && (
-          <>
-            <Micro color="subtext" style={styles.fieldLabel}>{t('finance.category').toUpperCase()}</Micro>
-            <TextInput
-              value={categoryText}
-              onChangeText={(v) => {
-                setCategoryText(v);
-                const match = leafCategories.find((c) =>
-                  c.name.toLowerCase().startsWith(v.toLowerCase()),
-                );
-                setCategoryId(match?.id);
-              }}
-              style={[
-                styles.fieldInput,
-                {
-                  color: colors.text,
-                  borderColor: colors.border,
-                  backgroundColor: colors.card,
-                },
-              ]}
-              placeholder={t('finance.category_placeholder')}
-              placeholderTextColor={colors.subtext}
-            />
-          </>
-        )}
+        <Micro color="subtext" style={styles.fieldLabel}>{t('finance.category').toUpperCase()}</Micro>
+        <TextInput
+          value={categoryText}
+          onChangeText={(v) => {
+            setCategoryText(v);
+            const match = leafCategories.find((c) => c.name.toLowerCase().startsWith(v.toLowerCase()));
+            setCategoryId(match?.id);
+          }}
+          style={[
+            styles.fieldInput,
+            {
+              color: colors.text,
+              borderColor: colors.border,
+              backgroundColor: colors.card,
+            },
+          ]}
+          placeholder={t('finance.category_placeholder')}
+          placeholderTextColor={colors.subtext}
+        />
 
-        {/* Transfer to */}
         {kind === 'transfer' && (
           <>
             <Micro color="subtext" style={styles.fieldLabel}>{t('finance.to_account').toUpperCase()}</Micro>
@@ -352,7 +252,6 @@ export function MovimientosScreen() {
           </>
         )}
 
-        {/* Split group */}
         <Micro color="subtext" style={styles.fieldLabel}>{t('finance.split_group_optional').toUpperCase()}</Micro>
         <TextInput
           value={splitGroupId}
@@ -369,7 +268,6 @@ export function MovimientosScreen() {
           placeholderTextColor={colors.subtext}
         />
 
-        {/* Submit */}
         <View style={styles.submitBtn}>
           <Button
             label={editingId ? t('common.save') : t('finance.add_transaction')}
@@ -385,34 +283,33 @@ export function MovimientosScreen() {
         )}
       </ThemedCard>
 
-      {/* Transactions grouped by day */}
-      {groupedTransactions.map(([dk, txs]) => (
-        <View key={dk}>
-          <Micro color="subtext" style={styles.dayHeader}>{formatDayLabel(dk)}</Micro>
+      {groupedTransactions.map((group) => (
+        <View key={group.dayKey}>
+          <Micro color="subtext" style={styles.dayHeader}>{group.label}</Micro>
           <ThemedCard style={styles.txList}>
-            {txs.map((tx: any) => (
+            {group.items.map((transaction) => (
               <Pressable
-                key={tx.id}
+                key={transaction.tx.id}
                 onLongPress={() => {
-                  setEditingId(tx.id);
-                  setDayKey(tx.dayKey);
-                  setKind(tx.kind);
-                  setAccountId(tx.accountId);
-                  setCategoryId(tx.categoryId);
-                  setCategoryText(categoryMap.get(tx.categoryId) ?? '');
-                  setAmountText(String(tx.amount));
-                  setToAccountId(tx.toAccountId);
-                  setSplitGroupId(tx.splitGroupId ?? '');
+                  setEditingId(transaction.tx.id);
+                  setDayKey(transaction.tx.dayKey);
+                  setKind(transaction.tx.kind);
+                  setAccountId(transaction.tx.accountId);
+                  setCategoryId(transaction.tx.categoryId);
+                  setCategoryText(transaction.categoryName);
+                  setAmountText(String(transaction.tx.amount));
+                  setToAccountId(transaction.tx.toAccountId);
+                  setSplitGroupId(transaction.tx.splitGroupId ?? '');
                 }}
               >
-                <TransactionRow tx={tx} categoryName={categoryMap.get(tx.categoryId) ?? tx.kind} />
+                <FinanceTransactionRow {...transaction} />
               </Pressable>
             ))}
           </ThemedCard>
         </View>
       ))}
 
-      {filteredTransactions.length === 0 && (
+      {groupedTransactions.length === 0 && (
         <Caption color="subtext" align="center" style={styles.emptyText}>{t('finance.no_transactions')}</Caption>
       )}
     </Screen>
@@ -449,23 +346,6 @@ const styles = StyleSheet.create({
   formTitle: {
     fontWeight: '700',
     marginBottom: 16,
-  },
-  amountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-    gap: 4,
-  },
-  currencySymbol: {
-    fontSize: 28,
-  },
-  amountInput: {
-    fontSize: 48,
-    fontWeight: '700',
-    letterSpacing: -1,
-    minWidth: 120,
-    textAlign: 'center',
   },
   fieldLabel: {
     letterSpacing: 0.8,
@@ -514,26 +394,6 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 4,
   },
-  txRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  txIconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  txIcon: { fontSize: 20 },
-  txInfo: { flex: 1 },
-  txName: { fontWeight: '700', marginBottom: 2 },
-  txMeta: {},
-  txAmount: { fontWeight: '700' },
   emptyText: {
     padding: 32,
   },

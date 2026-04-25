@@ -76,44 +76,6 @@ type FinanceTransactionData = {
 };
 
 type FinanceCategoryData = {
-  name: string;
-  type: FinanceCategoryType;
-  parentId?: Id<"trackerItems">;
-  color?: string;
-  icon?: string;
-};
-
-type FinanceAccountData = {
-  name: string;
-  type: "bank" | "cash" | "virtual";
-  currency: "EUR";
-  initialBalance: number;
-};
-
-type FinanceLoanData = {
-  name: string;
-  principal: number;
-  interestRate: number;
-  termMonths: number;
-  startDate: string;
-  type: "external" | "internal";
-};
-
-type FinanceSavingData = {
-  name: string;
-  targetAmount: number;
-  targetDate?: string;
-};
-
-type FinancePlanData = {
-  type: FinancePlanType;
-  categoryId: Id<"trackerItems">;
-  amount: number;
-  frequency: FinancePlanFrequency;
-  month?: number;
-  startDate: string;
-  endDate?: string;
-  proration?: "none" | "monthly";
   variability: "fixed" | "variable";
 };
 
@@ -131,44 +93,6 @@ function dayKeyToUtcMs(dayKey: string): number {
 
 function parseMonthKey(monthKey: string): { year: number; month: number } {
   const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
-  if (!match) {
-    throw new Error("Formato de mes invalido. Usa YYYY-MM");
-  }
-
-  const year = Number.parseInt(match[1], 10);
-  const month = Number.parseInt(match[2], 10);
-  if (month < 1 || month > 12) {
-    throw new Error("Mes invalido");
-  }
-
-  return { year, month };
-}
-
-function getMonthRange(monthKey: string): {
-  startMs: number;
-  endMsExclusive: number;
-  startDayKey: string;
-  endDayKeyInclusive: string;
-} {
-  const { year, month } = parseMonthKey(monthKey);
-  const start = Date.UTC(year, month - 1, 1, 0, 0, 0, 0);
-  const end = Date.UTC(year, month, 1, 0, 0, 0, 0);
-
-  const startDayKey = toDayKey(new Date(start));
-  const endDay = new Date(end - 1);
-  const endDayKeyInclusive = toDayKey(endDay);
-
-  return {
-    startMs: start,
-    endMsExclusive: end,
-    startDayKey,
-    endDayKeyInclusive,
-  };
-}
-
-function ensureDayKey(dayKey: string): void {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) {
-    throw new Error("Fecha invalida. Usa YYYY-MM-DD");
   }
 }
 
@@ -926,53 +850,6 @@ export const createGroup = mutation({
     });
 
     return { id: groupId };
-  },
-});
-
-export const migrateLegacyGroupMembers = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const userId = await requireAuth(ctx);
-    const groups = await ctx.db
-      .query("finance_groups")
-      .withIndex("by_owner", (q) => q.eq("ownerId", userId))
-      .take(MAX_SCOPED_QUERY_ROWS);
-
-    let inserted = 0;
-    for (const group of groups) {
-      const existingRows = await listGroupMembers(ctx, group._id);
-      const existingIds = new Set(existingRows.map((row) => row.userId));
-
-      if (!existingIds.has(group.ownerId)) {
-        await ctx.db.insert("finance_group_members", {
-          groupId: group._id,
-          userId: group.ownerId,
-          role: "owner",
-          createdAt: Date.now(),
-        });
-        existingIds.add(group.ownerId);
-        inserted += 1;
-      }
-
-      const rawLegacyMembers = Reflect.get(group, "memberIds");
-      if (!Array.isArray(rawLegacyMembers)) continue;
-
-      for (const legacyUserId of rawLegacyMembers) {
-        if (typeof legacyUserId !== "string") continue;
-        const memberId = legacyUserId as Id<"users">;
-        if (existingIds.has(memberId)) continue;
-        await ctx.db.insert("finance_group_members", {
-          groupId: group._id,
-          userId: memberId,
-          role: "member",
-          createdAt: Date.now(),
-        });
-        existingIds.add(memberId);
-        inserted += 1;
-      }
-    }
-
-    return { ok: true, groupsProcessed: groups.length, inserted };
   },
 });
 

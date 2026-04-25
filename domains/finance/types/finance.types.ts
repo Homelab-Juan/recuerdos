@@ -14,6 +14,33 @@ export type FinanceScopeState = {
   groupId?: Id<'finance_groups'>;
 };
 
+export type FinanceGoal = {
+  id: Id<'trackerGoals'>;
+  userId: Id<'users'>;
+  trackerId: Id<'userTrackers'>;
+  title: string;
+  metricKey: string;
+  startValue?: number;
+  targetValue: number;
+  desiredRate?: number;
+  unit?: string;
+  startDayKey: string;
+  estimatedGoalDayKey?: string;
+  active: boolean;
+  config?: Record<string, unknown>;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type FinanceGoalProgress = {
+  goal?: FinanceGoal;
+  currentValue: number;
+  targetValue: number;
+  remainingValue: number;
+  percentComplete: number;
+  daysRemaining: number;
+};
+
 export type FinanceAccountType = 'bank' | 'cash' | 'virtual';
 
 export type FinanceCategoryType = 'income' | 'expense' | 'saving' | 'loan';
@@ -54,6 +81,18 @@ export type FinanceTransaction = {
   splitGroupId?: string;
   tags?: string[];
   receiptPath?: string;
+};
+
+export type FinanceTransactionRowItem = {
+  tx: FinanceTransaction;
+  categoryName: string;
+  detail: string;
+};
+
+export type FinanceTransactionDayGroup = {
+  dayKey: string;
+  label: string;
+  items: FinanceTransactionRowItem[];
 };
 
 export type MonthlySummary = {

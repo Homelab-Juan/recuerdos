@@ -3,7 +3,6 @@ import { useMemo } from 'react';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
-import { clearConvexCache } from '@/lib/mmkv';
 
 import type { FinanceTransactionKind } from '../types/finance.types';
 
@@ -61,7 +60,7 @@ export function useTransactions(args: UseTransactionsArgs) {
   const updateTx = useConvexMutation(api.finance.updateTransaction);
   const deleteTx = useConvexMutation(api.finance.softDeleteTransaction);
   const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = getScopeQueryParams();
+  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
   const queryArgs = useMemo(
     () => ({
@@ -86,24 +85,18 @@ export function useTransactions(args: UseTransactionsArgs) {
   const transactions = useCachedQuery(api.finance.listTransactions, queryArgs);
 
   const createTransaction = async (payload: CreateTransactionArgs) => {
-    const result = await createTx({
+    return await createTx({
       ...payload,
       groupId: scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined,
     });
-    clearConvexCache();
-    return result;
   };
 
   const updateTransaction = async (payload: UpdateTransactionArgs) => {
-    const result = await updateTx(payload);
-    clearConvexCache();
-    return result;
+    return await updateTx(payload);
   };
 
   const softDeleteTransaction = async (transactionId: Id<'trackerEvents'>) => {
-    const result = await deleteTx({ transactionId });
-    clearConvexCache();
-    return result;
+    return await deleteTx({ transactionId });
   };
 
   return {

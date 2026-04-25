@@ -1,14 +1,10 @@
-import { getLocale, t } from '@/i18n';
+import { t } from '@/i18n';
 import { Body, Button, Caption, Micro, ThemedCard, TitleXL } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useFinanceDashboard } from '../hooks';
-
-function formatMonthYear(date: Date, month: 'short' | 'long' = 'short') {
-  return new Intl.DateTimeFormat(getLocale(), { month, year: 'numeric' }).format(date);
-}
+import { useFinancePlanningData } from '../hooks';
+import { formatFinanceAmount } from '../utils';
 
 type PlanRow = {
   monthKey: string;
@@ -25,6 +21,7 @@ type PlanEntry = {
   categoryName?: string;
   amount: number;
   kind?: string;
+  isRecurring?: boolean;
 };
 
 function ProgressBar({ ratio, over }: { ratio: number; over: boolean }) {
@@ -64,7 +61,7 @@ function SavingsProgressBar({ ratio }: { ratio: number }) {
 }
 
 function CategoryBudgetRow({ row }: { row: PlanRow }) {
-  const { colors } = useTheme();
+  useTheme();
   const over = row.actual > row.planned;
   const ratio = row.planned > 0 ? row.actual / row.planned : 0;
 
@@ -76,11 +73,9 @@ function CategoryBudgetRow({ row }: { row: PlanRow }) {
           <Caption color="subtext" style={styles.budgetMeta}>{t('finance.expense_monthly')}</Caption>
         </View>
         <View style={styles.budgetRowRight}>
-          <Body style={styles.budgetActual}>
-            €{row.actual.toFixed(2).replace('.', ',')}
-          </Body>
+          <Body style={styles.budgetActual}>{formatFinanceAmount(row.actual)}</Body>
           <Caption color="subtext" style={styles.budgetPlanned}>
-            de €{row.planned.toFixed(2).replace('.', ',')}
+            de {formatFinanceAmount(row.planned)}
           </Caption>
         </View>
       </View>
@@ -90,7 +85,7 @@ function CategoryBudgetRow({ row }: { row: PlanRow }) {
 }
 
 function RecurringRow({ plan }: { plan: PlanEntry }) {
-  const { colors } = useTheme();
+  useTheme();
   const isSaving = plan.kind === 'saving';
   const kindLabel = plan.kind === 'loan'
     ? t('finance.loan_monthly')
@@ -108,9 +103,7 @@ function RecurringRow({ plan }: { plan: PlanEntry }) {
           <Caption color="subtext" style={styles.budgetMeta}>{kindLabel}</Caption>
         </View>
         <View style={styles.budgetRowRight}>
-          <Body style={styles.budgetActual}>
-            €{(plan.amount ?? 0).toFixed(2).replace('.', ',')}
-          </Body>
+          <Body style={styles.budgetActual}>{formatFinanceAmount(plan.amount ?? 0)}</Body>
           {plan.amount > 0 && (
             <Caption color="subtext" style={styles.budgetPlanned}>{t('finance.fixed_monthly')}</Caption>
           )}
@@ -123,27 +116,15 @@ function RecurringRow({ plan }: { plan: PlanEntry }) {
 
 export function PresupuestoScreen() {
   useTheme();
-  const { monthKey, plannedVsActual, plans } = useFinanceDashboard();
-
-  const [yr, mStr] = monthKey.split('-').map((part) => parseInt(part, 10));
-  const monthLabel = formatMonthYear(new Date(yr, mStr - 1, 1));
-
-  const categoryRows: PlanRow[] = plannedVsActual?.rows ?? [];
-
-  const recurringPlans: PlanEntry[] = useMemo(
-    () => (plans ?? []).filter((p: any) => p.kind === 'loan' || p.kind === 'saving' || p.isRecurring),
-    [plans],
-  );
+  const { monthLabel, categoryRows, recurringPlans } = useFinancePlanningData();
 
   return (
     <Screen scrollable safeAreaEdges={['left', 'right', 'bottom']}>
-      {/* Header */}
       <View style={styles.header}>
         <TitleXL style={styles.pageTitle}>{t('finance.planning')}</TitleXL>
         <Caption color="subtext" style={styles.pageSubtitle}>{t('finance.planning')} · {monthLabel}</Caption>
       </View>
 
-      {/* Categories */}
       <View style={styles.sectionHeader}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
         <Button label={`+ ${t('common.add')}`} variant="secondary" fullWidth={false} />
@@ -159,7 +140,6 @@ export function PresupuestoScreen() {
         <CategoryBudgetRow key={`${row.monthKey}-${row.categoryId}`} row={row} />
       ))}
 
-      {/* Recurring plans */}
       <View style={[styles.sectionHeader, { marginTop: 24 }]}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring_plans').toUpperCase()}</Micro>
         <Button label={`+ ${t('common.add')}`} variant="secondary" fullWidth={false} />

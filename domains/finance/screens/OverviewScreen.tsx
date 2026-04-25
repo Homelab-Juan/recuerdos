@@ -1,121 +1,13 @@
-import { getLocale, t } from '@/i18n';
-import { Body, Button, Caption, Micro, ThemedCard, TitleXL } from '@/ui/components';
+import { t } from '@/i18n';
+import { Body, Button, Caption, Micro, StatCard, ThemedCard, TitleXL } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useAccounts, useFinanceDashboard, useTransactions } from '../hooks';
-import { formatEUR } from '../utils';
-
-const CATEGORY_ICONS: Record<string, string> = {
-  income: '💼',
-  expense: '🛒',
-  transfer: '↔️',
-  saving: '💙',
-  loan_payment: '🏠',
-  Alimentación: '🛒',
-  Transporte: '⛽',
-  Nómina: '💼',
-  Gasolina: '⛽',
-};
-
-function formatMonthYear(date: Date, month: 'short' | 'long' = 'long') {
-  return new Intl.DateTimeFormat(getLocale(), { month, year: 'numeric' }).format(date);
-}
-
-function MonthNavigator({
-  monthKey,
-  onPrev,
-  onNext,
-}: {
-  monthKey: string;
-  onPrev: () => void;
-  onNext: () => void;
-}) {
-  const { colors } = useTheme();
-  const [year, month] = monthKey.split('-');
-  const monthDate = new Date(parseInt(year, 10), parseInt(month, 10) - 1, 1);
-  const label = formatMonthYear(monthDate, 'short');
-
-  return (
-    <View style={[styles.monthNav, { borderColor: colors.border }]}>
-      <Pressable onPress={onPrev} style={styles.monthArrow}>
-        <Body color="subtext" style={styles.monthArrowText}>‹</Body>
-      </Pressable>
-      <Caption style={styles.monthLabel}>{label}</Caption>
-      <Pressable onPress={onNext} style={styles.monthArrow}>
-        <Body color="subtext" style={styles.monthArrowText}>›</Body>
-      </Pressable>
-    </View>
-  );
-}
-
-function StatCard({
-  icon,
-  label,
-  value,
-  valueColor,
-}: {
-  icon: string;
-  label: string;
-  value: string;
-  valueColor?: string;
-}) {
-  const { colors } = useTheme();
-  return (
-    <ThemedCard style={styles.statCard}>
-      <Text style={styles.statIcon}>{icon}</Text>
-      <Micro color="subtext" style={styles.statLabel}>{label}</Micro>
-      <Body style={[styles.statValue, { color: valueColor ?? colors.text }]}>{value}</Body>
-    </ThemedCard>
-  );
-}
-
-function TransactionRow({
-  tx,
-  categoryName,
-}: {
-  tx: any;
-  categoryName: string;
-}) {
-  const { colors } = useTheme();
-  const isIncome = tx.kind === 'income';
-  const isExpense = tx.kind === 'expense';
-  const sign = isIncome ? '+' : isExpense ? '-' : '';
-  const amountColor = isIncome ? colors.success : isExpense ? colors.danger : colors.text;
-  const icon = CATEGORY_ICONS[categoryName] ?? CATEGORY_ICONS[tx.kind] ?? '💳';
-
-  const relativeDay = (() => {
-    const today = new Date().toISOString().slice(0, 10);
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-    if (tx.dayKey === today) return t('common.day_today');
-    if (tx.dayKey === yesterday) return t('finance.yesterday');
-
-    const [y, m, d] = tx.dayKey.split('-').map((part) => parseInt(part, 10));
-    const txDate = new Date(y, m - 1, d);
-    return new Intl.DateTimeFormat(getLocale(), { day: 'numeric', month: 'short' }).format(txDate);
-  })();
-
-  return (
-    <View style={[styles.txRow, { borderTopColor: colors.border }]}>
-      <View style={[styles.txIconWrapper, { backgroundColor: colors.primarySoft }]}>
-        <Text style={styles.txIcon}>{icon}</Text>
-      </View>
-      <View style={styles.txInfo}>
-        <Body style={styles.txName}>
-          {tx.name ?? categoryName ?? t('finance.transaction_singular')}
-        </Body>
-        <Caption color="subtext" style={styles.txMeta}>
-          {categoryName} · {relativeDay}
-        </Caption>
-      </View>
-      <Body style={[styles.txAmount, { color: amountColor }]}>
-        {sign}€{Math.abs(tx.amount).toFixed(2).replace('.', ',')}
-      </Body>
-    </View>
-  );
-}
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { FinanceMonthNavigator, FinanceScopeSelector, FinanceTransactionRow } from '../components';
+import { useFinanceOverviewData } from '../hooks';
+import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
 
 export function OverviewScreen() {
   const { colors } = useTheme();
@@ -128,24 +20,8 @@ export function OverviewScreen() {
   const pad = (n: number) => String(n).padStart(2, '0');
   const monthKey = `${year}-${pad(month)}`;
 
-  const { dashboard } = useFinanceDashboard(monthKey);
-  const { transactions } = useTransactions({ monthKey });
-  useAccounts();
-
-  const categoryMap = useMemo(() => {
-    const map = new Map<string, string>();
-    (dashboard?.summary?.categories ?? []).forEach((c: any) => map.set(c.categoryId, c.name));
-    return map;
-  }, [dashboard]);
-
-  const summary = dashboard?.summary;
-  const netWorth = dashboard?.accounts?.netWorth ?? 0;
-  const netMonthly = summary?.netBalance ?? 0;
-
-  const todayKey = new Date().toISOString().slice(0, 10);
-  const todayExpenses = (transactions ?? [])
-    .filter((tx: any) => tx.dayKey === todayKey && tx.kind === 'expense')
-    .reduce((sum: number, tx: any) => sum + tx.amount, 0);
+  const { summary, netWorth, netMonthly, todayExpenses, recentTransactions, monthLabel } =
+    useFinanceOverviewData(monthKey);
 
   const handlePrev = () => {
     if (month === 1) { setMonth(12); setYear((y) => y - 1); }
@@ -156,74 +32,81 @@ export function OverviewScreen() {
     else setMonth((m) => m + 1);
   };
 
-  const recentTx = (transactions ?? []).slice(0, 5);
-
-  // Dark balance card uses the app's text color as background (dark in both themes)
   const balanceBg = colors.text;
   const balanceFg = colors.background;
-  const balanceSubBg = colors.subtext + '33'; // 20% opacity overlay
+  const balanceSubBg = colors.subtext + '33';
 
   return (
     <Screen scrollable safeAreaEdges={['left', 'right', 'bottom']}>
-      {/* Header */}
       <View style={styles.header}>
         <View>
           <TitleXL style={styles.pageTitle}>{t('finance.title')}</TitleXL>
-          <Caption color="subtext" style={styles.pageSubtitle}>
-            {formatMonthYear(new Date(year, month - 1, 1), 'long')}
-          </Caption>
+          <Caption color="subtext" style={styles.pageSubtitle}>{monthLabel}</Caption>
         </View>
-        <MonthNavigator monthKey={monthKey} onPrev={handlePrev} onNext={handleNext} />
+        <FinanceMonthNavigator monthKey={monthKey} onPrev={handlePrev} onNext={handleNext} />
+      </View>
+      <View style={styles.scopeSelectorWrap}>
+        <FinanceScopeSelector />
       </View>
 
-      {/* Balance card — dark inverted surface using theme text color */}
       <ThemedCard style={styles.balanceCard} contentStyle={[styles.balanceCardContent, { backgroundColor: balanceBg }]}> 
         <Micro style={[styles.balanceLabel, { color: balanceFg + 'AA' }]}>{t('finance.total_balance').toUpperCase()}</Micro>
-        <TitleXL style={[styles.balanceAmount, { color: balanceFg }]}> 
-          €{netWorth.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-        </TitleXL>
+        <TitleXL style={[styles.balanceAmount, { color: balanceFg }]}>{formatFinanceAmount(netWorth)}</TitleXL>
         <View style={styles.balanceRow}>
           <View style={[styles.balanceSub, { backgroundColor: balanceSubBg }]}>
             <Caption style={[styles.balanceSubLabel, { color: balanceFg + 'AA' }]}>{t('finance.monthly_net')}</Caption>
-            <Body style={[styles.balanceSubValue, { color: netMonthly >= 0 ? colors.successSoft : colors.dangerSoft }]}> 
-              {netMonthly >= 0 ? '+' : ''}€{Math.abs(netMonthly).toFixed(2).replace('.', ',')}
+            <Body style={[styles.balanceSubValue, { color: netMonthly >= 0 ? colors.successSoft : colors.dangerSoft }]}>
+              {formatFinanceSignedAmount(netMonthly)}
             </Body>
           </View>
           <View style={[styles.balanceSub, { backgroundColor: balanceSubBg, marginLeft: 12 }]}>
             <Caption style={[styles.balanceSubLabel, { color: balanceFg + 'AA' }]}>{t('finance.today_expenses')}</Caption>
-            <Body style={[styles.balanceSubValue, { color: colors.dangerSoft }]}> 
-              -{todayExpenses > 0
-                ? `€${todayExpenses.toFixed(2).replace('.', ',')}`
-                : '€0,00'}
+            <Body style={[styles.balanceSubValue, { color: colors.dangerSoft }]}>
+              {todayExpenses > 0 ? formatFinanceSignedAmount(-todayExpenses) : formatFinanceAmount(0)}
             </Body>
           </View>
         </View>
       </ThemedCard>
 
-      {/* Stat grid */}
       <View style={styles.statGrid}>
-        <StatCard icon="💚" label={t('finance.income').toUpperCase()} value={formatEUR(summary?.income ?? 0)} />
-        <StatCard icon="🔴" label={t('finance.expense').toUpperCase()} value={formatEUR(summary?.expense ?? 0)} valueColor={colors.danger} />
-        <StatCard icon="💙" label={t('finance.savings').toUpperCase()} value={formatEUR(summary?.savings ?? 0)} />
-        <StatCard icon="🟡" label={t('finance.loans').toUpperCase()} value={formatEUR(summary?.loanPayments ?? 0)} />
+        <StatCard
+          leading={<Text style={styles.statIcon}>💚</Text>}
+          label={t('finance.income').toUpperCase()}
+          value={formatFinanceAmount(summary?.income ?? 0)}
+          cardStyle={styles.statCard}
+        />
+        <StatCard
+          leading={<Text style={styles.statIcon}>🔴</Text>}
+          label={t('finance.expense').toUpperCase()}
+          value={formatFinanceAmount(summary?.expense ?? 0)}
+          valueColor={colors.danger}
+          cardStyle={styles.statCard}
+        />
+        <StatCard
+          leading={<Text style={styles.statIcon}>💙</Text>}
+          label={t('finance.savings').toUpperCase()}
+          value={formatFinanceAmount(summary?.savings ?? 0)}
+          cardStyle={styles.statCard}
+        />
+        <StatCard
+          leading={<Text style={styles.statIcon}>🟡</Text>}
+          label={t('finance.loans').toUpperCase()}
+          value={formatFinanceAmount(summary?.loanPayments ?? 0)}
+          cardStyle={styles.statCard}
+        />
       </View>
 
-      {/* Recent transactions */}
       <View style={styles.sectionHeader}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recent').toUpperCase()}</Micro>
         <Button label={t('finance.view_all')} variant="secondary" fullWidth={false} onPress={() => router.navigate('/finance/movimientos')} />
       </View>
 
       <ThemedCard style={styles.txList}>
-        {recentTx.length === 0 ? (
+        {recentTransactions.length === 0 ? (
           <Caption color="subtext" align="center" style={styles.emptyText}>{t('finance.no_transactions')}</Caption>
         ) : null}
-        {recentTx.map((tx: any) => (
-          <TransactionRow
-            key={tx.id}
-            tx={tx}
-            categoryName={categoryMap.get(tx.categoryId) ?? tx.kind}
-          />
+        {recentTransactions.map((transaction) => (
+          <FinanceTransactionRow key={transaction.tx.id} {...transaction} />
         ))}
       </ThemedCard>
     </Screen>
@@ -239,22 +122,14 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 16,
   },
+  scopeSelectorWrap: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+  },
   pageTitle: {},
   pageSubtitle: {
     marginTop: 2,
   },
-  monthNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  monthArrow: { padding: 2 },
-  monthArrowText: { fontWeight: '700' },
-  monthLabel: { fontWeight: '700' },
   balanceCard: {
     marginHorizontal: 16,
     marginBottom: 16,
@@ -297,14 +172,8 @@ const styles = StyleSheet.create({
     width: '47%',
     flexGrow: 1,
   },
-  statIcon: { fontSize: 24, marginBottom: 8 },
-  statLabel: {
-    letterSpacing: 0.8,
-    marginBottom: 4,
-  },
-  statValue: {
-    fontWeight: '700',
-    letterSpacing: -0.3,
+  statIcon: {
+    fontSize: 24,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -320,26 +189,6 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 24,
   },
-  txRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  txIconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  txIcon: { fontSize: 20 },
-  txInfo: { flex: 1 },
-  txName: { fontWeight: '700', marginBottom: 2 },
-  txMeta: {},
-  txAmount: { fontWeight: '700' },
   emptyText: {
     padding: 24,
   },

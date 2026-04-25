@@ -16,7 +16,7 @@ export function toMonthKey(date: Date): string {
 export function useFinanceDashboard(monthKey?: string) {
   const { getScopeQueryParams } = useFinanceScope();
   const resolvedMonthKey = useMemo(() => monthKey ?? toMonthKey(new Date()), [monthKey]);
-  const scopeQueryParams = getScopeQueryParams();
+  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
   const dashboard = useCachedQuery(api.finance.getFinanceDashboard, {
     monthKey: resolvedMonthKey,
