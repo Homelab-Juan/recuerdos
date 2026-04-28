@@ -6,7 +6,7 @@ import { useTheme } from '@/ui/theme';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { FinanceAmountField, FinanceTransactionRow } from '../components';
-import { useFinanceTransactionsData } from '../hooks';
+import { useFinanceTransactionsData, type FinanceTransactionFilter } from '../hooks';
 import type { FinanceTransactionKind } from '../types/finance.types';
 import { toDayKey } from '../utils';
 
@@ -29,7 +29,7 @@ function getKindLabel(kind: FinanceKindFull): string {
   }
 }
 
-type FilterType = 'all' | FinanceKindFull;
+type FilterType = FinanceTransactionFilter;
 const FILTERS: readonly FilterType[] = ['all', 'expense', 'income', 'transfer'];
 function getFilterLabel(filter: FilterType): string {
   switch (filter) {

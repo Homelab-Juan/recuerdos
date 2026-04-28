@@ -23,7 +23,7 @@ export function FinanceTransactionRow({ tx, categoryName, detail, style }: Finan
         <Text style={styles.icon}>{icon}</Text>
       </View>
       <View style={styles.info}>
-        <Body style={styles.name}>{tx.name ?? categoryName ?? t('finance.transaction_singular')}</Body>
+        <Body style={styles.name}>{categoryName ?? t('finance.transaction_singular')}</Body>
         <Caption color="subtext" style={styles.meta}>{detail}</Caption>
       </View>
       <Body style={[styles.amount, { color: amountColor }]}>{formatFinanceTransactionAmount(tx.amount, tx.kind)}</Body>

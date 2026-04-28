@@ -2,6 +2,258 @@ import { authTables } from "@convex-dev/auth/server";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import {
+    workoutActiveEnergyDataValidator,
+    workoutHeartRateDataValidator,
+} from "./shared/workoutData";
+
+const financeTransactionDataValidator = v.object({
+  accountId: v.id("trackerItems"),
+  amount: v.number(),
+  categoryId: v.id("trackerItems"),
+  kind: v.union(
+    v.literal("income"),
+    v.literal("expense"),
+    v.literal("transfer"),
+    v.literal("loan_payment"),
+    v.literal("saving"),
+  ),
+  toAccountId: v.optional(v.id("trackerItems")),
+  loanId: v.optional(v.id("trackerItems")),
+  savingId: v.optional(v.id("trackerItems")),
+  splitGroupId: v.optional(v.string()),
+  splitStatus: v.optional(v.union(v.literal("draft"), v.literal("final"))),
+  externalRef: v.optional(v.string()),
+  participants: v.optional(
+    v.array(
+      v.object({
+        userId: v.id("users"),
+        share: v.number(),
+      }),
+    ),
+  ),
+  tags: v.optional(v.array(v.string())),
+  receiptPath: v.optional(v.string()),
+});
+
+const healthWeightEventDataValidator = v.object({
+  entryType: v.literal("weight"),
+  weight: v.number(),
+  note: v.optional(v.string()),
+  sourceDetail: v.optional(v.string()),
+});
+
+const healthStepsEventDataValidator = v.object({
+  entryType: v.literal("steps"),
+  steps: v.number(),
+  note: v.optional(v.string()),
+  sourceDetail: v.optional(v.string()),
+});
+
+const healthCaloriesEventDataValidator = v.object({
+  entryType: v.literal("calories"),
+  calories: v.number(),
+  note: v.optional(v.string()),
+  sourceDetail: v.optional(v.string()),
+});
+
+const healthMeasurementValuesValidator = v.object({
+  systolic: v.optional(v.number()),
+  diastolic: v.optional(v.number()),
+  glucose: v.optional(v.number()),
+});
+
+const healthMeasurementPayloadValidator = v.object({
+  type: v.union(v.literal("blood_pressure"), v.literal("glucose")),
+  values: healthMeasurementValuesValidator,
+  unit: v.string(),
+  note: v.optional(v.string()),
+});
+
+const healthInjectionPayloadValidator = v.object({
+  medication: v.string(),
+  doseMg: v.number(),
+  site: v.string(),
+  cycleLength: v.optional(v.number()),
+  notes: v.optional(v.string()),
+});
+
+const healthSideEffectEntryValidator = v.object({
+  effect: v.string(),
+  severity: v.optional(v.number()),
+});
+
+const healthInjectionDayEffectsPayloadValidator = v.object({
+  sideEffects: v.array(healthSideEffectEntryValidator),
+  notes: v.optional(v.string()),
+});
+
+const healthMeasurementLegacyPayloadValidator = v.union(
+  v.object({
+    systolic: v.number(),
+    diastolic: v.number(),
+    note: v.optional(v.string()),
+  }),
+  v.object({
+    glucose: v.number(),
+    note: v.optional(v.string()),
+  }),
+);
+
+const trackerEventDataValidator = v.union(
+  financeTransactionDataValidator,
+  healthWeightEventDataValidator,
+  healthStepsEventDataValidator,
+  healthCaloriesEventDataValidator,
+  v.object({
+    entryType: v.literal("measurements"),
+    body_fat: v.optional(v.number()),
+    waist: v.optional(v.number()),
+    hips: v.optional(v.number()),
+    chest: v.optional(v.number()),
+    arms: v.optional(v.number()),
+    thighs: v.optional(v.number()),
+    calves: v.optional(v.number()),
+    neck: v.optional(v.number()),
+    note: v.optional(v.string()),
+  }),
+  v.object({
+    entryType: v.literal("health"),
+    subType: v.literal("injection"),
+    payload: healthInjectionPayloadValidator,
+  }),
+  v.object({
+    entryType: v.literal("health"),
+    subType: v.literal("injection_day_effects"),
+    payload: healthInjectionDayEffectsPayloadValidator,
+  }),
+  v.object({
+    entryType: v.literal("health"),
+    subType: v.literal("measurement"),
+    payload: healthMeasurementPayloadValidator,
+  }),
+  v.object({
+    entryType: v.literal("health"),
+    subType: v.literal("blood_pressure"),
+    payload: healthMeasurementLegacyPayloadValidator,
+  }),
+  v.object({
+    entryType: v.literal("health"),
+    subType: v.literal("blood_glucose"),
+    payload: healthMeasurementLegacyPayloadValidator,
+  }),
+  v.object({
+    entryType: v.literal("injection"),
+    medication: v.string(),
+    doseMg: v.number(),
+    site: v.string(),
+  }),
+  v.object({
+    entryType: v.literal("side_effects"),
+    sideEffects: v.array(v.string()),
+    notes: v.optional(v.string()),
+  }),
+);
+
+const financeCategoryAttributesValidator = v.object({
+  name: v.string(),
+  type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan")),
+  parentId: v.optional(v.id("trackerItems")),
+  color: v.optional(v.string()),
+  icon: v.optional(v.string()),
+});
+
+const financeAccountAttributesValidator = v.object({
+  name: v.string(),
+  type: v.union(v.literal("bank"), v.literal("cash"), v.literal("virtual")),
+  currency: v.literal("EUR"),
+  initialBalance: v.number(),
+});
+
+const financePlanAttributesValidator = v.object({
+  type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan_payment")),
+  categoryId: v.id("trackerItems"),
+  amount: v.number(),
+  frequency: v.union(v.literal("monthly"), v.literal("yearly"), v.literal("custom")),
+  month: v.optional(v.number()),
+  startDate: v.string(),
+  endDate: v.optional(v.string()),
+  proration: v.union(v.literal("none"), v.literal("monthly")),
+  variability: v.union(v.literal("fixed"), v.literal("variable")),
+});
+
+const financeLoanAttributesValidator = v.object({
+  name: v.string(),
+  principal: v.number(),
+  interestRate: v.number(),
+  termMonths: v.number(),
+  startDate: v.string(),
+  type: v.union(v.literal("external"), v.literal("internal")),
+});
+
+const financeSavingAttributesValidator = v.object({
+  name: v.string(),
+  targetAmount: v.number(),
+  targetDate: v.optional(v.string()),
+});
+
+const trackerItemAttributesValidator = v.union(
+  financeCategoryAttributesValidator,
+  financeAccountAttributesValidator,
+  financePlanAttributesValidator,
+  financeLoanAttributesValidator,
+  financeSavingAttributesValidator,
+);
+
+const financeTrackerConfigValidator = v.object({
+  currency: v.literal("EUR"),
+  initializedAt: v.optional(v.number()),
+});
+
+const healthStepsTrackerConfigValidator = v.object({
+  unit: v.optional(v.literal("steps")),
+  goalDaily: v.optional(v.number()),
+  monthlyGoalDailySteps: v.optional(v.number()),
+});
+
+const healthWeightTrackerConfigValidator = v.object({
+  unit: v.optional(v.literal("kg")),
+});
+
+const healthCaloriesTrackerConfigValidator = v.object({
+  unit: v.optional(v.literal("cal")),
+  goalDaily: v.optional(v.number()),
+  goalDailyCalories: v.optional(v.number()),
+});
+
+const healthMedicationTrackerConfigValidator = v.object({
+  selectedMedication: v.optional(
+    v.union(
+      v.literal("mounjaro"),
+      v.literal("ozempic"),
+      v.literal("wegovy"),
+      v.literal("zepbound"),
+      v.literal("semaglutide"),
+      v.literal("tirzepatide"),
+      v.literal("none"),
+    ),
+  ),
+  intervalDays: v.optional(v.number()),
+});
+
+const healthMeasurementTrackerConfigValidator = v.object({
+  fields: v.optional(v.array(v.string())),
+});
+
+const userTrackerConfigValidator = v.union(
+  financeTrackerConfigValidator,
+  healthStepsTrackerConfigValidator,
+  healthWeightTrackerConfigValidator,
+  healthCaloriesTrackerConfigValidator,
+  healthMedicationTrackerConfigValidator,
+  healthMeasurementTrackerConfigValidator,
+);
+
 // ─── Index Strategy ───────────────────────────────────────────────────────────
 //
 //  routines          by_user [userId]              → list user's routines (O(n routines))
@@ -134,8 +386,8 @@ const schema = defineSchema({
       temperature: v.optional(v.number()),              // °C
       humidity: v.optional(v.number()),                 // percentage
       // Raw arrays for histograms/detailed analysis (for future enhancements)
-      heartRateData: v.optional(v.array(v.any())),     // Array of {date, avg, min, max, source, units}
-      activeEnergyData: v.optional(v.array(v.any())),  // Array of {date, qty, source, units}
+      heartRateData: v.optional(v.array(workoutHeartRateDataValidator)),     // Array of {date, avg, min, max, source, units}
+      activeEnergyData: v.optional(v.array(workoutActiveEnergyDataValidator)),  // Array of {date, qty, source, units}
     }),
     // User-supplied metadata (survives HealthKit migration cleanly)
     userMeta: v.object({
@@ -161,7 +413,7 @@ const schema = defineSchema({
     name: v.string(),
     enabled: v.boolean(),
     sortOrder: v.number(),
-    config: v.any(),
+    config: userTrackerConfigValidator,
     lastEventAt: v.optional(v.number()),
     archivedAt: v.optional(v.number()),
   })
@@ -206,7 +458,7 @@ const schema = defineSchema({
     parentEventId: v.optional(v.id("trackerEvents")),
     cycleDay: v.optional(v.number()),
     cycleLength: v.optional(v.number()),
-    data: v.any(),
+    data: trackerEventDataValidator,
     source: v.optional(v.string()),
     tags: v.optional(v.array(v.string())),
     deletedAt: v.optional(v.number()),
@@ -232,7 +484,7 @@ const schema = defineSchema({
     parentId: v.optional(v.id("trackerItems")),
     name: v.string(),
     status: v.string(),
-    attributes: v.any(),
+    attributes: trackerItemAttributesValidator,
     tags: v.optional(v.array(v.string())),
     archivedAt: v.optional(v.number()),
     deletedAt: v.optional(v.number()),
@@ -259,7 +511,7 @@ const schema = defineSchema({
     startDayKey: v.string(),
     estimatedGoalDayKey: v.optional(v.string()),
     active: v.boolean(),
-    config: v.optional(v.any()),
+    config: v.optional(v.record(v.string(), v.any())),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

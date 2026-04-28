@@ -3,6 +3,13 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { httpAction, internalMutation } from "./_generated/server";
+import { parseDayKey, toDayKey } from "./shared/dateUtils";
+import {
+    type WorkoutActiveEnergyData,
+    type WorkoutHeartRateData,
+    workoutActiveEnergyDataValidator,
+    workoutHeartRateDataValidator,
+} from "./shared/workoutData";
 
 type ParsedPayload = {
   secret: string;
@@ -21,25 +28,6 @@ type HealthKitMeasure = {
   units?: string;
 };
 
-type HeartRateData = {
-  date?: string;
-  Avg?: number;
-  Min?: number;
-  Max?: number;
-  avg?: number;
-  min?: number;
-  max?: number;
-  source?: string;
-  units?: string;
-};
-
-type ActiveEnergyData = {
-  date?: string;
-  qty?: number;
-  source?: string;
-  units?: string;
-};
-
 type WorkoutPayload = {
   id: string;
   name: string;
@@ -47,7 +35,7 @@ type WorkoutPayload = {
   end: string;
   duration: number;
   activeEnergyBurned?: HealthKitMeasure;
-  activeEnergy?: ActiveEnergyData[];
+  activeEnergy?: WorkoutActiveEnergyData[];
   avgHeartRate?: HealthKitMeasure;
   maxHeartRate?: HealthKitMeasure;
   heartRate?: {
@@ -55,16 +43,20 @@ type WorkoutPayload = {
     max?: HealthKitMeasure;
     min?: HealthKitMeasure;
   };
-  heartRateData?: HeartRateData[];
+  heartRateData?: WorkoutHeartRateData[];
   intensity?: HealthKitMeasure;
   temperature?: HealthKitMeasure;
   humidity?: HealthKitMeasure;
-  metadata?: unknown;
+  metadata?: Record<string, any>;
 };
 
 type ParsedWorkoutsPayload = {
   workouts: WorkoutPayload[];
 };
+
+type TrackerEventData = NonNullable<Doc<"trackerEvents">["data"]>;
+type IngestionEntryType = "steps" | "weight" | "calories";
+type IngestionHealthData = Extract<TrackerEventData, { entryType: IngestionEntryType }>;
 
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -74,18 +66,6 @@ function jsonResponse(status: number, body: Record<string, unknown>): Response {
       "cache-control": "no-store",
     },
   });
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-function toDayKey(date: Date): string {
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
-}
-
-function parseDayKey(dayKey: string): Date {
-  return new Date(`${dayKey}T12:00:00.000Z`);
 }
 
 function toMonthKey(dayKey: string): string {
@@ -296,7 +276,7 @@ async function upsertDayEvent(
     trackerType: "steps" | "weight" | "calories";
     dayKey: string;
     occurredAt: number;
-    data: Record<string, unknown>;
+    data: IngestionHealthData;
     source: string;
   },
 ) {
@@ -310,7 +290,8 @@ async function upsertDayEvent(
   const matching = candidates
     .filter((event: Doc<"trackerEvents">) => {
       if (event.deletedAt) return false;
-      const eventData = (event.data ?? {}) as Record<string, unknown>;
+      const eventData = event.data;
+      if (!eventData || !("entryType" in eventData)) return false;
       return eventData.entryType === args.data.entryType;
     })
     .sort((a: Doc<"trackerEvents">, b: Doc<"trackerEvents">) => b.occurredAt - a.occurredAt);
@@ -637,7 +618,7 @@ function parseWorkoutsDecodedPayload(decodedJson: string): ParsedWorkoutsPayload
       end,
       duration,
       activeEnergyBurned: w.activeEnergyBurned as HealthKitMeasure | undefined,
-      activeEnergy: w.activeEnergy as ActiveEnergyData[] | undefined,
+      activeEnergy: w.activeEnergy as WorkoutActiveEnergyData[] | undefined,
       avgHeartRate: w.avgHeartRate as HealthKitMeasure | undefined,
       maxHeartRate: w.maxHeartRate as HealthKitMeasure | undefined,
       heartRate: w.heartRate as
@@ -647,11 +628,14 @@ function parseWorkoutsDecodedPayload(decodedJson: string): ParsedWorkoutsPayload
             min?: HealthKitMeasure;
           }
         | undefined,
-      heartRateData: w.heartRateData as HeartRateData[] | undefined,
+      heartRateData: w.heartRateData as WorkoutHeartRateData[] | undefined,
       intensity: w.intensity as HealthKitMeasure | undefined,
       temperature: w.temperature as HealthKitMeasure | undefined,
       humidity: w.humidity as HealthKitMeasure | undefined,
-      metadata: w.metadata,
+      metadata:
+        w.metadata && typeof w.metadata === "object" && !Array.isArray(w.metadata)
+          ? (w.metadata as Record<string, any>)
+          : undefined,
     });
   }
 
@@ -690,9 +674,9 @@ export const ingestWorkoutPayloadInternal = internalMutation({
         intensity: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
         temperature: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
         humidity: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
-        heartRateData: v.optional(v.array(v.any())),
-        activeEnergy: v.optional(v.array(v.any())),
-        metadata: v.optional(v.any()),
+        heartRateData: v.optional(v.array(workoutHeartRateDataValidator)),
+        activeEnergy: v.optional(v.array(workoutActiveEnergyDataValidator)),
+        metadata: v.optional(v.record(v.string(), v.any())),
       }),
     ),
     requestHash: v.string(),

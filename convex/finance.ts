@@ -1,8 +1,21 @@
+import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { requireAuth } from "./authHelpers";
+import { __testOnly_calculateYearlyProratedMonthlyAmount } from "./finance/proration";
+import {
+  getScopedRows,
+  matchesScope,
+  normalizeScopeArgs,
+  requireGroupMembership,
+  type FinanceScope,
+  type ScopeArgs,
+} from "./finance/scope";
+import { dayKeyToDate, ensureDayKey, pad, toDayKey } from "./shared/dateUtils";
+
+export { __testOnly_calculateYearlyProratedMonthlyAmount };
 
 const FINANCE_TRACKER_TYPES = {
   transaction: "finance_transaction",
@@ -40,14 +53,8 @@ type FinanceTransactionKind = (typeof TRANSACTION_KINDS)[number];
 type FinanceCategoryType = (typeof CATEGORY_TYPES)[number];
 type FinancePlanFrequency = (typeof PLAN_FREQUENCIES)[number];
 type FinancePlanType = (typeof PLAN_TYPES)[number];
+type FinancePlanProration = (typeof PLAN_PRORATION)[number];
 type FinanceSplitStatus = "draft" | "final";
-type FinanceScope = "personal" | "group" | "all";
-
-type ScopeArgs = {
-  scope: FinanceScope;
-  groupId?: Id<"finance_groups">;
-};
-
 const KIND_TO_CATEGORY_TYPE: Record<FinanceTransactionKind, FinanceCategoryType | null> = {
   income: "income",
   expense: "expense",
@@ -67,33 +74,81 @@ type FinanceTransactionData = {
   splitGroupId?: string;
   splitStatus?: FinanceSplitStatus;
   externalRef?: string;
-  participants?: Array<{
+  participants?: {
     userId: Id<"users">;
     share: number;
-  }>;
+  }[];
   tags?: string[];
   receiptPath?: string;
 };
 
 type FinanceCategoryData = {
+  name: string;
+  type: FinanceCategoryType;
+  parentId?: Id<"trackerItems">;
+  color?: string;
+  icon?: string;
+};
+
+type FinanceAccountData = {
+  name: string;
+  type: (typeof ACCOUNT_TYPES)[number];
+  currency: "EUR";
+  initialBalance: number;
+};
+
+type FinancePlanData = {
+  type: FinancePlanType;
+  categoryId: Id<"trackerItems">;
+  amount: number;
+  frequency: FinancePlanFrequency;
+  month?: number;
+  startDate: string;
+  endDate?: string;
+  proration: FinancePlanProration;
   variability: "fixed" | "variable";
 };
 
-function pad(n: number): string {
-  return String(n).padStart(2, "0");
-}
+type FinanceLoanData = {
+  name: string;
+  principal: number;
+  interestRate: number;
+  termMonths: number;
+  startDate: string;
+  type: (typeof LOAN_TYPES)[number];
+};
 
-function toDayKey(date: Date): string {
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
-}
+type FinanceSavingData = {
+  name: string;
+  targetAmount: number;
+  targetDate?: string;
+};
 
 function dayKeyToUtcMs(dayKey: string): number {
-  return new Date(`${dayKey}T00:00:00.000Z`).getTime();
+  return dayKeyToDate(dayKey).getTime();
 }
 
 function parseMonthKey(monthKey: string): { year: number; month: number } {
   const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
+  if (!match) {
+    throw new Error("monthKey invalido");
   }
+
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  if (month < 1 || month > 12) {
+    throw new Error("monthKey invalido");
+  }
+
+  return { year, month };
+}
+
+function getMonthRange(monthKey: string): { startMs: number; endMsExclusive: number } {
+  const { year, month } = parseMonthKey(monthKey);
+  return {
+    startMs: Date.UTC(year, month - 1, 1, 0, 0, 0, 0),
+    endMsExclusive: Date.UTC(year, month, 1, 0, 0, 0, 0),
+  };
 }
 
 function ensureDateWindow(startDate: string, endDate?: string): void {
@@ -115,22 +170,6 @@ function normalizeExternalRef(value?: string): string | undefined {
   if (!value) return undefined;
   const normalized = value.trim();
   return normalized.length > 0 ? normalized : undefined;
-}
-
-function normalizeScopeArgs(args: ScopeArgs): ScopeArgs {
-  if (args.scope === "group" && !args.groupId) {
-    throw new Error("groupId es obligatorio cuando scope=group");
-  }
-  if (args.scope !== "group" && args.groupId) {
-    throw new Error("groupId solo se permite cuando scope=group");
-  }
-  return args;
-}
-
-function matchesScope(groupId: Id<"finance_groups"> | undefined, scopeArgs: ScopeArgs): boolean {
-  if (scopeArgs.scope === "personal") return !groupId;
-  if (scopeArgs.scope === "group") return groupId === scopeArgs.groupId;
-  return true;
 }
 
 function normalizeName(value: string): string {
@@ -221,19 +260,6 @@ function assertUserHasAccess(
   throw new Error("Elemento no encontrado");
 }
 
-async function requireGroupMembership(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-  groupId: Id<"finance_groups">,
-  userGroupIds?: Id<"finance_groups">[],
-): Promise<Doc<"finance_groups">> {
-  const group = await ctx.db.get(groupId);
-  if (!group) throw new Error("Grupo no encontrado");
-  const allowed = userGroupIds ? userGroupIds.includes(groupId) : group.ownerId === userId;
-  if (!allowed) throw new Error("Sin acceso al grupo");
-  return group;
-}
-
 function assertSameScope(
   entityLabel: string,
   expectedGroupId: Id<"finance_groups"> | undefined,
@@ -244,15 +270,15 @@ function assertSameScope(
 }
 
 function normalizeParticipants(
-  participants?: Array<{ userId: Id<"users">; share: number }>,
-): Array<{ userId: Id<"users">; share: number }> | undefined {
+  participants?: { userId: Id<"users">; share: number }[],
+): { userId: Id<"users">; share: number }[] | undefined {
   if (!participants || participants.length === 0) return undefined;
   return participants;
 }
 
 async function validateParticipants(
   ctx: QueryCtx | MutationCtx,
-  participants: Array<{ userId: Id<"users">; share: number }> | undefined,
+  participants: { userId: Id<"users">; share: number }[] | undefined,
   amount: number,
   group: Doc<"finance_groups"> | null,
 ): Promise<void> {
@@ -341,39 +367,26 @@ async function getFinanceCategories(
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
 ): Promise<Doc<"trackerItems">[]> {
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
-  let categories: Doc<"trackerItems">[] = [];
-
-  if (normalizedScope.scope === "personal") {
-    categories = await ctx.db
-      .query("trackerItems")
-      .withIndex("by_user_tracker_type", (q) => q.eq("userId", userId).eq("trackerType", FINANCE_TRACKER_TYPES.category))
-      .take(MAX_SCOPED_QUERY_ROWS);
-  } else if (normalizedScope.scope === "group") {
-    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-    categories = await ctx.db
-      .query("trackerItems")
-      .withIndex("by_group_tracker_type", (q) =>
-        q.eq("groupId", normalizedScope.groupId).eq("trackerType", FINANCE_TRACKER_TYPES.category),
-      )
-      .take(MAX_SCOPED_QUERY_ROWS);
-  } else {
-    const personal = await ctx.db
-      .query("trackerItems")
-      .withIndex("by_user_tracker_type", (q) => q.eq("userId", userId).eq("trackerType", FINANCE_TRACKER_TYPES.category))
-      .take(MAX_SCOPED_QUERY_ROWS);
-
-    const grouped = await Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("trackerItems")
-          .withIndex("by_group_tracker_type", (q) => q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.category))
-          .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    );
-
-    categories = [...personal, ...grouped.flat()];
-  }
+  const categories = await getScopedRows(
+    ctx,
+    userId,
+    userGroupIds,
+    scopeArgs,
+    () =>
+      ctx.db
+        .query("trackerItems")
+        .withIndex("by_user_tracker_type", (q) =>
+          q.eq("userId", userId).eq("trackerType", FINANCE_TRACKER_TYPES.category),
+        )
+        .take(MAX_SCOPED_QUERY_ROWS),
+    (groupId) =>
+      ctx.db
+        .query("trackerItems")
+        .withIndex("by_group_tracker_type", (q) =>
+          q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.category),
+        )
+        .take(MAX_SCOPED_QUERY_ROWS),
+  );
 
   return categories.filter((item) => !item.deletedAt);
 }
@@ -481,10 +494,10 @@ function coerceTransactionFromDoc(doc: Doc<"trackerEvents">): (FinanceTransactio
     ...(doc.tags ? { tags: doc.tags } : {}),
     ...(dataObj && Array.isArray(dataObj.participants)
       ? {
-          participants: dataObj.participants as Array<{
+          participants: dataObj.participants as {
             userId: Id<"users">;
             share: number;
-          }>,
+          }[],
         }
       : {}),
     ...(dataObj && "receiptPath" in dataObj
@@ -524,26 +537,6 @@ function getPlannedAmountForMonth(plan: FinancePlanData, monthKey: string): numb
   return plan.amount;
 }
 
-function toMonthOrdinal(dayKey: string): number {
-  ensureDayKey(dayKey);
-  const year = Number.parseInt(dayKey.slice(0, 4), 10);
-  const month = Number.parseInt(dayKey.slice(5, 7), 10);
-  return year * 12 + (month - 1);
-}
-
-function countActiveMonthsInRange(startDate: string, endDate?: string): number {
-  const start = toMonthOrdinal(startDate);
-  const end = endDate ? toMonthOrdinal(endDate) : start + 11;
-  return Math.max(end - start + 1, 1);
-}
-
-export function __testOnly_calculateYearlyProratedMonthlyAmount(
-  plan: Pick<FinancePlanData, "amount" | "startDate" | "endDate">,
-): number {
-  const activeMonths = countActiveMonthsInRange(plan.startDate, plan.endDate);
-  return plan.amount / activeMonths;
-}
-
 function planAppliesToMonth(plan: FinancePlanData, monthKey: string): boolean {
   const { year, month } = parseMonthKey(monthKey);
   const monthStart = `${year}-${pad(month)}-01`;
@@ -567,14 +560,14 @@ function groupTotalsByCategory(
   categories: Doc<"trackerItems">[],
   baseTotals: Map<Id<"trackerItems">, number>,
 ): {
-  rows: Array<{
+  rows: {
     categoryId: Id<"trackerItems">;
     parentId?: Id<"trackerItems">;
     name: string;
     type: FinanceCategoryType;
     total: number;
     isLeaf: boolean;
-  }>;
+  }[];
 } {
   const categoryMap = new Map<Id<"trackerItems">, Doc<"trackerItems">>();
   const childrenMap = new Map<Id<"trackerItems">, Id<"trackerItems">[]>();
@@ -635,37 +628,25 @@ async function listScopedTrackerItems(
   trackerType: string,
   scopeArgs: ScopeArgs,
 ): Promise<Doc<"trackerItems">[]> {
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
-
-  if (normalizedScope.scope === "personal") {
-    const rows = await ctx.db
-      .query("trackerItems")
-      .withIndex("by_user_tracker_type", (q) => q.eq("userId", userId).eq("trackerType", trackerType))
-      .take(MAX_SCOPED_QUERY_ROWS);
-    return rows.filter((row) => !row.groupId);
-  }
-
-  if (normalizedScope.scope === "group") {
-    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-    return await ctx.db
-      .query("trackerItems")
-      .withIndex("by_group_tracker_type", (q) => q.eq("groupId", normalizedScope.groupId).eq("trackerType", trackerType))
-      .take(MAX_SCOPED_QUERY_ROWS);
-  }
-
-  const personal = await ctx.db
-    .query("trackerItems")
-    .withIndex("by_user_tracker_type", (q) => q.eq("userId", userId).eq("trackerType", trackerType))
-    .take(MAX_SCOPED_QUERY_ROWS);
-  const grouped = await Promise.all(
-    userGroupIds.map((groupId) =>
+  const rows = await getScopedRows(
+    ctx,
+    userId,
+    userGroupIds,
+    scopeArgs,
+    () =>
+      ctx.db
+        .query("trackerItems")
+        .withIndex("by_user_tracker_type", (q) => q.eq("userId", userId).eq("trackerType", trackerType))
+        .take(MAX_SCOPED_QUERY_ROWS)
+        .then((items) => items.filter((row) => !row.groupId)),
+    (groupId) =>
       ctx.db
         .query("trackerItems")
         .withIndex("by_group_tracker_type", (q) => q.eq("groupId", groupId).eq("trackerType", trackerType))
         .take(MAX_SCOPED_QUERY_ROWS),
-    ),
   );
-  return [...personal.filter((row) => !row.groupId), ...grouped.flat()];
+
+  return rows;
 }
 
 async function listFinanceTransactionsInMonth(
@@ -674,60 +655,36 @@ async function listFinanceTransactionsInMonth(
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   monthKey: string,
-): Promise<Array<FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> }>> {
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
-
+): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
   const { startMs, endMsExclusive } = getMonthRange(monthKey);
-  let docs: Doc<"trackerEvents">[] = [];
-
-  if (normalizedScope.scope === "personal") {
-    const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
-    if (!tracker) return [];
-    docs = await ctx.db
-      .query("trackerEvents")
-      .withIndex("by_user_tracker_time", (q) =>
-        q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-      )
-      .take(MAX_SCOPED_QUERY_ROWS);
-  } else if (normalizedScope.scope === "group") {
-    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-    docs = await ctx.db
-      .query("trackerEvents")
-      .withIndex("by_group_tracker_time", (q) =>
-        q
-          .eq("groupId", normalizedScope.groupId)
-          .eq("trackerType", FINANCE_TRACKER_TYPES.transaction)
-          .gte("occurredAt", startMs)
-          .lt("occurredAt", endMsExclusive),
-      )
-          .take(MAX_SCOPED_QUERY_ROWS);
-  } else {
-    const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
-    const personal = tracker
-      ? await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_tracker_time", (q) =>
-            q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS)
-      : [];
-
-    const grouped = await Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("trackerEvents")
-          .withIndex("by_group_tracker_time", (q) =>
-            q
-              .eq("groupId", groupId)
-              .eq("trackerType", FINANCE_TRACKER_TYPES.transaction)
-              .gte("occurredAt", startMs)
-              .lt("occurredAt", endMsExclusive),
-          )
-              .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    );
-    docs = [...personal, ...grouped.flat()];
-  }
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+  const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
+  const docs = await getScopedRows(
+    ctx,
+    userId,
+    userGroupIds,
+    scopeArgs,
+    () =>
+      tracker
+        ? ctx.db
+            .query("trackerEvents")
+            .withIndex("by_user_tracker_time", (q) =>
+              q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS)
+        : Promise.resolve([] as Doc<"trackerEvents">[]),
+    (groupId) =>
+      ctx.db
+        .query("trackerEvents")
+        .withIndex("by_group_tracker_time", (q) =>
+          q
+            .eq("groupId", groupId)
+            .eq("trackerType", FINANCE_TRACKER_TYPES.transaction)
+            .gte("occurredAt", startMs)
+            .lt("occurredAt", endMsExclusive),
+        )
+        .take(MAX_SCOPED_QUERY_ROWS),
+  );
 
   return docs
     .map(coerceTransactionFromDoc)
@@ -743,62 +700,39 @@ async function listAllFinanceTransactions(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
-): Promise<Array<FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> }>> {
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
-
+): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
   const now = new Date();
   const startYear = now.getUTCFullYear() - MAX_MONTHLY_RANGE_YEARS;
   const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
   const endMsExclusive = Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
-
-  let docs: Doc<"trackerEvents">[] = [];
-  if (normalizedScope.scope === "personal") {
-    const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
-    if (!tracker) return [];
-    docs = await ctx.db
-      .query("trackerEvents")
-      .withIndex("by_user_tracker_time", (q) =>
-        q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-      )
-      .take(MAX_SCOPED_QUERY_ROWS);
-  } else if (normalizedScope.scope === "group") {
-    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-    docs = await ctx.db
-      .query("trackerEvents")
-      .withIndex("by_group_tracker_time", (q) =>
-        q
-          .eq("groupId", normalizedScope.groupId)
-          .eq("trackerType", FINANCE_TRACKER_TYPES.transaction)
-          .gte("occurredAt", startMs)
-          .lt("occurredAt", endMsExclusive),
-      )
-          .take(MAX_SCOPED_QUERY_ROWS);
-  } else {
-    const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
-    const personal = tracker
-      ? await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_tracker_time", (q) =>
-            q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS)
-      : [];
-    const grouped = await Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("trackerEvents")
-          .withIndex("by_group_tracker_time", (q) =>
-            q
-              .eq("groupId", groupId)
-              .eq("trackerType", FINANCE_TRACKER_TYPES.transaction)
-              .gte("occurredAt", startMs)
-              .lt("occurredAt", endMsExclusive),
-          )
-              .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    );
-    docs = [...personal, ...grouped.flat()];
-  }
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+  const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
+  const docs = await getScopedRows(
+    ctx,
+    userId,
+    userGroupIds,
+    scopeArgs,
+    () =>
+      tracker
+        ? ctx.db
+            .query("trackerEvents")
+            .withIndex("by_user_tracker_time", (q) =>
+              q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS)
+        : Promise.resolve([] as Doc<"trackerEvents">[]),
+    (groupId) =>
+      ctx.db
+        .query("trackerEvents")
+        .withIndex("by_group_tracker_time", (q) =>
+          q
+            .eq("groupId", groupId)
+            .eq("trackerType", FINANCE_TRACKER_TYPES.transaction)
+            .gte("occurredAt", startMs)
+            .lt("occurredAt", endMsExclusive),
+        )
+        .take(MAX_SCOPED_QUERY_ROWS),
+  );
 
   return docs
     .map(coerceTransactionFromDoc)
@@ -906,7 +840,8 @@ export const removeMember = mutation({
 export const listUserGroups = query({
   args: {},
   handler: async (ctx) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
     const [membershipRows, ownedRows] = await Promise.all([
       ctx.db
         .query("finance_group_members")
@@ -1551,10 +1486,14 @@ export const createTransaction = mutation({
           groupedDoc.data && typeof groupedDoc.data === "object"
             ? (groupedDoc.data as Record<string, unknown>)
             : {};
+        const finalData: FinanceTransactionData = {
+          ...(groupedData as FinanceTransactionData),
+          splitStatus: "final",
+        };
 
         await ctx.db.patch(groupedDoc._id, {
           splitStatus: "final",
-          data: { ...groupedData, splitStatus: "final" },
+          data: finalData,
           updatedAt: now,
         });
       }
@@ -1785,7 +1724,8 @@ export const listAccounts = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const accounts = await listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.account, {
       scope: args.scope,
@@ -1809,7 +1749,8 @@ export const listCategories = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = { scope: args.scope as FinanceScope, groupId: args.groupId };
     const categories = await getFinanceCategories(ctx, userId, userGroupIds, scopeArgs);
@@ -1856,188 +1797,129 @@ export const listTransactions = query({
     splitGroupId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
 
-    if (scopeArgs.scope === "group") {
-      await requireGroupMembership(ctx, userId, scopeArgs.groupId!, userGroupIds);
-    }
-
     const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
-
     let docs: Doc<"trackerEvents">[] = [];
 
     if (args.splitGroupId) {
-      if (scopeArgs.scope === "group") {
-        docs = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_group_splitGroup", (q) => q.eq("groupId", scopeArgs.groupId).eq("splitGroupId", args.splitGroupId))
-          .take(MAX_SCOPED_QUERY_ROWS);
-      } else if (scopeArgs.scope === "personal") {
-        docs = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_splitGroup", (q) => q.eq("userId", userId).eq("splitGroupId", args.splitGroupId))
-          .take(MAX_SCOPED_QUERY_ROWS);
-      } else {
-        const personal = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_splitGroup", (q) => q.eq("userId", userId).eq("splitGroupId", args.splitGroupId))
-          .take(MAX_SCOPED_QUERY_ROWS);
-        const grouped = await Promise.all(
-          userGroupIds.map((groupId) =>
-            ctx.db
-              .query("trackerEvents")
-              .withIndex("by_group_splitGroup", (q) => q.eq("groupId", groupId).eq("splitGroupId", args.splitGroupId))
-              .take(MAX_SCOPED_QUERY_ROWS),
-          ),
-        );
-        docs = [...personal, ...grouped.flat()];
-      }
+      docs = await getScopedRows(
+        ctx,
+        userId,
+        userGroupIds,
+        scopeArgs,
+        () =>
+          ctx.db
+            .query("trackerEvents")
+            .withIndex("by_user_splitGroup", (q) =>
+              q.eq("userId", userId).eq("splitGroupId", args.splitGroupId),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS),
+        (groupId) =>
+          ctx.db
+            .query("trackerEvents")
+            .withIndex("by_group_splitGroup", (q) =>
+              q.eq("groupId", groupId).eq("splitGroupId", args.splitGroupId),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS),
+      );
     } else if (args.accountId && args.monthKey) {
       const { startMs, endMsExclusive } = getMonthRange(args.monthKey);
-      if (scopeArgs.scope === "group") {
-        docs = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_group_account_time", (q) =>
-            q.eq("groupId", scopeArgs.groupId).eq("accountId", args.accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS);
-      } else if (scopeArgs.scope === "all") {
-        const personal = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_account_time", (q) =>
-            q.eq("userId", userId).eq("accountId", args.accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS);
-        const grouped = await Promise.all(
-          userGroupIds.map((groupId) =>
-            ctx.db
-              .query("trackerEvents")
-              .withIndex("by_group_account_time", (q) =>
-                q.eq("groupId", groupId).eq("accountId", args.accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-              )
-              .take(MAX_SCOPED_QUERY_ROWS),
-          ),
-        );
-        docs = [...personal, ...grouped.flat()];
-      } else {
-        docs = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_account_time", (q) =>
-            q.eq("userId", userId).eq("accountId", args.accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS);
-      }
+      docs = await getScopedRows(
+        ctx,
+        userId,
+        userGroupIds,
+        scopeArgs,
+        () =>
+          ctx.db
+            .query("trackerEvents")
+            .withIndex("by_user_account_time", (q) =>
+              q.eq("userId", userId).eq("accountId", args.accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS),
+        (groupId) =>
+          ctx.db
+            .query("trackerEvents")
+            .withIndex("by_group_account_time", (q) =>
+              q.eq("groupId", groupId).eq("accountId", args.accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS),
+      );
     } else if (args.monthKey) {
       const { startMs, endMsExclusive } = getMonthRange(args.monthKey);
-      if (scopeArgs.scope === "group") {
-        docs = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_group_tracker_time", (q) =>
-            q
-              .eq("groupId", scopeArgs.groupId)
-              .eq("trackerType", FINANCE_TRACKER_TYPES.transaction)
-              .gte("occurredAt", startMs)
-              .lt("occurredAt", endMsExclusive),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS);
-      } else if (scopeArgs.scope === "personal") {
-        if (!tracker) return [];
-        docs = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_tracker_time", (q) =>
-            q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS);
-      } else {
-        const personal = tracker
-          ? await ctx.db
-              .query("trackerEvents")
-              .withIndex("by_user_tracker_time", (q) =>
-                q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-              )
-              .take(MAX_SCOPED_QUERY_ROWS)
-          : [];
-        const grouped = await Promise.all(
-          userGroupIds.map((groupId) =>
-            ctx.db
-              .query("trackerEvents")
-              .withIndex("by_group_tracker_time", (q) =>
-                q
-                  .eq("groupId", groupId)
-                  .eq("trackerType", FINANCE_TRACKER_TYPES.transaction)
-                  .gte("occurredAt", startMs)
-                  .lt("occurredAt", endMsExclusive),
-              )
-              .take(MAX_SCOPED_QUERY_ROWS),
-          ),
-        );
-        docs = [...personal, ...grouped.flat()];
-      }
+      docs = await getScopedRows(
+        ctx,
+        userId,
+        userGroupIds,
+        scopeArgs,
+        () =>
+          tracker
+            ? ctx.db
+                .query("trackerEvents")
+                .withIndex("by_user_tracker_time", (q) =>
+                  q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
+                )
+                .take(MAX_SCOPED_QUERY_ROWS)
+            : Promise.resolve([] as Doc<"trackerEvents">[]),
+        (groupId) =>
+          ctx.db
+            .query("trackerEvents")
+            .withIndex("by_group_tracker_time", (q) =>
+              q
+                .eq("groupId", groupId)
+                .eq("trackerType", FINANCE_TRACKER_TYPES.transaction)
+                .gte("occurredAt", startMs)
+                .lt("occurredAt", endMsExclusive),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS),
+      );
     } else if (args.accountId) {
-      if (scopeArgs.scope === "group") {
-        docs = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_group_account_time", (q) => q.eq("groupId", scopeArgs.groupId).eq("accountId", args.accountId))
-          .order("desc")
-          .take(300);
-      } else if (scopeArgs.scope === "all") {
-        const personal = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_account_time", (q) => q.eq("userId", userId).eq("accountId", args.accountId))
-          .order("desc")
-          .take(300);
-        const grouped = await Promise.all(
-          userGroupIds.map((groupId) =>
-            ctx.db
-              .query("trackerEvents")
-              .withIndex("by_group_account_time", (q) => q.eq("groupId", groupId).eq("accountId", args.accountId))
-              .order("desc")
-              .take(300),
-          ),
-        );
-        docs = [...personal, ...grouped.flat()];
-      } else {
-        docs = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_account_time", (q) => q.eq("userId", userId).eq("accountId", args.accountId))
-          .order("desc")
-          .take(300);
-      }
+      docs = await getScopedRows(
+        ctx,
+        userId,
+        userGroupIds,
+        scopeArgs,
+        () =>
+          ctx.db
+            .query("trackerEvents")
+            .withIndex("by_user_account_time", (q) => q.eq("userId", userId).eq("accountId", args.accountId))
+            .order("desc")
+            .take(300),
+        (groupId) =>
+          ctx.db
+            .query("trackerEvents")
+            .withIndex("by_group_account_time", (q) => q.eq("groupId", groupId).eq("accountId", args.accountId))
+            .order("desc")
+            .take(300),
+      );
     } else {
-      if (scopeArgs.scope === "group") {
-        docs = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_group_tracker_time", (q) => q.eq("groupId", scopeArgs.groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction))
-          .order("desc")
-          .take(300);
-      } else if (scopeArgs.scope === "all") {
-        const personal = tracker
-          ? await ctx.db
-              .query("trackerEvents")
-              .withIndex("by_user_tracker_time", (q) => q.eq("userId", userId).eq("trackerId", tracker._id))
-              .order("desc")
-              .take(300)
-          : [];
-        const grouped = await Promise.all(
-          userGroupIds.map((groupId) =>
-            ctx.db
-              .query("trackerEvents")
-              .withIndex("by_group_tracker_time", (q) => q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction))
-              .order("desc")
-              .take(300),
-          ),
-        );
-        docs = [...personal, ...grouped.flat()];
-      } else {
-        if (!tracker) return [];
-        docs = await ctx.db
-          .query("trackerEvents")
-          .withIndex("by_user_tracker_time", (q) => q.eq("userId", userId).eq("trackerId", tracker._id))
-          .order("desc")
-          .take(300);
-      }
+      docs = await getScopedRows(
+        ctx,
+        userId,
+        userGroupIds,
+        scopeArgs,
+        () =>
+          tracker
+            ? ctx.db
+                .query("trackerEvents")
+                .withIndex("by_user_tracker_time", (q) =>
+                  q.eq("userId", userId).eq("trackerId", tracker._id),
+                )
+                .order("desc")
+                .take(300)
+            : Promise.resolve([] as Doc<"trackerEvents">[]),
+        (groupId) =>
+          ctx.db
+            .query("trackerEvents")
+            .withIndex("by_group_tracker_time", (q) =>
+              q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction),
+            )
+            .order("desc")
+            .take(300),
+      );
     }
 
     const rows = docs
@@ -2067,7 +1949,18 @@ export const getMonthlySummary = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      return {
+        monthKey: args.monthKey,
+        income: 0,
+        expense: 0,
+        savings: 0,
+        loanPayments: 0,
+        netBalance: 0,
+        categories: [],
+      };
+    }
     const userGroupIds = await getUserGroupIds(ctx, userId);
     parseMonthKey(args.monthKey);
 
@@ -2120,7 +2013,13 @@ export const getCategoryBreakdown = query({
     parentCategoryId: v.optional(v.id("trackerItems")),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      return {
+        monthKey: args.monthKey,
+        rows: [],
+      };
+    }
     const userGroupIds = await getUserGroupIds(ctx, userId);
     parseMonthKey(args.monthKey);
 
@@ -2175,7 +2074,14 @@ export const getAccountBalances = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      return {
+        currency: "EUR",
+        netWorth: 0,
+        accounts: [],
+      };
+    }
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = { scope: args.scope as FinanceScope, groupId: args.groupId };
 
@@ -2217,7 +2123,13 @@ export const getPlannedVsActual = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      return {
+        monthKey: args.monthKey,
+        rows: [],
+      };
+    }
     const userGroupIds = await getUserGroupIds(ctx, userId);
     parseMonthKey(args.monthKey);
     const scopeArgs = { scope: args.scope as FinanceScope, groupId: args.groupId };
@@ -2283,7 +2195,13 @@ export const getLoanStatus = query({
     loanId: v.optional(v.id("trackerItems")),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      return {
+        currency: "EUR",
+        loans: [],
+      };
+    }
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = { scope: args.scope as FinanceScope, groupId: args.groupId };
 
@@ -2338,7 +2256,8 @@ export const listSavingsStatus = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = { scope: args.scope as FinanceScope, groupId: args.groupId };
 
@@ -2379,7 +2298,8 @@ export const listPlanEntries = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
 
     const plans = await listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.plan, {
@@ -2403,7 +2323,31 @@ export const getFinanceDashboard = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      return {
+        monthKey: args.monthKey,
+        summary: {
+          monthKey: args.monthKey,
+          income: 0,
+          expense: 0,
+          savings: 0,
+          loanPayments: 0,
+          netBalance: 0,
+          categories: [],
+        },
+        accounts: {
+          currency: "EUR",
+          netWorth: 0,
+          accounts: [],
+        },
+        loans: {
+          currency: "EUR",
+          loans: [],
+        },
+        savings: [],
+      };
+    }
     const userGroupIds = await getUserGroupIds(ctx, userId);
     parseMonthKey(args.monthKey);
 

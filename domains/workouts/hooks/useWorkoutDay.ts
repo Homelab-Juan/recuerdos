@@ -1,3 +1,4 @@
+import { useActivityDay } from '@/domains/activity/hooks/useActivityDay';
 import type { Exercise, Log, NoteDoc, Routine } from '@/domains/workouts/types/workout.types';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
@@ -73,13 +74,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     startKey: stripStartKey,
     endKey: stripEndKey,
   });
-  const ingestedWorkouts = useCachedQuery(api.health.getWorkoutsForUser, { limit: 800 });
-  const stepsHistory = useCachedQuery(api.health.listStepsHistory, { limit: 800 });
-  const healthSetup = useCachedQuery(api.health.getSetupState, {});
-  const stepsDashboard = useCachedQuery(
-    api.health.getDashboard,
-    healthSetup?.isConfigured ? { dayKey: selectedDayKey, historyDays: 365 } : 'skip',
-  );
+  const { ingestedWorkouts, stepsHistory, healthSetup, stepsDashboard } = useActivityDay(selectedDayKey);
 
   // ── Mutations ───────────────────────────────────────────────────────────
   const logSet = useConvexMutation(api.workoutLogs.logSet);

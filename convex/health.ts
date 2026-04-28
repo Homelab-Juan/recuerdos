@@ -4,6 +4,15 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { requireAuth } from "./authHelpers";
+import {
+  addDays,
+  dayDiff,
+  getMonthBounds,
+  getWeekStartDayKey,
+  isValidDayKey,
+  mergeOccurredAtWithDayKey,
+} from "./health/dayUtils";
+import { parseDayKey, toDayKey } from "./shared/dateUtils";
 
 const MEDICATION_OPTIONS = [
   "mounjaro",
@@ -26,6 +35,8 @@ const SIDE_EFFECT_OPTIONS = [
 ] as const;
 
 const INJECTION_CYCLE_LENGTH = 7;
+const MAX_TRACKER_ROWS = 100;
+const MAX_TRACKER_EVENT_ROWS = 1000;
 
 const MEASUREMENT_FIELDS = [
   "body_fat",
@@ -306,69 +317,6 @@ function readEffectNotes(data: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-function pad(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
-function toDayKey(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function parseDayKey(dayKey: string): Date {
-  return new Date(`${dayKey}T12:00:00`);
-}
-
-function addDays(dayKey: string, days: number): string {
-  const d = parseDayKey(dayKey);
-  d.setDate(d.getDate() + days);
-  return toDayKey(d);
-}
-
-function dayDiff(fromDayKey: string, toDayKeyValue: string): number {
-  const from = parseDayKey(fromDayKey).getTime();
-  const to = parseDayKey(toDayKeyValue).getTime();
-  return Math.round((to - from) / (24 * 60 * 60 * 1000));
-}
-
-function getMonthBounds(dayKey: string): { monthStartDayKey: string; monthEndDayKey: string; daysInMonth: number; daysPassed: number } {
-  const date = parseDayKey(dayKey);
-  const year = date.getFullYear();
-  const month = date.getMonth();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const daysPassed = Math.max(1, Math.min(daysInMonth, date.getDate()));
-
-  const monthStart = new Date(year, month, 1, 12, 0, 0, 0);
-  const monthEnd = new Date(year, month, daysInMonth, 12, 0, 0, 0);
-
-  return {
-    monthStartDayKey: toDayKey(monthStart),
-    monthEndDayKey: toDayKey(monthEnd),
-    daysInMonth,
-    daysPassed,
-  };
-}
-
-function isValidDayKey(dayKey: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return false;
-  const date = parseDayKey(dayKey);
-  return !Number.isNaN(date.getTime()) && toDayKey(date) === dayKey;
-}
-
-function mergeOccurredAtWithDayKey(occurredAt: number, dayKey: string): number {
-  const base = parseDayKey(dayKey);
-  const source = new Date(occurredAt);
-  if (Number.isNaN(base.getTime()) || Number.isNaN(source.getTime())) {
-    return occurredAt;
-  }
-  base.setHours(
-    source.getHours(),
-    source.getMinutes(),
-    source.getSeconds(),
-    source.getMilliseconds(),
-  );
-  return base.getTime();
-}
-
 function coerceMedication(value: string): MedicationOption {
   if ((MEDICATION_OPTIONS as readonly string[]).includes(value)) {
     return value as MedicationOption;
@@ -390,12 +338,6 @@ function estimateGoalDayKey(
   return addDays(startDayKey, days);
 }
 
-function getWeekStartDayKey(dayKey: string): string {
-  const date = parseDayKey(dayKey);
-  const mondayOffset = (date.getDay() + 6) % 7;
-  return addDays(dayKey, -mondayOffset);
-}
-
 async function getTrackersByType(
   ctx: QueryCtx,
   userId: Id<"users">,
@@ -403,7 +345,7 @@ async function getTrackersByType(
   const trackers = await ctx.db
     .query("userTrackers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
+    .take(MAX_TRACKER_ROWS);
 
   const byType: Record<TrackerType, TrackerDoc | null> = {
     weight: null,
@@ -451,7 +393,7 @@ async function ensureTracker(
   const current = await ctx.db
     .query("userTrackers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
+    .take(MAX_TRACKER_ROWS);
 
   return await ctx.db.insert("userTrackers", {
     userId,
@@ -570,6 +512,13 @@ async function upsertInjectionCycleDayEffects(
       sideEffects: cleanedEffects,
       ...(notes ? { notes } : {}),
     },
+  } satisfies {
+    entryType: "health";
+    subType: "injection_day_effects";
+    payload: {
+      sideEffects: SideEffectEntry[];
+      notes?: string;
+    };
   };
 
   if (existing) {
@@ -871,7 +820,7 @@ export const getDashboard = query({
                 .gte("dayKey", startDayKey)
                 .lte("dayKey", dayKey),
             )
-            .collect();
+            .take(MAX_TRACKER_EVENT_ROWS);
 
     const weightPointsMap = new Map<string, { occurredAt: number; weight: number }>();
     for (const event of weightEvents) {
@@ -903,7 +852,7 @@ export const getDashboard = query({
                 .gte("dayKey", startDayKey)
                 .lte("dayKey", dayKey),
             )
-            .collect();
+            .take(MAX_TRACKER_EVENT_ROWS);
 
     const stepsPointsMap = new Map<string, { occurredAt: number; steps: number }>();
     for (const event of stepsEvents) {
@@ -1023,7 +972,7 @@ export const getDashboard = query({
                 .gte("dayKey", monthStartDayKey)
                 .lte("dayKey", monthEndDayKey),
             )
-            .collect();
+            .take(MAX_TRACKER_EVENT_ROWS);
 
     const monthByDay = new Map<string, { occurredAt: number; steps: number }>();
     for (const event of monthStepsEvents) {
@@ -1069,7 +1018,7 @@ export const getDashboard = query({
                 .gte("dayKey", weekStartDayKey)
                 .lte("dayKey", dayKey),
             )
-            .collect();
+            .take(MAX_TRACKER_EVENT_ROWS);
 
     const caloriesPointsMap = new Map<string, { occurredAt: number; calories: number }>();
     for (const event of caloriesEvents) {
@@ -1091,7 +1040,7 @@ export const getDashboard = query({
       .reduce((sum, [, value]) => sum + value.calories, 0);
     const weeklyGoalCalories =
       dailyGoalCalories !== undefined ? dailyGoalCalories * 7 : undefined;
-    const weekOffset = (parseDayKey(dayKey).getDay() + 6) % 7;
+    const weekOffset = (parseDayKey(dayKey).getUTCDay() + 6) % 7;
     const remainingWeekDays = Math.max(1, 7 - weekOffset);
     const remainingCaloriesToday =
       dailyGoalCalories !== undefined ? Math.max(0, dailyGoalCalories - todayCalories) : undefined;
@@ -1120,7 +1069,7 @@ export const getDashboard = query({
     const dayEvents = await ctx.db
       .query("trackerEvents")
       .withIndex("by_user_day", (q) => q.eq("userId", userId).eq("dayKey", dayKey))
-      .collect();
+      .take(MAX_TRACKER_EVENT_ROWS);
 
     const latestEntries = dayEvents
       .filter((event) => !event.deletedAt)
@@ -1803,7 +1752,7 @@ export const getInjectionCycle = query({
       .withIndex("by_user_parent", (q) =>
         q.eq("userId", userId).eq("parentEventId", injectionEventId),
       )
-      .collect();
+      .take(MAX_TRACKER_EVENT_ROWS);
 
     const childByDay = new Map<number, { eventId: Id<"trackerEvents">; effects: SideEffectEntry[]; notes?: string }>();
     for (const child of childEvents) {
@@ -2101,7 +2050,7 @@ export const listInjectionCycles = query({
           .withIndex("by_user_parent", (q) =>
             q.eq("userId", userId).eq("parentEventId", injection._id),
           )
-          .collect();
+          .take(MAX_TRACKER_EVENT_ROWS);
 
         const byCycleDay = new Map<number, SideEffectEntry[]>();
         for (const child of childEvents) {
@@ -2255,6 +2204,10 @@ export const updateWeightEntry = mutation({
       entryType: "weight",
       weight,
       ...(note?.trim() ? { note: note.trim() } : {}),
+    } satisfies {
+      entryType: "weight";
+      weight: number;
+      note?: string;
     };
 
     await ctx.db.patch(eventId, {
@@ -2283,6 +2236,10 @@ export const updateStepsEntry = mutation({
       entryType: "steps",
       steps: Math.round(steps),
       ...(note?.trim() ? { note: note.trim() } : {}),
+    } satisfies {
+      entryType: "steps";
+      steps: number;
+      note?: string;
     };
 
     await ctx.db.patch(eventId, {
@@ -2485,7 +2442,7 @@ export const updateEntryDayKey = mutation({
       const children = await ctx.db
         .query("trackerEvents")
         .withIndex("by_user_parent", (q) => q.eq("userId", userId).eq("parentEventId", eventId))
-        .collect();
+        .take(MAX_TRACKER_EVENT_ROWS);
 
       const recalculated = children
         .filter((child) => !child.deletedAt)
@@ -2625,7 +2582,7 @@ export const deleteHistoryEntry = mutation({
       const children = await ctx.db
         .query("trackerEvents")
         .withIndex("by_user_parent", (q) => q.eq("userId", userId).eq("parentEventId", eventId))
-        .collect();
+        .take(MAX_TRACKER_EVENT_ROWS);
 
       for (const child of children) {
         if (child.deletedAt) continue;
@@ -2788,6 +2745,13 @@ export const migrateLegacySideEffectsToCycleChildren = mutation({
             sideEffects: sanitizeSideEffects(sideEffects),
             ...(typeof data.notes === "string" ? { notes: data.notes } : {}),
           },
+        } satisfies {
+          entryType: "health";
+          subType: "injection_day_effects";
+          payload: {
+            sideEffects: SideEffectEntry[];
+            notes?: string;
+          };
         };
 
         const existing = await ctx.db
@@ -2858,7 +2822,7 @@ export const getActivityFeed = query({
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).gte("dayKey", startDayKey).lte("dayKey", dayKey),
       )
-      .collect();
+      .take(Math.max(safeLimit * 10, safeDays * 10));
 
     return events
       .filter((event) => !event.deletedAt && event.source === "manual")

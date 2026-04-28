@@ -9,6 +9,7 @@ const FINANCE_GOAL_TRACKER_TYPE = "finance_goal";
 const FINANCE_GOAL_TRACKER_NAME = "Finance Goals";
 const DEFAULT_GOAL_UNIT = "€";
 const MAX_GOALS = 200;
+const financeGoalConfigValidator = v.optional(v.record(v.string(), v.any()));
 
 type FinanceGoalRecord = {
   id: Id<"trackerGoals">;
@@ -215,7 +216,7 @@ export const createGoal = mutation({
     unit: v.optional(v.string()),
     startDayKey: v.string(),
     estimatedGoalDayKey: v.optional(v.string()),
-    config: v.optional(v.any()),
+    config: financeGoalConfigValidator,
   },
   handler: async (ctx, args): Promise<Id<"trackerGoals">> => {
     const userId = await requireAuth(ctx);
@@ -261,7 +262,7 @@ export const updateGoal = mutation({
     desiredRate: v.optional(v.number()),
     unit: v.optional(v.string()),
     estimatedGoalDayKey: v.optional(v.string()),
-    config: v.optional(v.any()),
+    config: financeGoalConfigValidator,
     active: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<void> => {

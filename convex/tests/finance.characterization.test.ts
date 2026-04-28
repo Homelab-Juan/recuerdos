@@ -1,6 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { describe, expect, it } from "vitest";
 
 /**
  * Finance Characterization Tests

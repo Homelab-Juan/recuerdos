@@ -135,6 +135,12 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
   const isModern = themeName === 'modern';
   const headerTintColor = isModern ? (themes[themeName].colors.onSurface ?? themes[themeName].colors.text) : V.text;
   const headerFont = isModern ? {} : VFont.heading;
+  const sharedHeaderOptions = {
+    title: APP_NAME,
+    headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
+    headerTitle: HeaderHomeTitle,
+    headerRight: HeaderUserButton,
+  };
 
   return (
     <Stack
@@ -148,89 +154,17 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
         headerTitleStyle: { color: headerTintColor, fontSize: 16, ...headerFont },
       }}
     >
-      <Stack.Screen
-        name="index"
-        options={{
-          title: APP_NAME,
-          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
-          headerTitle: HeaderHomeTitle,
-          headerRight: HeaderUserButton,
-        }}
-      />
+      <Stack.Screen name="index" options={sharedHeaderOptions} />
       <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
       <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
-      <Stack.Screen
-        name="workouts/index"
-        options={{
-          title: APP_NAME,
-          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
-          headerTitle: HeaderHomeTitle,
-          headerRight: HeaderUserButton,
-        }}
-      />
-      <Stack.Screen
-        name="routines/index"
-        options={{
-          title: APP_NAME,
-          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
-          headerTitle: HeaderHomeTitle,
-          headerRight: HeaderUserButton,
-        }}
-      />
-      <Stack.Screen
-        name="health/index"
-        options={{
-          title: APP_NAME,
-          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
-          headerTitle: HeaderHomeTitle,
-          headerRight: HeaderUserButton,
-        }}
-      />
-      <Stack.Screen
-        name="health/history"
-        options={{
-          title: APP_NAME,
-          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
-          headerTitle: HeaderHomeTitle,
-          headerRight: HeaderUserButton,
-        }}
-      />
-      <Stack.Screen
-        name="finance/index"
-        options={{
-          title: APP_NAME,
-          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
-          headerTitle: HeaderHomeTitle,
-          headerRight: HeaderUserButton,
-        }}
-      />
-      <Stack.Screen
-        name="finance/movimientos"
-        options={{
-          title: APP_NAME,
-          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
-          headerTitle: HeaderHomeTitle,
-          headerRight: HeaderUserButton,
-        }}
-      />
-      <Stack.Screen
-        name="finance/presupuesto"
-        options={{
-          title: APP_NAME,
-          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
-          headerTitle: HeaderHomeTitle,
-          headerRight: HeaderUserButton,
-        }}
-      />
-      <Stack.Screen
-        name="finance/cuentas"
-        options={{
-          title: APP_NAME,
-          headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
-          headerTitle: HeaderHomeTitle,
-          headerRight: HeaderUserButton,
-        }}
-      />
+      <Stack.Screen name="workouts/index" options={sharedHeaderOptions} />
+      <Stack.Screen name="routines/index" options={sharedHeaderOptions} />
+      <Stack.Screen name="health/index" options={sharedHeaderOptions} />
+      <Stack.Screen name="health/history" options={sharedHeaderOptions} />
+      <Stack.Screen name="finance/index" options={sharedHeaderOptions} />
+      <Stack.Screen name="finance/movimientos" options={sharedHeaderOptions} />
+      <Stack.Screen name="finance/presupuesto" options={sharedHeaderOptions} />
+      <Stack.Screen name="finance/cuentas" options={sharedHeaderOptions} />
       <Stack.Screen
         name="settings/user"
         options={{
