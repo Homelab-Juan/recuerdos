@@ -1,4 +1,4 @@
-import { DayPlannerModal } from '@/components/ui/DayPlannerModal';
+import { DayPlannerModal } from '@/domains/workouts/components/DayPlannerModal';
 import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
 import { WorkoutsCard } from '@/domains/workouts';
 import { DayStripDatePicker } from '@/domains/workouts/components/DayStripDatePicker';

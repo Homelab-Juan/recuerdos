@@ -2,20 +2,18 @@ import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
 import { formatDuration } from '@/utils/numberUtils';
-import React, { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { Body, Caption, EmptyState, ThemedCard, TitleM } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import { WorkoutDetailModal } from '@/domains/health/components/modals/WorkoutDetailModal';
 
 type WorkoutsCardProps = {
   dayKey?: string;
   hideWhenEmpty?: boolean;
+  onWorkoutPress?: (workoutId: string) => void;
 };
 
-export function WorkoutsCard({ dayKey, hideWhenEmpty = false }: WorkoutsCardProps) {
+export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: WorkoutsCardProps) {
   const { colors } = useTheme();
-  const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
 
   const workouts = useCachedQuery(
     api.health.getWorkoutsForUser,
@@ -23,14 +21,6 @@ export function WorkoutsCard({ dayKey, hideWhenEmpty = false }: WorkoutsCardProp
       ? { dayKey, limit: 50 }
       : { limit: 10 },
   );
-
-  const handleWorkoutPress = (workoutId: string) => {
-    setSelectedWorkoutId(workoutId);
-  };
-
-  const closeDetail = () => {
-    setSelectedWorkoutId(null);
-  };
 
   if (workouts === undefined) {
     return (
@@ -62,54 +52,46 @@ export function WorkoutsCard({ dayKey, hideWhenEmpty = false }: WorkoutsCardProp
   }
 
   return (
-    <>
-      <ThemedCard>
-        <TitleM>{t('healthWorkouts.synced_workouts')}</TitleM>
-        <FlatList
-          data={workouts}
-          keyExtractor={(item) => item.id}
-          scrollEnabled={false}
-          contentContainerStyle={{ gap: 8, marginTop: 12 }}
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => handleWorkoutPress(item.id)}
-              style={({ pressed }) => [
-                {
-                  paddingVertical: 12,
-                  paddingHorizontal: 12,
-                  borderRadius: 8,
-                  backgroundColor: pressed ? colors.background : colors.card,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <View className="gap-1">
-                <Body style={{ fontWeight: '600' }}>
-                  {item.name}
-                </Body>
-                <View className="flex-row gap-2">
-                  <Caption color="subtext">
-                    {new Date(item.startedAt).toLocaleDateString()}
-                  </Caption>
-                  <Caption color="subtext">
-                    •
-                  </Caption>
-                  <Caption color="subtext">
-                    {formatDuration(item.durationSeconds)}
-                  </Caption>
-                </View>
+    <ThemedCard>
+      <TitleM>{t('healthWorkouts.synced_workouts')}</TitleM>
+      <FlatList
+        data={workouts}
+        keyExtractor={(item) => item.id}
+        scrollEnabled={false}
+        contentContainerStyle={{ gap: 8, marginTop: 12 }}
+        renderItem={({ item }) => (
+          <Pressable
+            onPress={() => onWorkoutPress?.(item.id)}
+            style={({ pressed }) => [
+              {
+                paddingVertical: 12,
+                paddingHorizontal: 12,
+                borderRadius: 8,
+                backgroundColor: pressed ? colors.background : colors.card,
+                borderWidth: 1,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View className="gap-1">
+              <Body style={{ fontWeight: '600' }}>
+                {item.name}
+              </Body>
+              <View className="flex-row gap-2">
+                <Caption color="subtext">
+                  {new Date(item.startedAt).toLocaleDateString()}
+                </Caption>
+                <Caption color="subtext">
+                  •
+                </Caption>
+                <Caption color="subtext">
+                  {formatDuration(item.durationSeconds)}
+                </Caption>
               </View>
-            </Pressable>
-          )}
-        />
-      </ThemedCard>
-
-      <WorkoutDetailModal
-        visible={selectedWorkoutId !== null}
-        workoutId={selectedWorkoutId ?? ''}
-        onClose={closeDetail}
+            </View>
+          </Pressable>
+        )}
       />
-    </>
+    </ThemedCard>
   );
 }

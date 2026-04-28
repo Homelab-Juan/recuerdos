@@ -9,6 +9,5 @@ export { HealthDashboardScreen } from './dashboardScreen';
 export { EntryEditModal } from './editors/EntryEditModal';
 export { InjectionDayEditor } from './editors/InjectionDayEditor';
 export { HealthHistoryScreen } from './historyScreen';
-export { WorkoutsCard } from '../workouts/components/WorkoutsCard';
 export * from './hooks';
 export * from './types/health.types';
