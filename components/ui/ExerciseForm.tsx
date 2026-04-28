@@ -137,5 +137,3 @@ export function ExerciseForm({
     </Stack>
   );
 }
-
-// button styles were replaced by shared `Button` component

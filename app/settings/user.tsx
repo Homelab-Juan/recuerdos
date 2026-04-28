@@ -1,46 +1,28 @@
-import { useViewer } from '@/hooks/useViewer';
-import { ProtectedRoute, useAuthClient } from '@/lib/auth/authClient';
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
+import { ProtectedRoute } from '@/lib/auth/authClient';
 import { Body, Button, Caption, Section, ThemedCard, ThemedFrame, TitleL, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { themes } from '@/ui/theme/themes';
 import { V } from '@/ui/theme/victorianTokens';
 import { OvalFrame } from '@/ui/victorian';
-import * as Clipboard from 'expo-clipboard';
-import { useRouter } from 'expo-router';
 import React from 'react';
-import { Alert, Image, ScrollView, View } from 'react-native';
-
-function getInitials(name?: string | null, email?: string | null): string {
-  const source = (name?.trim() || email?.trim() || '').toUpperCase();
-  if (!source) return 'U';
-  const words = source.split(/\s+/).filter(Boolean);
-  if (words.length >= 2) return `${words[0][0]}${words[1][0]}`;
-  return source.slice(0, 2);
-}
+import { Image, ScrollView, View } from 'react-native';
+import { useUserSettings } from '@/hooks/useUserSettings';
 
 function UserSettingsScreen() {
-  const user = useViewer();
-  const router = useRouter();
-  const { signOut } = useAuthClient();
   const { colors, tokens, themeName, setTheme, availableThemes } = useTheme();
-  const ingestionSecret = useCachedQuery(api.users.getExternalIngestionSecret, {});
-  const ensureIngestionSecret = useConvexMutation(api.users.ensureExternalIngestionSecret);
-  const regenerateIngestionSecret = useConvexMutation(api.users.regenerateExternalIngestionSecret);
-  const [isGeneratingSecret, setIsGeneratingSecret] = React.useState(false);
-  const [isRegeneratingSecret, setIsRegeneratingSecret] = React.useState(false);
-  const [isSigningOut, setIsSigningOut] = React.useState(false);
-
-  React.useEffect(() => {
-    if (ingestionSecret !== null && ingestionSecret !== undefined) return;
-    if (isGeneratingSecret) return;
-    setIsGeneratingSecret(true);
-    void ensureIngestionSecret({}).finally(() => setIsGeneratingSecret(false));
-  }, [ensureIngestionSecret, ingestionSecret, isGeneratingSecret]);
+  const {
+    user,
+    initials,
+    isSigningOut,
+    handleSignOut,
+    ingestionSecret,
+    isGeneratingSecret,
+    isRegeneratingSecret,
+    copySecret,
+    regenerateSecret,
+  } = useUserSettings();
 
   if (!user) {
     return (
@@ -49,49 +31,6 @@ function UserSettingsScreen() {
       </View>
     );
   }
-
-  const initials = getInitials(user.name, user.email);
-
-  const handleCopySecret = async () => {
-    if (!ingestionSecret) return;
-    await Clipboard.setStringAsync(ingestionSecret);
-    Alert.alert(t('settings.external_secret_copied_title'), t('settings.external_secret_copied_message'));
-  };
-
-  const handleRegenerateSecret = () => {
-    Alert.alert(
-      t('settings.external_secret_regenerate_title'),
-      t('settings.external_secret_regenerate_message'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('settings.external_secret_regenerate_action'),
-          style: 'destructive',
-          onPress: () => {
-            setIsRegeneratingSecret(true);
-            void regenerateIngestionSecret({})
-              .then(() => {
-                Alert.alert(
-                  t('settings.external_secret_regenerated_title'),
-                  t('settings.external_secret_regenerated_message'),
-                );
-              })
-              .finally(() => setIsRegeneratingSecret(false));
-          },
-        },
-      ],
-    );
-  };
-
-  const handleSignOut = async () => {
-    setIsSigningOut(true);
-    try {
-      await signOut();
-      router.replace('/auth/signin');
-    } finally {
-      setIsSigningOut(false);
-    }
-  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -243,7 +182,7 @@ function UserSettingsScreen() {
                     <Button
                       label={t('settings.external_secret_copy')}
                       variant="edit"
-                      onPress={() => void handleCopySecret()}
+                      onPress={() => void copySecret()}
                       disabled={!ingestionSecret || isGeneratingSecret || isRegeneratingSecret}
                     />
                   </View>
@@ -251,7 +190,7 @@ function UserSettingsScreen() {
                     <Button
                       label={t('settings.external_secret_regenerate_action')}
                       variant="danger"
-                      onPress={handleRegenerateSecret}
+                      onPress={regenerateSecret}
                       disabled={isGeneratingSecret || isRegeneratingSecret}
                     />
                   </View>

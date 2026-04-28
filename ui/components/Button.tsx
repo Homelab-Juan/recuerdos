@@ -48,7 +48,7 @@ export function Button({
       borderWidth: isModern ? 0 : 2,
     },
     secondary: {
-      backgroundColor: colors.card,
+      backgroundColor: isModern ? colors.card : (colors.cardAlt ?? colors.card),
       borderColor: isModern ? editOrange : colors.primary,
       borderWidth: isModern ? 1 : 2,
     },

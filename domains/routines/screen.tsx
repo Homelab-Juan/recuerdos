@@ -1,7 +1,7 @@
 import { SortableList } from '@/components/ui/SortableList';
 import type { Exercise, Routine } from '@/domains/routines/types/routine.types';
-import type { ExerciseFormValues } from '@/domains/workouts/components/ExerciseForm';
-import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/domains/workouts/components/ExerciseForm';
+import type { ExerciseFormValues } from '@/components/ui/ExerciseForm';
+import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/components/ui/ExerciseForm';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';

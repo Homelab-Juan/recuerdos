@@ -4,9 +4,9 @@ import { api } from '@/lib/convex/queries';
 import { formatDuration } from '@/utils/numberUtils';
 import React, { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
-import { Body, Caption, EmptyState, ThemedCard, TitleM } from '../../../../ui/components';
-import { useTheme } from '../../../../ui/theme';
-import { WorkoutDetailModal } from '../../../health/components/modals/WorkoutDetailModal';
+import { Body, Caption, EmptyState, ThemedCard, TitleM } from '@/ui/components';
+import { useTheme } from '@/ui/theme';
+import { WorkoutDetailModal } from '@/domains/health/components/modals/WorkoutDetailModal';
 
 type WorkoutsCardProps = {
   dayKey?: string;

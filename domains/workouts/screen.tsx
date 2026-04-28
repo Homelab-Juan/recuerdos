@@ -1,6 +1,6 @@
 import { DayPlannerModal } from '@/components/ui/DayPlannerModal';
 import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
-import { WorkoutsCard } from '@/domains/health/components/dashboard/WorkoutsCard';
+import { WorkoutsCard } from '@/domains/workouts';
 import { DayStripDatePicker } from '@/domains/workouts/components/DayStripDatePicker';
 import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
 import { getTodayKey, useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
