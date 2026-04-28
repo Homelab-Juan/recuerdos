@@ -38,7 +38,7 @@ export function Button({
   const editOrange = colors.actionEdit;
   const variantStyles: Record<ButtonVariant, ViewStyle> = {
     primary: {
-      backgroundColor: isModern ? (colors.primaryContainer ?? colors.primarySoft) : colors.primarySoft,
+      backgroundColor: isModern ? (colors.primaryContainer ?? colors.primarySoft) : (colors.cardAlt ?? colors.primarySoft),
       borderColor: isModern ? editOrange : colors.primary,
       borderWidth: isModern ? 0 : 2,
     },

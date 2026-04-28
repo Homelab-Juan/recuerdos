@@ -36,7 +36,7 @@ export function ThemedFrame({ children, style, contentStyle, ...props }: ThemedF
 
   return (
     <View style={[victorianStyles.outer, { borderColor: colors.border, backgroundColor: colors.card }, style]} {...props}>
-      <View style={[victorianStyles.midToneReveal, { borderColor: colors.border, backgroundColor: colors.background }]}>
+      <View style={[victorianStyles.midToneReveal, { borderColor: colors.border, backgroundColor: colors.background, flex: style ? undefined : 1 }]}>
         <View style={[victorianStyles.inner, { borderColor: innerBorderColor, backgroundColor: colors.card }, contentStyle]}>
           <View pointerEvents="none" style={[victorianStyles.innerInsetGlow, { borderColor: colors.border }]} />
           <View style={victorianStyles.content}>{children}</View>

@@ -43,7 +43,6 @@ const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props })
           borderWidth: 2,
           borderRadius: tokens.radius.lg,
           position: 'relative',
-          overflow: 'hidden',
         },
         tokens.shadows.sm,
         style,
@@ -52,11 +51,11 @@ const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props })
     >
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderWidth: 1, borderColor: colors.border, borderRadius: tokens.radius.lg - 3 }}
+        style={{ position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderWidth: 1, borderColor: colors.border, borderRadius: tokens.radius.lg - 3, opacity: 0.5 }}
       />
       <View
         pointerEvents="none"
-        style={{ position: 'absolute', top: 6, right: 6, bottom: 6, left: 6, borderWidth: 1, borderColor: innerBorder, borderRadius: tokens.radius.lg - 6, opacity: 0.9 }}
+        style={{ position: 'absolute', top: 6, right: 6, bottom: 6, left: 6, borderWidth: 1, borderColor: innerBorder, borderRadius: tokens.radius.lg - 6, opacity: 0.4 }}
       />
       {children}
     </View>
