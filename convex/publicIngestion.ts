@@ -58,6 +58,17 @@ type TrackerEventData = NonNullable<Doc<"trackerEvents">["data"]>;
 type IngestionEntryType = "steps" | "weight" | "calories";
 type IngestionHealthData = Extract<TrackerEventData, { entryType: IngestionEntryType }>;
 
+function extractSecretFromBody(decodedJson: string): string {
+  try {
+    const parsed = JSON.parse(decodedJson) as Record<string, unknown>;
+    if (parsed && typeof parsed === "object") {
+      const secret = typeof parsed.secret === "string" ? parsed.secret.trim() : "";
+      if (secret) return secret;
+    }
+  } catch {}
+  return "";
+}
+
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -823,21 +834,21 @@ export const ingestWorkoutHttp = httpAction(async (ctx, request) => {
   }
 
   try {
-    // Extract secret from header
-    const secret = request.headers.get("x-ingestion-secret");
-    if (!secret) {
-      return jsonResponse(401, {
-        ok: false,
-        code: "missing_secret",
-        message: "Header 'x-ingestion-secret' es requerido",
-      });
-    }
-
     const bodyText = await request.text();
     const payloadBase64 = extractBase64Payload(bodyText, request.headers.get("content-type"));
     const decodedJson = decodeBase64ToUtf8(payloadBase64);
     const parsed = parseWorkoutsDecodedPayload(decodedJson);
     const requestHash = await sha256(decodedJson);
+
+    // Extract secret from decoded JSON body
+    const secret = extractSecretFromBody(decodedJson);
+    if (!secret) {
+      return jsonResponse(401, {
+        ok: false,
+        code: "missing_secret",
+        message: "Secret es requerido en el cuerpo",
+      });
+    }
 
     // Workout payloads are passed through directly - no transformation needed
     const result = await ctx.runMutation(internal.publicIngestion.ingestWorkoutPayloadInternal, {
