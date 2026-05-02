@@ -1,6 +1,6 @@
-import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import { query } from "../_generated/server";
+import { requireAuth } from "../authHelpers";
 import { getUserHealthTrackers } from "./eventUtils";
 
 export const listCaloriesHistory = query({
@@ -8,8 +8,7 @@ export const listCaloriesHistory = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, { limit }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return [];
+    const userId = await requireAuth(ctx);
 
     const { caloriesTracker } = await getUserHealthTrackers(ctx, userId);
     if (!caloriesTracker) return [];

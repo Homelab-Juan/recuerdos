@@ -53,7 +53,7 @@ function buildGoalProgress(goal: FinanceGoal | null | undefined, currentValue = 
 export function useFinanceGoals(enabled = true) {
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  const goals = useCachedQuery(api.financeGoals.listGoals, enabled ? {} : 'skip');
+  const goals = useCachedQuery(api.finance.goals.listGoals, enabled ? {} : 'skip');
 
   const result = useMemo<FinanceGoalsQueryState>(
     () => ({

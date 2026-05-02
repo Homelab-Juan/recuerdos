@@ -260,7 +260,7 @@ async function upsertDayEvent(
     .withIndex("by_user_tracker_day", (q) =>
       q.eq("userId", args.userId).eq("trackerId", args.trackerId).eq("dayKey", args.dayKey),
     )
-    .collect();
+    .take(300);
 
   const matching = candidates
     .filter((event: Doc<"trackerEvents">) => {
@@ -651,7 +651,11 @@ export const ingestWorkoutPayloadInternal = internalMutation({
         humidity: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
         heartRateData: v.optional(v.array(workoutHeartRateDataValidator)),
         activeEnergy: v.optional(v.array(workoutActiveEnergyDataValidator)),
-        metadata: v.optional(v.record(v.string(), v.any())),
+        metadata: v.optional(v.object({
+          source: v.optional(v.string()),
+          device: v.optional(v.string()),
+          notes: v.optional(v.string()),
+        })),
       }),
     ),
     requestHash: v.string(),

@@ -1,14 +1,15 @@
-import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { getTrackerByType, ensureTracker } from "../shared/trackerUtils";
 import {
   getScopedRows,
   getUserGroupIds,
   requireGroupMembership,
   type ScopeArgs,
 } from "./scope";
+import { listScopedTrackerItems } from "./scope";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -35,52 +36,7 @@ type FinanceAccountData = {
   initialBalance: number;
 };
 
-async function ensureTrackerByType(
-  ctx: any,
-  userId: Id<"users">,
-  type: string,
-  name: string,
-): Promise<Doc<"userTrackers">> {
-  const existing = await getTrackerByType(ctx, userId, type);
-  if (existing) return existing;
 
-  const now = Date.now();
-  const trackerId = await ctx.db.insert("userTrackers", {
-    userId,
-    type,
-    name,
-    enabled: true,
-    sortOrder: 0,
-    config: { currency: "EUR" },
-    lastEventAt: undefined,
-    archivedAt: undefined,
-  });
-  const created = await ctx.db.get(trackerId);
-  if (!created) {
-    throw new Error("No se pudo crear el tracker financiero");
-  }
-
-  await ctx.db.patch(trackerId, {
-    lastEventAt: created.lastEventAt,
-    archivedAt: created.archivedAt,
-    config: { ...created.config, initializedAt: now },
-  });
-
-  const patched = await ctx.db.get(trackerId);
-  if (!patched) throw new Error("No se pudo inicializar el tracker financiero");
-  return patched;
-}
-
-async function getTrackerByType(
-  ctx: any,
-  userId: Id<"users">,
-  type: string,
-): Promise<Doc<"userTrackers"> | null> {
-  return await ctx.db
-    .query("userTrackers")
-    .withIndex("by_user_type", (q: any) => q.eq("userId", userId).eq("type", type))
-    .unique();
-}
 
 async function requireOwnedItem(
   ctx: any,
@@ -114,33 +70,7 @@ export function readAccountData(item: Doc<"trackerItems">): FinanceAccountData {
   return item.attributes as FinanceAccountData;
 }
 
-export async function listScopedTrackerItems(
-  ctx: any,
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-  trackerType: string,
-  scopeArgs: ScopeArgs,
-): Promise<any[]> {
-  const rows = await getScopedRows<any>(
-    ctx,
-    userId,
-    userGroupIds,
-    scopeArgs,
-    () =>
-      ctx.db
-        .query("trackerItems")
-        .withIndex("by_user_tracker_type", (q: any) => q.eq("userId", userId).eq("trackerType", trackerType))
-        .take(MAX_SCOPED_QUERY_ROWS)
-        .then((items: any[]) => items.filter((row: any) => !row.groupId)),
-    (groupId: Id<"finance_groups">) =>
-      ctx.db
-        .query("trackerItems")
-        .withIndex("by_group_tracker_type", (q: any) => q.eq("groupId", groupId).eq("trackerType", trackerType))
-        .take(MAX_SCOPED_QUERY_ROWS),
-  );
 
-  return rows;
-}
 
 export const createAccount = mutation({
   args: {
@@ -158,7 +88,9 @@ export const createAccount = mutation({
     }
     if (!ACCOUNT_TYPE_SET.has(args.type)) throw new Error("Tipo de cuenta invalido");
 
-    const tracker = await ensureTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.account, "Finance Accounts");
+    const trackerId = await ensureTracker(ctx, userId, FINANCE_TRACKER_TYPES.account, "Finance Accounts", true, { currency: "EUR" });
+    const tracker = await ctx.db.get(trackerId);
+    if (!tracker) throw new Error("No se pudo obtener el tracker");
     const now = Date.now();
     const data: FinanceAccountData = {
       name: normalizeName(args.name),
@@ -170,7 +102,7 @@ export const createAccount = mutation({
     const id = await ctx.db.insert("trackerItems", {
       userId,
       groupId: args.groupId,
-      trackerId: tracker._id,
+      trackerId: trackerId,
       trackerType: FINANCE_TRACKER_TYPES.account,
       parentId: undefined,
       name: data.name,
@@ -231,7 +163,7 @@ export const listAccounts = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
+    const userId = await requireAuth(ctx);
     if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const accounts = await listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.account, {

@@ -84,7 +84,7 @@ export const getExercises = query({
     const items = await ctx.db
       .query("exercises")
       .withIndex("by_routine_order", (q) => q.eq("routineId", routineId))
-      .collect();
+      .take(100);
     // Exclude soft-deleted exercises from the active template view.
     // Results come pre-sorted by order from the index — no client sort needed.
     return items.filter((e) => !e.deletedAt);

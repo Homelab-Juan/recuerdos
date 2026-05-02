@@ -104,7 +104,7 @@ export const getLogsForDay = query({
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).eq("dayKey", dayKey),
       )
-      .collect();
+      .take(500);
   },
 });
 
@@ -125,7 +125,7 @@ export const getVolumeForRange = query({
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).gte("dayKey", startKey).lte("dayKey", endKey),
       )
-      .collect();
+      .take(2000);
 
     const byDay = new Map<string, number>();
     for (const log of logs) {
@@ -189,7 +189,7 @@ export const getNotesForDay = query({
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).eq("dayKey", dayKey),
       )
-      .collect();
+      .take(100);
   },
 });
 

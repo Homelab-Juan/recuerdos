@@ -3,11 +3,15 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { getTrackerByType, ensureTrackerByType } from "../shared/trackerUtils";
 import {
   getScopedRows,
+  getUserGroupIds,
   requireGroupMembership,
+  listScopedTrackerItems,
   type ScopeArgs,
 } from "./scope";
+import { listAllFinanceTransactions } from "./transactions";
 import { ensureDayKey } from "../shared/dateUtils";
 
 const FINANCE_TRACKER_TYPES = {
@@ -47,74 +51,6 @@ type FinanceTransactionData = {
   receiptPath?: string;
 };
 
-async function ensureTrackerByType(
-  ctx: any,
-  userId: Id<"users">,
-  type: string,
-  name: string,
-): Promise<Doc<"userTrackers">> {
-  const existing = await getTrackerByType(ctx, userId, type);
-  if (existing) return existing;
-
-  const now = Date.now();
-  const trackerId = await ctx.db.insert("userTrackers", {
-    userId,
-    type,
-    name,
-    enabled: true,
-    sortOrder: 0,
-    config: { currency: "EUR" },
-    lastEventAt: undefined,
-    archivedAt: undefined,
-  });
-  const created = await ctx.db.get(trackerId);
-  if (!created) {
-    throw new Error("No se pudo crear el tracker financiero");
-  }
-
-  await ctx.db.patch(trackerId, {
-    lastEventAt: created.lastEventAt,
-    archivedAt: created.archivedAt,
-    config: { ...created.config, initializedAt: now },
-  });
-
-  const patched = await ctx.db.get(trackerId);
-  if (!patched) throw new Error("No se pudo inicializar el tracker financiero");
-  return patched;
-}
-
-async function getTrackerByType(
-  ctx: any,
-  userId: Id<"users">,
-  type: string,
-): Promise<Doc<"userTrackers"> | null> {
-  return await ctx.db
-    .query("userTrackers")
-    .withIndex("by_user_type", (q: any) => q.eq("userId", userId).eq("type", type))
-    .unique();
-}
-
-async function getUserGroupIds(
-  ctx: any,
-  userId: Id<"users">,
-): Promise<Id<"finance_groups">[]> {
-  const [owned, membershipRows] = await Promise.all([
-    ctx.db
-      .query("finance_groups")
-      .withIndex("by_owner", (q: any) => q.eq("ownerId", userId))
-      .take(MAX_SCOPED_QUERY_ROWS),
-    ctx.db
-      .query("finance_group_members")
-      .withIndex("by_user", (q: any) => q.eq("userId", userId))
-      .take(MAX_SCOPED_QUERY_ROWS),
-  ]);
-
-  const ids = new Set<Id<"finance_groups">>();
-  for (const g of owned) ids.add(g._id);
-  for (const row of membershipRows) ids.add(row.groupId);
-  return Array.from(ids);
-}
-
 export function readLoanData(item: Doc<"trackerItems">): FinanceLoanData {
   return item.attributes as FinanceLoanData;
 }
@@ -150,79 +86,6 @@ function coerceTransactionFromDoc(doc: Doc<"trackerEvents">): (FinanceTransactio
     ...(typeof doc.externalRef === "string" ? { externalRef: doc.externalRef } : {}),
     ...(doc.tags ? { tags: doc.tags } : {}),
   };
-}
-
-async function listAllFinanceTransactions(
-  ctx: any,
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-  scopeArgs: ScopeArgs,
-): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
-  const now = new Date();
-  const startYear = now.getUTCFullYear() - 5;
-  const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
-  const endMsExclusive = Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
-  
-  const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
-  const docs = await getScopedRows(
-    ctx,
-    userId,
-    userGroupIds,
-    scopeArgs,
-    () =>
-      tracker
-        ? ctx.db
-            .query("trackerEvents")
-            .withIndex("by_user_tracker_time", (q: any) =>
-              q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive),
-            )
-            .take(MAX_SCOPED_QUERY_ROWS)
-        : Promise.resolve([] as Doc<"trackerEvents">[]),
-    (groupId: Id<"finance_groups">) =>
-      ctx.db
-        .query("trackerEvents")
-        .withIndex("by_group_tracker_time", (q: any) =>
-          q
-            .eq("groupId", groupId)
-            .eq("trackerType", FINANCE_TRACKER_TYPES.transaction)
-            .gte("occurredAt", startMs)
-            .lt("occurredAt", endMsExclusive),
-        )
-        .take(MAX_SCOPED_QUERY_ROWS),
-  );
-
-  return (docs as any[])
-    .map(coerceTransactionFromDoc)
-    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
-    .filter((doc) => !doc.deletedAt) as (FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[];
-}
-
-async function listScopedTrackerItems(
-  ctx: any,
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-  trackerType: string,
-  scopeArgs: ScopeArgs,
-): Promise<Doc<"trackerItems">[]> {
-  const rows = await getScopedRows(
-    ctx,
-    userId,
-    userGroupIds,
-    scopeArgs,
-    () =>
-      ctx.db
-        .query("trackerItems")
-        .withIndex("by_user_tracker_type", (q: any) => q.eq("userId", userId).eq("trackerType", trackerType))
-        .take(MAX_SCOPED_QUERY_ROWS)
-        .then((items: Doc<"trackerItems">[]) => items.filter((row: Doc<"trackerItems">) => !row.groupId)),
-    (groupId: Id<"finance_groups">) =>
-      ctx.db
-        .query("trackerItems")
-        .withIndex("by_group_tracker_type", (q: any) => q.eq("groupId", groupId).eq("trackerType", trackerType))
-        .take(MAX_SCOPED_QUERY_ROWS),
-  );
-
-  return rows as Doc<"trackerItems">[];
 }
 
 export const createLoan = mutation({
@@ -296,10 +159,10 @@ export const getLoanStatus = query({
 
     const loans = await listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.loan, scopeArgs);
 
-    const activeLoans = loans.filter((loan) => !loan.deletedAt);
-    const scopedLoanIds = new Set<Id<"trackerItems">>(
-      args.loanId ? [args.loanId] : activeLoans.map((loan) => loan._id),
-    );
+    const activeLoans = loans.filter((loan: any) => !loan.deletedAt);
+    const scopedLoanIds: Set<Id<"trackerItems">> = new Set();
+    const loanIds = args.loanId ? [args.loanId] : activeLoans.map((loan: any) => loan._id);
+    for (const id of loanIds) scopedLoanIds.add(id);
 
     const transactions = await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
     const paidByLoan = new Map<Id<"trackerItems">, number>();
@@ -311,8 +174,8 @@ export const getLoanStatus = query({
     }
 
     const rows = activeLoans
-      .filter((loan) => scopedLoanIds.has(loan._id))
-      .map((loan) => {
+      .filter((loan: any) => scopedLoanIds.has(loan._id))
+      .map((loan: any) => {
         const data = readLoanData(loan);
         const totalPaid = paidByLoan.get(loan._id) ?? 0;
         const remainingPrincipal = Math.max(data.principal - totalPaid, 0);

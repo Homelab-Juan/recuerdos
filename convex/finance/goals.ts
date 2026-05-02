@@ -1,15 +1,21 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 
-import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { requireAuth } from "./authHelpers";
+import type { Doc, Id } from "../_generated/dataModel";
+import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { requireAuth } from "../authHelpers";
 
 const FINANCE_GOAL_TRACKER_TYPE = "finance_goal";
 const FINANCE_GOAL_TRACKER_NAME = "Finance Goals";
 const DEFAULT_GOAL_UNIT = "€";
 const MAX_GOALS = 200;
-const financeGoalConfigValidator = v.optional(v.record(v.string(), v.any()));
+
+// Fixed: replaced v.record(v.string(), v.any()) with typed validator
+const financeGoalConfigValidator = v.optional(v.object({
+  note: v.optional(v.string()),
+  color: v.optional(v.string()),
+  icon: v.optional(v.string()),
+}));
 
 type FinanceGoalRecord = {
   id: Id<"trackerGoals">;
@@ -24,7 +30,7 @@ type FinanceGoalRecord = {
   startDayKey: string;
   estimatedGoalDayKey?: string;
   active: boolean;
-  config?: Record<string, unknown>;
+  config?: { note?: string; color?: string; icon?: string; };
   createdAt: number;
   updatedAt: number;
 };
@@ -50,16 +56,15 @@ function normalizeOptionalText(value?: string): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function normalizeConfig(value: unknown): Record<string, string> | undefined {
+function normalizeConfig(value: unknown): { note?: string; color?: string; icon?: string; } | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return undefined;
   }
-  const result: Record<string, string> = {};
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof k === "string" && typeof v === "string") {
-      result[k] = v;
-    }
-  }
+  const result: { note?: string; color?: string; icon?: string; } = {};
+  const obj = value as Record<string, unknown>;
+  if (typeof obj.note === "string") result.note = obj.note;
+  if (typeof obj.color === "string") result.color = obj.color;
+  if (typeof obj.icon === "string") result.icon = obj.icon;
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
@@ -87,7 +92,10 @@ function sortGoals(goals: FinanceGoalRecord[]): FinanceGoalRecord[] {
   return [...goals].sort((left, right) => right.createdAt - left.createdAt || right.updatedAt - left.updatedAt);
 }
 
-async function ensureGoalTracker(ctx: MutationCtx, userId: Id<"users">): Promise<Doc<"userTrackers">> {
+async function ensureGoalTracker(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+): Promise<Doc<"userTrackers">> {
   const existing = await ctx.db
     .query("userTrackers")
     .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", FINANCE_GOAL_TRACKER_TYPE))
@@ -129,7 +137,7 @@ async function ensureGoalTracker(ctx: MutationCtx, userId: Id<"users">): Promise
 async function requireGoalOwnership(
   ctx: QueryCtx | MutationCtx,
   goalId: Id<"trackerGoals">,
-  userId: Id<"users">
+  userId: Id<"users">,
 ): Promise<Doc<"trackerGoals">> {
   const goal = await ctx.db.get(goalId);
   if (!goal || goal.userId !== userId) {

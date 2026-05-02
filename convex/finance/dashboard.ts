@@ -1,7 +1,7 @@
-import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { query } from "../_generated/server";
+import { requireAuth } from "../authHelpers";
 import {
   getFinanceCategories,
   readCategoryData,
@@ -12,9 +12,9 @@ import {
   type FinanceTransactionData,
 } from "./transactions";
 import {
-  listScopedTrackerItems,
   readAccountData,
 } from "./accounts";
+import { listScopedTrackerItems } from "./scope";
 import {
   readPlanData,
   type FinancePlanData,
@@ -173,7 +173,7 @@ export const getMonthlySummary = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
+    const userId = await requireAuth(ctx);
     if (!userId) {
       return {
         monthKey: args.monthKey,
@@ -237,7 +237,7 @@ export const getCategoryBreakdown = query({
     parentCategoryId: v.optional(v.id("trackerItems")),
   },
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
+    const userId = await requireAuth(ctx);
     if (!userId) {
       return {
         monthKey: args.monthKey,
@@ -298,7 +298,7 @@ export const getAccountBalances = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
+    const userId = await requireAuth(ctx);
     if (!userId) {
       return {
         currency: "EUR",
@@ -347,7 +347,7 @@ export const getPlannedVsActual = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
+    const userId = await requireAuth(ctx);
     if (!userId) {
       return {
         monthKey: args.monthKey,
@@ -419,7 +419,7 @@ export const getFinanceDashboard = query({
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
+    const userId = await requireAuth(ctx);
     if (!userId) {
       return {
         monthKey: args.monthKey,

@@ -46,7 +46,7 @@ export const getAssignmentsForRange = query({
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).gte("dayKey", startKey).lte("dayKey", endKey),
       )
-      .collect();
+      .take(365);
   },
 });
 

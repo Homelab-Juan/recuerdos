@@ -86,3 +86,45 @@ export async function getScopedRows<T>(
 
   return [...personalRows, ...groupedRows.flat()];
 }
+
+export async function listScopedTrackerItems(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  trackerType: string,
+  scopeArgs: ScopeArgs,
+): Promise<Doc<"trackerItems">[]> {
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+
+  if (normalizedScope.scope === "personal") {
+    return await ctx.db
+      .query("trackerItems")
+      .withIndex("by_user_tracker_type", (q) => q.eq("userId", userId).eq("trackerType", trackerType as any))
+      .take(MAX_SCOPED_QUERY_ROWS);
+  }
+
+  if (normalizedScope.scope === "group") {
+    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
+    return await ctx.db
+      .query("trackerItems")
+      .withIndex("by_group_tracker_type", (q) => q.eq("groupId", normalizedScope.groupId!).eq("trackerType", trackerType as any))
+      .take(MAX_SCOPED_QUERY_ROWS);
+  }
+
+  const [personalRows, groupedRows] = await Promise.all([
+    ctx.db
+      .query("trackerItems")
+      .withIndex("by_user_tracker_type", (q) => q.eq("userId", userId).eq("trackerType", trackerType as any))
+      .take(MAX_SCOPED_QUERY_ROWS),
+    Promise.all(
+      userGroupIds.map((groupId) =>
+        ctx.db
+          .query("trackerItems")
+          .withIndex("by_group_tracker_type", (q) => q.eq("groupId", groupId).eq("trackerType", trackerType as any))
+          .take(MAX_SCOPED_QUERY_ROWS)
+      )
+    ),
+  ]);
+
+  return [...personalRows, ...groupedRows.flat()];
+}

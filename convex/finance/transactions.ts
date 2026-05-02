@@ -6,6 +6,7 @@ import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import {
   getScopedRows,
+  getUserGroupIds,
   matchesScope,
   normalizeScopeArgs,
   requireGroupMembership,
@@ -13,6 +14,7 @@ import {
   type ScopeArgs,
 } from "./scope";
 import { ensureDayKey } from "../shared/dateUtils";
+import { getTrackerByType } from "../shared/trackerUtils";
 import { readCategoryData } from "./categories";
 
 const FINANCE_TRACKER_TYPES = {
@@ -51,38 +53,6 @@ export type FinanceTransactionData = {
   tags?: string[];
   receiptPath?: string;
 };
-
-async function getTrackerByType(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-  type: string,
-): Promise<Doc<"userTrackers"> | null> {
-  return await ctx.db
-    .query("userTrackers")
-    .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", type))
-    .unique();
-}
-
-async function getUserGroupIds(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-): Promise<Id<"finance_groups">[]> {
-  const [owned, membershipRows] = await Promise.all([
-    ctx.db
-      .query("finance_groups")
-      .withIndex("by_owner", (q) => q.eq("ownerId", userId))
-      .take(MAX_SCOPED_QUERY_ROWS),
-    ctx.db
-      .query("finance_group_members")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .take(MAX_SCOPED_QUERY_ROWS),
-  ]);
-
-  const ids = new Set<Id<"finance_groups">>();
-  for (const g of owned) ids.add(g._id);
-  for (const row of membershipRows) ids.add(row.groupId);
-  return Array.from(ids);
-}
 
 async function requireOwnedItem(
   ctx: QueryCtx | MutationCtx,

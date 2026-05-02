@@ -7,3 +7,4 @@ export { createLoan, getLoanStatus } from "./loans";
 export { createSavingGoal, listSavingsStatus } from "./savings";
 export { createGroup, addMember, removeMember, listUserGroups } from "./groups";
 export { getMonthlySummary, getCategoryBreakdown, getAccountBalances, getPlannedVsActual, getFinanceDashboard } from "./dashboard";
+export { listGoals, listActiveGoals, getGoal, getGoalProgress, createGoal, updateGoal, deleteGoal, hardDeleteGoal } from "./goals";

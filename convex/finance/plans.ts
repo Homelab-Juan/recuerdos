@@ -3,11 +3,14 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { getTrackerByType, ensureTracker } from "../shared/trackerUtils";
 import {
   getScopedRows,
+  getUserGroupIds,
   requireGroupMembership,
   type ScopeArgs,
 } from "./scope";
+import { listScopedTrackerItems } from "./scope";
 import { ensureDayKey } from "../shared/dateUtils";
 
 const FINANCE_TRACKER_TYPES = {
@@ -45,73 +48,8 @@ type FinanceCategoryData = {
   icon?: string;
 };
 
-async function ensureTrackerByType(
-  ctx: any,
-  userId: Id<"users">,
-  type: string,
-  name: string,
-): Promise<Doc<"userTrackers">> {
-  const existing = await getTrackerByType(ctx, userId, type);
-  if (existing) return existing;
 
-  const now = Date.now();
-  const trackerId = await ctx.db.insert("userTrackers", {
-    userId,
-    type,
-    name,
-    enabled: true,
-    sortOrder: 0,
-    config: { currency: "EUR" },
-    lastEventAt: undefined,
-    archivedAt: undefined,
-  });
-  const created = await ctx.db.get(trackerId);
-  if (!created) {
-    throw new Error("No se pudo crear el tracker financiero");
-  }
 
-  await ctx.db.patch(trackerId, {
-    lastEventAt: created.lastEventAt,
-    archivedAt: created.archivedAt,
-    config: { ...created.config, initializedAt: now },
-  });
-
-  const patched = await ctx.db.get(trackerId);
-  if (!patched) throw new Error("No se pudo inicializar el tracker financiero");
-  return patched;
-}
-
-async function getTrackerByType(
-  ctx: any,
-  userId: Id<"users">,
-  type: string,
-): Promise<Doc<"userTrackers"> | null> {
-  return await ctx.db
-    .query("userTrackers")
-    .withIndex("by_user_type", (q: any) => q.eq("userId", userId).eq("type", type))
-    .unique();
-}
-
-async function getUserGroupIds(
-  ctx: any,
-  userId: Id<"users">,
-): Promise<Id<"finance_groups">[]> {
-  const [owned, membershipRows] = await Promise.all([
-    ctx.db
-      .query("finance_groups")
-      .withIndex("by_owner", (q: any) => q.eq("ownerId", userId))
-      .take(MAX_SCOPED_QUERY_ROWS),
-    ctx.db
-      .query("finance_group_members")
-      .withIndex("by_user", (q: any) => q.eq("userId", userId))
-      .take(MAX_SCOPED_QUERY_ROWS),
-  ]);
-
-  const ids = new Set<Id<"finance_groups">>();
-  for (const g of owned) ids.add(g._id);
-  for (const row of membershipRows) ids.add(row.groupId);
-  return Array.from(ids);
-}
 
 async function requireOwnedItem(
   ctx: any,
@@ -190,33 +128,6 @@ export function readPlanData(item: Doc<"trackerItems">): FinancePlanData {
   return item.attributes as FinancePlanData;
 }
 
-async function listScopedTrackerItems(
-  ctx: any,
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-  trackerType: string,
-  scopeArgs: ScopeArgs,
-): Promise<Doc<"trackerItems">[]> {
-  const rows = await getScopedRows(
-    ctx,
-    userId,
-    userGroupIds,
-    scopeArgs,
-    () =>
-      ctx.db
-        .query("trackerItems")
-        .withIndex("by_user_tracker_type", (q: any) => q.eq("userId", userId).eq("trackerType", trackerType))
-        .take(MAX_SCOPED_QUERY_ROWS)
-        .then((items: Doc<"trackerItems">[]) => items.filter((row: Doc<"trackerItems">) => !row.groupId)),
-    (groupId: Id<"finance_groups">) =>
-      ctx.db
-        .query("trackerItems")
-        .withIndex("by_group_tracker_type", (q: any) => q.eq("groupId", groupId).eq("trackerType", trackerType))
-        .take(MAX_SCOPED_QUERY_ROWS),
-  );
-
-  return rows as Doc<"trackerItems">[];
-}
 
 export const createPlanEntry = mutation({
   args: {
@@ -261,7 +172,9 @@ export const createPlanEntry = mutation({
       throw new Error("Categorias de prestamo solo admiten planes de pago");
     }
 
-    const tracker = await ensureTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.plan, "Finance Planning");
+    const trackerId = await ensureTracker(ctx, userId, FINANCE_TRACKER_TYPES.plan, "Finance Planning", true, { currency: "EUR" });
+    const tracker = await ctx.db.get(trackerId);
+    if (!tracker) throw new Error("No se pudo obtener el tracker");
     const now = Date.now();
 
     const data: FinancePlanData = {
@@ -279,7 +192,7 @@ export const createPlanEntry = mutation({
     const id = await ctx.db.insert("trackerItems", {
       userId,
       groupId: args.groupId,
-      trackerId: tracker._id,
+      trackerId: trackerId,
       trackerType: FINANCE_TRACKER_TYPES.plan,
       parentId: undefined,
       name: `${args.type}:${args.categoryId}`,
