@@ -164,12 +164,3 @@ export const deleteHistoryEntry = mutation({
     return { deleted: true, cascade: isInjection };
   },
 });
-
-export const getReferenceData = query({
-  args: {},
-  handler: async () => ({
-    medications: MEDICATION_OPTIONS,
-    sideEffects: SIDE_EFFECT_OPTIONS,
-    measurementFields: MEASUREMENT_FIELDS,
-  }),
-});

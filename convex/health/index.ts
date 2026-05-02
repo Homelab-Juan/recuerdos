@@ -47,7 +47,8 @@ export {
 } from "./workouts";
 
 // Utilities and migrations
-export { updateEntryDayKey, deleteHistoryEntry, getReferenceData } from "./utils";
+export { updateEntryDayKey, deleteHistoryEntry } from "./utils";
+export { getReferenceData } from "./dashboard";
 export { migrateLegacyHealthMeasurements, migrateLegacySideEffectsToCycleChildren } from "./migrations";
 
 // Event utilities (for internal use)

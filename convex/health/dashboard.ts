@@ -19,7 +19,12 @@ import {
   getWeekStartDayKey,
   parseDayKey,
 } from "../shared/dateUtils";
-import { readHealthMeasurementPayload } from "./eventUtils";
+import {
+  readHealthMeasurementPayload,
+  MEDICATION_OPTIONS,
+  SIDE_EFFECT_OPTIONS,
+  MEASUREMENT_FIELDS,
+} from "./eventUtils";
 
 export const getSetupState = query({
   args: {},
@@ -559,4 +564,13 @@ export const getActivityFeed = query({
         };
       });
   },
+});
+
+export const getReferenceData = query({
+  args: {},
+  handler: async () => ({
+    medications: MEDICATION_OPTIONS,
+    sideEffects: SIDE_EFFECT_OPTIONS,
+    measurementFields: MEASUREMENT_FIELDS,
+  }),
 });
