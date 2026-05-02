@@ -56,9 +56,9 @@ type UpdateTransactionArgs = {
 };
 
 export function useTransactions(args: UseTransactionsArgs) {
-  const createTx = useConvexMutation(api.finance.createTransaction);
-  const updateTx = useConvexMutation(api.finance.updateTransaction);
-  const deleteTx = useConvexMutation(api.finance.softDeleteTransaction);
+  const createTx = useConvexMutation(api["finance/transactions"].createTransaction);
+  const updateTx = useConvexMutation(api["finance/transactions"].updateTransaction);
+  const deleteTx = useConvexMutation(api["finance/transactions"].softDeleteTransaction);
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
@@ -82,7 +82,7 @@ export function useTransactions(args: UseTransactionsArgs) {
     ],
   );
 
-  const transactions = useCachedQuery(api.finance.listTransactions, queryArgs);
+  const transactions = useCachedQuery(api["finance/transactions"].listTransactions, queryArgs);
 
   const createTransaction = async (payload: CreateTransactionArgs) => {
     return await createTx({

@@ -6,7 +6,7 @@ export function useInjectionCycle(
   editingCycle: { injectionEventId: Id<'trackerEvents'>; cycleDay: number } | null,
 ) {
   const selectedCycle = useCachedQuery(
-    api.health.getInjectionCycle,
+     api["health/medication"].getInjectionCycle,
     editingCycle ? { injectionEventId: editingCycle.injectionEventId } : 'skip',
   );
 

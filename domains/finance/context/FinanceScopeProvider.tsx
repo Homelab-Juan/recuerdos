@@ -87,7 +87,7 @@ type FinanceScopeProviderProps = {
 };
 
 export function FinanceScopeProvider({ children }: FinanceScopeProviderProps) {
-  const groupsResult = useCachedQuery(api.finance.listUserGroups, {});
+  const groupsResult = useCachedQuery(api["finance/groups"].listUserGroups, {});
   const groups = useMemo(() => (groupsResult ?? []) as FinanceGroup[], [groupsResult]);
 
   const [state, setState] = useState<FinanceScopeState>(DEFAULT_STATE);

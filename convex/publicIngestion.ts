@@ -10,6 +10,7 @@ import {
     workoutActiveEnergyDataValidator,
     workoutHeartRateDataValidator,
 } from "./shared/workoutData";
+import { ensureTracker } from "./shared/trackerUtils";
 
 type ParsedPayload = {
   secret: string;
@@ -242,43 +243,6 @@ async function sha256(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function ensureTracker(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-  type: "steps" | "weight" | "calories",
-): Promise<Id<"userTrackers">> {
-  const tracker = await ctx.db
-    .query("userTrackers")
-    .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", type))
-    .first();
-
-  if (tracker) {
-    if (!tracker.enabled) {
-      await ctx.db.patch(tracker._id, { enabled: true, archivedAt: undefined });
-    }
-    return tracker._id;
-  }
-
-  const existing = await ctx.db
-    .query("userTrackers")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
-
-  return await ctx.db.insert("userTrackers", {
-    userId,
-    type,
-    name: type === "weight" ? "Weight" : type === "steps" ? "Steps" : "Calories",
-    enabled: true,
-    sortOrder: existing.length,
-    config:
-      type === "weight"
-        ? { unit: "kg" }
-        : type === "steps"
-          ? { unit: "steps", goalDaily: 10000, monthlyGoalDailySteps: 10000 }
-          : { unit: "cal" },
-  });
-}
-
 async function upsertDayEvent(
   ctx: MutationCtx,
   args: {
@@ -404,9 +368,9 @@ export const ingestHealthPayloadInternal = internalMutation({
     }
 
     const userId = secretDoc.userId;
-    const weightTrackerId = await ensureTracker(ctx, userId, "weight");
-    const stepsTrackerId = await ensureTracker(ctx, userId, "steps");
-    const caloriesTrackerId = await ensureTracker(ctx, userId, "calories");
+    const weightTrackerId = await ensureTracker(ctx, userId, "weight", "Weight", true, { unit: "kg" });
+    const stepsTrackerId = await ensureTracker(ctx, userId, "steps", "Steps", true, { unit: "steps", goalDaily: 10000, monthlyGoalDailySteps: 10000 });
+    const caloriesTrackerId = await ensureTracker(ctx, userId, "calories", "Calories", true, { unit: "cal" });
 
     const year = referenceDate.getUTCFullYear();
     const monthIndex = referenceDate.getUTCMonth();

@@ -21,8 +21,8 @@ export function useHomeData() {
   const monthKey = todayKey.slice(0, 7);
 
   const activityCards = useActivityOverview(todayKey);
-  const financeSummary = useCachedQuery(api.finance.getMonthlySummary, { monthKey, scope: 'personal' });
-  const financeAccounts = useCachedQuery(api.finance.getAccountBalances, { scope: 'personal' });
+  const financeSummary = useCachedQuery(api["finance/dashboard"].getMonthlySummary, { monthKey, scope: 'personal' });
+  const financeAccounts = useCachedQuery(api["finance/dashboard"].getAccountBalances, { scope: 'personal' });
 
   const domainCards = useMemo((): readonly DomainCard[] => {
     const cards: DomainCard[] = [...activityCards];

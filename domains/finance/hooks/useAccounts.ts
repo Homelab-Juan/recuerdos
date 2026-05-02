@@ -7,5 +7,5 @@ import { useFinanceScope } from './useFinanceScope';
 export function useAccounts() {
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  return useCachedQuery(api.finance.listAccounts, scopeQueryParams);
+  return useCachedQuery(api["finance/accounts"].listAccounts, scopeQueryParams);
 }

@@ -77,13 +77,13 @@ export const getSessionData = query({
         .withIndex("by_user_day", (q) =>
           q.eq("userId", userId).eq("dayKey", dayKey),
         )
-        .collect(),
+        .take(200),
       ctx.db
         .query("exerciseNotes")
         .withIndex("by_user_day", (q) =>
           q.eq("userId", userId).eq("dayKey", dayKey),
         )
-        .collect(),
+        .take(200),
     ]);
     return { logs, notes };
   },
@@ -262,7 +262,7 @@ export const getPreviousLogsForExercises = query({
           .withIndex("by_exercise_day", (q) =>
             q.eq("exerciseId", exerciseId).eq("dayKey", mostRecent.dayKey),
           )
-          .collect();
+          .take(50);
 
         return prevDayLogs.filter((l) => l.userId === userId);
       }),

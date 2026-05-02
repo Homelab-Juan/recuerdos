@@ -50,11 +50,17 @@ function normalizeOptionalText(value?: string): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function normalizeConfig(value: unknown): Record<string, unknown> | undefined {
+function normalizeConfig(value: unknown): Record<string, string> | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return undefined;
   }
-  return value as Record<string, unknown>;
+  const result: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof k === "string" && typeof v === "string") {
+      result[k] = v;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 function toFinanceGoal(doc: Doc<"trackerGoals">): FinanceGoalRecord {

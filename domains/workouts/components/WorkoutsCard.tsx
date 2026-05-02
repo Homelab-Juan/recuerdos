@@ -16,7 +16,7 @@ export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: 
   const { colors } = useTheme();
 
   const workouts = useCachedQuery(
-    api.health.getWorkoutsForUser,
+     api["health/workouts"].getWorkoutsForUser,
     dayKey
       ? { dayKey, limit: 50 }
       : { limit: 10 },

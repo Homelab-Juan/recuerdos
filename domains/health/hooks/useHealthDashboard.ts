@@ -42,19 +42,19 @@ export function useHealthDashboard() {
   const router = useRouter();
   const todayKey = toDayKey(new Date());
 
-  const setup = useCachedQuery(api.health.getSetupState, {});
+  const setup = useCachedQuery(api["health/dashboard"].getSetupState, {});
   const dashboard = useCachedQuery(
-    api.health.getDashboard,
+    api["health/dashboard"].getDashboard,
     setup?.isConfigured ? { dayKey: todayKey, historyDays: 365 } : 'skip',
   );
-  const refData = useCachedQuery(api.health.getReferenceData, {});
+  const refData = useCachedQuery(api["health/dashboard"].getReferenceData, {});
 
-  const saveSetupMutation = useConvexMutation(api.health.saveSetup);
-  const logWeightMutation = useConvexMutation(api.health.logWeight);
-  const logInjectionMutation = useConvexMutation(api.health.logInjection);
-  const logInjectionDayEffectsMutation = useConvexMutation(api.health.logInjectionDayEffects);
-  const logMeasurementsMutation = useConvexMutation(api.health.logMeasurements);
-  const createHealthMeasurementMutation = useConvexMutation(api.health.createHealthMeasurement);
+  const saveSetupMutation = useConvexMutation(api["health/weight"].saveSetup);
+  const logWeightMutation = useConvexMutation(api["health/weight"].logWeight);
+  const logInjectionMutation = useConvexMutation(api["health/medication"].logInjection);
+  const logInjectionDayEffectsMutation = useConvexMutation(api["health/medication"].logInjectionDayEffects);
+  const logMeasurementsMutation = useConvexMutation(api["health/measurements"].logMeasurements);
+  const createHealthMeasurementMutation = useConvexMutation(api["health/measurements"].createHealthMeasurement);
 
   const [editingSetup, setEditingSetup] = useState(false);
   const [focusDailyStepsGoalOnSetup, setFocusDailyStepsGoalOnSetup] = useState(false);
@@ -75,7 +75,7 @@ export function useHealthDashboard() {
   const hasMedicationTracking = setup?.medication !== 'none';
 
   const activeCycleDay = useCachedQuery(
-    api.health.getActiveInjectionCycleDay,
+    api["health/medication"].getActiveInjectionCycleDay,
     setup?.isConfigured && hasMedicationTracking ? { dayKey: todayKey } : 'skip',
   );
 

@@ -18,19 +18,19 @@ export function useFinanceDashboard(monthKey?: string) {
   const resolvedMonthKey = useMemo(() => monthKey ?? toMonthKey(new Date()), [monthKey]);
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
-  const dashboard = useCachedQuery(api.finance.getFinanceDashboard, {
+  const dashboard = useCachedQuery(api["finance/dashboard"].getFinanceDashboard, {
     monthKey: resolvedMonthKey,
     ...scopeQueryParams,
   });
-  const breakdown = useCachedQuery(api.finance.getCategoryBreakdown, {
+  const breakdown = useCachedQuery(api["finance/dashboard"].getCategoryBreakdown, {
     monthKey: resolvedMonthKey,
     ...scopeQueryParams,
   });
-  const plannedVsActual = useCachedQuery(api.finance.getPlannedVsActual, {
+  const plannedVsActual = useCachedQuery(api["finance/dashboard"].getPlannedVsActual, {
     monthKey: resolvedMonthKey,
     ...scopeQueryParams,
   });
-  const plans = useCachedQuery(api.finance.listPlanEntries, {
+  const plans = useCachedQuery(api["finance/plans"].listPlanEntries, {
     ...scopeQueryParams,
   });
 

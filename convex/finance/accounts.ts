@@ -1,28 +1,15 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { mutation } from "../_generated/server";
+import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { requireGroupMembership } from "./scope";
+import {
+  getScopedRows,
+  getUserGroupIds,
+  requireGroupMembership,
+  type ScopeArgs,
+} from "./scope";
 
-// Duplicated constants - will be centralized in T6
-const ACCOUNT_TYPES = ["bank", "cash", "virtual"] as const;
-const ACCOUNT_TYPE_SET = new Set<string>(ACCOUNT_TYPES);
-const FINANCE_TRACKER_TYPES = {
-  account: "finance_account",
-} as const;
-const MAX_SCOPED_QUERY_ROWS = 1000;
-
-// Duplicated types - will be centralized in T6
-type FinanceAccountData = {
-  name: string;
-  type: (typeof ACCOUNT_TYPES)[number];
-  currency: "EUR";
-  initialBalance: number;
-};
-
-// Duplicated helpers - will be centralized in T6
 function normalizeName(value: string): string {
   const name = value.trim();
   if (!name) {
@@ -31,38 +18,30 @@ function normalizeName(value: string): string {
   return name;
 }
 
-async function getUserGroupIds(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-): Promise<Id<"finance_groups">[]> {
-  const [owned, membershipRows] = await Promise.all([
-    ctx.db
-      .query("finance_groups")
-      .withIndex("by_owner", (q) => q.eq("ownerId", userId))
-      .take(MAX_SCOPED_QUERY_ROWS),
-    ctx.db
-      .query("finance_group_members")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .take(MAX_SCOPED_QUERY_ROWS),
-  ]);
+export type { FinanceAccountData };
 
-  const ids = new Set<Id<"finance_groups">>();
-  for (const g of owned) ids.add(g._id);
-  for (const row of membershipRows) ids.add(row.groupId);
-  return Array.from(ids);
-}
+const FINANCE_TRACKER_TYPES = {
+  account: "finance_account",
+} as const;
+
+const ACCOUNT_TYPES = ["bank", "cash", "virtual"] as const;
+const ACCOUNT_TYPE_SET = new Set<string>(ACCOUNT_TYPES);
+const MAX_SCOPED_QUERY_ROWS = 300;
+
+type FinanceAccountData = {
+  name: string;
+  type: (typeof ACCOUNT_TYPES)[number];
+  currency: "EUR";
+  initialBalance: number;
+};
 
 async function ensureTrackerByType(
-  ctx: MutationCtx,
+  ctx: any,
   userId: Id<"users">,
   type: string,
   name: string,
 ): Promise<Doc<"userTrackers">> {
-  const existing = await ctx.db
-    .query("userTrackers")
-    .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", type))
-    .unique();
-
+  const existing = await getTrackerByType(ctx, userId, type);
   if (existing) return existing;
 
   const now = Date.now();
@@ -92,8 +71,19 @@ async function ensureTrackerByType(
   return patched;
 }
 
+async function getTrackerByType(
+  ctx: any,
+  userId: Id<"users">,
+  type: string,
+): Promise<Doc<"userTrackers"> | null> {
+  return await ctx.db
+    .query("userTrackers")
+    .withIndex("by_user_type", (q: any) => q.eq("userId", userId).eq("type", type))
+    .unique();
+}
+
 async function requireOwnedItem(
-  ctx: QueryCtx | MutationCtx,
+  ctx: any,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   itemId: Id<"trackerItems">,
@@ -103,20 +93,54 @@ async function requireOwnedItem(
   if (!item || item.deletedAt) {
     throw new Error("Elemento no encontrado");
   }
-  if (item.userId !== userId && !userGroupIds.includes(item.groupId as Id<"finance_groups">)) {
-    throw new Error("Elemento no encontrado");
-  }
+  assertUserHasAccess(item, userId, userGroupIds);
   if (expectedType && item.trackerType !== expectedType) {
     throw new Error("Tipo de elemento invalido");
   }
   return item;
 }
 
-function readAccountData(item: Doc<"trackerItems">): FinanceAccountData {
+function assertUserHasAccess(
+  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+): void {
+  if (record.userId === userId) return;
+  if (record.groupId && userGroupIds.includes(record.groupId)) return;
+  throw new Error("Elemento no encontrado");
+}
+
+export function readAccountData(item: Doc<"trackerItems">): FinanceAccountData {
   return item.attributes as FinanceAccountData;
 }
 
-export { ACCOUNT_TYPES, ACCOUNT_TYPE_SET };
+export async function listScopedTrackerItems(
+  ctx: any,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  trackerType: string,
+  scopeArgs: ScopeArgs,
+): Promise<any[]> {
+  const rows = await getScopedRows<any>(
+    ctx,
+    userId,
+    userGroupIds,
+    scopeArgs,
+    () =>
+      ctx.db
+        .query("trackerItems")
+        .withIndex("by_user_tracker_type", (q: any) => q.eq("userId", userId).eq("trackerType", trackerType))
+        .take(MAX_SCOPED_QUERY_ROWS)
+        .then((items: any[]) => items.filter((row: any) => !row.groupId)),
+    (groupId: Id<"finance_groups">) =>
+      ctx.db
+        .query("trackerItems")
+        .withIndex("by_group_tracker_type", (q: any) => q.eq("groupId", groupId).eq("trackerType", trackerType))
+        .take(MAX_SCOPED_QUERY_ROWS),
+  );
+
+  return rows;
+}
 
 export const createAccount = mutation({
   args: {
@@ -198,5 +222,30 @@ export const updateAccount = mutation({
     });
 
     return { ok: true };
+  },
+});
+
+export const listAccounts = query({
+  args: {
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
+    groupId: v.optional(v.id("finance_groups")),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const accounts = await listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.account, {
+      scope: args.scope,
+      groupId: args.groupId,
+    });
+
+    return accounts
+      .filter((item) => !item.deletedAt)
+      .map((item) => ({
+        id: item._id,
+        groupId: item.groupId,
+        archivedAt: item.archivedAt,
+        ...readAccountData(item),
+      }));
   },
 });

@@ -17,7 +17,7 @@ export const listAll = query({
     return await ctx.db
       .query("routines")
       .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect();
+      .take(100);
   },
 });
 
@@ -49,7 +49,7 @@ export const deleteRoutine = mutation({
     const exercises = await ctx.db
       .query("exercises")
       .withIndex("by_routine", (q) => q.eq("routineId", routineId))
-      .collect();
+      .take(50);
     const now = Date.now();
     for (const ex of exercises) await ctx.db.patch(ex._id, { deletedAt: now });
 
@@ -59,7 +59,7 @@ export const deleteRoutine = mutation({
       .withIndex("by_user_routine", (q) =>
         q.eq("userId", userId).eq("routineId", routineId),
       )
-      .collect();
+      .take(50);
     for (const a of assignments) await ctx.db.delete(a._id);
 
     await ctx.db.delete(routineId);
@@ -106,8 +106,8 @@ export const addExercise = mutation({
 
     const existing = await ctx.db
       .query("exercises")
-      .withIndex("by_routine", (q) => q.eq("routineId", routineId))
-      .collect();
+      .withIndex("by_routine_order", (q) => q.eq("routineId", routineId))
+      .take(50);
     const order = existing.length === 0 ? 0 : Math.max(...existing.map((e) => e.order)) + 1;
     return await ctx.db.insert("exercises", {
       routineId,

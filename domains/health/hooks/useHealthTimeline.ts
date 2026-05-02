@@ -8,19 +8,19 @@ export function useHealthTimeline(
   includeInjectionCycles = true,
 ) {
   const weightHistory = useCachedQuery(
-    api.health.listWeightHistory,
+    api["health/weight"].listWeightHistory,
     enabled ? { limit } : 'skip',
   );
   const measurementHistory = useCachedQuery(
-    api.health.listMeasurementHistory,
+    api["health/measurements"].listMeasurementHistory,
     enabled ? { limit } : 'skip',
   );
   const healthMeasurementHistory = useCachedQuery(
-    api.health.listHealthMeasurements,
+    api["health/measurements"].listHealthMeasurements,
     enabled ? { limit } : 'skip',
   );
   const injectionCycles = useCachedQuery(
-    api.health.listInjectionCycles,
+    api["health/medication"].listInjectionCycles,
     enabled && includeInjectionCycles ? { dayKey: todayKey, limit: 24 } : 'skip',
   );
 

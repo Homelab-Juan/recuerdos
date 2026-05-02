@@ -23,8 +23,8 @@ import { formatDate, formatDateTime, measurementCountLabel, healthMeasurementTyp
 export function HealthHistoryScreen() {
   const router = useRouter();
   const todayKey = toDayKey(new Date());
-  const setup = useCachedQuery(api.health.getSetupState, {});
-  const refData = useCachedQuery(api.health.getReferenceData, {});
+  const setup = useCachedQuery(api["health/dashboard"].getSetupState, {});
+  const refData = useCachedQuery(api["health/dashboard"].getReferenceData, {});
 
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
   const [editingWeight, setEditingWeight] = React.useState<null | { id: Id<'trackerEvents'>; dayKey: string; weight: string; note: string }>(null);
@@ -42,16 +42,16 @@ export function HealthHistoryScreen() {
   );
   const { selectedCycleDay, selectedCycle } = useInjectionCycle(editingCycle);
 
-  const updateWeightEntry = useConvexMutation(api.health.updateWeightEntry);
-  const updateMeasurementEntry = useConvexMutation(api.health.updateMeasurementEntry);
-  const updateHealthMeasurement = useConvexMutation(api.health.updateHealthMeasurement);
-  const updateInjectionEntry = useConvexMutation(api.health.updateInjectionEntry);
-  const updateSideEffectsEntry = useConvexMutation(api.health.updateSideEffectsEntry);
-  const updateEntryDayKey = useConvexMutation(api.health.updateEntryDayKey);
-  const deleteHistoryEntry = useConvexMutation(api.health.deleteHistoryEntry);
-  const deleteHealthMeasurement = useConvexMutation(api.health.deleteHealthMeasurement);
-  const logInjectionDayEffects = useConvexMutation(api.health.logInjectionDayEffects);
-  const deleteInjectionDayEffects = useConvexMutation(api.health.deleteInjectionDayEffects);
+  const updateWeightEntry = useConvexMutation(api["health/weight"].updateWeightEntry);
+  const updateMeasurementEntry = useConvexMutation(api["health/measurements"].updateMeasurementEntry);
+  const updateHealthMeasurement = useConvexMutation(api["health/measurements"].updateHealthMeasurement);
+  const updateInjectionEntry = useConvexMutation(api["health/medication"].updateInjectionEntry);
+  const updateSideEffectsEntry = useConvexMutation(api["health/sideEffects"].updateSideEffectsEntry);
+  const updateEntryDayKey = useConvexMutation(api["health/utils"].updateEntryDayKey);
+  const deleteHistoryEntry = useConvexMutation(api["health/utils"].deleteHistoryEntry);
+  const deleteHealthMeasurement = useConvexMutation(api["health/measurements"].deleteHealthMeasurement);
+  const logInjectionDayEffects = useConvexMutation(api["health/medication"].logInjectionDayEffects);
+  const deleteInjectionDayEffects = useConvexMutation(api["health/medication"].deleteInjectionDayEffects);
 
   const sideEffectOptions = (refData?.sideEffects ?? DEFAULT_SIDE_EFFECTS) as readonly string[];
   const medicationOptions = (refData?.medications ?? DEFAULT_MEDICATIONS) as readonly string[];

@@ -69,7 +69,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
 
   const transactionState = useTransactions({ monthKey });
   const accounts = useAccounts();
-  const categories = useCachedQuery(api.finance.listCategories, scopeQueryParams);
+  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -129,7 +129,7 @@ export function useFinanceAccountsData() {
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
-  const categories = useCachedQuery(api.finance.listCategories, scopeQueryParams);
+  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
 
   const loanPlans = useMemo(
     () => (plans ?? []).filter((plan) => 'kind' in plan && plan.kind === 'loan'),

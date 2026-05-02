@@ -5,7 +5,7 @@ import { useFinanceScope } from './useFinanceScope';
 
 export function useMonthlySummary(monthKey: string) {
   const { getScopeQueryParams } = useFinanceScope();
-  return useCachedQuery(api.finance.getMonthlySummary, {
+  return useCachedQuery(api["finance/dashboard"].getMonthlySummary, {
     monthKey,
     ...getScopeQueryParams(),
   });
