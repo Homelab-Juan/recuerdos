@@ -7,12 +7,14 @@ import {
   eventIsInjection,
   readAnyInjectionPayload,
   getHealthSubtype,
+} from "./eventUtils";
+import {
   INJECTION_CYCLE_LENGTH,
   MAX_TRACKER_EVENT_ROWS,
   MEDICATION_OPTIONS,
   SIDE_EFFECT_OPTIONS,
   MEASUREMENT_FIELDS,
-} from "./eventUtils";
+} from "../shared/constants";
 
 export const updateEntryDayKey = mutation({
   args: {

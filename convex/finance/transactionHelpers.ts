@@ -11,19 +11,21 @@ import { ensureDayKey } from "../shared/dateUtils";
 import { getTrackerByType } from "../shared/trackerUtils";
 export { readCategoryData } from "./categories";
 
-export const FINANCE_TRACKER_TYPES = {
-  transaction: "finance_transaction",
-  account: "finance_account",
-  category: "finance_category",
-  loan: "finance_loan",
-  saving: "finance_saving",
-} as const;
-
-export const TRANSACTION_KINDS = ["income", "expense", "transfer", "loan_payment", "saving"] as const;
+import {
+  FINANCE_TRACKER_TYPES,
+  TRANSACTION_KINDS,
+  MAX_SCOPED_QUERY_ROWS,
+  MAX_LIST_TRANSACTIONS,
+  AMOUNT_TOLERANCE,
+} from "../shared/constants";
 export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
-export const MAX_SCOPED_QUERY_ROWS = 300;
-export const MAX_LIST_TRANSACTIONS = 300;
-export const AMOUNT_TOLERANCE = 0.01;
+export {
+  FINANCE_TRACKER_TYPES,
+  TRANSACTION_KINDS,
+  MAX_SCOPED_QUERY_ROWS,
+  MAX_LIST_TRANSACTIONS,
+  AMOUNT_TOLERANCE,
+};
 
 export type FinanceTransactionKind = (typeof TRANSACTION_KINDS)[number];
 export type FinanceSplitStatus = "draft" | "final";

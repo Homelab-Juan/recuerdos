@@ -16,6 +16,7 @@ import {
   FINANCE_TRACKER_TYPES,
   MAX_SCOPED_QUERY_ROWS,
   MAX_LIST_TRANSACTIONS,
+  AMOUNT_TOLERANCE,
   coerceTransactionFromDoc,
   parseMonthKey,
   getMonthRange,

@@ -11,8 +11,10 @@ import {
   getUserHealthTrackers,
   estimateGoalDayKey,
   MEDICATION_OPTIONS,
-  MEASUREMENT_FIELDS,
 } from "./eventUtils";
+import {
+  MEASUREMENT_FIELDS,
+} from "../shared/constants";
 
 export const listWeightHistory = query({
   args: {

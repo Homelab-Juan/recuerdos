@@ -535,7 +535,11 @@ const schema = defineSchema({
     startDayKey: v.string(),
     estimatedGoalDayKey: v.optional(v.string()),
     active: v.boolean(),
-    config: v.optional(v.record(v.string(), v.string())),
+    config: v.optional(v.object({
+      note: v.optional(v.string()),
+      color: v.optional(v.string()),
+      icon: v.optional(v.string()),
+    })),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

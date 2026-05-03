@@ -43,6 +43,7 @@ import type * as health_workouts from "../health/workouts.js";
 import type * as http from "../http.js";
 import type * as publicIngestion from "../publicIngestion.js";
 import type * as routines from "../routines.js";
+import type * as shared_constants from "../shared/constants.js";
 import type * as shared_dateUtils from "../shared/dateUtils.js";
 import type * as shared_trackerUtils from "../shared/trackerUtils.js";
 import type * as shared_workoutData from "../shared/workoutData.js";
@@ -91,6 +92,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   publicIngestion: typeof publicIngestion;
   routines: typeof routines;
+  "shared/constants": typeof shared_constants;
   "shared/dateUtils": typeof shared_dateUtils;
   "shared/trackerUtils": typeof shared_trackerUtils;
   "shared/workoutData": typeof shared_workoutData;

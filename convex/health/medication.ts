@@ -15,15 +15,17 @@ import {
   upsertInjectionCycleDayEffects,
   getTrackersByType,
   getUserHealthTrackers,
-  INJECTION_CYCLE_LENGTH,
   SIDE_EFFECT_OPTIONS,
   coerceMedication,
   sideEffectEntryValidator,
-  MAX_TRACKER_EVENT_ROWS,
   HistorySideEffectRow,
   MedicationOption,
   SideEffectEntry,
 } from "./eventUtils";
+import {
+  INJECTION_CYCLE_LENGTH,
+  MAX_TRACKER_EVENT_ROWS,
+} from "../shared/constants";
 import { addDays, dayDiff, toDayKey } from "../shared/dateUtils";
 
 export const logInjection = mutation({

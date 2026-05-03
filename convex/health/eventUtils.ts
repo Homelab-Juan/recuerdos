@@ -7,41 +7,16 @@ import {
   toDayKey,
   mergeOccurredAtWithDayKey,
 } from "../shared/dateUtils";
+import {
+  MEDICATION_OPTIONS,
+  SIDE_EFFECT_OPTIONS,
+  INJECTION_CYCLE_LENGTH,
+  MAX_TRACKER_ROWS,
+  MAX_TRACKER_EVENT_ROWS,
+  MEASUREMENT_FIELDS,
+} from "../shared/constants";
 
-export const MEDICATION_OPTIONS = [
-  "mounjaro",
-  "ozempic",
-  "wegovy",
-  "zepbound",
-  "semaglutide",
-  "tirzepatide",
-  "none",
-] as const;
-
-export const SIDE_EFFECT_OPTIONS = [
-  "nausea",
-  "fatigue",
-  "headache",
-  "constipation",
-  "diarrhea",
-  "bloating",
-  "none",
-] as const;
-
-export const INJECTION_CYCLE_LENGTH = 7;
-export const MAX_TRACKER_ROWS = 100;
-export const MAX_TRACKER_EVENT_ROWS = 300;
-
-export const MEASUREMENT_FIELDS = [
-  "body_fat",
-  "waist",
-  "hips",
-  "chest",
-  "arms",
-  "thighs",
-  "calves",
-  "neck",
-] as const;
+export { MEDICATION_OPTIONS, SIDE_EFFECT_OPTIONS };
 
 export type MedicationOption = (typeof MEDICATION_OPTIONS)[number];
 export type TrackerType = "weight" | "steps" | "calories" | "medication" | "measurement";

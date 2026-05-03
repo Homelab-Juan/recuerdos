@@ -10,9 +10,11 @@ import {
   sanitizeSideEffects,
   getHealthSubtype,
   getUserHealthTrackers,
+} from "./eventUtils";
+import {
   INJECTION_CYCLE_LENGTH,
   MAX_TRACKER_EVENT_ROWS,
-} from "./eventUtils";
+} from "../shared/constants";
 import { toDayKey, dayDiff } from "../shared/dateUtils";
 
 export const migrateLegacyHealthMeasurements = mutation({

@@ -9,7 +9,6 @@ import {
   readAnyInjectionPayload,
   readAnySideEffects,
   estimateGoalDayKey,
-  MAX_TRACKER_EVENT_ROWS,
   type MedicationOption,
 } from "./eventUtils";
 import {
@@ -21,10 +20,13 @@ import {
 } from "../shared/dateUtils";
 import {
   readHealthMeasurementPayload,
+} from "./eventUtils";
+import {
+  MAX_TRACKER_EVENT_ROWS,
   MEDICATION_OPTIONS,
   SIDE_EFFECT_OPTIONS,
   MEASUREMENT_FIELDS,
-} from "./eventUtils";
+} from "../shared/constants";
 
 export const getSetupState = query({
   args: {},
