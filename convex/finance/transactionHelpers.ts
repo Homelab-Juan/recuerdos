@@ -9,7 +9,6 @@ import {
 } from "./scope";
 import { ensureDayKey } from "../shared/dateUtils";
 import { getTrackerByType } from "../shared/trackerUtils";
-export { readCategoryData } from "./categories";
 
 import {
   FINANCE_TRACKER_TYPES,
@@ -18,6 +17,7 @@ import {
   MAX_LIST_TRANSACTIONS,
   AMOUNT_TOLERANCE,
 } from "../shared/constants";
+export { readCategoryData } from "./categories";
 export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
 export {
   FINANCE_TRACKER_TYPES,

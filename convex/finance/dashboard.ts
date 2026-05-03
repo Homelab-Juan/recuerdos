@@ -14,7 +14,9 @@ import {
 import {
   readAccountData,
 } from "./accounts";
-import { listScopedTrackerItems } from "./scope";
+import { listScopedTrackerItems ,
+  getUserGroupIds,
+} from "./scope";
 import {
   readPlanData,
   type FinancePlanData,
@@ -25,9 +27,6 @@ import {
 import {
   readSavingData,
 } from "./savings";
-import {
-  getUserGroupIds,
-} from "./scope";
 import {
   toDayKey,
 } from "../shared/dateUtils";

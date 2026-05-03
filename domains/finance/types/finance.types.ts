@@ -102,12 +102,12 @@ export type MonthlySummary = {
   savings: number;
   loanPayments: number;
   netBalance: number;
-  categories: Array<{
+  categories: {
     categoryId: Id<'trackerItems'>;
     parentId?: Id<'trackerItems'>;
     name: string;
     type: FinanceCategoryType;
     total: number;
     isLeaf: boolean;
-  }>;
+  }[];
 };

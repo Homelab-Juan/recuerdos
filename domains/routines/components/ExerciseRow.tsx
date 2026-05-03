@@ -3,8 +3,10 @@ import { Body, IconButton, TitleM } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { GripVertical, Pencil, Trash2 } from 'lucide-react-native';
 import React from 'react';
-import { View } from 'react-native';
+import { View , StyleSheet, Text } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+
+import { t } from '@/i18n';
 
 type ExerciseRowProps = {
   exercise: Exercise;
@@ -60,9 +62,6 @@ export function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelet
     </Animated.View>
   );
 }
-
-import { t } from '@/i18n';
-import { StyleSheet, Text } from 'react-native';
 
 const styles = StyleSheet.create({
   sidesBadge: {

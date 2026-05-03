@@ -30,7 +30,7 @@ type CreateTransactionArgs = {
   splitGroupId?: string;
   splitExpectedTotal?: number;
   splitFinalize?: boolean;
-  participants?: Array<{ userId: Id<'users'>; share: number }>;
+  participants?: { userId: Id<'users'>; share: number }[];
   externalRef?: string;
   tags?: string[];
   receiptPath?: string;
@@ -49,7 +49,7 @@ type UpdateTransactionArgs = {
   loanId?: Id<'trackerItems'> | null;
   savingId?: Id<'trackerItems'> | null;
   splitGroupId?: string | null;
-  participants?: Array<{ userId: Id<'users'>; share: number }> | null;
+  participants?: { userId: Id<'users'>; share: number }[] | null;
   externalRef?: string | null;
   tags?: string[];
   receiptPath?: string | null;
