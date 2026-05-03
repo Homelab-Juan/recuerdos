@@ -1,0 +1,341 @@
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import {
+  getScopedRows,
+  getUserGroupIds,
+  matchesScope,
+  normalizeScopeArgs,
+  type ScopeArgs,
+} from "./scope";
+import { ensureDayKey } from "../shared/dateUtils";
+import { getTrackerByType } from "../shared/trackerUtils";
+export { readCategoryData } from "./categories";
+
+export const FINANCE_TRACKER_TYPES = {
+  transaction: "finance_transaction",
+  account: "finance_account",
+  category: "finance_category",
+  loan: "finance_loan",
+  saving: "finance_saving",
+} as const;
+
+export const TRANSACTION_KINDS = ["income", "expense", "transfer", "loan_payment", "saving"] as const;
+export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
+export const MAX_SCOPED_QUERY_ROWS = 300;
+export const MAX_LIST_TRANSACTIONS = 300;
+export const AMOUNT_TOLERANCE = 0.01;
+
+export type FinanceTransactionKind = (typeof TRANSACTION_KINDS)[number];
+export type FinanceSplitStatus = "draft" | "final";
+export type FinanceCategoryType = "income" | "expense" | "saving" | "loan";
+
+export type FinanceTransactionData = {
+  accountId: Id<"trackerItems">;
+  amount: number;
+  categoryId: Id<"trackerItems">;
+  kind: FinanceTransactionKind;
+  toAccountId?: Id<"trackerItems">;
+  loanId?: Id<"trackerItems">;
+  savingId?: Id<"trackerItems">;
+  splitGroupId?: string;
+  splitStatus?: FinanceSplitStatus;
+  externalRef?: string;
+  participants?: {
+    userId: Id<"users">;
+    share: number;
+  }[];
+  tags?: string[];
+  receiptPath?: string;
+};
+
+export async function requireOwnedItem(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  itemId: Id<"trackerItems">,
+  expectedType?: string,
+): Promise<Doc<"trackerItems">> {
+  const item = await ctx.db.get(itemId);
+  if (!item || item.deletedAt) throw new Error("Elemento no encontrado");
+  assertUserHasAccess(item, userId, userGroupIds);
+  if (expectedType && item.trackerType !== expectedType) throw new Error("Tipo de elemento invalido");
+  return item;
+}
+
+export function assertUserHasAccess(
+  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+): void {
+  if (record.userId === userId) return;
+  if (record.groupId && userGroupIds.includes(record.groupId)) return;
+  throw new Error("Elemento no encontrado");
+}
+
+export function assertSameScope(
+  entityLabel: string,
+  expectedGroupId: Id<"finance_groups"> | undefined,
+  actualGroupId: Id<"finance_groups"> | undefined,
+): void {
+  if (expectedGroupId === actualGroupId) return;
+  throw new Error(`${entityLabel} debe pertenecer al mismo scope`);
+}
+
+export function assertTransactionCategoryCompatibility(kind: FinanceTransactionKind, categoryType: FinanceCategoryType): void {
+  const KIND_TO_CATEGORY_TYPE: Record<FinanceTransactionKind, FinanceCategoryType | null> = {
+    income: "income",
+    expense: "expense",
+    saving: "saving",
+    loan_payment: "loan",
+    transfer: null,
+  };
+  const expectedCategoryType = KIND_TO_CATEGORY_TYPE[kind];
+  if (expectedCategoryType === null) return;
+  if (categoryType !== expectedCategoryType) throw new Error("Categoria incompatible con el tipo de transaccion");
+}
+
+export function isFinanceSplitStatus(value: unknown): value is FinanceSplitStatus {
+  return value === "draft" || value === "final";
+}
+
+export function isDraftSplit(tx: { splitGroupId?: string; splitStatus?: FinanceSplitStatus }): boolean {
+  return Boolean(tx.splitGroupId) && tx.splitStatus === "draft";
+}
+
+export function normalizeParticipants(
+  participants?: { userId: Id<"users">; share: number }[],
+): { userId: Id<"users">; share: number }[] | undefined {
+  if (!participants || participants.length === 0) return undefined;
+  return participants;
+}
+
+export async function validateParticipants(
+  ctx: QueryCtx | MutationCtx,
+  participants: { userId: Id<"users">; share: number }[] | undefined,
+  amount: number,
+  group: Doc<"finance_groups"> | null,
+): Promise<void> {
+  if (!participants || participants.length === 0) return;
+  if (!group) throw new Error("participants solo se permite en transacciones de grupo");
+
+  const memberSet = await getGroupMemberIds(ctx, group._id);
+  memberSet.add(group.ownerId);
+  let shareTotal = 0;
+  for (const participant of participants) {
+    if (!Number.isFinite(participant.share)) throw new Error("participants.share invalido");
+    if (participant.share <= 0) throw new Error("participants.share debe ser mayor que cero");
+    if (!memberSet.has(participant.userId)) throw new Error("Todos los participants deben pertenecer al grupo");
+    shareTotal += participant.share;
+  }
+  if (Math.abs(shareTotal - amount) >= AMOUNT_TOLERANCE) {
+    throw new Error("La suma de participants.share debe ser igual al importe");
+  }
+}
+
+export async function getGroupMemberIds(
+  ctx: QueryCtx | MutationCtx,
+  groupId: Id<"finance_groups">,
+): Promise<Set<Id<"users">>> {
+  const rows = await listGroupMembers(ctx, groupId);
+  return new Set(rows.map((row) => row.userId));
+}
+
+export async function listGroupMembers(
+  ctx: QueryCtx | MutationCtx,
+  groupId: Id<"finance_groups">,
+): Promise<Doc<"finance_group_members">[]> {
+  return await ctx.db
+    .query("finance_group_members")
+    .withIndex("by_group", (q) => q.eq("groupId", groupId))
+    .take(MAX_SCOPED_QUERY_ROWS);
+}
+
+export function sanitizeTags(tags?: string[]): string[] | undefined {
+  if (!tags) return undefined;
+  const cleaned = tags.map((tag) => tag.trim()).filter((tag) => tag.length > 0);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+export function normalizeExternalRef(value?: string): string | undefined {
+  if (!value) return undefined;
+  const normalized = value.trim();
+  return normalized.length > 0 ? normalized : undefined;
+}
+
+export function coerceTransactionFromDoc(doc: Doc<"trackerEvents">): (FinanceTransactionData & {
+  _id: Id<"trackerEvents">;
+  dayKey: string;
+  occurredAt: number;
+  groupId?: Id<"finance_groups">;
+  deletedAt?: number;
+}) | null {
+  if (doc.trackerType !== FINANCE_TRACKER_TYPES.transaction) return null;
+  if (!doc.accountId || !doc.categoryId || !doc.transactionKind || typeof doc.amount !== "number") return null;
+  if (!TRANSACTION_KIND_SET.has(doc.transactionKind)) return null;
+  const amount = doc.amount;
+  if (!(amount > 0)) return null;
+
+  const dataObj = doc.data && typeof doc.data === "object" ? (doc.data as Record<string, unknown>) : null;
+  const splitStatusValue =
+    isFinanceSplitStatus(doc.splitStatus)
+      ? doc.splitStatus
+      : dataObj && isFinanceSplitStatus(dataObj.splitStatus)
+        ? dataObj.splitStatus
+        : undefined;
+
+  return {
+    _id: doc._id,
+    dayKey: doc.dayKey,
+    occurredAt: doc.occurredAt,
+    ...(doc.groupId ? { groupId: doc.groupId } : {}),
+    deletedAt: doc.deletedAt,
+    accountId: doc.accountId,
+    amount,
+    categoryId: doc.categoryId,
+    kind: doc.transactionKind as FinanceTransactionKind,
+    ...(doc.toAccountId ? { toAccountId: doc.toAccountId } : {}),
+    ...(doc.loanId ? { loanId: doc.loanId } : {}),
+    ...(doc.savingId ? { savingId: doc.savingId } : {}),
+    ...(doc.splitGroupId ? { splitGroupId: doc.splitGroupId } : {}),
+    ...(splitStatusValue ? { splitStatus: splitStatusValue } : {}),
+    ...(typeof doc.externalRef === "string"
+      ? { externalRef: doc.externalRef }
+      : dataObj && typeof dataObj.externalRef === "string"
+        ? { externalRef: dataObj.externalRef }
+        : {}),
+    ...(doc.tags ? { tags: doc.tags } : {}),
+    ...(dataObj && Array.isArray(dataObj.participants)
+      ? { participants: dataObj.participants as { userId: Id<"users">; share: number }[] }
+      : {}),
+    ...(dataObj && "receiptPath" in dataObj ? { receiptPath: dataObj.receiptPath as string | undefined } : {}),
+  };
+}
+
+export async function ensureCategoryLeaf(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  categoryId: Id<"trackerItems">,
+): Promise<Doc<"trackerItems">> {
+  const category = await requireOwnedItem(ctx, userId, userGroupIds, categoryId, FINANCE_TRACKER_TYPES.category);
+  const leaf = await isLeafCategory(ctx, category, categoryId);
+  if (!leaf) throw new Error("Solo se pueden usar categorias hoja en transacciones");
+  return category;
+}
+
+export async function isLeafCategory(
+  ctx: QueryCtx | MutationCtx,
+  category: Doc<"trackerItems">,
+  categoryId: Id<"trackerItems">,
+): Promise<boolean> {
+  const children = category.groupId
+    ? await ctx.db
+        .query("trackerItems")
+        .withIndex("by_group_parent", (q) => q.eq("groupId", category.groupId).eq("parentId", categoryId))
+        .take(1)
+    : await ctx.db
+        .query("trackerItems")
+        .withIndex("by_user_parent", (q) => q.eq("userId", category.userId).eq("parentId", categoryId))
+        .take(1);
+  return children.filter((child) => !child.deletedAt && child.trackerType === FINANCE_TRACKER_TYPES.category).length === 0;
+}
+
+export function dayKeyToUtcMs(dayKey: string): number {
+  return dayKeyToDate(dayKey).getTime();
+}
+
+export function dayKeyToDate(dayKey: string): Date {
+  const [year, month, day] = dayKey.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+export function parseMonthKey(monthKey: string): { year: number; month: number } {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
+  if (!match) throw new Error("monthKey invalido");
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  if (month < 1 || month > 12) throw new Error("monthKey invalido");
+  return { year, month };
+}
+
+export function getMonthRange(monthKey: string): { startMs: number; endMsExclusive: number } {
+  const { year, month } = parseMonthKey(monthKey);
+  return {
+    startMs: Date.UTC(year, month - 1, 1, 0, 0, 0, 0),
+    endMsExclusive: Date.UTC(year, month, 1, 0, 0, 0, 0),
+  };
+}
+
+export async function listFinanceTransactionsInMonth(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  scopeArgs: ScopeArgs,
+  monthKey: string,
+): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
+  const { startMs, endMsExclusive } = getMonthRange(monthKey);
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+  const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
+  const docs = await getScopedRows(
+    ctx, userId, userGroupIds, scopeArgs,
+    () =>
+      tracker
+        ? ctx.db
+            .query("trackerEvents")
+            .withIndex("by_user_tracker_time", (q) =>
+              q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+            .take(MAX_SCOPED_QUERY_ROWS)
+        : Promise.resolve([] as Doc<"trackerEvents">[]),
+    (groupId) =>
+      ctx.db
+        .query("trackerEvents")
+        .withIndex("by_group_tracker_time", (q) =>
+          q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+        .take(MAX_SCOPED_QUERY_ROWS),
+  );
+  return docs
+    .map(coerceTransactionFromDoc)
+    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
+    .filter((doc) => !doc.deletedAt)
+    .filter((doc) => matchesScope(doc.groupId, normalizedScope))
+    .filter((doc) => !isDraftSplit(doc))
+    .map(({ deletedAt: _deletedAt, ...rest }) => rest);
+}
+
+export async function listAllFinanceTransactions(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  scopeArgs: ScopeArgs,
+): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
+  const now = new Date();
+  const startYear = now.getUTCFullYear() - 5;
+  const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
+  const endMsExclusive = Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+  const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
+  const docs = await getScopedRows(
+    ctx, userId, userGroupIds, scopeArgs,
+    () =>
+      tracker
+        ? ctx.db
+            .query("trackerEvents")
+            .withIndex("by_user_tracker_time", (q) =>
+              q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+            .take(MAX_SCOPED_QUERY_ROWS)
+        : Promise.resolve([] as Doc<"trackerEvents">[]),
+    (groupId) =>
+      ctx.db
+        .query("trackerEvents")
+        .withIndex("by_group_tracker_time", (q) =>
+          q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+        .take(MAX_SCOPED_QUERY_ROWS),
+  );
+  return docs
+    .map(coerceTransactionFromDoc)
+    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
+    .filter((doc) => !doc.deletedAt)
+    .filter((doc) => matchesScope(doc.groupId, normalizedScope))
+    .filter((doc) => !isDraftSplit(doc))
+    .map(({ deletedAt: _deletedAt, ...rest }) => rest);
+}
