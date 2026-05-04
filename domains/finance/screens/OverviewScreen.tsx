@@ -1,55 +1,44 @@
 import { t } from '@/i18n';
-import { Body, Button, Caption, Micro, StatCard, ThemedCard, TitleXL } from '@/ui/components';
+import { Body, Button, Caption, EmptyState, Micro, StatCard, ThemedCard, ThemedFrame, TitleXL } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { FinanceMonthNavigator, FinanceScopeSelector, FinanceTransactionRow } from '../components';
-import { useFinanceOverviewData } from '../hooks';
+import { FinanceScopeSelector, FinanceTransactionRow } from '../components';
+import { useFinanceOverview } from '../hooks';
 import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
 
 export function OverviewScreen() {
   const { colors } = useTheme();
   const router = useRouter();
 
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const overview = useFinanceOverview();
+  const { isLoading, summary, netWorth, netMonthly, todayExpenses, recentTransactions } = overview;
 
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const monthKey = `${year}-${pad(month)}`;
+  const showEmpty = !isLoading && recentTransactions.length === 0;
 
-  const { summary, netWorth, netMonthly, todayExpenses, recentTransactions, monthLabel } =
-    useFinanceOverviewData(monthKey);
-
-  const handlePrev = () => {
-    if (month === 1) { setMonth(12); setYear((y) => y - 1); }
-    else setMonth((m) => m - 1);
-  };
-  const handleNext = () => {
-    if (month === 12) { setMonth(1); setYear((y) => y + 1); }
-    else setMonth((m) => m + 1);
-  };
+  if (isLoading) {
+    return (
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Body>{t('common.loading')}</Body>
+        </View>
+      </Screen>
+    );
+  }
 
   const balanceBg = colors.text;
   const balanceFg = colors.background;
   const balanceSubBg = colors.subtext + '33';
 
-  return (
-    <Screen scrollable safeAreaEdges={['left', 'right', 'bottom']}>
-      <View style={styles.header}>
-        <View>
-          <TitleXL style={styles.pageTitle}>{t('finance.title')}</TitleXL>
-          <Caption color="subtext" style={styles.pageSubtitle}>{monthLabel}</Caption>
-        </View>
-        <FinanceMonthNavigator monthKey={monthKey} onPrev={handlePrev} onNext={handleNext} />
-      </View>
+return (
+    <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <View style={styles.scopeSelectorWrap}>
-        <FinanceScopeSelector />
-      </View>
+          <FinanceScopeSelector />
+        </View>
 
-      <ThemedCard style={styles.balanceCard} contentStyle={[styles.balanceCardContent, { backgroundColor: balanceBg }]}> 
+      <ThemedFrame>
+        <ThemedCard style={styles.balanceCard} contentStyle={[styles.balanceCardContent, { backgroundColor: balanceBg }]}>
         <Micro style={[styles.balanceLabel, { color: balanceFg + 'AA' }]}>{t('finance.total_balance').toUpperCase()}</Micro>
         <TitleXL style={[styles.balanceAmount, { color: balanceFg }]}>{formatFinanceAmount(netWorth)}</TitleXL>
         <View style={styles.balanceRow}>
@@ -102,33 +91,29 @@ export function OverviewScreen() {
       </View>
 
       <ThemedCard style={styles.txList}>
-        {recentTransactions.length === 0 ? (
-          <Caption color="subtext" align="center" style={styles.emptyText}>{t('finance.no_transactions')}</Caption>
-        ) : null}
-        {recentTransactions.map((transaction) => (
-          <FinanceTransactionRow key={transaction.tx.id} {...transaction} />
-        ))}
+        {showEmpty ? (
+          <View style={styles.emptyContainer}>
+            <EmptyState
+              title={t('finance.no_transactions')}
+              actionLabel={t('finance.add_transaction')}
+              onAction={() => router.navigate('/finance/movimientos')}
+            />
+          </View>
+        ) : (
+          recentTransactions.map((transaction) => (
+            <FinanceTransactionRow key={transaction.tx.id} {...transaction} />
+          ))
+        )}
       </ThemedCard>
+      </ThemedFrame>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 16,
-  },
   scopeSelectorWrap: {
     marginHorizontal: 16,
     marginBottom: 12,
-  },
-  pageTitle: {},
-  pageSubtitle: {
-    marginTop: 2,
   },
   balanceCard: {
     marginHorizontal: 16,
@@ -191,5 +176,18 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     padding: 24,
+  },
+  loadingCard: {
+    marginHorizontal: 16,
+    marginBottom: 16,
+    minHeight: 150,
+  },
+  loadingContent: {
+    alignItems: 'center',
+    gap: 12,
+    padding: 24,
+  },
+  emptyContainer: {
+    padding: 8,
   },
 });

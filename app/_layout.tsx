@@ -105,7 +105,7 @@ function BottomNavigation() {
   const router = useRouter();
   const { themeName } = useTheme();
 
-  if (pathname === '/' || pathname.startsWith('/auth')) {
+  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings')) {
     return null;
   }
 
@@ -157,19 +157,18 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
       <Stack.Screen name="index" options={sharedHeaderOptions} />
       <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
       <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
-      <Stack.Screen name="workouts/index" options={sharedHeaderOptions} />
-      <Stack.Screen name="routines/index" options={sharedHeaderOptions} />
-      <Stack.Screen name="health/index" options={sharedHeaderOptions} />
+      <Stack.Screen name="workouts" options={sharedHeaderOptions} />
+      <Stack.Screen name="routines" options={sharedHeaderOptions} />
+      <Stack.Screen name="health" options={sharedHeaderOptions} />
       <Stack.Screen name="health/history" options={sharedHeaderOptions} />
-      <Stack.Screen name="finance/index" options={sharedHeaderOptions} />
+      <Stack.Screen name="finance" options={sharedHeaderOptions} />
       <Stack.Screen name="finance/movimientos" options={sharedHeaderOptions} />
       <Stack.Screen name="finance/presupuesto" options={sharedHeaderOptions} />
       <Stack.Screen name="finance/cuentas" options={sharedHeaderOptions} />
       <Stack.Screen
         name="settings/user"
         options={{
-          title: APP_NAME,
-          headerTitle: HeaderHomeTitle,
+          ...sharedHeaderOptions,
         }}
       />
     </Stack>

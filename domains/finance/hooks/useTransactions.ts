@@ -6,6 +6,7 @@ import { api, type Id } from '@/lib/convex/queries';
 
 import type { FinanceTransactionKind } from '../types/finance.types';
 
+import { devFinanceLog } from '../devLog';
 import { useFinanceScope } from './useFinanceScope';
 
 type UseTransactionsArgs = {
@@ -85,22 +86,68 @@ export function useTransactions(args: UseTransactionsArgs) {
   const transactions = useCachedQuery(api["finance/transactions"].listTransactions, queryArgs);
 
   const createTransaction = async (payload: CreateTransactionArgs) => {
-    return await createTx({
-      ...payload,
-      groupId: scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined,
-    });
+    const t0 = Date.now();
+    try {
+      const result = await createTx({
+        ...payload,
+        groupId: scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined,
+      });
+      if (__DEV__) {
+        console.log('[finance] tx_create_ok', { ms: Date.now() - t0 });
+      }
+      return result;
+    } catch (e) {
+      if (__DEV__) {
+        console.log('[finance] tx_create_fail', { ms: Date.now() - t0, error: String(e) });
+      }
+      throw e;
+    }
   };
 
   const updateTransaction = async (payload: UpdateTransactionArgs) => {
-    return await updateTx(payload);
+    const t0 = Date.now();
+    try {
+      const result = await updateTx(payload);
+      if (__DEV__) {
+        console.log('[finance] tx_update_ok', { ms: Date.now() - t0 });
+      }
+      return result;
+    } catch (e) {
+      if (__DEV__) {
+        console.log('[finance] tx_update_fail', { ms: Date.now() - t0, error: String(e) });
+      }
+      throw e;
+    }
   };
 
   const softDeleteTransaction = async (transactionId: Id<'trackerEvents'>) => {
-    return await deleteTx({ transactionId });
+    const t0 = Date.now();
+    try {
+      const result = await deleteTx({ transactionId });
+      if (__DEV__) {
+        console.log('[finance] tx_delete_ok', { ms: Date.now() - t0 });
+      }
+      return result;
+    } catch (e) {
+      if (__DEV__) {
+        console.log('[finance] tx_delete_fail', { ms: Date.now() - t0, error: String(e) });
+      }
+      throw e;
+    }
   };
+
+  const isLoading = transactions === undefined;
+
+  if (__DEV__) {
+    devFinanceLog('transactions_query', {
+      monthKey: args.monthKey,
+      txCount: transactions?.length ?? 0,
+    });
+  }
 
   return {
     transactions,
+    isLoading,
     createTransaction,
     updateTransaction,
     softDeleteTransaction,

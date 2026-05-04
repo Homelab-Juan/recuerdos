@@ -1,16 +1,14 @@
+import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
 import { t } from '@/i18n';
-import { type Id } from '@/lib/convex/queries';
-import { Body, Button, Caption, Chip, Micro, ThemedCard, TitleXL } from '@/ui/components';
+import { Body, Button, Caption, Chip, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { FinanceAmountField, FinanceTransactionRow } from '../components';
-import { useFinanceTransactionsData, type FinanceTransactionFilter } from '../hooks';
-import type { FinanceTransactionKind } from '../types/finance.types';
-import { toDayKey } from '../utils';
+import { useFinanceTransactions } from '../hooks';
+import type { FinanceTransactionFilter } from '../hooks';
 
-type FinanceKindFull = FinanceTransactionKind;
+type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'saving' | 'loan_payment';
 const ALL_KINDS: readonly FinanceKindFull[] = ['income', 'expense', 'transfer', 'saving', 'loan_payment'];
 function getKindLabel(kind: FinanceKindFull): string {
   switch (kind) {
@@ -78,71 +76,30 @@ function FilterChip({
   );
 }
 
-
 export function MovimientosScreen() {
   const { colors } = useTheme();
-  const monthKey = toDayKey(new Date()).slice(0, 7);
-  const [filter, setFilter] = useState<FilterType>('all');
   const {
-    createTransaction,
-    updateTransaction,
-    accounts,
-    leafCategories,
+    isLoading,
+    filter,
+    setFilter,
     groupedTransactions,
-    txCount,
-    monthLabel,
-  } = useFinanceTransactionsData(monthKey, filter);
-  const [editingId, setEditingId] = useState<Id<'trackerEvents'> | null>(null);
-  const [dayKey, setDayKey] = useState(toDayKey(new Date()));
-  const [kind, setKind] = useState<FinanceKindFull>('expense');
-  const [accountId, setAccountId] = useState<Id<'trackerItems'> | undefined>(undefined);
-  const [categoryText, setCategoryText] = useState('');
-  const [categoryId, setCategoryId] = useState<Id<'trackerItems'> | undefined>(undefined);
-  const [amountText, setAmountText] = useState('');
-  const [toAccountId, setToAccountId] = useState<Id<'trackerItems'> | undefined>(undefined);
-  const [splitGroupId, setSplitGroupId] = useState('');
+    form,
+  } = useFinanceTransactions();
 
+  useKeyboardAction(t('common.save'), () => Keyboard.dismiss());
 
-  const selectedAccount = accounts.find((a) => a.id === accountId);
-
-  const onSubmit = async () => {
-    const amount = Number.parseFloat(amountText.replace(',', '.'));
-    if (!accountId || !Number.isFinite(amount) || amount <= 0) return;
-    if (!categoryId) return;
-    if (kind === 'transfer' && (!toAccountId || accountId === toAccountId)) return;
-
-    const payload = {
-      dayKey,
-      accountId,
-      amount,
-      categoryId,
-      kind,
-      ...(kind === 'transfer' && toAccountId ? { toAccountId } : {}),
-      ...(splitGroupId.trim() ? { splitGroupId: splitGroupId.trim() } : {}),
-    };
-
-    if (editingId) {
-      await updateTransaction({ transactionId: editingId, ...payload });
-    } else {
-      await createTransaction(payload);
-    }
-
-    setEditingId(null);
-    setAmountText('');
-    setSplitGroupId('');
-    setCategoryText('');
-    setCategoryId(undefined);
-  };
+  if (isLoading) {
+    return (
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Body>{t('common.loading')}</Body>
+        </View>
+      </Screen>
+    );
+  }
 
   return (
-    <Screen scrollable keyboardAware safeAreaEdges={['left', 'right', 'bottom']}>
-      <View style={styles.header}>
-        <TitleXL style={styles.pageTitle}>{t('finance.transactions')}</TitleXL>
-        <Caption color="subtext" style={styles.pageSubtitle}>
-          {monthLabel} · {txCount} {t('finance.transactions_count_suffix')}
-        </Caption>
-      </View>
-
+    <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <View style={styles.filterRow}>
         {FILTERS.map((f) => (
           <FilterChip key={f} label={getFilterLabel(f)} active={filter === f} onPress={() => setFilter(f)} />
@@ -151,15 +108,15 @@ export function MovimientosScreen() {
 
       <ThemedCard style={styles.formCard}>
         <Body style={styles.formTitle}>
-          {editingId ? t('finance.edit_transaction') : t('finance.add_transaction')}
+          {form.editingId ? t('finance.edit_transaction') : t('finance.add_transaction')}
         </Body>
 
-        <FinanceAmountField value={amountText} onChangeText={setAmountText} />
+        <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
 
         <Micro color="subtext" style={styles.fieldLabel}>{t('finance.kind').toUpperCase()}</Micro>
         <View style={styles.chipRow}>
           {ALL_KINDS.map((k) => (
-            <KindChip key={k} label={getKindLabel(k)} active={kind === k} onPress={() => setKind(k)} />
+            <KindChip key={k} label={getKindLabel(k)} active={form.kind === k} onPress={() => form.setKind(k)} />
           ))}
         </View>
 
@@ -167,8 +124,8 @@ export function MovimientosScreen() {
           <View style={styles.halfCol}>
             <Micro color="subtext" style={styles.fieldLabel}>{t('finance.day_key').toUpperCase()}</Micro>
             <TextInput
-              value={dayKey}
-              onChangeText={setDayKey}
+              value={form.dayKey}
+              onChangeText={form.setDayKey}
               style={[
                 styles.fieldInput,
                 {
@@ -192,15 +149,10 @@ export function MovimientosScreen() {
                   justifyContent: 'center',
                 },
               ]}
-              onPress={() => {
-                const list = accounts ?? [];
-                if (list.length === 0) return;
-                const idx = list.findIndex((a) => a.id === accountId);
-                setAccountId(list[(idx + 1) % list.length].id);
-              }}
+              onPress={form.handleAccountCycle}
             >
-              <Caption style={[styles.fieldInputText, { color: accountId ? colors.text : colors.subtext }]}>
-                {selectedAccount?.name ?? t('finance.primary_account')}
+              <Caption style={[styles.fieldInputText, { color: form.accountId ? colors.text : colors.subtext }]}>
+                {form.selectedAccount?.name ?? t('finance.primary_account')}
               </Caption>
             </Pressable>
           </View>
@@ -208,12 +160,8 @@ export function MovimientosScreen() {
 
         <Micro color="subtext" style={styles.fieldLabel}>{t('finance.category').toUpperCase()}</Micro>
         <TextInput
-          value={categoryText}
-          onChangeText={(v) => {
-            setCategoryText(v);
-            const match = leafCategories.find((c) => c.name.toLowerCase().startsWith(v.toLowerCase()));
-            setCategoryId(match?.id);
-          }}
+          value={form.categoryText}
+          onChangeText={form.setCategoryText}
           style={[
             styles.fieldInput,
             {
@@ -226,7 +174,7 @@ export function MovimientosScreen() {
           placeholderTextColor={colors.subtext}
         />
 
-        {kind === 'transfer' && (
+        {form.kind === 'transfer' && (
           <>
             <Micro color="subtext" style={styles.fieldLabel}>{t('finance.to_account').toUpperCase()}</Micro>
             <Pressable
@@ -238,15 +186,10 @@ export function MovimientosScreen() {
                   justifyContent: 'center',
                 },
               ]}
-              onPress={() => {
-                const list = (accounts ?? []).filter((a) => a.id !== accountId);
-                if (list.length === 0) return;
-                const idx = list.findIndex((a) => a.id === toAccountId);
-                setToAccountId(list[(idx + 1) % list.length].id);
-              }}
+              onPress={form.handleToAccountCycle}
             >
-              <Caption style={[styles.fieldInputText, { color: toAccountId ? colors.text : colors.subtext }]}>
-                {(accounts ?? []).find((a) => a.id === toAccountId)?.name ?? t('finance.select_account')}
+              <Caption style={[styles.fieldInputText, { color: form.toAccountId ? colors.text : colors.subtext }]}>
+                {accountList.find((a) => a.id === form.toAccountId)?.name ?? t('finance.select_account')}
               </Caption>
             </Pressable>
           </>
@@ -254,8 +197,8 @@ export function MovimientosScreen() {
 
         <Micro color="subtext" style={styles.fieldLabel}>{t('finance.split_group_optional').toUpperCase()}</Micro>
         <TextInput
-          value={splitGroupId}
-          onChangeText={setSplitGroupId}
+          value={form.splitGroupId}
+          onChangeText={form.setSplitGroupId}
           style={[
             styles.fieldInput,
             {
@@ -270,15 +213,16 @@ export function MovimientosScreen() {
 
         <View style={styles.submitBtn}>
           <Button
-            label={editingId ? t('common.save') : t('finance.add_transaction')}
+            label={form.editingId ? t('common.save') : t('finance.add_transaction')}
             variant="primary"
-            onPress={onSubmit}
+            onPress={form.onSubmit}
+            disabled={form.isSubmitting}
           />
         </View>
 
-        {editingId && (
+        {form.editingId && (
           <View style={styles.cancelBtn}>
-            <Button label={t('common.cancel')} variant="secondary" onPress={() => setEditingId(null)} />
+            <Button label={t('common.cancel')} variant="secondary" onPress={form.resetForm} />
           </View>
         )}
       </ThemedCard>
@@ -290,17 +234,7 @@ export function MovimientosScreen() {
             {group.items.map((transaction) => (
               <Pressable
                 key={transaction.tx.id}
-                onLongPress={() => {
-                  setEditingId(transaction.tx.id);
-                  setDayKey(transaction.tx.dayKey);
-                  setKind(transaction.tx.kind);
-                  setAccountId(transaction.tx.accountId);
-                  setCategoryId(transaction.tx.categoryId);
-                  setCategoryText(transaction.categoryName);
-                  setAmountText(String(transaction.tx.amount));
-                  setToAccountId(transaction.tx.toAccountId);
-                  setSplitGroupId(transaction.tx.splitGroupId ?? '');
-                }}
+                onLongPress={() => form.setEditingTransaction(transaction)}
               >
                 <FinanceTransactionRow {...transaction} />
               </Pressable>
@@ -310,22 +244,18 @@ export function MovimientosScreen() {
       ))}
 
       {groupedTransactions.length === 0 && (
-        <Caption color="subtext" align="center" style={styles.emptyText}>{t('finance.no_transactions')}</Caption>
+        <View style={styles.emptyContainer}>
+          <EmptyState
+            title={t('finance.no_transactions')}
+            actionLabel={t('finance.add_transaction')}
+          />
+        </View>
       )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 12,
-  },
-  pageTitle: {},
-  pageSubtitle: {
-    marginTop: 2,
-  },
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: 16,
@@ -396,5 +326,19 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     padding: 32,
+  },
+  emptyContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  loadingCard: {
+    marginHorizontal: 16,
+    marginBottom: 16,
+    minHeight: 150,
+  },
+  loadingContent: {
+    alignItems: 'center',
+    gap: 12,
+    padding: 24,
   },
 });

@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body, Button, Caption, Micro, ThemedCard, TitleXL } from '@/ui/components';
+import { Body, Button, Caption, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { StyleSheet, View } from 'react-native';
@@ -115,25 +115,32 @@ function RecurringRow({ plan }: { plan: PlanEntry }) {
 }
 
 export function PresupuestoScreen() {
-  useTheme();
-  const { monthLabel, categoryRows, recurringPlans } = useFinancePlanningData();
+  const { isLoading, categoryRows, recurringPlans } = useFinancePlanningData();
+
+  if (isLoading) {
+    return (
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Body>{t('common.loading')}</Body>
+        </View>
+      </Screen>
+    );
+  }
 
   return (
-    <Screen scrollable safeAreaEdges={['left', 'right', 'bottom']}>
-      <View style={styles.header}>
-        <TitleXL style={styles.pageTitle}>{t('finance.planning')}</TitleXL>
-        <Caption color="subtext" style={styles.pageSubtitle}>{t('finance.planning')} · {monthLabel}</Caption>
-      </View>
-
+    <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <View style={styles.sectionHeader}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
         <Button label={`+ ${t('common.add')}`} variant="secondary" fullWidth={false} />
       </View>
 
       {categoryRows.length === 0 && (
-        <Caption color="subtext" align="center" style={styles.emptyText}>
-          {t('finance.no_budget_categories_month')}
-        </Caption>
+        <View style={styles.emptyContainer}>
+          <EmptyState
+            title={t('finance.no_budget_categories_month')}
+            actionLabel={t('finance.add_budget')}
+          />
+        </View>
       )}
 
       {categoryRows.map((row) => (
@@ -146,7 +153,12 @@ export function PresupuestoScreen() {
       </View>
 
       {recurringPlans.length === 0 && (
-        <Caption color="subtext" align="center" style={styles.emptyText}>{t('finance.no_recurring_plans')}</Caption>
+        <View style={styles.emptyContainer}>
+          <EmptyState
+            title={t('finance.no_recurring_plans')}
+            actionLabel={t('finance.add_plan')}
+          />
+        </View>
       )}
 
       {recurringPlans.map((plan: PlanEntry) => (
@@ -159,15 +171,6 @@ export function PresupuestoScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 12,
-  },
-  pageTitle: {},
-  pageSubtitle: {
-    marginTop: 2,
-  },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -211,6 +214,20 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   emptyText: {
+    padding: 24,
+  },
+  emptyContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  loadingCard: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    minHeight: 150,
+  },
+  loadingContent: {
+    alignItems: 'center',
+    gap: 12,
     padding: 24,
   },
 });

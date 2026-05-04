@@ -4,7 +4,7 @@ import { useTheme } from '@/ui/theme';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { FinanceTransactionRowItem } from '../types/finance.types';
-import { formatFinanceTransactionAmount, getFinanceTransactionIcon } from '../utils';
+import { formatFinanceTransactionAmount, getFinanceTransactionIcon } from '../../utils';
 
 type FinanceTransactionRowProps = FinanceTransactionRowItem & {
   style?: StyleProp<ViewStyle>;

@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body, Button, Caption, Micro, ThemedCard, TitleXL } from '@/ui/components';
+import { Body, Button, Caption, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { StyleSheet, Text, View } from 'react-native';
@@ -101,25 +101,32 @@ function LoanRow({ plan }: { plan: DashboardPlanRow }) {
 }
 
 export function CuentasScreen() {
-  useTheme();
-  const { accounts, loanPlans, rootCategories } = useFinanceAccountsData();
+  const { isLoading, accounts, loanPlans, rootCategories } = useFinanceAccountsData();
+
+  if (isLoading) {
+    return (
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Body>{t('common.loading')}</Body>
+        </View>
+      </Screen>
+    );
+  }
 
   return (
-    <Screen scrollable safeAreaEdges={['left', 'right', 'bottom']}>
-      <View style={styles.header}>
-        <TitleXL style={styles.pageTitle}>{t('finance.accounts')}</TitleXL>
-        <Caption color="subtext" style={styles.pageSubtitle}>
-          {t('finance.accounts_subtitle')}
-        </Caption>
-      </View>
-
+    <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <View style={styles.sectionHeader}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
         <Button label={`+ ${t('common.add')}`} variant="secondary" fullWidth={false} />
       </View>
 
       {accounts.length === 0 && (
-        <Caption color="subtext" align="center" style={styles.emptyText}>{t('finance.no_accounts')}</Caption>
+        <View style={styles.emptyContainer}>
+          <EmptyState
+            title={t('finance.no_accounts')}
+            actionLabel={t('finance.add_account')}
+          />
+        </View>
       )}
 
       {accounts.map((account: DashboardAccountRow) => (
@@ -132,7 +139,11 @@ export function CuentasScreen() {
       </View>
 
       {rootCategories.length === 0 && (
-        <Caption color="subtext" align="center" style={styles.emptyText}>{t('finance.no_categories')}</Caption>
+        <View style={styles.emptyContainer}>
+          <EmptyState
+            title={t('finance.no_categories')}
+          />
+        </View>
       )}
 
       <View style={styles.categoryGrid}>
@@ -147,7 +158,12 @@ export function CuentasScreen() {
       </View>
 
       {loanPlans.length === 0 && (
-        <Caption color="subtext" align="center" style={styles.emptyText}>{t('finance.no_loans')}</Caption>
+        <View style={styles.emptyContainer}>
+          <EmptyState
+            title={t('finance.no_loans')}
+            actionLabel={t('finance.add_loan')}
+          />
+        </View>
       )}
 
       {loanPlans.map((plan: DashboardPlanRow) => (
@@ -160,15 +176,6 @@ export function CuentasScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 12,
-  },
-  pageTitle: {},
-  pageSubtitle: {
-    marginTop: 2,
-  },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -220,5 +227,19 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     padding: 20,
+  },
+  emptyContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  loadingCard: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    minHeight: 150,
+  },
+  loadingContent: {
+    alignItems: 'center',
+    gap: 12,
+    padding: 24,
   },
 });

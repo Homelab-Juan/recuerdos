@@ -17,8 +17,10 @@ import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../t
 export type FinanceTransactionFilter = 'all' | 'expense' | 'income' | 'transfer';
 
 export function useFinanceOverviewData(monthKey: string) {
-  const { dashboard } = useFinanceDashboard(monthKey);
-  const { transactions } = useTransactions({ monthKey });
+  const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard(monthKey);
+  const { transactions, transactions: transactionsData } = useTransactions({ monthKey });
+
+  const isLoading = dashboardLoading || transactionsData === undefined;
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -52,6 +54,7 @@ export function useFinanceOverviewData(monthKey: string) {
   );
 
   return {
+    isLoading,
     dashboard,
     summary: dashboard?.summary,
     netWorth: dashboard?.accounts?.netWorth ?? 0,
@@ -68,8 +71,10 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
   const transactionState = useTransactions({ monthKey });
-  const accounts = useAccounts();
+  const { accounts, isLoading: accountsLoading } = useAccounts();
   const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
+
+  const isLoading = transactionState.isLoading || accountsLoading || categories === undefined;
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -113,6 +118,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
 
   return {
     ...transactionState,
+    isLoading,
     accounts: accounts ?? [],
     categories: categories ?? [],
     leafCategories,
@@ -125,11 +131,12 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
 }
 
 export function useFinanceAccountsData() {
-  const { dashboard, plans } = useFinanceDashboard();
+  const { dashboard, plans, isLoading: dashboardLoading } = useFinanceDashboard();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
   const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
+  const isLoading = dashboardLoading || categories === undefined;
 
   const loanPlans = useMemo(
     () => (plans ?? []).filter((plan) => 'kind' in plan && plan.kind === 'loan'),
@@ -142,6 +149,7 @@ export function useFinanceAccountsData() {
   );
 
   return {
+    isLoading,
     accounts: dashboard?.accounts?.accounts ?? [],
     loanPlans,
     rootCategories,
@@ -149,7 +157,9 @@ export function useFinanceAccountsData() {
 }
 
 export function useFinancePlanningData() {
-  const { monthKey, plannedVsActual, plans } = useFinanceDashboard();
+  const { monthKey, plannedVsActual, plans, isLoading: dashboardLoading } = useFinanceDashboard();
+
+  const isLoading = dashboardLoading;
 
   const recurringPlans = useMemo(
     () =>
@@ -162,6 +172,7 @@ export function useFinancePlanningData() {
   );
 
   return {
+    isLoading,
     monthKey,
     monthLabel: formatFinanceMonthLabel(monthKey, 'long'),
     categoryRows: plannedVsActual?.rows ?? [],

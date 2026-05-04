@@ -6,8 +6,8 @@ import { Caption, Chip, ThemedCard, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 
-import { useFinanceScope } from '../hooks';
-import type { FinanceScope } from '../types/finance.types';
+import { useFinanceScope } from '../../hooks';
+import type { FinanceScope } from '../../types/finance.types';
 
 const SCOPES: readonly FinanceScope[] = ['personal', 'group', 'all'];
 

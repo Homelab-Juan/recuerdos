@@ -2,7 +2,7 @@ import { Body, Caption } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { Pressable, View } from 'react-native';
 
-import { formatFinanceMonthLabel } from '../utils';
+import { formatFinanceMonthLabel } from '../../utils';
 
 type FinanceMonthNavigatorProps = {
   monthKey: string;

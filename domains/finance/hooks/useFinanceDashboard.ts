@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
 
+import { devFinanceLog } from '../devLog';
 import { useFinanceScope } from './useFinanceScope';
 
 function pad(n: number): string {
@@ -34,7 +35,19 @@ export function useFinanceDashboard(monthKey?: string) {
     ...scopeQueryParams,
   });
 
+  const isLoading = dashboard === undefined || breakdown === undefined || plannedVsActual === undefined || plans === undefined;
+
+  if (__DEV__) {
+    devFinanceLog('dashboard_query', {
+      monthKey: resolvedMonthKey,
+      hasDashboard: dashboard !== undefined,
+      hasBreakdown: breakdown !== undefined,
+      hasPlans: plans !== undefined,
+    });
+  }
+
   return {
+    isLoading,
     monthKey: resolvedMonthKey,
     dashboard,
     breakdown,
