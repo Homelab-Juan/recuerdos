@@ -1,0 +1,84 @@
+import { t } from '@/i18n';
+import { Body, Button, Section, ThemedCard, ThemedFrame } from '@/ui/components';
+import { Stack } from '@/ui/layout';
+import { useTheme } from '@/ui/theme';
+import { ScrollView, View } from 'react-native';
+import { IngestionSecretCard } from './components/IngestionSecretCard';
+import { ProfileCard } from './components/ProfileCard';
+import { ThemeSelector } from './components/ThemeSelector';
+import { useUserSettings } from './hooks/useUserSettings';
+
+export function SettingsScreen() {
+  const { colors, themeName, setTheme, availableThemes } = useTheme();
+  const {
+    user,
+    initials,
+    isSigningOut,
+    handleSignOut,
+    ingestionSecret,
+    isGeneratingSecret,
+    isRegeneratingSecret,
+    copySecret,
+    regenerateSecret,
+  } = useUserSettings();
+
+  if (!user) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
+        <Body>{t('user.loading_info')}</Body>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Stack space={16}>
+          <ThemedFrame>
+            <ProfileCard
+              name={user.name}
+              email={user.email}
+              image={user.image}
+              initials={initials}
+            />
+          </ThemedFrame>
+
+          <Section title={t('settings.theme_title')}>
+            <ThemedCard>
+              <ThemeSelector
+                currentTheme={themeName}
+                availableThemes={availableThemes}
+                onThemeChange={setTheme}
+              />
+            </ThemedCard>
+          </Section>
+
+          <Section title={t('settings.external_secret_title')}>
+            <ThemedCard>
+              <IngestionSecretCard
+                secret={ingestionSecret}
+                isGenerating={isGeneratingSecret}
+                isRegenerating={isRegeneratingSecret}
+                onCopy={() => void copySecret()}
+                onRegenerate={regenerateSecret}
+              />
+            </ThemedCard>
+          </Section>
+
+          <ThemedCard>
+            <Button
+              label={t('auth.sign_out')}
+              variant="danger"
+              onPress={() => void handleSignOut()}
+              disabled={isSigningOut}
+            />
+          </ThemedCard>
+        </Stack>
+      </ScrollView>
+    </View>
+  );
+}
