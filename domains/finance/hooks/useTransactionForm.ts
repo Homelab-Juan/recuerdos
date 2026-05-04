@@ -4,8 +4,8 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { toDayKey } from '@/utils/dateUtils';
 
-import type { FinanceTransactionKind, FinanceTransactionRowItem } from '../types/finance.types';
 import { devFinanceLog } from '../devLog';
+import type { FinanceTransactionKind, FinanceTransactionRowItem } from '../types/finance.types';
 
 type FinanceKindFull = FinanceTransactionKind;
 
@@ -18,7 +18,6 @@ type TransactionFormState = {
   categoryId: Id<'trackerItems'> | undefined;
   amountText: string;
   toAccountId: Id<'trackerItems'> | undefined;
-  splitGroupId: string;
 };
 
 type TransactionFormSubmitArgs = {
@@ -28,7 +27,6 @@ type TransactionFormSubmitArgs = {
   categoryId: Id<'trackerItems'>;
   kind: FinanceTransactionKind;
   toAccountId?: Id<'trackerItems'>;
-  splitGroupId?: string;
 };
 
 const initialFormState: TransactionFormState = {
@@ -40,7 +38,6 @@ const initialFormState: TransactionFormState = {
   categoryId: undefined,
   amountText: '',
   toAccountId: undefined,
-  splitGroupId: '',
 };
 
 export type UseTransactionFormReturn = {
@@ -67,7 +64,6 @@ export type UseTransactionFormReturn = {
   setCategoryId: (id: Id<'trackerItems'> | undefined) => void;
   setAmountText: (text: string) => void;
   setToAccountId: (id: Id<'trackerItems'> | undefined) => void;
-  setSplitGroupId: (id: string) => void;
 
   // Handlers for UI interactions
   handleAccountCycle: () => void;
@@ -76,7 +72,7 @@ export type UseTransactionFormReturn = {
   // Actions
   setEditingTransaction: (tx: FinanceTransactionRowItem) => void;
   resetForm: () => void;
-  onSubmit: () => Promise<void>;
+  onSubmit: () => Promise<boolean>;
 
   // State
   isSubmitting: boolean;
@@ -126,10 +122,6 @@ export function useTransactionForm(
     setFormState((prev) => ({ ...prev, toAccountId: id }));
   }, []);
 
-  const setSplitGroupId = useCallback((id: string) => {
-    setFormState((prev) => ({ ...prev, splitGroupId: id }));
-  }, []);
-
   const resetForm = useCallback(() => {
     setFormState(initialFormState);
     setError(null);
@@ -172,15 +164,14 @@ export function useTransactionForm(
       categoryId: tx.tx.categoryId,
       amountText: String(tx.tx.amount),
       toAccountId: tx.tx.toAccountId,
-      splitGroupId: tx.tx.splitGroupId ?? '',
     });
   }, []);
 
   const onSubmit = useCallback(async () => {
     const amount = Number.parseFloat(formState.amountText.replace(',', '.'));
-    if (!formState.accountId || !Number.isFinite(amount) || amount <= 0) return;
-    if (!formState.categoryId) return;
-    if (formState.kind === 'transfer' && (!formState.toAccountId || formState.accountId === formState.toAccountId)) return;
+    if (!formState.accountId || !Number.isFinite(amount) || amount <= 0) return false;
+    if (!formState.categoryId) return false;
+    if (formState.kind === 'transfer' && (!formState.toAccountId || formState.accountId === formState.toAccountId)) return false;
 
     setIsSubmitting(true);
     setError(null);
@@ -195,7 +186,6 @@ export function useTransactionForm(
         categoryId: formState.categoryId,
         kind: formState.kind,
         ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
-        ...(formState.splitGroupId.trim() ? { splitGroupId: formState.splitGroupId.trim() } : {}),
       };
 
       if (formState.editingId) {
@@ -207,9 +197,11 @@ export function useTransactionForm(
       }
 
       setFormState(initialFormState);
+      return true;
     } catch (e) {
       devFinanceLog('form_submit_fail', { ms: Date.now() - t0, error: String(e) });
       setError(e instanceof Error ? e.message : 'Failed to save transaction');
+      return false;
     } finally {
       setIsSubmitting(false);
     }
@@ -234,7 +226,6 @@ export function useTransactionForm(
     setCategoryId,
     setAmountText,
     setToAccountId,
-    setSplitGroupId,
     handleAccountCycle,
     handleToAccountCycle,
     setEditingTransaction,
