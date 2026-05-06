@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document defines the social and sharing infrastructure for recuerdos. It is the source of truth for implementation.
+This document defines the social and sharing infrastructure for recuerdos. It is the source of truth for implementation. Make sure that everything that you implement follows up the shared components and all components are supported by the themes.
 
 The system supports two sharing patterns:
 
