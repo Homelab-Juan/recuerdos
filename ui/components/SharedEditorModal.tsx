@@ -40,7 +40,7 @@ export function SharedEditorModal({
 }: SharedEditorModalProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
   const [sheetHeight, setSheetHeight] = React.useState(300);
   const [keyboardHeight, setKeyboardHeight] = React.useState(0);
@@ -52,6 +52,7 @@ export function SharedEditorModal({
     240,
     windowHeight - insets.top - insets.bottom - actualKeyboardHeight - 20,
   );
+  const effectiveSheetWidth = Math.min(width, Math.max(0, windowWidth - horizontalPadding * 2));
 
   React.useEffect(() => {
     if (!visible) {
@@ -123,7 +124,7 @@ export function SharedEditorModal({
           }}
           style={[
             {
-              width,
+              width: effectiveSheetWidth,
               maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight),
               borderRadius: 18,
               borderWidth: 1.5,

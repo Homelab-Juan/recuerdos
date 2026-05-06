@@ -1,25 +1,24 @@
+import { useCallback, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
 import { t } from '@/i18n';
 import { Body, Button, Caption, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { StyleSheet, Text, View } from 'react-native';
-import { useFinanceAccountsData } from '../hooks';
+
+import { AccountFormModal, CategoryFormModal } from '../components/forms';
+import { useAccountForm, useCategoryForm, useFinanceAccountsData } from '../hooks';
 import { formatFinanceAmount } from '../utils';
 
 type FinanceAccountsData = ReturnType<typeof useFinanceAccountsData>;
 type DashboardAccountRow = FinanceAccountsData['accounts'][number];
-type DashboardPlanRow = FinanceAccountsData['loanPlans'][number] & {
-  kind?: string;
-  amount: number;
-  name?: string;
-};
 type DashboardCategoryRow = FinanceAccountsData['rootCategories'][number];
 
 const ACCOUNT_TYPE_ICONS: Record<string, string> = {
   bank: '🏦',
   cash: '💵',
   virtual: '💰',
-  saving: '💰',
+  saving: '💎',
 };
 
 function getAccountTypeLabel(type: string) {
@@ -82,26 +81,26 @@ function CategoryChip({ category }: { category: DashboardCategoryRow }) {
   );
 }
 
-function LoanRow({ plan }: { plan: DashboardPlanRow }) {
-  const { colors } = useTheme();
-  return (
-    <ThemedCard style={styles.accountRow}>
-      <View style={[styles.accountIconWrapper, { backgroundColor: colors.primarySoft }]}>
-        <Text style={styles.accountIcon}>📋</Text>
-      </View>
-      <View style={styles.accountInfo}>
-        <Body style={styles.accountName}>{plan.name ?? t('finance.loan_singular')}</Body>
-        <Caption color="subtext" style={styles.accountType}>{t('finance.active_monthly')}</Caption>
-      </View>
-      <Body style={styles.accountBalance}>
-        {formatFinanceAmount(plan.amount ?? 0)}/mes
-      </Body>
-    </ThemedCard>
-  );
-}
+type CuentasScreenProps = {
+  setupMode?: boolean;
+};
 
-export function CuentasScreen() {
-  const { isLoading, accounts, loanPlans, rootCategories } = useFinanceAccountsData();
+export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
+  const { isLoading, accounts, categories, rootCategories } = useFinanceAccountsData();
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const accountForm = useAccountForm();
+  const categoryForm = useCategoryForm();
+
+  const openAccountModal = useCallback(() => {
+    accountForm.resetForm();
+    setShowAccountModal(true);
+  }, [accountForm]);
+
+  const openCategoryModal = useCallback(() => {
+    categoryForm.resetForm();
+    setShowCategoryModal(true);
+  }, [categoryForm]);
 
   if (isLoading) {
     return (
@@ -114,68 +113,68 @@ export function CuentasScreen() {
   }
 
   return (
-    <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-      <View style={styles.sectionHeader}>
-        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
-        <Button label={`+ ${t('common.add')}`} variant="secondary" fullWidth={false} />
-      </View>
-
-      {accounts.length === 0 && (
-        <View style={styles.emptyContainer}>
-          <EmptyState
-            title={t('finance.no_accounts')}
-            actionLabel={t('finance.add_account')}
-          />
+    <>
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        <View style={styles.topBlock}>
+          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.accounts').toUpperCase()}</Micro>
+          <Body style={styles.subtitle}>{setupMode ? t('finance.setup_subtitle') : t('finance.accounts_subtitle')}</Body>
         </View>
-      )}
 
-      {accounts.map((account: DashboardAccountRow) => (
-        <AccountRow key={account.accountId} account={account} />
-      ))}
-
-      <View style={[styles.sectionHeader, { marginTop: 24 }]}>
-        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
-        <Button label={`+ ${t('finance.new_singular')}`} variant="secondary" fullWidth={false} />
-      </View>
-
-      {rootCategories.length === 0 && (
-        <View style={styles.emptyContainer}>
-          <EmptyState
-            title={t('finance.no_categories')}
-          />
+        <View style={styles.sectionHeader}>
+          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
+          <Button label={`+ ${t('finance.add_account')}`} variant="secondary" fullWidth={false} onPress={openAccountModal} />
         </View>
-      )}
 
-      <View style={styles.categoryGrid}>
-        {rootCategories.map((cat: DashboardCategoryRow) => (
-          <CategoryChip key={cat.id} category={cat} />
+        {accounts.length === 0 && (
+          <View style={styles.emptyContainer}>
+            <EmptyState title={t('finance.no_accounts')} actionLabel={t('finance.add_account')} onAction={openAccountModal} />
+          </View>
+        )}
+
+        {accounts.map((account: DashboardAccountRow) => (
+          <AccountRow key={account.accountId} account={account} />
         ))}
-      </View>
 
-      <View style={[styles.sectionHeader, { marginTop: 24 }]}>
-        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.loans').toUpperCase()}</Micro>
-        <Button label={`+ ${t('common.add')}`} variant="secondary" fullWidth={false} />
-      </View>
-
-      {loanPlans.length === 0 && (
-        <View style={styles.emptyContainer}>
-          <EmptyState
-            title={t('finance.no_loans')}
-            actionLabel={t('finance.add_loan')}
-          />
+        <View style={[styles.sectionHeader, { marginTop: 24 }]}>
+          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
+          <Button label={`+ ${t('finance.add_category')}`} variant="secondary" fullWidth={false} onPress={openCategoryModal} />
         </View>
-      )}
 
-      {loanPlans.map((plan: DashboardPlanRow) => (
-        <LoanRow key={plan.id} plan={plan} />
-      ))}
+        {rootCategories.length === 0 && (
+          <View style={styles.emptyContainer}>
+            <EmptyState title={t('finance.no_categories')} actionLabel={t('finance.add_category')} onAction={openCategoryModal} />
+          </View>
+        )}
 
-      <View style={{ height: 24 }} />
-    </Screen>
+        <View style={styles.categoryGrid}>
+          {rootCategories.map((cat: DashboardCategoryRow) => (
+            <CategoryChip key={cat.id} category={cat} />
+          ))}
+        </View>
+
+        <View style={{ height: 24 }} />
+      </Screen>
+
+      <AccountFormModal visible={showAccountModal} onClose={() => setShowAccountModal(false)} form={accountForm} />
+      <CategoryFormModal
+        visible={showCategoryModal}
+        onClose={() => setShowCategoryModal(false)}
+        form={categoryForm}
+        parentOptions={rootCategories.map((category) => ({ id: category.id, name: category.name }))}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  topBlock: {
+    paddingHorizontal: 20,
+    marginBottom: 16,
+    gap: 4,
+  },
+  subtitle: {
+    maxWidth: 340,
+  },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -225,21 +224,8 @@ const styles = StyleSheet.create({
   categoryName: {
     fontWeight: '700',
   },
-  emptyText: {
-    padding: 20,
-  },
   emptyContainer: {
     paddingHorizontal: 16,
     paddingVertical: 8,
-  },
-  loadingCard: {
-    marginHorizontal: 16,
-    marginTop: 16,
-    minHeight: 150,
-  },
-  loadingContent: {
-    alignItems: 'center',
-    gap: 12,
-    padding: 24,
   },
 });

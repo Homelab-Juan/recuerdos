@@ -1,15 +1,9 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { getTrackerByType, ensureTracker } from "../shared/trackerUtils";
-import {
-  getScopedRows,
-  getUserGroupIds,
-  requireGroupMembership,
-  type ScopeArgs,
-} from "./scope";
-import { listScopedTrackerItems } from "./scope";
+import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -19,42 +13,17 @@ function normalizeName(value: string): string {
   return name;
 }
 
-export type { FinanceAccountData };
-
-const FINANCE_TRACKER_TYPES = {
-  account: "finance_account",
-} as const;
-
-const ACCOUNT_TYPES = ["bank", "cash", "virtual"] as const;
-const ACCOUNT_TYPE_SET = new Set<string>(ACCOUNT_TYPES);
-const MAX_SCOPED_QUERY_ROWS = 300;
-
-type FinanceAccountData = {
+export type FinanceAccountData = {
   name: string;
-  type: (typeof ACCOUNT_TYPES)[number];
-  currency: "EUR";
+  type: "bank" | "cash" | "virtual" | "saving";
+  currency: string;
   initialBalance: number;
+  currentBalance: number;
 };
 
-
-
-async function requireOwnedItem(
-  ctx: any,
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-  itemId: Id<"trackerItems">,
-  expectedType?: string,
-): Promise<Doc<"trackerItems">> {
-  const item = await ctx.db.get(itemId);
-  if (!item || item.deletedAt) {
-    throw new Error("Elemento no encontrado");
-  }
-  assertUserHasAccess(item, userId, userGroupIds);
-  if (expectedType && item.trackerType !== expectedType) {
-    throw new Error("Tipo de elemento invalido");
-  }
-  return item;
-}
+const ACCOUNT_TYPES = ["bank", "cash", "virtual", "saving"] as const;
+const ACCOUNT_TYPE_SET = new Set<string>(ACCOUNT_TYPES);
+const MAX_SCOPED_QUERY_ROWS = 300;
 
 function assertUserHasAccess(
   record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
@@ -66,17 +35,76 @@ function assertUserHasAccess(
   throw new Error("Elemento no encontrado");
 }
 
-export function readAccountData(item: Doc<"trackerItems">): FinanceAccountData {
-  return item.attributes as FinanceAccountData;
+async function requireOwnedAccount(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  accountId: Id<"finance_accounts">,
+): Promise<Doc<"finance_accounts">> {
+  const account = await ctx.db.get(accountId);
+  if (!account || account.isDeleted) {
+    throw new Error("Elemento no encontrado");
+  }
+  assertUserHasAccess(account, userId, userGroupIds);
+  return account;
 }
 
+export function readAccountData(item: Doc<"finance_accounts">): FinanceAccountData {
+  return {
+    name: item.name,
+    type: item.type,
+    currency: item.currency,
+    initialBalance: item.initialBalance,
+    currentBalance: item.currentBalance,
+  };
+}
 
+export async function getFinanceAccounts(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  scopeArgs: ScopeArgs,
+): Promise<Doc<"finance_accounts">[]> {
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+
+  if (normalizedScope.scope === "personal") {
+    return await ctx.db
+      .query("finance_accounts")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS);
+  }
+
+  if (normalizedScope.scope === "group") {
+    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
+    return await ctx.db
+      .query("finance_accounts")
+      .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS);
+  }
+
+  const [personalRows, groupedRows] = await Promise.all([
+    ctx.db
+      .query("finance_accounts")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS),
+    Promise.all(
+      userGroupIds.map((groupId) =>
+        ctx.db
+          .query("finance_accounts")
+          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
+          .take(MAX_SCOPED_QUERY_ROWS),
+      ),
+    ),
+  ]);
+
+  return [...personalRows, ...groupedRows.flat()];
+}
 
 export const createAccount = mutation({
   args: {
     name: v.string(),
-    type: v.union(v.literal("bank"), v.literal("cash"), v.literal("virtual")),
-    currency: v.literal("EUR"),
+    type: v.union(v.literal("bank"), v.literal("cash"), v.literal("virtual"), v.literal("saving")),
+    currency: v.optional(v.string()),
     initialBalance: v.number(),
     groupId: v.optional(v.id("finance_groups")),
   },
@@ -88,29 +116,18 @@ export const createAccount = mutation({
     }
     if (!ACCOUNT_TYPE_SET.has(args.type)) throw new Error("Tipo de cuenta invalido");
 
-    const trackerId = await ensureTracker(ctx, userId, FINANCE_TRACKER_TYPES.account, "Finance Accounts", true, { currency: "EUR" });
-    const tracker = await ctx.db.get(trackerId);
-    if (!tracker) throw new Error("No se pudo obtener el tracker");
     const now = Date.now();
-    const data: FinanceAccountData = {
-      name: normalizeName(args.name),
-      type: args.type,
-      currency: "EUR",
-      initialBalance: args.initialBalance,
-    };
+    const name = normalizeName(args.name);
 
-    const id = await ctx.db.insert("trackerItems", {
+    const id = await ctx.db.insert("finance_accounts", {
       userId,
       groupId: args.groupId,
-      trackerId: trackerId,
-      trackerType: FINANCE_TRACKER_TYPES.account,
-      parentId: undefined,
-      name: data.name,
-      status: "active",
-      attributes: data,
-      tags: undefined,
-      archivedAt: undefined,
-      deletedAt: undefined,
+      name,
+      type: args.type,
+      currency: args.currency?.trim() || "EUR",
+      initialBalance: args.initialBalance,
+      currentBalance: args.initialBalance,
+      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -121,35 +138,33 @@ export const createAccount = mutation({
 
 export const updateAccount = mutation({
   args: {
-    accountId: v.id("trackerItems"),
+    accountId: v.id("finance_accounts"),
     groupId: v.optional(v.id("finance_groups")),
     name: v.optional(v.string()),
-    type: v.optional(v.union(v.literal("bank"), v.literal("cash"), v.literal("virtual"))),
+    type: v.optional(v.union(v.literal("bank"), v.literal("cash"), v.literal("virtual"), v.literal("saving"))),
+    currency: v.optional(v.string()),
     initialBalance: v.optional(v.number()),
     archived: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const account = await requireOwnedItem(ctx, userId, userGroupIds, args.accountId, FINANCE_TRACKER_TYPES.account);
+    const account = await requireOwnedAccount(ctx, userId, userGroupIds, args.accountId);
     if (args.groupId !== undefined && args.groupId !== account.groupId) {
       throw new Error("No se permite mover cuentas entre scopes");
     }
-    const current = readAccountData(account);
-
-    const next: FinanceAccountData = {
-      ...current,
-      ...(args.name !== undefined ? { name: normalizeName(args.name) } : {}),
-      ...(args.type !== undefined ? { type: args.type } : {}),
-      ...(args.initialBalance !== undefined ? { initialBalance: args.initialBalance } : {}),
-      currency: "EUR",
-    };
+    const nextName = args.name !== undefined ? normalizeName(args.name) : account.name;
+    const nextType = args.type ?? account.type;
+    const nextCurrency = args.currency !== undefined ? args.currency.trim() || "EUR" : account.currency;
+    const nextInitialBalance = args.initialBalance ?? account.initialBalance;
 
     await ctx.db.patch(account._id, {
-      name: next.name,
-      status: args.archived ? "archived" : "active",
-      archivedAt: args.archived ? Date.now() : undefined,
-      attributes: next,
+      name: nextName,
+      type: nextType,
+      currency: nextCurrency,
+      initialBalance: nextInitialBalance,
+      currentBalance: nextInitialBalance,
+      isDeleted: args.archived ?? false ? true : account.isDeleted,
       updatedAt: Date.now(),
     });
 
@@ -166,17 +181,15 @@ export const listAccounts = query({
     const userId = await requireAuth(ctx);
     if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const accounts = await listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.account, {
+    const accounts = await getFinanceAccounts(ctx, userId, userGroupIds, {
       scope: args.scope,
       groupId: args.groupId,
     });
 
     return accounts
-      .filter((item) => !item.deletedAt)
       .map((item) => ({
         id: item._id,
         groupId: item.groupId,
-        archivedAt: item.archivedAt,
         ...readAccountData(item),
       }));
   },

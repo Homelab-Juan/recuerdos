@@ -1,29 +1,28 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
 import { mutation } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { getUserGroupIds, requireGroupMembership } from "./scope";
 import { ensureTrackerByType } from "../shared/trackerUtils";
+import { getUserGroupIds, requireGroupMembership } from "./scope";
 import {
-  FINANCE_TRACKER_TYPES,
-  TRANSACTION_KIND_SET,
-  MAX_SCOPED_QUERY_ROWS,
-  MAX_LIST_TRANSACTIONS,
-  AMOUNT_TOLERANCE,
-  type FinanceTransactionKind,
-  type FinanceTransactionData,
-  type FinanceSplitStatus,
-  requireOwnedItem,
-  assertSameScope,
-  assertTransactionCategoryCompatibility,
-  normalizeParticipants,
-  validateParticipants,
-  normalizeExternalRef,
-  sanitizeTags,
-  coerceTransactionFromDoc,
-  ensureCategoryLeaf,
-  readCategoryData,
-  dayKeyToUtcMs,
+    assertSameScope,
+    assertTransactionCategoryCompatibility,
+    coerceTransactionFromDoc,
+    dayKeyToUtcMs,
+    ensureCategoryLeaf,
+    FINANCE_TRACKER_TYPES,
+    type FinanceSplitStatus,
+    type FinanceTransactionData,
+    type FinanceTransactionKind,
+    MAX_SCOPED_QUERY_ROWS,
+    normalizeExternalRef,
+    normalizeParticipants,
+    readCategoryData,
+    requireOwnedAccount,
+    requireOwnedLoan,
+    requireOwnedSaving,
+    sanitizeTags,
+    TRANSACTION_KIND_SET,
+    validateParticipants
 } from "./transactionHelpers";
 
 export const createTransaction = mutation({
@@ -31,9 +30,9 @@ export const createTransaction = mutation({
     dayKey: v.string(),
     groupId: v.optional(v.id("finance_groups")),
     occurredAt: v.optional(v.number()),
-    accountId: v.id("trackerItems"),
+    accountId: v.id("finance_accounts"),
     amount: v.number(),
-    categoryId: v.id("trackerItems"),
+    categoryId: v.id("finance_categories"),
     kind: v.union(
       v.literal("income"),
       v.literal("expense"),
@@ -41,9 +40,9 @@ export const createTransaction = mutation({
       v.literal("loan_payment"),
       v.literal("saving"),
     ),
-    toAccountId: v.optional(v.id("trackerItems")),
-    loanId: v.optional(v.id("trackerItems")),
-    savingId: v.optional(v.id("trackerItems")),
+    toAccountId: v.optional(v.id("finance_accounts")),
+    loanId: v.optional(v.id("finance_loans")),
+    savingId: v.optional(v.id("finance_savings")),
     splitGroupId: v.optional(v.string()),
     splitExpectedTotal: v.optional(v.number()),
     splitFinalize: v.optional(v.boolean()),
@@ -64,7 +63,7 @@ export const createTransaction = mutation({
     const normalizedParticipants = normalizeParticipants(args.participants);
     await validateParticipants(ctx, normalizedParticipants, args.amount, scopeGroup);
 
-    const account = await requireOwnedItem(ctx, userId, userGroupIds, args.accountId, FINANCE_TRACKER_TYPES.account);
+    const account = await requireOwnedAccount(ctx, userId, userGroupIds, args.accountId);
     assertSameScope("La cuenta", args.groupId, account.groupId);
     const category = await ensureCategoryLeaf(ctx, userId, userGroupIds, args.categoryId);
     assertSameScope("La categoria", args.groupId, category.groupId);
@@ -75,19 +74,19 @@ export const createTransaction = mutation({
       if (!args.toAccountId) throw new Error("Las transferencias requieren toAccountId");
       if (args.toAccountId === args.accountId) throw new Error("Las transferencias deben mover saldo entre cuentas distintas");
       if (args.splitGroupId) throw new Error("Las transferencias no pueden pertenecer a un splitGroupId");
-      const toAccount = await requireOwnedItem(ctx, userId, userGroupIds, args.toAccountId, FINANCE_TRACKER_TYPES.account);
+      const toAccount = await requireOwnedAccount(ctx, userId, userGroupIds, args.toAccountId);
       assertSameScope("La cuenta destino", args.groupId, toAccount.groupId);
     }
 
     if (args.kind === "loan_payment") {
       if (!args.loanId) throw new Error("Los pagos de prestamo requieren loanId");
-      const loan = await requireOwnedItem(ctx, userId, userGroupIds, args.loanId, FINANCE_TRACKER_TYPES.loan);
+      const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
       assertSameScope("El prestamo", args.groupId, loan.groupId);
     }
 
     if (args.kind === "saving") {
       if (!args.savingId) throw new Error("Los aportes de ahorro requieren savingId");
-      const saving = await requireOwnedItem(ctx, userId, userGroupIds, args.savingId, FINANCE_TRACKER_TYPES.saving);
+      const saving = await requireOwnedSaving(ctx, userId, userGroupIds, args.savingId);
       assertSameScope("La meta de ahorro", args.groupId, saving.groupId);
     }
 

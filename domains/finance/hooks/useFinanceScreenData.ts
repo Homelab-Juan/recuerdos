@@ -3,16 +3,16 @@ import { useMemo } from 'react';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
 
+import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
+import {
+    formatFinanceDayHeaderLabel,
+    formatFinanceMonthLabel,
+    formatFinanceRelativeDay,
+} from '../utils';
 import { useAccounts } from './useAccounts';
 import { useFinanceDashboard } from './useFinanceDashboard';
 import { useFinanceScope } from './useFinanceScope';
 import { useTransactions } from './useTransactions';
-import {
-  formatFinanceDayHeaderLabel,
-  formatFinanceMonthLabel,
-  formatFinanceRelativeDay,
-} from '../utils';
-import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
 
 export type FinanceTransactionFilter = 'all' | 'expense' | 'income' | 'transfer';
 
@@ -151,6 +151,8 @@ export function useFinanceAccountsData() {
   return {
     isLoading,
     accounts: dashboard?.accounts?.accounts ?? [],
+    categories: categories ?? [],
+    leafCategories: (categories ?? []).filter((category) => category.isLeaf),
     loanPlans,
     rootCategories,
   };
@@ -158,8 +160,12 @@ export function useFinanceAccountsData() {
 
 export function useFinancePlanningData() {
   const { monthKey, plannedVsActual, plans, isLoading: dashboardLoading } = useFinanceDashboard();
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
+  const loanStatus = useCachedQuery(api["finance/loans"].getLoanStatus, scopeQueryParams);
 
-  const isLoading = dashboardLoading;
+  const isLoading = dashboardLoading || categories === undefined || loanStatus === undefined;
 
   const recurringPlans = useMemo(
     () =>
@@ -176,6 +182,10 @@ export function useFinancePlanningData() {
     monthKey,
     monthLabel: formatFinanceMonthLabel(monthKey, 'long'),
     categoryRows: plannedVsActual?.rows ?? [],
+    budgetRows: plannedVsActual?.rows ?? [],
     recurringPlans,
+    loanRows: loanStatus?.loans ?? [],
+    categories: categories ?? [],
+    leafCategories: (categories ?? []).filter((category) => category.isLeaf),
   };
 }

@@ -1,1 +1,5 @@
-export { useUserSettings } from '@/domains/settings/hooks/useUserSettings';
+import { useUserSettings as useUserSettingsImpl } from '@/domains/settings/hooks/useUserSettings';
+
+export function useUserSettings() {
+	return useUserSettingsImpl();
+}

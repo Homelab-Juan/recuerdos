@@ -41,26 +41,27 @@ export type FinanceGoalProgress = {
   daysRemaining: number;
 };
 
-export type FinanceAccountType = 'bank' | 'cash' | 'virtual';
+export type FinanceAccountType = 'bank' | 'cash' | 'virtual' | 'saving';
 
 export type FinanceCategoryType = 'income' | 'expense' | 'saving' | 'loan';
 
 export type FinanceAccount = {
-  id: Id<'trackerItems'>;
+  id: Id<'finance_accounts'>;
   groupId?: Id<'finance_groups'>;
   name: string;
   type: FinanceAccountType;
-  currency: 'EUR';
+  currency: string;
   initialBalance: number;
-  archivedAt?: number;
+  currentBalance: number;
+  isDeleted?: boolean;
 };
 
 export type FinanceCategory = {
-  id: Id<'trackerItems'>;
+  id: Id<'finance_categories'>;
   groupId?: Id<'finance_groups'>;
   name: string;
   type: FinanceCategoryType;
-  parentId?: Id<'trackerItems'>;
+  parentId?: Id<'finance_categories'>;
   color?: string;
   icon?: string;
   isLeaf: boolean;
@@ -71,13 +72,13 @@ export type FinanceTransaction = {
   groupId?: Id<'finance_groups'>;
   dayKey: string;
   occurredAt: number;
-  accountId: Id<'trackerItems'>;
+  accountId: Id<'finance_accounts'>;
   amount: number;
-  categoryId: Id<'trackerItems'>;
+  categoryId: Id<'finance_categories'>;
   kind: FinanceTransactionKind;
-  toAccountId?: Id<'trackerItems'>;
-  loanId?: Id<'trackerItems'>;
-  savingId?: Id<'trackerItems'>;
+  toAccountId?: Id<'finance_accounts'>;
+  loanId?: Id<'finance_loans'>;
+  savingId?: Id<'finance_savings'>;
   splitGroupId?: string;
   tags?: string[];
   receiptPath?: string;
@@ -103,8 +104,8 @@ export type MonthlySummary = {
   loanPayments: number;
   netBalance: number;
   categories: {
-    categoryId: Id<'trackerItems'>;
-    parentId?: Id<'trackerItems'>;
+    categoryId: Id<'finance_categories'>;
+    parentId?: Id<'finance_categories'>;
     name: string;
     type: FinanceCategoryType;
     total: number;

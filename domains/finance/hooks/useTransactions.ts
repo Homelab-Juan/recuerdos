@@ -11,8 +11,8 @@ import { useFinanceScope } from './useFinanceScope';
 
 type UseTransactionsArgs = {
   monthKey?: string;
-  accountId?: Id<'trackerItems'>;
-  categoryId?: Id<'trackerItems'>;
+  accountId?: Id<'finance_accounts'>;
+  categoryId?: Id<'finance_categories'>;
   kind?: FinanceTransactionKind;
   splitGroupId?: string;
 };
@@ -21,13 +21,13 @@ type CreateTransactionArgs = {
   groupId?: Id<'finance_groups'>;
   dayKey: string;
   occurredAt?: number;
-  accountId: Id<'trackerItems'>;
+  accountId: Id<'finance_accounts'>;
   amount: number;
-  categoryId: Id<'trackerItems'>;
+  categoryId: Id<'finance_categories'>;
   kind: FinanceTransactionKind;
-  toAccountId?: Id<'trackerItems'>;
-  loanId?: Id<'trackerItems'>;
-  savingId?: Id<'trackerItems'>;
+  toAccountId?: Id<'finance_accounts'>;
+  loanId?: Id<'finance_loans'>;
+  savingId?: Id<'finance_savings'>;
   splitGroupId?: string;
   splitExpectedTotal?: number;
   splitFinalize?: boolean;
@@ -42,13 +42,13 @@ type UpdateTransactionArgs = {
   groupId?: Id<'finance_groups'>;
   dayKey?: string;
   occurredAt?: number;
-  accountId?: Id<'trackerItems'>;
+  accountId?: Id<'finance_accounts'>;
   amount?: number;
-  categoryId?: Id<'trackerItems'>;
+  categoryId?: Id<'finance_categories'>;
   kind?: FinanceTransactionKind;
-  toAccountId?: Id<'trackerItems'> | null;
-  loanId?: Id<'trackerItems'> | null;
-  savingId?: Id<'trackerItems'> | null;
+  toAccountId?: Id<'finance_accounts'> | null;
+  loanId?: Id<'finance_loans'> | null;
+  savingId?: Id<'finance_savings'> | null;
   splitGroupId?: string | null;
   participants?: { userId: Id<'users'>; share: number }[] | null;
   externalRef?: string | null;

@@ -2,34 +2,18 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { toDayKey } from "../shared/dateUtils";
+import { getFinanceAccounts } from "./accounts";
+import { getFinanceCategories } from "./categories";
+import { getFinanceLoans } from "./loans";
+import { getFinancePlans } from "./plans";
+import { getFinanceSavings } from "./savings";
+import { getUserGroupIds } from "./scope";
 import {
-  getFinanceCategories,
-  readCategoryData,
-} from "./categories";
-import {
-  listFinanceTransactionsInMonth,
-  listAllFinanceTransactions,
-  type FinanceTransactionData,
+    listAllFinanceTransactions,
+    listFinanceTransactionsInMonth,
+    type FinanceTransactionData,
 } from "./transactions";
-import {
-  readAccountData,
-} from "./accounts";
-import { listScopedTrackerItems ,
-  getUserGroupIds,
-} from "./scope";
-import {
-  readPlanData,
-  type FinancePlanData,
-} from "./plans";
-import {
-  readLoanData,
-} from "./loans";
-import {
-  readSavingData,
-} from "./savings";
-import {
-  toDayKey,
-} from "../shared/dateUtils";
 
 function parseMonthKey(monthKey: string): { year: number; month: number } {
   const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
@@ -55,20 +39,20 @@ const FINANCE_TRACKER_TYPES = {
 } as const;
 
 function groupTotalsByCategory(
-  categories: Doc<"trackerItems">[],
-  baseTotals: Map<Id<"trackerItems">, number>,
+  categories: Doc<"finance_categories">[],
+  baseTotals: Map<Id<"finance_categories">, number>,
 ): {
   rows: {
-    categoryId: Id<"trackerItems">;
-    parentId?: Id<"trackerItems">;
+    categoryId: Id<"finance_categories">;
+    parentId?: Id<"finance_categories">;
     name: string;
     type: string;
     total: number;
     isLeaf: boolean;
   }[];
 } {
-  const categoryMap = new Map<Id<"trackerItems">, Doc<"trackerItems">>();
-  const childrenMap = new Map<Id<"trackerItems">, Id<"trackerItems">[]>();
+  const categoryMap = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
+  const childrenMap = new Map<Id<"finance_categories">, Id<"finance_categories">[]>();
 
   for (const category of categories) {
     categoryMap.set(category._id, category);
@@ -80,10 +64,10 @@ function groupTotalsByCategory(
     }
   }
 
-  const totals = new Map<Id<"trackerItems">, number>(baseTotals);
+  const totals = new Map<Id<"finance_categories">, number>(baseTotals);
 
   const nodesByDepth = [...categories].sort((a, b) => {
-    const depthOf = (item: Doc<"trackerItems">) => {
+    const depthOf = (item: Doc<"finance_categories">) => {
       let depth = 0;
       let current = item.parentId;
       while (current) {
@@ -103,13 +87,12 @@ function groupTotalsByCategory(
   }
 
   const rows = categories.map((category) => {
-    const data = readCategoryData(category);
     const isLeaf = (childrenMap.get(category._id) ?? []).length === 0;
     return {
       categoryId: category._id,
       ...(category.parentId ? { parentId: category.parentId } : {}),
-      name: data.name,
-      type: data.type,
+      name: category.name,
+      type: category.type,
       total: totals.get(category._id) ?? 0,
       isLeaf,
     };
@@ -119,7 +102,7 @@ function groupTotalsByCategory(
   return { rows };
 }
 
-function applyTransactionToAccountBalance(tx: FinanceTransactionData, accountId: Id<"trackerItems">): number {
+function applyTransactionToAccountBalance(tx: FinanceTransactionData, accountId: Id<"finance_accounts">): number {
   if (tx.kind === "transfer") {
     if (tx.accountId === accountId) return -tx.amount;
     if (tx.toAccountId === accountId) return tx.amount;
@@ -132,7 +115,7 @@ function applyTransactionToAccountBalance(tx: FinanceTransactionData, accountId:
   return -tx.amount;
 }
 
-function getPlannedAmountForMonth(plan: FinancePlanData, monthKey: string): number {
+function getPlannedAmountForMonth(plan: Doc<"finance_plans">, monthKey: string): number {
   if (!planAppliesToMonth(plan, monthKey)) return 0;
 
   if (plan.frequency === "yearly" && plan.proration === "monthly") {
@@ -142,7 +125,7 @@ function getPlannedAmountForMonth(plan: FinancePlanData, monthKey: string): numb
   return plan.amount;
 }
 
-function planAppliesToMonth(plan: FinancePlanData, monthKey: string): boolean {
+function planAppliesToMonth(plan: Doc<"finance_plans">, monthKey: string): boolean {
   const { year, month } = parseMonthKey(monthKey);
   const monthStart = `${year}-${String(month).padStart(2, '0')}-01`;
   const monthEnd = toDayKey(new Date(Date.UTC(year, month, 0)));
@@ -161,7 +144,7 @@ function planAppliesToMonth(plan: FinancePlanData, monthKey: string): boolean {
   return true;
 }
 
-function calculateYearlyProratedMonthlyAmount(plan: FinancePlanData): number {
+function calculateYearlyProratedMonthlyAmount(plan: Doc<"finance_plans">): number {
   return plan.amount / 12;
 }
 
@@ -199,7 +182,7 @@ export const getMonthlySummary = query({
     let savings = 0;
     let loanPayments = 0;
 
-    const baseTotals = new Map<Id<"trackerItems">, number>();
+    const baseTotals = new Map<Id<"finance_categories">, number>();
 
     for (const tx of transactions) {
       if (tx.kind === "transfer") continue;
@@ -233,7 +216,7 @@ export const getCategoryBreakdown = query({
     monthKey: v.string(),
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
     groupId: v.optional(v.id("finance_groups")),
-    parentCategoryId: v.optional(v.id("trackerItems")),
+    parentCategoryId: v.optional(v.id("finance_categories")),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -253,19 +236,19 @@ export const getCategoryBreakdown = query({
       listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey),
     ]);
 
-    const categoryMap = new Map<Id<"trackerItems">, Doc<"trackerItems">>();
+    const categoryMap = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
     for (const category of categories) {
       categoryMap.set(category._id, category);
     }
 
-    const directTotals = new Map<Id<"trackerItems">, number>();
+    const directTotals = new Map<Id<"finance_categories">, number>();
     for (const tx of transactions) {
       if (tx.kind === "transfer") continue;
       directTotals.set(tx.categoryId, (directTotals.get(tx.categoryId) ?? 0) + tx.amount);
     }
 
     const rollups = groupTotalsByCategory(categories, directTotals).rows;
-    const rollupByCategory = new Map<Id<"trackerItems">, number>();
+    const rollupByCategory = new Map<Id<"finance_categories">, number>();
     for (const row of rollups) {
       rollupByCategory.set(row.categoryId, row.total);
     }
@@ -276,13 +259,12 @@ export const getCategoryBreakdown = query({
     });
 
     return children.map((category) => {
-      const data = readCategoryData(category);
       const hasChildren = categories.some((candidate) => candidate.parentId === category._id);
       return {
         categoryId: category._id,
         parentId: category.parentId,
-        name: data.name,
-        type: data.type,
+        name: category.name,
+        type: category.type,
         total: rollupByCategory.get(category._id) ?? 0,
         hasChildren,
         canDrillDown: hasChildren,
@@ -309,21 +291,20 @@ export const getAccountBalances = query({
     const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
 
     const [accounts, transactions] = await Promise.all([
-      listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.account, scopeArgs),
+      getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
       listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs),
     ]);
 
     const activeAccounts = accounts.filter((item) => !item.deletedAt);
     const rows = activeAccounts.map((account) => {
-      const accountData = readAccountData(account);
       const movement = transactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
-      const balance = accountData.initialBalance + movement;
+      const balance = account.initialBalance + movement;
       return {
         accountId: account._id,
-        name: accountData.name,
-        type: accountData.type,
-        currency: accountData.currency,
-        initialBalance: accountData.initialBalance,
+        name: account.name,
+        type: account.type,
+        currency: account.currency,
+        initialBalance: account.initialBalance,
         movement,
         balance,
       };
@@ -358,33 +339,31 @@ export const getPlannedVsActual = query({
     const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
 
     const [plans, transactions, categories] = await Promise.all([
-      listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.plan, scopeArgs),
+      getFinancePlans(ctx, userId, userGroupIds, scopeArgs),
       listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey),
       getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
     ]);
 
-    const plannedByCategory = new Map<Id<"trackerItems">, number>();
+    const plannedByCategory = new Map<Id<"finance_categories">, number>();
     for (const planDoc of plans) {
       if (planDoc.deletedAt) continue;
-      const plan = readPlanData(planDoc);
-      const plannedAmount = getPlannedAmountForMonth(plan, args.monthKey);
+      const plannedAmount = getPlannedAmountForMonth(planDoc, args.monthKey);
       if (plannedAmount <= 0) continue;
-      plannedByCategory.set(plan.categoryId, (plannedByCategory.get(plan.categoryId) ?? 0) + plannedAmount);
+      plannedByCategory.set(planDoc.categoryId, (plannedByCategory.get(planDoc.categoryId) ?? 0) + plannedAmount);
     }
 
-    const actualByCategory = new Map<Id<"trackerItems">, number>();
+    const actualByCategory = new Map<Id<"finance_categories">, number>();
     for (const tx of transactions) {
       if (tx.kind === "transfer") continue;
       actualByCategory.set(tx.categoryId, (actualByCategory.get(tx.categoryId) ?? 0) + tx.amount);
     }
 
-    const categoryMap = new Map<Id<"trackerItems">, string>();
+    const categoryMap = new Map<Id<"finance_categories">, string>();
     for (const category of categories) {
-      const data = readCategoryData(category);
-      categoryMap.set(category._id, data.name);
+      categoryMap.set(category._id, category.name);
     }
 
-    const categoryIds = new Set<Id<"trackerItems">>([
+    const categoryIds = new Set<Id<"finance_categories">>([
       ...plannedByCategory.keys(),
       ...actualByCategory.keys(),
     ]);
@@ -453,16 +432,16 @@ export const getFinanceDashboard = query({
         getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
         listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey),
         listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs),
-        listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.account, scopeArgs),
-        listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.loan, scopeArgs),
-        listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.saving, scopeArgs),
+        getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
+        getFinanceLoans(ctx, userId, userGroupIds, scopeArgs),
+        getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
       ]);
 
     let income = 0;
     let expense = 0;
     let savingsTotal = 0;
     let loanPayments = 0;
-    const baseTotals = new Map<Id<"trackerItems">, number>();
+    const baseTotals = new Map<Id<"finance_categories">, number>();
 
     for (const tx of monthTransactions) {
       if (tx.kind === "transfer") continue;
@@ -485,16 +464,15 @@ export const getFinanceDashboard = query({
 
     const activeAccounts = accountDocs.filter((item) => !item.deletedAt);
     const accountRows = activeAccounts.map((account) => {
-      const accountData = readAccountData(account);
       const movement = allTransactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
       return {
         accountId: account._id,
-        name: accountData.name,
-        type: accountData.type,
-        currency: accountData.currency,
-        initialBalance: accountData.initialBalance,
+        name: account.name,
+        type: account.type,
+        currency: account.currency,
+        initialBalance: account.initialBalance,
         movement,
-        balance: accountData.initialBalance + movement,
+        balance: account.initialBalance + movement,
       };
     });
 
@@ -504,7 +482,7 @@ export const getFinanceDashboard = query({
       accounts: accountRows,
     };
 
-    const paidByLoan = new Map<Id<"trackerItems">, number>();
+    const paidByLoan = new Map<Id<"finance_loans">, number>();
     for (const tx of allTransactions) {
       if (tx.kind !== "loan_payment" || !tx.loanId) continue;
       paidByLoan.set(tx.loanId, (paidByLoan.get(tx.loanId) ?? 0) + tx.amount);
@@ -515,25 +493,24 @@ export const getFinanceDashboard = query({
       loans: loanDocs
         .filter((loan) => !loan.deletedAt)
         .map((loan) => {
-          const data = readLoanData(loan);
           const totalPaid = paidByLoan.get(loan._id) ?? 0;
-          const remainingPrincipal = Math.max(data.principal - totalPaid, 0);
+          const remainingPrincipal = Math.max(loan.principal - totalPaid, 0);
           return {
             loanId: loan._id,
-            name: data.name,
-            principal: data.principal,
-            interestRate: data.interestRate,
-            termMonths: data.termMonths,
-            startDate: data.startDate,
-            type: data.type,
+            name: loan.name,
+            principal: loan.principal,
+            interestRate: loan.interestRate,
+            termMonths: loan.termMonths,
+            startDate: loan.startDate,
+            type: loan.type,
             totalPaid,
             remainingPrincipal,
-            progress: data.principal <= 0 ? 0 : Math.min(totalPaid / data.principal, 1),
+            progress: loan.principal <= 0 ? 0 : Math.min(totalPaid / loan.principal, 1),
           };
         }),
     };
 
-    const savingsByGoal = new Map<Id<"trackerItems">, number>();
+    const savingsByGoal = new Map<Id<"finance_savings">, number>();
     for (const tx of allTransactions) {
       if (tx.kind !== "saving" || !tx.savingId) continue;
       savingsByGoal.set(tx.savingId, (savingsByGoal.get(tx.savingId) ?? 0) + tx.amount);
@@ -542,16 +519,15 @@ export const getFinanceDashboard = query({
     const savings = savingDocs
       .filter((saving) => !saving.deletedAt)
       .map((saving) => {
-        const data = readSavingData(saving);
         const totalSaved = savingsByGoal.get(saving._id) ?? 0;
         return {
           savingId: saving._id,
-          name: data.name,
-          targetAmount: data.targetAmount,
-          targetDate: data.targetDate,
+          name: saving.name,
+          targetAmount: saving.targetAmount,
+          targetDate: saving.targetDate,
           totalSaved,
-          remaining: Math.max(data.targetAmount - totalSaved, 0),
-          progress: data.targetAmount > 0 ? Math.min(totalSaved / data.targetAmount, 1) : 0,
+          remaining: Math.max(saving.targetAmount - totalSaved, 0),
+          progress: saving.targetAmount > 0 ? Math.min(totalSaved / saving.targetAmount, 1) : 0,
         };
       });
 

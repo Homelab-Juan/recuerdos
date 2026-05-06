@@ -1,14 +1,9 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { getTrackerByType, ensureTracker } from "../shared/trackerUtils";
-import {
-  getScopedRows,
-  getUserGroupIds,
-  requireGroupMembership,
-  type ScopeArgs,
-} from "./scope";
+import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -18,45 +13,17 @@ function normalizeName(value: string): string {
   return name;
 }
 
-export type { FinanceCategoryData };
-
-const FINANCE_TRACKER_TYPES = {
-  category: "finance_category",
-} as const;
-
-const CATEGORY_TYPES = ["income", "expense", "saving", "loan"] as const;
-const CATEGORY_TYPE_SET = new Set<string>(CATEGORY_TYPES);
-const MAX_SCOPED_QUERY_ROWS = 300;
-
-type FinanceCategoryData = {
+export type FinanceCategoryData = {
   name: string;
-  type: (typeof CATEGORY_TYPES)[number];
-  parentId?: Id<"trackerItems">;
+  type: "income" | "expense" | "saving" | "loan";
+  parentId?: Id<"finance_categories">;
   color?: string;
   icon?: string;
 };
 
-type FinanceScope = "personal" | "group" | "all";
-
-
-
-async function requireOwnedItem(
-  ctx: any,
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-  itemId: Id<"trackerItems">,
-  expectedType?: string,
-): Promise<Doc<"trackerItems">> {
-  const item = await ctx.db.get(itemId);
-  if (!item || item.deletedAt) {
-    throw new Error("Elemento no encontrado");
-  }
-  assertUserHasAccess(item, userId, userGroupIds);
-  if (expectedType && item.trackerType !== expectedType) {
-    throw new Error("Tipo de elemento invalido");
-  }
-  return item;
-}
+const CATEGORY_TYPES = ["income", "expense", "saving", "loan"] as const;
+const CATEGORY_TYPE_SET = new Set<string>(CATEGORY_TYPES);
+const MAX_SCOPED_QUERY_ROWS = 300;
 
 function assertUserHasAccess(
   record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
@@ -77,38 +44,69 @@ function assertSameScope(
   throw new Error(`${entityLabel} debe pertenecer al mismo scope`);
 }
 
-export function readCategoryData(item: Doc<"trackerItems">): FinanceCategoryData {
-  return item.attributes as FinanceCategoryData;
+async function requireOwnedCategory(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  categoryId: Id<"finance_categories">,
+): Promise<Doc<"finance_categories">> {
+  const category = await ctx.db.get(categoryId);
+  if (!category || category.isDeleted) {
+    throw new Error("Elemento no encontrado");
+  }
+  assertUserHasAccess(category, userId, userGroupIds);
+  return category;
+}
+
+export function readCategoryData(item: Doc<"finance_categories">): FinanceCategoryData {
+  return {
+    name: item.name,
+    type: item.type,
+    ...(item.parentId ? { parentId: item.parentId } : {}),
+    ...(item.color ? { color: item.color } : {}),
+    ...(item.icon ? { icon: item.icon } : {}),
+  };
 }
 
 export async function getFinanceCategories(
-  ctx: any,
+  ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
-): Promise<Doc<"trackerItems">[]> {
-  const categories = await getScopedRows<Doc<"trackerItems">>(
-    ctx,
-    userId,
-    userGroupIds,
-    scopeArgs,
-    () =>
-      ctx.db
-        .query("trackerItems")
-        .withIndex("by_user_tracker_type", (q: any) =>
-          q.eq("userId", userId).eq("trackerType", FINANCE_TRACKER_TYPES.category),
-        )
-        .take(MAX_SCOPED_QUERY_ROWS),
-    (groupId: Id<"finance_groups">) =>
-      ctx.db
-        .query("trackerItems")
-        .withIndex("by_group_tracker_type", (q: any) =>
-          q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.category),
-        )
-        .take(MAX_SCOPED_QUERY_ROWS),
-  );
+): Promise<Doc<"finance_categories">[]> {
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
 
-  return categories.filter((item: Doc<"trackerItems">) => !item.deletedAt);
+  if (normalizedScope.scope === "personal") {
+    return await ctx.db
+      .query("finance_categories")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS);
+  }
+
+  if (normalizedScope.scope === "group") {
+    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
+    return await ctx.db
+      .query("finance_categories")
+      .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS);
+  }
+
+  const [personalRows, groupedRows] = await Promise.all([
+    ctx.db
+      .query("finance_categories")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS),
+    Promise.all(
+      userGroupIds.map((groupId) =>
+        ctx.db
+          .query("finance_categories")
+          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
+          .take(MAX_SCOPED_QUERY_ROWS),
+      ),
+    ),
+  ]);
+
+  return [...personalRows, ...groupedRows.flat()];
 }
 
 export const createCategory = mutation({
@@ -116,7 +114,7 @@ export const createCategory = mutation({
     name: v.string(),
     type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan")),
     groupId: v.optional(v.id("finance_groups")),
-    parentId: v.optional(v.id("trackerItems")),
+    parentId: v.optional(v.id("finance_categories")),
     color: v.optional(v.string()),
     icon: v.optional(v.string()),
   },
@@ -129,39 +127,24 @@ export const createCategory = mutation({
     if (!CATEGORY_TYPE_SET.has(args.type)) throw new Error("Tipo de categoria invalido");
 
     if (args.parentId) {
-      const parent = await requireOwnedItem(ctx, userId, userGroupIds, args.parentId, FINANCE_TRACKER_TYPES.category);
+      const parent = await requireOwnedCategory(ctx, userId, userGroupIds, args.parentId);
       assertSameScope("La categoria padre", args.groupId, parent.groupId);
-      const parentData = readCategoryData(parent);
-      if (parentData.type !== args.type) {
+      if (parent.type !== args.type) {
         throw new Error("La categoria hija debe tener el mismo tipo que el padre");
       }
     }
 
-    const trackerId = await ensureTracker(ctx, userId, FINANCE_TRACKER_TYPES.category, "Finance Categories", true, { currency: "EUR" });
-    const tracker = await ctx.db.get(trackerId);
-    if (!tracker) throw new Error("No se pudo obtener el tracker");
     const now = Date.now();
 
-    const data: FinanceCategoryData = {
+    const id = await ctx.db.insert("finance_categories", {
+      userId,
+      groupId: args.groupId,
       name: normalizeName(args.name),
       type: args.type,
       ...(args.parentId ? { parentId: args.parentId } : {}),
       ...(args.color?.trim() ? { color: args.color.trim() } : {}),
       ...(args.icon?.trim() ? { icon: args.icon.trim() } : {}),
-    };
-
-    const id = await ctx.db.insert("trackerItems", {
-      userId,
-      groupId: args.groupId,
-      trackerId: trackerId,
-      trackerType: FINANCE_TRACKER_TYPES.category,
-      parentId: args.parentId,
-      name: data.name,
-      status: "active",
-      attributes: data,
-      tags: undefined,
-      archivedAt: undefined,
-      deletedAt: undefined,
+      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -172,51 +155,24 @@ export const createCategory = mutation({
 
 export const updateCategory = mutation({
   args: {
-    categoryId: v.id("trackerItems"),
+    categoryId: v.id("finance_categories"),
     groupId: v.optional(v.id("finance_groups")),
     name: v.optional(v.string()),
     type: v.optional(v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan"))),
-    parentId: v.optional(v.union(v.id("trackerItems"), v.null())),
+    parentId: v.optional(v.union(v.id("finance_categories"), v.null())),
     color: v.optional(v.union(v.string(), v.null())),
     icon: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const category = await requireOwnedItem(ctx, userId, userGroupIds, args.categoryId, FINANCE_TRACKER_TYPES.category);
+    const category = await requireOwnedCategory(ctx, userId, userGroupIds, args.categoryId);
     if (args.groupId !== undefined && args.groupId !== category.groupId) {
       throw new Error("No se permite mover categorias entre scopes");
     }
-    const current = readCategoryData(category);
-    const nextType = args.type ?? current.type;
+    const nextType = args.type ?? category.type;
 
-    if (args.type !== undefined && args.type !== current.type) {
-      const txDocs = category.groupId
-        ? await ctx.db
-            .query("trackerEvents")
-            .withIndex("by_group_tracker_time", (q: any) =>
-              q.eq("groupId", category.groupId).eq("trackerType", FINANCE_TRACKER_TYPES.category),
-            )
-            .take(MAX_SCOPED_QUERY_ROWS)
-        : (() => {
-            return getTrackerByType(ctx, userId, "finance_transaction").then(async (txTracker: any) => {
-              if (!txTracker) return [] as Doc<"trackerEvents">[];
-              return await ctx.db
-                .query("trackerEvents")
-                .withIndex("by_user_tracker_time", (q: any) => q.eq("userId", userId).eq("trackerId", txTracker._id))
-                .take(MAX_SCOPED_QUERY_ROWS);
-            });
-          })();
-
-      for (const tx of await txDocs) {
-        if (tx.deletedAt) continue;
-        if (tx.categoryId === args.categoryId) {
-          throw new Error("Cannot change category type while transactions are assigned to it");
-        }
-      }
-    }
-
-    let nextParentId: Id<"trackerItems"> | undefined = category.parentId;
+    let nextParentId: Id<"finance_categories"> | undefined = category.parentId;
     if (args.parentId !== undefined) {
       if (args.parentId === null) {
         nextParentId = undefined;
@@ -224,29 +180,21 @@ export const updateCategory = mutation({
         if (args.parentId === category._id) {
           throw new Error("Una categoria no puede ser su propio padre");
         }
-        const parent = await requireOwnedItem(ctx, userId, userGroupIds, args.parentId, FINANCE_TRACKER_TYPES.category);
+        const parent = await requireOwnedCategory(ctx, userId, userGroupIds, args.parentId);
         assertSameScope("La categoria padre", category.groupId, parent.groupId);
-        const parentData = readCategoryData(parent);
-        if (parentData.type !== nextType) {
+        if (parent.type !== nextType) {
           throw new Error("La categoria hija debe tener el mismo tipo que el padre");
         }
         nextParentId = args.parentId;
       }
     }
 
-    const data: FinanceCategoryData = {
-      ...current,
-      ...(args.name !== undefined ? { name: normalizeName(args.name) } : {}),
-      type: nextType,
-      ...(nextParentId ? { parentId: nextParentId } : {}),
-      ...(args.color === undefined ? (current.color ? { color: current.color } : {}) : args.color ? { color: args.color } : {}),
-      ...(args.icon === undefined ? (current.icon ? { icon: current.icon } : {}) : args.icon ? { icon: args.icon } : {}),
-    };
-
     await ctx.db.patch(category._id, {
-      name: data.name,
+      name: args.name !== undefined ? normalizeName(args.name) : category.name,
+      type: nextType,
       parentId: nextParentId,
-      attributes: data,
+      ...(args.color === undefined ? {} : args.color ? { color: args.color } : { color: undefined }),
+      ...(args.icon === undefined ? {} : args.icon ? { icon: args.icon } : { icon: undefined }),
       updatedAt: Date.now(),
     });
 
@@ -263,9 +211,9 @@ export const listCategories = query({
     const userId = await requireAuth(ctx);
     if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = { scope: args.scope as FinanceScope, groupId: args.groupId };
+    const scopeArgs = { scope: args.scope, groupId: args.groupId };
     const categories = await getFinanceCategories(ctx, userId, userGroupIds, scopeArgs);
-    const childrenCountByParent = new Map<Id<"trackerItems">, number>();
+    const childrenCountByParent = new Map<Id<"finance_categories">, number>();
 
     for (const category of categories) {
       if (!category.parentId) continue;
@@ -274,15 +222,14 @@ export const listCategories = query({
     }
 
     return categories.map((category) => {
-      const data = readCategoryData(category);
       return {
         id: category._id,
-        name: data.name,
-        type: data.type,
+        name: category.name,
+        type: category.type,
         groupId: category.groupId,
         parentId: category.parentId,
-        color: data.color,
-        icon: data.icon,
+        color: category.color,
+        icon: category.icon,
         isLeaf: (childrenCountByParent.get(category._id) ?? 0) === 0,
       };
     });

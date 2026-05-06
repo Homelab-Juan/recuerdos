@@ -31,7 +31,7 @@ const HEALTH_NAV_ITEMS = [
 const FINANCE_NAV_ITEMS = [
   { href: '/finance', label: 'finance.dashboard' as const },
   { href: '/finance/movimientos', label: 'finance.transactions' as const },
-  { href: '/finance/presupuesto', label: 'finance.planning' as const },
+  { href: '/finance/planificacion', label: 'finance.planning' as const },
   { href: '/finance/cuentas', label: 'finance.accounts' as const },
 ] as const;
 
@@ -163,7 +163,7 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
       <Stack.Screen name="health/history" options={sharedHeaderOptions} />
       <Stack.Screen name="finance" options={sharedHeaderOptions} />
       <Stack.Screen name="finance/movimientos" options={sharedHeaderOptions} />
-      <Stack.Screen name="finance/presupuesto" options={sharedHeaderOptions} />
+      <Stack.Screen name="finance/planificacion" options={sharedHeaderOptions} />
       <Stack.Screen name="finance/cuentas" options={sharedHeaderOptions} />
       <Stack.Screen
         name="settings/user"

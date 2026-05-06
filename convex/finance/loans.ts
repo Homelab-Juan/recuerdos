@@ -1,23 +1,11 @@
-import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { getTrackerByType, ensureTrackerByType } from "../shared/trackerUtils";
-import {
-  getScopedRows,
-  getUserGroupIds,
-  requireGroupMembership,
-  listScopedTrackerItems,
-  type ScopeArgs,
-} from "./scope";
-import { listAllFinanceTransactions } from "./transactions";
 import { ensureDayKey } from "../shared/dateUtils";
-
-const FINANCE_TRACKER_TYPES = {
-  loan: "finance_loan",
-  transaction: "finance_transaction",
-} as const;
+import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
+import { listAllFinanceTransactions } from "./transactions";
 
 const LOAN_TYPES = ["external", "internal"] as const;
 const LOAN_TYPE_SET = new Set<string>(LOAN_TYPES);
@@ -30,62 +18,94 @@ export type FinanceLoanData = {
   termMonths: number;
   startDate: string;
   type: (typeof LOAN_TYPES)[number];
+  monthlyPayment: number;
+  groupId?: Id<"finance_groups">;
 };
 
-type FinanceTransactionData = {
-  accountId: Id<"trackerItems">;
-  amount: number;
-  categoryId: Id<"trackerItems">;
-  kind: string;
-  toAccountId?: Id<"trackerItems">;
-  loanId?: Id<"trackerItems">;
-  savingId?: Id<"trackerItems">;
-  splitGroupId?: string;
-  splitStatus?: string;
-  externalRef?: string;
-  participants?: {
-    userId: Id<"users">;
-    share: number;
-  }[];
-  tags?: string[];
-  receiptPath?: string;
-};
-
-export function readLoanData(item: Doc<"trackerItems">): FinanceLoanData {
-  return item.attributes as FinanceLoanData;
+function calculateMonthlyPayment(principal: number, interestRate: number, termMonths: number): number {
+  if (!(principal > 0) || !(termMonths > 0)) return 0;
+  if (!(interestRate > 0)) return principal / termMonths;
+  const monthlyRate = interestRate / 100 / 12;
+  const factor = Math.pow(1 + monthlyRate, termMonths);
+  return (principal * monthlyRate * factor) / (factor - 1);
 }
 
-function coerceTransactionFromDoc(doc: Doc<"trackerEvents">): (FinanceTransactionData & {
-  _id: Id<"trackerEvents">;
-  dayKey: string;
-  occurredAt: number;
-  groupId?: Id<"finance_groups">;
-  deletedAt?: number;
-}) | null {
-  if (doc.trackerType !== FINANCE_TRACKER_TYPES.transaction) return null;
-  if (!doc.accountId || !doc.categoryId || !doc.transactionKind || typeof doc.amount !== "number") return null;
+function assertUserHasAccess(
+  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+): void {
+  if (record.userId === userId) return;
+  if (record.groupId && userGroupIds.includes(record.groupId)) return;
+  throw new Error("Elemento no encontrado");
+}
 
-  const amount = doc.amount;
-  if (!(amount > 0)) return null;
+async function requireOwnedLoan(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  loanId: Id<"finance_loans">,
+): Promise<Doc<"finance_loans">> {
+  const loan = await ctx.db.get(loanId);
+  if (!loan || loan.isDeleted) {
+    throw new Error("Elemento no encontrado");
+  }
+  assertUserHasAccess(loan, userId, userGroupIds);
+  return loan;
+}
 
+function readLoanData(item: Doc<"finance_loans">): FinanceLoanData {
   return {
-    _id: doc._id,
-    dayKey: doc.dayKey,
-    occurredAt: doc.occurredAt,
-    ...(doc.groupId ? { groupId: doc.groupId } : {}),
-    deletedAt: doc.deletedAt,
-    accountId: doc.accountId,
-    amount,
-    categoryId: doc.categoryId,
-    kind: doc.transactionKind,
-    ...(doc.toAccountId ? { toAccountId: doc.toAccountId } : {}),
-    ...(doc.loanId ? { loanId: doc.loanId } : {}),
-    ...(doc.savingId ? { savingId: doc.savingId } : {}),
-    ...(doc.splitGroupId ? { splitGroupId: doc.splitGroupId } : {}),
-    ...(doc.splitStatus ? { splitStatus: doc.splitStatus } : {}),
-    ...(typeof doc.externalRef === "string" ? { externalRef: doc.externalRef } : {}),
-    ...(doc.tags ? { tags: doc.tags } : {}),
+    name: item.name,
+    principal: item.principal,
+    interestRate: item.interestRate,
+    termMonths: item.termMonths,
+    startDate: item.startDate,
+    type: item.type,
+    monthlyPayment: item.monthlyPayment,
+    ...(item.groupId ? { groupId: item.groupId } : {}),
   };
+}
+
+export async function getFinanceLoans(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  scopeArgs: ScopeArgs,
+): Promise<Doc<"finance_loans">[]> {
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+
+  if (normalizedScope.scope === "personal") {
+    return await ctx.db
+      .query("finance_loans")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS);
+  }
+
+  if (normalizedScope.scope === "group") {
+    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
+    return await ctx.db
+      .query("finance_loans")
+      .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS);
+  }
+
+  const [personalRows, groupedRows] = await Promise.all([
+    ctx.db
+      .query("finance_loans")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS),
+    Promise.all(
+      userGroupIds.map((groupId) =>
+        ctx.db
+          .query("finance_loans")
+          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
+          .take(MAX_SCOPED_QUERY_ROWS),
+      ),
+    ),
+  ]);
+
+  return [...personalRows, ...groupedRows.flat()];
 }
 
 export const createLoan = mutation({
@@ -109,29 +129,19 @@ export const createLoan = mutation({
     if (!LOAN_TYPE_SET.has(args.type)) throw new Error("Tipo de prestamo invalido");
     ensureDayKey(args.startDate);
 
-    const tracker = await ensureTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.loan, "Finance Loans");
-    const data: FinanceLoanData = {
+    const now = Date.now();
+    const monthlyPayment = calculateMonthlyPayment(args.principal, args.interestRate, Math.round(args.termMonths));
+    const id = await ctx.db.insert("finance_loans", {
+      userId,
+      groupId: args.groupId,
       name: args.name.trim(),
       principal: args.principal,
       interestRate: args.interestRate,
       termMonths: Math.round(args.termMonths),
       startDate: args.startDate,
+      monthlyPayment,
       type: args.type,
-    };
-
-    const now = Date.now();
-    const id = await ctx.db.insert("trackerItems", {
-      userId,
-      groupId: args.groupId,
-      trackerId: tracker._id,
-      trackerType: FINANCE_TRACKER_TYPES.loan,
-      parentId: undefined,
-      name: data.name,
-      status: "active",
-      attributes: data,
-      tags: undefined,
-      archivedAt: undefined,
-      deletedAt: undefined,
+      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -144,28 +154,21 @@ export const getLoanStatus = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
     groupId: v.optional(v.id("finance_groups")),
-    loanId: v.optional(v.id("trackerItems")),
+    loanId: v.optional(v.id("finance_loans")),
   },
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) {
-      return {
-        currency: "EUR",
-        loans: [],
-      };
-    }
+    const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
+    const scopeArgs = { scope: args.scope, groupId: args.groupId };
 
-    const loans = await listScopedTrackerItems(ctx, userId, userGroupIds, FINANCE_TRACKER_TYPES.loan, scopeArgs);
+    const loans = await getFinanceLoans(ctx, userId, userGroupIds, scopeArgs);
 
-    const activeLoans = loans.filter((loan: any) => !loan.deletedAt);
-    const scopedLoanIds: Set<Id<"trackerItems">> = new Set();
-    const loanIds = args.loanId ? [args.loanId] : activeLoans.map((loan: any) => loan._id);
+    const scopedLoanIds: Set<Id<"finance_loans">> = new Set();
+    const loanIds = args.loanId ? [args.loanId] : loans.map((loan) => loan._id);
     for (const id of loanIds) scopedLoanIds.add(id);
 
     const transactions = await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
-    const paidByLoan = new Map<Id<"trackerItems">, number>();
+    const paidByLoan = new Map<Id<"finance_loans">, number>();
 
     for (const tx of transactions) {
       if (tx.kind !== "loan_payment" || !tx.loanId) continue;
@@ -173,9 +176,9 @@ export const getLoanStatus = query({
       paidByLoan.set(tx.loanId, (paidByLoan.get(tx.loanId) ?? 0) + tx.amount);
     }
 
-    const rows = activeLoans
-      .filter((loan: any) => scopedLoanIds.has(loan._id))
-      .map((loan: any) => {
+    const rows = loans
+      .filter((loan) => scopedLoanIds.has(loan._id))
+      .map((loan) => {
         const data = readLoanData(loan);
         const totalPaid = paidByLoan.get(loan._id) ?? 0;
         const remainingPrincipal = Math.max(data.principal - totalPaid, 0);
@@ -189,6 +192,7 @@ export const getLoanStatus = query({
           termMonths: data.termMonths,
           startDate: data.startDate,
           type: data.type,
+          monthlyPayment: data.monthlyPayment,
           totalPaid,
           remainingPrincipal,
           progress,

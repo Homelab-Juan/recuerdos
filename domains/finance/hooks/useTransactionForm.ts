@@ -13,20 +13,20 @@ type TransactionFormState = {
   editingId: Id<'trackerEvents'> | null;
   dayKey: string;
   kind: FinanceKindFull;
-  accountId: Id<'trackerItems'> | undefined;
+  accountId: Id<'finance_accounts'> | undefined;
   categoryText: string;
-  categoryId: Id<'trackerItems'> | undefined;
+  categoryId: Id<'finance_categories'> | undefined;
   amountText: string;
-  toAccountId: Id<'trackerItems'> | undefined;
+  toAccountId: Id<'finance_accounts'> | undefined;
 };
 
 type TransactionFormSubmitArgs = {
   dayKey: string;
-  accountId: Id<'trackerItems'>;
+  accountId: Id<'finance_accounts'>;
   amount: number;
-  categoryId: Id<'trackerItems'>;
+  categoryId: Id<'finance_categories'>;
   kind: FinanceTransactionKind;
-  toAccountId?: Id<'trackerItems'>;
+  toAccountId?: Id<'finance_accounts'>;
 };
 
 const initialFormState: TransactionFormState = {
@@ -45,25 +45,25 @@ export type UseTransactionFormReturn = {
   editingId: Id<'trackerEvents'> | null;
   dayKey: string;
   kind: FinanceKindFull;
-  accountId: Id<'trackerItems'> | undefined;
+  accountId: Id<'finance_accounts'> | undefined;
   categoryText: string;
-  categoryId: Id<'trackerItems'> | undefined;
+  categoryId: Id<'finance_categories'> | undefined;
   amountText: string;
-  toAccountId: Id<'trackerItems'> | undefined;
+  toAccountId: Id<'finance_accounts'> | undefined;
   splitGroupId: string;
 
   // Derived values
-  selectedAccount: { id: Id<'trackerItems'>; name: string } | undefined;
+  selectedAccount: { id: Id<'finance_accounts'>; name: string } | undefined;
 
   // Setters
   setEditingId: (id: Id<'trackerEvents'> | null) => void;
   setDayKey: (dayKey: string) => void;
   setKind: (kind: FinanceKindFull) => void;
-  setAccountId: (id: Id<'trackerItems'> | undefined) => void;
+  setAccountId: (id: Id<'finance_accounts'> | undefined) => void;
   setCategoryText: (text: string) => void;
-  setCategoryId: (id: Id<'trackerItems'> | undefined) => void;
+  setCategoryId: (id: Id<'finance_categories'> | undefined) => void;
   setAmountText: (text: string) => void;
-  setToAccountId: (id: Id<'trackerItems'> | undefined) => void;
+  setToAccountId: (id: Id<'finance_accounts'> | undefined) => void;
 
   // Handlers for UI interactions
   handleAccountCycle: () => void;
@@ -80,8 +80,8 @@ export type UseTransactionFormReturn = {
 };
 
 export function useTransactionForm(
-  accounts: { id: Id<'trackerItems'>; name: string }[],
-  leafCategories: { id: Id<'trackerItems'>; name: string }[]
+  accounts: { id: Id<'finance_accounts'>; name: string }[],
+  leafCategories: { id: Id<'finance_categories'>; name: string }[]
 ): UseTransactionFormReturn {
   const createTransactionMutation = useConvexMutation(api["finance/transactions"].createTransaction);
   const updateTransactionMutation = useConvexMutation(api["finance/transactions"].updateTransaction);
@@ -102,7 +102,7 @@ export function useTransactionForm(
     setFormState((prev) => ({ ...prev, kind }));
   }, []);
 
-  const setAccountId = useCallback((id: Id<'trackerItems'> | undefined) => {
+  const setAccountId = useCallback((id: Id<'finance_accounts'> | undefined) => {
     setFormState((prev) => ({ ...prev, accountId: id }));
   }, []);
 
@@ -110,7 +110,7 @@ export function useTransactionForm(
     setFormState((prev) => ({ ...prev, categoryText: text }));
   }, []);
 
-  const setCategoryId = useCallback((id: Id<'trackerItems'> | undefined) => {
+  const setCategoryId = useCallback((id: Id<'finance_categories'> | undefined) => {
     setFormState((prev) => ({ ...prev, categoryId: id }));
   }, []);
 
@@ -118,7 +118,7 @@ export function useTransactionForm(
     setFormState((prev) => ({ ...prev, amountText: text }));
   }, []);
 
-  const setToAccountId = useCallback((id: Id<'trackerItems'> | undefined) => {
+  const setToAccountId = useCallback((id: Id<'finance_accounts'> | undefined) => {
     setFormState((prev) => ({ ...prev, toAccountId: id }));
   }, []);
 

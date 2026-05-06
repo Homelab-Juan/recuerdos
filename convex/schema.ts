@@ -438,6 +438,93 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_group", ["groupId"]),
 
+  finance_accounts: defineTable({
+    userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
+    name: v.string(),
+    type: v.union(v.literal("bank"), v.literal("cash"), v.literal("virtual"), v.literal("saving")),
+    currency: v.string(),
+    initialBalance: v.number(),
+    currentBalance: v.number(),
+    isDeleted: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
+    .index("by_userId_type", ["userId", "type"]),
+
+  finance_categories: defineTable({
+    userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
+    name: v.string(),
+    type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan")),
+    parentId: v.optional(v.id("finance_categories")),
+    color: v.optional(v.string()),
+    icon: v.optional(v.string()),
+    isDeleted: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
+    .index("by_userId_type", ["userId", "type"])
+    .index("by_parentId", ["parentId"]),
+
+  finance_plans: defineTable({
+    userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
+    categoryId: v.id("finance_categories"),
+    amount: v.number(),
+    frequency: v.union(v.literal("monthly"), v.literal("yearly"), v.literal("custom")),
+    month: v.optional(v.number()),
+    startDate: v.string(),
+    endDate: v.optional(v.string()),
+    type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan_payment")),
+    proration: v.union(v.literal("none"), v.literal("monthly")),
+    variability: v.union(v.literal("fixed"), v.literal("variable")),
+    isDeleted: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
+    .index("by_userId_categoryId", ["userId", "categoryId"])
+    .index("by_userId_startDate", ["userId", "startDate"]),
+
+  finance_loans: defineTable({
+    userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
+    name: v.string(),
+    principal: v.number(),
+    interestRate: v.number(),
+    termMonths: v.number(),
+    startDate: v.string(),
+    monthlyPayment: v.number(),
+    type: v.union(v.literal("external"), v.literal("internal")),
+    counterpartyId: v.optional(v.id("users")),
+    isDeleted: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
+    .index("by_userId_startDate", ["userId", "startDate"]),
+
+  finance_savings: defineTable({
+    userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
+    name: v.string(),
+    targetAmount: v.number(),
+    targetDate: v.optional(v.string()),
+    isDeleted: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
+    .index("by_userId_targetDate", ["userId", "targetDate"]),
+
   trackerEvents: defineTable({
     userId: v.id("users"),
     groupId: v.optional(v.id("finance_groups")),
@@ -457,11 +544,11 @@ const schema = defineSchema({
     ),
     occurredAt: v.number(),
     dayKey: v.string(),
-    accountId: v.optional(v.id("trackerItems")),
-    categoryId: v.optional(v.id("trackerItems")),
-    toAccountId: v.optional(v.id("trackerItems")),
-    loanId: v.optional(v.id("trackerItems")),
-    savingId: v.optional(v.id("trackerItems")),
+    accountId: v.optional(v.id("finance_accounts")),
+    categoryId: v.optional(v.id("finance_categories")),
+    toAccountId: v.optional(v.id("finance_accounts")),
+    loanId: v.optional(v.id("finance_loans")),
+    savingId: v.optional(v.id("finance_savings")),
     transactionKind: v.optional(v.string()),
     amount: v.optional(v.number()),
     splitGroupId: v.optional(v.string()),

@@ -54,7 +54,7 @@ export function PopupOverlay({
   const isBottomSheet = resolvedAlign === 'bottom';
   const contentWrapperStyle = isBottomSheet
     ? { width: '100%' as const }
-    : { width: '100%' as const, maxWidth: 720, alignSelf: 'center' as const };
+    : { width: '100%' as const, maxWidth: 720, alignSelf: 'center' as const, alignItems: 'center' as const };
 
   return (
     <View
@@ -77,7 +77,7 @@ export function PopupOverlay({
       
       {/* Content wrapper with NO inner touch bounds unless elements use them */}
       <View style={contentWrapperStyle} pointerEvents="box-none">
-        <View style={{ width: '100%' }} pointerEvents="auto">
+        <View style={{ width: '100%', alignItems: isBottomSheet ? 'stretch' : 'center' }} pointerEvents="auto">
           {isBottomSheet ? (
             <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 6 }} pointerEvents="none">
               <View

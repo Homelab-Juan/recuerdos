@@ -1,44 +1,38 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import {
-  getScopedRows,
-  getUserGroupIds,
-  matchesScope,
-  normalizeScopeArgs,
-  type ScopeArgs,
-} from "./scope";
-import { ensureDayKey } from "../shared/dateUtils";
 import { getTrackerByType } from "../shared/trackerUtils";
+import {
+    getScopedRows,
+    matchesScope,
+    normalizeScopeArgs,
+    type ScopeArgs
+} from "./scope";
 
 import {
-  FINANCE_TRACKER_TYPES,
-  TRANSACTION_KINDS,
-  MAX_SCOPED_QUERY_ROWS,
-  MAX_LIST_TRANSACTIONS,
-  AMOUNT_TOLERANCE,
+    AMOUNT_TOLERANCE,
+    FINANCE_TRACKER_TYPES,
+    MAX_LIST_TRANSACTIONS,
+    MAX_SCOPED_QUERY_ROWS,
+    TRANSACTION_KINDS,
 } from "../shared/constants";
 export { readCategoryData } from "./categories";
-export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
 export {
-  FINANCE_TRACKER_TYPES,
-  TRANSACTION_KINDS,
-  MAX_SCOPED_QUERY_ROWS,
-  MAX_LIST_TRANSACTIONS,
-  AMOUNT_TOLERANCE,
+    AMOUNT_TOLERANCE, FINANCE_TRACKER_TYPES, MAX_LIST_TRANSACTIONS, MAX_SCOPED_QUERY_ROWS, TRANSACTION_KINDS
 };
+export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
 
 export type FinanceTransactionKind = (typeof TRANSACTION_KINDS)[number];
 export type FinanceSplitStatus = "draft" | "final";
 export type FinanceCategoryType = "income" | "expense" | "saving" | "loan";
 
 export type FinanceTransactionData = {
-  accountId: Id<"trackerItems">;
+  accountId: Id<"finance_accounts">;
   amount: number;
-  categoryId: Id<"trackerItems">;
+  categoryId: Id<"finance_categories">;
   kind: FinanceTransactionKind;
-  toAccountId?: Id<"trackerItems">;
-  loanId?: Id<"trackerItems">;
-  savingId?: Id<"trackerItems">;
+  toAccountId?: Id<"finance_accounts">;
+  loanId?: Id<"finance_loans">;
+  savingId?: Id<"finance_savings">;
   splitGroupId?: string;
   splitStatus?: FinanceSplitStatus;
   externalRef?: string;
@@ -54,14 +48,57 @@ export async function requireOwnedItem(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
-  itemId: Id<"trackerItems">,
-  expectedType?: string,
-): Promise<Doc<"trackerItems">> {
+  itemId: Id<"finance_accounts">,
+): Promise<Doc<"finance_accounts">> {
   const item = await ctx.db.get(itemId);
-  if (!item || item.deletedAt) throw new Error("Elemento no encontrado");
+  if (!item || item.isDeleted) throw new Error("Elemento no encontrado");
   assertUserHasAccess(item, userId, userGroupIds);
-  if (expectedType && item.trackerType !== expectedType) throw new Error("Tipo de elemento invalido");
   return item;
+}
+
+export async function requireOwnedAccount(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  accountId: Id<"finance_accounts">,
+): Promise<Doc<"finance_accounts">> {
+  return await requireOwnedItem(ctx, userId, userGroupIds, accountId);
+}
+
+export async function requireOwnedCategory(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  categoryId: Id<"finance_categories">,
+): Promise<Doc<"finance_categories">> {
+  const category = await ctx.db.get(categoryId);
+  if (!category || category.isDeleted) throw new Error("Elemento no encontrado");
+  assertUserHasAccess(category, userId, userGroupIds);
+  return category;
+}
+
+export async function requireOwnedLoan(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  loanId: Id<"finance_loans">,
+): Promise<Doc<"finance_loans">> {
+  const loan = await ctx.db.get(loanId);
+  if (!loan || loan.isDeleted) throw new Error("Elemento no encontrado");
+  assertUserHasAccess(loan, userId, userGroupIds);
+  return loan;
+}
+
+export async function requireOwnedSaving(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  savingId: Id<"finance_savings">,
+): Promise<Doc<"finance_savings">> {
+  const saving = await ctx.db.get(savingId);
+  if (!saving || saving.isDeleted) throw new Error("Elemento no encontrado");
+  assertUserHasAccess(saving, userId, userGroupIds);
+  return saving;
 }
 
 export function assertUserHasAccess(
@@ -217,9 +254,9 @@ export async function ensureCategoryLeaf(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
-  categoryId: Id<"trackerItems">,
-): Promise<Doc<"trackerItems">> {
-  const category = await requireOwnedItem(ctx, userId, userGroupIds, categoryId, FINANCE_TRACKER_TYPES.category);
+  categoryId: Id<"finance_categories">,
+): Promise<Doc<"finance_categories">> {
+  const category = await requireOwnedCategory(ctx, userId, userGroupIds, categoryId);
   const leaf = await isLeafCategory(ctx, category, categoryId);
   if (!leaf) throw new Error("Solo se pueden usar categorias hoja en transacciones");
   return category;
@@ -227,19 +264,19 @@ export async function ensureCategoryLeaf(
 
 export async function isLeafCategory(
   ctx: QueryCtx | MutationCtx,
-  category: Doc<"trackerItems">,
-  categoryId: Id<"trackerItems">,
+  category: Doc<"finance_categories">,
+  categoryId: Id<"finance_categories">,
 ): Promise<boolean> {
   const children = category.groupId
     ? await ctx.db
-        .query("trackerItems")
-        .withIndex("by_group_parent", (q) => q.eq("groupId", category.groupId).eq("parentId", categoryId))
-        .take(1)
+        .query("finance_categories")
+        .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", category.groupId).eq("isDeleted", false))
+        .take(MAX_SCOPED_QUERY_ROWS)
     : await ctx.db
-        .query("trackerItems")
-        .withIndex("by_user_parent", (q) => q.eq("userId", category.userId).eq("parentId", categoryId))
-        .take(1);
-  return children.filter((child) => !child.deletedAt && child.trackerType === FINANCE_TRACKER_TYPES.category).length === 0;
+        .query("finance_categories")
+        .withIndex("by_userId_isDeleted", (q) => q.eq("userId", category.userId).eq("isDeleted", false))
+        .take(MAX_SCOPED_QUERY_ROWS);
+  return children.filter((child) => child.parentId === categoryId).length === 0;
 }
 
 export function dayKeyToUtcMs(dayKey: string): number {

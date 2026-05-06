@@ -1,13 +1,13 @@
 import { RouteErrorBoundary } from '@/components/ui/RouteErrorBoundary';
-import { ProtectedRoute } from '@/lib/auth/authClient';
-import { PresupuestoScreen } from '@/domains/finance';
+import { PlanificacionScreen } from '@/domains/finance';
 import { t } from '@/i18n';
+import { ProtectedRoute } from '@/lib/auth/authClient';
 
-export default function FinancePresupuestoRoute() {
+export default function FinancePlanificacionRoute() {
   return (
     <ProtectedRoute>
       <RouteErrorBoundary contextLabel={t('finance.planning')}>
-        <PresupuestoScreen />
+        <PlanificacionScreen />
       </RouteErrorBoundary>
     </ProtectedRoute>
   );

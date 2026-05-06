@@ -1,25 +1,21 @@
-import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
-import { query } from "../_generated/server";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import {
-  getScopedRows,
-  getUserGroupIds,
-  matchesScope,
-  normalizeScopeArgs,
-  type FinanceScope,
-  type ScopeArgs,
-} from "./scope";
+import { v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
+import { query } from "../_generated/server";
 import { getTrackerByType } from "../shared/trackerUtils";
 import {
-  FINANCE_TRACKER_TYPES,
-  MAX_SCOPED_QUERY_ROWS,
-  MAX_LIST_TRANSACTIONS,
-  AMOUNT_TOLERANCE,
-  coerceTransactionFromDoc,
-  parseMonthKey,
-  getMonthRange,
+    getScopedRows,
+    getUserGroupIds,
+    matchesScope,
+    normalizeScopeArgs,
+    type FinanceScope
+} from "./scope";
+import {
+    coerceTransactionFromDoc,
+    FINANCE_TRACKER_TYPES,
+    getMonthRange,
+    MAX_LIST_TRANSACTIONS,
+    MAX_SCOPED_QUERY_ROWS
 } from "./transactionHelpers";
 
 export const listTransactions = query({
@@ -27,8 +23,8 @@ export const listTransactions = query({
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
     groupId: v.optional(v.id("finance_groups")),
     monthKey: v.optional(v.string()),
-    accountId: v.optional(v.id("trackerItems")),
-    categoryId: v.optional(v.id("trackerItems")),
+    accountId: v.optional(v.id("finance_accounts")),
+    categoryId: v.optional(v.id("finance_categories")),
     kind: v.optional(
       v.union(
         v.literal("income"),

@@ -11,7 +11,7 @@ import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
 
 type AccountOption = {
-  id: Id<'trackerItems'>;
+  id: Id<'finance_accounts'>;
   name: string;
 };
 
