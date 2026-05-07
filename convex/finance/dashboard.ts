@@ -295,7 +295,7 @@ export const getAccountBalances = query({
       listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs),
     ]);
 
-    const activeAccounts = accounts.filter((item) => !item.deletedAt);
+    const activeAccounts = accounts.filter((item) => !item.isDeleted);
     const rows = activeAccounts.map((account) => {
       const movement = transactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
       const balance = account.initialBalance + movement;
@@ -346,7 +346,7 @@ export const getPlannedVsActual = query({
 
     const plannedByCategory = new Map<Id<"finance_categories">, number>();
     for (const planDoc of plans) {
-      if (planDoc.deletedAt) continue;
+      if (planDoc.isDeleted) continue;
       const plannedAmount = getPlannedAmountForMonth(planDoc, args.monthKey);
       if (plannedAmount <= 0) continue;
       plannedByCategory.set(planDoc.categoryId, (plannedByCategory.get(planDoc.categoryId) ?? 0) + plannedAmount);
@@ -462,7 +462,7 @@ export const getFinanceDashboard = query({
       categories: groupTotalsByCategory(categories, baseTotals).rows,
     };
 
-    const activeAccounts = accountDocs.filter((item) => !item.deletedAt);
+    const activeAccounts = accountDocs.filter((item) => !item.isDeleted);
     const accountRows = activeAccounts.map((account) => {
       const movement = allTransactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
       return {
@@ -491,7 +491,7 @@ export const getFinanceDashboard = query({
     const loans = {
       currency: "EUR",
       loans: loanDocs
-        .filter((loan) => !loan.deletedAt)
+        .filter((loan) => !loan.isDeleted)
         .map((loan) => {
           const totalPaid = paidByLoan.get(loan._id) ?? 0;
           const remainingPrincipal = Math.max(loan.principal - totalPaid, 0);
@@ -517,7 +517,7 @@ export const getFinanceDashboard = query({
     }
 
     const savings = savingDocs
-      .filter((saving) => !saving.deletedAt)
+      .filter((saving) => !saving.isDeleted)
       .map((saving) => {
         const totalSaved = savingsByGoal.get(saving._id) ?? 0;
         return {

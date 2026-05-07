@@ -3,14 +3,14 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import {
-    workoutActiveEnergyDataValidator,
-    workoutHeartRateDataValidator,
+  workoutActiveEnergyDataValidator,
+  workoutHeartRateDataValidator,
 } from "./shared/workoutData";
 
 const financeTransactionDataValidator = v.object({
-  accountId: v.id("trackerItems"),
+  accountId: v.id("finance_accounts"),
   amount: v.number(),
-  categoryId: v.id("trackerItems"),
+  categoryId: v.id("finance_categories"),
   kind: v.union(
     v.literal("income"),
     v.literal("expense"),
@@ -18,9 +18,9 @@ const financeTransactionDataValidator = v.object({
     v.literal("loan_payment"),
     v.literal("saving"),
   ),
-  toAccountId: v.optional(v.id("trackerItems")),
-  loanId: v.optional(v.id("trackerItems")),
-  savingId: v.optional(v.id("trackerItems")),
+  toAccountId: v.optional(v.id("finance_accounts")),
+  loanId: v.optional(v.id("finance_loans")),
+  savingId: v.optional(v.id("finance_savings")),
   splitGroupId: v.optional(v.string()),
   splitStatus: v.optional(v.union(v.literal("draft"), v.literal("final"))),
   externalRef: v.optional(v.string()),
@@ -158,7 +158,7 @@ const trackerEventDataValidator = v.union(
 const financeCategoryAttributesValidator = v.object({
   name: v.string(),
   type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan")),
-  parentId: v.optional(v.id("trackerItems")),
+  parentId: v.optional(v.id("finance_categories")),
   color: v.optional(v.string()),
   icon: v.optional(v.string()),
 });
@@ -172,7 +172,7 @@ const financeAccountAttributesValidator = v.object({
 
 const financePlanAttributesValidator = v.object({
   type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan_payment")),
-  categoryId: v.id("trackerItems"),
+  categoryId: v.id("finance_categories"),
   amount: v.number(),
   frequency: v.union(v.literal("monthly"), v.literal("yearly"), v.literal("custom")),
   month: v.optional(v.number()),
