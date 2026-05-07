@@ -10,9 +10,9 @@ import { getFinancePlans } from "./plans";
 import { getFinanceSavings } from "./savings";
 import { getUserGroupIds } from "./scope";
 import {
-    listAllFinanceTransactions,
-    listFinanceTransactionsInMonth,
-    type FinanceTransactionData,
+  listAllFinanceTransactions,
+  listFinanceTransactionsInMonth,
+  type FinanceTransactionData,
 } from "./transactions";
 
 function parseMonthKey(monthKey: string): { year: number; month: number } {

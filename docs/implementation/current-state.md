@@ -1,0 +1,65 @@
+# Current State
+
+This document records the implementation status of the recuerdos social and sharing architecture.
+
+## Current Implemented Phases
+
+- Phase 0 foundations are implemented: shared social types, contracts, helpers, and test scaffolding now exist.
+- Phase 1 friendship schema is now implemented in Convex: `social_friends`, `social_friend_requests`, and `social_friend_profiles` are defined with canonical pair storage and the architecture-specified indexes.
+- Phase 2 grant schema is now implemented in Convex: `social_share_grants`, `social_group_grants`, and `social_share_revocations` now exist with architecture-parity fields and indexes.
+- Phase 1 friendship frontend is now implemented: social hub route and domain UI exist for add-friend, pending request management, and friends list rendering.
+- The codebase still reflects the pre-social tracker architecture for finance, health, routines, and workouts.
+
+## Existing APIs
+
+- Friendship request backend mutations now exist: `sendFriendRequest`, `acceptFriendRequest`, `rejectFriendRequest`, `expireFriendRequest`, and `removeFriend`.
+- Friendship read/query APIs now exist: `listFriends`, `listPendingIncomingRequests`, `listPendingOutgoingRequests`, and `getFriendshipStatus`.
+- Friendship frontend surfaces now exist and consume only the friendship APIs above: social hub screen, add-friend input flow, pending incoming/outgoing lists, and accept/reject actions.
+- No social grant mutation/query APIs exist yet.
+- No access resolver APIs exist yet.
+- No domain-specific social `listVisible` APIs exist yet.
+
+## Existing Schema
+
+- `convex/schema.ts` now contains the friendship graph layer plus grant schema: `social_friends`, `social_friend_requests`, `social_friend_profiles`, `social_share_grants`, `social_group_grants`, and `social_share_revocations`.
+- Canonical pair storage is represented by `social_friends.userLow` and `social_friends.userHigh` with the shared helper available in `convex/shared/social/helpers.ts`.
+- User-local metadata is isolated in `social_friend_profiles`; relationship state remains in `social_friends` and `social_friend_requests`.
+- Shared entity-root validation is centralized in `convex/shared/social/validators.ts` through `entityRootValidator`, with `entityId` stored as a raw Convex ID string.
+- Grant rows keep `ownerId` and `granterId` as distinct explicit fields in both bilateral and group grant tables.
+- No group membership tables exist yet.
+
+## Phase 0 Foundations
+
+- Shared social types and interfaces live under `convex/shared/social`.
+- Canonical friend pair ordering is centralized in one shared helper.
+- Grant and membership validation helpers exist as reusable type guards.
+- Contract compliance harness scaffolding and resolver test helpers exist for future domain work.
+
+## Active Invariants
+
+- Access must remain deny-by-default until an explicit grant is resolved.
+- Ownership must stay explicit and separate from grant authorship.
+- Friend pairs must be canonicalized through one shared helper once friendship support exists.
+- Friendship relationship rows must remain symmetric and canonically ordered in storage.
+- Friendship request state must stay separate from relationship state and from user-local friend metadata.
+- Friendship frontend remains friendship-graph-only and does not expose groups, grants, access resolver, or feed-like behavior.
+- Revoked grants must remain immutable historical records once they are deactivated.
+- Group membership must be the single source of truth for active membership once groups exist.
+- Domain traversal must stay bounded, cycle-safe, and reachable-only once contracts are implemented.
+
+## Unresolved Architectural Risks
+
+- Friendship request lifecycle and friendship read surfaces now exist, but later phases must keep the shared contracts aligned with the backend implementation.
+- Pending-request duplicate prevention currently relies on the request `inviteToken` field as a canonical pair lock until a dedicated invite-link story exists.
+- Pending outgoing request reads are bounded through the owner-scoped `by_fromUser` index and filtered in application code because the schema does not yet define a narrower outgoing-status index.
+- Grant immutability (no reactivation of revoked rows) is represented as a schema+invariant contract today; mutation APIs must enforce append-only re-share behavior when implemented.
+- Group grants now reference `groupId: Id<"social_groups">`; the group schema/membership layer must land before group-grant APIs can be exercised end-to-end.
+- The friendship frontend currently uses raw user IDs for add-friend input because there is no user discovery/invite-link UI in Phase 1; this is functional but not yet user-friendly.
+- Friendship list and request UI can only display user IDs today because profile projection does not yet include richer user identity fields for display.
+- Current finance, workout, and health data models are still independent of the social-sharing contract layer, so introducing sharing will require a clear compatibility boundary.
+- There is no shared governance layer yet to keep future session summaries, invariant notes, and phase status synchronized.
+- The repo now has social-specific foundation tests, but it still lacks end-to-end resolver or traversal coverage.
+
+## Next Recommended Step
+
+- Implement group schema/membership plus grant mutation/query APIs with explicit revoked-row immutability, then build the deny-by-default access resolver layer without introducing traversal into resolver code.

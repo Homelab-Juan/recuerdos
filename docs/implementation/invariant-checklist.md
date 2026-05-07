@@ -1,0 +1,53 @@
+# Invariant Checklist
+
+Use this checklist before and after each social-sharing implementation step.
+
+## Resolver Invariants
+
+- Deny by default.
+- Owner access is checked first.
+- Active bilateral grants are resolved before group grants.
+- Active group grants only apply to accepted members.
+- Resolver code never traverses domain entities directly.
+- Every resolution produces an auditable allow or deny result with a reason.
+
+## Friendship Invariants
+
+- Friendship is symmetric.
+- Friendship pairs are stored canonically as `(min(userA, userB), max(userA, userB))`.
+- Canonical pair ordering must come from one shared helper.
+- Friendship state and friend-request state remain separate.
+- User-local friend metadata must not change the underlying relationship state.
+
+## Grant Invariants
+
+- Ownership is explicit on every grant row.
+- `ownerId` and `granterId` must not be conflated.
+- Revoked grants stay immutable.
+- A new share after revocation creates a new grant row.
+- Bilateral grants remain all-or-nothing for the granted account root.
+- Group grants may be domain-scoped or entity-root scoped.
+
+## Query Invariants
+
+- Owner-only queries remain owner-only.
+- Shared visibility gets its own explicit query surface.
+- Sharing must not be retrofitted via optional flags on existing owner-only queries.
+- Bounded reads are required for shared collections.
+- Queries must use the intended indexes rather than full scans when an index exists.
+
+## Traversal Invariants
+
+- Dependency traversal must be bounded in depth.
+- Dependency traversal must be bounded in fanout.
+- Dependency traversal must be cycle-safe.
+- Traversal must expand only from reachable roots.
+- Traversal must not leak owner-wide entities that are not reachable from the shared root.
+
+## Frontend Invariants
+
+- Frontend surfaces must follow the shared read models produced by the backend contracts.
+- Shared data must stay attributed to the original owner in the read projection.
+- UI must not infer access rules independently of the resolver and contract layer.
+- Social features must not create feed-shaped or notification-fanout behavior.
+- Domain-specific sharing controls must stay in the owning domain, not in generic shared UI.

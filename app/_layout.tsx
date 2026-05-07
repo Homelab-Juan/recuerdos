@@ -61,6 +61,45 @@ function HeaderUserButton() {
   );
 }
 
+function HeaderSocialButton() {
+  const router = useRouter();
+  const { colors, themeName } = useTheme();
+  const isModern = themeName === 'modern';
+
+  return (
+    <TouchableOpacity
+      className="px-2 py-1"
+      onPress={() => router.push('/social')}
+      accessibilityRole="button"
+      accessibilityLabel="Abrir social"
+    >
+      <View
+        style={{
+          minWidth: 32,
+          height: 32,
+          borderRadius: 16,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderWidth: isModern ? 1 : 2,
+          borderColor: colors.border,
+          backgroundColor: colors.card,
+        }}
+      >
+        <Text style={{ color: colors.text, fontSize: 14, lineHeight: 18 }}>👥</Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+function HeaderRightActions() {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <HeaderSocialButton />
+      <HeaderUserButton />
+    </View>
+  );
+}
+
 function HeaderMenuButton({ onPress }: { onPress: () => void }) {
   const { colors } = useTheme();
 
@@ -105,7 +144,7 @@ function BottomNavigation() {
   const router = useRouter();
   const { themeName } = useTheme();
 
-  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings')) {
+  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social')) {
     return null;
   }
 
@@ -139,7 +178,7 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
     title: APP_NAME,
     headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
     headerTitle: HeaderHomeTitle,
-    headerRight: HeaderUserButton,
+    headerRight: HeaderRightActions,
   };
 
   return (
@@ -165,6 +204,7 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
       <Stack.Screen name="finance/movimientos" options={sharedHeaderOptions} />
       <Stack.Screen name="finance/planificacion" options={sharedHeaderOptions} />
       <Stack.Screen name="finance/cuentas" options={sharedHeaderOptions} />
+      <Stack.Screen name="social" options={sharedHeaderOptions} />
       <Stack.Screen
         name="settings/user"
         options={{

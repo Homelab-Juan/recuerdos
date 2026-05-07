@@ -1,0 +1,241 @@
+/// <reference types="vite/client" />
+
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+
+import { api, internal } from "../_generated/api";
+import type { Doc, Id } from "../_generated/dataModel";
+import schema from "../schema";
+
+const modules = import.meta.glob([
+  "../**/*.ts",
+  "!../**/*.test.ts",
+  "!../tests/**/*.ts",
+]);
+
+type TestContext = Awaited<ReturnType<typeof createTestContext>>;
+
+async function createTestContext() {
+  const t = convexTest({ schema, modules });
+  const userA = await t.run(async (ctx) => ctx.db.insert("users", {}));
+  const userB = await t.run(async (ctx) => ctx.db.insert("users", {}));
+  const userC = await t.run(async (ctx) => ctx.db.insert("users", {}));
+
+  return { t, userA, userB, userC };
+}
+
+function asUser(t: TestContext["t"], userId: Id<"users">) {
+  return t.withIdentity({ subject: userId });
+}
+
+async function listFriendRequests(t: TestContext["t"]) {
+  return await t.run(async (ctx) => {
+    return await ctx.db.query("social_friend_requests").take(20);
+  });
+}
+
+async function listFriendships(t: TestContext["t"]) {
+  return await t.run(async (ctx) => {
+    return await ctx.db.query("social_friends").take(20);
+  });
+}
+
+async function findFriendship(
+  t: TestContext["t"],
+  low: Id<"users">,
+  high: Id<"users">,
+): Promise<Doc<"social_friends"> | null> {
+  return await t.run(async (ctx) => {
+    return await ctx.db
+      .query("social_friends")
+      .withIndex("by_pair", (q: any) => q.eq("userLow", low).eq("userHigh", high))
+      .unique();
+  });
+}
+
+async function findRequestByToken(
+  t: TestContext["t"],
+  token: string,
+): Promise<Doc<"social_friend_requests"> | null> {
+  return await t.run(async (ctx) => {
+    return await ctx.db
+      .query("social_friend_requests")
+      .withIndex("by_inviteToken", (q: any) => q.eq("inviteToken", token))
+      .unique();
+  });
+}
+
+describe("friendship mutations", () => {
+  it("prevents self friend requests", async () => {
+    const { t, userA } = await createTestContext();
+    const sender = asUser(t, userA);
+
+    await expect(
+      sender.mutation(api.social.friendRequests.sendFriendRequest, {
+        toUserId: userA,
+      }),
+    ).rejects.toThrow("Cannot send a friend request to yourself");
+  });
+
+  it("prevents duplicate active requests", async () => {
+    const { t, userA, userB } = await createTestContext();
+    const sender = asUser(t, userA);
+
+    const first = await sender.mutation(api.social.friendRequests.sendFriendRequest, {
+      toUserId: userB,
+    });
+    const second = await sender.mutation(api.social.friendRequests.sendFriendRequest, {
+      toUserId: userB,
+    });
+
+    expect(second).toEqual({ requestId: first.requestId, created: false });
+
+    const requests = await listFriendRequests(t);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      fromUserId: userA,
+      toUserId: userB,
+      status: "pending",
+    });
+  });
+
+  it("rejects opposite-direction duplicate requests while pending", async () => {
+    const { t, userA, userB } = await createTestContext();
+    const sender = asUser(t, userA);
+    const receiver = asUser(t, userB);
+
+    await sender.mutation(api.social.friendRequests.sendFriendRequest, {
+      toUserId: userB,
+    });
+
+    await expect(
+      receiver.mutation(api.social.friendRequests.sendFriendRequest, {
+        toUserId: userA,
+      }),
+    ).rejects.toThrow("A friend request is already pending for this pair");
+  });
+
+  it("stores canonical ordering when a request is accepted", async () => {
+    const { t, userA, userB } = await createTestContext();
+    const sender = asUser(t, userB);
+    const receiver = asUser(t, userA);
+
+    const request = await sender.mutation(api.social.friendRequests.sendFriendRequest, {
+      toUserId: userA,
+    });
+
+    await receiver.mutation(api.social.friendRequests.acceptFriendRequest, {
+      requestId: request.requestId,
+    });
+
+    const friendship = await findFriendship(t, userA, userB);
+    expect(friendship).toMatchObject({
+      userLow: userA,
+      userHigh: userB,
+    });
+  });
+
+  it("accepts concurrently without duplicate friendship rows", async () => {
+    const { t, userA, userB } = await createTestContext();
+    const sender = asUser(t, userA);
+    const receiver = asUser(t, userB);
+
+    const request = await sender.mutation(api.social.friendRequests.sendFriendRequest, {
+      toUserId: userB,
+    });
+
+    await Promise.all([
+      receiver.mutation(api.social.friendRequests.acceptFriendRequest, {
+        requestId: request.requestId,
+      }),
+      receiver.mutation(api.social.friendRequests.acceptFriendRequest, {
+        requestId: request.requestId,
+      }),
+    ]);
+
+    const friendships = await listFriendships(t);
+    expect(friendships).toHaveLength(1);
+    expect(friendships[0]).toMatchObject({
+      userLow: userA,
+      userHigh: userB,
+    });
+
+    const updatedRequest = await findRequestByToken(t, `resolved:${request.requestId}`);
+    expect(updatedRequest).toMatchObject({
+      status: "accepted",
+      fromUserId: userA,
+      toUserId: userB,
+    });
+  });
+
+  it("keeps repeated acceptance idempotent", async () => {
+    const { t, userA, userB } = await createTestContext();
+    const sender = asUser(t, userA);
+    const receiver = asUser(t, userB);
+
+    const request = await sender.mutation(api.social.friendRequests.sendFriendRequest, {
+      toUserId: userB,
+    });
+
+    const first = await receiver.mutation(api.social.friendRequests.acceptFriendRequest, {
+      requestId: request.requestId,
+    });
+    const second = await receiver.mutation(api.social.friendRequests.acceptFriendRequest, {
+      requestId: request.requestId,
+    });
+
+    expect(first.friendshipId).toBe(second.friendshipId);
+    expect(first.created).toBe(true);
+    expect(second.created).toBe(false);
+
+    const friendships = await listFriendships(t);
+    expect(friendships).toHaveLength(1);
+  });
+
+  it("removes a friendship from either side using canonical pair lookup", async () => {
+    const { t, userA, userB } = await createTestContext();
+    const sender = asUser(t, userA);
+    const receiver = asUser(t, userB);
+
+    const request = await sender.mutation(api.social.friendRequests.sendFriendRequest, {
+      toUserId: userB,
+    });
+    await receiver.mutation(api.social.friendRequests.acceptFriendRequest, {
+      requestId: request.requestId,
+    });
+
+    const removal = await receiver.mutation(api.social.friendRequests.removeFriend, {
+      friendUserId: userA,
+    });
+
+    expect(removal).toEqual({ removed: true });
+
+    const friendships = await listFriendships(t);
+    expect(friendships).toHaveLength(0);
+  });
+
+  it("expires pending requests without creating friendships", async () => {
+    const { t, userA, userC } = await createTestContext();
+    const sender = asUser(t, userA);
+
+    const request = await sender.mutation(api.social.friendRequests.sendFriendRequest, {
+      toUserId: userC,
+    });
+
+    const expired = await sender.mutation(internal.social.friendRequests.expireFriendRequest, {
+      requestId: request.requestId,
+    });
+
+    expect(expired.status).toBe("expired");
+
+    const requests = await listFriendRequests(t);
+    expect(requests[0]).toMatchObject({
+      status: "expired",
+      fromUserId: userA,
+      toUserId: userC,
+    });
+
+    const friendships = await listFriendships(t);
+    expect(friendships).toHaveLength(0);
+  });
+});

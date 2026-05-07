@@ -2,9 +2,10 @@ import { authTables } from "@convex-dev/auth/server";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { entityRootValidator } from "./shared/social/validators";
 import {
-  workoutActiveEnergyDataValidator,
-  workoutHeartRateDataValidator,
+    workoutActiveEnergyDataValidator,
+    workoutHeartRateDataValidator,
 } from "./shared/workoutData";
 
 const financeTransactionDataValidator = v.object({
@@ -254,6 +255,13 @@ const userTrackerConfigValidator = v.union(
   healthMeasurementTrackerConfigValidator,
 );
 
+const socialFriendRequestStatusValidator = v.union(
+  v.literal("pending"),
+  v.literal("accepted"),
+  v.literal("rejected"),
+  v.literal("expired"),
+);
+
 // ─── Index Strategy ───────────────────────────────────────────────────────────
 //
 //  routines          by_user [userId]              → list user's routines (O(n routines))
@@ -277,6 +285,81 @@ const schema = defineSchema({
     text: v.string(),
     isCompleted: v.boolean(),
   }),
+
+  // ── Social graph ────────────────────────────────────────────────────────
+  // Canonical friendship state is stored separately from user-local metadata.
+  social_friends: defineTable({
+    userLow: v.id("users"),
+    userHigh: v.id("users"),
+    friendSince: v.number(),
+  })
+    .index("by_userLow", ["userLow"])
+    .index("by_userHigh", ["userHigh"])
+    .index("by_pair", ["userLow", "userHigh"]),
+
+  social_friend_requests: defineTable({
+    fromUserId: v.id("users"),
+    toUserId: v.id("users"),
+    status: socialFriendRequestStatusValidator,
+    inviteToken: v.optional(v.string()),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+    respondedAt: v.optional(v.number()),
+  })
+    .index("by_toUser_status", ["toUserId", "status"])
+    .index("by_fromUser", ["fromUserId"])
+    .index("by_inviteToken", ["inviteToken"]),
+
+  social_friend_profiles: defineTable({
+    ownerUserId: v.id("users"),
+    friendUserId: v.id("users"),
+    nickname: v.optional(v.string()),
+    muted: v.optional(v.boolean()),
+    archived: v.optional(v.boolean()),
+  }).index("by_owner_friend", ["ownerUserId", "friendUserId"]),
+
+  social_share_grants: defineTable({
+    ownerId: v.id("users"),
+    granterId: v.id("users"),
+    granteeId: v.id("users"),
+    root: entityRootValidator,
+    isActive: v.boolean(),
+    grantedAt: v.number(),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_granter_grantee_domain", [
+      "granterId",
+      "granteeId",
+      "root.domainId",
+    ])
+    .index("by_grantee_domain", ["granteeId", "root.domainId"]),
+
+  social_group_grants: defineTable({
+    ownerId: v.id("users"),
+    granterId: v.id("users"),
+    groupId: v.id("social_groups"),
+    scope: v.union(
+      v.object({ type: v.literal("domain"), domainId: v.string() }),
+      v.object({ type: v.literal("entity"), root: entityRootValidator }),
+    ),
+    capabilities: v.array(v.string()),
+    isActive: v.boolean(),
+    grantedAt: v.number(),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_granter_group", ["granterId", "groupId"])
+    .index("by_group", ["groupId"]),
+
+  social_share_revocations: defineTable({
+    grantId: v.string(),
+    grantTable: v.union(
+      v.literal("social_share_grants"),
+      v.literal("social_group_grants"),
+    ),
+    revokedAt: v.number(),
+    revokedBy: v.id("users"),
+    cleanupStatus: v.union(v.literal("pending"), v.literal("complete")),
+  }).index("by_grant", ["grantId"]),
 
   // ── Routine templates ─────────────────────────────────────────────────────
   // A routine is a reusable workout template ("Push A", "Leg Day", etc.).

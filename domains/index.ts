@@ -23,6 +23,11 @@ const DOMAINS: Record<string, DomainConfig> = {
     route: '/finance',
     title: 'Finanzas',
   },
+  social: {
+    id: 'social',
+    route: '/social',
+    title: 'Social',
+  },
   routines: {
     id: 'routines',
     route: '/routines',
