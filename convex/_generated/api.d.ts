@@ -48,6 +48,7 @@ import type * as shared_dateUtils from "../shared/dateUtils.js";
 import type * as shared_social_contracts from "../shared/social/contracts.js";
 import type * as shared_social_helpers from "../shared/social/helpers.js";
 import type * as shared_social_index from "../shared/social/index.js";
+import type * as shared_social_resolver from "../shared/social/resolver.js";
 import type * as shared_social_testHelpers from "../shared/social/testHelpers.js";
 import type * as shared_social_types from "../shared/social/types.js";
 import type * as shared_social_validators from "../shared/social/validators.js";
@@ -105,6 +106,7 @@ declare const fullApi: ApiFromModules<{
   "shared/social/contracts": typeof shared_social_contracts;
   "shared/social/helpers": typeof shared_social_helpers;
   "shared/social/index": typeof shared_social_index;
+  "shared/social/resolver": typeof shared_social_resolver;
   "shared/social/testHelpers": typeof shared_social_testHelpers;
   "shared/social/types": typeof shared_social_types;
   "shared/social/validators": typeof shared_social_validators;

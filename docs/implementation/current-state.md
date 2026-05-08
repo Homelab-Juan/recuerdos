@@ -7,6 +7,7 @@ This document records the implementation status of the recuerdos social and shar
 - Phase 0 foundations are implemented: shared social types, contracts, helpers, and test scaffolding now exist.
 - Phase 1 friendship schema is now implemented in Convex: `social_friends`, `social_friend_requests`, and `social_friend_profiles` are defined with canonical pair storage and the architecture-specified indexes.
 - Phase 2 grant schema is now implemented in Convex: `social_share_grants`, `social_group_grants`, and `social_share_revocations` now exist with architecture-parity fields and indexes.
+- Shared access resolution core is now implemented in `convex/shared/social`: owner-first evaluation, bilateral grant lookup, group grant lookup, membership verification, and auditable allow/deny outcomes now exist as a pure shared helper.
 - Phase 1 friendship frontend is now implemented: social hub route and domain UI exist for add-friend, pending request management, and friends list rendering.
 - The codebase still reflects the pre-social tracker architecture for finance, health, routines, and workouts.
 
@@ -16,7 +17,7 @@ This document records the implementation status of the recuerdos social and shar
 - Friendship read/query APIs now exist: `listFriends`, `listPendingIncomingRequests`, `listPendingOutgoingRequests`, and `getFriendshipStatus`.
 - Friendship frontend surfaces now exist and consume only the friendship APIs above: social hub screen, add-friend input flow, pending incoming/outgoing lists, and accept/reject actions.
 - No social grant mutation/query APIs exist yet.
-- No access resolver APIs exist yet.
+- No Convex-backed access resolver queries or mutations exist yet; the shared resolver core currently lives only under `convex/shared/social`.
 - No domain-specific social `listVisible` APIs exist yet.
 
 ## Existing Schema
@@ -45,6 +46,7 @@ This document records the implementation status of the recuerdos social and shar
 - Friendship frontend remains friendship-graph-only and does not expose groups, grants, access resolver, or feed-like behavior.
 - Revoked grants must remain immutable historical records once they are deactivated.
 - Group membership must be the single source of truth for active membership once groups exist.
+- Revoked grants must remain distinguishable from merely inactive grants in resolver audit results.
 - Domain traversal must stay bounded, cycle-safe, and reachable-only once contracts are implemented.
 
 ## Unresolved Architectural Risks
@@ -53,6 +55,7 @@ This document records the implementation status of the recuerdos social and shar
 - Pending-request duplicate prevention currently relies on the request `inviteToken` field as a canonical pair lock until a dedicated invite-link story exists.
 - Pending outgoing request reads are bounded through the owner-scoped `by_fromUser` index and filtered in application code because the schema does not yet define a narrower outgoing-status index.
 - Grant immutability (no reactivation of revoked rows) is represented as a schema+invariant contract today; mutation APIs must enforce append-only re-share behavior when implemented.
+- The shared access resolver core is intentionally pure and does not yet bind to Convex tables or domain contracts; the next layer must provide concrete lookup wiring without introducing traversal into the resolver.
 - Group grants now reference `groupId: Id<"social_groups">`; the group schema/membership layer must land before group-grant APIs can be exercised end-to-end.
 - The friendship frontend currently uses raw user IDs for add-friend input because there is no user discovery/invite-link UI in Phase 1; this is functional but not yet user-friendly.
 - Friendship list and request UI can only display user IDs today because profile projection does not yet include richer user identity fields for display.

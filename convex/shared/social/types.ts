@@ -50,6 +50,7 @@ export type AccessResolutionAllowedReason =
 export type AccessResolutionDeniedReason =
   | "not-owner"
   | "inactive-grant"
+  | "revoked-grant"
   | "no-active-grant"
   | "group-membership-missing"
   | "capability-missing"

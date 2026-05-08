@@ -27,6 +27,7 @@ Use this checklist before and after each social-sharing implementation step.
 - A new share after revocation creates a new grant row.
 - Bilateral grants remain all-or-nothing for the granted account root.
 - Group grants may be domain-scoped or entity-root scoped.
+- Resolver audit output must distinguish revoked grants from merely inactive grants.
 
 ## Query Invariants
 
