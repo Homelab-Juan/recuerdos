@@ -11,7 +11,12 @@ type SignedGroupInviteTokenPayload = {
 };
 
 function getInviteTokenSecret(): string {
-  return process.env.SOCIAL_INVITE_TOKEN_SECRET?.trim() || "recuerdos-dev-social-invite-secret";
+  const secret = process.env.SOCIAL_INVITE_TOKEN_SECRET?.trim();
+  if (!secret) {
+    throw new Error("SOCIAL_INVITE_TOKEN_SECRET environment variable is required for group invites");
+  }
+
+  return secret;
 }
 
 function isSignedGroupInviteTokenPayload(value: unknown): value is SignedGroupInviteTokenPayload {

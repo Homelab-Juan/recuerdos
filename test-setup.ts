@@ -1,5 +1,7 @@
 import { vi } from 'vitest';
 
+process.env.SOCIAL_INVITE_TOKEN_SECRET ??= 'recuerdos-test-social-invite-secret';
+
 Object.defineProperty(global, '__DEV__', {
   value: true,
   writable: true,

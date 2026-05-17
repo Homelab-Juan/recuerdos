@@ -60,6 +60,7 @@ import type * as shared_trackerUtils from "../shared/trackerUtils.js";
 import type * as shared_workoutData from "../shared/workoutData.js";
 import type * as social_friendRequests from "../social/friendRequests.js";
 import type * as social_friendships from "../social/friendships.js";
+import type * as social_grantLookups from "../social/grantLookups.js";
 import type * as social_groups from "../social/groups.js";
 import type * as social_revocations from "../social/revocations.js";
 import type * as users from "../users.js";
@@ -125,6 +126,7 @@ declare const fullApi: ApiFromModules<{
   "shared/workoutData": typeof shared_workoutData;
   "social/friendRequests": typeof social_friendRequests;
   "social/friendships": typeof social_friendships;
+  "social/grantLookups": typeof social_grantLookups;
   "social/groups": typeof social_groups;
   "social/revocations": typeof social_revocations;
   users: typeof users;
