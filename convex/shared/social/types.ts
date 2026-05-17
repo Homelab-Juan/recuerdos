@@ -65,6 +65,7 @@ interface AccessResolutionBase {
   requesterId: Id<"users">;
   root: EntityRootRef;
   grant?: ResolvedGrant;
+  visibleEntities: readonly EntityRef[];
 }
 
 export interface AccessResolutionAllowedResult extends AccessResolutionBase {

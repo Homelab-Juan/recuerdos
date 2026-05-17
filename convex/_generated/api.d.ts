@@ -48,6 +48,7 @@ import type * as routines from "../routines.js";
 import type * as shared_constants from "../shared/constants.js";
 import type * as shared_dateUtils from "../shared/dateUtils.js";
 import type * as shared_social_contracts from "../shared/social/contracts.js";
+import type * as shared_social_friendshipLookups from "../shared/social/friendshipLookups.js";
 import type * as shared_social_helpers from "../shared/social/helpers.js";
 import type * as shared_social_index from "../shared/social/index.js";
 import type * as shared_social_inviteTokens from "../shared/social/inviteTokens.js";
@@ -112,6 +113,7 @@ declare const fullApi: ApiFromModules<{
   "shared/constants": typeof shared_constants;
   "shared/dateUtils": typeof shared_dateUtils;
   "shared/social/contracts": typeof shared_social_contracts;
+  "shared/social/friendshipLookups": typeof shared_social_friendshipLookups;
   "shared/social/helpers": typeof shared_social_helpers;
   "shared/social/index": typeof shared_social_index;
   "shared/social/inviteTokens": typeof shared_social_inviteTokens;

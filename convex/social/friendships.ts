@@ -4,56 +4,11 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
-import { canonicalFriendPair } from "../shared/social";
+import { loadFriendship, loadPendingRequestByPair } from "../shared/social";
 
 const LOOKUP_LIMIT = 2;
 const FRIEND_LIST_LIMIT = 100;
 const REQUEST_LIST_LIMIT = 100;
-
-function pairToken(a: Id<"users">, b: Id<"users">): string {
-  const [userLow, userHigh] = canonicalFriendPair(a, b);
-  return `${userLow}:${userHigh}`;
-}
-
-async function loadFriendship(
-  ctx: QueryCtx,
-  userA: Id<"users">,
-  userB: Id<"users">,
-): Promise<Doc<"social_friends"> | null> {
-  const [userLow, userHigh] = canonicalFriendPair(userA, userB);
-  const friendships = await ctx.db
-    .query("social_friends")
-    .withIndex("by_pair", (q: any) => q.eq("userLow", userLow).eq("userHigh", userHigh))
-    .take(LOOKUP_LIMIT);
-
-  if (friendships.length > 1) {
-    throw new Error("Duplicate friendship row detected");
-  }
-
-  return friendships[0] ?? null;
-}
-
-async function loadPendingRequestByPair(
-  ctx: QueryCtx,
-  userA: Id<"users">,
-  userB: Id<"users">,
-): Promise<Doc<"social_friend_requests"> | null> {
-  const requests = await ctx.db
-    .query("social_friend_requests")
-    .withIndex("by_inviteToken", (q: any) => q.eq("inviteToken", pairToken(userA, userB)))
-    .take(LOOKUP_LIMIT);
-
-  if (requests.length > 1) {
-    throw new Error("Duplicate active friend request detected");
-  }
-
-  const request = requests[0] ?? null;
-  if (request && request.status !== "pending") {
-    return null;
-  }
-
-  return request;
-}
 
 async function loadFriendProfile(
   ctx: QueryCtx,
@@ -171,18 +126,16 @@ export const listPendingOutgoingRequests = query({
 
     const requests = await ctx.db
       .query("social_friend_requests")
-      .withIndex("by_fromUser", (q: any) => q.eq("fromUserId", userId))
+      .withIndex("by_fromUser_status", (q: any) => q.eq("fromUserId", userId).eq("status", "pending"))
       .order("desc")
       .take(REQUEST_LIST_LIMIT);
 
-    return requests
-      .filter((request) => request.status === "pending")
-      .map((request) => ({
-        requestId: request._id,
-        toUserId: request.toUserId,
-        createdAt: request.createdAt,
-        expiresAt: request.expiresAt,
-      }));
+    return requests.map((request) => ({
+      requestId: request._id,
+      toUserId: request.toUserId,
+      createdAt: request.createdAt,
+      expiresAt: request.expiresAt,
+    }));
   },
 });
 

@@ -132,6 +132,39 @@ Only members with `status: "accepted"` are considered active for access resoluti
 
 The group creator is always inserted as an explicit `accepted` owner membership row at group creation time. `social_groups.createdBy` is metadata only. Membership queries are the single source of truth for who is in a group.
 
+#### Group Invites
+
+Group invites are tracked separately from membership rows so token lifecycle and membership state remain distinct.
+
+```ts
+social_group_invites: defineTable({
+  groupId: v.id("social_groups"),
+  membershipId: v.id("social_group_members"),
+  userId: v.id("users"),
+  inviterId: v.id("users"),
+  tokenId: v.string(),
+  issuedAt: v.number(),
+  expiresAt: v.number(),
+  redeemedAt: v.optional(v.number()),
+  revokedAt: v.optional(v.number()),
+  status: v.union(
+    v.literal("pending"),
+    v.literal("redeemed"),
+    v.literal("expired"),
+    v.literal("revoked"),
+  ),
+})
+.index("by_tokenId", ["tokenId"])
+.index("by_membership", ["membershipId"])
+.index("by_group_user", ["groupId", "userId"]);
+```
+
+- `tokenId` is a signed-token identifier, not a trust signal by itself.
+- The signed invite payload is user-bound, single-use, and valid for 72 hours.
+- `status: "pending"` becomes `redeemed`, `expired`, or `revoked` exactly once.
+- Redemption is explicit and cannot silently create membership.
+- Expiry and redemption both invalidate the token path so replay does not re-open access.
+
 ---
 
 ### Grants

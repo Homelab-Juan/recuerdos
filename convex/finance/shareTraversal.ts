@@ -5,6 +5,7 @@ export const FINANCE_SHARE_DOMAIN_ID = "finance";
 export const FINANCE_SHARE_ROOT_ENTITY_TYPE = "account";
 export const FINANCE_SHARE_MAX_DEPTH = 3;
 export const FINANCE_SHARE_MAX_FANOUT = 100;
+const FINANCE_SHARE_TRACKER_TYPE = "finance_transaction";
 
 export type FinanceShareEntityType =
   | "account"
@@ -158,7 +159,11 @@ export async function resolveFinanceVisibleEntities(
   const loanIds = new Set<Id<"finance_loans">>();
 
   for (const transaction of transactionDocs) {
-    if (transaction.accountId !== account._id || transaction.deletedAt) {
+    if (
+      transaction.accountId !== account._id ||
+      transaction.deletedAt ||
+      transaction.trackerType !== FINANCE_SHARE_TRACKER_TYPE
+    ) {
       continue;
     }
 

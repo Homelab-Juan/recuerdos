@@ -1,10 +1,11 @@
 import type { Id } from "../_generated/dataModel";
 import { addDays, getWeekStartDayKey, toDayKey } from "../shared/dateUtils";
 import type {
-    DomainShareContract,
-    EntityRef,
-    GroupResolvedGrant,
-    ResolvedGrant,
+  DomainShareContract,
+  EntityRef,
+  GroupGrantScope,
+  GroupResolvedGrant,
+  ResolvedGrant,
 } from "../shared/social";
 
 export const WORKOUT_SHARE_DOMAIN_ID = "workouts";
@@ -12,6 +13,7 @@ export const WORKOUT_STEPS_CAPABILITY = "workout.steps";
 export const WORKOUT_SESSIONS_CAPABILITY = "workout.sessions";
 
 const WORKOUT_CAPABILITIES = [WORKOUT_STEPS_CAPABILITY, WORKOUT_SESSIONS_CAPABILITY] as const;
+export const WORKOUT_SHARE_MAX_FANOUT = 100;
 
 export type WorkoutCapability = (typeof WORKOUT_CAPABILITIES)[number];
 
@@ -47,8 +49,16 @@ export interface WorkoutSessionSource {
 }
 
 export interface WorkoutShareLookup {
-  listStepsByOwner(ownerId: Id<"users">): Promise<readonly WorkoutStepSource[]>;
-  listSessionsByOwner(ownerId: Id<"users">): Promise<readonly WorkoutSessionSource[]>;
+  listStepsByScope(
+    ownerId: Id<"users">,
+    scope: GroupGrantScope,
+    limit: number,
+  ): Promise<readonly WorkoutStepSource[]>;
+  listSessionsByScope(
+    ownerId: Id<"users">,
+    scope: GroupGrantScope,
+    limit: number,
+  ): Promise<readonly WorkoutSessionSource[]>;
 }
 
 export interface WorkoutStepsProjection {
@@ -120,12 +130,11 @@ interface NormalizedWorkoutSessionEntry extends NormalizedWorkoutEntryBase {
 }
 
 type NormalizedWorkoutEntry = NormalizedWorkoutStepEntry | NormalizedWorkoutSessionEntry;
+type WorkoutVisibleEntityRef = EntityRef & {
+  workoutEntry: NormalizedWorkoutEntry;
+};
 
 const ROOT_DOMAIN = WORKOUT_SHARE_DOMAIN_ID;
-
-function makeEntityKey(ref: EntityRef): string {
-  return `${ref.ownerId}:${ref.domainId}:${ref.entityType}:${ref.entityId}`;
-}
 
 function makeEntityRef(
   ownerId: Id<"users">,
@@ -138,6 +147,17 @@ function makeEntityRef(
     entityId,
     ownerId,
   };
+}
+
+function makeWorkoutVisibleEntityRef(entry: NormalizedWorkoutEntry): WorkoutVisibleEntityRef {
+  return {
+    ...makeEntityRef(entry.ownerId, entry.kind === "steps" ? "steps" : "session", entry.sourceEntityId),
+    workoutEntry: entry,
+  };
+}
+
+function isWorkoutVisibleEntityRef(entity: EntityRef): entity is WorkoutVisibleEntityRef {
+  return "workoutEntry" in entity;
 }
 
 function normalizeTimezoneOffsetMinutes(value?: number): number {
@@ -344,18 +364,6 @@ export function createWorkoutDomainShareContract(
 ): DomainShareContract & {
   adaptReadModel(entities: EntityRef[], requesterId: Id<"users">): Promise<WorkoutWeeklyReadProjection>;
 } {
-  const normalizedEntriesByEntity = new Map<string, NormalizedWorkoutEntry>();
-
-  function clearCache(): void {
-    normalizedEntriesByEntity.clear();
-  }
-
-  function cacheEntry(entry: NormalizedWorkoutEntry): EntityRef {
-    const ref = makeEntityRef(entry.ownerId, entry.kind === "steps" ? "steps" : "session", entry.sourceEntityId);
-    normalizedEntriesByEntity.set(makeEntityKey(ref), entry);
-    return ref;
-  }
-
   return {
     domainId: WORKOUT_SHARE_DOMAIN_ID,
 
@@ -363,8 +371,6 @@ export function createWorkoutDomainShareContract(
       grant: ResolvedGrant,
       _requesterId: Id<"users">,
     ): Promise<EntityRef[]> {
-      clearCache();
-
       if (!isSupportedGrant(grant)) {
         return [];
       }
@@ -376,11 +382,17 @@ export function createWorkoutDomainShareContract(
       const visibleEntities: EntityRef[] = [];
 
       if (hasCapability(grant, WORKOUT_STEPS_CAPABILITY)) {
-        const stepRecords = await dependencies.listStepsByOwner(grant.ownerId);
-        for (const stepRecord of selectWinningStepsByDay(stepRecords).filter((record) => matchesGrantScope(grant, record.root))) {
+        const stepRecords = await dependencies.listStepsByScope(
+          grant.ownerId,
+          grant.scope,
+          WORKOUT_SHARE_MAX_FANOUT,
+        );
+        for (const stepRecord of selectWinningStepsByDay(stepRecords)
+          .filter((record) => matchesGrantScope(grant, record.root))
+          .slice(0, WORKOUT_SHARE_MAX_FANOUT)) {
           const dayKey = normalizeDayKey(stepRecord.occurredAt, stepRecord.timezoneOffsetMinutes);
           const normalizedOffset = normalizeTimezoneOffsetMinutes(stepRecord.timezoneOffsetMinutes);
-          const ref = cacheEntry({
+          const ref = makeWorkoutVisibleEntityRef({
             kind: "steps",
             ownerId: stepRecord.ownerId,
             dayKey,
@@ -394,11 +406,19 @@ export function createWorkoutDomainShareContract(
       }
 
       if (hasCapability(grant, WORKOUT_SESSIONS_CAPABILITY)) {
-        const sessionRecords = await dependencies.listSessionsByOwner(grant.ownerId);
-        for (const sessionRecord of selectNonOverlappingSessions(dedupeSessions(sessionRecords).filter((record) => matchesGrantScope(grant, record.root)))) {
+        const sessionRecords = await dependencies.listSessionsByScope(
+          grant.ownerId,
+          grant.scope,
+          WORKOUT_SHARE_MAX_FANOUT,
+        );
+        for (const sessionRecord of selectNonOverlappingSessions(
+          dedupeSessions(sessionRecords)
+            .filter((record) => matchesGrantScope(grant, record.root))
+            .slice(0, WORKOUT_SHARE_MAX_FANOUT),
+        )) {
           const dayKey = normalizeDayKey(sessionRecord.startedAt, sessionRecord.timezoneOffsetMinutes);
           const normalizedOffset = normalizeTimezoneOffsetMinutes(sessionRecord.timezoneOffsetMinutes);
-          const ref = cacheEntry({
+          const ref = makeWorkoutVisibleEntityRef({
             kind: "session",
             ownerId: sessionRecord.ownerId,
             dayKey,
@@ -416,8 +436,8 @@ export function createWorkoutDomainShareContract(
       }
 
       return visibleEntities.sort((left, right) => {
-        const leftEntry = normalizedEntriesByEntity.get(makeEntityKey(left));
-        const rightEntry = normalizedEntriesByEntity.get(makeEntityKey(right));
+        const leftEntry = isWorkoutVisibleEntityRef(left) ? left.workoutEntry : null;
+        const rightEntry = isWorkoutVisibleEntityRef(right) ? right.workoutEntry : null;
 
         if (leftEntry && rightEntry) {
           if (leftEntry.dayKey !== rightEntry.dayKey) {
@@ -443,10 +463,11 @@ export function createWorkoutDomainShareContract(
       const memberMapByWeek = new Map<string, Map<Id<"users">, WorkoutWeekMemberProjection>>();
 
       for (const entity of entities) {
-        const entry = normalizedEntriesByEntity.get(makeEntityKey(entity));
-        if (!entry) {
+        if (!isWorkoutVisibleEntityRef(entity)) {
           continue;
         }
+
+        const entry = entity.workoutEntry;
 
         const weekStartDayKey = entry.weekStartDayKey;
         const weekKey = weekStartDayKey;

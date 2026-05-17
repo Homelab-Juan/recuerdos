@@ -7,30 +7,6 @@ import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-type PendingIncomingItem = {
-  requestId: Id<'social_friend_requests'>;
-  fromUserId: Id<'users'>;
-  createdAt: number;
-  expiresAt: number;
-};
-
-type PendingOutgoingItem = {
-  requestId: Id<'social_friend_requests'>;
-  toUserId: Id<'users'>;
-  createdAt: number;
-  expiresAt: number;
-};
-
-type FriendItem = {
-  friendUserId: Id<'users'>;
-  friendSince: number;
-  profile: {
-    nickname: string | null;
-    muted: boolean;
-    archived: boolean;
-  } | null;
-};
-
 function getDateFormatter() {
   const locale = getLocale() === 'en' ? 'en-US' : 'es-ES';
   return new Intl.DateTimeFormat(locale, {
@@ -66,13 +42,13 @@ export function useSocialHub() {
   const [activeRequestActionId, setActiveRequestActionId] = useState<string | null>(null);
   const processedInviteTokenRef = useRef<string | null>(null);
 
-  const friends = useCachedQuery(api.social.friendships.listFriends, {}) as FriendItem[] | undefined;
-  const pendingIncoming = useCachedQuery(api.social.friendships.listPendingIncomingRequests, {}) as
-    | PendingIncomingItem[]
-    | undefined;
-  const pendingOutgoing = useCachedQuery(api.social.friendships.listPendingOutgoingRequests, {}) as
-    | PendingOutgoingItem[]
-    | undefined;
+  const friends = useCachedQuery(api.social.friendships.listFriends, {});
+  const pendingIncoming = useCachedQuery(api.social.friendships.listPendingIncomingRequests, {});
+  const pendingOutgoing = useCachedQuery(api.social.friendships.listPendingOutgoingRequests, {});
+  const normalizedTargetUserId = useCachedQuery(
+    api.users.normalizeUserId,
+    targetUserId.trim().length > 0 ? { userId: targetUserId.trim() } : 'skip',
+  );
 
   const sendFriendRequest = useConvexMutation(api.social.friendRequests.sendFriendRequest);
   const acceptFriendRequest = useConvexMutation(api.social.friendRequests.acceptFriendRequest);
@@ -147,9 +123,14 @@ export function useSocialHub() {
       return;
     }
 
+    if (!normalizedTargetUserId) {
+      setSendError(t('social.friend_id_required'));
+      return;
+    }
+
     setIsSending(true);
     try {
-      const result = await sendFriendRequest({ toUserId: trimmed as Id<'users'> });
+      const result = await sendFriendRequest({ toUserId: normalizedTargetUserId });
       if (result.created) {
         setSendSuccess(t('social.friend_request_sent'));
       } else {
@@ -161,7 +142,7 @@ export function useSocialHub() {
     } finally {
       setIsSending(false);
     }
-  }, [sendFriendRequest, targetUserId]);
+  }, [normalizedTargetUserId, sendFriendRequest, targetUserId]);
 
   const acceptRequest = useCallback(
     async (requestId: Id<'social_friend_requests'>) => {

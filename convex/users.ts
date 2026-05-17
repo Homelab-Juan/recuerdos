@@ -1,4 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
+import { v } from "convex/values";
 import type { MutationCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { requireAuth } from "./authHelpers";
@@ -11,6 +12,15 @@ export const viewer = query({
       return null;
     }
     return await ctx.db.get(userId);
+  },
+});
+
+export const normalizeUserId = query({
+  args: {
+    userId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    return ctx.db.normalizeId("users", args.userId);
   },
 });
 

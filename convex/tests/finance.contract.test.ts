@@ -255,6 +255,40 @@ describe("finance domain share contract", () => {
     expect(visibleIds.includes("loan-2")).toBe(false);
   });
 
+  it("filters non-finance tracker events from the shared event table", async () => {
+    const graph = createGraph();
+    graph.transactions.push(
+      createTransaction({
+        _id: "tx-health" as Id<"trackerEvents">,
+        userId: "user-owner" as Id<"users">,
+        accountId: "account-1" as Id<"finance_accounts">,
+        categoryId: "category-1" as Id<"finance_categories">,
+        trackerType: "weight" as Doc<"trackerEvents">["trackerType"],
+        data: {
+          entryType: "weight",
+          weight: 70,
+        } as Doc<"trackerEvents">["data"],
+      }),
+    );
+
+    const lookup = createLookup(graph);
+    const grant = createBilateralResolvedGrant({
+      ownerId: "user-owner" as Id<"users">,
+      granterId: "user-owner" as Id<"users">,
+      granteeId: "user-requester" as Id<"users">,
+      root: {
+        domainId: FINANCE_SHARE_DOMAIN_ID,
+        entityType: "account",
+        entityId: "account-1",
+      },
+      isActive: true,
+    });
+
+    const visibleEntities = await resolveFinanceVisibleEntities(grant, "user-requester" as Id<"users">, lookup);
+
+    expect(visibleEntities.transactions.some((entity) => entity.entityId === "tx-health")).toBe(false);
+  });
+
   it("filters duplicate traversal outputs through the visited set", async () => {
     const graph = createGraph();
     graph.transactions.push(

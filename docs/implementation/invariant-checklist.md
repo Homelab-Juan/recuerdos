@@ -8,8 +8,10 @@ Use this checklist before and after each social-sharing implementation step.
 - Owner access is checked first.
 - Active bilateral grants are resolved before group grants.
 - Active group grants only apply to accepted members.
+- Requested capabilities must be validated in the resolver before any contract-level visibility shaping.
 - Resolver code never traverses domain entities directly.
 - Every resolution produces an auditable allow or deny result with a reason.
+- Allowed shared resolutions must carry the bounded `visibleEntities` projection returned by the selected domain contract.
 
 ## Friendship Invariants
 
@@ -18,6 +20,7 @@ Use this checklist before and after each social-sharing implementation step.
 - Canonical pair ordering must come from one shared helper.
 - Friendship state and friend-request state remain separate.
 - User-local friend metadata must not change the underlying relationship state.
+- Duplicate-pending friend requests must be guarded by the dedicated request-lock row, not by `inviteToken`.
 
 ## Group Invariants
 
@@ -47,6 +50,7 @@ Use this checklist before and after each social-sharing implementation step.
 - Sharing must not be retrofitted via optional flags on existing owner-only queries.
 - Bounded reads are required for shared collections.
 - Queries must use the intended indexes rather than full scans when an index exists.
+- Shared product queries must consume resolver outputs rather than invoking domain contracts directly.
 
 ## Traversal Invariants
 
@@ -63,6 +67,12 @@ Use this checklist before and after each social-sharing implementation step.
 - UI must not infer access rules independently of the resolver and contract layer.
 - Social features must not create feed-shaped or notification-fanout behavior.
 - Domain-specific sharing controls must stay in the owning domain, not in generic shared UI.
+
+## Contract Projection Invariants
+
+- Domain contract projection shaping must be deterministic and stateless with respect to contract instance state.
+- Any data needed by `adaptReadModel` must be carried explicitly in the visible entity payloads or supplied through explicit arguments.
+- Resolver-visible entity arrays must be bounded before read-model shaping.
 
 ## Workout Invariants
 

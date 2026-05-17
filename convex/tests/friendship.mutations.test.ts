@@ -99,6 +99,31 @@ describe("friendship mutations", () => {
     });
   });
 
+  it("prevents concurrent duplicate requests for the same pair", async () => {
+    const { t, userA, userB } = await createTestContext();
+    const sender = asUser(t, userA);
+
+    const [first, second] = await Promise.all([
+      sender.mutation(api.social.friendRequests.sendFriendRequest, {
+        toUserId: userB,
+      }),
+      sender.mutation(api.social.friendRequests.sendFriendRequest, {
+        toUserId: userB,
+      }),
+    ]);
+
+    expect(first.requestId).toBe(second.requestId);
+    expect([first.created, second.created].sort()).toEqual([false, true]);
+
+    const requests = await listFriendRequests(t);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      fromUserId: userA,
+      toUserId: userB,
+      status: "pending",
+    });
+  });
+
   it("rejects opposite-direction duplicate requests while pending", async () => {
     const { t, userA, userB } = await createTestContext();
     const sender = asUser(t, userA);

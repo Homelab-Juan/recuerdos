@@ -308,7 +308,19 @@ const schema = defineSchema({
   })
     .index("by_toUser_status", ["toUserId", "status"])
     .index("by_fromUser", ["fromUserId"])
+    .index("by_fromUser_status", ["fromUserId", "status"])
     .index("by_inviteToken", ["inviteToken"]),
+
+  social_friend_request_locks: defineTable({
+    userLow: v.id("users"),
+    userHigh: v.id("users"),
+    pairToken: v.string(),
+    activeRequestId: v.optional(v.id("social_friend_requests")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_pair", ["userLow", "userHigh"])
+    .index("by_pairToken", ["pairToken"]),
 
   social_friend_profiles: defineTable({
     ownerUserId: v.id("users"),

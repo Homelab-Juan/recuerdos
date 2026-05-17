@@ -4,6 +4,7 @@ import type { AccessResolutionRequest } from "./contracts";
 import type {
     AccessResolutionResult,
     BilateralResolvedGrant,
+    EntityRef,
     EntityRootRef,
     GroupResolvedGrant,
     ResolvedGrant,
@@ -48,10 +49,42 @@ function classifyInactiveGrantReason(
   return grant.revokedAt === undefined ? "inactive-grant" : "revoked-grant";
 }
 
+function normalizeRequestedCapabilities(
+  requestedCapabilities?: readonly string[],
+): readonly string[] | null {
+  if (!requestedCapabilities || requestedCapabilities.length === 0) {
+    return null;
+  }
+
+  return Array.from(new Set(requestedCapabilities.filter((capability) => capability.trim().length > 0)));
+}
+
+function hasRequestedCapabilities(
+  grant: GroupResolvedGrant,
+  requestedCapabilities: readonly string[],
+): boolean {
+  return requestedCapabilities.every((capability) => grant.capabilities.includes(capability));
+}
+
+function projectGroupGrantCapabilities(
+  grant: GroupResolvedGrant,
+  requestedCapabilities: readonly string[],
+): GroupResolvedGrant {
+  if (requestedCapabilities.length === 0) {
+    return grant;
+  }
+
+  return {
+    ...grant,
+    capabilities: grant.capabilities.filter((capability) => requestedCapabilities.includes(capability)),
+  };
+}
+
 function createAllowedResult(
   request: AccessResolutionRequest,
   reason: "owner" | "bilateral-grant" | "group-grant",
   grant?: ResolvedGrant,
+  visibleEntities: readonly EntityRef[] = [],
 ): AccessResolutionResult {
   return {
     allowed: true,
@@ -59,6 +92,7 @@ function createAllowedResult(
     root: request.root,
     reason,
     grant,
+    visibleEntities,
   };
 }
 
@@ -80,6 +114,7 @@ function createDeniedResult(
     root: request.root,
     reason,
     grant,
+    visibleEntities: [],
   };
 }
 
@@ -168,6 +203,12 @@ export async function resolveAccess(
   request: AccessResolutionRequest,
   dependencies: AccessResolverDependencies,
 ): Promise<AccessResolutionResult> {
+  const requestedCapabilities = normalizeRequestedCapabilities(request.requiredCapabilities);
+
+  if (request.contract.domainId !== request.root.domainId) {
+    return createDeniedResult(request, "domain-mismatch");
+  }
+
   if (request.requesterId === request.ownerId) {
     return createAllowedResult(request, "owner");
   }
@@ -176,10 +217,16 @@ export async function resolveAccess(
   const bilateralSelection = selectBilateralGrant(bilateralGrants, request.root);
 
   if (bilateralSelection.state === "active") {
+    const visibleEntities = await request.contract.resolveVisibleEntities(
+      bilateralSelection.grant,
+      request.requesterId,
+    );
+
     return createAllowedResult(
       request,
       "bilateral-grant",
       bilateralSelection.grant,
+      visibleEntities,
     );
   }
 
@@ -191,7 +238,29 @@ export async function resolveAccess(
   );
 
   if (groupSelection.state === "active") {
-    return createAllowedResult(request, "group-grant", groupSelection.grant);
+    const grantForContract = requestedCapabilities
+      ? projectGroupGrantCapabilities(groupSelection.grant, requestedCapabilities)
+      : groupSelection.grant;
+
+    if (requestedCapabilities && !hasRequestedCapabilities(groupSelection.grant, requestedCapabilities)) {
+      return createDeniedResult(
+        request,
+        "capability-missing",
+        groupSelection.grant,
+      );
+    }
+
+    const visibleEntities = await request.contract.resolveVisibleEntities(
+      grantForContract,
+      request.requesterId,
+    );
+
+    return createAllowedResult(
+      request,
+      "group-grant",
+      grantForContract,
+      visibleEntities,
+    );
   }
 
   if (groupSelection.state === "membership-missing") {

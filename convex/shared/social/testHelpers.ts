@@ -118,6 +118,7 @@ export function createAllowedAccessResolutionResult(
     root: overrides.root ?? createEntityRootRef(),
     reason: overrides.reason ?? "owner",
     grant: overrides.grant,
+    visibleEntities: overrides.visibleEntities ?? [],
   };
 }
 
@@ -130,6 +131,7 @@ export function createDeniedAccessResolutionResult(
     root: overrides.root ?? createEntityRootRef(),
     reason: overrides.reason ?? "no-active-grant",
     grant: overrides.grant,
+    visibleEntities: overrides.visibleEntities ?? [],
   };
 }
 

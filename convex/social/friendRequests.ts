@@ -4,65 +4,40 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation, mutation } from "../_generated/server";
-import { canonicalFriendPair } from "../shared/social";
+import { canonicalFriendPair, friendPairToken, loadFriendRequestLockByPair, loadFriendship } from "../shared/social";
 
 const FRIEND_REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const LOOKUP_LIMIT = 2;
-
-function pairToken(a: Id<"users">, b: Id<"users">): string {
-  const [userLow, userHigh] = canonicalFriendPair(a, b);
-  return `${userLow}:${userHigh}`;
-}
 
 function resolvedRequestToken(requestId: Id<"social_friend_requests">): string {
   return `resolved:${requestId}`;
 }
 
-async function loadFriendship(
-  ctx: MutationCtx,
-  userA: Id<"users">,
-  userB: Id<"users">,
-): Promise<Doc<"social_friends"> | null> {
-  const [userLow, userHigh] = canonicalFriendPair(userA, userB);
-  const friendships = await ctx.db
-    .query("social_friends")
-    .withIndex("by_pair", (q: any) => q.eq("userLow", userLow).eq("userHigh", userHigh))
-    .take(LOOKUP_LIMIT);
-
-  if (friendships.length > 1) {
-    throw new Error("Duplicate friendship row detected");
-  }
-
-  return friendships[0] ?? null;
-}
-
-async function loadActiveRequestByPair(
-  ctx: MutationCtx,
-  userA: Id<"users">,
-  userB: Id<"users">,
-): Promise<Doc<"social_friend_requests"> | null> {
-  const requests = await ctx.db
-    .query("social_friend_requests")
-    .withIndex("by_inviteToken", (q: any) => q.eq("inviteToken", pairToken(userA, userB)))
-    .take(LOOKUP_LIMIT);
-
-  if (requests.length > 1) {
-    throw new Error("Duplicate active friend request detected");
-  }
-
-  return requests[0] ?? null;
-}
-
-function markResolvedRequest(
+async function loadRequestById(
   ctx: MutationCtx,
   requestId: Id<"social_friend_requests">,
+): Promise<Doc<"social_friend_requests"> | null> {
+  return await ctx.db.get(requestId);
+}
+
+async function clearRequestLock(ctx: MutationCtx, request: Doc<"social_friend_requests">) {
+  const lock = await loadFriendRequestLockByPair(ctx, request.fromUserId, request.toUserId);
+  if (lock && lock.activeRequestId === request._id) {
+    await ctx.db.delete(lock._id);
+  }
+}
+
+async function markResolvedRequest(
+  ctx: MutationCtx,
+  request: Doc<"social_friend_requests">,
   status: "accepted" | "rejected" | "expired",
   respondedAt: number,
 ) {
-  return ctx.db.patch(requestId, {
+  await clearRequestLock(ctx, request);
+
+  return ctx.db.patch(request._id, {
     status,
     respondedAt,
-    inviteToken: resolvedRequestToken(requestId),
+    inviteToken: resolvedRequestToken(request._id),
   });
 }
 
@@ -84,20 +59,27 @@ export const sendFriendRequest = mutation({
       throw new Error("Users are already friends");
     }
 
-    const existingRequest = await loadActiveRequestByPair(ctx, fromUserId, args.toUserId);
-    if (existingRequest) {
-      if (
-        existingRequest.status === "pending" &&
-        existingRequest.fromUserId === fromUserId &&
-        existingRequest.toUserId === args.toUserId
-      ) {
-        return {
-          requestId: existingRequest._id,
-          created: false,
-        };
-      }
+    const existingLock = await loadFriendRequestLockByPair(ctx, fromUserId, args.toUserId);
+    if (existingLock) {
+      if (!existingLock.activeRequestId) {
+        await ctx.db.delete(existingLock._id);
+      } else {
+        const existingRequest = await loadRequestById(ctx, existingLock.activeRequestId);
 
-      throw new Error("A friend request is already pending for this pair");
+        if (!existingRequest || existingRequest.status !== "pending") {
+          await ctx.db.delete(existingLock._id);
+        } else if (
+          existingRequest.fromUserId === fromUserId &&
+          existingRequest.toUserId === args.toUserId
+        ) {
+          return {
+            requestId: existingRequest._id,
+            created: false,
+          };
+        } else {
+          throw new Error("A friend request is already pending for this pair");
+        }
+      }
     }
 
     const now = Date.now();
@@ -105,9 +87,17 @@ export const sendFriendRequest = mutation({
       fromUserId,
       toUserId: args.toUserId,
       status: "pending",
-      inviteToken: pairToken(fromUserId, args.toUserId),
       createdAt: now,
       expiresAt: now + FRIEND_REQUEST_TTL_MS,
+    });
+
+    await ctx.db.insert("social_friend_request_locks", {
+      userLow: canonicalFriendPair(fromUserId, args.toUserId)[0],
+      userHigh: canonicalFriendPair(fromUserId, args.toUserId)[1],
+      pairToken: friendPairToken(fromUserId, args.toUserId),
+      activeRequestId: requestId,
+      createdAt: now,
+      updatedAt: now,
     });
 
     return {
@@ -150,7 +140,7 @@ export const acceptFriendRequest = mutation({
 
     const now = Date.now();
     if (existingFriendship) {
-      await markResolvedRequest(ctx, request._id, "accepted", now);
+      await markResolvedRequest(ctx, request, "accepted", now);
       return {
         requestId: request._id,
         friendshipId: existingFriendship._id,
@@ -165,7 +155,7 @@ export const acceptFriendRequest = mutation({
       friendSince: now,
     });
 
-    await markResolvedRequest(ctx, request._id, "accepted", now);
+    await markResolvedRequest(ctx, request, "accepted", now);
 
     return {
       requestId: request._id,
@@ -194,7 +184,7 @@ export const rejectFriendRequest = mutation({
     }
 
     if (request.status === "pending") {
-      await markResolvedRequest(ctx, request._id, "rejected", Date.now());
+      await markResolvedRequest(ctx, request, "rejected", Date.now());
       return {
         requestId: request._id,
         status: "rejected" as const,
@@ -219,7 +209,7 @@ export const expireFriendRequest = internalMutation({
     }
 
     if (request.status === "pending") {
-      await markResolvedRequest(ctx, request._id, "expired", Date.now());
+      await markResolvedRequest(ctx, request, "expired", Date.now());
       return {
         requestId: request._id,
         status: "expired" as const,

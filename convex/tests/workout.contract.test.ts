@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Id } from "../_generated/dataModel";
 
@@ -10,6 +10,7 @@ import {
     createWorkoutDomainShareContract,
     WORKOUT_SESSIONS_CAPABILITY,
     WORKOUT_SHARE_DOMAIN_ID,
+    WORKOUT_SHARE_MAX_FANOUT,
     WORKOUT_STEPS_CAPABILITY,
     type WorkoutSessionSource,
     type WorkoutShareLookup,
@@ -22,6 +23,21 @@ type WorkoutGraph = {
   steps: WorkoutStepSource[];
   sessions: WorkoutSessionSource[];
 };
+
+function matchesScope(
+  scope: { type: "domain"; domainId: string } | { type: "entity"; root: WorkoutStepSource["root"] },
+  root: WorkoutStepSource["root"],
+): boolean {
+  if (scope.type === "domain") {
+    return scope.domainId === root.domainId;
+  }
+
+  return (
+    scope.root.domainId === root.domainId &&
+    scope.root.entityType === root.entityType &&
+    scope.root.entityId === root.entityId
+  );
+}
 
 function createStepSource(
   overrides: Partial<WorkoutStepSource> & {
@@ -70,8 +86,16 @@ function createSessionSource(
 
 function createLookup(graph: WorkoutGraph): WorkoutShareLookup {
   return {
-    listStepsByOwner: async (ownerId) => graph.steps.filter((step) => step.ownerId === ownerId),
-    listSessionsByOwner: async (ownerId) => graph.sessions.filter((session) => session.ownerId === ownerId),
+    listStepsByScope: vi.fn(async (ownerId, scope, limit) =>
+      graph.steps
+        .filter((step) => step.ownerId === ownerId && matchesScope(scope, step.root))
+        .slice(0, limit),
+    ),
+    listSessionsByScope: vi.fn(async (ownerId, scope, limit) =>
+      graph.sessions
+        .filter((session) => session.ownerId === ownerId && matchesScope(scope, session.root))
+        .slice(0, limit),
+    ),
   };
 }
 
@@ -123,6 +147,7 @@ describe("workout domain share contract", () => {
     expect(stepsVisible).toEqual([
       expect.objectContaining({ entityType: "steps", entityId: "step-1", ownerId }),
     ]);
+    expect(lookup.listStepsByScope).toHaveBeenCalledWith(ownerId, stepsGrant.scope, WORKOUT_SHARE_MAX_FANOUT);
     expect(stepsProjection.weeks).toHaveLength(1);
     expect(getDay(stepsProjection.weeks[0], "2026-05-17")?.steps).toMatchObject({
       ownerId,
@@ -144,6 +169,48 @@ describe("workout domain share contract", () => {
     expect(sessionsVisible).toEqual([
       expect.objectContaining({ entityType: "session", entityId: "session-1", ownerId }),
     ]);
+    expect(lookup.listSessionsByScope).toHaveBeenCalledWith(ownerId, sessionsGrant.scope, WORKOUT_SHARE_MAX_FANOUT);
+    expect(getDay(sessionsProjection.weeks[0], "2026-05-17")?.steps).toBeUndefined();
+    expect(getDay(sessionsProjection.weeks[0], "2026-05-17")?.sessions).toHaveLength(1);
+  });
+
+  it("builds projections without shared mutable state between resolve calls", async () => {
+    const ownerId = "user-owner" as Id<"users">;
+    const requesterId = "user-requester" as Id<"users">;
+    const lookup = createLookup({
+      steps: [createStepSource({ entryId: "step-1", ownerId, steps: 7300 })],
+      sessions: [createSessionSource({ entryId: "session-1", ownerId, name: "Upper body" })],
+    });
+    const contract = createWorkoutDomainShareContract(lookup);
+
+    const stepsGrant = createGroupGrant({
+      ownerId,
+      granteeId: requesterId,
+      capabilities: [WORKOUT_STEPS_CAPABILITY],
+    });
+    const sessionsGrant = createGroupGrant({
+      ownerId,
+      granteeId: requesterId,
+      capabilities: [WORKOUT_SESSIONS_CAPABILITY],
+    });
+
+    const stepsVisible = await contract.resolveVisibleEntities(stepsGrant, requesterId);
+    const sessionsVisible = await contract.resolveVisibleEntities(sessionsGrant, requesterId);
+
+    const stepsProjection = (await contract.adaptReadModel(
+      stepsVisible,
+      requesterId,
+    )) as WorkoutWeeklyReadProjection;
+    const sessionsProjection = (await contract.adaptReadModel(
+      sessionsVisible,
+      requesterId,
+    )) as WorkoutWeeklyReadProjection;
+
+    expect(getDay(stepsProjection.weeks[0], "2026-05-17")?.steps).toMatchObject({
+      ownerId,
+      steps: 7300,
+    });
+    expect(getDay(stepsProjection.weeks[0], "2026-05-17")?.sessions).toBeUndefined();
     expect(getDay(sessionsProjection.weeks[0], "2026-05-17")?.steps).toBeUndefined();
     expect(getDay(sessionsProjection.weeks[0], "2026-05-17")?.sessions).toHaveLength(1);
   });
