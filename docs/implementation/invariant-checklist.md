@@ -60,3 +60,12 @@ Use this checklist before and after each social-sharing implementation step.
 - UI must not infer access rules independently of the resolver and contract layer.
 - Social features must not create feed-shaped or notification-fanout behavior.
 - Domain-specific sharing controls must stay in the owning domain, not in generic shared UI.
+
+## Workout Invariants
+
+- Workout sharing is group-scoped only.
+- Workout visibility is capability-gated by `workout.steps` and `workout.sessions`.
+- Workout timestamp normalization must happen before day/week bucketing.
+- Duplicate workout uploads must collapse before shaping the weekly projection.
+- Overlapping workout sessions must resolve deterministically inside the contract.
+- Workout read projection must preserve owner attribution for every visible day and session.

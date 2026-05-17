@@ -10,6 +10,7 @@ This document records the implementation status of the recuerdos social and shar
 - Phase 2 grant schema is now implemented in Convex: `social_share_grants`, `social_group_grants`, and `social_share_revocations` now exist with architecture-parity fields and indexes.
 - Shared access resolution core is now implemented in `convex/shared/social`: owner-first evaluation, bilateral grant lookup, group grant lookup, membership verification, and auditable allow/deny outcomes now exist as a pure shared helper.
 - Finance DomainShareContract is now implemented in `convex/finance`: reachable-only traversal from shared accounts, bounded depth/fanout guards, cycle-safe deduplication, and a partitioned finance read projection adapter now exist.
+- Workout DomainShareContract is now implemented in `convex/workout`: capability-gated group sharing, timezone-normalized day bucketing, duplicate upload suppression, overlapping session conflict resolution, and a weekly grouped read projection now exist.
 - Phase 1 friendship frontend is now implemented: social hub route and domain UI exist for add-friend, pending request management, and friends list rendering.
 - The codebase still reflects the pre-social tracker architecture for finance, health, routines, and workouts.
 
@@ -21,6 +22,7 @@ This document records the implementation status of the recuerdos social and shar
 - Friendship frontend surfaces now exist and consume only the friendship APIs above: social hub screen, add-friend input flow, pending incoming/outgoing lists, and accept/reject actions.
 - No social grant mutation/query APIs exist yet.
 - No Convex-backed access resolver queries or mutations exist yet; the shared resolver core currently lives only under `convex/shared/social`.
+- No Convex-backed workout visibility query or mutation surface exists yet; the workout contract currently lives as a shared domain module.
 - No domain-specific social `listVisible` APIs exist yet.
 - Finance traversal and read projection now exist as a shared contract implementation, but there is still no Convex-backed production query that consumes the finance contract.
 
@@ -58,6 +60,9 @@ This document records the implementation status of the recuerdos social and shar
 - Revoked grants must remain distinguishable from merely inactive grants in resolver audit results.
 - Domain traversal must stay bounded, cycle-safe, and reachable-only once contracts are implemented.
 - Finance shared read models must stay partitioned by owner and must not silently merge separate owners into one projection.
+- Workout sharing must stay group-scoped and capability-gated by `workout.steps` and `workout.sessions`.
+- Workout read shaping must preserve owner attribution and normalize timestamps before day/week bucketing.
+- Workout duplicate uploads must be collapsed before projection, and overlapping sessions must resolve deterministically instead of fanning out into multiple visible rows.
 
 ## Unresolved Architectural Risks
 
@@ -71,10 +76,14 @@ This document records the implementation status of the recuerdos social and shar
 - The friendship frontend currently uses raw user IDs for add-friend input because there is no user discovery/invite-link UI in Phase 1; this is functional but not yet user-friendly.
 - Friendship list and request UI can only display user IDs today because profile projection does not yet include richer user identity fields for display.
 - Current finance, workout, and health data models are still independent of the social-sharing contract layer, so introducing sharing will require a clear compatibility boundary.
+- The workout contract currently relies on a normalized in-memory cache inside the contract factory so `resolveVisibleEntities` and `adaptReadModel` must be invoked on the same instance.
+- Workout overlap handling is implemented deterministically in the contract, but the ingestion surface still needs to stay aligned with that policy if it starts materializing shared workout data directly.
 - There is no shared governance layer yet to keep future session summaries, invariant notes, and phase status synchronized.
 - The repo now has social-specific foundation tests, but it still lacks end-to-end resolver or traversal coverage.
 - Finance contract coverage is now present, but broader end-to-end product wiring for shared finance visibility is still pending.
+- Workout contract coverage is now present, but broader end-to-end product wiring for shared workout visibility is still pending.
 
 ## Next Recommended Step
 
 - Wire the finance contract into a Convex-backed shared visibility query or adapter surface, then continue with the remaining grant API work without moving traversal into the shared resolver.
+- Wire the workout contract into a Convex-backed shared visibility query or adapter surface when the workout sharing surface is introduced, while keeping capability gating and projection rules centralized in the contract.
