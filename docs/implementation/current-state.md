@@ -8,6 +8,7 @@ This document records the implementation status of the recuerdos social and shar
 - Phase 1 friendship schema is now implemented in Convex: `social_friends`, `social_friend_requests`, and `social_friend_profiles` are defined with canonical pair storage and the architecture-specified indexes.
 - Phase 2 grant schema is now implemented in Convex: `social_share_grants`, `social_group_grants`, and `social_share_revocations` now exist with architecture-parity fields and indexes.
 - Shared access resolution core is now implemented in `convex/shared/social`: owner-first evaluation, bilateral grant lookup, group grant lookup, membership verification, and auditable allow/deny outcomes now exist as a pure shared helper.
+- Finance DomainShareContract is now implemented in `convex/finance`: reachable-only traversal from shared accounts, bounded depth/fanout guards, cycle-safe deduplication, and a partitioned finance read projection adapter now exist.
 - Phase 1 friendship frontend is now implemented: social hub route and domain UI exist for add-friend, pending request management, and friends list rendering.
 - The codebase still reflects the pre-social tracker architecture for finance, health, routines, and workouts.
 
@@ -19,6 +20,7 @@ This document records the implementation status of the recuerdos social and shar
 - No social grant mutation/query APIs exist yet.
 - No Convex-backed access resolver queries or mutations exist yet; the shared resolver core currently lives only under `convex/shared/social`.
 - No domain-specific social `listVisible` APIs exist yet.
+- Finance traversal and read projection now exist as a shared contract implementation, but there is still no Convex-backed production query that consumes the finance contract.
 
 ## Existing Schema
 
@@ -28,6 +30,7 @@ This document records the implementation status of the recuerdos social and shar
 - Shared entity-root validation is centralized in `convex/shared/social/validators.ts` through `entityRootValidator`, with `entityId` stored as a raw Convex ID string.
 - Grant rows keep `ownerId` and `granterId` as distinct explicit fields in both bilateral and group grant tables.
 - No group membership tables exist yet.
+- Finance traversal utilities now live in `convex/finance/shareTraversal.ts` and are bounded to the finance account -> transaction -> category -> plan -> loan visibility path.
 
 ## Phase 0 Foundations
 
@@ -48,6 +51,7 @@ This document records the implementation status of the recuerdos social and shar
 - Group membership must be the single source of truth for active membership once groups exist.
 - Revoked grants must remain distinguishable from merely inactive grants in resolver audit results.
 - Domain traversal must stay bounded, cycle-safe, and reachable-only once contracts are implemented.
+- Finance shared read models must stay partitioned by owner and must not silently merge separate owners into one projection.
 
 ## Unresolved Architectural Risks
 
@@ -62,7 +66,8 @@ This document records the implementation status of the recuerdos social and shar
 - Current finance, workout, and health data models are still independent of the social-sharing contract layer, so introducing sharing will require a clear compatibility boundary.
 - There is no shared governance layer yet to keep future session summaries, invariant notes, and phase status synchronized.
 - The repo now has social-specific foundation tests, but it still lacks end-to-end resolver or traversal coverage.
+- Finance contract coverage is now present, but broader end-to-end product wiring for shared finance visibility is still pending.
 
 ## Next Recommended Step
 
-- Implement group schema/membership plus grant mutation/query APIs with explicit revoked-row immutability, then build the deny-by-default access resolver layer without introducing traversal into resolver code.
+- Wire the finance contract into a Convex-backed shared visibility query or adapter surface, then continue with the remaining group schema/membership and grant API work without moving traversal into the shared resolver.
