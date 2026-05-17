@@ -50,6 +50,7 @@ import type * as shared_dateUtils from "../shared/dateUtils.js";
 import type * as shared_social_contracts from "../shared/social/contracts.js";
 import type * as shared_social_helpers from "../shared/social/helpers.js";
 import type * as shared_social_index from "../shared/social/index.js";
+import type * as shared_social_inviteTokens from "../shared/social/inviteTokens.js";
 import type * as shared_social_resolver from "../shared/social/resolver.js";
 import type * as shared_social_testHelpers from "../shared/social/testHelpers.js";
 import type * as shared_social_types from "../shared/social/types.js";
@@ -59,7 +60,9 @@ import type * as shared_workoutData from "../shared/workoutData.js";
 import type * as social_friendRequests from "../social/friendRequests.js";
 import type * as social_friendships from "../social/friendships.js";
 import type * as social_groups from "../social/groups.js";
+import type * as social_revocations from "../social/revocations.js";
 import type * as users from "../users.js";
+import type * as workout_shareContract from "../workout/shareContract.js";
 import type * as workoutLogs from "../workoutLogs.js";
 
 import type {
@@ -111,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   "shared/social/contracts": typeof shared_social_contracts;
   "shared/social/helpers": typeof shared_social_helpers;
   "shared/social/index": typeof shared_social_index;
+  "shared/social/inviteTokens": typeof shared_social_inviteTokens;
   "shared/social/resolver": typeof shared_social_resolver;
   "shared/social/testHelpers": typeof shared_social_testHelpers;
   "shared/social/types": typeof shared_social_types;
@@ -120,7 +124,9 @@ declare const fullApi: ApiFromModules<{
   "social/friendRequests": typeof social_friendRequests;
   "social/friendships": typeof social_friendships;
   "social/groups": typeof social_groups;
+  "social/revocations": typeof social_revocations;
   users: typeof users;
+  "workout/shareContract": typeof workout_shareContract;
   workoutLogs: typeof workoutLogs;
 }>;
 

@@ -3,17 +3,19 @@ import { describe, expect, it } from "vitest";
 import type { Id } from "../_generated/dataModel";
 
 import {
-  createContractComplianceHarness,
-  createGroupResolvedGrant,
+    createContractComplianceHarness,
+    createGroupResolvedGrant,
 } from "../shared/social";
 import {
-  createWorkoutDomainShareContract,
-  WORKOUT_SESSIONS_CAPABILITY,
-  WORKOUT_SHARE_DOMAIN_ID,
-  WORKOUT_STEPS_CAPABILITY,
-  type WorkoutSessionSource,
-  type WorkoutStepSource,
-  type WorkoutShareLookup,
+    createWorkoutDomainShareContract,
+    WORKOUT_SESSIONS_CAPABILITY,
+    WORKOUT_SHARE_DOMAIN_ID,
+    WORKOUT_STEPS_CAPABILITY,
+    type WorkoutSessionSource,
+    type WorkoutShareLookup,
+    type WorkoutStepSource,
+    type WorkoutWeeklyReadProjection,
+    type WorkoutWeekProjection,
 } from "../workout/shareContract";
 
 type WorkoutGraph = {
@@ -94,7 +96,7 @@ function createGroupGrant(overrides: {
 }
 
 describe("workout domain share contract", () => {
-  function getDay(week: (typeof import("../workout/shareContract")).WorkoutWeekProjection, dayKey: string) {
+  function getDay(week: WorkoutWeekProjection, dayKey: string) {
     return week.members[0].days.find((day) => day.dayKey === dayKey);
   }
 
@@ -113,7 +115,10 @@ describe("workout domain share contract", () => {
       capabilities: [WORKOUT_STEPS_CAPABILITY],
     });
     const stepsVisible = await contract.resolveVisibleEntities(stepsGrant, requesterId);
-    const stepsProjection = await contract.adaptReadModel(stepsVisible, requesterId);
+    const stepsProjection = (await contract.adaptReadModel(
+      stepsVisible,
+      requesterId,
+    )) as WorkoutWeeklyReadProjection;
 
     expect(stepsVisible).toEqual([
       expect.objectContaining({ entityType: "steps", entityId: "step-1", ownerId }),
@@ -131,7 +136,10 @@ describe("workout domain share contract", () => {
       capabilities: [WORKOUT_SESSIONS_CAPABILITY],
     });
     const sessionsVisible = await contract.resolveVisibleEntities(sessionsGrant, requesterId);
-    const sessionsProjection = await contract.adaptReadModel(sessionsVisible, requesterId);
+    const sessionsProjection = (await contract.adaptReadModel(
+      sessionsVisible,
+      requesterId,
+    )) as WorkoutWeeklyReadProjection;
 
     expect(sessionsVisible).toEqual([
       expect.objectContaining({ entityType: "session", entityId: "session-1", ownerId }),
@@ -155,7 +163,10 @@ describe("workout domain share contract", () => {
     });
 
     const visibleEntities = await contract.resolveVisibleEntities(grant, requesterId);
-    const projection = await contract.adaptReadModel(visibleEntities, requesterId);
+    const projection = (await contract.adaptReadModel(
+      visibleEntities,
+      requesterId,
+    )) as WorkoutWeeklyReadProjection;
 
     expect(projection.requesterId).toBe(requesterId);
     expect(projection.domainId).toBe(WORKOUT_SHARE_DOMAIN_ID);
@@ -186,7 +197,10 @@ describe("workout domain share contract", () => {
     });
 
     const visibleEntities = await contract.resolveVisibleEntities(grant, requesterId);
-    const projection = await contract.adaptReadModel(visibleEntities, requesterId);
+    const projection = (await contract.adaptReadModel(
+      visibleEntities,
+      requesterId,
+    )) as WorkoutWeeklyReadProjection;
 
     expect(visibleEntities.every((entity) => entity.ownerId === ownerId)).toBe(true);
     expect(
@@ -227,7 +241,10 @@ describe("workout domain share contract", () => {
     });
 
     const visibleEntities = await contract.resolveVisibleEntities(grant, requesterId);
-    const projection = await contract.adaptReadModel(visibleEntities, requesterId);
+    const projection = (await contract.adaptReadModel(
+      visibleEntities,
+      requesterId,
+    )) as WorkoutWeeklyReadProjection;
 
     const firstWeek = projection.weeks[0];
     const dayKeys = firstWeek.members[0].days.map((day) => day.dayKey);
@@ -283,7 +300,10 @@ describe("workout domain share contract", () => {
     });
 
     const visibleEntities = await contract.resolveVisibleEntities(grant, requesterId);
-    const projection = await contract.adaptReadModel(visibleEntities, requesterId);
+    const projection = (await contract.adaptReadModel(
+      visibleEntities,
+      requesterId,
+    )) as WorkoutWeeklyReadProjection;
 
     const day = projection.weeks[0].members[0].days.find((candidate) => candidate.dayKey === "2026-05-17");
     expect(day?.steps?.steps).toBe(6500);
@@ -322,7 +342,10 @@ describe("workout domain share contract", () => {
     });
 
     const visibleEntities = await contract.resolveVisibleEntities(grant, requesterId);
-    const projection = await contract.adaptReadModel(visibleEntities, requesterId);
+    const projection = (await contract.adaptReadModel(
+      visibleEntities,
+      requesterId,
+    )) as WorkoutWeeklyReadProjection;
 
     const sessionBucket = projection.weeks[0].members[0].days.find((candidate) => candidate.dayKey === "2026-05-17")?.sessions;
     expect(sessionBucket).toHaveLength(1);
@@ -358,7 +381,10 @@ describe("workout domain share contract", () => {
     expect(harness.cases).toHaveLength(1);
 
     const visibleEntities = await contract.resolveVisibleEntities(grant, requesterId);
-    const projection = await contract.adaptReadModel(visibleEntities, requesterId);
+    const projection = (await contract.adaptReadModel(
+      visibleEntities,
+      requesterId,
+    )) as WorkoutWeeklyReadProjection;
     expect(projection.weeks).toHaveLength(1);
   });
 });

@@ -9,6 +9,7 @@ This document records the implementation status of the recuerdos social and shar
 - Phase 3 groups schema and membership backend are now implemented in Convex: `social_groups` and `social_group_members` exist, and the group lifecycle mutations and queries now run through membership rows as the source of truth.
 - Phase 2 grant schema is now implemented in Convex: `social_share_grants`, `social_group_grants`, and `social_share_revocations` now exist with architecture-parity fields and indexes.
 - Shared access resolution core is now implemented in `convex/shared/social`: owner-first evaluation, bilateral grant lookup, group grant lookup, membership verification, and auditable allow/deny outcomes now exist as a pure shared helper.
+- Phase 4 invite hardening and revocation infrastructure is now implemented in Convex: `social_group_invites` now exists with signed 72h tokens, single-use redemption, expiry cleanup, and deep-link redemption handling; `revokeGrant` now writes revocation rows and schedules cleanup completion.
 - Finance DomainShareContract is now implemented in `convex/finance`: reachable-only traversal from shared accounts, bounded depth/fanout guards, cycle-safe deduplication, and a partitioned finance read projection adapter now exist.
 - Workout DomainShareContract is now implemented in `convex/workout`: capability-gated group sharing, timezone-normalized day bucketing, duplicate upload suppression, overlapping session conflict resolution, and a weekly grouped read projection now exist.
 - Phase 1 friendship frontend is now implemented: social hub route and domain UI exist for add-friend, pending request management, and friends list rendering.
@@ -19,8 +20,10 @@ This document records the implementation status of the recuerdos social and shar
 - Friendship request backend mutations now exist: `sendFriendRequest`, `acceptFriendRequest`, `rejectFriendRequest`, `expireFriendRequest`, and `removeFriend`.
 - Friendship read/query APIs now exist: `listFriends`, `listPendingIncomingRequests`, `listPendingOutgoingRequests`, and `getFriendshipStatus`.
 - Group membership backend APIs now exist: `createGroup`, `inviteToGroup`, `acceptGroupInvite`, `removeGroupMember`, `listGroups`, and `listGroupMembers`.
+- Group invite hardening APIs now exist: `redeemGroupInviteToken` and the internal `expireGroupInviteToken` cleanup mutation.
+- Grant revocation APIs now exist: `revokeGrant` and the internal `completeGrantRevocationCleanup` cleanup mutation.
 - Friendship frontend surfaces now exist and consume only the friendship APIs above: social hub screen, add-friend input flow, pending incoming/outgoing lists, and accept/reject actions.
-- No social grant mutation/query APIs exist yet.
+- No social grant issuance/query APIs exist yet; only revocation infrastructure is present.
 - No Convex-backed access resolver queries or mutations exist yet; the shared resolver core currently lives only under `convex/shared/social`.
 - No Convex-backed workout visibility query or mutation surface exists yet; the workout contract currently lives as a shared domain module.
 - No domain-specific social `listVisible` APIs exist yet.
@@ -29,11 +32,13 @@ This document records the implementation status of the recuerdos social and shar
 ## Existing Schema
 
 - `convex/schema.ts` now contains the friendship graph layer, the group membership layer, and the grant schema: `social_friends`, `social_friend_requests`, `social_friend_profiles`, `social_groups`, `social_group_members`, `social_share_grants`, `social_group_grants`, and `social_share_revocations`.
+- `convex/schema.ts` also contains `social_group_invites` for signed invite token lifecycle tracking.
 - Canonical pair storage is represented by `social_friends.userLow` and `social_friends.userHigh` with the shared helper available in `convex/shared/social/helpers.ts`.
 - User-local metadata is isolated in `social_friend_profiles`; relationship state remains in `social_friends` and `social_friend_requests`.
 - `social_groups.createdBy` remains metadata only; `social_group_members` is the source of truth for membership state and active access.
 - Shared entity-root validation is centralized in `convex/shared/social/validators.ts` through `entityRootValidator`, with `entityId` stored as a raw Convex ID string.
 - Grant rows keep `ownerId` and `granterId` as distinct explicit fields in both bilateral and group grant tables.
+- Invite tokens are signed in `convex/shared/social/inviteTokens.ts` and deep-link redemption is handled from the social route.
 - Finance traversal utilities now live in `convex/finance/shareTraversal.ts` and are bounded to the finance account -> transaction -> category -> plan -> loan visibility path.
 
 ## Phase 0 Foundations
@@ -58,6 +63,9 @@ This document records the implementation status of the recuerdos social and shar
 - Revoked grants must remain immutable historical records once they are deactivated.
 - Group membership must be the single source of truth for active membership once groups exist.
 - Revoked grants must remain distinguishable from merely inactive grants in resolver audit results.
+- Group invite tokens are signed, user-bound, single-use, and expire after 72 hours.
+- Invite redemption must invalidate the token on accept or expiry and must not create duplicate memberships.
+- Revocation cleanup remains asynchronous and must end in `cleanupStatus: "complete"` once the scheduled cleanup runs.
 - Domain traversal must stay bounded, cycle-safe, and reachable-only once contracts are implemented.
 - Finance shared read models must stay partitioned by owner and must not silently merge separate owners into one projection.
 - Workout sharing must stay group-scoped and capability-gated by `workout.steps` and `workout.sessions`.
@@ -78,6 +86,8 @@ This document records the implementation status of the recuerdos social and shar
 - Current finance, workout, and health data models are still independent of the social-sharing contract layer, so introducing sharing will require a clear compatibility boundary.
 - The workout contract currently relies on a normalized in-memory cache inside the contract factory so `resolveVisibleEntities` and `adaptReadModel` must be invoked on the same instance.
 - Workout overlap handling is implemented deterministically in the contract, but the ingestion surface still needs to stay aligned with that policy if it starts materializing shared workout data directly.
+- The invite token signing helper currently falls back to a development secret when `SOCIAL_INVITE_TOKEN_SECRET` is unset; production deployment should set an explicit secret.
+- Revocation cleanup currently marks the revocation row complete, but there is no derived projection or cache removal surface yet because no shared visibility write path exists.
 - There is no shared governance layer yet to keep future session summaries, invariant notes, and phase status synchronized.
 - The repo now has social-specific foundation tests, but it still lacks end-to-end resolver or traversal coverage.
 - Finance contract coverage is now present, but broader end-to-end product wiring for shared finance visibility is still pending.

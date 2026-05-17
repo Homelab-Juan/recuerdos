@@ -14,6 +14,7 @@ export function SocialHubScreen() {
     isLoading,
     myUserId,
     copyUserIdMessage,
+    inviteRedemptionMessage,
     targetUserId,
     setTargetUserId,
     sendError,
@@ -43,6 +44,12 @@ export function SocialHubScreen() {
             <View style={{ minHeight: 84, alignItems: 'center', justifyContent: 'center' }}>
               <Body style={{ color: colors.subtext }}>{t('social.loading_hub')}</Body>
             </View>
+          </ThemedFrame>
+        ) : null}
+
+        {inviteRedemptionMessage ? (
+          <ThemedFrame>
+            <Body style={{ color: colors.subtext }}>{inviteRedemptionMessage}</Body>
           </ThemedFrame>
         ) : null}
 

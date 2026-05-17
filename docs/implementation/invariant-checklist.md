@@ -25,6 +25,8 @@ Use this checklist before and after each social-sharing implementation step.
 - `social_groups.createdBy` is metadata only and must not be used as the source of truth for membership.
 - Active membership is derived only from `social_group_members.status === "accepted"`.
 - Group invites require explicit acceptance before the invitee is treated as a member.
+- Group invite tokens must be signed, single-use, user-bound, and expire after 72 hours.
+- Invite redemption must be atomic and must invalidate the token on accept or expiry.
 - Group owner membership rows cannot be removed by the membership backend.
 
 ## Grant Invariants
@@ -36,6 +38,7 @@ Use this checklist before and after each social-sharing implementation step.
 - Bilateral grants remain all-or-nothing for the granted account root.
 - Group grants may be domain-scoped or entity-root scoped.
 - Resolver audit output must distinguish revoked grants from merely inactive grants.
+- Grant revocation cleanup must be asynchronous and must finish by marking `cleanupStatus` complete.
 
 ## Query Invariants
 

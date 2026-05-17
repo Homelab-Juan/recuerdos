@@ -180,6 +180,8 @@ const es = {
     title: "Social",
     subtitle: "Gestiona amistades y solicitudes pendientes.",
     loading_hub: "Cargando hub social...",
+    invite_redeeming: "Canjeando enlace de invitación...",
+    invite_redeemed: "Invitación aceptada.",
     add_friend_title: "Anadir amigo",
     my_id_label: "Tu ID de usuario",
     my_id_loading: "Cargando tu ID...",

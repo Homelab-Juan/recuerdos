@@ -512,7 +512,7 @@ export function createWorkoutDomainShareContract(
       for (const week of weeks) {
         week.members.sort((left, right) => left.ownerId.localeCompare(right.ownerId));
         for (const member of week.members) {
-          member.capabilities = member.capabilities.sort();
+          member.capabilities = [...member.capabilities].sort();
           member.days.sort((left, right) => left.dayKey.localeCompare(right.dayKey));
           for (const day of member.days) {
             if (day.sessions) {

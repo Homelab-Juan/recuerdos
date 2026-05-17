@@ -341,6 +341,27 @@ const schema = defineSchema({
     .index("by_group_user", ["groupId", "userId"])
     .index("by_group_status", ["groupId", "status"]),
 
+  social_group_invites: defineTable({
+    groupId: v.id("social_groups"),
+    membershipId: v.id("social_group_members"),
+    userId: v.id("users"),
+    inviterId: v.id("users"),
+    tokenId: v.string(),
+    issuedAt: v.number(),
+    expiresAt: v.number(),
+    redeemedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("redeemed"),
+      v.literal("expired"),
+      v.literal("revoked"),
+    ),
+  })
+    .index("by_tokenId", ["tokenId"])
+    .index("by_membership", ["membershipId"])
+    .index("by_group_user", ["groupId", "userId"]),
+
   social_share_grants: defineTable({
     ownerId: v.id("users"),
     granterId: v.id("users"),
