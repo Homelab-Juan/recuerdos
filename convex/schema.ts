@@ -318,6 +318,29 @@ const schema = defineSchema({
     archived: v.optional(v.boolean()),
   }).index("by_owner_friend", ["ownerUserId", "friendUserId"]),
 
+  social_groups: defineTable({
+    name: v.string(),
+    createdBy: v.id("users"),
+    createdAt: v.number(),
+  }).index("by_creator", ["createdBy"]),
+
+  social_group_members: defineTable({
+    groupId: v.id("social_groups"),
+    userId: v.id("users"),
+    role: v.union(v.literal("owner"), v.literal("member")),
+    status: v.union(
+      v.literal("invited"),
+      v.literal("accepted"),
+      v.literal("removed"),
+    ),
+    invitedAt: v.number(),
+    joinedAt: v.optional(v.number()),
+  })
+    .index("by_group", ["groupId"])
+    .index("by_user", ["userId"])
+    .index("by_group_user", ["groupId", "userId"])
+    .index("by_group_status", ["groupId", "status"]),
+
   social_share_grants: defineTable({
     ownerId: v.id("users"),
     granterId: v.id("users"),

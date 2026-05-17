@@ -24,6 +24,8 @@ import type * as finance_plans from "../finance/plans.js";
 import type * as finance_proration from "../finance/proration.js";
 import type * as finance_savings from "../finance/savings.js";
 import type * as finance_scope from "../finance/scope.js";
+import type * as finance_shareContract from "../finance/shareContract.js";
+import type * as finance_shareTraversal from "../finance/shareTraversal.js";
 import type * as finance_transactionHelpers from "../finance/transactionHelpers.js";
 import type * as finance_transactions from "../finance/transactions.js";
 import type * as finance_updateTransaction from "../finance/updateTransaction.js";
@@ -56,6 +58,7 @@ import type * as shared_trackerUtils from "../shared/trackerUtils.js";
 import type * as shared_workoutData from "../shared/workoutData.js";
 import type * as social_friendRequests from "../social/friendRequests.js";
 import type * as social_friendships from "../social/friendships.js";
+import type * as social_groups from "../social/groups.js";
 import type * as users from "../users.js";
 import type * as workoutLogs from "../workoutLogs.js";
 
@@ -82,6 +85,8 @@ declare const fullApi: ApiFromModules<{
   "finance/proration": typeof finance_proration;
   "finance/savings": typeof finance_savings;
   "finance/scope": typeof finance_scope;
+  "finance/shareContract": typeof finance_shareContract;
+  "finance/shareTraversal": typeof finance_shareTraversal;
   "finance/transactionHelpers": typeof finance_transactionHelpers;
   "finance/transactions": typeof finance_transactions;
   "finance/updateTransaction": typeof finance_updateTransaction;
@@ -114,6 +119,7 @@ declare const fullApi: ApiFromModules<{
   "shared/workoutData": typeof shared_workoutData;
   "social/friendRequests": typeof social_friendRequests;
   "social/friendships": typeof social_friendships;
+  "social/groups": typeof social_groups;
   users: typeof users;
   workoutLogs: typeof workoutLogs;
 }>;

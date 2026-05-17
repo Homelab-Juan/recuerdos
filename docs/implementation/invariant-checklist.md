@@ -19,6 +19,14 @@ Use this checklist before and after each social-sharing implementation step.
 - Friendship state and friend-request state remain separate.
 - User-local friend metadata must not change the underlying relationship state.
 
+## Group Invariants
+
+- The group creator receives an explicit accepted owner membership row at creation time.
+- `social_groups.createdBy` is metadata only and must not be used as the source of truth for membership.
+- Active membership is derived only from `social_group_members.status === "accepted"`.
+- Group invites require explicit acceptance before the invitee is treated as a member.
+- Group owner membership rows cannot be removed by the membership backend.
+
 ## Grant Invariants
 
 - Ownership is explicit on every grant row.
