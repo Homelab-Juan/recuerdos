@@ -1,17 +1,17 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
-import { useAccounts } from './useAccounts';
-import { toMonthKey } from './useFinanceDashboard';
-import {
-  useFinanceAccountsData,
-  useFinanceOverviewData,
-  useFinancePlanningData,
-  useFinanceTransactionsData,
-  type FinanceTransactionFilter,
-} from './useFinanceScreenData';
-import { useFinanceScope } from './useFinanceScope';
-import { useTransactions } from './useTransactions';
 import { formatFinanceMonthLabel } from '../utils';
+import { toMonthKey } from './useFinanceDashboard';
+import { useFinanceScope } from './useFinanceScope';
+import {
+    useFinanceAccountsData,
+    useFinanceOverviewData,
+    useFinancePlanningData,
+    useFinanceTransactionsData,
+    type FinanceTransactionFilter,
+} from './useFinanceScreenData';
+import { useVisibleAccounts } from './useFinanceSharing';
+import { useTransactions } from './useTransactions';
 
 export interface UseFinanceScreenOptions {
   initialMonthKey?: string;
@@ -94,7 +94,7 @@ export function useFinanceScreen(options: UseFinanceScreenOptions = {}): UseFina
   const overviewData = useFinanceOverviewData(monthKey);
 
   const { isLoading: transactionsLoading } = useTransactions({ monthKey });
-  const { isLoading: accountsLoading } = useAccounts();
+  const { isLoading: accountsLoading } = useVisibleAccounts();
 
   const transactionsFilter: FinanceTransactionFilter = 'all';
   const transactionsPageData = useFinanceTransactionsData(monthKey, transactionsFilter);

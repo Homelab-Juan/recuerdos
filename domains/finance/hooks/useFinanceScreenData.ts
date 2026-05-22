@@ -9,9 +9,9 @@ import {
     formatFinanceMonthLabel,
     formatFinanceRelativeDay,
 } from '../utils';
-import { useAccounts } from './useAccounts';
 import { useFinanceDashboard } from './useFinanceDashboard';
 import { useFinanceScope } from './useFinanceScope';
+import { useVisibleAccounts } from './useFinanceSharing';
 import { useTransactions } from './useTransactions';
 
 export type FinanceTransactionFilter = 'all' | 'expense' | 'income' | 'transfer';
@@ -71,7 +71,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
   const transactionState = useTransactions({ monthKey });
-  const { accounts, isLoading: accountsLoading } = useAccounts();
+  const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
   const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
 
   const isLoading = transactionState.isLoading || accountsLoading || categories === undefined;

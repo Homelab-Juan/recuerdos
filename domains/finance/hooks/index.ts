@@ -14,6 +14,14 @@ export {
     type FinanceTransactionFilter
 } from './useFinanceScreenData';
 export { useFinanceSetupStatus } from './useFinanceSetupStatus';
+export {
+    useGrantsForAccount,
+    useMyIssuedGrants,
+    useSharedAccounts,
+    useVisibleAccounts,
+    type FinanceGrantListItem,
+    type FinanceGrantRoot
+} from './useFinanceSharing';
 export { useFinanceTransactions } from './useFinanceTransactions';
 export { useLoanForm } from './useLoanForm';
 export { useMonthlySummary } from './useMonthlySummary';
