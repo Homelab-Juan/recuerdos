@@ -81,37 +81,50 @@ export async function getFinanceLoans(
     return collectSharedDocs(snapshots, (snapshot) => snapshot.loans);
   }
 
-  if (normalizedScope.scope === "personal") {
-    return await ctx.db
-      .query("finance_loans")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-  }
+  const [sharedSnapshots, ownedRows] = await Promise.all([
+    loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+    (async () => {
+      if (normalizedScope.scope === "personal") {
+        return await ctx.db
+          .query("finance_loans")
+          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+          .take(MAX_SCOPED_QUERY_ROWS);
+      }
 
-  if (normalizedScope.scope === "group") {
-    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-    return await ctx.db
-      .query("finance_loans")
-      .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-  }
+      if (normalizedScope.scope === "group") {
+        await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
+        return await ctx.db
+          .query("finance_loans")
+          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
+          .take(MAX_SCOPED_QUERY_ROWS);
+      }
 
-  const [personalRows, groupedRows] = await Promise.all([
-    ctx.db
-      .query("finance_loans")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS),
-    Promise.all(
-      userGroupIds.map((groupId) =>
+      const [personalRows, groupedRows] = await Promise.all([
         ctx.db
           .query("finance_loans")
-          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
+          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
           .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    ),
+        Promise.all(
+          userGroupIds.map((groupId) =>
+            ctx.db
+              .query("finance_loans")
+              .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
+              .take(MAX_SCOPED_QUERY_ROWS),
+          ),
+        ),
+      ]);
+
+      return [...personalRows, ...groupedRows.flat()];
+    })(),
   ]);
 
-  return [...personalRows, ...groupedRows.flat()];
+  const sharedLoans = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.loans);
+  const seen = new Set<string>();
+  return [...ownedRows, ...sharedLoans].filter((row) => {
+    if (seen.has(row._id)) return false;
+    seen.add(row._id);
+    return true;
+  });
 }
 
 export const createLoan = mutation({

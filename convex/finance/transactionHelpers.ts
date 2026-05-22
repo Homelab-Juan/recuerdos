@@ -318,6 +318,8 @@ export async function listFinanceTransactionsInMonth(
     return await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
   }
 
+  const sharedTxs = await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
+
   const { startMs, endMsExclusive } = getMonthRange(monthKey);
   const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
   const docs = await getScopedRows(
@@ -337,13 +339,21 @@ export async function listFinanceTransactionsInMonth(
           q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
         .take(MAX_SCOPED_QUERY_ROWS),
   );
-  return docs
+
+  const ownedRows = docs
     .map(coerceTransactionFromDoc)
     .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
     .filter((doc) => !doc.deletedAt)
     .filter((doc) => matchesScope(doc.groupId, normalizedScope))
     .filter((doc) => !isDraftSplit(doc))
     .map(({ deletedAt: _deletedAt, ...rest }) => rest);
+
+  const seen = new Set<string>();
+  return [...ownedRows, ...sharedTxs].filter((row) => {
+    if (seen.has(row._id)) return false;
+    seen.add(row._id);
+    return true;
+  });
 }
 
 export async function listAllFinanceTransactions(
@@ -356,6 +366,8 @@ export async function listAllFinanceTransactions(
   if (normalizedScope.scope === "shared") {
     return await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
   }
+
+  const sharedTxs = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
 
   const now = new Date();
   const startYear = now.getUTCFullYear() - 5;
@@ -379,13 +391,21 @@ export async function listAllFinanceTransactions(
           q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
         .take(MAX_SCOPED_QUERY_ROWS),
   );
-  return docs
+
+  const ownedRows = docs
     .map(coerceTransactionFromDoc)
     .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
     .filter((doc) => !doc.deletedAt)
     .filter((doc) => matchesScope(doc.groupId, normalizedScope))
     .filter((doc) => !isDraftSplit(doc))
     .map(({ deletedAt: _deletedAt, ...rest }) => rest);
+
+  const seen = new Set<string>();
+  return [...ownedRows, ...sharedTxs].filter((row) => {
+    if (seen.has(row._id)) return false;
+    seen.add(row._id);
+    return true;
+  });
 }
 
 type SharedTransactionFilter = {
@@ -402,12 +422,7 @@ export async function listSharedFinanceTransactions(
   scopeArgs: ScopeArgs,
   filter: SharedTransactionFilter,
 ): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
-  if (normalizedScope.scope !== "shared") {
-    return [];
-  }
-
-  const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
+  const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
   const rows = collectSharedDocs(snapshots, (snapshot) => snapshot.transactions)
     .map(coerceTransactionFromDoc)
     .filter((doc): doc is NonNullable<typeof doc> => doc !== null)

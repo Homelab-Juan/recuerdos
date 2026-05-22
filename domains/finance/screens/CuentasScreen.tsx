@@ -1,7 +1,8 @@
 import { Share2 } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
 import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
@@ -52,13 +53,13 @@ function getCategoryTypeLabel(type: string) {
   }
 }
 
-function AccountRow({ account, onShare }: { account: DashboardAccountRow; onShare: () => void }) {
+function AccountRow({ account, onPress, onShare }: { account: DashboardAccountRow; onPress?: () => void; onShare: () => void }) {
   const { colors } = useTheme();
   const icon = ACCOUNT_TYPE_ICONS[account.type ?? 'bank'] ?? '🏦';
   const typeLabel = getAccountTypeLabel(account.type ?? 'bank');
 
-  return (
-    <ThemedCard style={styles.accountRow}>
+  const content = (
+    <>
       <View style={[styles.accountIconWrapper, { backgroundColor: colors.primarySoft }]}>
         <Text style={styles.accountIcon}>{icon}</Text>
       </View>
@@ -66,6 +67,20 @@ function AccountRow({ account, onShare }: { account: DashboardAccountRow; onShar
         <Body style={styles.accountName}>{account.name}</Body>
         <Caption color="subtext" style={styles.accountType}>{typeLabel}</Caption>
       </View>
+    </>
+  );
+
+  return (
+    <ThemedCard style={styles.accountRow}>
+      {onPress ? (
+        <Pressable onPress={onPress} style={styles.accountRowPressable}>
+          {content}
+        </Pressable>
+      ) : (
+        <View style={styles.accountRowPressable}>
+          {content}
+        </View>
+      )}
       <View style={styles.accountActions}>
         <Body style={styles.accountBalance}>{formatFinanceAmount(account.balance)}</Body>
         <IconButton
@@ -96,6 +111,8 @@ type CuentasScreenProps = {
 
 export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
   const { isLoading, accounts, categories, rootCategories } = useFinanceAccountsData();
+  const viewer = useViewer();
+  const currentUserId = viewer?._id ?? null;
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareTarget, setShareTarget] = useState<DashboardAccountRow | null>(null);
@@ -119,6 +136,23 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
   const closeShareModal = useCallback(() => {
     setShareTarget(null);
   }, []);
+
+  const openEditAccountModal = useCallback((account: DashboardAccountRow) => {
+    accountForm.loadForEditing({
+      accountId: account.accountId,
+      name: account.name,
+      type: account.type,
+      currency: account.currency,
+      initialBalance: account.initialBalance,
+      userId: (account as any).userId,
+    });
+    setShowAccountModal(true);
+  }, [accountForm]);
+
+  const incomeCategories = useMemo(
+    () => rootCategories.filter((cat) => cat.type === 'income'),
+    [rootCategories],
+  );
 
   if (isLoading) {
     return (
@@ -149,9 +183,12 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
           </View>
         )}
 
-        {accounts.map((account: DashboardAccountRow) => (
-          <AccountRow key={account.accountId} account={account} onShare={() => openShareModal(account)} />
-        ))}
+        {accounts.map((account: DashboardAccountRow) => {
+          const isOwned = currentUserId === (account as any).userId;
+          return (
+            <AccountRow key={account.accountId} account={account} onPress={isOwned ? () => openEditAccountModal(account) : undefined} onShare={() => openShareModal(account)} />
+          );
+        })}
 
         <View style={[styles.sectionHeader, { marginTop: 24 }]}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
@@ -173,7 +210,7 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
         <View style={{ height: 24 }} />
       </Screen>
 
-      <AccountFormModal visible={showAccountModal} onClose={() => setShowAccountModal(false)} form={accountForm} />
+      <AccountFormModal visible={showAccountModal} onClose={() => setShowAccountModal(false)} form={accountForm} incomeCategories={incomeCategories} />
       <CategoryFormModal
         visible={showCategoryModal}
         onClose={() => setShowCategoryModal(false)}
@@ -213,6 +250,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginHorizontal: 16,
     marginBottom: 10,
+  },
+  accountRowPressable: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   accountIconWrapper: {
     width: 52,

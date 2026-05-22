@@ -26,6 +26,15 @@ const ACCOUNT_TYPES = ["bank", "cash", "virtual", "saving"] as const;
 const ACCOUNT_TYPE_SET = new Set<string>(ACCOUNT_TYPES);
 const MAX_SCOPED_QUERY_ROWS = 300;
 
+function dedupeById(rows: Doc<"finance_accounts">[]): Doc<"finance_accounts">[] {
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    if (seen.has(row._id)) return false;
+    seen.add(row._id);
+    return true;
+  });
+}
+
 function assertUserHasAccess(
   record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
   userId: Id<"users">,
@@ -73,37 +82,45 @@ export async function getFinanceAccounts(
     return collectSharedDocs(snapshots, (snapshot) => [snapshot.account]);
   }
 
-  if (normalizedScope.scope === "personal") {
-    return await ctx.db
-      .query("finance_accounts")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-  }
+  const [sharedSnapshots, ownedRows] = await Promise.all([
+    loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+    (async () => {
+      if (normalizedScope.scope === "personal") {
+        return await ctx.db
+          .query("finance_accounts")
+          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+          .take(MAX_SCOPED_QUERY_ROWS);
+      }
 
-  if (normalizedScope.scope === "group") {
-    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-    return await ctx.db
-      .query("finance_accounts")
-      .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-  }
+      if (normalizedScope.scope === "group") {
+        await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
+        return await ctx.db
+          .query("finance_accounts")
+          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
+          .take(MAX_SCOPED_QUERY_ROWS);
+      }
 
-  const [personalRows, groupedRows] = await Promise.all([
-    ctx.db
-      .query("finance_accounts")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS),
-    Promise.all(
-      userGroupIds.map((groupId) =>
+      const [personalRows, groupedRows] = await Promise.all([
         ctx.db
           .query("finance_accounts")
-          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
+          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
           .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    ),
+        Promise.all(
+          userGroupIds.map((groupId) =>
+            ctx.db
+              .query("finance_accounts")
+              .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
+              .take(MAX_SCOPED_QUERY_ROWS),
+          ),
+        ),
+      ]);
+
+      return [...personalRows, ...groupedRows.flat()];
+    })(),
   ]);
 
-  return [...personalRows, ...groupedRows.flat()];
+  const sharedAccounts = collectSharedDocs(sharedSnapshots, (snapshot) => [snapshot.account]);
+  return dedupeById([...ownedRows, ...sharedAccounts]);
 }
 
 export const createAccount = mutation({
@@ -173,6 +190,37 @@ export const updateAccount = mutation({
       isDeleted: args.archived ?? false ? true : account.isDeleted,
       updatedAt: Date.now(),
     });
+
+    return { ok: true };
+  },
+});
+
+export const deleteAccount = mutation({
+  args: {
+    accountId: v.id("finance_accounts"),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const account = await requireOwnedAccount(ctx, userId, userGroupIds, args.accountId);
+
+    const now = Date.now();
+
+    await ctx.db.patch(account._id, {
+      isDeleted: true,
+      updatedAt: now,
+    });
+
+    const transactions = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_account_time", (q: any) => q.eq("userId", userId).eq("accountId", args.accountId))
+      .collect();
+
+    for (const tx of transactions) {
+      if (!tx.deletedAt) {
+        await ctx.db.patch(tx._id, { deletedAt: now, updatedAt: now });
+      }
+    }
 
     return { ok: true };
   },

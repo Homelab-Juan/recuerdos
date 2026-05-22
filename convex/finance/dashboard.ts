@@ -301,6 +301,7 @@ export const getAccountBalances = query({
       const balance = account.initialBalance + movement;
       return {
         accountId: account._id,
+        userId: account.userId,
         name: account.name,
         type: account.type,
         currency: account.currency,
@@ -467,6 +468,7 @@ export const getFinanceDashboard = query({
       const movement = allTransactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
       return {
         accountId: account._id,
+        userId: account.userId,
         name: account.name,
         type: account.type,
         currency: account.currency,
