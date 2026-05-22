@@ -15,28 +15,38 @@ function toDayKey(date: Date): string {
 type AccountFormAccount = {
   accountId: Id<'finance_accounts'>;
   name: string;
-  type: 'bank' | 'cash' | 'virtual' | 'saving';
+  type: 'checking' | 'savings' | 'investment' | 'credit';
   currency: string;
   initialBalance: number;
   userId?: Id<'users'>;
-  groupId?: Id<'finance_groups'>;
+  parentAccountId?: Id<'finance_accounts'>;
+  creditLimit?: number;
+  paymentDay?: number;
+  installmentMonths?: number;
+  interestRate?: number;
 };
 
 export type UseAccountFormReturn = {
   name: string;
   setName: (value: string) => void;
-  type: 'bank' | 'cash' | 'virtual' | 'saving';
-  setType: (value: 'bank' | 'cash' | 'virtual' | 'saving') => void;
+  type: 'checking' | 'savings' | 'investment' | 'credit';
+  setType: (value: 'checking' | 'savings' | 'investment' | 'credit') => void;
   currency: string;
   setCurrency: (value: string) => void;
   initialBalance: string;
   setInitialBalance: (value: string) => void;
   initialBalanceCategoryId: Id<'finance_categories'> | undefined;
   setInitialBalanceCategoryId: (value: Id<'finance_categories'> | undefined) => void;
-  scope: 'personal' | 'group';
-  setScope: (value: 'personal' | 'group') => void;
-  groupId: Id<'finance_groups'> | undefined;
-  setGroupId: (value: Id<'finance_groups'> | undefined) => void;
+  parentAccountId: Id<'finance_accounts'> | undefined;
+  setParentAccountId: (value: Id<'finance_accounts'> | undefined) => void;
+  creditLimit: string;
+  setCreditLimit: (value: string) => void;
+  paymentDay: string;
+  setPaymentDay: (value: string) => void;
+  installmentMonths: string;
+  setInstallmentMonths: (value: string) => void;
+  interestRate: string;
+  setInterestRate: (value: string) => void;
   error: string | null;
   isSubmitting: boolean;
   isDeleting: boolean;
@@ -50,12 +60,15 @@ export type UseAccountFormReturn = {
 
 const INITIAL_STATE = {
   name: '',
-  type: 'bank' as const,
+  type: 'checking' as const,
   currency: 'EUR',
   initialBalance: '',
   initialBalanceCategoryId: undefined as Id<'finance_categories'> | undefined,
-  scope: 'personal' as const,
-  groupId: undefined as Id<'finance_groups'> | undefined,
+  parentAccountId: undefined as Id<'finance_accounts'> | undefined,
+  creditLimit: '',
+  paymentDay: '',
+  installmentMonths: '',
+  interestRate: '',
 };
 
 export function useAccountForm(): UseAccountFormReturn {
@@ -70,8 +83,11 @@ export function useAccountForm(): UseAccountFormReturn {
   const [currency, setCurrency] = useState(INITIAL_STATE.currency);
   const [initialBalance, setInitialBalance] = useState(INITIAL_STATE.initialBalance);
   const [initialBalanceCategoryId, setInitialBalanceCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL_STATE.initialBalanceCategoryId);
-  const [scope, setScope] = useState<UseAccountFormReturn['scope']>(INITIAL_STATE.scope);
-  const [groupId, setGroupId] = useState<Id<'finance_groups'> | undefined>(INITIAL_STATE.groupId);
+  const [parentAccountId, setParentAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL_STATE.parentAccountId);
+  const [creditLimit, setCreditLimit] = useState(INITIAL_STATE.creditLimit);
+  const [paymentDay, setPaymentDay] = useState(INITIAL_STATE.paymentDay);
+  const [installmentMonths, setInstallmentMonths] = useState(INITIAL_STATE.installmentMonths);
+  const [interestRate, setInterestRate] = useState(INITIAL_STATE.interestRate);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -87,8 +103,11 @@ export function useAccountForm(): UseAccountFormReturn {
     setCurrency(INITIAL_STATE.currency);
     setInitialBalance(INITIAL_STATE.initialBalance);
     setInitialBalanceCategoryId(INITIAL_STATE.initialBalanceCategoryId);
-    setScope(INITIAL_STATE.scope);
-    setGroupId(INITIAL_STATE.groupId);
+    setParentAccountId(INITIAL_STATE.parentAccountId);
+    setCreditLimit(INITIAL_STATE.creditLimit);
+    setPaymentDay(INITIAL_STATE.paymentDay);
+    setInstallmentMonths(INITIAL_STATE.installmentMonths);
+    setInterestRate(INITIAL_STATE.interestRate);
     setEditingAccountId(null);
     setEditingAccountOwnerId(null);
     setError(null);
@@ -100,8 +119,11 @@ export function useAccountForm(): UseAccountFormReturn {
     setCurrency(account.currency);
     setInitialBalance(String(account.initialBalance));
     setInitialBalanceCategoryId(undefined);
-    setScope(account.groupId ? 'group' : 'personal');
-    setGroupId(account.groupId);
+    setParentAccountId(account.parentAccountId);
+    setCreditLimit(account.creditLimit !== undefined ? String(account.creditLimit) : '');
+    setPaymentDay(account.paymentDay !== undefined ? String(account.paymentDay) : '');
+    setInstallmentMonths(account.installmentMonths !== undefined ? String(account.installmentMonths) : '');
+    setInterestRate(account.interestRate !== undefined ? String(account.interestRate) : '');
     setEditingAccountId(account.accountId);
     setEditingAccountOwnerId(account.userId ?? null);
     setError(null);
@@ -126,7 +148,12 @@ export function useAccountForm(): UseAccountFormReturn {
   }, [deleteAccountMutation, editingAccountId, resetForm]);
 
   const handleSubmit = useCallback(async () => {
-    const parsedBalance = Number.parseFloat(initialBalance.replace(',', '.'));
+    const parsedBalance = type === 'credit' ? 0 : Number.parseFloat(initialBalance.replace(',', '.'));
+    const parsedCreditLimit = creditLimit ? Number.parseFloat(creditLimit.replace(',', '.')) : undefined;
+    const parsedPaymentDay = paymentDay ? Number.parseInt(paymentDay, 10) : undefined;
+    const parsedInstallmentMonths = installmentMonths ? Number.parseInt(installmentMonths, 10) : undefined;
+    const parsedInterestRate = interestRate ? Number.parseFloat(interestRate.replace(',', '.')) : undefined;
+
     if (!name.trim()) {
       setError('El nombre es obligatorio');
       return false;
@@ -135,8 +162,20 @@ export function useAccountForm(): UseAccountFormReturn {
       setError('El balance inicial no es válido');
       return false;
     }
-    if (scope === 'group' && !groupId) {
-      setError('Selecciona un grupo');
+    if (type === 'credit' && !parentAccountId) {
+      setError('Las cuentas de crédito requieren una cuenta principal');
+      return false;
+    }
+    if (parsedPaymentDay !== undefined && (parsedPaymentDay < 0 || parsedPaymentDay > 31)) {
+      setError('El día de pago debe ser entre 1 y 31, o 0 para último día');
+      return false;
+    }
+    if (parsedInstallmentMonths !== undefined && parsedInstallmentMonths < 1) {
+      setError('Los meses de pago a plazos deben ser al menos 1');
+      return false;
+    }
+    if (parsedInterestRate !== undefined && parsedInterestRate < 0) {
+      setError('El tipo de interés no puede ser negativo');
       return false;
     }
 
@@ -151,7 +190,11 @@ export function useAccountForm(): UseAccountFormReturn {
           type,
           currency,
           initialBalance: parsedBalance,
-          ...(scope === 'group' && groupId ? { groupId } : {}),
+          parentAccountId,
+          creditLimit: parsedCreditLimit,
+          paymentDay: parsedPaymentDay,
+          installmentMonths: parsedInstallmentMonths,
+          interestRate: parsedInterestRate,
         });
         resetForm();
         return true;
@@ -162,7 +205,11 @@ export function useAccountForm(): UseAccountFormReturn {
         type,
         currency,
         initialBalance: parsedBalance,
-        ...(scope === 'group' && groupId ? { groupId } : {}),
+        parentAccountId,
+        creditLimit: parsedCreditLimit,
+        paymentDay: parsedPaymentDay,
+        installmentMonths: parsedInstallmentMonths,
+        interestRate: parsedInterestRate,
       });
 
       if (parsedBalance !== 0 && result?.id && initialBalanceCategoryId) {
@@ -190,8 +237,9 @@ export function useAccountForm(): UseAccountFormReturn {
     }
   }, [
     createAccountMutation, createTransactionMutation, updateAccountMutation,
-    currency, editingAccountId, groupId, initialBalance, initialBalanceCategoryId,
-    name, resetForm, scope, type,
+    currency, editingAccountId, initialBalance, initialBalanceCategoryId,
+    name, resetForm, type, parentAccountId, creditLimit, paymentDay,
+    installmentMonths, interestRate,
   ]);
 
   return {
@@ -205,10 +253,16 @@ export function useAccountForm(): UseAccountFormReturn {
     setInitialBalance,
     initialBalanceCategoryId,
     setInitialBalanceCategoryId,
-    scope,
-    setScope,
-    groupId,
-    setGroupId,
+    parentAccountId,
+    setParentAccountId,
+    creditLimit,
+    setCreditLimit,
+    paymentDay,
+    setPaymentDay,
+    installmentMonths,
+    setInstallmentMonths,
+    interestRate,
+    setInterestRate,
     error,
     isSubmitting,
     isDeleting,

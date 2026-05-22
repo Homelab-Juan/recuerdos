@@ -48,15 +48,14 @@ export interface UseFinanceScreenReturn {
   accounts: {
     isLoading: boolean;
     accounts: ReturnType<typeof useFinanceAccountsData>['accounts'];
-    loanPlans: ReturnType<typeof useFinanceAccountsData>['loanPlans'];
     rootCategories: ReturnType<typeof useFinanceAccountsData>['rootCategories'];
   };
   planning: {
     isLoading: boolean;
     monthKey: string;
     monthLabel: string;
-    categoryRows: ReturnType<typeof useFinancePlanningData>['categoryRows'];
-    recurringPlans: ReturnType<typeof useFinancePlanningData>['recurringPlans'];
+    loanRows: ReturnType<typeof useFinancePlanningData>['loanRows'];
+    recurringRows: ReturnType<typeof useFinancePlanningData>['recurringRows'];
   };
   scope: ReturnType<typeof useFinanceScope>;
 }
@@ -134,15 +133,14 @@ export function useFinanceScreen(options: UseFinanceScreenOptions = {}): UseFina
     accounts: {
       isLoading: accountsDataResult.isLoading,
       accounts: accountsDataResult.accounts,
-      loanPlans: accountsDataResult.loanPlans,
       rootCategories: accountsDataResult.rootCategories,
     },
     planning: {
       isLoading: planningData.isLoading,
       monthKey: planningData.monthKey,
       monthLabel: planningData.monthLabel,
-      categoryRows: planningData.categoryRows,
-      recurringPlans: planningData.recurringPlans,
+      loanRows: planningData.loanRows,
+      recurringRows: planningData.recurringRows,
     },
     scope,
   };

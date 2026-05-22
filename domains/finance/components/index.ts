@@ -6,7 +6,7 @@ export {
     FinanceScopeField,
     LoanFormModal,
     OptionChipGroup,
-    PlanFormModal,
+    RecurringFormModal,
     ShareAccountModal
 } from './forms';
 export { FinanceAmountField } from './forms/FinanceAmountField';

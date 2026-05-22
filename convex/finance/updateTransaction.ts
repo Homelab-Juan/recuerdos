@@ -8,7 +8,7 @@ import {
     assertTransactionCategoryCompatibility,
     assertUserHasAccess,
     coerceTransactionFromDoc,
-    ensureCategoryLeaf,
+    ensureCategory,
     MAX_SCOPED_QUERY_ROWS,
     normalizeExternalRef,
     normalizeParticipants,
@@ -96,7 +96,7 @@ export const updateTransaction = mutation({
 
     const account = await requireOwnedAccount(ctx, userId, userGroupIds, next.accountId);
     assertSameScope("La cuenta", nextGroupId, account.groupId);
-    const category = await ensureCategoryLeaf(ctx, userId, userGroupIds, next.categoryId);
+    const category = await ensureCategory(ctx, userId, userGroupIds, next.categoryId);
     assertSameScope("La categoria", nextGroupId, category.groupId);
     const categoryData = readCategoryData(category);
     assertTransactionCategoryCompatibility(next.kind, categoryData.type);

@@ -2,7 +2,7 @@ import { t } from '@/i18n';
 import { Body, Button, Chip, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { FinanceTransactionEditorModal, FinanceTransactionRow } from '../components';
 import type { FinanceTransactionFilter } from '../hooks';
 import { useFinanceTransactions } from '../hooks';
@@ -42,7 +42,7 @@ function FilterChip({
 }
 
 export function MovimientosScreen() {
-  const { isLoading, filter, setFilter, groupedTransactions, accounts, form } = useFinanceTransactions();
+  const { isLoading, filter, setFilter, groupedTransactions, form } = useFinanceTransactions();
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
 
   const openNewTransaction = useCallback(() => {
@@ -91,9 +91,11 @@ export function MovimientosScreen() {
             <Micro color="subtext" style={styles.dayHeader}>{group.label}</Micro>
             <ThemedCard style={styles.txList}>
               {group.items.map((transaction) => (
-                <Pressable key={transaction.tx.id} onLongPress={() => openTransactionForEdit(transaction)}>
-                  <FinanceTransactionRow {...transaction} />
-                </Pressable>
+                <FinanceTransactionRow
+                  key={transaction.tx.id}
+                  {...transaction}
+                  onEdit={() => openTransactionForEdit(transaction)}
+                />
               ))}
             </ThemedCard>
           </View>
@@ -114,7 +116,6 @@ export function MovimientosScreen() {
         visible={isTransactionModalOpen}
         onClose={closeTransactionModal}
         form={form}
-        accounts={accounts}
       />
     </>
   );

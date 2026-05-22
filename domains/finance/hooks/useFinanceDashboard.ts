@@ -27,22 +27,14 @@ export function useFinanceDashboard(monthKey?: string) {
     monthKey: resolvedMonthKey,
     ...scopeQueryParams,
   });
-  const plannedVsActual = useCachedQuery(api["finance/dashboard"].getPlannedVsActual, {
-    monthKey: resolvedMonthKey,
-    ...scopeQueryParams,
-  });
-  const plans = useCachedQuery(api["finance/plans"].listPlanEntries, {
-    ...scopeQueryParams,
-  });
 
-  const isLoading = dashboard === undefined || breakdown === undefined || plannedVsActual === undefined || plans === undefined;
+  const isLoading = dashboard === undefined || breakdown === undefined;
 
   if (__DEV__) {
     devFinanceLog('dashboard_query', {
       monthKey: resolvedMonthKey,
       hasDashboard: dashboard !== undefined,
       hasBreakdown: breakdown !== undefined,
-      hasPlans: plans !== undefined,
     });
   }
 
@@ -51,7 +43,5 @@ export function useFinanceDashboard(monthKey?: string) {
     monthKey: resolvedMonthKey,
     dashboard,
     breakdown,
-    plannedVsActual,
-    plans,
   };
 }

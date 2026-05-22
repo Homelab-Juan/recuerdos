@@ -85,6 +85,24 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
   }, [categories]);
 
   const leafCategories = useMemo(() => (categories ?? []).filter((category) => category.isLeaf), [categories]);
+  const rootCategories = useMemo(() => (categories ?? []).filter((category) => !category.parentId), [categories]);
+
+  const parentCategoriesForSelector = useMemo(() => {
+    const cats = categories ?? [];
+    const parentIds = new Set<string>();
+    for (const c of cats) {
+      if (c.parentId) {
+        parentIds.add(c.parentId);
+      }
+    }
+    const parents = cats.filter((c) => parentIds.has(c.id) || !c.parentId);
+    const seen = new Set<string>();
+    return parents.filter((p) => {
+      if (seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+  }, [categories]);
 
   const filteredTransactions = useMemo(() => {
     const rows = transactionState.transactions ?? [];
@@ -122,6 +140,8 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
     accounts: accounts ?? [],
     categories: categories ?? [],
     leafCategories,
+    rootCategories,
+    parentCategoriesForSelector,
     categoryMap,
     filteredTransactions,
     groupedTransactions,
@@ -131,17 +151,12 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
 }
 
 export function useFinanceAccountsData() {
-  const { dashboard, plans, isLoading: dashboardLoading } = useFinanceDashboard();
+  const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
   const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
   const isLoading = dashboardLoading || categories === undefined;
-
-  const loanPlans = useMemo(
-    () => (plans ?? []).filter((plan) => 'kind' in plan && plan.kind === 'loan'),
-    [plans],
-  );
 
   const rootCategories = useMemo(
     () => (categories ?? []).filter((category) => !category.parentId && category.isLeaf),
@@ -153,39 +168,29 @@ export function useFinanceAccountsData() {
     accounts: dashboard?.accounts?.accounts ?? [],
     categories: categories ?? [],
     leafCategories: (categories ?? []).filter((category) => category.isLeaf),
-    loanPlans,
     rootCategories,
   };
 }
 
 export function useFinancePlanningData() {
-  const { monthKey, plannedVsActual, plans, isLoading: dashboardLoading } = useFinanceDashboard();
+  const { monthKey, isLoading: dashboardLoading } = useFinanceDashboard();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
   const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
   const loanStatus = useCachedQuery(api["finance/loans"].getLoanStatus, scopeQueryParams);
+  const recurringStatus = useCachedQuery(api["finance/recurring"].listRecurring, scopeQueryParams);
+  const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
 
-  const isLoading = dashboardLoading || categories === undefined || loanStatus === undefined;
-
-  const recurringPlans = useMemo(
-    () =>
-      (plans ?? []).filter(
-        (plan) =>
-          ('kind' in plan && (plan.kind === 'loan' || plan.kind === 'saving')) ||
-          ('isRecurring' in plan && Boolean(plan.isRecurring)),
-      ),
-    [plans],
-  );
+  const isLoading = dashboardLoading || categories === undefined || loanStatus === undefined || recurringStatus === undefined || accountsLoading;
 
   return {
     isLoading,
     monthKey,
     monthLabel: formatFinanceMonthLabel(monthKey, 'long'),
-    categoryRows: plannedVsActual?.rows ?? [],
-    budgetRows: plannedVsActual?.rows ?? [],
-    recurringPlans,
     loanRows: loanStatus?.loans ?? [],
+    recurringRows: recurringStatus?.recurring ?? [],
     categories: categories ?? [],
     leafCategories: (categories ?? []).filter((category) => category.isLeaf),
+    accounts: accounts ?? [],
   };
 }

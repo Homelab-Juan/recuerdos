@@ -1,8 +1,21 @@
 import { useCallback, useState } from 'react';
 
+import { useViewer } from '@/hooks/useViewer';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { toDayKey } from '@/utils/dateUtils';
+
+type LoanFormLoan = {
+  loanId: Id<'finance_loans'>;
+  name: string;
+  principal: number;
+  interestRate: number;
+  termMonths: number;
+  startDate: string;
+  type: 'external' | 'internal';
+  accountId?: Id<'finance_accounts'>;
+  userId?: Id<'users'>;
+};
 
 export type UseLoanFormReturn = {
   name: string;
@@ -17,14 +30,17 @@ export type UseLoanFormReturn = {
   setStartDate: (value: string) => void;
   type: 'external' | 'internal';
   setType: (value: 'external' | 'internal') => void;
-  scope: 'personal' | 'group';
-  setScope: (value: 'personal' | 'group') => void;
-  groupId: Id<'finance_groups'> | undefined;
-  setGroupId: (value: Id<'finance_groups'> | undefined) => void;
+  accountId: Id<'finance_accounts'> | undefined;
+  setAccountId: (value: Id<'finance_accounts'> | undefined) => void;
   error: string | null;
   isSubmitting: boolean;
+  isDeleting: boolean;
+  isEditing: boolean;
+  isOwned: boolean;
   resetForm: () => void;
+  loadForEditing: (loan: LoanFormLoan) => void;
   handleSubmit: () => Promise<boolean>;
+  handleDelete: () => Promise<boolean>;
 };
 
 const INITIAL_STATE = {
@@ -34,22 +50,30 @@ const INITIAL_STATE = {
   termMonths: '',
   startDate: toDayKey(new Date()),
   type: 'external' as const,
-  scope: 'personal' as const,
-  groupId: undefined as Id<'finance_groups'> | undefined,
+  accountId: undefined as Id<'finance_accounts'> | undefined,
 };
 
 export function useLoanForm(): UseLoanFormReturn {
   const createLoanMutation = useConvexMutation(api['finance/loans'].createLoan);
+  const updateLoanMutation = useConvexMutation(api['finance/loans'].updateLoan);
+  const deleteLoanMutation = useConvexMutation(api['finance/loans'].deleteLoan);
+  const viewer = useViewer();
+  const currentUserId = viewer?._id ?? null;
   const [name, setName] = useState(INITIAL_STATE.name);
   const [principal, setPrincipal] = useState(INITIAL_STATE.principal);
   const [interestRate, setInterestRate] = useState(INITIAL_STATE.interestRate);
   const [termMonths, setTermMonths] = useState(INITIAL_STATE.termMonths);
   const [startDate, setStartDate] = useState(INITIAL_STATE.startDate);
   const [type, setType] = useState<UseLoanFormReturn['type']>(INITIAL_STATE.type);
-  const [scope, setScope] = useState<UseLoanFormReturn['scope']>(INITIAL_STATE.scope);
-  const [groupId, setGroupId] = useState<Id<'finance_groups'> | undefined>(INITIAL_STATE.groupId);
+  const [accountId, setAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL_STATE.accountId);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [editingLoanId, setEditingLoanId] = useState<Id<'finance_loans'> | null>(null);
+  const [editingLoanOwnerId, setEditingLoanOwnerId] = useState<Id<'users'> | null>(null);
+
+  const isEditing = editingLoanId !== null;
+  const isOwned = !isEditing || editingLoanOwnerId === currentUserId;
 
   const resetForm = useCallback(() => {
     setName(INITIAL_STATE.name);
@@ -58,10 +82,42 @@ export function useLoanForm(): UseLoanFormReturn {
     setTermMonths(INITIAL_STATE.termMonths);
     setStartDate(INITIAL_STATE.startDate);
     setType(INITIAL_STATE.type);
-    setScope(INITIAL_STATE.scope);
-    setGroupId(INITIAL_STATE.groupId);
+    setAccountId(INITIAL_STATE.accountId);
+    setEditingLoanId(null);
+    setEditingLoanOwnerId(null);
     setError(null);
   }, []);
+
+  const loadForEditing = useCallback((loan: LoanFormLoan) => {
+    setName(loan.name);
+    setType(loan.type);
+    setPrincipal(String(loan.principal));
+    setInterestRate(String(loan.interestRate));
+    setTermMonths(String(loan.termMonths));
+    setStartDate(loan.startDate);
+    setAccountId(loan.accountId);
+    setEditingLoanId(loan.loanId);
+    setEditingLoanOwnerId(loan.userId ?? null);
+    setError(null);
+  }, []);
+
+  const handleDelete = useCallback(async () => {
+    if (!editingLoanId) return false;
+
+    setIsDeleting(true);
+    setError(null);
+
+    try {
+      await deleteLoanMutation({ loanId: editingLoanId });
+      resetForm();
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo eliminar el préstamo');
+      return false;
+    } finally {
+      setIsDeleting(false);
+    }
+  }, [deleteLoanMutation, editingLoanId, resetForm]);
 
   const handleSubmit = useCallback(async () => {
     const parsedPrincipal = Number.parseFloat(principal.replace(',', '.'));
@@ -84,8 +140,8 @@ export function useLoanForm(): UseLoanFormReturn {
       setError('El plazo no es válido');
       return false;
     }
-    if (scope === 'group' && !groupId) {
-      setError('Selecciona un grupo');
+    if (!accountId) {
+      setError('Selecciona una cuenta');
       return false;
     }
 
@@ -93,6 +149,21 @@ export function useLoanForm(): UseLoanFormReturn {
     setError(null);
 
     try {
+      if (editingLoanId) {
+        await updateLoanMutation({
+          loanId: editingLoanId,
+          name: name.trim(),
+          principal: parsedPrincipal,
+          interestRate: parsedInterestRate,
+          termMonths: parsedTermMonths,
+          startDate,
+          type,
+          accountId,
+        });
+        resetForm();
+        return true;
+      }
+
       await createLoanMutation({
         name: name.trim(),
         principal: parsedPrincipal,
@@ -100,17 +171,29 @@ export function useLoanForm(): UseLoanFormReturn {
         termMonths: parsedTermMonths,
         startDate,
         type,
-        ...(scope === 'group' && groupId ? { groupId } : {}),
+        accountId,
       });
       resetForm();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo crear el préstamo');
+      setError(err instanceof Error ? err.message : 'No se pudo guardar el préstamo');
       return false;
     } finally {
       setIsSubmitting(false);
     }
-  }, [createLoanMutation, groupId, interestRate, name, principal, resetForm, scope, startDate, termMonths, type]);
+  }, [
+    createLoanMutation,
+    updateLoanMutation,
+    accountId,
+    editingLoanId,
+    interestRate,
+    name,
+    principal,
+    resetForm,
+    startDate,
+    termMonths,
+    type,
+  ]);
 
   return {
     name,
@@ -125,13 +208,16 @@ export function useLoanForm(): UseLoanFormReturn {
     setStartDate,
     type,
     setType,
-    scope,
-    setScope,
-    groupId,
-    setGroupId,
+    accountId,
+    setAccountId,
     error,
     isSubmitting,
+    isDeleting,
+    isEditing,
+    isOwned,
     resetForm,
+    loadForEditing,
     handleSubmit,
+    handleDelete,
   };
 }

@@ -251,15 +251,13 @@ export function coerceTransactionFromDoc(doc: Doc<"trackerEvents">): (FinanceTra
   };
 }
 
-export async function ensureCategoryLeaf(
+export async function ensureCategory(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   categoryId: Id<"finance_categories">,
 ): Promise<Doc<"finance_categories">> {
   const category = await requireOwnedCategory(ctx, userId, userGroupIds, categoryId);
-  const leaf = await isLeafCategory(ctx, category, categoryId);
-  if (!leaf) throw new Error("Solo se pueden usar categorias hoja en transacciones");
   return category;
 }
 

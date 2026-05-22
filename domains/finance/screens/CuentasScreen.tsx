@@ -1,5 +1,5 @@
 import { Share2 } from 'lucide-react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useViewer } from '@/hooks/useViewer';
@@ -8,46 +8,30 @@ import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 
-import { AccountFormModal, CategoryFormModal, ShareAccountModal } from '../components/forms';
-import { useAccountForm, useCategoryForm, useFinanceAccountsData } from '../hooks';
+import { AccountFormModal, ShareAccountModal } from '../components/forms';
+import { useAccountForm, useFinanceAccountsData } from '../hooks';
 import { formatFinanceAmount } from '../utils';
 
 type FinanceAccountsData = ReturnType<typeof useFinanceAccountsData>;
 type DashboardAccountRow = FinanceAccountsData['accounts'][number];
-type DashboardCategoryRow = FinanceAccountsData['rootCategories'][number];
 
 const ACCOUNT_TYPE_ICONS: Record<string, string> = {
-  bank: '🏦',
-  cash: '💵',
-  virtual: '💰',
-  saving: '💎',
+  checking: '🏦',
+  savings: '💰',
+  investment: '',
+  credit: '💳',
 };
 
 function getAccountTypeLabel(type: string) {
   switch (type) {
-    case 'bank':
-      return t('finance.account_type_bank');
-    case 'cash':
-      return t('finance.account_type_cash');
-    case 'virtual':
-      return t('finance.account_type_virtual');
-    case 'saving':
-      return t('finance.account_type_saving');
-    default:
-      return type;
-  }
-}
-
-function getCategoryTypeLabel(type: string) {
-  switch (type) {
-    case 'income':
-      return t('finance.kind_income');
-    case 'expense':
-      return t('finance.kind_expense');
-    case 'saving':
-      return t('finance.kind_saving');
-    case 'loan':
-      return t('finance.loan_singular');
+    case 'checking':
+      return t('finance.account_type_checking');
+    case 'savings':
+      return t('finance.account_type_savings');
+    case 'investment':
+      return t('finance.account_type_investment');
+    case 'credit':
+      return t('finance.account_type_credit');
     default:
       return type;
   }
@@ -55,8 +39,13 @@ function getCategoryTypeLabel(type: string) {
 
 function AccountRow({ account, onPress, onShare }: { account: DashboardAccountRow; onPress?: () => void; onShare: () => void }) {
   const { colors } = useTheme();
-  const icon = ACCOUNT_TYPE_ICONS[account.type ?? 'bank'] ?? '🏦';
-  const typeLabel = getAccountTypeLabel(account.type ?? 'bank');
+  const icon = ACCOUNT_TYPE_ICONS[account.type ?? 'checking'] ?? '🏦';
+  const typeLabel = getAccountTypeLabel(account.type ?? 'checking');
+  const isCredit = account.type === 'credit';
+  const creditLimit = (account as any).creditLimit;
+  const availableCredit = isCredit && creditLimit !== undefined
+    ? Math.max(0, creditLimit - Math.abs(account.balance))
+    : null;
 
   const content = (
     <>
@@ -66,41 +55,37 @@ function AccountRow({ account, onPress, onShare }: { account: DashboardAccountRo
       <View style={styles.accountInfo}>
         <Body style={styles.accountName}>{account.name}</Body>
         <Caption color="subtext" style={styles.accountType}>{typeLabel}</Caption>
+        {isCredit && availableCredit !== null && (
+          <Caption color="primary" style={styles.availableCredit}>
+            {t('finance.available_credit')}: {formatFinanceAmount(availableCredit)}
+          </Caption>
+        )}
       </View>
     </>
   );
 
   return (
-    <ThemedCard style={styles.accountRow}>
-      {onPress ? (
-        <Pressable onPress={onPress} style={styles.accountRowPressable}>
-          {content}
-        </Pressable>
-      ) : (
-        <View style={styles.accountRowPressable}>
-          {content}
+    <ThemedCard style={styles.accountCard}>
+      <View style={styles.accountRowInner}>
+        {onPress ? (
+          <Pressable onPress={onPress} style={styles.accountRowPressable}>
+            {content}
+          </Pressable>
+        ) : (
+          <View style={styles.accountRowPressable}>
+            {content}
+          </View>
+        )}
+        <View style={styles.accountActions}>
+          <Body style={styles.accountBalance}>{formatFinanceAmount(account.balance)}</Body>
+          <IconButton
+            icon={<Share2 size={18} />}
+            tone="primary"
+            onPress={onShare}
+            accessibilityLabel={t('finance.share_account')}
+          />
         </View>
-      )}
-      <View style={styles.accountActions}>
-        <Body style={styles.accountBalance}>{formatFinanceAmount(account.balance)}</Body>
-        <IconButton
-          icon={<Share2 size={18} />}
-          tone="primary"
-          onPress={onShare}
-          accessibilityLabel={t('finance.share_account')}
-        />
       </View>
-    </ThemedCard>
-  );
-}
-
-function CategoryChip({ category }: { category: DashboardCategoryRow }) {
-  return (
-    <ThemedCard style={styles.categoryChip}>
-      <Caption color="subtext" style={styles.categoryType}>
-        {getCategoryTypeLabel(category.type)}
-      </Caption>
-      <Body style={styles.categoryName}>{category.name}</Body>
     </ThemedCard>
   );
 }
@@ -110,24 +95,17 @@ type CuentasScreenProps = {
 };
 
 export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
-  const { isLoading, accounts, categories, rootCategories } = useFinanceAccountsData();
+  const { isLoading, accounts } = useFinanceAccountsData();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
   const [showAccountModal, setShowAccountModal] = useState(false);
-  const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareTarget, setShareTarget] = useState<DashboardAccountRow | null>(null);
   const accountForm = useAccountForm();
-  const categoryForm = useCategoryForm();
 
   const openAccountModal = useCallback(() => {
     accountForm.resetForm();
     setShowAccountModal(true);
   }, [accountForm]);
-
-  const openCategoryModal = useCallback(() => {
-    categoryForm.resetForm();
-    setShowCategoryModal(true);
-  }, [categoryForm]);
 
   const openShareModal = useCallback((account: DashboardAccountRow) => {
     setShareTarget(account);
@@ -145,14 +123,14 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
       currency: account.currency,
       initialBalance: account.initialBalance,
       userId: (account as any).userId,
+      parentAccountId: (account as any).parentAccountId,
+      creditLimit: (account as any).creditLimit,
+      paymentDay: (account as any).paymentDay,
+      installmentMonths: (account as any).installmentMonths,
+      interestRate: (account as any).interestRate,
     });
     setShowAccountModal(true);
   }, [accountForm]);
-
-  const incomeCategories = useMemo(
-    () => rootCategories.filter((cat) => cat.type === 'income'),
-    [rootCategories],
-  );
 
   if (isLoading) {
     return (
@@ -190,32 +168,14 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
           );
         })}
 
-        <View style={[styles.sectionHeader, { marginTop: 24 }]}>
-          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
-          <Button label={`+ ${t('finance.add_category')}`} variant="secondary" fullWidth={false} onPress={openCategoryModal} />
-        </View>
-
-        {rootCategories.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <EmptyState title={t('finance.no_categories')} actionLabel={t('finance.add_category')} onAction={openCategoryModal} />
-          </View>
-        )}
-
-        <View style={styles.categoryGrid}>
-          {rootCategories.map((cat: DashboardCategoryRow) => (
-            <CategoryChip key={cat.id} category={cat} />
-          ))}
-        </View>
-
         <View style={{ height: 24 }} />
       </Screen>
 
-      <AccountFormModal visible={showAccountModal} onClose={() => setShowAccountModal(false)} form={accountForm} incomeCategories={incomeCategories} />
-      <CategoryFormModal
-        visible={showCategoryModal}
-        onClose={() => setShowCategoryModal(false)}
-        form={categoryForm}
-        parentOptions={rootCategories.map((category) => ({ id: category.id, name: category.name }))}
+      <AccountFormModal
+        visible={showAccountModal}
+        onClose={() => setShowAccountModal(false)}
+        form={accountForm}
+        availableAccounts={accounts.map((a: DashboardAccountRow) => ({ id: a.accountId, name: a.name, type: a.type }))}
       />
       <ShareAccountModal
         visible={shareTarget !== null}
@@ -245,11 +205,13 @@ const styles = StyleSheet.create({
   sectionTitle: {
     letterSpacing: 1,
   },
-  accountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  accountCard: {
     marginHorizontal: 16,
     marginBottom: 10,
+  },
+  accountRowInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   accountRowPressable: {
     flex: 1,
@@ -270,28 +232,16 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   accountType: {},
+  availableCredit: {
+    marginTop: 2,
+    fontWeight: '600',
+  },
   accountBalance: {
     fontWeight: '700',
   },
   accountActions: {
     alignItems: 'flex-end',
     gap: 10,
-  },
-  categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 12,
-    gap: 10,
-  },
-  categoryChip: {
-    width: '46%',
-    flexGrow: 1,
-  },
-  categoryType: {
-    marginBottom: 4,
-  },
-  categoryName: {
-    fontWeight: '700',
   },
   emptyContainer: {
     paddingHorizontal: 16,

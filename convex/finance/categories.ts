@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
-import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { collectSharedDocs, loadSharedCategorySnapshots, loadSharedFinanceSnapshots } from "./sharedVisibility";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -78,12 +78,16 @@ export async function getFinanceCategories(
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
   if (normalizedScope.scope === "shared") {
-    const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
-    return collectSharedDocs(snapshots, (snapshot) => snapshot.categories);
+    const accountSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
+    const categorySnapshots = await loadSharedCategorySnapshots(ctx, userId, normalizedScope);
+    const accountCategories = accountSnapshots.flatMap((s) => s.categories ?? []);
+    const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
+    return [...accountCategories, ...sharedCategories];
   }
 
-  const [sharedSnapshots, ownedRows] = await Promise.all([
+  const [accountSnapshots, categorySnapshots, ownedRows] = await Promise.all([
     loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+    loadSharedCategorySnapshots(ctx, userId, normalizedScope),
     (async () => {
       if (normalizedScope.scope === "personal") {
         return await ctx.db
@@ -119,9 +123,10 @@ export async function getFinanceCategories(
     })(),
   ]);
 
-  const sharedCategories = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.categories);
+  const accountCategories = accountSnapshots.flatMap((s) => s.categories ?? []);
+  const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
   const seen = new Set<string>();
-  return [...ownedRows, ...sharedCategories].filter((row) => {
+  return [...ownedRows, ...accountCategories, ...sharedCategories].filter((row) => {
     if (seen.has(row._id)) return false;
     seen.add(row._id);
     return true;
@@ -214,6 +219,34 @@ export const updateCategory = mutation({
       parentId: nextParentId,
       ...(args.color === undefined ? {} : args.color ? { color: args.color } : { color: undefined }),
       ...(args.icon === undefined ? {} : args.icon ? { icon: args.icon } : { icon: undefined }),
+      updatedAt: Date.now(),
+    });
+
+    return { ok: true };
+  },
+});
+
+export const deleteCategory = mutation({
+  args: {
+    categoryId: v.id("finance_categories"),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const category = await requireOwnedCategory(ctx, userId, userGroupIds, args.categoryId);
+
+    const children = await ctx.db
+      .query("finance_categories")
+      .withIndex("by_parentId", (q) => q.eq("parentId", args.categoryId))
+      .filter((q) => q.eq(q.field("isDeleted"), false))
+      .collect();
+
+    if (children.length > 0) {
+      throw new Error("No se puede eliminar una categoría con subcategorías. Elimina primero las subcategorías.");
+    }
+
+    await ctx.db.patch(category._id, {
+      isDeleted: true,
       updatedAt: Date.now(),
     });
 

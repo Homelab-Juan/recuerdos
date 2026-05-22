@@ -54,20 +54,19 @@ export type UseTransactionFormReturn = {
 
   // Derived values
   selectedAccount: { id: Id<'finance_accounts'>; name: string } | undefined;
+  selectedCategory: { id: Id<'finance_categories'>; name: string } | undefined;
+  parentCategories: { id: Id<'finance_categories'>; name: string }[];
+  accounts: { id: Id<'finance_accounts'>; name: string }[];
 
   // Setters
   setEditingId: (id: Id<'trackerEvents'> | null) => void;
   setDayKey: (dayKey: string) => void;
   setKind: (kind: FinanceKindFull) => void;
   setAccountId: (id: Id<'finance_accounts'> | undefined) => void;
-  setCategoryText: (text: string) => void;
+  setCategoryText: (id: Id<'finance_categories'> | undefined) => void;
   setCategoryId: (id: Id<'finance_categories'> | undefined) => void;
   setAmountText: (text: string) => void;
   setToAccountId: (id: Id<'finance_accounts'> | undefined) => void;
-
-  // Handlers for UI interactions
-  handleAccountCycle: () => void;
-  handleToAccountCycle: () => void;
 
   // Actions
   setEditingTransaction: (tx: FinanceTransactionRowItem) => void;
@@ -81,7 +80,7 @@ export type UseTransactionFormReturn = {
 
 export function useTransactionForm(
   accounts: { id: Id<'finance_accounts'>; name: string }[],
-  leafCategories: { id: Id<'finance_categories'>; name: string }[]
+  parentCategories: { id: Id<'finance_categories'>; name: string }[]
 ): UseTransactionFormReturn {
   const createTransactionMutation = useConvexMutation(api["finance/transactions"].createTransaction);
   const updateTransactionMutation = useConvexMutation(api["finance/transactions"].updateTransaction);
@@ -106,10 +105,6 @@ export function useTransactionForm(
     setFormState((prev) => ({ ...prev, accountId: id }));
   }, []);
 
-  const setCategoryText = useCallback((text: string) => {
-    setFormState((prev) => ({ ...prev, categoryText: text }));
-  }, []);
-
   const setCategoryId = useCallback((id: Id<'finance_categories'> | undefined) => {
     setFormState((prev) => ({ ...prev, categoryId: id }));
   }, []);
@@ -128,31 +123,19 @@ export function useTransactionForm(
   }, []);
 
   const selectedAccount = accounts.find((a) => a.id === formState.accountId);
+  const selectedCategory = parentCategories.find((c) => c.id === formState.categoryId);
 
-  const handleCategoryTextChange = useCallback(
-    (text: string) => {
-      setFormState((prev) => ({ ...prev, categoryText: text }));
-      const match = leafCategories.find((c) => c.name.toLowerCase().startsWith(text.toLowerCase()));
-      setFormState((prev) => ({ ...prev, categoryId: match?.id }));
+  const handleCategorySelect = useCallback(
+    (categoryId: Id<'finance_categories'> | undefined) => {
+      const cat = parentCategories.find((c) => c.id === categoryId);
+      setFormState((prev) => ({
+        ...prev,
+        categoryId,
+        categoryText: cat?.name ?? '',
+      }));
     },
-    [leafCategories]
+    [parentCategories],
   );
-
-  const handleAccountCycle = useCallback(() => {
-    const list = accounts;
-    if (list.length === 0) return;
-    const idx = list.findIndex((a) => a.id === formState.accountId);
-    const nextAccount = list[(idx + 1) % list.length];
-    setFormState((prev) => ({ ...prev, accountId: nextAccount.id }));
-  }, [accounts, formState.accountId]);
-
-  const handleToAccountCycle = useCallback(() => {
-    const list = accounts.filter((a) => a.id !== formState.accountId);
-    if (list.length === 0) return;
-    const idx = list.findIndex((a) => a.id === formState.toAccountId);
-    const nextAccount = list[(idx + 1) % list.length];
-    setFormState((prev) => ({ ...prev, toAccountId: nextAccount.id }));
-  }, [accounts, formState.accountId, formState.toAccountId]);
 
   const setEditingTransaction = useCallback((tx: FinanceTransactionRowItem) => {
     setFormState({
@@ -216,18 +199,19 @@ export function useTransactionForm(
     categoryId: formState.categoryId,
     amountText: formState.amountText,
     toAccountId: formState.toAccountId,
-    splitGroupId: formState.splitGroupId,
+    splitGroupId: '',
     selectedAccount,
+    selectedCategory,
+    parentCategories,
+    accounts,
     setEditingId,
     setDayKey,
     setKind,
     setAccountId,
-    setCategoryText: handleCategoryTextChange,
+    setCategoryText: handleCategorySelect,
     setCategoryId,
     setAmountText,
     setToAccountId,
-    handleAccountCycle,
-    handleToAccountCycle,
     setEditingTransaction,
     resetForm,
     onSubmit,

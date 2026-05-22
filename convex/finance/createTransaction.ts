@@ -8,7 +8,7 @@ import {
     assertTransactionCategoryCompatibility,
     coerceTransactionFromDoc,
     dayKeyToUtcMs,
-    ensureCategoryLeaf,
+    ensureCategory,
     FINANCE_TRACKER_TYPES,
     type FinanceSplitStatus,
     type FinanceTransactionData,
@@ -65,7 +65,7 @@ export const createTransaction = mutation({
 
     const account = await requireOwnedAccount(ctx, userId, userGroupIds, args.accountId);
     assertSameScope("La cuenta", args.groupId, account.groupId);
-    const category = await ensureCategoryLeaf(ctx, userId, userGroupIds, args.categoryId);
+    const category = await ensureCategory(ctx, userId, userGroupIds, args.categoryId);
     assertSameScope("La categoria", args.groupId, category.groupId);
     const categoryData = readCategoryData(category);
     assertTransactionCategoryCompatibility(args.kind as FinanceTransactionKind, categoryData.type);
@@ -90,7 +90,7 @@ export const createTransaction = mutation({
       assertSameScope("La meta de ahorro", args.groupId, saving.groupId);
     }
 
-    const transactionTracker = await ensureTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction, "Finance Transactions");
+    const transactionTracker = await ensureTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction, "Finance Transactions", { currency: "EUR" });
     let splitStatus: FinanceSplitStatus | undefined;
 
     if (args.splitGroupId) {

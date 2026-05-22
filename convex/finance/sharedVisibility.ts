@@ -9,6 +9,7 @@ import { findBilateralGrants, findGroupGrants, isGroupMember } from "../social/g
 import { matchesScope, type ScopeArgs } from "./scope";
 import { createFinanceDomainShareContract } from "./shareContract";
 import {
+    FINANCE_SHARE_CATEGORY_ENTITY_TYPE,
     FINANCE_SHARE_DOMAIN_ID,
     FINANCE_SHARE_ROOT_ENTITY_TYPE,
     type FinanceShareTraversalLookup,
@@ -19,15 +20,25 @@ const MAX_SHARED_GRANTS = 100;
 export type SharedFinanceSnapshot = {
   ownerId: Id<"users">;
   access: AccessResolutionResult;
-  account: Doc<"finance_accounts">;
+  account: Doc<"finance_accounts"> | null;
   transactions: Doc<"trackerEvents">[];
   categories: Doc<"finance_categories">[];
-  plans: Doc<"finance_plans">[];
   loans: Doc<"finance_loans">[];
+  recurring: Doc<"finance_recurring">[];
+};
+
+type SharedCategorySnapshot = {
+  ownerId: Id<"users">;
+  access: AccessResolutionResult;
+  categories: Doc<"finance_categories">[];
 };
 
 function isFinanceAccountRoot(root: AccessResolutionRequest["root"]): boolean {
   return root.domainId === FINANCE_SHARE_DOMAIN_ID && root.entityType === FINANCE_SHARE_ROOT_ENTITY_TYPE;
+}
+
+function isFinanceCategoryRoot(root: AccessResolutionRequest["root"]): boolean {
+  return root.domainId === FINANCE_SHARE_DOMAIN_ID && root.entityType === FINANCE_SHARE_CATEGORY_ENTITY_TYPE;
 }
 
 function sortByVisibilityDate(
@@ -72,6 +83,7 @@ function createFinanceTraversalLookup(
 ): FinanceShareTraversalLookup {
   return {
     getAccount: async (accountId) => await ctx.db.get(accountId),
+    getCategory: async (categoryId) => await ctx.db.get(categoryId),
     listTransactionsByAccount: async (accountId, limit) => {
       if (accountId !== account._id) {
         return [];
@@ -100,39 +112,41 @@ function createFinanceTraversalLookup(
       await Promise.all(categoryIds.slice(0, limit).map((categoryId) => ctx.db.get(categoryId))).then((rows) =>
         rows.filter((row): row is Doc<"finance_categories"> => row !== null),
       ),
-    listPlansByCategoryIds: async (categoryIds, limit) => {
-      const categorySet = new Set(categoryIds.slice(0, limit));
-
-      const [ownedPlans, groupedPlans] = await Promise.all([
-        Promise.all(
-          Array.from(categorySet).map(async (categoryId) => {
-            return await ctx.db
-              .query("finance_plans")
-              .withIndex("by_userId_categoryId", (q) =>
-                q.eq("userId", account.userId).eq("categoryId", categoryId),
-              )
-              .take(limit);
-          }),
-        ).then((rows) => rows.flat()),
-        account.groupId
-          ? ctx.db
-              .query("finance_plans")
-              .withIndex("by_groupId_isDeleted", (q) =>
-                q.eq("groupId", account.groupId!).eq("isDeleted", false),
-              )
-              .take(limit * 2)
-          : Promise.resolve([] as Doc<"finance_plans">[]),
-      ]);
-
-      return dedupeById([
-        ...ownedPlans,
-        ...groupedPlans.filter((row) => categorySet.has(row.categoryId)),
-      ]).slice(0, limit);
+    listCategoriesByParentId: async (parentId, limit) => {
+      return await ctx.db
+        .query("finance_categories")
+        .withIndex("by_parentId", (q) => q.eq("parentId", parentId))
+        .filter((q) => q.eq(q.field("isDeleted"), false))
+        .take(limit);
     },
     listLoansByIds: async (loanIds, limit) =>
       await Promise.all(loanIds.slice(0, limit).map((loanId) => ctx.db.get(loanId))).then((rows) =>
         rows.filter((row): row is Doc<"finance_loans"> => row !== null),
       ),
+    listLoansByAccountId: async (accountId, limit) => {
+      if (accountId !== account._id) {
+        return [];
+      }
+
+      return await ctx.db
+        .query("finance_loans")
+        .withIndex("by_accountId_isDeleted", (q) =>
+          q.eq("accountId", accountId).eq("isDeleted", false),
+        )
+        .take(limit);
+    },
+    listRecurringByAccountId: async (accountId, limit) => {
+      if (accountId !== account._id) {
+        return [];
+      }
+
+      return await ctx.db
+        .query("finance_recurring")
+        .withIndex("by_userId_accountId", (q) =>
+          q.eq("userId", account.userId).eq("accountId", accountId),
+        )
+        .take(limit);
+    },
   };
 }
 
@@ -152,8 +166,98 @@ async function loadActiveShareGrantsForRequester(
     .take(MAX_SHARED_GRANTS);
 
   return grants
-    .filter((grant) => grant.isActive && !grant.revokedAt && isFinanceAccountRoot(grant.root))
+    .filter((grant) => grant.isActive && !grant.revokedAt)
     .sort(sortByVisibilityDate);
+}
+
+export async function loadSharedCategorySnapshots(
+  ctx: QueryCtx,
+  requesterId: Id<"users">,
+  scopeArgs: ScopeArgs,
+): Promise<SharedCategorySnapshot[]> {
+  const resolver = createFinanceAccessResolver(ctx);
+  const grants = await loadActiveShareGrantsForRequester(ctx, requesterId);
+  const snapshots: SharedCategorySnapshot[] = [];
+  const seenRoots = new Set<string>();
+
+  for (const grant of grants) {
+    if (!isFinanceCategoryRoot(grant.root)) continue;
+
+    const categoryId = grant.root.entityId as Id<"finance_categories">;
+    const category = await ctx.db.get(categoryId);
+    if (!category || category.isDeleted || category.userId !== grant.ownerId) {
+      continue;
+    }
+
+    if (scopeArgs.scope !== "shared" && !matchesScope(category.groupId, scopeArgs)) {
+      continue;
+    }
+
+    const rootKey = `${grant.ownerId}:${grant.root.domainId}:${grant.root.entityType}:${grant.root.entityId}`;
+    if (seenRoots.has(rootKey)) {
+      continue;
+    }
+    seenRoots.add(rootKey);
+
+    const contract = createFinanceDomainShareContract(createCategoryTraversalLookup(ctx, category));
+
+    const access = await resolver.resolveAccess({
+      requesterId,
+      ownerId: grant.ownerId,
+      root: grant.root,
+      contract,
+    });
+
+    if (!access.allowed) {
+      continue;
+    }
+
+    const visibleRefs = access.visibleEntities;
+    const categoryIds = new Set<Id<"finance_categories">>();
+
+    for (const entity of visibleRefs) {
+      if (entity.entityType === "category") {
+        categoryIds.add(entity.entityId as Id<"finance_categories">);
+      }
+    }
+
+    const categories = await Promise.all(
+      Array.from(categoryIds).map((id) => ctx.db.get(id)),
+    );
+
+    snapshots.push({
+      ownerId: grant.ownerId,
+      access,
+      categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null && !row.isDeleted),
+    });
+  }
+
+  return snapshots;
+}
+
+function createCategoryTraversalLookup(
+  ctx: QueryCtx,
+  category: Doc<"finance_categories">,
+): FinanceShareTraversalLookup {
+  return {
+    getAccount: async () => null,
+    getCategory: async (categoryId) => await ctx.db.get(categoryId),
+    listTransactionsByAccount: async () => [],
+    listCategoriesByIds: async (categoryIds, limit) =>
+      await Promise.all(categoryIds.slice(0, limit).map((categoryId) => ctx.db.get(categoryId))).then((rows) =>
+        rows.filter((row): row is Doc<"finance_categories"> => row !== null),
+      ),
+    listCategoriesByParentId: async (parentId, limit) => {
+      return await ctx.db
+        .query("finance_categories")
+        .withIndex("by_parentId", (q) => q.eq("parentId", parentId))
+        .filter((q) => q.eq(q.field("isDeleted"), false))
+        .take(limit);
+    },
+    listLoansByIds: async () => [],
+    listLoansByAccountId: async () => [],
+    listRecurringByAccountId: async () => [],
+  };
 }
 
 export async function loadSharedFinanceSnapshots(
@@ -167,6 +271,8 @@ export async function loadSharedFinanceSnapshots(
   const seenRoots = new Set<string>();
 
   for (const grant of grants) {
+    if (!isFinanceAccountRoot(grant.root)) continue;
+
     const accountId = grant.root.entityId as Id<"finance_accounts">;
     const account = await ctx.db.get(accountId);
     if (!account || account.isDeleted || account.userId !== grant.ownerId) {
@@ -199,26 +305,26 @@ export async function loadSharedFinanceSnapshots(
     const visibleRefs = access.visibleEntities;
     const transactionIds = new Set<Id<"trackerEvents">>();
     const categoryIds = new Set<Id<"finance_categories">>();
-    const planIds = new Set<Id<"finance_plans">>();
     const loanIds = new Set<Id<"finance_loans">>();
+    const recurringIds = new Set<Id<"finance_recurring">>();
 
     for (const entity of visibleRefs) {
       if (entity.entityType === "transaction") {
         transactionIds.add(entity.entityId as Id<"trackerEvents">);
       } else if (entity.entityType === "category") {
         categoryIds.add(entity.entityId as Id<"finance_categories">);
-      } else if (entity.entityType === "plan") {
-        planIds.add(entity.entityId as Id<"finance_plans">);
       } else if (entity.entityType === "loan") {
         loanIds.add(entity.entityId as Id<"finance_loans">);
+      } else if (entity.entityType === "recurring") {
+        recurringIds.add(entity.entityId as Id<"finance_recurring">);
       }
     }
 
-    const [transactions, categories, plans, loans] = await Promise.all([
+    const [transactions, categories, loans, recurring] = await Promise.all([
       Promise.all(Array.from(transactionIds).map((transactionId) => ctx.db.get(transactionId))),
       Promise.all(Array.from(categoryIds).map((categoryId) => ctx.db.get(categoryId))),
-      Promise.all(Array.from(planIds).map((planId) => ctx.db.get(planId))),
       Promise.all(Array.from(loanIds).map((loanId) => ctx.db.get(loanId))),
+      Promise.all(Array.from(recurringIds).map((recurringId) => ctx.db.get(recurringId))),
     ]);
 
     snapshots.push({
@@ -227,8 +333,8 @@ export async function loadSharedFinanceSnapshots(
       account,
       transactions: transactions.filter((row): row is Doc<"trackerEvents"> => row !== null),
       categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null),
-      plans: plans.filter((row): row is Doc<"finance_plans"> => row !== null),
       loans: loans.filter((row): row is Doc<"finance_loans"> => row !== null),
+      recurring: recurring.filter((row): row is Doc<"finance_recurring"> => row !== null && !row.isDeleted),
     });
   }
 

@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
-import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { loadSharedFinanceSnapshots } from "./sharedVisibility";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -16,13 +16,18 @@ function normalizeName(value: string): string {
 
 export type FinanceAccountData = {
   name: string;
-  type: "bank" | "cash" | "virtual" | "saving";
+  type: "checking" | "savings" | "investment" | "credit";
   currency: string;
   initialBalance: number;
   currentBalance: number;
+  parentAccountId?: Id<"finance_accounts">;
+  creditLimit?: number;
+  paymentDay?: number;
+  installmentMonths?: number;
+  interestRate?: number;
 };
 
-const ACCOUNT_TYPES = ["bank", "cash", "virtual", "saving"] as const;
+const ACCOUNT_TYPES = ["checking", "savings", "investment", "credit"] as const;
 const ACCOUNT_TYPE_SET = new Set<string>(ACCOUNT_TYPES);
 const MAX_SCOPED_QUERY_ROWS = 300;
 
@@ -66,6 +71,11 @@ export function readAccountData(item: Doc<"finance_accounts">): FinanceAccountDa
     currency: item.currency,
     initialBalance: item.initialBalance,
     currentBalance: item.currentBalance,
+    parentAccountId: item.parentAccountId,
+    creditLimit: item.creditLimit,
+    paymentDay: item.paymentDay,
+    installmentMonths: item.installmentMonths,
+    interestRate: item.interestRate,
   };
 }
 
@@ -79,7 +89,7 @@ export async function getFinanceAccounts(
 
   if (normalizedScope.scope === "shared") {
     const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
-    return collectSharedDocs(snapshots, (snapshot) => [snapshot.account]);
+    return snapshots.flatMap((s) => (s.account ? [s.account] : []));
   }
 
   const [sharedSnapshots, ownedRows] = await Promise.all([
@@ -119,17 +129,22 @@ export async function getFinanceAccounts(
     })(),
   ]);
 
-  const sharedAccounts = collectSharedDocs(sharedSnapshots, (snapshot) => [snapshot.account]);
+  const sharedAccounts = sharedSnapshots.flatMap((s) => (s.account ? [s.account] : []));
   return dedupeById([...ownedRows, ...sharedAccounts]);
 }
 
 export const createAccount = mutation({
   args: {
     name: v.string(),
-    type: v.union(v.literal("bank"), v.literal("cash"), v.literal("virtual"), v.literal("saving")),
+    type: v.union(v.literal("checking"), v.literal("savings"), v.literal("investment"), v.literal("credit")),
     currency: v.optional(v.string()),
     initialBalance: v.number(),
     groupId: v.optional(v.id("finance_groups")),
+    parentAccountId: v.optional(v.id("finance_accounts")),
+    creditLimit: v.optional(v.number()),
+    paymentDay: v.optional(v.number()),
+    installmentMonths: v.optional(v.number()),
+    interestRate: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -138,6 +153,22 @@ export const createAccount = mutation({
       await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
     }
     if (!ACCOUNT_TYPE_SET.has(args.type)) throw new Error("Tipo de cuenta invalido");
+
+    if (args.type === "credit" && !args.parentAccountId) {
+      throw new Error("Las cuentas de crédito requieren una cuenta principal");
+    }
+
+    if (args.paymentDay !== undefined && (args.paymentDay < 0 || args.paymentDay > 31)) {
+      throw new Error("El día de pago debe ser entre 1 y 31, o 0 para último día");
+    }
+
+    if (args.installmentMonths !== undefined && args.installmentMonths < 1) {
+      throw new Error("Los meses de pago a plazos deben ser al menos 1");
+    }
+
+    if (args.interestRate !== undefined && args.interestRate < 0) {
+      throw new Error("El tipo de interés no puede ser negativo");
+    }
 
     const now = Date.now();
     const name = normalizeName(args.name);
@@ -153,6 +184,11 @@ export const createAccount = mutation({
       isDeleted: false,
       createdAt: now,
       updatedAt: now,
+      parentAccountId: args.parentAccountId,
+      creditLimit: args.creditLimit,
+      paymentDay: args.paymentDay,
+      installmentMonths: args.installmentMonths,
+      interestRate: args.interestRate,
     });
 
     return { id };
@@ -164,10 +200,15 @@ export const updateAccount = mutation({
     accountId: v.id("finance_accounts"),
     groupId: v.optional(v.id("finance_groups")),
     name: v.optional(v.string()),
-    type: v.optional(v.union(v.literal("bank"), v.literal("cash"), v.literal("virtual"), v.literal("saving"))),
+    type: v.optional(v.union(v.literal("checking"), v.literal("savings"), v.literal("investment"), v.literal("credit"))),
     currency: v.optional(v.string()),
     initialBalance: v.optional(v.number()),
     archived: v.optional(v.boolean()),
+    parentAccountId: v.optional(v.id("finance_accounts")),
+    creditLimit: v.optional(v.number()),
+    paymentDay: v.optional(v.number()),
+    installmentMonths: v.optional(v.number()),
+    interestRate: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -180,6 +221,27 @@ export const updateAccount = mutation({
     const nextType = args.type ?? account.type;
     const nextCurrency = args.currency !== undefined ? args.currency.trim() || "EUR" : account.currency;
     const nextInitialBalance = args.initialBalance ?? account.initialBalance;
+    const nextParentAccountId = args.parentAccountId ?? account.parentAccountId;
+    const nextCreditLimit = args.creditLimit ?? account.creditLimit;
+    const nextPaymentDay = args.paymentDay ?? account.paymentDay;
+    const nextInstallmentMonths = args.installmentMonths ?? account.installmentMonths;
+    const nextInterestRate = args.interestRate ?? account.interestRate;
+
+    if (nextType === "credit" && !nextParentAccountId) {
+      throw new Error("Las cuentas de crédito requieren una cuenta principal");
+    }
+
+    if (nextPaymentDay !== undefined && (nextPaymentDay < 0 || nextPaymentDay > 31)) {
+      throw new Error("El día de pago debe ser entre 1 y 31, o 0 para último día");
+    }
+
+    if (nextInstallmentMonths !== undefined && nextInstallmentMonths < 1) {
+      throw new Error("Los meses de pago a plazos deben ser al menos 1");
+    }
+
+    if (nextInterestRate !== undefined && nextInterestRate < 0) {
+      throw new Error("El tipo de interés no puede ser negativo");
+    }
 
     await ctx.db.patch(account._id, {
       name: nextName,
@@ -189,6 +251,11 @@ export const updateAccount = mutation({
       currentBalance: nextInitialBalance,
       isDeleted: args.archived ?? false ? true : account.isDeleted,
       updatedAt: Date.now(),
+      parentAccountId: nextParentAccountId,
+      creditLimit: nextCreditLimit,
+      paymentDay: nextPaymentDay,
+      installmentMonths: nextInstallmentMonths,
+      interestRate: nextInterestRate,
     });
 
     return { ok: true };

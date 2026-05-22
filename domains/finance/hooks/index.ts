@@ -25,7 +25,7 @@ export {
 export { useFinanceTransactions } from './useFinanceTransactions';
 export { useLoanForm } from './useLoanForm';
 export { useMonthlySummary } from './useMonthlySummary';
-export { usePlanForm } from './usePlanForm';
+export { useRecurringForm } from './useRecurringForm';
 export { useShareAccountModal, type UseShareAccountModalReturn } from './useShareAccountModal';
 export { useTransactionForm } from './useTransactionForm';
 export { useTransactions } from './useTransactions';

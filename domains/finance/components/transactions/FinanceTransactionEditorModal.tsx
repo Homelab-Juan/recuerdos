@@ -5,15 +5,11 @@ import { useTheme } from '@/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import React from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
-
-type AccountOption = {
-  id: Id<'finance_accounts'>;
-  name: string;
-};
+import { OptionChipGroup } from '../forms/OptionChipGroup';
 
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'saving' | 'loan_payment';
 
@@ -40,7 +36,6 @@ type FinanceTransactionEditorModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseTransactionFormReturn;
-  accounts: AccountOption[];
 };
 
 function KindChip({
@@ -59,7 +54,7 @@ function KindChip({
   );
 }
 
-export function FinanceTransactionEditorModal({ visible, onClose, form, accounts }: FinanceTransactionEditorModalProps) {
+export function FinanceTransactionEditorModal({ visible, onClose, form }: FinanceTransactionEditorModalProps) {
   const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [showDatePicker, setShowDatePicker] = React.useState(false);
@@ -83,6 +78,12 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, accounts
       setShowDatePicker(false);
     }
   }, [visible]);
+
+  const accountOptions = form.accounts.map((a) => ({ value: a.id, label: a.name }));
+  const categoryOptions = form.parentCategories.map((c) => ({ value: c.id, label: c.name }));
+  const toAccountOptions = form.accounts
+    .filter((a) => a.id !== form.accountId)
+    .map((a) => ({ value: a.id, label: a.name }));
 
   return (
     <SharedEditorModal
@@ -165,61 +166,36 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, accounts
         ) : null}
       </View>
 
-      <View style={styles.section}>
-        <Micro color="subtext" style={styles.fieldLabel}>{t('finance.account').toUpperCase()}</Micro>
-        <Pressable
-          style={[
-            styles.fieldInput,
-            {
-              borderColor: colors.border,
-              backgroundColor: colors.card,
-              justifyContent: 'center',
-            },
-          ]}
-          onPress={form.handleAccountCycle}
-        >
-          <Caption style={[styles.fieldInputText, { color: form.accountId ? colors.text : colors.subtext }]}>
-            {form.selectedAccount?.name ?? t('finance.primary_account')}
-          </Caption>
-        </Pressable>
-      </View>
-
-      <View style={styles.section}>
-        <Micro color="subtext" style={styles.fieldLabel}>{t('finance.category').toUpperCase()}</Micro>
-        <TextInput
-          value={form.categoryText}
-          onChangeText={form.setCategoryText}
-          style={[
-            styles.fieldInput,
-            {
-              color: colors.text,
-              borderColor: colors.border,
-              backgroundColor: colors.card,
-            },
-          ]}
-          placeholder={t('finance.category_placeholder')}
-          placeholderTextColor={colors.subtext}
-        />
-      </View>
-
-      {form.kind === 'transfer' ? (
+      {accountOptions.length > 0 && (
         <View style={styles.section}>
-          <Micro color="subtext" style={styles.fieldLabel}>{t('finance.to_account').toUpperCase()}</Micro>
-          <Pressable
-            style={[
-              styles.fieldInput,
-              {
-                borderColor: colors.border,
-                backgroundColor: colors.card,
-                justifyContent: 'center',
-              },
-            ]}
-            onPress={form.handleToAccountCycle}
-          >
-            <Caption style={[styles.fieldInputText, { color: form.toAccountId ? colors.text : colors.subtext }]}>
-              {accounts.find((account) => account.id === form.toAccountId)?.name ?? t('finance.select_account')}
-            </Caption>
-          </Pressable>
+          <OptionChipGroup
+            label={t('finance.account').toUpperCase()}
+            value={form.accountId ?? ''}
+            onChange={(value) => form.setAccountId(value as Id<'finance_accounts'>)}
+            options={accountOptions}
+          />
+        </View>
+      )}
+
+      {categoryOptions.length > 0 && (
+        <View style={styles.section}>
+          <OptionChipGroup
+            label={t('finance.category').toUpperCase()}
+            value={form.categoryId ?? ''}
+            onChange={(value) => form.setCategoryText(value as Id<'finance_categories'>)}
+            options={categoryOptions}
+          />
+        </View>
+      )}
+
+      {form.kind === 'transfer' && toAccountOptions.length > 0 ? (
+        <View style={styles.section}>
+          <OptionChipGroup
+            label={t('finance.to_account').toUpperCase()}
+            value={form.toAccountId ?? ''}
+            onChange={(value) => form.setToAccountId(value as Id<'finance_accounts'>)}
+            options={toAccountOptions}
+          />
         </View>
       ) : null}
 

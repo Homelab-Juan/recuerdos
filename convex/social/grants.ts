@@ -5,6 +5,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import {
+    FINANCE_SHARE_CATEGORY_ENTITY_TYPE,
     FINANCE_SHARE_DOMAIN_ID,
     FINANCE_SHARE_ROOT_ENTITY_TYPE,
 } from "../finance/shareTraversal";
@@ -37,6 +38,25 @@ function isFinanceAccountRoot(root: {
   );
 }
 
+function isFinanceCategoryRoot(root: {
+  domainId: string;
+  entityType: string;
+  entityId: string;
+}): boolean {
+  return (
+    root.domainId === FINANCE_SHARE_DOMAIN_ID &&
+    root.entityType === FINANCE_SHARE_CATEGORY_ENTITY_TYPE
+  );
+}
+
+function isFinanceGrantRoot(root: {
+  domainId: string;
+  entityType: string;
+  entityId: string;
+}): boolean {
+  return isFinanceAccountRoot(root) || isFinanceCategoryRoot(root);
+}
+
 async function requireCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Id<"users">> {
   const userId = await getAuthUserId(ctx);
   if (!userId) {
@@ -51,6 +71,13 @@ async function loadFinanceAccount(
   accountId: Id<"finance_accounts">,
 ): Promise<Doc<"finance_accounts"> | null> {
   return await ctx.db.get(accountId);
+}
+
+async function loadFinanceCategory(
+  ctx: QueryCtx | MutationCtx,
+  categoryId: Id<"finance_categories">,
+): Promise<Doc<"finance_categories"> | null> {
+  return await ctx.db.get(categoryId);
 }
 
 async function loadMatchingGrantRows(
@@ -109,18 +136,26 @@ export const createFinanceGrant = mutation({
   handler: async (ctx, args) => {
     const ownerId = await requireCurrentUser(ctx);
 
-    if (!isFinanceAccountRoot(args.root)) {
-      throw new Error("Finance grants can only target account roots");
+    if (!isFinanceGrantRoot(args.root)) {
+      throw new Error("Finance grants can only target account or category roots");
     }
 
     if (args.granteeId === ownerId) {
       throw new Error("Cannot create a grant for yourself");
     }
 
-    const accountId = args.root.entityId as Id<"finance_accounts">;
-    const account = await loadFinanceAccount(ctx, accountId);
-    if (!account || account.userId !== ownerId) {
-      throw new Error("Not authorized");
+    if (isFinanceAccountRoot(args.root)) {
+      const accountId = args.root.entityId as Id<"finance_accounts">;
+      const account = await loadFinanceAccount(ctx, accountId);
+      if (!account || account.userId !== ownerId) {
+        throw new Error("Not authorized");
+      }
+    } else if (isFinanceCategoryRoot(args.root)) {
+      const categoryId = args.root.entityId as Id<"finance_categories">;
+      const category = await loadFinanceCategory(ctx, categoryId);
+      if (!category || category.userId !== ownerId) {
+        throw new Error("Not authorized");
+      }
     }
 
     const matchingGrants = await loadMatchingGrantRows(ctx, ownerId, args.granteeId);
@@ -171,14 +206,22 @@ export const listGrantsForFinanceEntity = query({
   handler: async (ctx, args) => {
     const ownerId = await requireCurrentUser(ctx);
 
-    if (!isFinanceAccountRoot(args.root)) {
-      throw new Error("Finance grants can only target account roots");
+    if (!isFinanceGrantRoot(args.root)) {
+      throw new Error("Finance grants can only target account or category roots");
     }
 
-    const accountId = args.root.entityId as Id<"finance_accounts">;
-    const account = await loadFinanceAccount(ctx, accountId);
-    if (!account || account.userId !== ownerId) {
-      throw new Error("Not authorized");
+    if (isFinanceAccountRoot(args.root)) {
+      const accountId = args.root.entityId as Id<"finance_accounts">;
+      const account = await loadFinanceAccount(ctx, accountId);
+      if (!account || account.userId !== ownerId) {
+        throw new Error("Not authorized");
+      }
+    } else if (isFinanceCategoryRoot(args.root)) {
+      const categoryId = args.root.entityId as Id<"finance_categories">;
+      const category = await loadFinanceCategory(ctx, categoryId);
+      if (!category || category.userId !== ownerId) {
+        throw new Error("Not authorized");
+      }
     }
 
     const grants = await loadOwnerGrantRows(ctx, ownerId);

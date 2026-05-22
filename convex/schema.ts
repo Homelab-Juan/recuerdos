@@ -591,17 +591,23 @@ const schema = defineSchema({
     userId: v.id("users"),
     groupId: v.optional(v.id("finance_groups")),
     name: v.string(),
-    type: v.union(v.literal("bank"), v.literal("cash"), v.literal("virtual"), v.literal("saving")),
+    type: v.union(v.literal("checking"), v.literal("savings"), v.literal("investment"), v.literal("credit")),
     currency: v.string(),
     initialBalance: v.number(),
     currentBalance: v.number(),
     isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
+    parentAccountId: v.optional(v.id("finance_accounts")),
+    creditLimit: v.optional(v.number()),
+    paymentDay: v.optional(v.number()),
+    installmentMonths: v.optional(v.number()),
+    interestRate: v.optional(v.number()),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
-    .index("by_userId_type", ["userId", "type"]),
+    .index("by_userId_type", ["userId", "type"])
+    .index("by_parentAccountId", ["parentAccountId"]),
 
   finance_categories: defineTable({
     userId: v.id("users"),
@@ -620,30 +626,30 @@ const schema = defineSchema({
     .index("by_userId_type", ["userId", "type"])
     .index("by_parentId", ["parentId"]),
 
-  finance_plans: defineTable({
+  finance_recurring: defineTable({
     userId: v.id("users"),
     groupId: v.optional(v.id("finance_groups")),
+    accountId: v.id("finance_accounts"),
     categoryId: v.id("finance_categories"),
+    name: v.string(),
     amount: v.number(),
-    frequency: v.union(v.literal("monthly"), v.literal("yearly"), v.literal("custom")),
-    month: v.optional(v.number()),
-    startDate: v.string(),
-    endDate: v.optional(v.string()),
-    type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan_payment")),
-    proration: v.union(v.literal("none"), v.literal("monthly")),
-    variability: v.union(v.literal("fixed"), v.literal("variable")),
+    kind: v.union(v.literal("income"), v.literal("expense")),
+    frequency: v.literal("monthly"),
+    dayOfMonth: v.number(),
+    hour: v.number(),
+    isActive: v.boolean(),
     isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
-    .index("by_userId_categoryId", ["userId", "categoryId"])
-    .index("by_userId_startDate", ["userId", "startDate"]),
+    .index("by_userId_accountId", ["userId", "accountId"]),
 
   finance_loans: defineTable({
     userId: v.id("users"),
     groupId: v.optional(v.id("finance_groups")),
+    accountId: v.optional(v.id("finance_accounts")),
     name: v.string(),
     principal: v.number(),
     interestRate: v.number(),
@@ -658,7 +664,8 @@ const schema = defineSchema({
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
-    .index("by_userId_startDate", ["userId", "startDate"]),
+    .index("by_userId_startDate", ["userId", "startDate"])
+    .index("by_accountId_isDeleted", ["accountId", "isDeleted"]),
 
   finance_savings: defineTable({
     userId: v.id("users"),

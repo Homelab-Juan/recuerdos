@@ -26,7 +26,7 @@ async function createTestContext() {
       userId: owner,
       groupId: undefined,
       name: "Shared account",
-      type: "bank",
+      type: "checking",
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,

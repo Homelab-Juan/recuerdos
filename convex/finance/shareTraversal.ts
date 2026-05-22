@@ -3,6 +3,7 @@ import type { EntityRef, EntityRootRef, ResolvedGrant } from "../shared/social";
 
 export const FINANCE_SHARE_DOMAIN_ID = "finance";
 export const FINANCE_SHARE_ROOT_ENTITY_TYPE = "account";
+export const FINANCE_SHARE_CATEGORY_ENTITY_TYPE = "category";
 export const FINANCE_SHARE_MAX_DEPTH = 3;
 export const FINANCE_SHARE_MAX_FANOUT = 100;
 const FINANCE_SHARE_TRACKER_TYPE = "finance_transaction";
@@ -11,13 +12,17 @@ export type FinanceShareEntityType =
   | "account"
   | "transaction"
   | "category"
-  | "plan"
-  | "loan";
+  | "loan"
+  | "recurring";
 
 export interface FinanceShareTraversalLookup {
   getAccount(
     accountId: Id<"finance_accounts">,
   ): Promise<Doc<"finance_accounts"> | null>;
+
+  getCategory(
+    categoryId: Id<"finance_categories">,
+  ): Promise<Doc<"finance_categories"> | null>;
 
   listTransactionsByAccount(
     accountId: Id<"finance_accounts">,
@@ -29,15 +34,25 @@ export interface FinanceShareTraversalLookup {
     limit: number,
   ): Promise<readonly Doc<"finance_categories">[]>;
 
-  listPlansByCategoryIds(
-    categoryIds: readonly Id<"finance_categories">[],
+  listCategoriesByParentId(
+    parentId: Id<"finance_categories">,
     limit: number,
-  ): Promise<readonly Doc<"finance_plans">[]>;
+  ): Promise<readonly Doc<"finance_categories">[]>;
 
   listLoansByIds(
     loanIds: readonly Id<"finance_loans">[],
     limit: number,
   ): Promise<readonly Doc<"finance_loans">[]>;
+
+  listLoansByAccountId(
+    accountId: Id<"finance_accounts">,
+    limit: number,
+  ): Promise<readonly Doc<"finance_loans">[]>;
+
+  listRecurringByAccountId(
+    accountId: Id<"finance_accounts">,
+    limit: number,
+  ): Promise<readonly Doc<"finance_recurring">[]>;
 }
 
 export interface FinanceShareTraversalOptions {
@@ -49,8 +64,8 @@ export interface FinanceShareTraversalResult {
   account: EntityRef | null;
   transactions: EntityRef[];
   categories: EntityRef[];
-  plans: EntityRef[];
   loans: EntityRef[];
+  recurring: EntityRef[];
 }
 
 function createEntityRef(
@@ -66,8 +81,12 @@ function createEntityRef(
   };
 }
 
-function isFinanceGrantRoot(root: EntityRootRef): boolean {
+function isFinanceAccountRoot(root: EntityRootRef): boolean {
   return root.domainId === FINANCE_SHARE_DOMAIN_ID && root.entityType === FINANCE_SHARE_ROOT_ENTITY_TYPE;
+}
+
+function isFinanceCategoryRoot(root: EntityRootRef): boolean {
+  return root.domainId === FINANCE_SHARE_DOMAIN_ID && root.entityType === FINANCE_SHARE_CATEGORY_ENTITY_TYPE;
 }
 
 function dedupeRefs(refs: readonly EntityRef[]): EntityRef[] {
@@ -101,12 +120,51 @@ function coerceCategoryRef(category: Doc<"finance_categories">): EntityRef {
   return createEntityRef(category.userId, "category", category._id);
 }
 
-function coercePlanRef(plan: Doc<"finance_plans">): EntityRef {
-  return createEntityRef(plan.userId, "plan", plan._id);
-}
-
 function coerceLoanRef(loan: Doc<"finance_loans">): EntityRef {
   return createEntityRef(loan.userId, "loan", loan._id);
+}
+
+function coerceRecurringRef(recurring: Doc<"finance_recurring">): EntityRef {
+  return createEntityRef(recurring.userId, "recurring", recurring._id);
+}
+
+async function resolveCategoryVisibleEntities(
+  grant: ResolvedGrant,
+  lookup: FinanceShareTraversalLookup,
+  maxDepth: number,
+  maxFanout: number,
+): Promise<FinanceShareTraversalResult> {
+  const categoryId = grant.root.entityId as Id<"finance_categories">;
+  const category = await lookup.getCategory(categoryId);
+  if (!category || category.userId !== grant.ownerId || category.isDeleted) {
+    return {
+      account: null,
+      transactions: [],
+      categories: [],
+      loans: [],
+      recurring: [],
+    };
+  }
+
+  const categoryRef = coerceCategoryRef(category);
+  const categoryRefs: EntityRef[] = [categoryRef];
+
+  if (maxDepth >= 1) {
+    const childDocs = await lookup.listCategoriesByParentId(category._id, maxFanout);
+    for (const child of childDocs) {
+      if (!child.isDeleted && child.parentId === category._id) {
+        categoryRefs.push(coerceCategoryRef(child));
+      }
+    }
+  }
+
+  return {
+    account: null,
+    transactions: [],
+    categories: dedupeRefs(categoryRefs),
+    loans: [],
+    recurring: [],
+  };
 }
 
 export async function resolveFinanceVisibleEntities(
@@ -118,13 +176,27 @@ export async function resolveFinanceVisibleEntities(
   const maxDepth = options.maxDepth ?? FINANCE_SHARE_MAX_DEPTH;
   const maxFanout = options.maxFanout ?? FINANCE_SHARE_MAX_FANOUT;
 
-  if (!grant.isActive || !isFinanceGrantRoot(grant.root) || maxDepth < 0) {
+  if (!grant.isActive || maxDepth < 0) {
     return {
       account: null,
       transactions: [],
       categories: [],
-      plans: [],
       loans: [],
+      recurring: [],
+    };
+  }
+
+  if (isFinanceCategoryRoot(grant.root)) {
+    return resolveCategoryVisibleEntities(grant, lookup, maxDepth, maxFanout);
+  }
+
+  if (!isFinanceAccountRoot(grant.root)) {
+    return {
+      account: null,
+      transactions: [],
+      categories: [],
+      loans: [],
+      recurring: [],
     };
   }
 
@@ -135,8 +207,8 @@ export async function resolveFinanceVisibleEntities(
       account: null,
       transactions: [],
       categories: [],
-      plans: [],
       loans: [],
+      recurring: [],
     };
   }
 
@@ -148,8 +220,8 @@ export async function resolveFinanceVisibleEntities(
       account: accountRef,
       transactions: [],
       categories: [],
-      plans: [],
       loans: [],
+      recurring: [],
     };
   }
 
@@ -176,13 +248,20 @@ export async function resolveFinanceVisibleEntities(
     }
   }
 
+  const accountLoanDocs = await lookup.listLoansByAccountId(account._id, maxFanout);
+  for (const loan of accountLoanDocs) {
+    if (!loan.isDeleted && loan.accountId === account._id) {
+      loanIds.add(loan._id);
+    }
+  }
+
   if (maxDepth === 1) {
     return {
       account: accountRef,
       transactions: dedupeRefs(transactionRefs),
       categories: [],
-      plans: [],
       loans: [],
+      recurring: [],
     };
   }
 
@@ -200,19 +279,10 @@ export async function resolveFinanceVisibleEntities(
       account: accountRef,
       transactions: dedupeRefs(transactionRefs),
       categories: dedupeRefs(categoryRefs),
-      plans: [],
       loans: [],
+      recurring: [],
     };
   }
-
-  const planDocs =
-    categoryIds.size > 0
-      ? await lookup.listPlansByCategoryIds(Array.from(categoryIds), maxFanout)
-      : [];
-  const planRefs = planDocs
-    .filter((plan) => categoryIds.has(plan.categoryId) && !plan.isDeleted)
-    .slice(0, maxFanout)
-    .map(coercePlanRef);
 
   const loanDocs =
     loanIds.size > 0
@@ -223,12 +293,36 @@ export async function resolveFinanceVisibleEntities(
     .slice(0, maxFanout)
     .map(coerceLoanRef);
 
+  const recurringDocs = await lookup.listRecurringByAccountId(account._id, maxFanout);
+  const recurringRefs = recurringDocs
+    .filter((r) => !r.isDeleted && r.isActive && r.accountId === account._id)
+    .slice(0, maxFanout)
+    .map(coerceRecurringRef);
+
+  for (const recurring of recurringDocs) {
+    if (!recurring.isDeleted && recurring.isActive && recurring.accountId === account._id && recurring.categoryId) {
+      categoryIds.add(recurring.categoryId);
+    }
+  }
+
+  const recurringCategoryDocs =
+    categoryIds.size > 0
+      ? await lookup.listCategoriesByIds(Array.from(categoryIds), maxFanout)
+      : [];
+  const allCategoryRefs = dedupeRefs([
+    ...categoryRefs,
+    ...recurringCategoryDocs
+      .filter((c) => categoryIds.has(c._id) && !c.isDeleted)
+      .slice(0, maxFanout)
+      .map(coerceCategoryRef),
+  ]);
+
   return {
     account: accountRef,
     transactions: dedupeRefs(transactionRefs),
-    categories: dedupeRefs(categoryRefs),
-    plans: dedupeRefs(planRefs),
+    categories: allCategoryRefs,
     loans: dedupeRefs(loanRefs),
+    recurring: dedupeRefs(recurringRefs),
   };
 }
 
@@ -239,7 +333,7 @@ export function flattenFinanceVisibleEntities(
     ...(result.account ? [result.account] : []),
     ...result.transactions,
     ...result.categories,
-    ...result.plans,
     ...result.loans,
+    ...result.recurring,
   ]);
 }

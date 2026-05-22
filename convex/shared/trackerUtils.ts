@@ -70,6 +70,7 @@ export async function ensureTrackerByType(
   userId: Id<"users">,
   type: string,
   name: string,
+  initialConfig?: Record<string, unknown>,
 ): Promise<Doc<"userTrackers">> {
   const existing = await getTrackerByType(ctx, userId, type);
   if (existing) return existing as Doc<"userTrackers">;
@@ -81,7 +82,7 @@ export async function ensureTrackerByType(
     name,
     enabled: true,
     sortOrder: 0,
-    config: {},
+    config: initialConfig ?? {},
     lastEventAt: undefined,
     archivedAt: undefined,
   });

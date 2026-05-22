@@ -5,13 +5,12 @@ import { toDayKey } from '../utils';
 import type { FinanceTransactionFilter } from './useFinanceScreenData';
 
 export function useFinanceTransactions() {
-  const now = new Date();
   const monthKey = toDayKey(new Date()).slice(0, 7);
   const [filter, setFilter] = useState<FinanceTransactionFilter>('all');
 
   const data = useFinanceTransactionsData(monthKey, filter);
   const accountList = data.accounts.map((a) => ({ id: a.id, name: a.name }));
-  const form = useTransactionForm(accountList, data.leafCategories);
+  const form = useTransactionForm(accountList, data.parentCategoriesForSelector);
 
   return {
     isLoading: data.isLoading,

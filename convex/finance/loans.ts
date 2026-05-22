@@ -20,6 +20,7 @@ export type FinanceLoanData = {
   startDate: string;
   type: (typeof LOAN_TYPES)[number];
   monthlyPayment: number;
+  accountId?: Id<"finance_accounts">;
   groupId?: Id<"finance_groups">;
 };
 
@@ -51,8 +52,14 @@ async function requireOwnedLoan(
   if (!loan || loan.isDeleted) {
     throw new Error("Elemento no encontrado");
   }
-  assertUserHasAccess(loan, userId, userGroupIds);
-  return loan;
+  if (loan.userId === userId) return loan;
+  if (loan.groupId && userGroupIds.includes(loan.groupId)) return loan;
+  if (loan.accountId) {
+    const account = await ctx.db.get(loan.accountId);
+    if (account && account.userId === userId) return loan;
+    if (account && account.groupId && userGroupIds.includes(account.groupId)) return loan;
+  }
+  throw new Error("Elemento no encontrado");
 }
 
 function readLoanData(item: Doc<"finance_loans">): FinanceLoanData {
@@ -64,6 +71,7 @@ function readLoanData(item: Doc<"finance_loans">): FinanceLoanData {
     startDate: item.startDate,
     type: item.type,
     monthlyPayment: item.monthlyPayment,
+    ...(item.accountId ? { accountId: item.accountId } : {}),
     ...(item.groupId ? { groupId: item.groupId } : {}),
   };
 }
@@ -81,7 +89,7 @@ export async function getFinanceLoans(
     return collectSharedDocs(snapshots, (snapshot) => snapshot.loans);
   }
 
-  const [sharedSnapshots, ownedRows] = await Promise.all([
+  const [sharedSnapshots, ownedRows, loansByAccount] = await Promise.all([
     loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
     (async () => {
       if (normalizedScope.scope === "personal") {
@@ -116,11 +124,30 @@ export async function getFinanceLoans(
 
       return [...personalRows, ...groupedRows.flat()];
     })(),
+    (async () => {
+      const userAccounts = await ctx.db
+        .query("finance_accounts")
+        .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+        .take(MAX_SCOPED_QUERY_ROWS);
+
+      const loansByAccount = await Promise.all(
+        userAccounts.map((account) =>
+          ctx.db
+            .query("finance_loans")
+            .withIndex("by_accountId_isDeleted", (q) => q.eq("accountId", account._id).eq("isDeleted", false))
+            .take(MAX_SCOPED_QUERY_ROWS)
+        )
+      );
+
+      return loansByAccount.flat();
+    })(),
   ]);
 
   const sharedLoans = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.loans);
+  const allLoans = [...ownedRows, ...sharedLoans, ...loansByAccount];
+
   const seen = new Set<string>();
-  return [...ownedRows, ...sharedLoans].filter((row) => {
+  return allLoans.filter((row) => {
     if (seen.has(row._id)) return false;
     seen.add(row._id);
     return true;
@@ -131,6 +158,7 @@ export const createLoan = mutation({
   args: {
     name: v.string(),
     groupId: v.optional(v.id("finance_groups")),
+    accountId: v.optional(v.id("finance_accounts")),
     principal: v.number(),
     interestRate: v.number(),
     termMonths: v.number(),
@@ -153,6 +181,7 @@ export const createLoan = mutation({
     const id = await ctx.db.insert("finance_loans", {
       userId,
       groupId: args.groupId,
+      accountId: args.accountId,
       name: args.name.trim(),
       principal: args.principal,
       interestRate: args.interestRate,
@@ -166,6 +195,76 @@ export const createLoan = mutation({
     });
 
     return { id };
+  },
+});
+
+export const updateLoan = mutation({
+  args: {
+    loanId: v.id("finance_loans"),
+    groupId: v.optional(v.id("finance_groups")),
+    accountId: v.optional(v.id("finance_accounts")),
+    name: v.optional(v.string()),
+    principal: v.optional(v.number()),
+    interestRate: v.optional(v.number()),
+    termMonths: v.optional(v.number()),
+    startDate: v.optional(v.string()),
+    type: v.optional(v.union(v.literal("external"), v.literal("internal"))),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
+
+    if (args.groupId !== undefined && args.groupId !== loan.groupId) {
+      throw new Error("No se permite mover prestamos entre scopes");
+    }
+
+    const nextName = args.name !== undefined ? args.name.trim() : loan.name;
+    const nextPrincipal = args.principal ?? loan.principal;
+    const nextInterestRate = args.interestRate ?? loan.interestRate;
+    const nextTermMonths = args.termMonths ?? loan.termMonths;
+    const nextStartDate = args.startDate ?? loan.startDate;
+    const nextType = args.type ?? loan.type;
+
+    if (!(nextPrincipal > 0)) throw new Error("Principal invalido");
+    if (!(nextTermMonths > 0)) throw new Error("Plazo invalido");
+    if (!LOAN_TYPE_SET.has(nextType)) throw new Error("Tipo de prestamo invalido");
+    if (nextStartDate) ensureDayKey(nextStartDate);
+
+    const monthlyPayment = calculateMonthlyPayment(nextPrincipal, nextInterestRate, Math.round(nextTermMonths));
+
+    await ctx.db.patch(loan._id, {
+      groupId: args.groupId ?? loan.groupId,
+      accountId: args.accountId ?? loan.accountId,
+      name: nextName,
+      principal: nextPrincipal,
+      interestRate: nextInterestRate,
+      termMonths: Math.round(nextTermMonths),
+      startDate: nextStartDate,
+      monthlyPayment,
+      type: nextType,
+      updatedAt: Date.now(),
+    });
+
+    return { ok: true };
+  },
+});
+
+export const deleteLoan = mutation({
+  args: {
+    loanId: v.id("finance_loans"),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
+
+    await ctx.db.patch(loan._id, {
+      isDeleted: true,
+      updatedAt: Date.now(),
+    });
+
+    return { ok: true };
   },
 });
 
@@ -205,6 +304,8 @@ export const getLoanStatus = query({
 
         return {
           loanId: loan._id,
+          userId: loan.userId,
+          accountId: loan.accountId,
           name: data.name,
           principal: data.principal,
           interestRate: data.interestRate,

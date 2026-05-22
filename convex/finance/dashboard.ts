@@ -2,11 +2,9 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { toDayKey } from "../shared/dateUtils";
 import { getFinanceAccounts } from "./accounts";
 import { getFinanceCategories } from "./categories";
 import { getFinanceLoans } from "./loans";
-import { getFinancePlans } from "./plans";
 import { getFinanceSavings } from "./savings";
 import { getUserGroupIds } from "./scope";
 import {
@@ -29,14 +27,6 @@ function parseMonthKey(monthKey: string): { year: number; month: number } {
 
   return { year, month };
 }
-
-const FINANCE_TRACKER_TYPES = {
-  transaction: "finance_transaction",
-  account: "finance_account",
-  plan: "finance_plan",
-  loan: "finance_loan",
-  saving: "finance_saving",
-} as const;
 
 export function groupTotalsByCategory(
   categories: Doc<"finance_categories">[],
@@ -109,43 +99,10 @@ export function applyTransactionToAccountBalance(tx: FinanceTransactionData, acc
     return 0;
   }
 
-  if (tx.accountId !== accountId) return 0;  
+  if (tx.accountId !== accountId) return 0;
   
   if (tx.kind === "income") return tx.amount;
   return -tx.amount;
-}
-
-function getPlannedAmountForMonth(plan: Doc<"finance_plans">, monthKey: string): number {
-  if (!planAppliesToMonth(plan, monthKey)) return 0;
-
-  if (plan.frequency === "yearly" && plan.proration === "monthly") {
-    return calculateYearlyProratedMonthlyAmount(plan);
-  }
-
-  return plan.amount;
-}
-
-function planAppliesToMonth(plan: Doc<"finance_plans">, monthKey: string): boolean {
-  const { year, month } = parseMonthKey(monthKey);
-  const monthStart = `${year}-${String(month).padStart(2, '0')}-01`;
-  const monthEnd = toDayKey(new Date(Date.UTC(year, month, 0)));
-  
-  if (plan.startDate > monthEnd) return false;
-  if (plan.endDate && plan.endDate < monthStart) return false;
-
-  if (plan.frequency === "monthly") return true;
-  if (plan.frequency === "yearly") {
-    if (plan.proration === "monthly") {
-      return true;
-    }
-    return typeof plan.month === "number" && plan.month === month;
-  }
-
-  return true;
-}
-
-function calculateYearlyProratedMonthlyAmount(plan: Doc<"finance_plans">): number {
-  return plan.amount / 12;
 }
 
 export const getMonthlySummary = query({
@@ -172,23 +129,36 @@ export const getMonthlySummary = query({
 
     const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
 
-    const [categories, transactions] = await Promise.all([
+    const [categories, transactions, accounts] = await Promise.all([
       getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
       listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey),
+      getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
     ]);
 
     let income = 0;
     let expense = 0;
+    let creditExpense = 0;
     let savings = 0;
     let loanPayments = 0;
 
     const baseTotals = new Map<Id<"finance_categories">, number>();
+    const accountTypeMap = new Map<Id<"finance_accounts">, string>();
+    for (const account of accounts) {
+      accountTypeMap.set(account._id, account.type);
+    }
 
     for (const tx of transactions) {
       if (tx.kind === "transfer") continue;
 
       if (tx.kind === "income") income += tx.amount;
-      if (tx.kind === "expense") expense += tx.amount;
+      if (tx.kind === "expense") {
+        const accountType = accountTypeMap.get(tx.accountId);
+        if (accountType === "credit") {
+          creditExpense += tx.amount;
+        } else {
+          expense += tx.amount;
+        }
+      }
       if (tx.kind === "saving") savings += tx.amount;
       if (tx.kind === "loan_payment") loanPayments += tx.amount;
 
@@ -203,6 +173,7 @@ export const getMonthlySummary = query({
       monthKey: args.monthKey,
       income,
       expense,
+      creditExpense,
       savings,
       loanPayments,
       netBalance,
@@ -321,76 +292,6 @@ export const getAccountBalances = query({
   },
 });
 
-export const getPlannedVsActual = query({
-  args: {
-    monthKey: v.string(),
-    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-  },
-  handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
-    if (!userId) {
-      return {
-        monthKey: args.monthKey,
-        rows: [],
-      };
-    }
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    parseMonthKey(args.monthKey);
-    const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
-
-    const [plans, transactions, categories] = await Promise.all([
-      getFinancePlans(ctx, userId, userGroupIds, scopeArgs),
-      listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey),
-      getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
-    ]);
-
-    const plannedByCategory = new Map<Id<"finance_categories">, number>();
-    for (const planDoc of plans) {
-      if (planDoc.isDeleted) continue;
-      const plannedAmount = getPlannedAmountForMonth(planDoc, args.monthKey);
-      if (plannedAmount <= 0) continue;
-      plannedByCategory.set(planDoc.categoryId, (plannedByCategory.get(planDoc.categoryId) ?? 0) + plannedAmount);
-    }
-
-    const actualByCategory = new Map<Id<"finance_categories">, number>();
-    for (const tx of transactions) {
-      if (tx.kind === "transfer") continue;
-      actualByCategory.set(tx.categoryId, (actualByCategory.get(tx.categoryId) ?? 0) + tx.amount);
-    }
-
-    const categoryMap = new Map<Id<"finance_categories">, string>();
-    for (const category of categories) {
-      categoryMap.set(category._id, category.name);
-    }
-
-    const categoryIds = new Set<Id<"finance_categories">>([
-      ...plannedByCategory.keys(),
-      ...actualByCategory.keys(),
-    ]);
-
-    const rows = Array.from(categoryIds).map((categoryId) => {
-      const planned = plannedByCategory.get(categoryId) ?? 0;
-      const actual = actualByCategory.get(categoryId) ?? 0;
-      return {
-        monthKey: args.monthKey,
-        categoryId,
-        categoryName: categoryMap.get(categoryId) ?? "Categoria",
-        planned,
-        actual,
-        delta: actual - planned,
-      };
-    });
-
-    rows.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
-
-    return {
-      monthKey: args.monthKey,
-      rows,
-    };
-  },
-});
-
 export const getFinanceDashboard = query({
   args: {
     monthKey: v.string(),
@@ -406,6 +307,7 @@ export const getFinanceDashboard = query({
           monthKey: args.monthKey,
           income: 0,
           expense: 0,
+          creditExpense: 0,
           savings: 0,
           loanPayments: 0,
           netBalance: 0,
@@ -440,14 +342,26 @@ export const getFinanceDashboard = query({
 
     let income = 0;
     let expense = 0;
+    let creditExpense = 0;
     let savingsTotal = 0;
     let loanPayments = 0;
     const baseTotals = new Map<Id<"finance_categories">, number>();
+    const accountTypeMap = new Map<Id<"finance_accounts">, string>();
+    for (const account of accountDocs) {
+      accountTypeMap.set(account._id, account.type);
+    }
 
     for (const tx of monthTransactions) {
       if (tx.kind === "transfer") continue;
       if (tx.kind === "income") income += tx.amount;
-      if (tx.kind === "expense") expense += tx.amount;
+      if (tx.kind === "expense") {
+        const accountType = accountTypeMap.get(tx.accountId);
+        if (accountType === "credit") {
+          creditExpense += tx.amount;
+        } else {
+          expense += tx.amount;
+        }
+      }
       if (tx.kind === "saving") savingsTotal += tx.amount;
       if (tx.kind === "loan_payment") loanPayments += tx.amount;
       baseTotals.set(tx.categoryId, (baseTotals.get(tx.categoryId) ?? 0) + tx.amount);
@@ -457,6 +371,7 @@ export const getFinanceDashboard = query({
       monthKey: args.monthKey,
       income,
       expense,
+      creditExpense,
       savings: savingsTotal,
       loanPayments,
       netBalance: income - expense - savingsTotal - loanPayments,

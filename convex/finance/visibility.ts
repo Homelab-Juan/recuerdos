@@ -14,7 +14,6 @@ import { findBilateralGrants, findGroupGrants, isGroupMember } from "../social/g
 import { getFinanceAccounts, readAccountData } from "./accounts";
 import { getFinanceCategories } from "./categories";
 import { getFinanceLoans } from "./loans";
-import { getFinancePlans } from "./plans";
 import { getFinanceSavings } from "./savings";
 import { getUserGroupIds, matchesScope, type ScopeArgs } from "./scope";
 import { createFinanceDomainShareContract } from "./shareContract";
@@ -58,8 +57,8 @@ type SharedEntitySnapshot = {
   account: Doc<"finance_accounts">;
   transactions: Doc<"trackerEvents">[];
   categories: Doc<"finance_categories">[];
-  plans: Doc<"finance_plans">[];
   loans: Doc<"finance_loans">[];
+  recurring: Doc<"finance_recurring">[];
 };
 
 function isFinanceAccountRoot(root: AccessResolutionRequest["root"]): boolean {
@@ -130,6 +129,7 @@ function createFinanceTraversalLookup(
 ): FinanceShareTraversalLookup {
   return {
     getAccount: async (accountId) => await ctx.db.get(accountId),
+    getCategory: async (categoryId) => await ctx.db.get(categoryId),
     listTransactionsByAccount: async (accountId, limit) => {
       if (accountId !== account._id) {
         return [];
@@ -158,39 +158,41 @@ function createFinanceTraversalLookup(
       await Promise.all(categoryIds.slice(0, limit).map((categoryId) => ctx.db.get(categoryId))).then((rows) =>
         rows.filter((row): row is Doc<"finance_categories"> => row !== null),
       ),
-    listPlansByCategoryIds: async (categoryIds, limit) => {
-      const categorySet = new Set(categoryIds.slice(0, limit));
-
-      const [ownedPlans, groupedPlans] = await Promise.all([
-        Promise.all(
-          Array.from(categorySet).map(async (categoryId) => {
-            return await ctx.db
-              .query("finance_plans")
-              .withIndex("by_userId_categoryId", (q) =>
-                q.eq("userId", account.userId).eq("categoryId", categoryId),
-              )
-              .take(limit);
-          }),
-        ).then((rows) => rows.flat()),
-        account.groupId
-          ? ctx.db
-              .query("finance_plans")
-              .withIndex("by_groupId_isDeleted", (q) =>
-                q.eq("groupId", account.groupId!).eq("isDeleted", false),
-              )
-              .take(limit * 2)
-          : Promise.resolve([] as Doc<"finance_plans">[]),
-      ]);
-
-      return dedupeById([
-        ...ownedPlans,
-        ...groupedPlans.filter((row) => categorySet.has(row.categoryId)),
-      ]).slice(0, limit);
+    listCategoriesByParentId: async (parentId, limit) => {
+      return await ctx.db
+        .query("finance_categories")
+        .withIndex("by_parentId", (q) => q.eq("parentId", parentId))
+        .filter((q) => q.eq(q.field("isDeleted"), false))
+        .take(limit);
     },
     listLoansByIds: async (loanIds, limit) =>
       await Promise.all(loanIds.slice(0, limit).map((loanId) => ctx.db.get(loanId))).then((rows) =>
         rows.filter((row): row is Doc<"finance_loans"> => row !== null),
       ),
+    listLoansByAccountId: async (accountId, limit) => {
+      if (accountId !== account._id) {
+        return [];
+      }
+
+      return await ctx.db
+        .query("finance_loans")
+        .withIndex("by_accountId_isDeleted", (q) =>
+          q.eq("accountId", accountId).eq("isDeleted", false),
+        )
+        .take(limit);
+    },
+    listRecurringByAccountId: async (accountId, limit) => {
+      if (accountId !== account._id) {
+        return [];
+      }
+
+      return await ctx.db
+        .query("finance_recurring")
+        .withIndex("by_userId_accountId", (q) =>
+          q.eq("userId", account.userId).eq("accountId", accountId),
+        )
+        .take(limit);
+    },
   };
 }
 
@@ -257,26 +259,26 @@ async function loadSharedSnapshots(
     const visibleRefs = access.visibleEntities;
     const transactionIds = new Set<Id<"trackerEvents">>();
     const categoryIds = new Set<Id<"finance_categories">>();
-    const planIds = new Set<Id<"finance_plans">>();
     const loanIds = new Set<Id<"finance_loans">>();
+    const recurringIds = new Set<Id<"finance_recurring">>();
 
     for (const entity of visibleRefs) {
       if (entity.entityType === "transaction") {
         transactionIds.add(entity.entityId as Id<"trackerEvents">);
       } else if (entity.entityType === "category") {
         categoryIds.add(entity.entityId as Id<"finance_categories">);
-      } else if (entity.entityType === "plan") {
-        planIds.add(entity.entityId as Id<"finance_plans">);
       } else if (entity.entityType === "loan") {
         loanIds.add(entity.entityId as Id<"finance_loans">);
+      } else if (entity.entityType === "recurring") {
+        recurringIds.add(entity.entityId as Id<"finance_recurring">);
       }
     }
 
-    const [transactions, categories, plans, loans] = await Promise.all([
+    const [transactions, categories, loans, recurring] = await Promise.all([
       Promise.all(Array.from(transactionIds).map((transactionId) => ctx.db.get(transactionId))),
       Promise.all(Array.from(categoryIds).map((categoryId) => ctx.db.get(categoryId))),
-      Promise.all(Array.from(planIds).map((planId) => ctx.db.get(planId))),
       Promise.all(Array.from(loanIds).map((loanId) => ctx.db.get(loanId))),
+      Promise.all(Array.from(recurringIds).map((recurringId) => ctx.db.get(recurringId))),
     ]);
 
     snapshots.push({
@@ -285,8 +287,8 @@ async function loadSharedSnapshots(
       account,
       transactions: transactions.filter((row): row is Doc<"trackerEvents"> => row !== null),
       categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null),
-      plans: plans.filter((row): row is Doc<"finance_plans"> => row !== null),
       loans: loans.filter((row): row is Doc<"finance_loans"> => row !== null),
+      recurring: recurring.filter((row): row is Doc<"finance_recurring"> => row !== null && !row.isDeleted),
     });
   }
 
@@ -324,41 +326,6 @@ function parseMonthKey(monthKey: string): { year: number; month: number } {
   }
 
   return { year, month };
-}
-
-function planAppliesToMonth(plan: Doc<"finance_plans">, monthKey: string): boolean {
-  const { year, month } = parseMonthKey(monthKey);
-  const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
-  const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
-
-  if (plan.startDate > monthEnd) return false;
-  if (plan.endDate && plan.endDate < monthStart) return false;
-
-  if (plan.frequency === "monthly") return true;
-  if (plan.frequency === "yearly") {
-    if (plan.proration === "monthly") {
-      return true;
-    }
-    return typeof plan.month === "number" && plan.month === month;
-  }
-
-  return true;
-}
-
-function calculateYearlyProratedMonthlyAmount(plan: Doc<"finance_plans">): number {
-  return plan.amount / 12;
-}
-
-function getPlannedAmountForMonth(plan: Doc<"finance_plans">, monthKey: string): number {
-  if (!planAppliesToMonth(plan, monthKey)) {
-    return 0;
-  }
-
-  if (plan.frequency === "yearly" && plan.proration === "monthly") {
-    return calculateYearlyProratedMonthlyAmount(plan);
-  }
-
-  return plan.amount;
 }
 
 function groupTotalsByCategory(
@@ -622,9 +589,14 @@ export const listVisibleDashboardData = query({
 
       let income = 0;
       let expense = 0;
+      let creditExpense = 0;
       let savingsTotal = 0;
       let loanPayments = 0;
       const baseTotals = new Map<Id<"finance_categories">, number>();
+      const accountTypeMap = new Map<Id<"finance_accounts">, string>();
+      for (const account of ownedAccounts) {
+        accountTypeMap.set(account._id, account.type);
+      }
 
       for (const tx of monthTransactions) {
         if (tx.kind === "transfer") {
@@ -632,7 +604,14 @@ export const listVisibleDashboardData = query({
         }
 
         if (tx.kind === "income") income += tx.amount;
-        if (tx.kind === "expense") expense += tx.amount;
+        if (tx.kind === "expense") {
+          const accountType = accountTypeMap.get(tx.accountId);
+          if (accountType === "credit") {
+            creditExpense += tx.amount;
+          } else {
+            expense += tx.amount;
+          }
+        }
         if (tx.kind === "saving") savingsTotal += tx.amount;
         if (tx.kind === "loan_payment") loanPayments += tx.amount;
 
@@ -643,6 +622,7 @@ export const listVisibleDashboardData = query({
         monthKey: args.monthKey,
         income,
         expense,
+        creditExpense,
         savings: savingsTotal,
         loanPayments,
         netBalance: income - expense - savingsTotal - loanPayments,
@@ -660,6 +640,11 @@ export const listVisibleDashboardData = query({
           initialBalance: account.initialBalance,
           movement,
           balance: account.initialBalance + movement,
+          parentAccountId: account.parentAccountId,
+          creditLimit: account.creditLimit,
+          paymentDay: account.paymentDay,
+          installmentMonths: account.installmentMonths,
+          interestRate: account.interestRate,
         };
       });
 
@@ -719,10 +704,9 @@ export const listVisibleDashboardData = query({
       };
     }
 
-    const [ownedCategories, ownedPlans, ownedLoans, ownedSavings, ownedMonthTransactions, ownedAllTransactions, ownedAccounts, sharedSnapshots] =
+    const [ownedCategories, ownedLoans, ownedSavings, ownedMonthTransactions, ownedAllTransactions, ownedAccounts, sharedSnapshots] =
       await Promise.all([
         getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
-        getFinancePlans(ctx, userId, userGroupIds, scopeArgs),
         getFinanceLoans(ctx, userId, userGroupIds, scopeArgs),
         getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
         listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey),
@@ -733,29 +717,29 @@ export const listVisibleDashboardData = query({
 
     const sharedAccounts = collectSharedDocs(sharedSnapshots, (snapshot) => [snapshot.account]);
     const sharedCategories = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.categories);
-    const sharedPlans = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.plans);
     const sharedLoans = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.loans);
-    const sharedTransactions = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.transactions)
-      .map(projectTransactionRow)
-      .filter((row): row is VisibleTransactionRow => row !== null);
 
     const categories = dedupeById([...ownedCategories, ...sharedCategories]);
-    const plans = dedupeById([...ownedPlans, ...sharedPlans]);
     const loans = dedupeById([...ownedLoans, ...sharedLoans]);
     const accounts = dedupeById([...ownedAccounts, ...sharedAccounts]);
-    const monthTransactions = filterVisibleTransactions([...ownedMonthTransactions, ...sharedTransactions], {
+    const monthTransactions = filterVisibleTransactions(ownedMonthTransactions, {
       monthKey: args.monthKey,
       scope: scopeArgs,
     });
-    const allTransactions = filterVisibleTransactions([...ownedAllTransactions, ...sharedTransactions], {
+    const allTransactions = filterVisibleTransactions(ownedAllTransactions, {
       scope: scopeArgs,
     });
 
     let income = 0;
     let expense = 0;
+    let creditExpense = 0;
     let savingsTotal = 0;
     let loanPayments = 0;
     const baseTotals = new Map<Id<"finance_categories">, number>();
+    const accountTypeMap = new Map<Id<"finance_accounts">, string>();
+    for (const account of accounts) {
+      accountTypeMap.set(account._id, account.type);
+    }
 
     for (const tx of monthTransactions) {
       if (tx.kind === "transfer") {
@@ -763,7 +747,14 @@ export const listVisibleDashboardData = query({
       }
 
       if (tx.kind === "income") income += tx.amount;
-      if (tx.kind === "expense") expense += tx.amount;
+      if (tx.kind === "expense") {
+        const accountType = accountTypeMap.get(tx.accountId);
+        if (accountType === "credit") {
+          creditExpense += tx.amount;
+        } else {
+          expense += tx.amount;
+        }
+      }
       if (tx.kind === "saving") savingsTotal += tx.amount;
       if (tx.kind === "loan_payment") loanPayments += tx.amount;
 
@@ -774,6 +765,7 @@ export const listVisibleDashboardData = query({
       monthKey: args.monthKey,
       income,
       expense,
+      creditExpense,
       savings: savingsTotal,
       loanPayments,
       netBalance: income - expense - savingsTotal - loanPayments,
@@ -791,6 +783,11 @@ export const listVisibleDashboardData = query({
         initialBalance: account.initialBalance,
         movement,
         balance: account.initialBalance + movement,
+        parentAccountId: account.parentAccountId,
+        creditLimit: account.creditLimit,
+        paymentDay: account.paymentDay,
+        installmentMonths: account.installmentMonths,
+        interestRate: account.interestRate,
       };
     });
 

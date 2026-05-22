@@ -20,8 +20,8 @@ export interface FinanceReadProjectionPartition {
   account: EntityRef[];
   transactions: EntityRef[];
   categories: EntityRef[];
-  plans: EntityRef[];
   loans: EntityRef[];
+  recurring: EntityRef[];
 }
 
 export interface FinanceReadProjection {
@@ -39,8 +39,8 @@ function groupEntitiesByOwner(entities: readonly EntityRef[]): FinanceReadProjec
       account: [],
       transactions: [],
       categories: [],
-      plans: [],
       loans: [],
+      recurring: [],
     };
 
     if (entity.entityType === "account") {
@@ -49,10 +49,10 @@ function groupEntitiesByOwner(entities: readonly EntityRef[]): FinanceReadProjec
       current.transactions.push(entity);
     } else if (entity.entityType === "category") {
       current.categories.push(entity);
-    } else if (entity.entityType === "plan") {
-      current.plans.push(entity);
     } else if (entity.entityType === "loan") {
       current.loans.push(entity);
+    } else if (entity.entityType === "recurring") {
+      current.recurring.push(entity);
     }
 
     partitions.set(entity.ownerId, current);

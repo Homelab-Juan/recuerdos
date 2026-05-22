@@ -40,7 +40,8 @@ export const listTransactions = query({
     if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
-    if (scopeArgs.scope === "shared") {
+    const isSharedScope = args.scope === "shared";
+    if (isSharedScope) {
       const rows = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
         monthKey: args.monthKey,
         accountId: args.accountId,
@@ -59,6 +60,16 @@ export const listTransactions = query({
 
     const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
     let docs: Doc<"trackerEvents">[] = [];
+
+    const sharedRows = !isSharedScope
+      ? await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
+          monthKey: args.monthKey,
+          accountId: args.accountId,
+          categoryId: args.categoryId,
+          kind: args.kind,
+          splitGroupId: args.splitGroupId,
+        })
+      : [];
 
     if (args.splitGroupId) {
       docs = await getScopedRows(
@@ -146,21 +157,27 @@ export const listTransactions = query({
       );
     }
 
-    const rows = docs
+    const ownedRows = docs
       .map(coerceTransactionFromDoc)
       .filter((row): row is NonNullable<typeof row> => row !== null)
       .filter((row) => !row.deletedAt)
       .filter((row) => matchesScope(row.groupId, scopeArgs))
       .filter((row) => (args.categoryId ? row.categoryId === args.categoryId : true))
       .filter((row) => (args.kind ? row.kind === args.kind : true))
+      .map(({ _id, ...data }) => ({ id: _id, ...data }));
+
+    const normalizedSharedRows = sharedRows.map(({ _id, ...data }) => ({ id: _id, ...data }));
+
+    const seen = new Set<string>();
+    const merged = [...ownedRows, ...normalizedSharedRows].filter((row) => {
+      if (seen.has(row.id)) return false;
+      seen.add(row.id);
+      return true;
+    });
+
+    const rows = merged
       .sort((a, b) => b.occurredAt - a.occurredAt)
-      .slice(0, MAX_LIST_TRANSACTIONS)
-      .map(({ _id, occurredAt, dayKey, deletedAt: _deletedAt, ...data }) => ({
-        id: _id,
-        occurredAt,
-        dayKey,
-        ...data,
-      }));
+      .slice(0, MAX_LIST_TRANSACTIONS);
 
     return rows;
   },

@@ -14,8 +14,8 @@ type FinanceTestGraph = {
   accounts: Map<Id<"finance_accounts">, Doc<"finance_accounts">>;
   transactions: Doc<"trackerEvents">[];
   categories: Doc<"finance_categories">[];
-  plans: Doc<"finance_plans">[];
   loans: Doc<"finance_loans">[];
+  recurring: Doc<"finance_recurring">[];
 };
 
 function createAccount(
@@ -98,28 +98,27 @@ function createCategory(
   } as Doc<"finance_categories">;
 }
 
-function createPlan(
-  overrides: Partial<Doc<"finance_plans">> & {
-    _id: Id<"finance_plans">;
+function createRecurring(
+  overrides: Partial<Doc<"finance_recurring">> & {
+    _id: Id<"finance_recurring">;
     userId: Id<"users">;
+    accountId: Id<"finance_accounts">;
     categoryId: Id<"finance_categories">;
   },
-): Doc<"finance_plans"> {
+): Doc<"finance_recurring"> {
   return {
     groupId: undefined,
+    name: "Recurring",
     amount: 1,
+    kind: "expense",
     frequency: "monthly",
-    month: undefined,
-    startDate: "2026-01-01",
-    endDate: undefined,
-    type: "expense",
-    proration: "none",
-    variability: "fixed",
+    dayOfMonth: 1,
+    isActive: true,
     isDeleted: false,
     createdAt: 0,
     updatedAt: 0,
     ...overrides,
-  } as Doc<"finance_plans">;
+  } as Doc<"finance_recurring">;
 }
 
 function createLoan(
@@ -148,17 +147,24 @@ function createLoan(
 function createLookup(graph: FinanceTestGraph): FinanceShareTraversalLookup {
   return {
     getAccount: vi.fn(async (accountId) => graph.accounts.get(accountId) ?? null),
+    getCategory: vi.fn(async (categoryId) => graph.categories.find((c) => c._id === categoryId) ?? null),
     listTransactionsByAccount: vi.fn(async (accountId, limit) =>
       graph.transactions.filter((transaction) => transaction.accountId === accountId).slice(0, limit),
     ),
     listCategoriesByIds: vi.fn(async (categoryIds, limit) =>
       graph.categories.filter((category) => categoryIds.includes(category._id)).slice(0, limit),
     ),
-    listPlansByCategoryIds: vi.fn(async (categoryIds, limit) =>
-      graph.plans.filter((plan) => categoryIds.includes(plan.categoryId)).slice(0, limit),
+    listCategoriesByParentId: vi.fn(async (parentId, limit) =>
+      graph.categories.filter((c) => c.parentId === parentId && !c.isDeleted).slice(0, limit),
     ),
     listLoansByIds: vi.fn(async (loanIds, limit) =>
       graph.loans.filter((loan) => loanIds.includes(loan._id)).slice(0, limit),
+    ),
+    listLoansByAccountId: vi.fn(async (accountId, limit) =>
+      graph.loans.filter((loan) => loan.accountId === accountId).slice(0, limit),
+    ),
+    listRecurringByAccountId: vi.fn(async (accountId, limit) =>
+      graph.recurring.filter((r) => r.accountId === accountId).slice(0, limit),
     ),
   };
 }
@@ -170,8 +176,8 @@ function createGraph(): FinanceTestGraph {
   const otherAccountId = "account-2" as Id<"finance_accounts">;
   const categoryId = "category-1" as Id<"finance_categories">;
   const otherCategoryId = "category-2" as Id<"finance_categories">;
-  const planId = "plan-1" as Id<"finance_plans">;
-  const otherPlanId = "plan-2" as Id<"finance_plans">;
+  const recurringId = "recurring-1" as Id<"finance_recurring">;
+  const otherRecurringId = "recurring-2" as Id<"finance_recurring">;
   const loanId = "loan-1" as Id<"finance_loans">;
   const otherLoanId = "loan-2" as Id<"finance_loans">;
 
@@ -206,9 +212,9 @@ function createGraph(): FinanceTestGraph {
       createCategory({ _id: categoryId, userId: ownerId }),
       createCategory({ _id: otherCategoryId, userId: otherOwnerId }),
     ],
-    plans: [
-      createPlan({ _id: planId, userId: ownerId, categoryId }),
-      createPlan({ _id: otherPlanId, userId: otherOwnerId, categoryId: otherCategoryId }),
+    recurring: [
+      createRecurring({ _id: recurringId, userId: ownerId, accountId, categoryId }),
+      createRecurring({ _id: otherRecurringId, userId: otherOwnerId, accountId: otherAccountId, categoryId: otherCategoryId }),
     ],
     loans: [
       createLoan({ _id: loanId, userId: ownerId }),
@@ -254,7 +260,7 @@ describe("finance domain share contract", () => {
         expect.objectContaining({ entityType: "transaction", entityId: "tx-1", ownerId: "user-owner" }),
         expect.objectContaining({ entityType: "transaction", entityId: "tx-2", ownerId: "user-owner" }),
         expect.objectContaining({ entityType: "category", entityId: "category-1", ownerId: "user-owner" }),
-        expect.objectContaining({ entityType: "plan", entityId: "plan-1", ownerId: "user-owner" }),
+        expect.objectContaining({ entityType: "recurring", entityId: "recurring-1", ownerId: "user-owner" }),
         expect.objectContaining({ entityType: "loan", entityId: "loan-1", ownerId: "user-owner" }),
       ]),
     );
@@ -263,7 +269,7 @@ describe("finance domain share contract", () => {
     expect(visibleIds.includes("account-2")).toBe(false);
     expect(visibleIds.includes("tx-3")).toBe(false);
     expect(visibleIds.includes("category-2")).toBe(false);
-    expect(visibleIds.includes("plan-2")).toBe(false);
+    expect(visibleIds.includes("recurring-2")).toBe(false);
     expect(visibleIds.includes("loan-2")).toBe(false);
   });
 
@@ -313,7 +319,7 @@ describe("finance domain share contract", () => {
       }),
     );
     graph.categories.push(createCategory({ _id: "category-1" as Id<"finance_categories">, userId: "user-owner" as Id<"users"> }));
-    graph.plans.push(createPlan({ _id: "plan-1" as Id<"finance_plans">, userId: "user-owner" as Id<"users">, categoryId: "category-1" as Id<"finance_categories"> }));
+    graph.recurring.push(createRecurring({ _id: "recurring-1" as Id<"finance_recurring">, userId: "user-owner" as Id<"users">, accountId: "account-1" as Id<"finance_accounts">, categoryId: "category-1" as Id<"finance_categories"> }));
     graph.loans.push(createLoan({ _id: "loan-1" as Id<"finance_loans">, userId: "user-owner" as Id<"users"> }));
 
     const lookup = createLookup(graph);
@@ -331,7 +337,7 @@ describe("finance domain share contract", () => {
 
     const visibleEntities = await resolveFinanceVisibleEntities(grant, "user-requester" as Id<"users">, lookup);
     const entityIds = visibleEntities.account
-      ? [visibleEntities.account, ...visibleEntities.transactions, ...visibleEntities.categories, ...visibleEntities.plans, ...visibleEntities.loans].map((entity) => entity.entityId)
+      ? [visibleEntities.account, ...visibleEntities.transactions, ...visibleEntities.categories, ...visibleEntities.recurring, ...visibleEntities.loans].map((entity) => entity.entityId)
       : [];
 
     expect(new Set(entityIds).size).toBe(entityIds.length);
@@ -355,7 +361,7 @@ describe("finance domain share contract", () => {
         }),
       ),
       categories: [createCategory({ _id: categoryId, userId: ownerId })],
-      plans: [createPlan({ _id: "plan-1" as Id<"finance_plans">, userId: ownerId, categoryId })],
+      recurring: [createRecurring({ _id: "recurring-1" as Id<"finance_recurring">, userId: ownerId, accountId, categoryId })],
       loans: [createLoan({ _id: loanId, userId: ownerId })],
     };
 
@@ -379,12 +385,12 @@ describe("finance domain share contract", () => {
 
     expect(result.transactions).toHaveLength(2);
     expect(result.categories).toHaveLength(0);
-    expect(result.plans).toHaveLength(0);
+    expect(result.recurring).toHaveLength(0);
     expect(result.loans).toHaveLength(0);
 
     expect(lookup.listTransactionsByAccount).toHaveBeenCalledWith(accountId, 2);
     expect(lookup.listCategoriesByIds).not.toHaveBeenCalled();
-    expect(lookup.listPlansByCategoryIds).not.toHaveBeenCalled();
+    expect(lookup.listRecurringByAccountId).not.toHaveBeenCalled();
     expect(lookup.listLoansByIds).not.toHaveBeenCalled();
   });
 
@@ -418,7 +424,7 @@ describe("finance domain share contract", () => {
         { domainId: FINANCE_SHARE_DOMAIN_ID, entityType: "transaction", entityId: "tx-1", ownerId: "user-owner" as Id<"users"> },
         { domainId: FINANCE_SHARE_DOMAIN_ID, entityType: "category", entityId: "category-1", ownerId: "user-owner" as Id<"users"> },
         { domainId: FINANCE_SHARE_DOMAIN_ID, entityType: "account", entityId: "account-2", ownerId: "user-other" as Id<"users"> },
-        { domainId: FINANCE_SHARE_DOMAIN_ID, entityType: "plan", entityId: "plan-2", ownerId: "user-other" as Id<"users"> },
+        { domainId: FINANCE_SHARE_DOMAIN_ID, entityType: "recurring", entityId: "recurring-2", ownerId: "user-other" as Id<"users"> },
       ],
       requesterId,
     );
@@ -437,7 +443,7 @@ describe("finance domain share contract", () => {
         expect.objectContaining({
           ownerId: "user-other",
           account: expect.arrayContaining([expect.objectContaining({ entityId: "account-2" })]),
-          plans: expect.arrayContaining([expect.objectContaining({ entityId: "plan-2" })]),
+          recurring: expect.arrayContaining([expect.objectContaining({ entityId: "recurring-2" })]),
         }),
       ]),
     );

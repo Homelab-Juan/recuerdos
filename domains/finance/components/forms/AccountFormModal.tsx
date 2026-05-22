@@ -5,17 +5,19 @@ import { Alert, useWindowDimensions, View } from 'react-native';
 
 import type { UseAccountFormReturn } from '../../hooks/useAccountForm';
 import { FinanceAmountField } from './FinanceAmountField';
-import { FinanceScopeField } from './FinanceScopeField';
 import { OptionChipGroup } from './OptionChipGroup';
+
+type AccountOption = { id: string; name: string; type: string };
 
 type AccountFormModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseAccountFormReturn;
   incomeCategories?: { id: string; name: string }[];
+  availableAccounts?: AccountOption[];
 };
 
-export function AccountFormModal({ visible, onClose, form, incomeCategories }: AccountFormModalProps) {
+export function AccountFormModal({ visible, onClose, form, incomeCategories, availableAccounts = [] }: AccountFormModalProps) {
   const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
@@ -26,6 +28,9 @@ export function AccountFormModal({ visible, onClose, form, incomeCategories }: A
   const parsedBalance = Number.parseFloat(form.initialBalance.replace(',', '.')) || 0;
   const showCategoryPicker = !form.isEditing && parsedBalance > 0 && (incomeCategories?.length ?? 0) > 0;
   const isReadOnly = form.isEditing && !form.isOwned;
+  const isCredit = form.type === 'credit';
+
+  const nonCreditAccounts = availableAccounts.filter((a) => a.type !== 'credit');
 
   const handleCategorySelect = (categoryId: string) => {
     form.setInitialBalanceCategoryId(categoryId as any);
@@ -94,14 +99,72 @@ export function AccountFormModal({ visible, onClose, form, incomeCategories }: A
         value={form.type}
         onChange={(value) => form.setType(value as UseAccountFormReturn['type'])}
         options={[
-          { value: 'bank', label: t('finance.account_type_bank') },
-          { value: 'cash', label: t('finance.account_type_cash') },
-          { value: 'virtual', label: t('finance.account_type_virtual') },
-          { value: 'saving', label: t('finance.account_type_saving') },
+          { value: 'checking', label: t('finance.account_type_checking') },
+          { value: 'savings', label: t('finance.account_type_savings') },
+          { value: 'investment', label: t('finance.account_type_investment') },
+          { value: 'credit', label: t('finance.account_type_credit') },
         ]}
       />
 
-      <FinanceAmountField value={form.initialBalance} onChangeText={form.setInitialBalance} />
+      {isCredit && (
+        <>
+          <OptionChipGroup
+            label={t('finance.credit_parent_account')}
+            value={form.parentAccountId ?? ''}
+            onChange={(value) => form.setParentAccountId(value as any)}
+            options={nonCreditAccounts.map((a) => ({ value: a.id, label: a.name }))}
+          />
+
+          <View style={{ gap: 6 }}>
+            <Body color="subtext" style={{ letterSpacing: 1, fontSize: 12 }}>{t('finance.credit_limit').toUpperCase()}</Body>
+            <FinanceAmountField
+              value={form.creditLimit}
+              onChangeText={form.setCreditLimit}
+            />
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <Body color="subtext" style={{ letterSpacing: 1, fontSize: 12 }}>{t('finance.payment_day').toUpperCase()}</Body>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  value={form.paymentDay}
+                  onChangeText={form.setPaymentDay}
+                  placeholder="1-31"
+                  keyboardType="number-pad"
+                  editable={!isReadOnly}
+                />
+              </View>
+              <Button
+                label={t('finance.payment_day_last')}
+                variant={form.paymentDay === '0' ? 'primary' : 'secondary'}
+                onPress={() => form.setPaymentDay(form.paymentDay === '0' ? '' : '0')}
+                fullWidth={false}
+              />
+            </View>
+          </View>
+
+          <Input
+            label={t('finance.installment_months')}
+            value={form.installmentMonths}
+            onChangeText={form.setInstallmentMonths}
+            placeholder="1"
+            keyboardType="number-pad"
+            editable={!isReadOnly}
+          />
+
+          <Input
+            label={t('finance.interest_rate')}
+            value={form.interestRate}
+            onChangeText={form.setInterestRate}
+            placeholder="0"
+            keyboardType="decimal-pad"
+            editable={!isReadOnly}
+          />
+        </>
+      )}
+
+      {!isCredit && <FinanceAmountField value={form.initialBalance} onChangeText={form.setInitialBalance} />}
 
       {showCategoryPicker && (
         <View style={{ gap: 6 }}>
@@ -116,20 +179,6 @@ export function AccountFormModal({ visible, onClose, form, incomeCategories }: A
       )}
 
       <Input label={t('finance.currency')} value={form.currency} editable={false} style={{ color: colors.subtext }} />
-
-      <FinanceScopeField
-        scope={form.scope}
-        groupId={form.groupId}
-        onScopeChange={(scope) => {
-          form.setScope(scope);
-          if (scope === 'personal') {
-            form.setGroupId(undefined);
-          } else if (!form.groupId) {
-            form.setGroupId(undefined);
-          }
-        }}
-        onGroupIdChange={(groupId) => form.setGroupId(groupId as any)}
-      />
 
       {form.isEditing && form.isOwned && (
         <View style={{ marginTop: 8 }}>

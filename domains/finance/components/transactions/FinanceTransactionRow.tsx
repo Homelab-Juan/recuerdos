@@ -1,16 +1,18 @@
 import { t } from '@/i18n';
-import { Body, Caption } from '@/ui/components';
+import { Body, Caption, IconButton } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
+import { Pencil } from 'lucide-react-native';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import type { FinanceTransactionRowItem } from '../types/finance.types';
+import type { FinanceTransactionRowItem } from '../../types/finance.types';
 import { formatFinanceTransactionAmount, getFinanceTransactionIcon } from '../../utils';
 
 type FinanceTransactionRowProps = FinanceTransactionRowItem & {
   style?: StyleProp<ViewStyle>;
+  onEdit?: () => void;
 };
 
-export function FinanceTransactionRow({ tx, categoryName, detail, style }: FinanceTransactionRowProps) {
+export function FinanceTransactionRow({ tx, categoryName, detail, style, onEdit }: FinanceTransactionRowProps) {
   const { colors } = useTheme();
   const isIncome = tx.kind === 'income';
   const isExpense = tx.kind === 'expense';
@@ -27,6 +29,14 @@ export function FinanceTransactionRow({ tx, categoryName, detail, style }: Finan
         <Caption color="subtext" style={styles.meta}>{detail}</Caption>
       </View>
       <Body style={[styles.amount, { color: amountColor }]}>{formatFinanceTransactionAmount(tx.amount, tx.kind)}</Body>
+      {onEdit && (
+        <IconButton
+          icon={<Pencil size={16} />}
+          tone="neutral"
+          onPress={onEdit}
+          accessibilityLabel={t('finance.edit_transaction')}
+        />
+      )}
     </View>
   );
 }
