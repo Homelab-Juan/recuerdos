@@ -322,6 +322,39 @@ describe("finance visibility queries", () => {
     expect(grantB.created).toBe(true);
   });
 
+  it("returns shared-only finance data for the shared scope", async () => {
+    const { t, ownerA, grantee, ownerAAccount, ownerATransaction, hiddenAccount } = await createTestContext();
+    const ownerClient = asUser(t, ownerA);
+    const granteeClient = asUser(t, grantee);
+
+    await ownerClient.mutation(api.social.grants.createFinanceGrant, {
+      granteeId: grantee,
+      root: {
+        domainId: "finance",
+        entityType: "account",
+        entityId: ownerAAccount,
+      },
+    });
+
+    const accounts = await granteeClient.query(api.finance.visibility.listVisibleAccounts, {
+      scope: "shared",
+    });
+    const transactions = await granteeClient.query(api.finance.visibility.listVisibleTransactions, {
+      scope: "shared",
+    });
+    const dashboard = await granteeClient.query(api.finance.visibility.listVisibleDashboardData, {
+      monthKey: "2026-01",
+      scope: "shared",
+    });
+
+    expect(accounts.map((account) => account.id)).toEqual([ownerAAccount]);
+    expect(transactions.map((transaction) => transaction.id)).toEqual([ownerATransaction]);
+    expect(dashboard.accounts.accounts.map((account) => account.accountId)).toEqual([ownerAAccount]);
+    expect(dashboard.summary.expense).toBe(25);
+    expect(dashboard.summary.categories.some((row) => row.total === 999)).toBe(false);
+    expect(hiddenAccount).toBeTruthy();
+  });
+
   it("hides revoked grants", async () => {
     const { t, ownerA, ownerB, grantee, ownerAAccount, ownerBAccount } = await createTestContext();
     const ownerAClient = asUser(t, ownerA);

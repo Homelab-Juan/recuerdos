@@ -13,14 +13,13 @@ import {
 import {
     coerceTransactionFromDoc,
     FINANCE_TRACKER_TYPES,
-    getMonthRange,
-    MAX_LIST_TRANSACTIONS,
+    getMonthRange, listSharedFinanceTransactions, MAX_LIST_TRANSACTIONS,
     MAX_SCOPED_QUERY_ROWS
 } from "./transactionHelpers";
 
 export const listTransactions = query({
   args: {
-    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
     monthKey: v.optional(v.string()),
     accountId: v.optional(v.id("finance_accounts")),
@@ -41,6 +40,23 @@ export const listTransactions = query({
     if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
+    if (scopeArgs.scope === "shared") {
+      const rows = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
+        monthKey: args.monthKey,
+        accountId: args.accountId,
+        categoryId: args.categoryId,
+        kind: args.kind,
+        splitGroupId: args.splitGroupId,
+      });
+
+      return rows.map(({ _id, occurredAt, dayKey, ...data }) => ({
+        id: _id,
+        occurredAt,
+        dayKey,
+        ...data,
+      }));
+    }
+
     const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
     let docs: Doc<"trackerEvents">[] = [];
 

@@ -7,6 +7,7 @@ import {
     normalizeScopeArgs,
     type ScopeArgs
 } from "./scope";
+import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
 
 import {
     AMOUNT_TOLERANCE,
@@ -312,8 +313,12 @@ export async function listFinanceTransactionsInMonth(
   scopeArgs: ScopeArgs,
   monthKey: string,
 ): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
-  const { startMs, endMsExclusive } = getMonthRange(monthKey);
   const normalizedScope = normalizeScopeArgs(scopeArgs);
+  if (normalizedScope.scope === "shared") {
+    return await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
+  }
+
+  const { startMs, endMsExclusive } = getMonthRange(monthKey);
   const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
   const docs = await getScopedRows(
     ctx, userId, userGroupIds, scopeArgs,
@@ -347,11 +352,15 @@ export async function listAllFinanceTransactions(
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
 ): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+  if (normalizedScope.scope === "shared") {
+    return await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
+  }
+
   const now = new Date();
   const startYear = now.getUTCFullYear() - 5;
   const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
   const endMsExclusive = Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
   const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
   const docs = await getScopedRows(
     ctx, userId, userGroupIds, scopeArgs,
@@ -377,4 +386,57 @@ export async function listAllFinanceTransactions(
     .filter((doc) => matchesScope(doc.groupId, normalizedScope))
     .filter((doc) => !isDraftSplit(doc))
     .map(({ deletedAt: _deletedAt, ...rest }) => rest);
+}
+
+type SharedTransactionFilter = {
+  monthKey?: string;
+  accountId?: Id<"finance_accounts">;
+  categoryId?: Id<"finance_categories">;
+  kind?: FinanceTransactionKind;
+  splitGroupId?: string;
+};
+
+export async function listSharedFinanceTransactions(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  scopeArgs: ScopeArgs,
+  filter: SharedTransactionFilter,
+): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+  if (normalizedScope.scope !== "shared") {
+    return [];
+  }
+
+  const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
+  const rows = collectSharedDocs(snapshots, (snapshot) => snapshot.transactions)
+    .map(coerceTransactionFromDoc)
+    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
+    .filter((doc) => !doc.deletedAt)
+    .filter((doc) => !isDraftSplit(doc));
+
+  let filtered = rows;
+
+  if (filter.accountId) {
+    filtered = filtered.filter((row) => row.accountId === filter.accountId || row.toAccountId === filter.accountId);
+  }
+
+  if (filter.categoryId) {
+    filtered = filtered.filter((row) => row.categoryId === filter.categoryId);
+  }
+
+  if (filter.kind) {
+    filtered = filtered.filter((row) => row.kind === filter.kind);
+  }
+
+  if (filter.splitGroupId) {
+    filtered = filtered.filter((row) => row.splitGroupId === filter.splitGroupId);
+  }
+
+  if (filter.monthKey) {
+    const { startMs, endMsExclusive } = getMonthRange(filter.monthKey);
+    filtered = filtered.filter((row) => row.occurredAt >= startMs && row.occurredAt < endMsExclusive);
+  }
+
+  filtered.sort((a, b) => b.occurredAt - a.occurredAt);
+  return filtered.slice(0, MAX_LIST_TRANSACTIONS).map(({ deletedAt: _deletedAt, ...rest }) => rest);
 }

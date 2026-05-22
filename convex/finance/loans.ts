@@ -5,6 +5,7 @@ import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { ensureDayKey } from "../shared/dateUtils";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
+import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
 import { listAllFinanceTransactions } from "./transactions";
 
 const LOAN_TYPES = ["external", "internal"] as const;
@@ -74,6 +75,11 @@ export async function getFinanceLoans(
   scopeArgs: ScopeArgs,
 ): Promise<Doc<"finance_loans">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
+
+  if (normalizedScope.scope === "shared") {
+    const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
+    return collectSharedDocs(snapshots, (snapshot) => snapshot.loans);
+  }
 
   if (normalizedScope.scope === "personal") {
     return await ctx.db
@@ -152,7 +158,7 @@ export const createLoan = mutation({
 
 export const getLoanStatus = query({
   args: {
-    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
     loanId: v.optional(v.id("finance_loans")),
   },

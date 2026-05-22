@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
+import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -66,6 +67,11 @@ export async function getFinanceAccounts(
   scopeArgs: ScopeArgs,
 ): Promise<Doc<"finance_accounts">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
+
+  if (normalizedScope.scope === "shared") {
+    const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
+    return collectSharedDocs(snapshots, (snapshot) => [snapshot.account]);
+  }
 
   if (normalizedScope.scope === "personal") {
     return await ctx.db
@@ -174,7 +180,7 @@ export const updateAccount = mutation({
 
 export const listAccounts = query({
   args: {
-    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {

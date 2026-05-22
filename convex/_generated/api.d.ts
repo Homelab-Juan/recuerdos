@@ -26,6 +26,7 @@ import type * as finance_savings from "../finance/savings.js";
 import type * as finance_scope from "../finance/scope.js";
 import type * as finance_shareContract from "../finance/shareContract.js";
 import type * as finance_shareTraversal from "../finance/shareTraversal.js";
+import type * as finance_sharedVisibility from "../finance/sharedVisibility.js";
 import type * as finance_transactionHelpers from "../finance/transactionHelpers.js";
 import type * as finance_transactions from "../finance/transactions.js";
 import type * as finance_updateTransaction from "../finance/updateTransaction.js";
@@ -94,6 +95,7 @@ declare const fullApi: ApiFromModules<{
   "finance/scope": typeof finance_scope;
   "finance/shareContract": typeof finance_shareContract;
   "finance/shareTraversal": typeof finance_shareTraversal;
+  "finance/sharedVisibility": typeof finance_sharedVisibility;
   "finance/transactionHelpers": typeof finance_transactionHelpers;
   "finance/transactions": typeof finance_transactions;
   "finance/updateTransaction": typeof finance_updateTransaction;

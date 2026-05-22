@@ -24,7 +24,7 @@ export async function getUserGroupIds(
   return Array.from(ids);
 }
 
-export type FinanceScope = "personal" | "group" | "all";
+export type FinanceScope = "personal" | "group" | "all" | "shared";
 
 export type ScopeArgs = {
   scope: FinanceScope;
@@ -39,6 +39,10 @@ export function normalizeScopeArgs(args: ScopeArgs): ScopeArgs {
     throw new Error("groupId solo se permite cuando scope=group");
   }
   return args;
+}
+
+export function isSharedScope(scope: FinanceScope): boolean {
+  return scope === "shared";
 }
 
 export function matchesScope(groupId: Id<"finance_groups"> | undefined, scopeArgs: ScopeArgs): boolean {
@@ -70,6 +74,10 @@ export async function getScopedRows<T>(
 ): Promise<T[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
+  if (normalizedScope.scope === "shared") {
+    return [];
+  }
+
   if (normalizedScope.scope === "personal") {
     return await personal();
   }
@@ -95,6 +103,10 @@ export async function listScopedTrackerItems(
   scopeArgs: ScopeArgs,
 ): Promise<Doc<"trackerItems">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
+
+  if (normalizedScope.scope === "shared") {
+    return [];
+  }
 
   if (normalizedScope.scope === "personal") {
     return await ctx.db

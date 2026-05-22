@@ -7,7 +7,7 @@ export type FinanceTransactionKind =
   | 'loan_payment'
   | 'saving';
 
-export type FinanceScope = 'personal' | 'group' | 'all';
+export type FinanceScope = 'personal' | 'group' | 'all' | 'shared';
 
 export type FinanceScopeState = {
   scope: FinanceScope;

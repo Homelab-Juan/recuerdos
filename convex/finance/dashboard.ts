@@ -10,9 +10,9 @@ import { getFinancePlans } from "./plans";
 import { getFinanceSavings } from "./savings";
 import { getUserGroupIds } from "./scope";
 import {
-  listAllFinanceTransactions,
-  listFinanceTransactionsInMonth,
-  type FinanceTransactionData,
+    listAllFinanceTransactions,
+    listFinanceTransactionsInMonth,
+    type FinanceTransactionData,
 } from "./transactions";
 
 function parseMonthKey(monthKey: string): { year: number; month: number } {
@@ -38,7 +38,7 @@ const FINANCE_TRACKER_TYPES = {
   saving: "finance_saving",
 } as const;
 
-function groupTotalsByCategory(
+export function groupTotalsByCategory(
   categories: Doc<"finance_categories">[],
   baseTotals: Map<Id<"finance_categories">, number>,
 ): {
@@ -102,7 +102,7 @@ function groupTotalsByCategory(
   return { rows };
 }
 
-function applyTransactionToAccountBalance(tx: FinanceTransactionData, accountId: Id<"finance_accounts">): number {
+export function applyTransactionToAccountBalance(tx: FinanceTransactionData, accountId: Id<"finance_accounts">): number {
   if (tx.kind === "transfer") {
     if (tx.accountId === accountId) return -tx.amount;
     if (tx.toAccountId === accountId) return tx.amount;
@@ -151,7 +151,7 @@ function calculateYearlyProratedMonthlyAmount(plan: Doc<"finance_plans">): numbe
 export const getMonthlySummary = query({
   args: {
     monthKey: v.string(),
-    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
@@ -214,7 +214,7 @@ export const getMonthlySummary = query({
 export const getCategoryBreakdown = query({
   args: {
     monthKey: v.string(),
-    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
     parentCategoryId: v.optional(v.id("finance_categories")),
   },
@@ -275,7 +275,7 @@ export const getCategoryBreakdown = query({
 
 export const getAccountBalances = query({
   args: {
-    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
@@ -323,7 +323,7 @@ export const getAccountBalances = query({
 export const getPlannedVsActual = query({
   args: {
     monthKey: v.string(),
-    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
@@ -393,7 +393,7 @@ export const getPlannedVsActual = query({
 export const getFinanceDashboard = query({
   args: {
     monthKey: v.string(),
-    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {

@@ -53,6 +53,10 @@ export async function getFinanceSavings(
 ): Promise<Doc<"finance_savings">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
+  if (normalizedScope.scope === "shared") {
+    return [];
+  }
+
   if (normalizedScope.scope === "personal") {
     return await ctx.db
       .query("finance_savings")
@@ -120,7 +124,7 @@ export const createSavingGoal = mutation({
 
 export const listSavingsStatus = query({
   args: {
-    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all")),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
