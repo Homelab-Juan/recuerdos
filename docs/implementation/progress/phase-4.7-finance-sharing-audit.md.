@@ -1,0 +1,36 @@
+Summary
+I've completed a thorough Finance Sharing Readiness Audit covering all aspects of the current implementation. Here are the key findings:
+
+Overall Status: 70% infrastructure complete; 30% API surface + frontend integration missing
+What's ✅ Complete
+Backend Traversal & Contract — Finance domain contract fully defined with proper bounds (depth 3, fanout 100)
+Grant Schema & Indexes — All tables ready with optimal indexes
+Access Resolver — Generic resolver + grant lookups fully implemented
+Revocation Infrastructure — Grant revocation logic in place
+Frontend Data Patterns — useCachedQuery + useFinanceScope established
+What's ❌ Missing (Critical Gaps)
+Grant Creation Mutation — No createFinanceGrant() exposed (blocks everything)
+Grant Query APIs — No listGrantsForFinanceEntity() or listGrantsCreatedByUser()
+Visibility-Aware Queries — Existing finance queries are owner-only, don't check grants
+Scope Integration — FinanceScope only has personal/group/all (missing "shared")
+Frontend UI — No grant management, no share buttons, no shared data display
+Shared Data Hooks — No hooks for fetching visible accounts/transactions
+Recommended Implementation Order (strict dependencies)
+Create grant mutation (unblocks all downstream)
+Create grant queries (unblocks UI)
+Extend finance scope type to include "shared"
+Wire access resolver into visibility queries
+Create shared data hooks
+Create grant management UI
+Update finance screens
+Full testing & verification
+Critical Path: ~6–9 days (backend ~3–4 days, frontend ~2–3 days, testing ~1–2 days)
+The complete audit document with all details, architecture decisions, implementation steps, risk assessment, and verification procedures is ready for /docs/implementation/progress/phase-4.7-finance-sharing-audit.md.
+
+All information has been gathered through:
+
+Code inspection of existing backend infrastructure
+Frontend pattern analysis
+Cross-reference with copilot-instructions.md architecture rules
+Current-state documentation review
+Invariant checklist validation
