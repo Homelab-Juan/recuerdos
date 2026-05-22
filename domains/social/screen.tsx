@@ -29,6 +29,7 @@ export function SocialHubScreen() {
     submitFriendRequest,
     acceptRequest,
     rejectRequest,
+    removeFriend,
   } = useSocialHub();
 
   return (
@@ -75,7 +76,12 @@ export function SocialHubScreen() {
           onReject={(requestId) => void rejectRequest(requestId)}
         />
 
-        <FriendsListCard friendRows={friendRows} isLoading={isLoading} />
+        <FriendsListCard
+          friendRows={friendRows}
+          isLoading={isLoading}
+          onRemoveFriend={(friendUserId) => removeFriend(friendUserId)}
+          activeActionId={activeRequestActionId}
+        />
       </Stack>
     </Screen>
   );

@@ -24,6 +24,23 @@ export const normalizeUserId = query({
   },
 });
 
+export const getUsersPublicProfiles = query({
+  args: { userIds: v.array(v.id("users")) },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      throw new Error("Not authenticated");
+    }
+
+    const profiles: Record<string, { name: string | null; email: string | null; image: string | null } | null> = {};
+    for (const uid of args.userIds) {
+      const user = await ctx.db.get(uid);
+      profiles[uid] = user ? { name: user.name ?? null, email: user.email ?? null, image: user.image ?? null } : null;
+    }
+    return profiles;
+  },
+});
+
 function generateUserSecret(): string {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);

@@ -6,6 +6,7 @@ import { api, type Id } from '@/lib/convex/queries';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 
 function getDateFormatter() {
   const locale = getLocale() === 'en' ? 'en-US' : 'es-ES';
@@ -53,7 +54,18 @@ export function useSocialHub() {
   const sendFriendRequest = useConvexMutation(api.social.friendRequests.sendFriendRequest);
   const acceptFriendRequest = useConvexMutation(api.social.friendRequests.acceptFriendRequest);
   const rejectFriendRequest = useConvexMutation(api.social.friendRequests.rejectFriendRequest);
+  const removeFriendMutation = useConvexMutation(api.social.friendRequests.removeFriend);
   const redeemGroupInviteToken = useConvexMutation(api.social.groups.redeemGroupInviteToken);
+
+  const friendIds = useMemo(
+    () => (friends ?? []).map((f) => f.friendUserId),
+    [friends],
+  );
+
+  const friendProfiles = useCachedQuery(
+    api.users.getUsersPublicProfiles,
+    friendIds.length > 0 ? { userIds: friendIds } : 'skip',
+  );
 
   const inviteToken = Array.isArray(inviteParams.inviteToken)
     ? inviteParams.inviteToken[0]
@@ -87,8 +99,10 @@ export function useSocialHub() {
         friendUserId: friend.friendUserId,
         nickname: friend.profile?.nickname ?? null,
         friendSinceLabel: formatDate(friend.friendSince),
+        name: friendProfiles?.[friend.friendUserId]?.name ?? null,
+        image: friendProfiles?.[friend.friendUserId]?.image ?? null,
       })),
-    [friends],
+    [friends, friendProfiles],
   );
 
   const incomingRows = useMemo(
@@ -174,6 +188,34 @@ export function useSocialHub() {
     [rejectFriendRequest],
   );
 
+  const removeFriend = useCallback(
+    (friendUserId: Id<'users'>) => {
+      Alert.alert(
+        t('social.remove_friend_title'),
+        t('social.remove_friend_confirm'),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('social.remove_friend_action'),
+            style: 'destructive',
+            onPress: async () => {
+              setRequestActionError(null);
+              setActiveRequestActionId(friendUserId);
+              try {
+                await removeFriendMutation({ friendUserId });
+              } catch (error) {
+                setRequestActionError(extractMessage(error));
+              } finally {
+                setActiveRequestActionId(null);
+              }
+            },
+          },
+        ],
+      );
+    },
+    [removeFriendMutation],
+  );
+
   const copyMyUserId = useCallback(async () => {
     if (!viewer?._id) return;
     await Clipboard.setStringAsync(viewer._id);
@@ -200,5 +242,6 @@ export function useSocialHub() {
     submitFriendRequest,
     acceptRequest,
     rejectRequest,
+    removeFriend,
   };
 }
