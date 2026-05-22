@@ -351,7 +351,8 @@ const schema = defineSchema({
     .index("by_group", ["groupId"])
     .index("by_user", ["userId"])
     .index("by_group_user", ["groupId", "userId"])
-    .index("by_group_status", ["groupId", "status"]),
+    .index("by_group_status", ["groupId", "status"])
+    .index("by_user_status", ["userId", "status"]),
 
   social_group_invites: defineTable({
     groupId: v.id("social_groups"),
@@ -388,7 +389,13 @@ const schema = defineSchema({
       "granteeId",
       "root.domainId",
     ])
-    .index("by_grantee_domain", ["granteeId", "root.domainId"]),
+    .index("by_grantee_domain", ["granteeId", "root.domainId"])
+    .index("by_grantee_entity", [
+      "granteeId",
+      "root.domainId",
+      "root.entityType",
+      "root.entityId",
+    ]),
 
   social_group_grants: defineTable({
     ownerId: v.id("users"),
@@ -415,6 +422,9 @@ const schema = defineSchema({
     revokedAt: v.number(),
     revokedBy: v.id("users"),
     cleanupStatus: v.union(v.literal("pending"), v.literal("complete")),
+    cleanupAttemptCount: v.optional(v.number()),
+    cleanupLastAttemptAt: v.optional(v.number()),
+    cleanupLastError: v.optional(v.string()),
   }).index("by_grant", ["grantId"]),
 
   // ── Routine templates ─────────────────────────────────────────────────────

@@ -254,6 +254,11 @@ Each domain defines:
 ```ts
 interface DomainShareContract {
   domainId: string;
+  bounds: {
+    maxDepth?: number;
+    maxFanout: number;
+    maxVisibleEntities: number;
+  };
 
   // resolves visible entities from a grant
   resolveVisibleEntities(
@@ -275,6 +280,8 @@ Dependency traversal inside `resolveVisibleEntities` must always be:
 - bounded fanout
 - cycle-safe with a visited set
 - reachable-only (no owner-wide expansion)
+
+Contract implementations must expose those limits through `bounds` so resolver consumers and tests can validate expected ceilings without inspecting domain internals.
 
 ---
 

@@ -12,6 +12,7 @@ This document records the implementation status of the recuerdos social and shar
 - Concrete social grant lookup helpers now exist in `convex/social/grantLookups.ts` for bilateral grant lookup, group grant lookup, and accepted group membership checks; production resolver/query wiring is still pending.
 - Shared access resolution core is now implemented in `convex/shared/social`: owner-first evaluation, bilateral grant lookup, group grant lookup, membership verification, contract-invoked `visibleEntities` projection, and auditable allow/deny outcomes now exist as a pure shared helper.
 - Phase 4 invite hardening and revocation infrastructure is now implemented in Convex: `social_group_invites` now exists with signed 72h tokens, single-use redemption, expiry cleanup, and deep-link redemption handling; `revokeGrant` now writes revocation rows and schedules cleanup completion.
+- Phase 4 contract hardening is now implemented in shared contracts: `DomainShareContract` now exposes explicit bounds metadata (`maxDepth`, `maxFanout`, `maxVisibleEntities`) and finance/workout contracts publish concrete bounds used by tests and consumers.
 - `SOCIAL_INVITE_TOKEN_SECRET` is now required at runtime for invite signing; the test harness injects a test-only secret in `test-setup.ts`.
 - Finance DomainShareContract is now implemented in `convex/finance`: reachable-only traversal from shared accounts, bounded depth/fanout guards, cycle-safe deduplication, and a partitioned finance read projection adapter now exist.
 - Finance traversal now explicitly filters shared tracker rows to the finance tracker type before projection.
@@ -62,6 +63,7 @@ This document records the implementation status of the recuerdos social and shar
 
 - Access must remain deny-by-default until an explicit grant is resolved.
 - Ownership must stay explicit and separate from grant authorship.
+- Domain contracts must publish explicit bounds metadata so ownership-safe traversal ceilings are auditable and testable.
 - Friend pairs must be canonicalized through one shared helper once friendship support exists.
 - Friendship relationship rows must remain symmetric and canonically ordered in storage.
 - Friendship request state must stay separate from relationship state and from user-local friend metadata.

@@ -91,6 +91,10 @@ describe("social sharing foundations", () => {
     it("creates contract compliance harnesses", () => {
       const harness = createContractComplianceHarness({
         domainId: "social",
+        bounds: {
+          maxFanout: 100,
+          maxVisibleEntities: 100,
+        },
         resolveVisibleEntities: async () => [],
         adaptReadModel: async () => null,
       });

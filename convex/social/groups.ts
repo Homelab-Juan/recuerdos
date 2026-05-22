@@ -99,6 +99,32 @@ async function issueGroupInviteToken(
   inviterId: Id<"users">,
   now: number,
 ) {
+  const existingInvite = await loadInviteByMembership(ctx, membership._id);
+  if (
+    existingInvite &&
+    existingInvite.status === "pending" &&
+    existingInvite.expiresAt > now
+  ) {
+    const inviteToken = await createSignedGroupInviteToken({
+      version: 1,
+      kind: "social_group_invite",
+      tokenId: existingInvite.tokenId,
+      groupId: existingInvite.groupId,
+      membershipId: existingInvite.membershipId,
+      userId: existingInvite.userId,
+      inviterId: existingInvite.inviterId,
+      issuedAt: existingInvite.issuedAt,
+      expiresAt: existingInvite.expiresAt,
+    });
+
+    return {
+      inviteId: existingInvite._id,
+      inviteToken,
+      issuedAt: existingInvite.issuedAt,
+      expiresAt: existingInvite.expiresAt,
+    };
+  }
+
   const issuedAt = now;
   const expiresAt = now + GROUP_INVITE_TTL_MS;
   const tokenId = createInviteTokenId();
@@ -115,7 +141,6 @@ async function issueGroupInviteToken(
     expiresAt,
   });
 
-  const existingInvite = await loadInviteByMembership(ctx, membership._id);
   if (!existingInvite) {
     const inviteId = await ctx.db.insert("social_group_invites", {
       groupId: membership.groupId,

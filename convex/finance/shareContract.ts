@@ -9,6 +9,12 @@ import {
     type FinanceShareTraversalLookup,
 } from "./shareTraversal";
 
+export const FINANCE_CONTRACT_BOUNDS = {
+  maxDepth: FINANCE_SHARE_MAX_DEPTH,
+  maxFanout: FINANCE_SHARE_MAX_FANOUT,
+  maxVisibleEntities: 1 + FINANCE_SHARE_MAX_FANOUT * 4,
+} as const;
+
 export interface FinanceReadProjectionPartition {
   ownerId: Id<"users">;
   account: EntityRef[];
@@ -75,6 +81,7 @@ export function createFinanceDomainShareContract(
 } {
   return {
     domainId: FINANCE_SHARE_DOMAIN_ID,
+    bounds: FINANCE_CONTRACT_BOUNDS,
 
     async resolveVisibleEntities(
       grant: ResolvedGrant,
@@ -85,8 +92,8 @@ export function createFinanceDomainShareContract(
         requesterId,
         dependencies,
         {
-          maxDepth: FINANCE_SHARE_MAX_DEPTH,
-          maxFanout: FINANCE_SHARE_MAX_FANOUT,
+          maxDepth: FINANCE_CONTRACT_BOUNDS.maxDepth,
+          maxFanout: FINANCE_CONTRACT_BOUNDS.maxFanout,
         },
       );
 

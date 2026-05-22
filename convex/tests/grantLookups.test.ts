@@ -65,6 +65,10 @@ describe("social grant lookups", () => {
         root: matchingRoot,
         contract: {
           domainId: "finance",
+          bounds: {
+            maxFanout: 100,
+            maxVisibleEntities: 100,
+          },
           resolveVisibleEntities: async () => [],
           adaptReadModel: async () => null,
         },
@@ -203,6 +207,10 @@ describe("social grant lookups", () => {
         root: matchingRoot,
         contract: {
           domainId: "workouts",
+          bounds: {
+            maxFanout: 100,
+            maxVisibleEntities: 100,
+          },
           resolveVisibleEntities: async () => [],
           adaptReadModel: async () => null,
         },

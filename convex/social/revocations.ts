@@ -7,6 +7,8 @@ import { internalMutation, mutation } from "../_generated/server";
 
 const LOOKUP_LIMIT = 2;
 const GRANT_REVOCATION_CLEANUP_DELAY_MS = 1000;
+const GRANT_REVOCATION_CLEANUP_RETRY_DELAY_MS = 5000;
+const GRANT_REVOCATION_MAX_ATTEMPTS = 3;
 
 type GrantTableName = "social_share_grants" | "social_group_grants";
 
@@ -65,9 +67,20 @@ async function ensureRevocationRow(
     revokedAt,
     revokedBy,
     cleanupStatus: "pending",
+    cleanupAttemptCount: 0,
   });
 
   return await ctx.db.get(revocationId);
+}
+
+function scheduleCleanup(
+  ctx: MutationCtx,
+  grantId: string,
+  delayMs: number,
+) {
+  ctx.scheduler.runAfter(delayMs, internal.social.revocations.completeGrantRevocationCleanup, {
+    grantId,
+  });
 }
 
 export const revokeGrant = mutation({
@@ -95,9 +108,7 @@ export const revokeGrant = mutation({
 
     if (!grant.isActive) {
       if (revocation?.cleanupStatus === "pending") {
-        ctx.scheduler.runAfter(GRANT_REVOCATION_CLEANUP_DELAY_MS, internal.social.revocations.completeGrantRevocationCleanup, {
-          grantId: args.grantId,
-        });
+        scheduleCleanup(ctx, args.grantId, GRANT_REVOCATION_CLEANUP_DELAY_MS);
       }
 
       return {
@@ -111,9 +122,8 @@ export const revokeGrant = mutation({
       revokedAt: now,
     });
 
-    ctx.scheduler.runAfter(GRANT_REVOCATION_CLEANUP_DELAY_MS, internal.social.revocations.completeGrantRevocationCleanup, {
-      grantId: args.grantId,
-    });
+    scheduleCleanup(ctx, args.grantId, GRANT_REVOCATION_CLEANUP_DELAY_MS);
+    scheduleCleanup(ctx, args.grantId, GRANT_REVOCATION_CLEANUP_RETRY_DELAY_MS);
 
     return {
       revoked: true,
@@ -142,13 +152,42 @@ export const completeGrantRevocationCleanup = internalMutation({
       };
     }
 
+    const attemptCount = (revocation.cleanupAttemptCount ?? 0) + 1;
     await ctx.db.patch(revocation._id, {
-      cleanupStatus: "complete",
+      cleanupAttemptCount: attemptCount,
+      cleanupLastAttemptAt: Date.now(),
     });
+
+    try {
+      await ctx.db.patch(revocation._id, {
+        cleanupStatus: "complete",
+        cleanupLastError: undefined,
+      });
+    } catch (error) {
+      const cleanupLastError = error instanceof Error ? error.message : "Unknown cleanup error";
+      const shouldRetry = attemptCount < GRANT_REVOCATION_MAX_ATTEMPTS;
+
+      await ctx.db.patch(revocation._id, {
+        cleanupStatus: "pending",
+        cleanupLastError,
+      });
+
+      if (shouldRetry) {
+        scheduleCleanup(ctx, args.grantId, GRANT_REVOCATION_CLEANUP_RETRY_DELAY_MS);
+      }
+
+      return {
+        grantId: args.grantId,
+        cleanupStatus: "pending" as const,
+        retryScheduled: shouldRetry,
+        attemptCount,
+      };
+    }
 
     return {
       grantId: args.grantId,
       cleanupStatus: "complete" as const,
+      attemptCount,
     };
   },
 });

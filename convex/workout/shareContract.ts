@@ -14,6 +14,10 @@ export const WORKOUT_SESSIONS_CAPABILITY = "workout.sessions";
 
 const WORKOUT_CAPABILITIES = [WORKOUT_STEPS_CAPABILITY, WORKOUT_SESSIONS_CAPABILITY] as const;
 export const WORKOUT_SHARE_MAX_FANOUT = 100;
+export const WORKOUT_CONTRACT_BOUNDS = {
+  maxFanout: WORKOUT_SHARE_MAX_FANOUT,
+  maxVisibleEntities: WORKOUT_SHARE_MAX_FANOUT * 2,
+} as const;
 
 export type WorkoutCapability = (typeof WORKOUT_CAPABILITIES)[number];
 
@@ -366,6 +370,7 @@ export function createWorkoutDomainShareContract(
 } {
   return {
     domainId: WORKOUT_SHARE_DOMAIN_ID,
+    bounds: WORKOUT_CONTRACT_BOUNDS,
 
     async resolveVisibleEntities(
       grant: ResolvedGrant,

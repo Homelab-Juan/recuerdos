@@ -173,6 +173,33 @@ describe("group invite hardening", () => {
     }
   });
 
+  it("reuses an active pending invite without reissuing expiry", async () => {
+    const { t, userA, userB } = await createTestContext();
+    const owner = asUser(t, userA);
+
+    const group = await owner.mutation(api.social.groups.createGroup, {
+      name: "Reissue dedupe",
+    });
+
+    const firstInvite = await owner.mutation(api.social.groups.inviteToGroup, {
+      groupId: group.groupId,
+      userId: userB,
+    });
+
+    const secondInvite = await owner.mutation(api.social.groups.inviteToGroup, {
+      groupId: group.groupId,
+      userId: userB,
+    });
+
+    expect(secondInvite).toMatchObject({
+      membershipId: firstInvite.membershipId,
+      created: false,
+      status: "invited",
+      inviteToken: firstInvite.inviteToken,
+      inviteExpiresAt: firstInvite.inviteExpiresAt,
+    });
+  });
+
   it("revokes grants immediately and preserves cleanup tracking", async () => {
     const { t, userA, userB } = await createTestContext();
     const owner = asUser(t, userA);
@@ -230,6 +257,10 @@ describe("group invite hardening", () => {
       }),
       contract: {
         domainId: "finance",
+        bounds: {
+          maxFanout: 100,
+          maxVisibleEntities: 100,
+        },
         resolveVisibleEntities: async () => [],
         adaptReadModel: async () => null,
       },
@@ -294,9 +325,12 @@ describe("group invite hardening", () => {
 
     expect(completed).toMatchObject({
       cleanupStatus: "complete",
+      attemptCount: expect.any(Number),
     });
     expect(revocationRow).toMatchObject({
       cleanupStatus: "complete",
+      cleanupAttemptCount: expect.any(Number),
+      cleanupLastAttemptAt: expect.any(Number),
     });
   });
 });

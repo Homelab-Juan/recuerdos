@@ -73,6 +73,7 @@ Use this checklist before and after each social-sharing implementation step.
 - Domain contract projection shaping must be deterministic and stateless with respect to contract instance state.
 - Any data needed by `adaptReadModel` must be carried explicitly in the visible entity payloads or supplied through explicit arguments.
 - Resolver-visible entity arrays must be bounded before read-model shaping.
+- Every `DomainShareContract` must expose explicit bounds metadata (`maxDepth` when applicable, `maxFanout`, `maxVisibleEntities`) aligned with its traversal/projection ceilings.
 
 ## Workout Invariants
 

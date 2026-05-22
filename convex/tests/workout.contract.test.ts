@@ -120,6 +120,20 @@ function createGroupGrant(overrides: {
 }
 
 describe("workout domain share contract", () => {
+  it("exposes explicit traversal bounds metadata", async () => {
+    const ownerId = "user-owner" as Id<"users">;
+    const lookup = createLookup({
+      steps: [createStepSource({ entryId: "step-1", ownerId })],
+      sessions: [createSessionSource({ entryId: "session-1", ownerId })],
+    });
+    const contract = createWorkoutDomainShareContract(lookup);
+
+    expect(contract.bounds).toMatchObject({
+      maxFanout: expect.any(Number),
+      maxVisibleEntities: expect.any(Number),
+    });
+  });
+
   function getDay(week: WorkoutWeekProjection, dayKey: string) {
     return week.members[0].days.find((day) => day.dayKey === dayKey);
   }

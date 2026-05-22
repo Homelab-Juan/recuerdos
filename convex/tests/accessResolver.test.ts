@@ -42,6 +42,10 @@ function createRequest(overrides: {
     requiredCapabilities: overrides.requiredCapabilities,
     contract: {
       domainId: root.domainId,
+      bounds: {
+        maxFanout: 100,
+        maxVisibleEntities: 100,
+      },
       resolveVisibleEntities: vi.fn(async () => visibleEntities),
       adaptReadModel: vi.fn(async () => {
         throw new Error("Projection shaping must not be called by the resolver");

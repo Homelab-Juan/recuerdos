@@ -7,8 +7,15 @@ import type {
     ResolvedGrant,
 } from "./types";
 
+export interface DomainContractBounds {
+  maxFanout: number;
+  maxVisibleEntities: number;
+  maxDepth?: number;
+}
+
 export interface DomainShareContract {
   domainId: string;
+  bounds: DomainContractBounds;
 
   resolveVisibleEntities(
     grant: ResolvedGrant,

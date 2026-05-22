@@ -218,6 +218,18 @@ function createGraph(): FinanceTestGraph {
 }
 
 describe("finance domain share contract", () => {
+  it("exposes explicit traversal bounds metadata", async () => {
+    const graph = createGraph();
+    const lookup = createLookup(graph);
+    const contract = createFinanceDomainShareContract(lookup);
+
+    expect(contract.bounds).toMatchObject({
+      maxDepth: expect.any(Number),
+      maxFanout: expect.any(Number),
+      maxVisibleEntities: expect.any(Number),
+    });
+  });
+
   it("returns only reachable entities from the shared account root", async () => {
     const graph = createGraph();
     const lookup = createLookup(graph);
