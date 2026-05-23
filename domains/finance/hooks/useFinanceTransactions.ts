@@ -3,14 +3,18 @@ import { useFinanceTransactionsData } from './useFinanceScreenData';
 import { useTransactionForm } from './useTransactionForm';
 import { toDayKey } from '../utils';
 import type { FinanceTransactionFilter } from './useFinanceScreenData';
+import { useFinanceScope } from './useFinanceScope';
 
 export function useFinanceTransactions() {
   const monthKey = toDayKey(new Date()).slice(0, 7);
   const [filter, setFilter] = useState<FinanceTransactionFilter>('all');
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = getScopeQueryParams();
+  const groupId = scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined;
 
   const data = useFinanceTransactionsData(monthKey, filter);
   const accountList = data.accounts.map((a) => ({ id: a.id, name: a.name }));
-  const form = useTransactionForm(accountList, data.parentCategoriesForSelector);
+  const form = useTransactionForm(accountList, data.parentCategoriesForSelector, groupId);
 
   return {
     isLoading: data.isLoading,

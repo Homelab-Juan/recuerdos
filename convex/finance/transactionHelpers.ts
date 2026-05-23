@@ -66,6 +66,53 @@ export async function requireOwnedAccount(
   return await requireOwnedItem(ctx, userId, userGroupIds, accountId);
 }
 
+export type SharedAccountAccess = {
+  account: Doc<"finance_accounts">;
+  isShared: true;
+  ownerId: Id<"users">;
+} | {
+  account: Doc<"finance_accounts">;
+  isShared: false;
+  ownerId: Id<"users">;
+};
+
+export async function requireAccessibleAccount(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  accountId: Id<"finance_accounts">,
+): Promise<SharedAccountAccess> {
+  const account = await ctx.db.get(accountId);
+  if (!account || account.isDeleted) throw new Error("Elemento no encontrado");
+
+  // Check if owned by user
+  if (account.userId === userId) {
+    return { account, isShared: false, ownerId: userId };
+  }
+
+  // Check if in user's group
+  if (account.groupId && userGroupIds.includes(account.groupId)) {
+    return { account, isShared: false, ownerId: account.userId };
+  }
+
+  // Check if shared via social grant
+  const grant = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_entity", (q) =>
+      q.eq("granteeId", userId)
+        .eq("root.domainId", "finance")
+        .eq("root.entityType", "account")
+        .eq("root.entityId", accountId),
+    )
+    .take(1);
+
+  if (grant.length > 0 && grant[0].isActive && !grant[0].revokedAt) {
+    return { account, isShared: true, ownerId: account.userId };
+  }
+
+  throw new Error("Elemento no encontrado");
+}
+
 export async function requireOwnedCategory(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
@@ -76,6 +123,53 @@ export async function requireOwnedCategory(
   if (!category || category.isDeleted) throw new Error("Elemento no encontrado");
   assertUserHasAccess(category, userId, userGroupIds);
   return category;
+}
+
+export type SharedCategoryAccess = {
+  category: Doc<"finance_categories">;
+  isShared: true;
+  ownerId: Id<"users">;
+} | {
+  category: Doc<"finance_categories">;
+  isShared: false;
+  ownerId: Id<"users">;
+};
+
+export async function requireAccessibleCategory(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  categoryId: Id<"finance_categories">,
+): Promise<SharedCategoryAccess> {
+  const category = await ctx.db.get(categoryId);
+  if (!category || category.isDeleted) throw new Error("Elemento no encontrado");
+
+  // Check if owned by user
+  if (category.userId === userId) {
+    return { category, isShared: false, ownerId: userId };
+  }
+
+  // Check if in user's group
+  if (category.groupId && userGroupIds.includes(category.groupId)) {
+    return { category, isShared: false, ownerId: category.userId };
+  }
+
+  // Check if shared via social grant
+  const grant = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_entity", (q) =>
+      q.eq("granteeId", userId)
+        .eq("root.domainId", "finance")
+        .eq("root.entityType", "category")
+        .eq("root.entityId", categoryId),
+    )
+    .take(1);
+
+  if (grant.length > 0 && grant[0].isActive && !grant[0].revokedAt) {
+    return { category, isShared: true, ownerId: category.userId };
+  }
+
+  throw new Error("Elemento no encontrado");
 }
 
 export async function requireOwnedLoan(

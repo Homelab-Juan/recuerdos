@@ -80,7 +80,8 @@ export type UseTransactionFormReturn = {
 
 export function useTransactionForm(
   accounts: { id: Id<'finance_accounts'>; name: string }[],
-  parentCategories: { id: Id<'finance_categories'>; name: string }[]
+  parentCategories: { id: Id<'finance_categories'>; name: string }[],
+  groupId?: Id<'finance_groups'>
 ): UseTransactionFormReturn {
   const createTransactionMutation = useConvexMutation(api["finance/transactions"].createTransaction);
   const updateTransactionMutation = useConvexMutation(api["finance/transactions"].updateTransaction);
@@ -162,12 +163,13 @@ export function useTransactionForm(
     const t0 = Date.now();
 
     try {
-      const payload: TransactionFormSubmitArgs = {
+      const payload: TransactionFormSubmitArgs & { groupId?: Id<'finance_groups'> } = {
         dayKey: formState.dayKey,
         accountId: formState.accountId,
         amount,
         categoryId: formState.categoryId,
         kind: formState.kind,
+        groupId,
         ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
       };
 
@@ -183,7 +185,15 @@ export function useTransactionForm(
       return true;
     } catch (e) {
       devFinanceLog('form_submit_fail', { ms: Date.now() - t0, error: String(e) });
-      setError(e instanceof Error ? e.message : 'Failed to save transaction');
+      const errorMessage = e instanceof Error ? e.message : (typeof e === 'object' && e !== null && 'message' in e ? String(e.message) : 'Failed to save transaction');
+      const userFriendlyMessage = errorMessage.includes('Categoria incompatible')
+        ? 'La categoría seleccionada no es compatible con el tipo de transacción'
+        : errorMessage.includes('mismo scope')
+          ? 'La cuenta y la categoría deben ser del mismo ámbito (personal o grupo)'
+          : errorMessage.includes('no encontrado')
+            ? 'La cuenta o categoría seleccionada ya no está disponible'
+            : errorMessage;
+      setError(userFriendlyMessage);
       return false;
     } finally {
       setIsSubmitting(false);

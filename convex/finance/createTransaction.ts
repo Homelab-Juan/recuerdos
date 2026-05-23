@@ -8,7 +8,6 @@ import {
     assertTransactionCategoryCompatibility,
     coerceTransactionFromDoc,
     dayKeyToUtcMs,
-    ensureCategory,
     FINANCE_TRACKER_TYPES,
     type FinanceSplitStatus,
     type FinanceTransactionData,
@@ -17,7 +16,8 @@ import {
     normalizeExternalRef,
     normalizeParticipants,
     readCategoryData,
-    requireOwnedAccount,
+    requireAccessibleAccount,
+    requireAccessibleCategory,
     requireOwnedLoan,
     requireOwnedSaving,
     sanitizeTags,
@@ -63,10 +63,23 @@ export const createTransaction = mutation({
     const normalizedParticipants = normalizeParticipants(args.participants);
     await validateParticipants(ctx, normalizedParticipants, args.amount, scopeGroup);
 
-    const account = await requireOwnedAccount(ctx, userId, userGroupIds, args.accountId);
-    assertSameScope("La cuenta", args.groupId, account.groupId);
-    const category = await ensureCategory(ctx, userId, userGroupIds, args.categoryId);
-    assertSameScope("La categoria", args.groupId, category.groupId);
+    const accountAccess = await requireAccessibleAccount(ctx, userId, userGroupIds, args.accountId);
+    const account = accountAccess.account;
+    const transactionUserId = accountAccess.isShared ? accountAccess.ownerId : userId;
+    const transactionGroupId = account.groupId;
+    assertSameScope("La cuenta", args.groupId, transactionGroupId);
+
+    const categoryAccess = await requireAccessibleCategory(ctx, userId, userGroupIds, args.categoryId);
+    const category = categoryAccess.category;
+    // When account is shared, allow category owned by current user or account owner
+    if (accountAccess.isShared) {
+      if (category.userId !== userId && category.userId !== accountAccess.ownerId) {
+        throw new Error("La categoria debe pertenecer al propietario de la cuenta o a ti");
+      }
+      assertSameScope("La categoria", transactionGroupId, category.groupId);
+    } else {
+      assertSameScope("La categoria", transactionGroupId, category.groupId);
+    }
     const categoryData = readCategoryData(category);
     assertTransactionCategoryCompatibility(args.kind as FinanceTransactionKind, categoryData.type);
 
@@ -74,35 +87,36 @@ export const createTransaction = mutation({
       if (!args.toAccountId) throw new Error("Las transferencias requieren toAccountId");
       if (args.toAccountId === args.accountId) throw new Error("Las transferencias deben mover saldo entre cuentas distintas");
       if (args.splitGroupId) throw new Error("Las transferencias no pueden pertenecer a un splitGroupId");
-      const toAccount = await requireOwnedAccount(ctx, userId, userGroupIds, args.toAccountId);
-      assertSameScope("La cuenta destino", args.groupId, toAccount.groupId);
+      const toAccountAccess = await requireAccessibleAccount(ctx, userId, userGroupIds, args.toAccountId);
+      const toAccount = toAccountAccess.account;
+      assertSameScope("La cuenta destino", transactionGroupId, toAccount.groupId);
     }
 
     if (args.kind === "loan_payment") {
       if (!args.loanId) throw new Error("Los pagos de prestamo requieren loanId");
-      const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
-      assertSameScope("El prestamo", args.groupId, loan.groupId);
+      const loan = await requireOwnedLoan(ctx, transactionUserId, userGroupIds, args.loanId);
+      assertSameScope("El prestamo", transactionGroupId, loan.groupId);
     }
 
     if (args.kind === "saving") {
       if (!args.savingId) throw new Error("Los aportes de ahorro requieren savingId");
-      const saving = await requireOwnedSaving(ctx, userId, userGroupIds, args.savingId);
-      assertSameScope("La meta de ahorro", args.groupId, saving.groupId);
+      const saving = await requireOwnedSaving(ctx, transactionUserId, userGroupIds, args.savingId);
+      assertSameScope("La meta de ahorro", transactionGroupId, saving.groupId);
     }
 
-    const transactionTracker = await ensureTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction, "Finance Transactions", { currency: "EUR" });
+    const transactionTracker = await ensureTrackerByType(ctx, transactionUserId, FINANCE_TRACKER_TYPES.transaction, "Finance Transactions", { currency: "EUR" });
     let splitStatus: FinanceSplitStatus | undefined;
 
     if (args.splitGroupId) {
       splitStatus = args.splitFinalize ? "final" : "draft";
-      const existingSplit = args.groupId
+      const existingSplit = transactionGroupId
         ? await ctx.db
             .query("trackerEvents")
-            .withIndex("by_group_splitGroup", (q) => q.eq("groupId", args.groupId).eq("splitGroupId", args.splitGroupId))
+            .withIndex("by_group_splitGroup", (q) => q.eq("groupId", transactionGroupId).eq("splitGroupId", args.splitGroupId))
             .take(MAX_SCOPED_QUERY_ROWS)
         : await ctx.db
             .query("trackerEvents")
-            .withIndex("by_user_splitGroup", (q) => q.eq("userId", userId).eq("splitGroupId", args.splitGroupId))
+            .withIndex("by_user_splitGroup", (q) => q.eq("userId", transactionUserId).eq("splitGroupId", args.splitGroupId))
             .take(MAX_SCOPED_QUERY_ROWS);
 
       const splitEvents = existingSplit
@@ -110,7 +124,7 @@ export const createTransaction = mutation({
         .filter((row): row is NonNullable<typeof row> => row !== null)
         .filter((row) => !row.deletedAt);
 
-      if (splitEvents.some((row) => row.groupId !== args.groupId)) throw new Error("Todas las entradas del split deben compartir groupId");
+      if (splitEvents.some((row) => row.groupId !== transactionGroupId)) throw new Error("Todas las entradas del split deben compartir groupId");
       const hasDraft = splitEvents.some((row) => row.splitStatus === "draft");
       const hasFinal = splitEvents.some((row) => row.splitStatus === "final");
       if (hasDraft && hasFinal) throw new Error("El grupo split no puede mezclar entradas draft y final");
@@ -149,8 +163,8 @@ export const createTransaction = mutation({
     };
 
     const eventId = await ctx.db.insert("trackerEvents", {
-      userId,
-      groupId: args.groupId,
+      userId: transactionUserId,
+      groupId: transactionGroupId,
       trackerId: transactionTracker._id,
       trackerType: FINANCE_TRACKER_TYPES.transaction,
       occurredAt,
@@ -177,14 +191,14 @@ export const createTransaction = mutation({
     });
 
     if (args.splitFinalize && args.splitGroupId) {
-      const latestSplitDocs = args.groupId
+      const latestSplitDocs = transactionGroupId
         ? await ctx.db
             .query("trackerEvents")
-            .withIndex("by_group_splitGroup", (q) => q.eq("groupId", args.groupId).eq("splitGroupId", args.splitGroupId!))
+            .withIndex("by_group_splitGroup", (q) => q.eq("groupId", transactionGroupId).eq("splitGroupId", args.splitGroupId!))
             .take(MAX_SCOPED_QUERY_ROWS)
         : await ctx.db
             .query("trackerEvents")
-            .withIndex("by_user_splitGroup", (q) => q.eq("userId", userId).eq("splitGroupId", args.splitGroupId!))
+            .withIndex("by_user_splitGroup", (q) => q.eq("userId", transactionUserId).eq("splitGroupId", args.splitGroupId!))
             .take(MAX_SCOPED_QUERY_ROWS);
 
       const latestRows = latestSplitDocs
