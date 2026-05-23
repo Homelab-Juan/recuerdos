@@ -20,6 +20,7 @@ import type * as finance_groups from "../finance/groups.js";
 import type * as finance_index from "../finance/index.js";
 import type * as finance_listTransactions from "../finance/listTransactions.js";
 import type * as finance_loans from "../finance/loans.js";
+import type * as finance_migrations from "../finance/migrations.js";
 import type * as finance_proration from "../finance/proration.js";
 import type * as finance_recurring from "../finance/recurring.js";
 import type * as finance_savings from "../finance/savings.js";
@@ -89,6 +90,7 @@ declare const fullApi: ApiFromModules<{
   "finance/index": typeof finance_index;
   "finance/listTransactions": typeof finance_listTransactions;
   "finance/loans": typeof finance_loans;
+  "finance/migrations": typeof finance_migrations;
   "finance/proration": typeof finance_proration;
   "finance/recurring": typeof finance_recurring;
   "finance/savings": typeof finance_savings;

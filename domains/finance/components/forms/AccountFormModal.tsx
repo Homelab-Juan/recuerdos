@@ -13,11 +13,10 @@ type AccountFormModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseAccountFormReturn;
-  incomeCategories?: { id: string; name: string }[];
   availableAccounts?: AccountOption[];
 };
 
-export function AccountFormModal({ visible, onClose, form, incomeCategories, availableAccounts = [] }: AccountFormModalProps) {
+export function AccountFormModal({ visible, onClose, form, availableAccounts = [] }: AccountFormModalProps) {
   const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
@@ -25,16 +24,11 @@ export function AccountFormModal({ visible, onClose, form, incomeCategories, ava
   const sheetWidth = Math.min(560, Math.max(320, windowWidth - horizontalPadding * 2));
   const sheetMaxHeight = Math.max(420, windowHeight - 24);
 
-  const parsedBalance = Number.parseFloat(form.initialBalance.replace(',', '.')) || 0;
-  const showCategoryPicker = !form.isEditing && parsedBalance > 0 && (incomeCategories?.length ?? 0) > 0;
   const isReadOnly = form.isEditing && !form.isOwned;
   const isCredit = form.type === 'credit';
+  const showInitialBalance = !form.isEditing && !isCredit;
 
   const nonCreditAccounts = availableAccounts.filter((a) => a.type !== 'credit');
-
-  const handleCategorySelect = (categoryId: string) => {
-    form.setInitialBalanceCategoryId(categoryId as any);
-  };
 
   const handleDeletePress = () => {
     Alert.alert(
@@ -164,19 +158,7 @@ export function AccountFormModal({ visible, onClose, form, incomeCategories, ava
         </>
       )}
 
-      {!isCredit && <FinanceAmountField value={form.initialBalance} onChangeText={form.setInitialBalance} />}
-
-      {showCategoryPicker && (
-        <View style={{ gap: 6 }}>
-          <Body color="subtext" style={{ letterSpacing: 1, fontSize: 12 }}>{t('finance.initial_balance_category').toUpperCase()}</Body>
-          <OptionChipGroup
-            label=""
-            value={form.initialBalanceCategoryId ?? ''}
-            onChange={(value) => handleCategorySelect(value as string)}
-            options={(incomeCategories ?? []).map((cat) => ({ value: cat.id, label: cat.name }))}
-          />
-        </View>
-      )}
+      {showInitialBalance && <FinanceAmountField value={form.initialBalance} onChangeText={form.setInitialBalance} />}
 
       <Input label={t('finance.currency')} value={form.currency} editable={false} style={{ color: colors.subtext }} />
 

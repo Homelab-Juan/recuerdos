@@ -3,8 +3,14 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { ensureTrackerByType } from "../shared/trackerUtils";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { loadSharedFinanceSnapshots } from "./sharedVisibility";
+import {
+    dayKeyToUtcMs,
+    FINANCE_TRACKER_TYPES,
+    type FinanceTransactionData,
+} from "./transactionHelpers";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -12,6 +18,82 @@ function normalizeName(value: string): string {
     throw new Error("El nombre es obligatorio");
   }
   return name;
+}
+
+async function getOrCreateInicialCategory(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  groupId: Id<"finance_groups"> | undefined,
+): Promise<Id<"finance_categories">> {
+  const existing = await ctx.db
+    .query("finance_categories")
+    .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+    .filter((q) => q.eq(q.field("name"), "Inicial"))
+    .first();
+
+  if (existing) {
+    return existing._id;
+  }
+
+  const now = Date.now();
+  return await ctx.db.insert("finance_categories", {
+    userId,
+    groupId,
+    name: "Inicial",
+    type: "income",
+    isDeleted: false,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
+async function createInitialTransaction(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  groupId: Id<"finance_groups"> | undefined,
+  accountId: Id<"finance_accounts">,
+  amount: number,
+  categoryId: Id<"finance_categories">,
+): Promise<void> {
+  const transactionTracker = await ensureTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction, "Finance Transactions", { currency: "EUR" });
+  const now = Date.now();
+  const dayKey = new Date().toISOString().split("T")[0];
+  const occurredAt = Math.max(dayKeyToUtcMs(dayKey), now);
+
+  const txData: FinanceTransactionData = {
+    accountId,
+    amount,
+    categoryId,
+    kind: "income",
+  };
+
+  await ctx.db.insert("trackerEvents", {
+    userId,
+    groupId,
+    trackerId: transactionTracker._id,
+    trackerType: FINANCE_TRACKER_TYPES.transaction,
+    occurredAt,
+    dayKey,
+    accountId: txData.accountId,
+    categoryId: txData.categoryId,
+    toAccountId: txData.toAccountId,
+    loanId: txData.loanId,
+    savingId: txData.savingId,
+    transactionKind: txData.kind,
+    amount: txData.amount,
+    splitGroupId: txData.splitGroupId,
+    splitStatus: txData.splitStatus,
+    externalRef: txData.externalRef,
+    parentEventId: undefined,
+    cycleDay: undefined,
+    cycleLength: undefined,
+    data: txData,
+    source: "initial_balance",
+    tags: undefined,
+    deletedAt: undefined,
+    createdAt: now,
+    updatedAt: now,
+  });
 }
 
 export type FinanceAccountData = {
@@ -172,6 +254,7 @@ export const createAccount = mutation({
 
     const now = Date.now();
     const name = normalizeName(args.name);
+    const requestedInitialBalance = args.initialBalance ?? 0;
 
     const id = await ctx.db.insert("finance_accounts", {
       userId,
@@ -179,8 +262,8 @@ export const createAccount = mutation({
       name,
       type: args.type,
       currency: args.currency?.trim() || "EUR",
-      initialBalance: args.initialBalance,
-      currentBalance: args.initialBalance,
+      initialBalance: 0,
+      currentBalance: 0,
       isDeleted: false,
       createdAt: now,
       updatedAt: now,
@@ -190,6 +273,11 @@ export const createAccount = mutation({
       installmentMonths: args.installmentMonths,
       interestRate: args.interestRate,
     });
+
+    if (requestedInitialBalance !== 0 && args.type !== "credit") {
+      const inicialCategoryId = await getOrCreateInicialCategory(ctx, userId, args.groupId);
+      await createInitialTransaction(ctx, userId, args.groupId, id, Math.abs(requestedInitialBalance), inicialCategoryId);
+    }
 
     return { id };
   },
@@ -202,7 +290,6 @@ export const updateAccount = mutation({
     name: v.optional(v.string()),
     type: v.optional(v.union(v.literal("checking"), v.literal("savings"), v.literal("investment"), v.literal("credit"))),
     currency: v.optional(v.string()),
-    initialBalance: v.optional(v.number()),
     archived: v.optional(v.boolean()),
     parentAccountId: v.optional(v.id("finance_accounts")),
     creditLimit: v.optional(v.number()),
@@ -220,7 +307,6 @@ export const updateAccount = mutation({
     const nextName = args.name !== undefined ? normalizeName(args.name) : account.name;
     const nextType = args.type ?? account.type;
     const nextCurrency = args.currency !== undefined ? args.currency.trim() || "EUR" : account.currency;
-    const nextInitialBalance = args.initialBalance ?? account.initialBalance;
     const nextParentAccountId = args.parentAccountId ?? account.parentAccountId;
     const nextCreditLimit = args.creditLimit ?? account.creditLimit;
     const nextPaymentDay = args.paymentDay ?? account.paymentDay;
@@ -247,8 +333,6 @@ export const updateAccount = mutation({
       name: nextName,
       type: nextType,
       currency: nextCurrency,
-      initialBalance: nextInitialBalance,
-      currentBalance: nextInitialBalance,
       isDeleted: args.archived ?? false ? true : account.isDeleted,
       updatedAt: Date.now(),
       parentAccountId: nextParentAccountId,

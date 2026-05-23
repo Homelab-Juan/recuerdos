@@ -1,7 +1,9 @@
 import { Share2 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useConvexMutation } from '@/lib/convex/mutations';
+import { api } from '@/lib/convex/queries';
 import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
 import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from '@/ui/components';
@@ -121,7 +123,6 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
       name: account.name,
       type: account.type,
       currency: account.currency,
-      initialBalance: account.initialBalance,
       userId: (account as any).userId,
       parentAccountId: (account as any).parentAccountId,
       creditLimit: (account as any).creditLimit,

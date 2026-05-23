@@ -4,20 +4,11 @@ import { useViewer } from '@/hooks/useViewer';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-function toDayKey(date: Date): string {
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
-}
-
 type AccountFormAccount = {
   accountId: Id<'finance_accounts'>;
   name: string;
   type: 'checking' | 'savings' | 'investment' | 'credit';
   currency: string;
-  initialBalance: number;
   userId?: Id<'users'>;
   parentAccountId?: Id<'finance_accounts'>;
   creditLimit?: number;
@@ -35,8 +26,6 @@ export type UseAccountFormReturn = {
   setCurrency: (value: string) => void;
   initialBalance: string;
   setInitialBalance: (value: string) => void;
-  initialBalanceCategoryId: Id<'finance_categories'> | undefined;
-  setInitialBalanceCategoryId: (value: Id<'finance_categories'> | undefined) => void;
   parentAccountId: Id<'finance_accounts'> | undefined;
   setParentAccountId: (value: Id<'finance_accounts'> | undefined) => void;
   creditLimit: string;
@@ -63,7 +52,6 @@ const INITIAL_STATE = {
   type: 'checking' as const,
   currency: 'EUR',
   initialBalance: '',
-  initialBalanceCategoryId: undefined as Id<'finance_categories'> | undefined,
   parentAccountId: undefined as Id<'finance_accounts'> | undefined,
   creditLimit: '',
   paymentDay: '',
@@ -75,14 +63,12 @@ export function useAccountForm(): UseAccountFormReturn {
   const createAccountMutation = useConvexMutation(api['finance/accounts'].createAccount);
   const updateAccountMutation = useConvexMutation(api['finance/accounts'].updateAccount);
   const deleteAccountMutation = useConvexMutation(api['finance/accounts'].deleteAccount);
-  const createTransactionMutation = useConvexMutation(api['finance/transactions'].createTransaction);
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
   const [name, setName] = useState(INITIAL_STATE.name);
   const [type, setType] = useState<UseAccountFormReturn['type']>(INITIAL_STATE.type);
   const [currency, setCurrency] = useState(INITIAL_STATE.currency);
   const [initialBalance, setInitialBalance] = useState(INITIAL_STATE.initialBalance);
-  const [initialBalanceCategoryId, setInitialBalanceCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL_STATE.initialBalanceCategoryId);
   const [parentAccountId, setParentAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL_STATE.parentAccountId);
   const [creditLimit, setCreditLimit] = useState(INITIAL_STATE.creditLimit);
   const [paymentDay, setPaymentDay] = useState(INITIAL_STATE.paymentDay);
@@ -102,7 +88,6 @@ export function useAccountForm(): UseAccountFormReturn {
     setType(INITIAL_STATE.type);
     setCurrency(INITIAL_STATE.currency);
     setInitialBalance(INITIAL_STATE.initialBalance);
-    setInitialBalanceCategoryId(INITIAL_STATE.initialBalanceCategoryId);
     setParentAccountId(INITIAL_STATE.parentAccountId);
     setCreditLimit(INITIAL_STATE.creditLimit);
     setPaymentDay(INITIAL_STATE.paymentDay);
@@ -117,8 +102,7 @@ export function useAccountForm(): UseAccountFormReturn {
     setName(account.name);
     setType(account.type);
     setCurrency(account.currency);
-    setInitialBalance(String(account.initialBalance));
-    setInitialBalanceCategoryId(undefined);
+    setInitialBalance('');
     setParentAccountId(account.parentAccountId);
     setCreditLimit(account.creditLimit !== undefined ? String(account.creditLimit) : '');
     setPaymentDay(account.paymentDay !== undefined ? String(account.paymentDay) : '');
@@ -189,7 +173,6 @@ export function useAccountForm(): UseAccountFormReturn {
           name: name.trim(),
           type,
           currency,
-          initialBalance: parsedBalance,
           parentAccountId,
           creditLimit: parsedCreditLimit,
           paymentDay: parsedPaymentDay,
@@ -200,7 +183,7 @@ export function useAccountForm(): UseAccountFormReturn {
         return true;
       }
 
-      const result = await createAccountMutation({
+      await createAccountMutation({
         name: name.trim(),
         type,
         currency,
@@ -212,21 +195,6 @@ export function useAccountForm(): UseAccountFormReturn {
         interestRate: parsedInterestRate,
       });
 
-      if (parsedBalance !== 0 && result?.id && initialBalanceCategoryId) {
-        try {
-          await createTransactionMutation({
-            dayKey: toDayKey(new Date()),
-            accountId: result.id,
-            amount: Math.abs(parsedBalance),
-            categoryId: initialBalanceCategoryId,
-            kind: 'income',
-            source: 'initial_balance',
-          });
-        } catch {
-          // initial transaction is best-effort
-        }
-      }
-
       resetForm();
       return true;
     } catch (err) {
@@ -236,8 +204,8 @@ export function useAccountForm(): UseAccountFormReturn {
       setIsSubmitting(false);
     }
   }, [
-    createAccountMutation, createTransactionMutation, updateAccountMutation,
-    currency, editingAccountId, initialBalance, initialBalanceCategoryId,
+    createAccountMutation, updateAccountMutation,
+    currency, editingAccountId, initialBalance,
     name, resetForm, type, parentAccountId, creditLimit, paymentDay,
     installmentMonths, interestRate,
   ]);
@@ -251,8 +219,6 @@ export function useAccountForm(): UseAccountFormReturn {
     setCurrency,
     initialBalance,
     setInitialBalance,
-    initialBalanceCategoryId,
-    setInitialBalanceCategoryId,
     parentAccountId,
     setParentAccountId,
     creditLimit,
