@@ -4,8 +4,9 @@ import { Body, Button, Caption, Chip, Micro, SharedEditorModal } from '@/ui/comp
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import DateTimePicker from '@react-native-community/datetimepicker';
+import { Trash2 } from 'lucide-react-native';
 import React from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Alert, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
@@ -73,6 +74,24 @@ export function FinanceTransactionEditorModal({ visible, onClose, form }: Financ
     }
   };
 
+  const handleDeletePress = () => {
+    Alert.alert(
+      t('finance.delete_transaction_title'),
+      t('finance.delete_transaction_confirm'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('finance.delete_transaction_action'),
+          style: 'destructive',
+          onPress: async () => {
+            const ok = await form.handleDelete();
+            if (ok) onClose();
+          },
+        },
+      ],
+    );
+  };
+
   React.useEffect(() => {
     if (!visible) {
       setShowDatePicker(false);
@@ -97,6 +116,18 @@ export function FinanceTransactionEditorModal({ visible, onClose, form }: Financ
       bodyContentContainerStyle={{ gap: 12 }}
       footer={(
         <View style={styles.footer}>
+          {form.editingId && (
+            <View style={styles.footerButton}>
+              <Button
+                leftIcon={<Trash2 size={16} />}
+                label={t('common.delete')}
+                variant="danger"
+                onPress={handleDeletePress}
+                disabled={form.isSubmitting}
+                fullWidth
+              />
+            </View>
+          )}
           <View style={styles.footerButton}>
             <Button label={t('common.cancel')} variant="secondary" onPress={onClose} fullWidth />
           </View>

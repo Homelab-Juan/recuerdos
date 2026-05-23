@@ -72,6 +72,7 @@ export type UseTransactionFormReturn = {
   setEditingTransaction: (tx: FinanceTransactionRowItem) => void;
   resetForm: () => void;
   onSubmit: () => Promise<boolean>;
+  handleDelete: () => Promise<boolean>;
 
   // State
   isSubmitting: boolean;
@@ -81,7 +82,8 @@ export type UseTransactionFormReturn = {
 export function useTransactionForm(
   accounts: { id: Id<'finance_accounts'>; name: string }[],
   parentCategories: { id: Id<'finance_categories'>; name: string }[],
-  groupId?: Id<'finance_groups'>
+  groupId?: Id<'finance_groups'>,
+  onDelete?: (transactionId: Id<'trackerEvents'>) => Promise<void>,
 ): UseTransactionFormReturn {
   const createTransactionMutation = useConvexMutation(api["finance/transactions"].createTransaction);
   const updateTransactionMutation = useConvexMutation(api["finance/transactions"].updateTransaction);
@@ -200,6 +202,24 @@ export function useTransactionForm(
     }
   }, [formState, createTransactionMutation, updateTransactionMutation]);
 
+  const handleDelete = useCallback(async () => {
+    if (!formState.editingId || !onDelete) return false;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await onDelete(formState.editingId);
+      setFormState(initialFormState);
+      return true;
+    } catch (e) {
+      devFinanceLog('form_delete_fail', { error: String(e) });
+      const errorMessage = e instanceof Error ? e.message : 'Failed to delete transaction';
+      setError(errorMessage);
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [formState.editingId, onDelete]);
+
   return {
     editingId: formState.editingId,
     dayKey: formState.dayKey,
@@ -225,6 +245,7 @@ export function useTransactionForm(
     setEditingTransaction,
     resetForm,
     onSubmit,
+    handleDelete,
     isSubmitting,
     error,
   };

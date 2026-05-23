@@ -6,14 +6,13 @@ import { getUserGroupIds, requireGroupMembership } from "./scope";
 import {
     assertSameScope,
     assertTransactionCategoryCompatibility,
-    assertUserHasAccess,
     coerceTransactionFromDoc,
-    ensureCategory,
     MAX_SCOPED_QUERY_ROWS,
     normalizeExternalRef,
     normalizeParticipants,
     readCategoryData,
-    requireOwnedAccount,
+    requireAccessibleAccount,
+    requireAccessibleCategory,
     requireOwnedLoan,
     requireOwnedSaving,
     sanitizeTags,
@@ -54,7 +53,16 @@ export const updateTransaction = mutation({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const current = await ctx.db.get(args.transactionId);
     if (!current || current.deletedAt) throw new Error("Transaccion no encontrada");
-    assertUserHasAccess(current, userId, userGroupIds);
+
+    // Check access: owned, group, or shared
+    const currentAccountAccess = current.accountId
+      ? await requireAccessibleAccount(ctx, userId, userGroupIds, current.accountId)
+      : null;
+    if (!currentAccountAccess && current.userId !== userId && !(current.groupId && userGroupIds.includes(current.groupId))) {
+      throw new Error("Transaccion no encontrada");
+    }
+    const transactionUserId = currentAccountAccess?.isShared ? currentAccountAccess.ownerId : current.userId;
+    const transactionGroupId = current.groupId;
 
     const tx = coerceTransactionFromDoc(current);
     if (!tx) throw new Error("Evento no es una transaccion financiera valida");
@@ -94,10 +102,19 @@ export const updateTransaction = mutation({
     await validateParticipants(ctx, next.participants, next.amount, nextGroup);
     if (args.dayKey !== undefined) ensureDayKey(args.dayKey);
 
-    const account = await requireOwnedAccount(ctx, userId, userGroupIds, next.accountId);
+    const accountAccess = await requireAccessibleAccount(ctx, userId, userGroupIds, next.accountId);
+    const account = accountAccess.account;
     assertSameScope("La cuenta", nextGroupId, account.groupId);
-    const category = await ensureCategory(ctx, userId, userGroupIds, next.categoryId);
-    assertSameScope("La categoria", nextGroupId, category.groupId);
+    const categoryAccess = await requireAccessibleCategory(ctx, userId, userGroupIds, next.categoryId);
+    const category = categoryAccess.category;
+    if (accountAccess.isShared) {
+      if (category.userId !== userId && category.userId !== accountAccess.ownerId) {
+        throw new Error("La categoria debe pertenecer al propietario de la cuenta o a ti");
+      }
+      assertSameScope("La categoria", nextGroupId, category.groupId);
+    } else {
+      assertSameScope("La categoria", nextGroupId, category.groupId);
+    }
     const categoryData = readCategoryData(category);
     assertTransactionCategoryCompatibility(next.kind, categoryData.type);
 
@@ -105,19 +122,20 @@ export const updateTransaction = mutation({
       if (!next.toAccountId) throw new Error("Las transferencias requieren toAccountId");
       if (next.toAccountId === next.accountId) throw new Error("Las transferencias deben mover saldo entre cuentas distintas");
       if (next.splitGroupId) throw new Error("Las transferencias no pueden pertenecer a un splitGroupId");
-      const toAccount = await requireOwnedAccount(ctx, userId, userGroupIds, next.toAccountId);
+      const toAccountAccess = await requireAccessibleAccount(ctx, userId, userGroupIds, next.toAccountId);
+      const toAccount = toAccountAccess.account;
       assertSameScope("La cuenta destino", nextGroupId, toAccount.groupId);
     }
 
     if (next.kind === "loan_payment") {
       if (!next.loanId) throw new Error("Los pagos de prestamo requieren loanId");
-      const loan = await requireOwnedLoan(ctx, userId, userGroupIds, next.loanId);
+      const loan = await requireOwnedLoan(ctx, transactionUserId, userGroupIds, next.loanId);
       assertSameScope("El prestamo", nextGroupId, loan.groupId);
     }
 
     if (next.kind === "saving") {
       if (!next.savingId) throw new Error("Los aportes de ahorro requieren savingId");
-      const saving = await requireOwnedSaving(ctx, userId, userGroupIds, next.savingId);
+      const saving = await requireOwnedSaving(ctx, transactionUserId, userGroupIds, next.savingId);
       assertSameScope("La meta de ahorro", nextGroupId, saving.groupId);
     }
 
@@ -129,7 +147,7 @@ export const updateTransaction = mutation({
             .take(MAX_SCOPED_QUERY_ROWS)
         : await ctx.db
             .query("trackerEvents")
-            .withIndex("by_user_splitGroup", (q) => q.eq("userId", userId).eq("splitGroupId", next.splitGroupId!))
+            .withIndex("by_user_splitGroup", (q) => q.eq("userId", transactionUserId).eq("splitGroupId", next.splitGroupId!))
             .take(MAX_SCOPED_QUERY_ROWS);
 
       const groupedRows = groupedDocs
@@ -179,8 +197,16 @@ export const softDeleteTransaction = mutation({
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const tx = await ctx.db.get(args.transactionId);
-    if (!tx) throw new Error("Transaccion no encontrada");
-    assertUserHasAccess(tx, userId, userGroupIds);
+    if (!tx || tx.deletedAt) throw new Error("Transaccion no encontrada");
+
+    // Check access: owned, group, or shared
+    const accountAccess = tx.accountId
+      ? await requireAccessibleAccount(ctx, userId, userGroupIds, tx.accountId)
+      : null;
+    if (!accountAccess && tx.userId !== userId && !(tx.groupId && userGroupIds.includes(tx.groupId))) {
+      throw new Error("Transaccion no encontrada");
+    }
+
     await ctx.db.patch(tx._id, { deletedAt: Date.now(), updatedAt: Date.now() });
     return { ok: true };
   },
