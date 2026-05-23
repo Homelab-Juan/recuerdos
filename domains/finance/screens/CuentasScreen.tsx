@@ -8,7 +8,7 @@ import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
-import { Body, Button, Caption, EmptyState, IconButton, Micro, ScreenHeader, ThemedCard } from '@/ui/components';
+import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 
@@ -227,12 +227,6 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <ScreenHeader
-          title={t('finance.accounts').toUpperCase()}
-          subtitle={setupMode ? t('finance.setup_subtitle') : t('finance.accounts_subtitle')}
-          variant="label"
-        />
-
         <View style={styles.sectionHeader}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
           <View style={{ flexDirection: 'row', gap: 8 }}>

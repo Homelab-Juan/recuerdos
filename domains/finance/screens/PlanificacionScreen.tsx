@@ -1,6 +1,6 @@
 import { Share2 } from 'lucide-react-native';
 import { t } from '@/i18n';
-import { Body, Button, Caption, EmptyState, IconButton, Micro, ScreenHeader, ThemedCard } from '@/ui/components';
+import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useViewer } from '@/hooks/useViewer';
@@ -274,12 +274,6 @@ export function PlanificacionScreen() {
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <ScreenHeader
-          title={t('finance.planning').toUpperCase()}
-          subtitle={t('finance.planning_subtitle')}
-          variant="label"
-        />
-
         <View style={styles.sectionHeader}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
           <Button label={`+ ${t('finance.add_category')}`} variant="secondary" fullWidth={false} onPress={openCategoryModal} />

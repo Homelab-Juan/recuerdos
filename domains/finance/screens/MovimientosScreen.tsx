@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
-import { Body, Button, Chip, EmptyState, Micro, ScreenHeader, ThemedCard } from '@/ui/components';
+import { Body, Button, Chip, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -81,8 +81,6 @@ export function MovimientosScreen() {
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <ScreenHeader title={t('finance.transactions')} variant="label" />
-
         <View style={styles.filterRow}>
           {FILTERS.map((f) => (
             <FilterChip key={f} label={getFilterLabel(f)} active={filter === f} onPress={() => setFilter(f)} />
@@ -133,12 +131,12 @@ const styles = StyleSheet.create({
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: 16,
-    gap: 8,
+    gap: 12,
     marginBottom: 16,
     flexWrap: 'wrap',
   },
   filterChip: {
-    paddingHorizontal: 4,
+    paddingHorizontal: 8,
   },
   filterChipText: {
     fontWeight: '600',
