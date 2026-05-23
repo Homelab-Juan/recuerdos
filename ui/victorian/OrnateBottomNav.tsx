@@ -28,7 +28,7 @@ function isItemActive(itemHref: string, activePath: string): boolean {
 
 export function OrnateBottomNav({ items, activePath, onPress }: OrnateBottomNavProps) {
   return (
-    <Wainscoting>
+    <Wainscoting scrollable={items.length > 2}>
       {items.map((item) => {
         const isActive = isItemActive(item.href, activePath);
 
