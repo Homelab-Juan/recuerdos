@@ -189,9 +189,7 @@ export function ShareAccountModal({ visible, onClose, account }: ShareAccountMod
               label={
                 shareState.isSubmitting
                   ? t('common.loading')
-                  : selectedFriend
-                    ? `${t('finance.add_grantee')} ${getFriendDisplayName(selectedFriend)}`
-                    : t('finance.add_grantee')
+                  : t('finance.share_action')
               }
               variant="primary"
               onPress={() => void handleSubmit()}

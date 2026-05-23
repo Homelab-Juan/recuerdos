@@ -357,6 +357,7 @@ const es = {
     add_loan: "Añadir préstamo",
     share_account: "Compartir cuenta",
     share_category: "Compartir categoría",
+    share_action: "Compartir",
     active_grants: "Permisos activos",
     no_active_grants: "No hay permisos activos",
     no_active_grants_description: "Añade un destinatario para compartir esta cuenta.",
