@@ -7,7 +7,7 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
-import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from '@/ui/components';
+import { Body, Button, Caption, EmptyState, IconButton, Micro, ScreenHeader, ThemedCard } from '@/ui/components';
 import { SortableList } from '@/components/ui/SortableList';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
@@ -224,10 +224,11 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={styles.topBlock}>
-          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.accounts').toUpperCase()}</Micro>
-          <Body style={styles.subtitle}>{setupMode ? t('finance.setup_subtitle') : t('finance.accounts_subtitle')}</Body>
-        </View>
+        <ScreenHeader
+          title={t('finance.accounts').toUpperCase()}
+          subtitle={setupMode ? t('finance.setup_subtitle') : t('finance.accounts_subtitle')}
+          variant="label"
+        />
 
         <View style={styles.sectionHeader}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
@@ -281,14 +282,6 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  topBlock: {
-    paddingHorizontal: 20,
-    marginBottom: 16,
-    gap: 4,
-  },
-  subtitle: {
-    maxWidth: 340,
-  },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

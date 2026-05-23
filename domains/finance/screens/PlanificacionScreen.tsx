@@ -1,6 +1,6 @@
 import { Share2 } from 'lucide-react-native';
 import { t } from '@/i18n';
-import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from '@/ui/components';
+import { Body, Button, Caption, EmptyState, IconButton, Micro, ScreenHeader, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useViewer } from '@/hooks/useViewer';
@@ -274,10 +274,11 @@ export function PlanificacionScreen() {
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={styles.topBlock}>
-          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.planning').toUpperCase()}</Micro>
-          <Body style={styles.subtitle}>{t('finance.planning_subtitle')}</Body>
-        </View>
+        <ScreenHeader
+          title={t('finance.planning').toUpperCase()}
+          subtitle={t('finance.planning_subtitle')}
+          variant="label"
+        />
 
         <View style={styles.sectionHeader}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
@@ -378,14 +379,6 @@ export function PlanificacionScreen() {
 }
 
 const styles = StyleSheet.create({
-  topBlock: {
-    paddingHorizontal: 20,
-    marginBottom: 16,
-    gap: 4,
-  },
-  subtitle: {
-    maxWidth: 340,
-  },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

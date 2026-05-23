@@ -1,7 +1,7 @@
 import { useHealthDashboard } from '@/domains/health/hooks/useHealthDashboard';
 import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
 import { t } from '@/i18n';
-import { Body, Button, EmptyState, Modal, ThemedCard, ThemedFrame } from '@/ui/components';
+import { Body, Button, EmptyState, Modal, ScreenHeader, ThemedCard, ThemedFrame } from '@/ui/components';
 import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { devHealthLog } from './devLog';
@@ -94,6 +94,7 @@ export function HealthDashboardScreen() {
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']} padded={false} contentClassName="px-4 pt-4 pb-7">
         <Stack space={16}>
+          <ScreenHeader title={t('tabs.health')} variant="title" />
           {showSetup ? (
             <View>
               <HealthSetupCard

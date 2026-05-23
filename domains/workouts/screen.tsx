@@ -5,7 +5,7 @@ import { DayStripDatePicker } from '@/domains/workouts/components/DayStripDatePi
 import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
 import { getTodayKey, useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { t } from '@/i18n';
-import { Badge, Body, Button, Caption, Card, ThemedCard, TitleM } from '@/ui/components';
+import { Badge, Body, Button, Caption, Card, ScreenHeader, ThemedCard, TitleM } from '@/ui/components';
 import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate } from '@/utils/dateUtils';
@@ -97,6 +97,7 @@ export function WorkoutsScreen() {
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
         <Stack space={16}>
+          <ScreenHeader title={t('tabs.workouts')} variant="title" />
           <DayStripDatePicker
             selectedDayKey={selectedDayKey}
             stepsReachedByDayKey={stepsReachedByDayKey}

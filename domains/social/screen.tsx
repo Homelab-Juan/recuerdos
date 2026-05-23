@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body, ThemedFrame, TitleL } from '@/ui/components';
+import { Body, ScreenHeader, ThemedFrame } from '@/ui/components';
 import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { View } from 'react-native';
@@ -35,10 +35,7 @@ export function SocialHubScreen() {
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <Stack space={16}>
-        <View>
-          <TitleL>{t('social.title')}</TitleL>
-          <Body color="subtext">{t('social.subtitle')}</Body>
-        </View>
+        <ScreenHeader title={t('social.title')} subtitle={t('social.subtitle')} />
 
         {isLoading ? (
           <ThemedFrame>

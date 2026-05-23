@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body, Caption, Micro, StatCard, ThemedCard, ThemedFrame, TitleXL } from '@/ui/components';
+import { Body, Caption, Micro, ScreenHeader, StatCard, ThemedCard, ThemedFrame, TitleXL } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { StyleSheet, Text, View } from 'react-native';
@@ -27,6 +27,7 @@ export function OverviewScreen() {
 
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        <ScreenHeader title={t('finance.dashboard')} subtitle={t('finance.total_balance')} variant="label" />
       <ThemedFrame>
         <ThemedCard style={styles.balanceCard} contentStyle={[styles.balanceCardContent, { backgroundColor: balanceBg }]}>
           <Micro style={[styles.balanceLabel, { color: colors.subtext }]}>{t('finance.total_balance').toUpperCase()}</Micro>

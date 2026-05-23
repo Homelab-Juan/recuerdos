@@ -6,7 +6,7 @@ import { toDayKey } from '@/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, ScrollView, View } from 'react-native';
-import { Body, Card, EmptyState, ThemedCard } from '@/ui/components';
+import { Body, Card, EmptyState, ScreenHeader, ThemedCard } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
 import { HistoryList } from './components/history/HistoryList';
@@ -263,6 +263,7 @@ export function HealthHistoryScreen() {
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }}
           keyboardShouldPersistTaps="handled"
         >
+          <ScreenHeader title={t('health.history_title')} variant="title" />
           <View>
             <ThemedCard>
               <Stack space={16}>

@@ -10,6 +10,7 @@ export { Input } from '@/ui/components/Input';
 export { ListItem, QuickActionCard } from '@/ui/components/ListItem';
 export { Modal } from '@/ui/components/Modal';
 export { PopupOverlay } from '@/ui/components/PopupOverlay';
+export { ScreenHeader } from '@/ui/components/ScreenHeader';
 export { Section } from '@/ui/components/Section';
 export { SharedEditorModal } from '@/ui/components/SharedEditorModal';
 export { StatCard } from '@/ui/components/StatCard';

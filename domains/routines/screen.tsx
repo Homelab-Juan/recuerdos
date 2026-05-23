@@ -4,7 +4,7 @@ import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
-import { Button, EmptyState, ThemedCard, ThemedFrame, TitleM, Input } from '@/ui/components';
+import { Button, EmptyState, ScreenHeader, ThemedCard, ThemedFrame, TitleM, Input } from '@/ui/components';
 import { View , Alert } from 'react-native';
 import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
@@ -125,6 +125,7 @@ export function RoutinesScreen() {
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <Stack space={16}>
+        <ScreenHeader title={t('tabs.routines')} variant="title" />
 
         <RoutineRail routines={routines} selectedId={selectedId} onSelect={setSelectedId} onAdd={() => setCreateModalVisible(true)} />
         <CreateRoutineModal visible={createModalVisible} onCreate={handleCreate} onClose={() => setCreateModalVisible(false)} />

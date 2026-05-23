@@ -1,6 +1,6 @@
 import { useHomeData } from './hooks/useHomeData';
 import { ProtectedRoute } from '@/lib/auth/authClient';
-import { Body, Caption, Card, TitleL, TitleM } from '@/ui/components';
+import { Body, Caption, Card, ScreenHeader, TitleM } from '@/ui/components';
 import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useRouter } from 'expo-router';
@@ -24,10 +24,7 @@ function HomeScreen() {
   return (
     <Screen scrollable>
       <Stack space={16}>
-        <View>
-          <TitleL>Inicio</TitleL>
-          <Body color="subtext">Resumen rapido de tus dominios activos.</Body>
-        </View>
+        <ScreenHeader title="Inicio" subtitle="Resumen rapido de tus dominios activos." />
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 }}>
           {domainCards.map((card) => (
