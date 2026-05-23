@@ -249,6 +249,7 @@ const es = {
     kind_transfer: "Transferencia",
     kind_loan_payment: "Pago prestamo",
     kind_saving: "Ahorro",
+    kind_initial_balance: "Saldo inicial",
     account: "Cuenta",
     to_account: "Cuenta destino",
     category: "Categoria",

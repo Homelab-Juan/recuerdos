@@ -24,7 +24,7 @@ export const FINANCE_TRACKER_TYPES = {
   saving: "finance_saving",
 } as const;
 
-export const TRANSACTION_KINDS = ["income", "expense", "transfer", "loan_payment", "saving"] as const;
+export const TRANSACTION_KINDS = ["income", "expense", "transfer", "loan_payment", "saving", "initial_balance"] as const;
 export const AMOUNT_TOLERANCE = 0.01;
 
 // Ingestion

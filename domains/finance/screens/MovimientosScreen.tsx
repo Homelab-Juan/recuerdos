@@ -1,11 +1,13 @@
 import { t } from '@/i18n';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { api } from '@/lib/convex/queries';
 import { Body, Button, Chip, EmptyState, Micro, ScreenHeader, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { FinanceTransactionEditorModal, FinanceTransactionRow } from '../components';
 import type { FinanceTransactionFilter } from '../hooks';
-import { useFinanceTransactions } from '../hooks';
+import { useFinanceScope, useFinanceTransactions } from '../hooks';
 import type { FinanceTransactionRowItem } from '../types/finance.types';
 
 type FilterType = FinanceTransactionFilter;
@@ -43,6 +45,9 @@ function FilterChip({
 
 export function MovimientosScreen() {
   const { isLoading, filter, setFilter, groupedTransactions, form } = useFinanceTransactions();
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  const hasTransactions = useCachedQuery(api["finance/dashboard"].hasAnyTransactions, scopeQueryParams);
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
 
   const openNewTransaction = useCallback(() => {
@@ -118,6 +123,7 @@ export function MovimientosScreen() {
         visible={isTransactionModalOpen}
         onClose={closeTransactionModal}
         form={form}
+        allowInitialBalance={!hasTransactions}
       />
     </>
   );

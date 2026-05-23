@@ -99,6 +99,8 @@ export function applyTransactionToAccountBalance(tx: FinanceTransactionData, acc
     return 0;
   }
 
+  if (tx.kind === "initial_balance") return 0;
+
   if (tx.accountId !== accountId) return 0;
   
   if (tx.kind === "income") return tx.amount;
@@ -149,6 +151,7 @@ export const getMonthlySummary = query({
 
     for (const tx of transactions) {
       if (tx.kind === "transfer") continue;
+      if (tx.kind === "initial_balance") continue;
 
       if (tx.kind === "income") income += tx.amount;
       if (tx.kind === "expense") {
@@ -215,6 +218,7 @@ export const getCategoryBreakdown = query({
     const directTotals = new Map<Id<"finance_categories">, number>();
     for (const tx of transactions) {
       if (tx.kind === "transfer") continue;
+      if (tx.kind === "initial_balance") continue;
       directTotals.set(tx.categoryId, (directTotals.get(tx.categoryId) ?? 0) + tx.amount);
     }
 
@@ -359,6 +363,7 @@ export const getFinanceDashboard = query({
 
     for (const tx of monthTransactions) {
       if (tx.kind === "transfer") continue;
+      if (tx.kind === "initial_balance") continue;
       if (tx.kind === "income") income += tx.amount;
       if (tx.kind === "expense") {
         const accountType = accountTypeMap.get(tx.accountId);
@@ -467,5 +472,20 @@ export const getFinanceDashboard = query({
       loans,
       savings,
     };
+  },
+});
+
+export const hasAnyTransactions = query({
+  args: {
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
+    groupId: v.optional(v.id("finance_groups")),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    if (!userId) return false;
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
+    const transactions = await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
+    return transactions.length > 0;
   },
 });

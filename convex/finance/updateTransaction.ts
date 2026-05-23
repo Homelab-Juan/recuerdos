@@ -37,6 +37,7 @@ export const updateTransaction = mutation({
         v.literal("transfer"),
         v.literal("loan_payment"),
         v.literal("saving"),
+        v.literal("initial_balance"),
       ),
     ),
     toAccountId: v.optional(v.union(v.id("finance_accounts"), v.null())),
@@ -198,6 +199,8 @@ export const softDeleteTransaction = mutation({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const tx = await ctx.db.get(args.transactionId);
     if (!tx || tx.deletedAt) throw new Error("Transaccion no encontrada");
+
+    if (tx.transactionKind === "initial_balance") throw new Error("No se puede eliminar el saldo inicial, solo modificarlo");
 
     // Check access: owned, group, or shared
     const accountAccess = tx.accountId

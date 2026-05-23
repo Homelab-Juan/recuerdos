@@ -18,6 +18,7 @@ const financeTransactionDataValidator = v.object({
     v.literal("transfer"),
     v.literal("loan_payment"),
     v.literal("saving"),
+    v.literal("initial_balance"),
   ),
   toAccountId: v.optional(v.id("finance_accounts")),
   loanId: v.optional(v.id("finance_loans")),

@@ -194,7 +194,9 @@ export function useTransactionForm(
           ? 'La cuenta y la categoría deben ser del mismo ámbito (personal o grupo)'
           : errorMessage.includes('no encontrado')
             ? 'La cuenta o categoría seleccionada ya no está disponible'
-            : errorMessage;
+            : errorMessage.includes('saldo inicial')
+              ? 'El saldo inicial no se puede eliminar, solo modificar'
+              : errorMessage;
       setError(userFriendlyMessage);
       return false;
     } finally {

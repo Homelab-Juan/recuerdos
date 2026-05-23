@@ -222,6 +222,7 @@ export function assertTransactionCategoryCompatibility(kind: FinanceTransactionK
     saving: "saving",
     loan_payment: "loan",
     transfer: null,
+    initial_balance: null,
   };
   const expectedCategoryType = KIND_TO_CATEGORY_TYPE[kind];
   if (expectedCategoryType === null) return;

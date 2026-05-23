@@ -12,9 +12,9 @@ import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
 import { OptionChipGroup } from '../forms/OptionChipGroup';
 
-type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'saving' | 'loan_payment';
+type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'saving' | 'loan_payment' | 'initial_balance';
 
-const ALL_KINDS: readonly FinanceKindFull[] = ['income', 'expense', 'transfer', 'saving', 'loan_payment'];
+const ALL_KINDS: readonly FinanceKindFull[] = ['income', 'expense', 'transfer', 'saving', 'loan_payment', 'initial_balance'];
 
 function getKindLabel(kind: FinanceKindFull): string {
   switch (kind) {
@@ -28,6 +28,8 @@ function getKindLabel(kind: FinanceKindFull): string {
       return t('finance.kind_saving');
     case 'loan_payment':
       return t('finance.kind_loan_payment');
+    case 'initial_balance':
+      return t('finance.kind_initial_balance');
     default:
       return kind;
   }
@@ -37,6 +39,7 @@ type FinanceTransactionEditorModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseTransactionFormReturn;
+  allowInitialBalance?: boolean;
 };
 
 function KindChip({
@@ -55,7 +58,7 @@ function KindChip({
   );
 }
 
-export function FinanceTransactionEditorModal({ visible, onClose, form }: FinanceTransactionEditorModalProps) {
+export function FinanceTransactionEditorModal({ visible, onClose, form, allowInitialBalance = false }: FinanceTransactionEditorModalProps) {
   const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [showDatePicker, setShowDatePicker] = React.useState(false);
@@ -116,7 +119,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form }: Financ
       bodyContentContainerStyle={{ gap: 12 }}
       footer={(
         <View style={styles.footer}>
-          {form.editingId && (
+          {form.editingId && form.kind !== 'initial_balance' && (
             <View style={styles.footerButton}>
               <Button
                 leftIcon={<Trash2 size={16} />}
@@ -144,7 +147,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form }: Financ
       <View style={styles.section}>
         <Micro color="subtext" style={styles.fieldLabel}>{t('finance.kind').toUpperCase()}</Micro>
         <View style={styles.chipRow}>
-          {ALL_KINDS.map((kind) => (
+          {ALL_KINDS.filter((kind) => kind !== 'initial_balance' || allowInitialBalance).map((kind) => (
             <KindChip key={kind} label={getKindLabel(kind)} active={form.kind === kind} onPress={() => form.setKind(kind)} />
           ))}
         </View>

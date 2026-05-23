@@ -5,7 +5,8 @@ export type FinanceTransactionKind =
   | 'expense'
   | 'transfer'
   | 'loan_payment'
-  | 'saving';
+  | 'saving'
+  | 'initial_balance';
 
 export type FinanceScope = 'personal' | 'group' | 'all' | 'shared';
 

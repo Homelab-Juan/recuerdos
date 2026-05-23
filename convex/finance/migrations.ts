@@ -41,9 +41,10 @@ export const migrateInitialBalancesToTransactions = mutation({
           q.eq("userId", userId).eq("accountId", account._id),
         )
         .filter((q) => q.eq(q.field("source"), "initial_balance"))
-        .first();
+        .collect();
 
-      if (existingInitialTx) {
+      const activeInitialTx = existingInitialTx.find((tx) => !tx.deletedAt);
+      if (activeInitialTx) {
         skipped += 1;
         continue;
       }
@@ -89,7 +90,7 @@ export const migrateInitialBalancesToTransactions = mutation({
           accountId: account._id,
           amount: Math.abs(account.initialBalance),
           categoryId: inicialCategoryId,
-          kind: "income",
+          kind: "initial_balance",
         };
 
         await ctx.db.insert("trackerEvents", {
