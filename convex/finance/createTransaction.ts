@@ -4,25 +4,25 @@ import { requireAuth } from "../authHelpers";
 import { ensureTrackerByType } from "../shared/trackerUtils";
 import { getUserGroupIds, requireGroupMembership } from "./scope";
 import {
-    assertSameScope,
-    assertTransactionCategoryCompatibility,
-    coerceTransactionFromDoc,
-    dayKeyToUtcMs,
-    FINANCE_TRACKER_TYPES,
-    type FinanceSplitStatus,
-    type FinanceTransactionData,
-    type FinanceTransactionKind,
-    MAX_SCOPED_QUERY_ROWS,
-    normalizeExternalRef,
-    normalizeParticipants,
-    readCategoryData,
-    requireAccessibleAccount,
-    requireAccessibleCategory,
-    requireOwnedLoan,
-    requireOwnedSaving,
-    sanitizeTags,
-    TRANSACTION_KIND_SET,
-    validateParticipants
+  assertSameScope,
+  assertTransactionCategoryCompatibility,
+  coerceTransactionFromDoc,
+  dayKeyToUtcMs,
+  FINANCE_TRACKER_TYPES,
+  type FinanceSplitStatus,
+  type FinanceTransactionData,
+  type FinanceTransactionKind,
+  MAX_SCOPED_QUERY_ROWS,
+  normalizeExternalRef,
+  normalizeParticipants,
+  readCategoryData,
+  requireAccessibleAccount,
+  requireAccessibleCategory,
+  requireOwnedLoan,
+  requireOwnedSaving,
+  sanitizeTags,
+  TRANSACTION_KIND_SET,
+  validateParticipants
 } from "./transactionHelpers";
 
 export const createTransaction = mutation({
@@ -59,7 +59,7 @@ export const createTransaction = mutation({
     const scopeGroup = args.groupId
       ? await requireGroupMembership(ctx, userId, args.groupId, userGroupIds)
       : null;
-    if (!TRANSACTION_KIND_SET.has(args.kind)) throw new Error("Tipo de transaccion invalido");
+    if (!TRANSACTION_KIND_SET.has(args.kind)) throw new Error("Tipo de movimiento invalido");
     if (!(args.amount > 0)) throw new Error("El importe debe ser mayor que cero");
     const normalizedParticipants = normalizeParticipants(args.participants);
     await validateParticipants(ctx, normalizedParticipants, args.amount, scopeGroup);
@@ -130,7 +130,7 @@ export const createTransaction = mutation({
       const hasFinal = splitEvents.some((row) => row.splitStatus === "final");
       if (hasDraft && hasFinal) throw new Error("El grupo split no puede mezclar entradas draft y final");
       if (hasFinal) throw new Error("El grupo split ya esta finalizado");
-      if (splitEvents.some((item) => item.kind !== args.kind)) throw new Error("Un grupo de split no puede mezclar tipos de transaccion");
+      if (splitEvents.some((item) => item.kind !== args.kind)) throw new Error("Un grupo de split no puede mezclar tipos de movimiento");
 
       const partial = splitEvents.reduce((sum, item) => sum + item.amount, 0);
       const nextTotal = partial + args.amount;

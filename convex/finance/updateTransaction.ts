@@ -4,21 +4,21 @@ import { requireAuth } from "../authHelpers";
 import { ensureDayKey } from "../shared/dateUtils";
 import { getUserGroupIds, requireGroupMembership } from "./scope";
 import {
-    assertSameScope,
-    assertTransactionCategoryCompatibility,
-    coerceTransactionFromDoc,
-    MAX_SCOPED_QUERY_ROWS,
-    normalizeExternalRef,
-    normalizeParticipants,
-    readCategoryData,
-    requireAccessibleAccount,
-    requireAccessibleCategory,
-    requireOwnedLoan,
-    requireOwnedSaving,
-    sanitizeTags,
-    validateParticipants,
-    type FinanceSplitStatus,
-    type FinanceTransactionData
+  assertSameScope,
+  assertTransactionCategoryCompatibility,
+  coerceTransactionFromDoc,
+  MAX_SCOPED_QUERY_ROWS,
+  normalizeExternalRef,
+  normalizeParticipants,
+  readCategoryData,
+  requireAccessibleAccount,
+  requireAccessibleCategory,
+  requireOwnedLoan,
+  requireOwnedSaving,
+  sanitizeTags,
+  validateParticipants,
+  type FinanceSplitStatus,
+  type FinanceTransactionData
 } from "./transactionHelpers";
 
 export const updateTransaction = mutation({
@@ -53,24 +53,24 @@ export const updateTransaction = mutation({
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const current = await ctx.db.get(args.transactionId);
-    if (!current || current.deletedAt) throw new Error("Transaccion no encontrada");
+    if (!current || current.deletedAt) throw new Error("Movimiento no encontrada");
 
     // Check access: owned, group, or shared
     const currentAccountAccess = current.accountId
       ? await requireAccessibleAccount(ctx, userId, userGroupIds, current.accountId)
       : null;
     if (!currentAccountAccess && current.userId !== userId && !(current.groupId && userGroupIds.includes(current.groupId))) {
-      throw new Error("Transaccion no encontrada");
+      throw new Error("Movimiento no encontrada");
     }
     const transactionUserId = currentAccountAccess?.isShared ? currentAccountAccess.ownerId : current.userId;
     const transactionGroupId = current.groupId;
 
     const tx = coerceTransactionFromDoc(current);
-    if (!tx) throw new Error("Evento no es una transaccion financiera valida");
+    if (!tx) throw new Error("Evento no es una movimiento financiera valida");
 
     const nextGroupId = args.groupId ?? current.groupId;
     if (args.groupId !== undefined && args.groupId !== current.groupId) {
-      throw new Error("No se permite mover transacciones entre scopes");
+      throw new Error("No se permite mover movimientos entre scopes");
     }
 
     const nextGroup = nextGroupId ? await requireGroupMembership(ctx, userId, nextGroupId, userGroupIds) : null;
@@ -164,7 +164,7 @@ export const updateTransaction = mutation({
       const hasFinal = groupedRows.some((row) => row.splitStatus === "final");
       if (hasDraft && hasFinal) throw new Error("El grupo split no puede mezclar entradas draft y final");
       if (hasFinal) throw new Error("No se puede editar un grupo split finalizado");
-      if (groupedRows.some((row) => row.kind !== next.kind)) throw new Error("Un grupo split no puede mezclar tipos de transaccion");
+      if (groupedRows.some((row) => row.kind !== next.kind)) throw new Error("Un grupo split no puede mezclar tipos de movimiento");
       if (groupedRows.some((row) => row.groupId !== nextGroupId)) {
         throw new Error("Todas las entradas del split deben compartir groupId");
       }
@@ -198,7 +198,7 @@ export const softDeleteTransaction = mutation({
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const tx = await ctx.db.get(args.transactionId);
-    if (!tx || tx.deletedAt) throw new Error("Transaccion no encontrada");
+    if (!tx || tx.deletedAt) throw new Error("Movimiento no encontrada");
 
     if (tx.transactionKind === "initial_balance") throw new Error("No se puede eliminar el saldo inicial, solo modificarlo");
 
@@ -207,7 +207,7 @@ export const softDeleteTransaction = mutation({
       ? await requireAccessibleAccount(ctx, userId, userGroupIds, tx.accountId)
       : null;
     if (!accountAccess && tx.userId !== userId && !(tx.groupId && userGroupIds.includes(tx.groupId))) {
-      throw new Error("Transaccion no encontrada");
+      throw new Error("Movimiento no encontrada");
     }
 
     await ctx.db.patch(tx._id, { deletedAt: Date.now(), updatedAt: Date.now() });

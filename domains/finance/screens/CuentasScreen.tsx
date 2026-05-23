@@ -3,12 +3,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api } from '@/lib/convex/queries';
+import { SortableList } from '@/components/ui/SortableList';
 import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
+import { useConvexMutation } from '@/lib/convex/mutations';
+import { api } from '@/lib/convex/queries';
 import { Body, Button, Caption, EmptyState, IconButton, Micro, ScreenHeader, ThemedCard } from '@/ui/components';
-import { SortableList } from '@/components/ui/SortableList';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 
@@ -179,15 +179,18 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
   }, [accountForm]);
 
   const handleReorder = useCallback((orderedKeys: string[]) => {
+    const ownedAccounts = accounts.filter((a: any) => a.userId === currentUserId);
+    const ownedIds = new Set(ownedAccounts.map((a: any) => a.accountId));
+    const filteredKeys = orderedKeys.filter((id) => ownedIds.has(id));
     reorderAccountsMutation({
-      accounts: orderedKeys.map((id, index) => ({ id: id as any, order: index })),
+      accounts: filteredKeys.map((id, index) => ({ id: id as any, order: index })),
     });
-  }, [reorderAccountsMutation]);
+  }, [reorderAccountsMutation, accounts, currentUserId]);
 
   const runMigration = useCallback(async () => {
     Alert.alert(
       'Migrar saldos iniciales',
-      'Se crearán transacciones "Inicial" para las cuentas que tengan saldo inicial pero no tengan transacción. ¿Continuar?',
+      'Se crearán movimientos "Inicial" para las cuentas que tengan saldo inicial pero no tengan transacción. ¿Continuar?',
       [
         { text: t('common.cancel'), style: 'cancel' },
         {

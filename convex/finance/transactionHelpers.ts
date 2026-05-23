@@ -2,23 +2,23 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getTrackerByType } from "../shared/trackerUtils";
 import {
-    getScopedRows,
-    matchesScope,
-    normalizeScopeArgs,
-    type ScopeArgs
+  getScopedRows,
+  matchesScope,
+  normalizeScopeArgs,
+  type ScopeArgs
 } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
 
 import {
-    AMOUNT_TOLERANCE,
-    FINANCE_TRACKER_TYPES,
-    MAX_LIST_TRANSACTIONS,
-    MAX_SCOPED_QUERY_ROWS,
-    TRANSACTION_KINDS,
+  AMOUNT_TOLERANCE,
+  FINANCE_TRACKER_TYPES,
+  MAX_LIST_TRANSACTIONS,
+  MAX_SCOPED_QUERY_ROWS,
+  TRANSACTION_KINDS,
 } from "../shared/constants";
 export { readCategoryData } from "./categories";
 export {
-    AMOUNT_TOLERANCE, FINANCE_TRACKER_TYPES, MAX_LIST_TRANSACTIONS, MAX_SCOPED_QUERY_ROWS, TRANSACTION_KINDS
+  AMOUNT_TOLERANCE, FINANCE_TRACKER_TYPES, MAX_LIST_TRANSACTIONS, MAX_SCOPED_QUERY_ROWS, TRANSACTION_KINDS
 };
 export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
 
@@ -226,7 +226,7 @@ export function assertTransactionCategoryCompatibility(kind: FinanceTransactionK
   };
   const expectedCategoryType = KIND_TO_CATEGORY_TYPE[kind];
   if (expectedCategoryType === null) return;
-  if (categoryType !== expectedCategoryType) throw new Error("Categoria incompatible con el tipo de transaccion");
+  if (categoryType !== expectedCategoryType) throw new Error("Categoria incompatible con el tipo de movimiento");
 }
 
 export function isFinanceSplitStatus(value: unknown): value is FinanceSplitStatus {
@@ -251,7 +251,7 @@ export async function validateParticipants(
   group: Doc<"finance_groups"> | null,
 ): Promise<void> {
   if (!participants || participants.length === 0) return;
-  if (!group) throw new Error("participants solo se permite en transacciones de grupo");
+  if (!group) throw new Error("participants solo se permite en movimientos de grupo");
 
   const memberSet = await getGroupMemberIds(ctx, group._id);
   memberSet.add(group.ownerId);
