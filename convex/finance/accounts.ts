@@ -225,6 +225,7 @@ export const createAccount = mutation({
     parentAccountId: v.optional(v.id("finance_accounts")),
     creditLimit: v.optional(v.number()),
     paymentDay: v.optional(v.number()),
+    resetDay: v.optional(v.number()),
     installmentMonths: v.optional(v.number()),
     interestRate: v.optional(v.number()),
   },
@@ -242,6 +243,10 @@ export const createAccount = mutation({
 
     if (args.paymentDay !== undefined && (args.paymentDay < 0 || args.paymentDay > 31)) {
       throw new Error("El día de pago debe ser entre 1 y 31, o 0 para último día");
+    }
+
+    if (args.resetDay !== undefined && (args.resetDay < 0 || args.resetDay > 31)) {
+      throw new Error("El día de reset debe ser entre 1 y 31, o 0 para último día");
     }
 
     if (args.installmentMonths !== undefined && args.installmentMonths < 1) {
@@ -270,6 +275,7 @@ export const createAccount = mutation({
       parentAccountId: args.parentAccountId,
       creditLimit: args.creditLimit,
       paymentDay: args.paymentDay,
+      resetDay: args.resetDay,
       installmentMonths: args.installmentMonths,
       interestRate: args.interestRate,
     });
@@ -294,6 +300,7 @@ export const updateAccount = mutation({
     parentAccountId: v.optional(v.id("finance_accounts")),
     creditLimit: v.optional(v.number()),
     paymentDay: v.optional(v.number()),
+    resetDay: v.optional(v.number()),
     installmentMonths: v.optional(v.number()),
     interestRate: v.optional(v.number()),
   },
@@ -310,6 +317,7 @@ export const updateAccount = mutation({
     const nextParentAccountId = args.parentAccountId ?? account.parentAccountId;
     const nextCreditLimit = args.creditLimit ?? account.creditLimit;
     const nextPaymentDay = args.paymentDay ?? account.paymentDay;
+    const nextResetDay = args.resetDay ?? account.resetDay;
     const nextInstallmentMonths = args.installmentMonths ?? account.installmentMonths;
     const nextInterestRate = args.interestRate ?? account.interestRate;
 
@@ -319,6 +327,10 @@ export const updateAccount = mutation({
 
     if (nextPaymentDay !== undefined && (nextPaymentDay < 0 || nextPaymentDay > 31)) {
       throw new Error("El día de pago debe ser entre 1 y 31, o 0 para último día");
+    }
+
+    if (nextResetDay !== undefined && (nextResetDay < 0 || nextResetDay > 31)) {
+      throw new Error("El día de reset debe ser entre 1 y 31, o 0 para último día");
     }
 
     if (nextInstallmentMonths !== undefined && nextInstallmentMonths < 1) {
@@ -338,6 +350,7 @@ export const updateAccount = mutation({
       parentAccountId: nextParentAccountId,
       creditLimit: nextCreditLimit,
       paymentDay: nextPaymentDay,
+      resetDay: nextResetDay,
       installmentMonths: nextInstallmentMonths,
       interestRate: nextInterestRate,
     });

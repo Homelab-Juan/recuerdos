@@ -13,6 +13,7 @@ type AccountFormAccount = {
   parentAccountId?: Id<'finance_accounts'>;
   creditLimit?: number;
   paymentDay?: number;
+  resetDay?: number;
   installmentMonths?: number;
   interestRate?: number;
 };
@@ -32,6 +33,8 @@ export type UseAccountFormReturn = {
   setCreditLimit: (value: string) => void;
   paymentDay: string;
   setPaymentDay: (value: string) => void;
+  resetDay: string;
+  setResetDay: (value: string) => void;
   installmentMonths: string;
   setInstallmentMonths: (value: string) => void;
   interestRate: string;
@@ -55,6 +58,7 @@ const INITIAL_STATE = {
   parentAccountId: undefined as Id<'finance_accounts'> | undefined,
   creditLimit: '',
   paymentDay: '',
+  resetDay: '',
   installmentMonths: '',
   interestRate: '',
 };
@@ -72,6 +76,7 @@ export function useAccountForm(): UseAccountFormReturn {
   const [parentAccountId, setParentAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL_STATE.parentAccountId);
   const [creditLimit, setCreditLimit] = useState(INITIAL_STATE.creditLimit);
   const [paymentDay, setPaymentDay] = useState(INITIAL_STATE.paymentDay);
+  const [resetDay, setResetDay] = useState(INITIAL_STATE.resetDay);
   const [installmentMonths, setInstallmentMonths] = useState(INITIAL_STATE.installmentMonths);
   const [interestRate, setInterestRate] = useState(INITIAL_STATE.interestRate);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +96,7 @@ export function useAccountForm(): UseAccountFormReturn {
     setParentAccountId(INITIAL_STATE.parentAccountId);
     setCreditLimit(INITIAL_STATE.creditLimit);
     setPaymentDay(INITIAL_STATE.paymentDay);
+    setResetDay(INITIAL_STATE.resetDay);
     setInstallmentMonths(INITIAL_STATE.installmentMonths);
     setInterestRate(INITIAL_STATE.interestRate);
     setEditingAccountId(null);
@@ -106,6 +112,7 @@ export function useAccountForm(): UseAccountFormReturn {
     setParentAccountId(account.parentAccountId);
     setCreditLimit(account.creditLimit !== undefined ? String(account.creditLimit) : '');
     setPaymentDay(account.paymentDay !== undefined ? String(account.paymentDay) : '');
+    setResetDay(account.resetDay !== undefined ? String(account.resetDay) : '');
     setInstallmentMonths(account.installmentMonths !== undefined ? String(account.installmentMonths) : '');
     setInterestRate(account.interestRate !== undefined ? String(account.interestRate) : '');
     setEditingAccountId(account.accountId);
@@ -135,6 +142,7 @@ export function useAccountForm(): UseAccountFormReturn {
     const parsedBalance = type === 'credit' ? 0 : Number.parseFloat(initialBalance.replace(',', '.'));
     const parsedCreditLimit = creditLimit ? Number.parseFloat(creditLimit.replace(',', '.')) : undefined;
     const parsedPaymentDay = paymentDay ? Number.parseInt(paymentDay, 10) : undefined;
+    const parsedResetDay = resetDay ? Number.parseInt(resetDay, 10) : undefined;
     const parsedInstallmentMonths = installmentMonths ? Number.parseInt(installmentMonths, 10) : undefined;
     const parsedInterestRate = interestRate ? Number.parseFloat(interestRate.replace(',', '.')) : undefined;
 
@@ -152,6 +160,10 @@ export function useAccountForm(): UseAccountFormReturn {
     }
     if (parsedPaymentDay !== undefined && (parsedPaymentDay < 0 || parsedPaymentDay > 31)) {
       setError('El día de pago debe ser entre 1 y 31, o 0 para último día');
+      return false;
+    }
+    if (parsedResetDay !== undefined && (parsedResetDay < 0 || parsedResetDay > 31)) {
+      setError('El día de reset debe ser entre 1 y 31, o 0 para último día');
       return false;
     }
     if (parsedInstallmentMonths !== undefined && parsedInstallmentMonths < 1) {
@@ -176,6 +188,7 @@ export function useAccountForm(): UseAccountFormReturn {
           parentAccountId,
           creditLimit: parsedCreditLimit,
           paymentDay: parsedPaymentDay,
+          resetDay: parsedResetDay,
           installmentMonths: parsedInstallmentMonths,
           interestRate: parsedInterestRate,
         });
@@ -191,6 +204,7 @@ export function useAccountForm(): UseAccountFormReturn {
         parentAccountId,
         creditLimit: parsedCreditLimit,
         paymentDay: parsedPaymentDay,
+        resetDay: parsedResetDay,
         installmentMonths: parsedInstallmentMonths,
         interestRate: parsedInterestRate,
       });
@@ -207,7 +221,7 @@ export function useAccountForm(): UseAccountFormReturn {
     createAccountMutation, updateAccountMutation,
     currency, editingAccountId, initialBalance,
     name, resetForm, type, parentAccountId, creditLimit, paymentDay,
-    installmentMonths, interestRate,
+    resetDay, installmentMonths, interestRate,
   ]);
 
   return {
@@ -225,6 +239,8 @@ export function useAccountForm(): UseAccountFormReturn {
     setCreditLimit,
     paymentDay,
     setPaymentDay,
+    resetDay,
+    setResetDay,
     installmentMonths,
     setInstallmentMonths,
     interestRate,

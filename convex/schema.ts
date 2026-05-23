@@ -601,6 +601,7 @@ const schema = defineSchema({
     parentAccountId: v.optional(v.id("finance_accounts")),
     creditLimit: v.optional(v.number()),
     paymentDay: v.optional(v.number()),
+    resetDay: v.optional(v.number()),
     installmentMonths: v.optional(v.number()),
     interestRate: v.optional(v.number()),
   })

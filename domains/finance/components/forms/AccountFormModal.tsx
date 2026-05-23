@@ -138,6 +138,27 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
             </View>
           </View>
 
+          <View style={{ gap: 6 }}>
+            <Body color="subtext" style={{ letterSpacing: 1, fontSize: 12 }}>{t('finance.reset_day').toUpperCase()}</Body>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  value={form.resetDay}
+                  onChangeText={form.setResetDay}
+                  placeholder="1-31"
+                  keyboardType="number-pad"
+                  editable={!isReadOnly}
+                />
+              </View>
+              <Button
+                label={t('finance.reset_day_last')}
+                variant={form.resetDay === '0' ? 'primary' : 'secondary'}
+                onPress={() => form.setResetDay(form.resetDay === '0' ? '' : '0')}
+                fullWidth={false}
+              />
+            </View>
+          </View>
+
           <Input
             label={t('finance.installment_months')}
             value={form.installmentMonths}

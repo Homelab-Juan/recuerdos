@@ -39,14 +39,26 @@ function getAccountTypeLabel(type: string) {
   }
 }
 
-function AccountRow({ account, onPress, onShare }: { account: DashboardAccountRow; onPress?: () => void; onShare: () => void }) {
+function AccountRow({ account, allAccounts, onPress, onShare }: { account: DashboardAccountRow; allAccounts: DashboardAccountRow[]; onPress?: () => void; onShare: () => void }) {
   const { colors } = useTheme();
-  const icon = ACCOUNT_TYPE_ICONS[account.type ?? 'checking'] ?? '🏦';
+  const icon = ACCOUNT_TYPE_ICONS[account.type ?? 'checking'] ?? '';
   const typeLabel = getAccountTypeLabel(account.type ?? 'checking');
   const isCredit = account.type === 'credit';
   const creditLimit = (account as any).creditLimit;
+  const spent = isCredit && account.balance !== undefined ? Math.abs(account.balance) : 0;
   const availableCredit = isCredit && creditLimit !== undefined
-    ? Math.max(0, creditLimit - Math.abs(account.balance))
+    ? Math.max(0, creditLimit - spent)
+    : null;
+
+  const childCreditAccounts = allAccounts.filter(
+    (a) => (a as any).parentAccountId === account.accountId && a.type === 'credit',
+  );
+  const totalCreditDebt = childCreditAccounts.reduce(
+    (sum, a) => sum + Math.abs(a.balance ?? 0),
+    0,
+  );
+  const remainingAfterCredit = totalCreditDebt > 0
+    ? account.balance - totalCreditDebt
     : null;
 
   const content = (
@@ -57,9 +69,24 @@ function AccountRow({ account, onPress, onShare }: { account: DashboardAccountRo
       <View style={styles.accountInfo}>
         <Body style={styles.accountName}>{account.name}</Body>
         <Caption color="subtext" style={styles.accountType}>{typeLabel}</Caption>
-        {isCredit && availableCredit !== null && (
-          <Caption color="primary" style={styles.availableCredit}>
-            {t('finance.available_credit')}: {formatFinanceAmount(availableCredit)}
+        {isCredit && creditLimit !== undefined && (
+          <>
+            <Caption color="subtext" style={styles.creditInfo}>
+              {t('finance.credit_limit')}: {formatFinanceAmount(creditLimit)}
+            </Caption>
+            <Caption color="danger" style={styles.creditInfo}>
+              {t('finance.spent')}: {formatFinanceAmount(spent)}
+            </Caption>
+            {availableCredit !== null && (
+              <Caption color="primary" style={styles.availableCredit}>
+                {t('finance.available_credit')}: {formatFinanceAmount(availableCredit)}
+              </Caption>
+            )}
+          </>
+        )}
+        {!isCredit && remainingAfterCredit !== null && (
+          <Caption color={remainingAfterCredit >= 0 ? 'subtext' : 'danger'} style={styles.creditInfo}>
+            {t('finance.available_after_credit')}: {formatFinanceAmount(remainingAfterCredit)}
           </Caption>
         )}
       </View>
@@ -129,6 +156,7 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
       parentAccountId: (account as any).parentAccountId,
       creditLimit: (account as any).creditLimit,
       paymentDay: (account as any).paymentDay,
+      resetDay: (account as any).resetDay,
       installmentMonths: (account as any).installmentMonths,
       interestRate: (account as any).interestRate,
     });
@@ -197,7 +225,7 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
         {accounts.map((account: DashboardAccountRow) => {
           const isOwned = currentUserId === (account as any).userId;
           return (
-            <AccountRow key={account.accountId} account={account} onPress={isOwned ? () => openEditAccountModal(account) : undefined} onShare={() => openShareModal(account)} />
+            <AccountRow key={account.accountId} account={account} allAccounts={accounts} onPress={isOwned ? () => openEditAccountModal(account) : undefined} onShare={() => openShareModal(account)} />
           );
         })}
 
@@ -265,6 +293,9 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   accountType: {},
+  creditInfo: {
+    marginTop: 2,
+  },
   availableCredit: {
     marginTop: 2,
     fontWeight: '600',

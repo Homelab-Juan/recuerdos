@@ -279,6 +279,12 @@ export const getAccountBalances = query({
         initialBalance: account.initialBalance,
         movement,
         balance,
+        parentAccountId: account.parentAccountId,
+        creditLimit: account.creditLimit,
+        paymentDay: account.paymentDay,
+        resetDay: account.resetDay,
+        installmentMonths: account.installmentMonths,
+        interestRate: account.interestRate,
       };
     });
 
@@ -390,6 +396,12 @@ export const getFinanceDashboard = query({
         initialBalance: account.initialBalance,
         movement,
         balance: account.initialBalance + movement,
+        parentAccountId: account.parentAccountId,
+        creditLimit: account.creditLimit,
+        paymentDay: account.paymentDay,
+        resetDay: account.resetDay,
+        installmentMonths: account.installmentMonths,
+        interestRate: account.interestRate,
       };
     });
 
