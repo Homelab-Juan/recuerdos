@@ -102,7 +102,9 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
   const currentUserId = viewer?._id ?? null;
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [shareTarget, setShareTarget] = useState<DashboardAccountRow | null>(null);
+  const [isMigrating, setIsMigrating] = useState(false);
   const accountForm = useAccountForm();
+  const migrateMutation = useConvexMutation(api['finance/migrations'].migrateInitialBalancesToTransactions);
 
   const openAccountModal = useCallback(() => {
     accountForm.resetForm();
@@ -133,6 +135,33 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
     setShowAccountModal(true);
   }, [accountForm]);
 
+  const runMigration = useCallback(async () => {
+    Alert.alert(
+      'Migrar saldos iniciales',
+      'Se crearán transacciones "Inicial" para las cuentas que tengan saldo inicial pero no tengan transacción. ¿Continuar?',
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: 'Migrar',
+          onPress: async () => {
+            setIsMigrating(true);
+            try {
+              const result = await migrateMutation({});
+              Alert.alert(
+                'Migración completada',
+                `Escaneadas: ${result.scanned}\nMigradas: ${result.migrated}\nOmitidas: ${result.skipped}\nErrores: ${result.errors}`,
+              );
+            } catch (err) {
+              Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo ejecutar la migración');
+            } finally {
+              setIsMigrating(false);
+            }
+          },
+        },
+      ],
+    );
+  }, [migrateMutation]);
+
   if (isLoading) {
     return (
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
@@ -153,7 +182,10 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
 
         <View style={styles.sectionHeader}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
-          <Button label={`+ ${t('finance.add_account')}`} variant="secondary" fullWidth={false} onPress={openAccountModal} />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button label="🔄 Migrar" variant="secondary" fullWidth={false} onPress={runMigration} disabled={isMigrating} />
+            <Button label={`+ ${t('finance.add_account')}`} variant="secondary" fullWidth={false} onPress={openAccountModal} />
+          </View>
         </View>
 
         {accounts.length === 0 && (
