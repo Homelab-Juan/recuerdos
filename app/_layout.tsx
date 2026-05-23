@@ -3,11 +3,11 @@ import { Sidebar } from '@/components/ui/Sidebar';
 import { useViewer } from '@/hooks/useViewer';
 import { convexClient } from '@/lib/convex/client';
 import { secureStorage } from '@/lib/mmkv';
-import { ModernBottomNav } from '@/ui/modern';
+import { BottomNav } from '@/ui/components/BottomNav';
 import { ThemeProvider, useTheme } from '@/ui/theme';
 import { themes } from '@/ui/theme/themes';
 import { V, VFont } from '@/ui/theme/victorianTokens';
-import { OrnateBottomNav, WallpaperBackground } from '@/ui/victorian';
+import { WallpaperBackground } from '@/ui/victorian';
 import { ConvexAuthProvider } from '@convex-dev/auth/react';
 import { Authenticated } from 'convex/react';
 import { Stack, usePathname, useRouter } from 'expo-router';
@@ -15,6 +15,7 @@ import { useMemo, useState } from 'react';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 const APP_NAME = 'recuerdos';
 
@@ -142,7 +143,6 @@ function HeaderHomeTitle() {
 function BottomNavigation() {
   const pathname = usePathname();
   const router = useRouter();
-  const { themeName } = useTheme();
 
   if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social')) {
     return null;
@@ -160,11 +160,7 @@ function BottomNavigation() {
 
   return (
     <Authenticated>
-      {themeName === 'modern' ? (
-        <ModernBottomNav items={navItems} activePath={pathname} onPress={handlePress} />
-      ) : (
-        <OrnateBottomNav items={navItems} activePath={pathname} onPress={handlePress} />
-      )}
+      <BottomNav items={navItems} activePath={pathname} onPress={handlePress} />
     </Authenticated>
   );
 }
@@ -281,17 +277,19 @@ function AppShell() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <KeyboardProvider>
-        <ConvexAuthProvider client={convexClient} storage={secureStorage}>
-          <ThemeProvider>
-            <KeyboardToolbarProvider>
-              <AppShell />
-              <KeyboardToolbar />
-            </KeyboardToolbarProvider>
-          </ThemeProvider>
-        </ConvexAuthProvider>
-      </KeyboardProvider>
-    </GestureHandlerRootView>
+    <SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <KeyboardProvider>
+          <ConvexAuthProvider client={convexClient} storage={secureStorage}>
+            <ThemeProvider>
+              <KeyboardToolbarProvider>
+                <AppShell />
+                <KeyboardToolbar />
+              </KeyboardToolbarProvider>
+            </ThemeProvider>
+          </ConvexAuthProvider>
+        </KeyboardProvider>
+      </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }
