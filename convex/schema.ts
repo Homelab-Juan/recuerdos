@@ -598,6 +598,7 @@ const schema = defineSchema({
     isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
+    order: v.optional(v.number()),
     parentAccountId: v.optional(v.id("finance_accounts")),
     creditLimit: v.optional(v.number()),
     paymentDay: v.optional(v.number()),
@@ -608,7 +609,8 @@ const schema = defineSchema({
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_type", ["userId", "type"])
-    .index("by_parentAccountId", ["parentAccountId"]),
+    .index("by_parentAccountId", ["parentAccountId"])
+    .index("by_userId_order", ["userId", "order"]),
 
   finance_categories: defineTable({
     userId: v.id("users"),

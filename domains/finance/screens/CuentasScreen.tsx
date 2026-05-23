@@ -1,12 +1,14 @@
-import { Share2 } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { GripVertical, Share2 } from 'lucide-react-native';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
 import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from '@/ui/components';
+import { SortableList } from '@/components/ui/SortableList';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 
@@ -24,6 +26,8 @@ const ACCOUNT_TYPE_ICONS: Record<string, string> = {
   credit: '💳',
 };
 
+const ACCOUNT_ROW_ESTIMATE = 80;
+
 function getAccountTypeLabel(type: string) {
   switch (type) {
     case 'checking':
@@ -39,7 +43,13 @@ function getAccountTypeLabel(type: string) {
   }
 }
 
-function AccountRow({ account, allAccounts, onPress, onShare }: { account: DashboardAccountRow; allAccounts: DashboardAccountRow[]; onPress?: () => void; onShare: () => void }) {
+function AccountRow({ account, allAccounts, isDragging, onPress, onShare }: {
+  account: DashboardAccountRow;
+  allAccounts: DashboardAccountRow[];
+  isDragging: boolean;
+  onPress?: () => void;
+  onShare: () => void;
+}) {
   const { colors } = useTheme();
   const icon = ACCOUNT_TYPE_ICONS[account.type ?? 'checking'] ?? '';
   const typeLabel = getAccountTypeLabel(account.type ?? 'checking');
@@ -61,8 +71,16 @@ function AccountRow({ account, allAccounts, onPress, onShare }: { account: Dashb
     ? account.balance - totalCreditDebt
     : null;
 
+  const scale = useSharedValue(1);
+  useEffect(() => {
+    scale.value = withSpring(isDragging ? 1.02 : 1, { damping: 25, stiffness: 200 });
+  }, [isDragging, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
   const content = (
     <>
+      <GripVertical size={18} color={colors.subtext} />
       <View style={[styles.accountIconWrapper, { backgroundColor: colors.primarySoft }]}>
         <Text style={styles.accountIcon}>{icon}</Text>
       </View>
@@ -94,28 +112,24 @@ function AccountRow({ account, allAccounts, onPress, onShare }: { account: Dashb
   );
 
   return (
-    <ThemedCard style={styles.accountCard}>
-      <View style={styles.accountRowInner}>
-        {onPress ? (
+    <Animated.View style={animatedStyle}>
+      <ThemedCard style={styles.accountCard}>
+        <View style={styles.accountRowInner}>
           <Pressable onPress={onPress} style={styles.accountRowPressable}>
             {content}
           </Pressable>
-        ) : (
-          <View style={styles.accountRowPressable}>
-            {content}
+          <View style={styles.accountActions}>
+            <Body style={styles.accountBalance}>{formatFinanceAmount(account.balance)}</Body>
+            <IconButton
+              icon={<Share2 size={18} />}
+              tone="primary"
+              onPress={onShare}
+              accessibilityLabel={t('finance.share_account')}
+            />
           </View>
-        )}
-        <View style={styles.accountActions}>
-          <Body style={styles.accountBalance}>{formatFinanceAmount(account.balance)}</Body>
-          <IconButton
-            icon={<Share2 size={18} />}
-            tone="primary"
-            onPress={onShare}
-            accessibilityLabel={t('finance.share_account')}
-          />
         </View>
-      </View>
-    </ThemedCard>
+      </ThemedCard>
+    </Animated.View>
   );
 }
 
@@ -132,6 +146,7 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
   const [isMigrating, setIsMigrating] = useState(false);
   const accountForm = useAccountForm();
   const migrateMutation = useConvexMutation(api['finance/migrations'].migrateInitialBalancesToTransactions);
+  const reorderAccountsMutation = useConvexMutation(api['finance/accounts'].reorderAccounts);
 
   const openAccountModal = useCallback(() => {
     accountForm.resetForm();
@@ -162,6 +177,12 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
     });
     setShowAccountModal(true);
   }, [accountForm]);
+
+  const handleReorder = useCallback((orderedKeys: string[]) => {
+    reorderAccountsMutation({
+      accounts: orderedKeys.map((id, index) => ({ id: id as any, order: index })),
+    });
+  }, [reorderAccountsMutation]);
 
   const runMigration = useCallback(async () => {
     Alert.alert(
@@ -222,12 +243,24 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
           </View>
         )}
 
-        {accounts.map((account: DashboardAccountRow) => {
-          const isOwned = currentUserId === (account as any).userId;
-          return (
-            <AccountRow key={account.accountId} account={account} allAccounts={accounts} onPress={isOwned ? () => openEditAccountModal(account) : undefined} onShare={() => openShareModal(account)} />
-          );
-        })}
+        <SortableList
+          data={accounts}
+          itemHeight={ACCOUNT_ROW_ESTIMATE}
+          keyExtractor={(account: DashboardAccountRow) => account.accountId}
+          onReorder={handleReorder}
+          renderItem={(account: DashboardAccountRow, isDragging: boolean) => {
+            const isOwned = currentUserId === (account as any).userId;
+            return (
+              <AccountRow
+                account={account}
+                allAccounts={accounts}
+                isDragging={isDragging}
+                onPress={isOwned ? () => openEditAccountModal(account) : undefined}
+                onShare={() => openShareModal(account)}
+              />
+            );
+          }}
+        />
 
         <View style={{ height: 24 }} />
       </Screen>
@@ -268,7 +301,6 @@ const styles = StyleSheet.create({
   },
   accountCard: {
     marginHorizontal: 16,
-    marginBottom: 10,
   },
   accountRowInner: {
     flexDirection: 'row',
@@ -285,6 +317,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
+    marginLeft: 8,
     marginRight: 14,
   },
   accountIcon: { fontSize: 24 },

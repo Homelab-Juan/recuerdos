@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -11,63 +11,77 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 const SPRING = { damping: 20, stiffness: 200, mass: 0.5 };
 
-function clamp(val: number, min: number, max: number) {
-  'worklet';
-  return Math.min(Math.max(val, min), max);
-}
-
 // ─── Inner item ──────────────────────────────────────────────────────────────
 
 type ItemProps<T> = {
   item: T;
   index: number;
   count: number;
-  itemHeight: number;
+  estimatedHeight: number;
   slots: SharedValue<number[]>;
+  heights: SharedValue<number[]>;
   renderItem: (item: T, isDragging: boolean, index: number, count: number) => React.ReactNode;
-  keyExtractor: (item: T) => string;
   onDrop: (slots: number[]) => void;
+  onMeasure: (key: string, height: number) => void;
+  itemKey: string;
 };
 
 function SortableItem<T>({
   item,
   index,
   count,
-  itemHeight,
+  estimatedHeight,
   slots,
+  heights,
   renderItem,
   onDrop,
+  onMeasure,
+  itemKey,
 }: ItemProps<T>) {
   const isActive = useSharedValue(false);
   const dragOffset = useSharedValue(0);
   const startSlot = useSharedValue(0);
+  const startY = useSharedValue(0);
   const [isDragging, setIsDragging] = React.useState(false);
 
   const gesture = Gesture.Pan()
     .activateAfterLongPress(250)
     .onBegin(() => {
       'worklet';
-      // Reset drag offset so there's no jump when long-press activates.
-      // Do NOT set isActive here — onBegin fires on every touch, including
-      // simple taps, so setting isActive would corrupt layout on tap.
       dragOffset.value = 0;
     })
     .onStart(() => {
       'worklet';
-      // onStart fires only after the long-press threshold is met (gesture activated).
       isActive.value = true;
       startSlot.value = slots.value[index];
+      // Calculate Y offset of this item by summing heights of items before it
+      let y = 0;
+      for (let i = 0; i < index; i++) {
+        y += heights.value[i] ?? estimatedHeight;
+      }
+      startY.value = y;
       dragOffset.value = 0;
       scheduleOnRN(setIsDragging, true);
     })
     .onUpdate((e) => {
       'worklet';
       dragOffset.value = e.translationY;
-      const newSlot = clamp(
-        Math.round(startSlot.value + e.translationY / itemHeight),
-        0,
-        count - 1,
-      );
+      const currentY = startY.value + e.translationY;
+      const myHeight = heights.value[index] ?? estimatedHeight;
+      const itemCenter = currentY + myHeight / 2;
+
+      // Find which slot the center of the dragged item is over
+      let newSlot = slots.value[index];
+      let accY = 0;
+      for (let i = 0; i < count; i++) {
+        const h = heights.value[i] ?? estimatedHeight;
+        if (itemCenter >= accY && itemCenter < accY + h) {
+          newSlot = i;
+          break;
+        }
+        accY += h;
+      }
+
       const currentSlot = slots.value[index];
       if (newSlot !== currentSlot) {
         const next = slots.value.slice();
@@ -83,7 +97,7 @@ function SortableItem<T>({
     })
     .onFinalize(() => {
       'worklet';
-      if (!isActive.value) return; // tap (not a long-press drag) — nothing to commit
+      if (!isActive.value) return;
       isActive.value = false;
       dragOffset.value = withSpring(0, SPRING);
       scheduleOnRN(setIsDragging, false);
@@ -91,19 +105,29 @@ function SortableItem<T>({
     });
 
   const animStyle = useAnimatedStyle(() => {
-    // Guard: slots may not yet include this index if a new item was just appended
-    // (slots SharedValue is updated asynchronously after React render via useEffect).
-    // Falling back to `index` gives the correct natural position for the new item
-    // and prevents NaN transforms that make the card invisible.
     const slot = index < slots.value.length ? slots.value[index] : index;
+    // Calculate target Y by summing heights of items that occupy slots before this one
+    let targetY = 0;
+    for (let s = 0; s < slot; s++) {
+      for (let j = 0; j < slots.value.length; j++) {
+        if (slots.value[j] === s) {
+          targetY += heights.value[j] ?? estimatedHeight;
+          break;
+        }
+      }
+    }
+
     const y = isActive.value
-      ? startSlot.value * itemHeight + dragOffset.value
-      : withSpring(slot * itemHeight, SPRING);
+      ? startY.value + dragOffset.value
+      : withSpring(targetY, SPRING);
+
+    const h = heights.value[index] ?? estimatedHeight;
+
     return {
       position: 'absolute',
       left: 0,
       right: 0,
-      height: itemHeight,
+      height: h,
       transform: [{ translateY: y }],
       zIndex: isActive.value ? 99 : 1,
       shadowColor: '#000',
@@ -116,7 +140,16 @@ function SortableItem<T>({
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View style={animStyle}>
-        {renderItem(item, isDragging, index, count)}
+        <View
+          onLayout={(e) => {
+            const measuredHeight = e.nativeEvent.layout.height;
+            if (measuredHeight > 0) {
+              onMeasure(itemKey, measuredHeight);
+            }
+          }}
+        >
+          {renderItem(item, isDragging, index, count)}
+        </View>
       </Animated.View>
     </GestureDetector>
   );
@@ -126,7 +159,8 @@ function SortableItem<T>({
 
 type SortableListProps<T> = {
   data: T[];
-  itemHeight: number;
+  /** Estimated height per item. Used as fallback before measurement. Defaults to 80. */
+  itemHeight?: number;
   renderItem: (item: T, isDragging: boolean, index: number, count: number) => React.ReactNode;
   keyExtractor: (item: T) => string;
   /** Called with keys in new visual order after a drop */
@@ -135,12 +169,18 @@ type SortableListProps<T> = {
 
 export function SortableList<T>({
   data,
-  itemHeight,
+  itemHeight: fallbackHeight = 80,
   renderItem,
   keyExtractor,
   onReorder,
 }: SortableListProps<T>) {
+  const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({});
+
+  const heightsArray = data.map((item) => measuredHeights[keyExtractor(item)] ?? fallbackHeight);
+  const totalHeight = heightsArray.reduce((sum, h) => sum + h, 0);
+
   const slots = useSharedValue<number[]>(data.map((_, i) => i));
+  const heightsShared = useSharedValue<number[]>(heightsArray);
 
   // Keep slots in sync when data order changes externally (e.g., Convex re-push)
   const prevKeysRef = useRef(data.map(keyExtractor).join(','));
@@ -151,6 +191,18 @@ export function SortableList<T>({
       slots.value = data.map((_, i) => i);
     }
   });
+
+  // Update shared heights when measurements change
+  useEffect(() => {
+    heightsShared.value = heightsArray;
+  }, [heightsArray]);
+
+  const handleMeasure = useCallback((key: string, height: number) => {
+    setMeasuredHeights((prev) => {
+      if (prev[key] === height) return prev;
+      return { ...prev, [key]: height };
+    });
+  }, []);
 
   const handleDrop = useCallback(
     (currentSlots: number[]) => {
@@ -165,20 +217,25 @@ export function SortableList<T>({
   );
 
   return (
-    <View style={{ height: data.length * itemHeight }}>
-      {data.map((item, index) => (
-        <SortableItem
-          key={keyExtractor(item)}
-          item={item}
-          index={index}
-          count={data.length}
-          itemHeight={itemHeight}
-          slots={slots}
-          renderItem={renderItem}
-          keyExtractor={keyExtractor}
-          onDrop={handleDrop}
-        />
-      ))}
+    <View style={{ height: totalHeight }}>
+      {data.map((item, index) => {
+        const key = keyExtractor(item);
+        return (
+          <SortableItem
+            key={key}
+            item={item}
+            index={index}
+            count={data.length}
+            estimatedHeight={fallbackHeight}
+            slots={slots}
+            heights={heightsShared}
+            renderItem={renderItem}
+            onDrop={handleDrop}
+            onMeasure={handleMeasure}
+            itemKey={key}
+          />
+        );
+      })}
     </View>
   );
 }

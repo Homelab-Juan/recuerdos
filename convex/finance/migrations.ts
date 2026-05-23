@@ -135,3 +135,29 @@ export const migrateInitialBalancesToTransactions = mutation({
     };
   },
 });
+
+export const backfillAccountOrders = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await requireAuth(ctx);
+
+    const accounts = await ctx.db
+      .query("finance_accounts")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .collect();
+
+    const accountsWithoutOrder = accounts.filter((a) => a.order === undefined);
+    let patched = 0;
+
+    for (let i = 0; i < accountsWithoutOrder.length; i++) {
+      const account = accountsWithoutOrder[i];
+      const existingMax = accounts
+        .filter((a) => a.order !== undefined)
+        .reduce((max, a) => Math.max(max, a.order!), -1);
+      await ctx.db.patch(account._id, { order: existingMax + 1 + i });
+      patched += 1;
+    }
+
+    return { patched, total: accountsWithoutOrder.length };
+  },
+});

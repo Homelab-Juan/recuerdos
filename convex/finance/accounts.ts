@@ -212,7 +212,8 @@ export async function getFinanceAccounts(
   ]);
 
   const sharedAccounts = sharedSnapshots.flatMap((s) => (s.account ? [s.account] : []));
-  return dedupeById([...ownedRows, ...sharedAccounts]);
+  const allAccounts = dedupeById([...ownedRows, ...sharedAccounts]);
+  return allAccounts.sort((a, b) => (a.order ?? 999999) - (b.order ?? 999999));
 }
 
 export const createAccount = mutation({
@@ -261,6 +262,13 @@ export const createAccount = mutation({
     const name = normalizeName(args.name);
     const requestedInitialBalance = args.initialBalance ?? 0;
 
+    const existingAccounts = await ctx.db
+      .query("finance_accounts")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .collect();
+    const maxOrder = existingAccounts.reduce((max, a) => Math.max(max, a.order ?? 0), -1);
+    const order = maxOrder + 1;
+
     const id = await ctx.db.insert("finance_accounts", {
       userId,
       groupId: args.groupId,
@@ -272,6 +280,7 @@ export const createAccount = mutation({
       isDeleted: false,
       createdAt: now,
       updatedAt: now,
+      order,
       parentAccountId: args.parentAccountId,
       creditLimit: args.creditLimit,
       paymentDay: args.paymentDay,
@@ -410,5 +419,21 @@ export const listAccounts = query({
         groupId: item.groupId,
         ...readAccountData(item),
       }));
+  },
+});
+
+export const reorderAccounts = mutation({
+  args: {
+    accounts: v.array(v.object({ id: v.id("finance_accounts"), order: v.number() })),
+  },
+  handler: async (ctx, { accounts }) => {
+    const userId = await requireAuth(ctx);
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    for (const { id } of accounts) {
+      await requireOwnedAccount(ctx, userId, userGroupIds, id);
+    }
+    for (const { id, order } of accounts) {
+      await ctx.db.patch(id, { order });
+    }
   },
 });

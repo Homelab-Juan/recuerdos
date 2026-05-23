@@ -33,6 +33,7 @@ async function createTestContext() {
       isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
+      order: 0,
     });
   });
 
