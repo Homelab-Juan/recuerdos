@@ -711,7 +711,7 @@ export const ingestWorkoutPayloadInternal = internalMutation({
 
         // Check for existing workout with same externalId (upsert)
         const existing = await ctx.db
-          .query("workouts")
+          .query("fitness_workouts")
           .withIndex("by_user_externalId", (q) =>
             q.eq("userId", userId).eq("externalId", workout.id),
           )
@@ -748,7 +748,7 @@ export const ingestWorkoutPayloadInternal = internalMutation({
           });
         } else {
           // Insert new workout
-          await ctx.db.insert("workouts", {
+          await ctx.db.insert("fitness_workouts", {
             userId,
             externalId: workout.id,
             dayKey,

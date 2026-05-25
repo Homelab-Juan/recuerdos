@@ -16,14 +16,14 @@ export const getWorkoutsForUser = query({
     let workouts;
     if (dayKey) {
       workouts = await ctx.db
-        .query("workouts")
+        .query("fitness_workouts")
         .withIndex("by_user_day", (q) => q.eq("userId", userId).eq("dayKey", dayKey))
         .filter((q) => !q.eq(q.field("deletedAt"), undefined) === false)
         .order("desc")
         .take(args.limit ?? 50);
     } else {
       workouts = await ctx.db
-        .query("workouts")
+        .query("fitness_workouts")
         .withIndex("by_user", (q) => q.eq("userId", userId))
         .filter((q) => !q.eq(q.field("deletedAt"), undefined) === false)
         .order("desc")
@@ -50,7 +50,7 @@ export const getWorkoutsForUser = query({
 
 export const getWorkoutDetail = query({
   args: {
-    workoutId: v.id("workouts"),
+    workoutId: v.id("fitness_workouts"),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -84,7 +84,7 @@ export const getWorkoutDetail = query({
 
 export const updateWorkoutUserMetadata = mutation({
   args: {
-    workoutId: v.id("workouts"),
+    workoutId: v.id("fitness_workouts"),
     url: v.optional(v.string()),
     lugar: v.optional(v.string()),
   },
@@ -111,7 +111,7 @@ export const updateWorkoutUserMetadata = mutation({
 
 export const deleteWorkout = mutation({
   args: {
-    workoutId: v.id("workouts"),
+    workoutId: v.id("fitness_workouts"),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
