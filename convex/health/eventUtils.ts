@@ -2,19 +2,15 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
-  addDays,
-  parseDayKey,
-  toDayKey,
-  mergeOccurredAtWithDayKey,
-} from "../shared/dateUtils";
-import {
-  MEDICATION_OPTIONS,
-  SIDE_EFFECT_OPTIONS,
   INJECTION_CYCLE_LENGTH,
   MAX_TRACKER_ROWS,
-  MAX_TRACKER_EVENT_ROWS,
   MEASUREMENT_FIELDS,
+  MEDICATION_OPTIONS,
+  SIDE_EFFECT_OPTIONS
 } from "../shared/constants";
+import {
+  addDays
+} from "../shared/dateUtils";
 
 export { MEDICATION_OPTIONS, SIDE_EFFECT_OPTIONS };
 
@@ -466,7 +462,7 @@ export async function upsertInjectionCycleDayEffects(
       updatedAt: now,
       deletedAt: undefined,
     });
-    await ctx.db.patch(injectionEvent.trackerId as Id<"health_trackers">, { lastEventAt: now });
+    await ctx.db.patch(injectionEvent.trackerId, { lastEventAt: now });
     return existing._id;
   }
 

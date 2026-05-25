@@ -18,7 +18,7 @@ const financeGoalConfigValidator = v.optional(v.object({
 type FinanceGoalRecord = {
   id: Id<"trackerGoals">;
   userId: Id<"users">;
-  trackerId?: string;
+  trackerId?: Id<"health_trackers">;
   title: string;
   metricKey: string;
   startValue?: number;

@@ -6,7 +6,6 @@ import { api } from '@/lib/convex/queries';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 
 export function useUserSettings() {
   const user = useViewer();
@@ -66,30 +65,6 @@ export function useUserSettings() {
     return source.slice(0, 2);
   }, []);
 
-  const runMigration = useCallback(async (label: string, description: string, mutation: () => Promise<Record<string, unknown>>) => {
-    Alert.alert(label, description, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Ejecutar',
-        onPress: async () => {
-          try {
-            const result = await mutation();
-            const lines = Object.entries(result)
-              .filter(([k]) => k !== 'dryRun')
-              .map(([k, v]) => `${k}: ${v}`);
-            Alert.alert('Resultado', lines.join('\n'));
-          } catch (err) {
-            Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo ejecutar la migración');
-          }
-        },
-      },
-    ]);
-  }, []);
-
-  const migrateIngestionSecrets = useConvexMutation((api as any)['migrations'].migrateIngestionSecrets);
-  const migrateIngestionLogs = useConvexMutation((api as any)['migrations'].migrateIngestionLogs);
-  const migrateUserTrackers = useConvexMutation((api as any)['migrations'].migrateUserTrackers);
-
   const isLoadingSecret = ingestionSecret === undefined;
   const isSecretReady = ingestionSecret !== null && ingestionSecret !== undefined;
 
@@ -108,9 +83,5 @@ export function useUserSettings() {
     isSecretReady,
     copySecretMessage,
     regenerateMessage,
-    runMigration,
-    migrateIngestionSecrets,
-    migrateIngestionLogs,
-    migrateUserTrackers,
   };
 }

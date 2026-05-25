@@ -18,7 +18,7 @@ export type FinanceScopeState = {
 export type FinanceGoal = {
   id: Id<'trackerGoals'>;
   userId: Id<'users'>;
-  trackerId?: string;
+  trackerId?: Id<'health_trackers'>;
   title: string;
   metricKey: string;
   startValue?: number;

@@ -4,8 +4,8 @@ import { v } from "convex/values";
 
 import { entityRootValidator } from "./shared/social/validators";
 import {
-    workoutActiveEnergyDataValidator,
-    workoutHeartRateDataValidator,
+  workoutActiveEnergyDataValidator,
+  workoutHeartRateDataValidator,
 } from "./shared/workoutData";
 
 const healthWeightEventDataValidator = v.object({
@@ -602,7 +602,7 @@ const schema = defineSchema({
 
   trackerGoals: defineTable({
     userId: v.id("users"),
-    trackerId: v.optional(v.string()),
+    trackerId: v.optional(v.id("health_trackers")),
     title: v.string(),
     metricKey: v.string(),
     startValue: v.optional(v.number()),
@@ -626,7 +626,7 @@ const schema = defineSchema({
 
   health_events: defineTable({
     userId: v.id("users"),
-    trackerId: v.string(),
+    trackerId: v.id("health_trackers"),
     trackerType: v.union(
       v.literal("weight"),
       v.literal("steps"),
@@ -653,7 +653,7 @@ const schema = defineSchema({
 
   health_tracker_items: defineTable({
     userId: v.id("users"),
-    trackerId: v.string(),
+    trackerId: v.id("health_trackers"),
     trackerType: v.union(
       v.literal("weight"),
       v.literal("steps"),
@@ -688,42 +688,6 @@ const schema = defineSchema({
     .index("by_secret", ["secret"]),
 
   ingestion_logs: defineTable({
-    userId: v.id("users"),
-    requestHash: v.string(),
-    monthKey: v.string(),
-    receivedAt: v.number(),
-    source: v.string(),
-  })
-    .index("by_user_hash", ["userId", "requestHash"])
-    .index("by_user_receivedAt", ["userId", "receivedAt"]),
-
-  // ── Legacy tables (pending migration, drop after data is copied) ───────
-  userTrackers_legacy: defineTable({
-    userId: v.id("users"),
-    type: v.string(),
-    name: v.string(),
-    enabled: v.boolean(),
-    sortOrder: v.number(),
-    config: v.any(),
-    lastEventAt: v.optional(v.number()),
-    archivedAt: v.optional(v.number()),
-  })
-    .index("by_user", ["userId"])
-    .index("by_user_enabled", ["userId", "enabled"])
-    .index("by_user_type", ["userId", "type"])
-    .index("by_user_lastEvent", ["userId", "lastEventAt"]),
-
-  userIngestionSecrets_legacy: defineTable({
-    userId: v.id("users"),
-    secret: v.string(),
-    createdAt: v.number(),
-    rotatedAt: v.optional(v.number()),
-    lastUsedAt: v.optional(v.number()),
-  })
-    .index("by_user", ["userId"])
-    .index("by_secret", ["secret"]),
-
-  ingestionRequestLogs_legacy: defineTable({
     userId: v.id("users"),
     requestHash: v.string(),
     monthKey: v.string(),
