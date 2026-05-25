@@ -49,7 +49,7 @@ export const logInjection = mutation({
     if (args.doseMg <= 0) throw new Error("La dosis debe ser mayor que 0");
 
     const tracker = await ctx.db
-      .query("userTrackers")
+      .query("health_trackers")
       .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "medication"))
       .first();
 
@@ -134,7 +134,7 @@ export const logSideEffects = mutation({
     const userId = await requireAuth(ctx);
 
     const tracker = await ctx.db
-      .query("userTrackers")
+      .query("health_trackers")
       .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "medication"))
       .first();
 

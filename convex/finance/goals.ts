@@ -5,8 +5,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 
-const FINANCE_GOAL_TRACKER_TYPE = "finance_goal";
-const FINANCE_GOAL_TRACKER_NAME = "Finance Goals";
 const DEFAULT_GOAL_UNIT = "€";
 const MAX_GOALS = 200;
 
@@ -20,7 +18,7 @@ const financeGoalConfigValidator = v.optional(v.object({
 type FinanceGoalRecord = {
   id: Id<"trackerGoals">;
   userId: Id<"users">;
-  trackerId: Id<"userTrackers">;
+  trackerId?: string;
   title: string;
   metricKey: string;
   startValue?: number;
@@ -90,48 +88,6 @@ function toFinanceGoal(doc: Doc<"trackerGoals">): FinanceGoalRecord {
 
 function sortGoals(goals: FinanceGoalRecord[]): FinanceGoalRecord[] {
   return [...goals].sort((left, right) => right.createdAt - left.createdAt || right.updatedAt - left.updatedAt);
-}
-
-async function ensureGoalTracker(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-): Promise<Doc<"userTrackers">> {
-  const existing = await ctx.db
-    .query("userTrackers")
-    .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", FINANCE_GOAL_TRACKER_TYPE))
-    .unique();
-
-  if (existing) {
-    return existing;
-  }
-
-  const now = Date.now();
-  const trackerId = await ctx.db.insert("userTrackers", {
-    userId,
-    type: FINANCE_GOAL_TRACKER_TYPE,
-    name: FINANCE_GOAL_TRACKER_NAME,
-    enabled: true,
-    sortOrder: 0,
-    config: { currency: "EUR" },
-    lastEventAt: undefined,
-    archivedAt: undefined,
-  });
-
-  const tracker = await ctx.db.get(trackerId);
-  if (!tracker) {
-    throw new Error("No se pudo crear el tracker de objetivos");
-  }
-
-  await ctx.db.patch(trackerId, {
-    config: { ...tracker.config, initializedAt: now },
-  });
-
-  const patchedTracker = await ctx.db.get(trackerId);
-  if (!patchedTracker) {
-    throw new Error("No se pudo inicializar el tracker de objetivos");
-  }
-
-  return patchedTracker;
 }
 
 async function requireGoalOwnership(
@@ -234,7 +190,6 @@ export const createGoal = mutation({
   },
   handler: async (ctx, args): Promise<Id<"trackerGoals">> => {
     const userId = await requireAuth(ctx);
-    const tracker = await ensureGoalTracker(ctx, userId);
 
     if (!(args.targetValue > 0)) {
       throw new Error("El objetivo debe ser mayor que cero");
@@ -250,7 +205,6 @@ export const createGoal = mutation({
     const now = Date.now();
     return await ctx.db.insert("trackerGoals", {
       userId,
-      trackerId: tracker._id,
       title,
       metricKey,
       startValue: args.startValue,

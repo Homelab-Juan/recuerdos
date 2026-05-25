@@ -18,7 +18,7 @@ export const logSteps = mutation({
     if (args.steps < 0) throw new Error("Los pasos no pueden ser negativos");
 
     const tracker = await ctx.db
-      .query("userTrackers")
+      .query("health_trackers")
       .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
       .first();
 
@@ -57,7 +57,7 @@ export const setMonthlyStepsGoal = mutation({
     }
 
     const tracker = await ctx.db
-      .query("userTrackers")
+      .query("health_trackers")
       .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
       .first();
 

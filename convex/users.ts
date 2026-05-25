@@ -52,7 +52,7 @@ async function issueUniqueSecret(ctx: MutationCtx): Promise<string> {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const secret = generateUserSecret();
     const exists = await ctx.db
-      .query("userIngestionSecrets")
+      .query("ingestion_secrets")
       .withIndex("by_secret", (q) => q.eq("secret", secret))
       .first();
     if (!exists) return secret;
@@ -67,7 +67,7 @@ export const getExternalIngestionSecret = query({
     if (!userId) return null;
 
     const secretDoc = await ctx.db
-      .query("userIngestionSecrets")
+      .query("ingestion_secrets")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .first();
 
@@ -80,7 +80,7 @@ export const ensureExternalIngestionSecret = mutation({
   handler: async (ctx) => {
     const userId = await requireAuth(ctx);
     const existing = await ctx.db
-      .query("userIngestionSecrets")
+      .query("ingestion_secrets")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .first();
 
@@ -90,7 +90,7 @@ export const ensureExternalIngestionSecret = mutation({
 
     const now = Date.now();
     const secret = await issueUniqueSecret(ctx);
-    await ctx.db.insert("userIngestionSecrets", {
+    await ctx.db.insert("ingestion_secrets", {
       userId,
       secret,
       createdAt: now,
@@ -107,7 +107,7 @@ export const regenerateExternalIngestionSecret = mutation({
     const now = Date.now();
     const secret = await issueUniqueSecret(ctx);
     const existing = await ctx.db
-      .query("userIngestionSecrets")
+      .query("ingestion_secrets")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .first();
 
@@ -117,7 +117,7 @@ export const regenerateExternalIngestionSecret = mutation({
         rotatedAt: now,
       });
     } else {
-      await ctx.db.insert("userIngestionSecrets", {
+      await ctx.db.insert("ingestion_secrets", {
         userId,
         secret,
         createdAt: now,

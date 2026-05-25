@@ -86,7 +86,7 @@ export const migrateLegacySideEffectsToCycleChildren = mutation({
   handler: async (ctx, { dryRun, limit }) => {
     const userId = await requireAuth(ctx);
     const trackers = await ctx.db
-      .query("userTrackers")
+      .query("health_trackers")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .take(MAX_TRACKER_EVENT_ROWS);
     

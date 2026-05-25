@@ -27,7 +27,7 @@ export const logMeasurements = mutation({
     const userId = await requireAuth(ctx);
 
     const tracker = await ctx.db
-      .query("userTrackers")
+      .query("health_trackers")
       .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "measurement"))
       .first();
 

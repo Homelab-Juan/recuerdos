@@ -2,37 +2,30 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 
-/**
- * Get a tracker by type for a user.
- * Returns null if not found.
- */
+type HealthTrackerType = Doc<"health_trackers">["type"];
+
 export async function getTrackerByType(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  type: string,
-): Promise<Doc<"userTrackers"> | null> {
+  type: HealthTrackerType,
+): Promise<Doc<"health_trackers"> | null> {
   const tracker = await ctx.db
-    .query("userTrackers")
+    .query("health_trackers")
     .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", type))
     .first();
   return tracker;
 }
 
-/**
- * Ensure a tracker exists for a user with the given type.
- * Creates it if missing, updates enabled/archivedAt if exists but disabled.
- * Returns the tracker ID.
- */
 export async function ensureTracker(
   ctx: MutationCtx,
   userId: Id<"users">,
-  type: string,
+  type: HealthTrackerType,
   name: string,
   enabled: boolean,
   config: Record<string, unknown>,
-): Promise<Id<"userTrackers">> {
+): Promise<Id<"health_trackers">> {
   const existing = await ctx.db
-    .query("userTrackers")
+    .query("health_trackers")
     .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", type))
     .first();
 
@@ -47,11 +40,11 @@ export async function ensureTracker(
   }
 
   const current = await ctx.db
-    .query("userTrackers")
+    .query("health_trackers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(100);
 
-  return await ctx.db.insert("userTrackers", {
+  return await ctx.db.insert("health_trackers", {
     userId,
     type,
     name,
@@ -61,22 +54,18 @@ export async function ensureTracker(
   });
 }
 
-/**
- * Ensure a tracker exists by type for a user.
- * Creates it if missing. Returns the full tracker document.
- */
 export async function ensureTrackerByType(
   ctx: MutationCtx,
   userId: Id<"users">,
-  type: string,
+  type: HealthTrackerType,
   name: string,
   initialConfig?: Record<string, unknown>,
-): Promise<Doc<"userTrackers">> {
+): Promise<Doc<"health_trackers">> {
   const existing = await getTrackerByType(ctx, userId, type);
-  if (existing) return existing as Doc<"userTrackers">;
+  if (existing) return existing;
 
   const now = Date.now();
-  const trackerId = await ctx.db.insert("userTrackers", {
+  const trackerId = await ctx.db.insert("health_trackers", {
     userId,
     type,
     name,

@@ -178,27 +178,22 @@ const socialFriendRequestStatusValidator = v.union(
 
 // ─── Index Strategy ───────────────────────────────────────────────────────────
 //
-//  routines          by_user [userId]              → list user's routines (O(n routines))
-//  exercises         by_routine [routineId]         → all exercises for a template (O(n exercises))
-//                    by_routine_order [routineId, order] → sorted fetch without client sort
-//  calendarAssignments
-//                    by_user_day [userId, dayKey]   → O(1) lookup of routine for a day
-//                                                     also supports range scan for week view
-//                    by_user_routine [userId, routineId] → "which days use this routine?"
-//  workoutLogs       by_user_day [userId, dayKey]   → all sets for a user on a given day (batch)
-//                    by_exercise_day [exerciseId, dayKey] → upsert lookup per set
+//  fitness_routines        by_user [userId]                  → list user's routines
+//  fitness_exercises       by_routine [routineId]             → all exercises for a template
+//                           by_routine_order [routineId, order] → sorted fetch
+//  fitness_calendar_assignments
+//                           by_user_day [userId, dayKey]       → O(1) routine lookup for a day
+//                           by_user_routine [userId, routineId] → "which days use this routine?"
+//  fitness_workout_logs    by_user_day [userId, dayKey]       → all sets for a day
+//                           by_exercise_day [exerciseId, dayKey] → upsert per set
 //
-// Uniqueness on calendarAssignments (userId, dayKey) is enforced at the
+// Uniqueness on fitness_calendar_assignments (userId, dayKey) is enforced at the
 // application layer via upsert in assignRoutine mutation.  Convex does not
 // expose declarative unique constraints, but a single O(1) indexed read
 // before insert is equivalent and avoids a full-table scan.
 
 const schema = defineSchema({
   ...authTables,
-  tasks: defineTable({
-    text: v.string(),
-    isCompleted: v.boolean(),
-  }),
 
   // ── Social graph ────────────────────────────────────────────────────────
   // Canonical friendship state is stored separately from user-local metadata.
@@ -422,12 +417,17 @@ const schema = defineSchema({
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_user_externalId", ["userId", "externalId"]),
 
-  // ── Modular tracker primitives ─────────────────────────────────────────
-  // These tables enable adding new life trackers (weight, calories, medication,
-  // measurements, habits, inventory, etc.) without core schema rewrites.
-  userTrackers: defineTable({
+  // ── Health trackers ─────────────────────────────────────────────────────
+  // Tracks enabled health modules per user.
+  health_trackers: defineTable({
     userId: v.id("users"),
-    type: v.string(),
+    type: v.union(
+      v.literal("weight"),
+      v.literal("steps"),
+      v.literal("calories"),
+      v.literal("medication"),
+      v.literal("measurement"),
+    ),
     name: v.string(),
     enabled: v.boolean(),
     sortOrder: v.number(),
@@ -602,7 +602,7 @@ const schema = defineSchema({
 
   trackerGoals: defineTable({
     userId: v.id("users"),
-    trackerId: v.id("userTrackers"),
+    trackerId: v.optional(v.string()),
     title: v.string(),
     metricKey: v.string(),
     startValue: v.optional(v.number()),
@@ -626,7 +626,7 @@ const schema = defineSchema({
 
   health_events: defineTable({
     userId: v.id("users"),
-    trackerId: v.id("userTrackers"),
+    trackerId: v.string(),
     trackerType: v.union(
       v.literal("weight"),
       v.literal("steps"),
@@ -653,7 +653,7 @@ const schema = defineSchema({
 
   health_tracker_items: defineTable({
     userId: v.id("users"),
-    trackerId: v.id("userTrackers"),
+    trackerId: v.string(),
     trackerType: v.union(
       v.literal("weight"),
       v.literal("steps"),
@@ -677,7 +677,7 @@ const schema = defineSchema({
     .index("by_user_name", ["userId", "name"])
     .index("by_user_tracker_status", ["userId", "trackerId", "status"]),
 
-  userIngestionSecrets: defineTable({
+  ingestion_secrets: defineTable({
     userId: v.id("users"),
     secret: v.string(),
     createdAt: v.number(),
@@ -687,7 +687,43 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_secret", ["secret"]),
 
-  ingestionRequestLogs: defineTable({
+  ingestion_logs: defineTable({
+    userId: v.id("users"),
+    requestHash: v.string(),
+    monthKey: v.string(),
+    receivedAt: v.number(),
+    source: v.string(),
+  })
+    .index("by_user_hash", ["userId", "requestHash"])
+    .index("by_user_receivedAt", ["userId", "receivedAt"]),
+
+  // ── Legacy tables (pending migration, drop after data is copied) ───────
+  userTrackers_legacy: defineTable({
+    userId: v.id("users"),
+    type: v.string(),
+    name: v.string(),
+    enabled: v.boolean(),
+    sortOrder: v.number(),
+    config: v.any(),
+    lastEventAt: v.optional(v.number()),
+    archivedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_enabled", ["userId", "enabled"])
+    .index("by_user_type", ["userId", "type"])
+    .index("by_user_lastEvent", ["userId", "lastEventAt"]),
+
+  userIngestionSecrets_legacy: defineTable({
+    userId: v.id("users"),
+    secret: v.string(),
+    createdAt: v.number(),
+    rotatedAt: v.optional(v.number()),
+    lastUsedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_secret", ["secret"]),
+
+  ingestionRequestLogs_legacy: defineTable({
     userId: v.id("users"),
     requestHash: v.string(),
     monthKey: v.string(),

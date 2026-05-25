@@ -247,7 +247,7 @@ async function upsertDayEvent(
   ctx: MutationCtx,
   args: {
     userId: Id<"users">;
-    trackerId: Id<"userTrackers">;
+    trackerId: Id<"health_trackers">;
     trackerType: "steps" | "weight" | "calories";
     dayKey: string;
     occurredAt: number;
@@ -321,7 +321,7 @@ export const ingestHealthPayloadInternal = internalMutation({
   },
   handler: async (ctx, args) => {
     const secretDoc = await ctx.db
-      .query("userIngestionSecrets")
+      .query("ingestion_secrets")
       .withIndex("by_secret", (q) => q.eq("secret", args.secret))
       .first();
 
@@ -331,7 +331,7 @@ export const ingestHealthPayloadInternal = internalMutation({
 
     const now = Date.now();
     const duplicate = await ctx.db
-      .query("ingestionRequestLogs")
+      .query("ingestion_logs")
       .withIndex("by_user_hash", (q) =>
         q.eq("userId", secretDoc.userId).eq("requestHash", args.requestHash),
       )
@@ -487,7 +487,7 @@ export const ingestHealthPayloadInternal = internalMutation({
     await ctx.db.patch(stepsTrackerId, { lastEventAt: now });
     await ctx.db.patch(caloriesTrackerId, { lastEventAt: now });
 
-    await ctx.db.insert("ingestionRequestLogs", {
+    await ctx.db.insert("ingestion_logs", {
       userId,
       requestHash: args.requestHash,
       monthKey: toMonthKey(args.timestampDayKey),
@@ -662,7 +662,7 @@ export const ingestWorkoutPayloadInternal = internalMutation({
   },
   handler: async (ctx, args) => {
     const secretDoc = await ctx.db
-      .query("userIngestionSecrets")
+      .query("ingestion_secrets")
       .withIndex("by_secret", (q) => q.eq("secret", args.secret))
       .first();
 
@@ -672,7 +672,7 @@ export const ingestWorkoutPayloadInternal = internalMutation({
 
     const now = Date.now();
     const duplicate = await ctx.db
-      .query("ingestionRequestLogs")
+      .query("ingestion_logs")
       .withIndex("by_user_hash", (q) =>
         q.eq("userId", secretDoc.userId).eq("requestHash", args.requestHash),
       )
@@ -772,7 +772,7 @@ export const ingestWorkoutPayloadInternal = internalMutation({
 
     await ctx.db.patch(secretDoc._id, { lastUsedAt: now });
 
-    await ctx.db.insert("ingestionRequestLogs", {
+    await ctx.db.insert("ingestion_logs", {
       userId,
       requestHash: args.requestHash,
       monthKey: toMonthKey(toDayKey(new Date())),

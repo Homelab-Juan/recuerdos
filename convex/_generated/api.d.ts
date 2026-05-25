@@ -46,6 +46,7 @@ import type * as health_utils from "../health/utils.js";
 import type * as health_weight from "../health/weight.js";
 import type * as health_workouts from "../health/workouts.js";
 import type * as http from "../http.js";
+import type * as migrations from "../migrations.js";
 import type * as publicIngestion from "../publicIngestion.js";
 import type * as routines from "../routines.js";
 import type * as shared_constants from "../shared/constants.js";
@@ -116,6 +117,7 @@ declare const fullApi: ApiFromModules<{
   "health/weight": typeof health_weight;
   "health/workouts": typeof health_workouts;
   http: typeof http;
+  migrations: typeof migrations;
   publicIngestion: typeof publicIngestion;
   routines: typeof routines;
   "shared/constants": typeof shared_constants;

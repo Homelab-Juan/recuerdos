@@ -21,7 +21,7 @@ export { MEDICATION_OPTIONS, SIDE_EFFECT_OPTIONS };
 export type MedicationOption = (typeof MEDICATION_OPTIONS)[number];
 export type TrackerType = "weight" | "steps" | "calories" | "medication" | "measurement";
 
-export type TrackerDoc = Doc<"userTrackers">;
+export type TrackerDoc = Doc<"health_trackers">;
 
 export type SideEffectEntry = {
   effect: string;
@@ -316,7 +316,7 @@ export async function getTrackersByType(
   userId: Id<"users">,
 ): Promise<Record<TrackerType, TrackerDoc | null>> {
   const trackers = await ctx.db
-    .query("userTrackers")
+    .query("health_trackers")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(MAX_TRACKER_ROWS);
 
@@ -343,7 +343,7 @@ export async function getTrackersByType(
 export async function getLatestWeightForTracker(
   ctx: QueryCtx,
   userId: Id<"users">,
-  trackerId: Id<"userTrackers">,
+  trackerId: Id<"health_trackers">,
 ) {
   const events = await ctx.db
     .query("health_events")
@@ -361,7 +361,7 @@ export async function getLatestWeightForTracker(
 export async function getLatestStepsForTracker(
   ctx: QueryCtx,
   userId: Id<"users">,
-  trackerId: Id<"userTrackers">,
+  trackerId: Id<"health_trackers">,
 ) {
   const events = await ctx.db
     .query("health_events")
@@ -466,7 +466,7 @@ export async function upsertInjectionCycleDayEffects(
       updatedAt: now,
       deletedAt: undefined,
     });
-    await ctx.db.patch(injectionEvent.trackerId, { lastEventAt: now });
+    await ctx.db.patch(injectionEvent.trackerId as Id<"health_trackers">, { lastEventAt: now });
     return existing._id;
   }
 
@@ -485,7 +485,7 @@ export async function upsertInjectionCycleDayEffects(
     updatedAt: now,
   });
 
-  await ctx.db.patch(injectionEvent.trackerId, { lastEventAt: now });
+  await ctx.db.patch(injectionEvent.trackerId as Id<"health_trackers">, { lastEventAt: now });
   return childId;
 }
 
@@ -539,7 +539,7 @@ export function readMeasurementValues(data: Record<string, unknown>): Record<str
 
 export async function getMeasurementTrackerOrThrow(ctx: MutationCtx, userId: Id<"users">) {
   const tracker = await ctx.db
-    .query("userTrackers")
+    .query("health_trackers")
     .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "measurement"))
     .first();
 

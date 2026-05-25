@@ -129,7 +129,7 @@ export const saveSetup = mutation({
     );
 
     const existingStepsTracker = await ctx.db
-      .query("userTrackers")
+      .query("health_trackers")
       .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
       .first();
     const existingStepsConfig = (existingStepsTracker?.config ?? {}) as Record<string, unknown>;
@@ -147,7 +147,7 @@ export const saveSetup = mutation({
           : 10000;
 
     const existingCaloriesTracker = await ctx.db
-      .query("userTrackers")
+      .query("health_trackers")
       .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "calories"))
       .first();
     const existingCaloriesConfig = (existingCaloriesTracker?.config ?? {}) as Record<string, unknown>;

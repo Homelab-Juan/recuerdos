@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body, Button, Section, ThemedCard, ThemedFrame } from '@/ui/components';
+import { Body, Button, Section, ThemedCard, ThemedFrame, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { ScrollView, View } from 'react-native';
@@ -20,6 +20,10 @@ export function SettingsScreen() {
     isRegeneratingSecret,
     copySecret,
     regenerateSecret,
+    runMigration,
+    migrateIngestionSecrets,
+    migrateIngestionLogs,
+    migrateUserTrackers,
   } = useUserSettings();
 
   if (!user) {
@@ -66,6 +70,44 @@ export function SettingsScreen() {
                 onCopy={() => void copySecret()}
                 onRegenerate={regenerateSecret}
               />
+            </ThemedCard>
+          </Section>
+
+          <Section title="Developer">
+            <ThemedCard>
+              <Stack space={12}>
+                <TitleM>Data Migrations</TitleM>
+                <Button
+                  label="1. Migrar ingestion_secrets"
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => runMigration(
+                    'Migrar ingestion secrets',
+                    'Copia userIngestionSecrets → ingestion_secrets.',
+                    () => migrateIngestionSecrets({}) as Promise<Record<string, unknown>>,
+                  )}
+                />
+                <Button
+                  label="2. Migrar ingestion_logs"
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => runMigration(
+                    'Migrar ingestion logs',
+                    'Copia ingestionRequestLogs → ingestion_logs.',
+                    () => migrateIngestionLogs({}) as Promise<Record<string, unknown>>,
+                  )}
+                />
+                <Button
+                  label="3. Migrar userTrackers → health_trackers"
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => runMigration(
+                    'Migrar health trackers',
+                    'Copia userTrackers a health_trackers y actualiza trackerGoals.',
+                    () => migrateUserTrackers({}) as Promise<Record<string, unknown>>,
+                  )}
+                />
+              </Stack>
             </ThemedCard>
           </Section>
 
