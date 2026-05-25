@@ -38,7 +38,6 @@ import type * as health_index from "../health/index.js";
 import type * as health_internal from "../health/internal.js";
 import type * as health_measurements from "../health/measurements.js";
 import type * as health_medication from "../health/medication.js";
-import type * as health_migrations from "../health/migrations.js";
 import type * as health_sideEffects from "../health/sideEffects.js";
 import type * as health_steps from "../health/steps.js";
 import type * as health_utils from "../health/utils.js";
@@ -107,7 +106,6 @@ declare const fullApi: ApiFromModules<{
   "health/internal": typeof health_internal;
   "health/measurements": typeof health_measurements;
   "health/medication": typeof health_medication;
-  "health/migrations": typeof health_migrations;
   "health/sideEffects": typeof health_sideEffects;
   "health/steps": typeof health_steps;
   "health/utils": typeof health_utils;
