@@ -33,7 +33,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
 
   // ── Server subscriptions ────────────────────────────────────────────────
   const dayContext = useCachedQuery(api.calendar.getTodayContext, { dayKey: selectedDayKey });
-  const routineId: Id<'routines'> | undefined = dayContext?.routine._id;
+  const routineId: Id<'fitness_routines'> | undefined = dayContext?.routine._id;
 
   const exercises = useCachedQuery(
     api.routines.getExercises,
@@ -83,7 +83,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const unassignDay = useConvexMutation(api.calendar.unassignDay);
 
   const handleLog = useCallback(
-    (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => {
+    (exerciseId: Id<'fitness_exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => {
       const t0 = Date.now();
       const promise = logSet({ exerciseId, dayKey: selectedDayKey, setNumber, reps, weight, ...(side ? { side } : {}) });
       promise.then(
@@ -96,7 +96,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   );
 
   const handleSaveNote = useCallback(
-    (exerciseId: Id<'exercises'>, notes: string) => {
+    (exerciseId: Id<'fitness_exercises'>, notes: string) => {
       const t0 = Date.now();
       const promise = upsertNote({ exerciseId, dayKey: selectedDayKey, notes });
       promise.then(
@@ -109,7 +109,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   );
 
   const handleAssignRoutine = useCallback(
-    (nextRoutineId: Id<'routines'>) => assignRoutine({ dayKey: selectedDayKey, routineId: nextRoutineId }),
+    (nextRoutineId: Id<'fitness_routines'>) => assignRoutine({ dayKey: selectedDayKey, routineId: nextRoutineId }),
     [assignRoutine, selectedDayKey],
   );
 

@@ -20,7 +20,7 @@ export async function requireAuth(ctx: ReadCtx): Promise<Id<"users">> {
  */
 export async function requireRoutineOwner(
   ctx: ReadCtx,
-  routineId: Id<"routines">,
+  routineId: Id<"fitness_routines">,
   userId: Id<"users">,
 ) {
   const routine = await ctx.db.get(routineId);
@@ -35,7 +35,7 @@ export async function requireRoutineOwner(
  */
 export async function requireExerciseOwner(
   ctx: ReadCtx,
-  exerciseId: Id<"exercises">,
+  exerciseId: Id<"fitness_exercises">,
   userId: Id<"users">,
 ) {
   const exercise = await ctx.db.get(exerciseId);
@@ -53,8 +53,8 @@ export async function requireExerciseOwner(
 export async function requireHealthEventOwner(
   ctx: ReadCtx,
   userId: Id<"users">,
-  eventId: Id<"trackerEvents">,
-): Promise<Doc<"trackerEvents">> {
+  eventId: Id<"health_events">,
+): Promise<Doc<"health_events">> {
   const event = await ctx.db.get(eventId);
   if (!event || event.deletedAt || event.userId !== userId) {
     throw new Error("Event not found");

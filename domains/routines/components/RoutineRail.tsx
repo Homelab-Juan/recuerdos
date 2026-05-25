@@ -7,8 +7,8 @@ import { ScrollView } from 'react-native';
 
 type RoutineRailProps = {
   routines: Routine[];
-  selectedId: Id<'routines'> | null;
-  onSelect: (id: Id<'routines'>) => void;
+  selectedId: Id<'fitness_routines'> | null;
+  onSelect: (id: Id<'fitness_routines'>) => void;
   onAdd: () => void;
 };
 

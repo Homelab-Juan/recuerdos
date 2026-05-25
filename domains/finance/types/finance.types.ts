@@ -69,7 +69,7 @@ export type FinanceCategory = {
 };
 
 export type FinanceTransaction = {
-  id: Id<'trackerEvents'>;
+  id: Id<'finance_transactions'>;
   groupId?: Id<'finance_groups'>;
   dayKey: string;
   occurredAt: number;

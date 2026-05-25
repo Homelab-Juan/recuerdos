@@ -467,6 +467,87 @@ const schema = defineSchema({
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_user_externalId", ["userId", "externalId"]),
 
+  fitness_routines: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+  }).index("by_user", ["userId"]),
+
+  fitness_exercises: defineTable({
+    routineId: v.id("fitness_routines"),
+    name: v.string(),
+    sets: v.number(),
+    reps: v.number(),
+    order: v.number(),
+    trackSides: v.optional(v.boolean()),
+    notes: v.optional(v.string()),
+    deletedAt: v.optional(v.number()),
+  })
+    .index("by_routine", ["routineId"])
+    .index("by_routine_order", ["routineId", "order"]),
+
+  fitness_calendar_assignments: defineTable({
+    userId: v.id("users"),
+    dayKey: v.string(),
+    routineId: v.id("fitness_routines"),
+  })
+    .index("by_user_day", ["userId", "dayKey"])
+    .index("by_user_routine", ["userId", "routineId"]),
+
+  fitness_workout_logs: defineTable({
+    userId: v.id("users"),
+    exerciseId: v.id("fitness_exercises"),
+    dayKey: v.string(),
+    setNumber: v.number(),
+    reps: v.number(),
+    weight: v.number(),
+    side: v.optional(v.union(v.literal("left"), v.literal("right"))),
+  })
+    .index("by_user_day", ["userId", "dayKey"])
+    .index("by_exercise_day", ["exerciseId", "dayKey"])
+    .index("by_exercise_day_set", ["exerciseId", "dayKey", "setNumber"]),
+
+  fitness_exercise_notes: defineTable({
+    userId: v.id("users"),
+    exerciseId: v.id("fitness_exercises"),
+    dayKey: v.string(),
+    notes: v.string(),
+  })
+    .index("by_user_day", ["userId", "dayKey"])
+    .index("by_exercise", ["userId", "exerciseId"])
+    .index("by_exercise_day", ["userId", "exerciseId", "dayKey"]),
+
+  fitness_workouts: defineTable({
+    userId: v.id("users"),
+    externalId: v.string(),
+    dayKey: v.string(),
+    startedAt: v.number(),
+    endedAt: v.number(),
+    durationSeconds: v.number(),
+    name: v.string(),
+    healthKitData: v.object({
+      activeEnergyBurnedKJ: v.optional(v.number()),
+      avgHeartRate: v.optional(v.number()),
+      maxHeartRate: v.optional(v.number()),
+      minHeartRate: v.optional(v.number()),
+      intensity: v.optional(v.number()),
+      temperature: v.optional(v.number()),
+      humidity: v.optional(v.number()),
+      heartRateData: v.optional(v.array(workoutHeartRateDataValidator)),
+      activeEnergyData: v.optional(v.array(workoutActiveEnergyDataValidator)),
+    }),
+    userMeta: v.object({
+      url: v.optional(v.string()),
+      lugar: v.optional(v.string()),
+    }),
+    source: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    deletedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_day", ["userId", "dayKey"])
+    .index("by_user_externalId", ["userId", "externalId"]),
+
   // ── Modular tracker primitives ─────────────────────────────────────────
   // These tables enable adding new life trackers (weight, calories, medication,
   // measurements, habits, inventory, etc.) without core schema rewrites.
@@ -721,6 +802,59 @@ const schema = defineSchema({
     .index("by_user", ["userId"])
     .index("by_user_tracker", ["userId", "trackerId"])
     .index("by_user_active", ["userId", "active"]),
+
+  health_events: defineTable({
+    userId: v.id("users"),
+    trackerId: v.id("userTrackers"),
+    trackerType: v.union(
+      v.literal("weight"),
+      v.literal("steps"),
+      v.literal("calories"),
+      v.literal("medication"),
+      v.literal("measurement"),
+    ),
+    occurredAt: v.number(),
+    dayKey: v.string(),
+    parentEventId: v.optional(v.id("health_events")),
+    cycleDay: v.optional(v.number()),
+    cycleLength: v.optional(v.number()),
+    data: trackerEventDataValidator,
+    source: v.optional(v.string()),
+    deletedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user_day", ["userId", "dayKey"])
+    .index("by_user_tracker_day", ["userId", "trackerId", "dayKey"])
+    .index("by_user_tracker_time", ["userId", "trackerId", "occurredAt"])
+    .index("by_user_parent", ["userId", "parentEventId"])
+    .index("by_user_parent_cycleDay", ["userId", "parentEventId", "cycleDay"]),
+
+  health_tracker_items: defineTable({
+    userId: v.id("users"),
+    trackerId: v.id("userTrackers"),
+    trackerType: v.union(
+      v.literal("weight"),
+      v.literal("steps"),
+      v.literal("calories"),
+      v.literal("medication"),
+      v.literal("measurement"),
+    ),
+    parentId: v.optional(v.id("health_tracker_items")),
+    name: v.string(),
+    status: v.union(v.literal("active"), v.literal("archived")),
+    attributes: v.any(),
+    tags: v.optional(v.array(v.string())),
+    archivedAt: v.optional(v.number()),
+    deletedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user_tracker", ["userId", "trackerId"])
+    .index("by_user_tracker_type", ["userId", "trackerType"])
+    .index("by_user_parent", ["userId", "parentId"])
+    .index("by_user_name", ["userId", "name"])
+    .index("by_user_tracker_status", ["userId", "trackerId", "status"]),
 
   userIngestionSecrets: defineTable({
     userId: v.id("users"),

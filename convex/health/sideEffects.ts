@@ -36,7 +36,7 @@ export const listSideEffectsHistory = query({
     if (selectedMedication === "none" || medicationTracker.enabled === false) return [];
 
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", medicationTracker._id),
       )
@@ -53,7 +53,7 @@ export const listSideEffectsHistory = query({
 
 export const updateSideEffectsEntry = mutation({
   args: {
-    eventId: v.id("trackerEvents"),
+    eventId: v.id("health_events"),
     sideEffects: v.array(sideEffectEntryValidator),
     notes: v.optional(v.string()),
   },

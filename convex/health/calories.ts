@@ -16,7 +16,7 @@ export const listCaloriesHistory = query({
     const safeLimit = Math.max(10, Math.min(limit ?? 120, 300));
 
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", caloriesTracker._id),
       )

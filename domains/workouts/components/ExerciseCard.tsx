@@ -12,7 +12,7 @@ type ExerciseCardProps = {
   exercise: Exercise;
   logs: Log[];
   dayKey: string;
-  onLog: (exerciseId: Id<'exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => Promise<unknown>;
+  onLog: (exerciseId: Id<'fitness_exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => Promise<unknown>;
   todayNote?: string;
   previousNote?: string;
   onSaveNote: (notes: string) => Promise<unknown>;

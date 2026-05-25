@@ -21,10 +21,10 @@ export function DayPlannerModal({
 }: {
   visible: boolean;
   dayKey: string;
-  currentRoutineId: Id<'routines'> | null;
+  currentRoutineId: Id<'fitness_routines'> | null;
   loading: boolean;
   routines: Routine[];
-  onSelectRoutine: (routineId: Id<'routines'>) => Promise<unknown>;
+  onSelectRoutine: (routineId: Id<'fitness_routines'>) => Promise<unknown>;
   onSelectRestDay: () => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -45,7 +45,7 @@ export function DayPlannerModal({
       : Math.min(listHeaderHeight + routines.length * rowHeight + 12, availableBodyHeight);
   const sheetHeight = Math.max(220, Math.min(maxAvailableHeight, headerHeight + footerHeight + desiredBodyHeight));
 
-  const handleSelect = async (routineId: Id<'routines'>) => {
+  const handleSelect = async (routineId: Id<'fitness_routines'>) => {
     await onSelectRoutine(routineId);
     onClose();
   };

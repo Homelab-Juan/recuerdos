@@ -29,13 +29,13 @@ export type SideEffectEntry = {
 };
 
 export type HistorySideEffectRow = {
-  eventId: Id<"trackerEvents">;
+  eventId: Id<"health_events">;
   dayKey: string;
   occurredAt: number;
   sideEffects: SideEffectEntry[];
   notes?: string;
   cycleDay?: number;
-  parentEventId?: Id<"trackerEvents">;
+  parentEventId?: Id<"health_events">;
   source: "injection_cycle";
 };
 
@@ -346,7 +346,7 @@ export async function getLatestWeightForTracker(
   trackerId: Id<"userTrackers">,
 ) {
   const events = await ctx.db
-    .query("trackerEvents")
+    .query("health_events")
     .withIndex("by_user_tracker_time", (q) => q.eq("userId", userId).eq("trackerId", trackerId))
     .order("desc")
     .take(20);
@@ -364,7 +364,7 @@ export async function getLatestStepsForTracker(
   trackerId: Id<"userTrackers">,
 ) {
   const events = await ctx.db
-    .query("trackerEvents")
+    .query("health_events")
     .withIndex("by_user_tracker_time", (q) => q.eq("userId", userId).eq("trackerId", trackerId))
     .order("desc")
     .take(20);
@@ -406,7 +406,7 @@ export const sideEffectEntryValidator = v.object({
 export async function upsertInjectionCycleDayEffects(
   ctx: MutationCtx,
   userId: Id<"users">,
-  injectionEventId: Id<"trackerEvents">,
+  injectionEventId: Id<"health_events">,
   dayKey: string,
   cycleDay: number,
   sideEffects: SideEffectEntry[],
@@ -431,7 +431,7 @@ export async function upsertInjectionCycleDayEffects(
   const now = Date.now();
 
   const existing = await ctx.db
-    .query("trackerEvents")
+    .query("health_events")
     .withIndex("by_user_parent_cycleDay", (q) =>
       q
         .eq("userId", userId)
@@ -470,7 +470,7 @@ export async function upsertInjectionCycleDayEffects(
     return existing._id;
   }
 
-  const childId = await ctx.db.insert("trackerEvents", {
+  const childId = await ctx.db.insert("health_events", {
     userId,
     trackerId: injectionEvent.trackerId,
     trackerType: injectionEvent.trackerType,
@@ -500,27 +500,27 @@ export async function getUserHealthTrackers(ctx: QueryCtx, userId: Id<"users">) 
   };
 }
 
-export function eventIsWeight(event: Doc<"trackerEvents">): boolean {
+export function eventIsWeight(event: Doc<"health_events">): boolean {
   const data = (event.data ?? {}) as Record<string, unknown>;
   return event.trackerType === "weight" && data.entryType === "weight";
 }
 
-export function eventIsSteps(event: Doc<"trackerEvents">): boolean {
+export function eventIsSteps(event: Doc<"health_events">): boolean {
   const data = (event.data ?? {}) as Record<string, unknown>;
   return event.trackerType === "steps" && data.entryType === "steps";
 }
 
-export function eventIsMeasurements(event: Doc<"trackerEvents">): boolean {
+export function eventIsMeasurements(event: Doc<"health_events">): boolean {
   const data = (event.data ?? {}) as Record<string, unknown>;
   return event.trackerType === "measurement" && data.entryType === "measurements";
 }
 
-export function eventIsHealthMeasurement(event: Doc<"trackerEvents">): boolean {
+export function eventIsHealthMeasurement(event: Doc<"health_events">): boolean {
   const data = (event.data ?? {}) as Record<string, unknown>;
   return event.trackerType === "measurement" && readHealthMeasurementPayload(data) !== null;
 }
 
-export function eventIsInjection(event: Doc<"trackerEvents">): boolean {
+export function eventIsInjection(event: Doc<"health_events">): boolean {
   if (event.trackerType !== "medication" || event.parentEventId) return false;
   const data = (event.data ?? {}) as Record<string, unknown>;
   return readAnyInjectionPayload(data) !== null;
@@ -547,7 +547,7 @@ export async function getMeasurementTrackerOrThrow(ctx: MutationCtx, userId: Id<
   return tracker;
 }
 
-export function eventToSideEffectRow(event: Doc<"trackerEvents">): HistorySideEffectRow | null {
+export function eventToSideEffectRow(event: Doc<"health_events">): HistorySideEffectRow | null {
   const data = (event.data ?? {}) as Record<string, unknown>;
   const sideEffects = readCycleOnlySideEffects(data);
   if (sideEffects.length === 0) return null;

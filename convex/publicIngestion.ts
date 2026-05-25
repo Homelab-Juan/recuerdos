@@ -55,7 +55,7 @@ type ParsedWorkoutsPayload = {
   workouts: WorkoutPayload[];
 };
 
-type TrackerEventData = NonNullable<Doc<"trackerEvents">["data"]>;
+type TrackerEventData = NonNullable<Doc<"health_events">["data"]>;
 type IngestionEntryType = "steps" | "weight" | "calories";
 type IngestionHealthData = Extract<TrackerEventData, { entryType: IngestionEntryType }>;
 
@@ -256,20 +256,20 @@ async function upsertDayEvent(
   },
 ) {
   const candidates = await ctx.db
-    .query("trackerEvents")
+    .query("health_events")
     .withIndex("by_user_tracker_day", (q) =>
       q.eq("userId", args.userId).eq("trackerId", args.trackerId).eq("dayKey", args.dayKey),
     )
     .take(300);
 
   const matching = candidates
-    .filter((event: Doc<"trackerEvents">) => {
+    .filter((event: Doc<"health_events">) => {
       if (event.deletedAt) return false;
       const eventData = event.data;
       if (!eventData || !("entryType" in eventData)) return false;
       return eventData.entryType === args.data.entryType;
     })
-    .sort((a: Doc<"trackerEvents">, b: Doc<"trackerEvents">) => b.occurredAt - a.occurredAt);
+    .sort((a: Doc<"health_events">, b: Doc<"health_events">) => b.occurredAt - a.occurredAt);
 
   const now = Date.now();
   if (matching.length > 0) {
@@ -283,7 +283,7 @@ async function upsertDayEvent(
     return;
   }
 
-  await ctx.db.insert("trackerEvents", {
+  await ctx.db.insert("health_events", {
     userId: args.userId,
     trackerId: args.trackerId,
     trackerType: args.trackerType,

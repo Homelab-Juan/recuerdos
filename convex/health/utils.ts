@@ -18,7 +18,7 @@ import {
 
 export const updateEntryDayKey = mutation({
   args: {
-    eventId: v.id("trackerEvents"),
+    eventId: v.id("health_events"),
     dayKey: v.string(),
   },
   handler: async (ctx, { eventId, dayKey }) => {
@@ -46,7 +46,7 @@ export const updateEntryDayKey = mutation({
           : INJECTION_CYCLE_LENGTH;
 
       const children = await ctx.db
-        .query("trackerEvents")
+        .query("health_events")
         .withIndex("by_user_parent", (q) => q.eq("userId", userId).eq("parentEventId", eventId))
         .take(MAX_TRACKER_EVENT_ROWS);
 
@@ -106,7 +106,7 @@ export const updateEntryDayKey = mutation({
       }
 
       const sibling = await ctx.db
-        .query("trackerEvents")
+        .query("health_events")
         .withIndex("by_user_parent_cycleDay", (q) =>
           q
             .eq("userId", userId)
@@ -133,7 +133,7 @@ export const updateEntryDayKey = mutation({
 
 export const deleteHistoryEntry = mutation({
   args: {
-    eventId: v.id("trackerEvents"),
+    eventId: v.id("health_events"),
   },
   handler: async (ctx, { eventId }) => {
     const userId = await requireAuth(ctx);
@@ -145,7 +145,7 @@ export const deleteHistoryEntry = mutation({
 
     if (isInjection) {
       const children = await ctx.db
-        .query("trackerEvents")
+        .query("health_events")
         .withIndex("by_user_parent", (q) => q.eq("userId", userId).eq("parentEventId", eventId))
         .take(MAX_TRACKER_EVENT_ROWS);
 

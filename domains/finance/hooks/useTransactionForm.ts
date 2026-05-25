@@ -10,7 +10,7 @@ import type { FinanceTransactionKind, FinanceTransactionRowItem } from '../types
 type FinanceKindFull = FinanceTransactionKind;
 
 type TransactionFormState = {
-  editingId: Id<'trackerEvents'> | null;
+  editingId: Id<'finance_transactions'> | null;
   dayKey: string;
   kind: FinanceKindFull;
   accountId: Id<'finance_accounts'> | undefined;
@@ -42,7 +42,7 @@ const initialFormState: TransactionFormState = {
 
 export type UseTransactionFormReturn = {
   // Form state
-  editingId: Id<'trackerEvents'> | null;
+  editingId: Id<'finance_transactions'> | null;
   dayKey: string;
   kind: FinanceKindFull;
   accountId: Id<'finance_accounts'> | undefined;
@@ -59,7 +59,7 @@ export type UseTransactionFormReturn = {
   accounts: { id: Id<'finance_accounts'>; name: string }[];
 
   // Setters
-  setEditingId: (id: Id<'trackerEvents'> | null) => void;
+  setEditingId: (id: Id<'finance_transactions'> | null) => void;
   setDayKey: (dayKey: string) => void;
   setKind: (kind: FinanceKindFull) => void;
   setAccountId: (id: Id<'finance_accounts'> | undefined) => void;
@@ -83,7 +83,7 @@ export function useTransactionForm(
   accounts: { id: Id<'finance_accounts'>; name: string }[],
   parentCategories: { id: Id<'finance_categories'>; name: string }[],
   groupId?: Id<'finance_groups'>,
-  onDelete?: (transactionId: Id<'trackerEvents'>) => Promise<void>,
+  onDelete?: (transactionId: Id<'finance_transactions'>) => Promise<void>,
 ): UseTransactionFormReturn {
   const createTransactionMutation = useConvexMutation(api["finance/transactions"].createTransaction);
   const updateTransactionMutation = useConvexMutation(api["finance/transactions"].updateTransaction);
@@ -92,7 +92,7 @@ export function useTransactionForm(
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const setEditingId = useCallback((id: Id<'trackerEvents'> | null) => {
+  const setEditingId = useCallback((id: Id<'finance_transactions'> | null) => {
     setFormState((prev) => ({ ...prev, editingId: id }));
   }, []);
 

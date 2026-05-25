@@ -27,11 +27,11 @@ export function HealthHistoryScreen() {
   const refData = useCachedQuery(api["health/dashboard"].getReferenceData, {});
 
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
-  const [editingWeight, setEditingWeight] = React.useState<null | { id: Id<'trackerEvents'>; dayKey: string; weight: string; note: string }>(null);
-  const [editingMeasurements, setEditingMeasurements] = React.useState<null | { id: Id<'trackerEvents'>; dayKey: string; values: Record<string, string>; note: string; fields: string[] }>(null);
-  const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | { id: Id<'trackerEvents'>; type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, string>; note: string }>(null);
-  const [editingInjection, setEditingInjection] = React.useState<null | { id: Id<'trackerEvents'>; dayKey: string; medication: string; doseMg: string; site: string }>(null);
-  const [editingCycle, setEditingCycle] = React.useState<{ injectionEventId: Id<'trackerEvents'>; cycleDay: number } | null>(null);
+  const [editingWeight, setEditingWeight] = React.useState<null | { id: Id<'health_events'>; dayKey: string; weight: string; note: string }>(null);
+  const [editingMeasurements, setEditingMeasurements] = React.useState<null | { id: Id<'health_events'>; dayKey: string; values: Record<string, string>; note: string; fields: string[] }>(null);
+  const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | { id: Id<'health_events'>; type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, string>; note: string }>(null);
+  const [editingInjection, setEditingInjection] = React.useState<null | { id: Id<'health_events'>; dayKey: string; medication: string; doseMg: string; site: string }>(null);
+  const [editingCycle, setEditingCycle] = React.useState<{ injectionEventId: Id<'health_events'>; cycleDay: number } | null>(null);
   const hasMedicationTracking = setup?.medication !== 'none';
 
   const { weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles } = useHealthTimeline(
@@ -236,12 +236,12 @@ export function HealthHistoryScreen() {
               key={String(cycle.injection._id)}
               cycle={{ ...cycle, injection: { ...cycle.injection, _id: String(cycle.injection._id) } }}
               optionLabel={optionLabel}
-              onPressDay={(injectionEventId, cycleDay) => setEditingCycle({ injectionEventId: injectionEventId as Id<'trackerEvents'>, cycleDay })}
+              onPressDay={(injectionEventId, cycleDay) => setEditingCycle({ injectionEventId: injectionEventId as Id<'health_events'>, cycleDay })}
               selectedCycleDay={selectedCycleDay?.cycleDay ?? null}
               isActiveCycle={Boolean(selectedCycle && String(selectedCycle.injection._id) === String(cycle.injection._id))}
               isTodayCycle={String(cycle.injection.dayKey) === String(todayKey)}
               onPressDeleteCycle={(injectionEventId) => onConfirmDelete(() => {
-                void deleteHistoryEntry({ eventId: injectionEventId as Id<'trackerEvents'> });
+                void deleteHistoryEntry({ eventId: injectionEventId as Id<'health_events'> });
               })}
               onPressEditCycle={(injectionEventId) => {
                 const selected = (injectionCycles ?? []).find((item) => String(item.injection._id) === injectionEventId);

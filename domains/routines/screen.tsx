@@ -19,8 +19,8 @@ import { SortableList } from './components/SortableList';
 const EXERCISE_HEIGHT = 76;
 
 export function RoutinesScreen() {
-  const [selectedId, setSelectedId] = useState<Id<'routines'> | null>(null);
-  const [editingId, setEditingId] = useState<Id<'exercises'> | null>(null);
+  const [selectedId, setSelectedId] = useState<Id<'fitness_routines'> | null>(null);
+  const [editingId, setEditingId] = useState<Id<'fitness_exercises'> | null>(null);
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [renamingRoutine, setRenamingRoutine] = useState(false);
   const [renameText, setRenameText] = useState('');
@@ -50,7 +50,7 @@ export function RoutinesScreen() {
   const reorderExercises = useConvexMutation(api.routines.reorderExercises);
 
   const handleCreate = async (name: string) => {
-    const id = await createRoutine({ name }) as Id<'routines'> | undefined;
+    const id = await createRoutine({ name }) as Id<'fitness_routines'> | undefined;
     if (id) {
       setSelectedId(id);
     }
@@ -116,7 +116,7 @@ export function RoutinesScreen() {
 
   const handleReorder = useCallback((orderedKeys: string[]) => {
     reorderExercises({
-      exercises: orderedKeys.map((id, index) => ({ id: id as Id<'exercises'>, order: index })),
+      exercises: orderedKeys.map((id, index) => ({ id: id as Id<'fitness_exercises'>, order: index })),
     });
   }, [reorderExercises]);
 

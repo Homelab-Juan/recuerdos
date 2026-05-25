@@ -25,7 +25,7 @@ export const logSteps = mutation({
     if (!tracker) throw new Error("Configura el tracker de pasos primero");
 
     const now = Date.now();
-    await ctx.db.insert("trackerEvents", {
+    await ctx.db.insert("health_events", {
       userId,
       trackerId: tracker._id,
       trackerType: "steps",
@@ -98,7 +98,7 @@ export const listStepsHistory = query({
     const safeLimit = Math.max(10, Math.min(limit ?? 120, 800));
 
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", stepsTracker._id),
       )
@@ -131,7 +131,7 @@ export const listStepsHistory = query({
 
 export const updateStepsEntry = mutation({
   args: {
-    eventId: v.id("trackerEvents"),
+    eventId: v.id("health_events"),
     steps: v.number(),
     note: v.optional(v.string()),
   },

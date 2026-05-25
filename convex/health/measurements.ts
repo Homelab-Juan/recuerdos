@@ -39,7 +39,7 @@ export const logMeasurements = mutation({
     if (!hasAnyValue) throw new Error("Agrega al menos una medida");
 
     const now = Date.now();
-    await ctx.db.insert("trackerEvents", {
+    await ctx.db.insert("health_events", {
       userId,
       trackerId: tracker._id,
       trackerType: "measurement",
@@ -75,7 +75,7 @@ export const createHealthMeasurement = mutation({
     const dayKey = toDayKey(new Date(occurredAt));
     const now = Date.now();
 
-    await ctx.db.insert("trackerEvents", {
+    await ctx.db.insert("health_events", {
       userId,
       trackerId: tracker._id,
       trackerType: "measurement",
@@ -97,7 +97,7 @@ export const createHealthMeasurement = mutation({
 
 export const updateMeasurementEntry = mutation({
   args: {
-    eventId: v.id("trackerEvents"),
+    eventId: v.id("health_events"),
     data: measurementDataValidator,
     note: v.optional(v.string()),
   },
@@ -127,7 +127,7 @@ export const updateMeasurementEntry = mutation({
 
 export const updateHealthMeasurement = mutation({
   args: {
-    eventId: v.id("trackerEvents"),
+    eventId: v.id("health_events"),
     type: healthMeasurementTypeValidator,
     occurredAt: v.number(),
     values: healthMeasurementValuesValidator,
@@ -158,7 +158,7 @@ export const updateHealthMeasurement = mutation({
 
 export const deleteHealthMeasurement = mutation({
   args: {
-    eventId: v.id("trackerEvents"),
+    eventId: v.id("health_events"),
   },
   handler: async (ctx, { eventId }) => {
     const userId = await requireAuth(ctx);
@@ -190,7 +190,7 @@ export const listMeasurementHistory = query({
     if (!measurementTracker) return [];
 
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", measurementTracker._id),
       )
@@ -226,7 +226,7 @@ export const listHealthMeasurements = query({
     if (!measurementTracker) return [];
 
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", measurementTracker._id),
       )

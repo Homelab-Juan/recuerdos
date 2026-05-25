@@ -58,7 +58,7 @@ export const logInjection = mutation({
     const now = Date.now();
     const normalizedCycleLength = INJECTION_CYCLE_LENGTH;
 
-    const injectionEventId = await ctx.db.insert("trackerEvents", {
+    const injectionEventId = await ctx.db.insert("health_events", {
       userId,
       trackerId: tracker._id,
       trackerType: "medication",
@@ -96,7 +96,7 @@ export const logInjection = mutation({
 
 export const logInjectionDayEffects = mutation({
   args: {
-    injectionEventId: v.id("trackerEvents"),
+    injectionEventId: v.id("health_events"),
     dayKey: v.string(),
     cycleDay: v.number(),
     sideEffects: v.array(sideEffectEntryValidator),
@@ -141,7 +141,7 @@ export const logSideEffects = mutation({
     if (!tracker) throw new Error("Configura el tracker de medicación primero");
 
     const recentEvents = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", tracker._id),
       )
@@ -212,7 +212,7 @@ export const getActiveInjectionCycleDay = query({
     if (selectedMedication === "none" || medicationTracker.enabled === false) return null;
 
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", medicationTracker._id),
       )
@@ -250,7 +250,7 @@ export const getActiveInjectionCycleDay = query({
     if (cycleDay < 1 || cycleDay > cycleLength) return null;
 
     const child = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_parent_cycleDay", (q) =>
         q
           .eq("userId", userId)
@@ -281,7 +281,7 @@ export const getActiveInjectionCycleDay = query({
 
 export const getInjectionCycle = query({
   args: {
-    injectionEventId: v.id("trackerEvents"),
+    injectionEventId: v.id("health_events"),
   },
   handler: async (ctx, { injectionEventId }) => {
     const userId = await getAuthUserId(ctx);
@@ -297,13 +297,13 @@ export const getInjectionCycle = query({
     const cycleLength = INJECTION_CYCLE_LENGTH;
 
     const childEvents = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_parent", (q) =>
         q.eq("userId", userId).eq("parentEventId", injectionEventId),
       )
       .take(MAX_TRACKER_EVENT_ROWS);
 
-    const childByDay = new Map<number, { eventId: Id<"trackerEvents">; effects: SideEffectEntry[]; notes?: string }>();
+    const childByDay = new Map<number, { eventId: Id<"health_events">; effects: SideEffectEntry[]; notes?: string }>();
     for (const child of childEvents) {
       if (child.deletedAt) continue;
       if (typeof child.cycleDay !== "number") continue;
@@ -373,7 +373,7 @@ export const listInjectionCycles = query({
     if (selectedMedication === "none" || medicationTracker.enabled === false) return [];
 
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", medicationTracker._id),
       )
@@ -398,7 +398,7 @@ export const listInjectionCycles = query({
         const cycleLength = INJECTION_CYCLE_LENGTH;
 
         const childEvents = await ctx.db
-          .query("trackerEvents")
+          .query("health_events")
           .withIndex("by_user_parent", (q) =>
             q.eq("userId", userId).eq("parentEventId", injection._id),
           )
@@ -461,7 +461,7 @@ export const listInjectionCycles = query({
 
 export const updateInjectionEntry = mutation({
   args: {
-    eventId: v.id("trackerEvents"),
+    eventId: v.id("health_events"),
     medication: v.union(
       v.literal("mounjaro"),
       v.literal("ozempic"),
@@ -507,7 +507,7 @@ export const updateInjectionEntry = mutation({
 
 export const deleteInjectionDayEffects = mutation({
   args: {
-    injectionEventId: v.id("trackerEvents"),
+    injectionEventId: v.id("health_events"),
     cycleDay: v.number(),
   },
   handler: async (ctx, { injectionEventId, cycleDay }) => {
@@ -524,7 +524,7 @@ export const deleteInjectionDayEffects = mutation({
     }
 
     const childEvent = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_parent_cycleDay", (q) =>
         q
           .eq("userId", userId)

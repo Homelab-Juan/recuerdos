@@ -29,7 +29,7 @@ export const listWeightHistory = query({
     if (!weightTracker) return [];
 
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", weightTracker._id),
       )
@@ -54,7 +54,7 @@ export const listWeightHistory = query({
 
 export const updateWeightEntry = mutation({
   args: {
-    eventId: v.id("trackerEvents"),
+    eventId: v.id("health_events"),
     weight: v.number(),
     note: v.optional(v.string()),
   },
@@ -281,7 +281,7 @@ export const saveSetup = mutation({
       latestWeightValue === undefined || Math.abs(latestWeightValue - args.currentWeight) > 0.0001;
 
     if (shouldInsertWeight) {
-      await ctx.db.insert("trackerEvents", {
+      await ctx.db.insert("health_events", {
         userId,
         trackerId: weightTrackerId,
         trackerType: "weight",

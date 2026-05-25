@@ -198,7 +198,7 @@ export const getDashboard = query({
       weightTracker === null
         ? []
         : await ctx.db
-            .query("trackerEvents")
+            .query("health_events")
             .withIndex("by_user_tracker_day", (q) =>
               q
                 .eq("userId", userId)
@@ -230,7 +230,7 @@ export const getDashboard = query({
       stepsTracker === null
         ? []
         : await ctx.db
-            .query("trackerEvents")
+            .query("health_events")
             .withIndex("by_user_tracker_day", (q) =>
               q
                 .eq("userId", userId)
@@ -314,7 +314,7 @@ export const getDashboard = query({
       medicationTracker === null || !hasMedicationTracking
         ? []
         : await ctx.db
-            .query("trackerEvents")
+            .query("health_events")
             .withIndex("by_user_tracker_time", (q) =>
               q.eq("userId", userId).eq("trackerId", medicationTracker._id),
             )
@@ -350,7 +350,7 @@ export const getDashboard = query({
       stepsTracker === null
         ? []
         : await ctx.db
-            .query("trackerEvents")
+            .query("health_events")
             .withIndex("by_user_tracker_day", (q) =>
               q
                 .eq("userId", userId)
@@ -394,7 +394,7 @@ export const getDashboard = query({
       caloriesTracker === null
         ? []
         : await ctx.db
-            .query("trackerEvents")
+            .query("health_events")
             .withIndex("by_user_tracker_day", (q) =>
               q
                 .eq("userId", userId)
@@ -451,7 +451,7 @@ export const getDashboard = query({
         : undefined;
 
     const dayEvents = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_day", (q) => q.eq("userId", userId).eq("dayKey", dayKey))
       .take(MAX_TRACKER_EVENT_ROWS);
 
@@ -542,7 +542,7 @@ export const getActivityFeed = query({
     const startDayKey = addDays(dayKey, -safeDays + 1);
 
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).gte("dayKey", startDayKey).lte("dayKey", dayKey),
       )

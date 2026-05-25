@@ -31,7 +31,7 @@ export const migrateLegacyHealthMeasurements = mutation({
 
     const safeLimit = Math.max(10, Math.min(limit ?? 300, 1000));
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", measurementTracker._id),
       )
@@ -97,7 +97,7 @@ export const migrateLegacySideEffectsToCycleChildren = mutation({
 
     const safeLimit = Math.max(10, Math.min(limit ?? 300, 1000));
     const events = await ctx.db
-      .query("trackerEvents")
+      .query("health_events")
       .withIndex("by_user_tracker_time", (q) =>
         q.eq("userId", userId).eq("trackerId", medicationTracker._id),
       )
@@ -158,7 +158,7 @@ export const migrateLegacySideEffectsToCycleChildren = mutation({
         };
 
         const existing = await ctx.db
-          .query("trackerEvents")
+          .query("health_events")
           .withIndex("by_user_parent_cycleDay", (q) =>
             q
               .eq("userId", userId)
@@ -203,5 +203,56 @@ export const migrateLegacySideEffectsToCycleChildren = mutation({
       skipped,
       dryRun: Boolean(dryRun),
     };
+  },
+});
+
+export const migrateTrackerEventsToHealthEvents = mutation({
+  args: {
+    dryRun: v.optional(v.boolean()),
+    batchSize: v.optional(v.number()),
+  },
+  handler: async (ctx, { dryRun, batchSize }) => {
+    const userId = await requireAuth(ctx);
+    const safeBatch = Math.max(50, Math.min(batchSize ?? 300, 1000));
+
+    const existing = await ctx.db
+      .query("health_events")
+      .withIndex("by_user_day", (q) => q.eq("userId", userId))
+      .take(1);
+
+    if (existing.length > 0) {
+      return { scanned: 0, migrated: 0, skipped: 0, note: "already_migrated" };
+    }
+
+    const oldEvents = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_user_day", (q) => q.eq("userId", userId))
+      .take(safeBatch);
+
+    if (dryRun) {
+      return { scanned: oldEvents.length, migrated: 0, skipped: 0, dryRun: true };
+    }
+
+    let migrated = 0;
+    for (const event of oldEvents) {
+      if (event.deletedAt) continue;
+      await ctx.db.insert("health_events", {
+        userId: event.userId,
+        trackerId: event.trackerId,
+        trackerType: event.trackerType,
+        occurredAt: event.occurredAt,
+        dayKey: event.dayKey,
+        parentEventId: event.parentEventId as any,
+        cycleDay: event.cycleDay,
+        cycleLength: event.cycleLength,
+        data: event.data,
+        source: event.source,
+        createdAt: event.createdAt,
+        updatedAt: event.updatedAt,
+      });
+      migrated += 1;
+    }
+
+    return { scanned: oldEvents.length, migrated, skipped: oldEvents.length - migrated };
   },
 });

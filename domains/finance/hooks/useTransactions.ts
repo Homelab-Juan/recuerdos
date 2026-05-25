@@ -38,7 +38,7 @@ type CreateTransactionArgs = {
 };
 
 type UpdateTransactionArgs = {
-  transactionId: Id<'trackerEvents'>;
+  transactionId: Id<'finance_transactions'>;
   groupId?: Id<'finance_groups'>;
   dayKey?: string;
   occurredAt?: number;
@@ -120,7 +120,7 @@ export function useTransactions(args: UseTransactionsArgs) {
     }
   };
 
-  const softDeleteTransaction = async (transactionId: Id<'trackerEvents'>) => {
+  const softDeleteTransaction = async (transactionId: Id<'finance_transactions'>) => {
     const t0 = Date.now();
     try {
       const result = await deleteTx({ transactionId });
