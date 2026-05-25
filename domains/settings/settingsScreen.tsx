@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body, Button, Section, ThemedCard, ThemedFrame } from '@/ui/components';
+import { Body, Button, Section, ThemedCard, ThemedFrame, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { ScrollView, View } from 'react-native';
@@ -20,6 +20,14 @@ export function SettingsScreen() {
     isRegeneratingSecret,
     copySecret,
     regenerateSecret,
+    runMigration,
+    migrateHealthEvents,
+    migrateFitnessRoutines,
+    migrateFitnessExercises,
+    migrateFitnessCalendar,
+    migrateFitnessLogs,
+    migrateFitnessNotes,
+    migrateFitnessWorkouts,
   } = useUserSettings();
 
   if (!user) {
@@ -66,6 +74,86 @@ export function SettingsScreen() {
                 onCopy={() => void copySecret()}
                 onRegenerate={regenerateSecret}
               />
+            </ThemedCard>
+          </Section>
+
+          <Section title="Developer">
+            <ThemedCard>
+              <Stack space={12}>
+                <TitleM>Health</TitleM>
+                <Button
+                  label="Migrar trackerEvents → health_events"
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => runMigration(
+                    'Migrar eventos de salud',
+                    'Copia los datos de trackerEvents a la nueva tabla health_events. Solo afecta a tus datos.',
+                    () => migrateHealthEvents({}),
+                  )}
+                />
+
+                <TitleM>Fitness — Ejecutar en orden</TitleM>
+                <Button
+                  label="1. Migrar routines → fitness_routines"
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => runMigration(
+                    'Migrar rutinas',
+                    'Copia tus rutinas a la nueva tabla fitness_routines.',
+                    () => migrateFitnessRoutines({}),
+                  )}
+                />
+                <Button
+                  label="2. Migrar exercises → fitness_exercises"
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => runMigration(
+                    'Migrar ejercicios',
+                    'Copia tus ejercicios a fitness_exercises. Requiere que las rutinas ya estén migradas.',
+                    () => migrateFitnessExercises({}),
+                  )}
+                />
+                <Button
+                  label="3. Migrar calendarAssignments"
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => runMigration(
+                    'Migrar asignaciones de calendario',
+                    'Copia las asignaciones del calendario. Requiere rutinas y ejercicios migrados.',
+                    () => migrateFitnessCalendar({}),
+                  )}
+                />
+                <Button
+                  label="4. Migrar workoutLogs"
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => runMigration(
+                    'Migrar logs de entrenamiento',
+                    'Copia los logs a fitness_workout_logs. Requiere ejercicios migrados.',
+                    () => migrateFitnessLogs({}),
+                  )}
+                />
+                <Button
+                  label="5. Migrar exerciseNotes"
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => runMigration(
+                    'Migrar notas de ejercicios',
+                    'Copia las notas a fitness_exercise_notes. Requiere ejercicios migrados.',
+                    () => migrateFitnessNotes({}),
+                  )}
+                />
+                <Button
+                  label="6. Migrar workouts (HealthKit)"
+                  variant="secondary"
+                  fullWidth={false}
+                  onPress={() => runMigration(
+                    'Migrar workouts',
+                    'Copia los workouts de HealthKit a fitness_workouts.',
+                    () => migrateFitnessWorkouts({}),
+                  )}
+                />
+              </Stack>
             </ThemedCard>
           </Section>
 
