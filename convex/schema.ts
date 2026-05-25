@@ -11,7 +11,7 @@ import {
 const financeTransactionDataValidator = v.object({
   accountId: v.id("finance_accounts"),
   amount: v.number(),
-  categoryId: v.id("finance_categories"),
+  categoryId: v.optional(v.id("finance_categories")),
   kind: v.union(
     v.literal("income"),
     v.literal("expense"),
@@ -599,7 +599,6 @@ const schema = defineSchema({
     isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
-    order: v.optional(v.number()),
     parentAccountId: v.optional(v.id("finance_accounts")),
     creditLimit: v.optional(v.number()),
     paymentDay: v.optional(v.number()),
@@ -610,7 +609,15 @@ const schema = defineSchema({
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_type", ["userId", "type"])
-    .index("by_parentAccountId", ["parentAccountId"])
+    .index("by_parentAccountId", ["parentAccountId"]),
+
+  finance_account_orders: defineTable({
+    userId: v.id("users"),
+    accountId: v.id("finance_accounts"),
+    order: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_userId_accountId", ["userId", "accountId"])
     .index("by_userId_order", ["userId", "order"]),
 
   finance_categories: defineTable({

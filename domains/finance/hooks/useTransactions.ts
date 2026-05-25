@@ -23,7 +23,7 @@ type CreateTransactionArgs = {
   occurredAt?: number;
   accountId: Id<'finance_accounts'>;
   amount: number;
-  categoryId: Id<'finance_categories'>;
+  categoryId?: Id<'finance_categories'>;
   kind: FinanceTransactionKind;
   toAccountId?: Id<'finance_accounts'>;
   loanId?: Id<'finance_loans'>;

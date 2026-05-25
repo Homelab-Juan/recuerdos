@@ -1,5 +1,4 @@
 import { v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
 import { mutation } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { ensureTrackerByType } from "../shared/trackerUtils";
@@ -49,32 +48,6 @@ export const migrateInitialBalancesToTransactions = mutation({
         continue;
       }
 
-      let inicialCategoryId: Id<"finance_categories">;
-      const existingCategory = await ctx.db
-        .query("finance_categories")
-        .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-        .filter((q) => q.eq(q.field("name"), "Inicial"))
-        .first();
-
-      if (existingCategory) {
-        inicialCategoryId = existingCategory._id;
-      } else {
-        if (dryRun) {
-          skipped += 1;
-          continue;
-        }
-        const now = Date.now();
-        inicialCategoryId = await ctx.db.insert("finance_categories", {
-          userId,
-          groupId: account.groupId,
-          name: "Inicial",
-          type: "income",
-          isDeleted: false,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-
       if (dryRun) {
         migrated += 1;
         continue;
@@ -89,7 +62,6 @@ export const migrateInitialBalancesToTransactions = mutation({
         const txData: FinanceTransactionData = {
           accountId: account._id,
           amount: Math.abs(account.initialBalance),
-          categoryId: inicialCategoryId,
           kind: "initial_balance",
         };
 
@@ -101,7 +73,7 @@ export const migrateInitialBalancesToTransactions = mutation({
           occurredAt,
           dayKey,
           accountId: txData.accountId,
-          categoryId: txData.categoryId,
+          categoryId: undefined,
           toAccountId: txData.toAccountId,
           loanId: txData.loanId,
           savingId: txData.savingId,
@@ -147,18 +119,32 @@ export const backfillAccountOrders = mutation({
       .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
       .collect();
 
-    const accountsWithoutOrder = accounts.filter((a) => a.order === undefined);
-    let patched = 0;
+    const existingOrders = await ctx.db
+      .query("finance_account_orders")
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .collect();
+    const existingOrderMap = new Map(existingOrders.map((o) => [o.accountId, o]));
 
-    for (let i = 0; i < accountsWithoutOrder.length; i++) {
-      const account = accountsWithoutOrder[i];
-      const existingMax = accounts
-        .filter((a) => a.order !== undefined)
-        .reduce((max, a) => Math.max(max, a.order!), -1);
-      await ctx.db.patch(account._id, { order: existingMax + 1 + i });
-      patched += 1;
+    let inserted = 0;
+    let maxOrder = existingOrders.reduce((max, o) => Math.max(max, o.order), -1);
+
+    for (const account of accounts) {
+      if (existingOrderMap.has(account._id)) continue;
+
+      const legacyOrder = (account as any).order as number | undefined;
+      const order = legacyOrder ?? ++maxOrder;
+      if (legacyOrder !== undefined && legacyOrder > maxOrder) {
+        maxOrder = legacyOrder;
+      }
+
+      await ctx.db.insert("finance_account_orders", {
+        userId,
+        accountId: account._id,
+        order,
+      });
+      inserted += 1;
     }
 
-    return { patched, total: accountsWithoutOrder.length };
+    return { inserted, total: accounts.length };
   },
 });

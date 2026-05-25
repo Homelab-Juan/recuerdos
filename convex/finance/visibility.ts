@@ -11,7 +11,7 @@ import {
     type AccessResolutionResult
 } from "../shared/social";
 import { findBilateralGrants, findGroupGrants, isGroupMember } from "../social/grantLookups";
-import { getFinanceAccounts, readAccountData } from "./accounts";
+import { getFinanceAccounts, loadUserAccountOrdersFromVisibility, readAccountData } from "./accounts";
 import { getFinanceCategories } from "./categories";
 import { getFinanceLoans } from "./loans";
 import { getFinanceSavings } from "./savings";
@@ -309,7 +309,7 @@ function applyTransactionToAccountBalance(
     return 0;
   }
 
-  if (tx.kind === "income") return tx.amount;
+  if (tx.kind === "income" || tx.kind === "initial_balance") return tx.amount;
   return -tx.amount;
 }
 
@@ -443,12 +443,14 @@ export const listVisibleAccounts = query({
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = createScopeArgs(args);
+    const userOrders = await loadUserAccountOrdersFromVisibility(ctx, userId);
     if (scopeArgs.scope === "shared") {
       return (await getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs))
         .filter((account) => !account.isDeleted)
         .map((account) => ({
           id: account._id,
           groupId: account.groupId,
+          order: userOrders.get(account._id) ?? null,
           ...readAccountData(account),
         }));
     }
@@ -462,6 +464,7 @@ export const listVisibleAccounts = query({
       .map((account) => ({
         id: account._id,
         groupId: account.groupId,
+        order: userOrders.get(account._id) ?? null,
         ...readAccountData(account),
       }));
 
@@ -603,6 +606,8 @@ export const listVisibleDashboardData = query({
           continue;
         }
 
+        if (tx.kind === "initial_balance") continue;
+
         if (tx.kind === "income") income += tx.amount;
         if (tx.kind === "expense") {
           const accountType = accountTypeMap.get(tx.accountId);
@@ -614,6 +619,7 @@ export const listVisibleDashboardData = query({
         }
         if (tx.kind === "saving") savingsTotal += tx.amount;
         if (tx.kind === "loan_payment") loanPayments += tx.amount;
+        if (!tx.categoryId) continue;
 
         baseTotals.set(tx.categoryId, (baseTotals.get(tx.categoryId) ?? 0) + tx.amount);
       }
@@ -746,6 +752,8 @@ export const listVisibleDashboardData = query({
         continue;
       }
 
+      if (tx.kind === "initial_balance") continue;
+
       if (tx.kind === "income") income += tx.amount;
       if (tx.kind === "expense") {
         const accountType = accountTypeMap.get(tx.accountId);
@@ -757,6 +765,7 @@ export const listVisibleDashboardData = query({
       }
       if (tx.kind === "saving") savingsTotal += tx.amount;
       if (tx.kind === "loan_payment") loanPayments += tx.amount;
+      if (!tx.categoryId) continue;
 
       baseTotals.set(tx.categoryId, (baseTotals.get(tx.categoryId) ?? 0) + tx.amount);
     }

@@ -29,7 +29,7 @@ export type FinanceCategoryType = "income" | "expense" | "saving" | "loan";
 export type FinanceTransactionData = {
   accountId: Id<"finance_accounts">;
   amount: number;
-  categoryId: Id<"finance_categories">;
+  categoryId?: Id<"finance_categories">;
   kind: FinanceTransactionKind;
   toAccountId?: Id<"finance_accounts">;
   loanId?: Id<"finance_loans">;
@@ -305,8 +305,9 @@ export function coerceTransactionFromDoc(doc: Doc<"trackerEvents">): (FinanceTra
   deletedAt?: number;
 }) | null {
   if (doc.trackerType !== FINANCE_TRACKER_TYPES.transaction) return null;
-  if (!doc.accountId || !doc.categoryId || !doc.transactionKind || typeof doc.amount !== "number") return null;
+  if (!doc.accountId || !doc.transactionKind || typeof doc.amount !== "number") return null;
   if (!TRANSACTION_KIND_SET.has(doc.transactionKind)) return null;
+  if (doc.transactionKind !== "initial_balance" && !doc.categoryId) return null;
   const amount = doc.amount;
   if (!(amount > 0)) return null;
 
@@ -326,7 +327,7 @@ export function coerceTransactionFromDoc(doc: Doc<"trackerEvents">): (FinanceTra
     deletedAt: doc.deletedAt,
     accountId: doc.accountId,
     amount,
-    categoryId: doc.categoryId,
+    ...(doc.categoryId ? { categoryId: doc.categoryId } : {}),
     kind: doc.transactionKind as FinanceTransactionKind,
     ...(doc.toAccountId ? { toAccountId: doc.toAccountId } : {}),
     ...(doc.loanId ? { loanId: doc.loanId } : {}),

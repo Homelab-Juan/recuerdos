@@ -211,7 +211,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
         </View>
       )}
 
-      {categoryOptions.length > 0 && (
+      {categoryOptions.length > 0 && form.kind !== 'initial_balance' && (
         <View style={styles.section}>
           <OptionChipGroup
             label={t('finance.category').toUpperCase()}

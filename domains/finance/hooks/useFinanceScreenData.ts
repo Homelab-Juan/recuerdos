@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 
 import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
 
 import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
@@ -43,7 +44,7 @@ export function useFinanceOverviewData(monthKey: string) {
   const recentTransactionRows = useMemo<FinanceTransactionRowItem[]>(
     () =>
       recentTransactions.map((tx) => {
-        const categoryName = categoryMap.get(tx.categoryId) ?? tx.kind;
+        const categoryName = categoryMap.get(tx.categoryId) ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
         return {
           tx,
           categoryName,
@@ -113,7 +114,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of filteredTransactions) {
-      const categoryName = categoryMap.get(tx.categoryId) ?? tx.kind;
+      const categoryName = categoryMap.get(tx.categoryId) ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
         ...existing,

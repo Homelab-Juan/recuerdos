@@ -179,18 +179,17 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
   }, [accountForm]);
 
   const handleReorder = useCallback((orderedKeys: string[]) => {
-    const ownedAccounts = accounts.filter((a: any) => a.userId === currentUserId);
-    const ownedIds = new Set(ownedAccounts.map((a: any) => a.accountId));
-    const filteredKeys = orderedKeys.filter((id) => ownedIds.has(id));
+    const visibleIds = new Set(accounts.map((a: any) => a.accountId));
+    const filteredKeys = orderedKeys.filter((id) => visibleIds.has(id));
     reorderAccountsMutation({
       accounts: filteredKeys.map((id, index) => ({ id: id as any, order: index })),
     });
-  }, [reorderAccountsMutation, accounts, currentUserId]);
+  }, [reorderAccountsMutation, accounts]);
 
   const runMigration = useCallback(async () => {
     Alert.alert(
       'Migrar saldos iniciales',
-      'Se crearán movimientos "Inicial" para las cuentas que tengan saldo inicial pero no tengan transacción. ¿Continuar?',
+      'Se crearán movimientos de saldo inicial para las cuentas que tengan saldo inicial pero no tengan transacción. ¿Continuar?',
       [
         { text: t('common.cancel'), style: 'cancel' },
         {

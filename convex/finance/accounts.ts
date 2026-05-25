@@ -20,40 +20,12 @@ function normalizeName(value: string): string {
   return name;
 }
 
-async function getOrCreateInicialCategory(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-  groupId: Id<"finance_groups"> | undefined,
-): Promise<Id<"finance_categories">> {
-  const existing = await ctx.db
-    .query("finance_categories")
-    .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-    .filter((q) => q.eq(q.field("name"), "Inicial"))
-    .first();
-
-  if (existing) {
-    return existing._id;
-  }
-
-  const now = Date.now();
-  return await ctx.db.insert("finance_categories", {
-    userId,
-    groupId,
-    name: "Inicial",
-    type: "income",
-    isDeleted: false,
-    createdAt: now,
-    updatedAt: now,
-  });
-}
-
 async function createInitialTransaction(
   ctx: MutationCtx,
   userId: Id<"users">,
   groupId: Id<"finance_groups"> | undefined,
   accountId: Id<"finance_accounts">,
   amount: number,
-  categoryId: Id<"finance_categories">,
 ): Promise<void> {
   const transactionTracker = await ensureTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction, "Finance Transactions", { currency: "EUR" });
   const now = Date.now();
@@ -63,8 +35,7 @@ async function createInitialTransaction(
   const txData: FinanceTransactionData = {
     accountId,
     amount,
-    categoryId,
-    kind: "income",
+    kind: "initial_balance",
   };
 
   await ctx.db.insert("trackerEvents", {
@@ -75,7 +46,7 @@ async function createInitialTransaction(
     occurredAt,
     dayKey,
     accountId: txData.accountId,
-    categoryId: txData.categoryId,
+    categoryId: undefined,
     toAccountId: txData.toAccountId,
     loanId: txData.loanId,
     savingId: txData.savingId,
@@ -146,6 +117,28 @@ async function requireOwnedAccount(
   return account;
 }
 
+async function loadUserAccountOrders(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+): Promise<Map<Id<"finance_accounts">, number>> {
+  const rows = await ctx.db
+    .query("finance_account_orders")
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
+    .take(MAX_SCOPED_QUERY_ROWS);
+  const map = new Map<Id<"finance_accounts">, number>();
+  for (const row of rows) {
+    map.set(row.accountId, row.order);
+  }
+  return map;
+}
+
+export async function loadUserAccountOrdersFromVisibility(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+): Promise<Map<Id<"finance_accounts">, number>> {
+  return loadUserAccountOrders(ctx, userId);
+}
+
 export function readAccountData(item: Doc<"finance_accounts">): FinanceAccountData {
   return {
     name: item.name,
@@ -213,7 +206,12 @@ export async function getFinanceAccounts(
 
   const sharedAccounts = sharedSnapshots.flatMap((s) => (s.account ? [s.account] : []));
   const allAccounts = dedupeById([...ownedRows, ...sharedAccounts]);
-  return allAccounts.sort((a, b) => (a.order ?? 999999) - (b.order ?? 999999));
+  const userOrders = await loadUserAccountOrders(ctx, userId);
+  return allAccounts.sort((a, b) => {
+    const orderA = userOrders.get(a._id) ?? 999999;
+    const orderB = userOrders.get(b._id) ?? 999999;
+    return orderA - orderB;
+  });
 }
 
 export const createAccount = mutation({
@@ -262,11 +260,11 @@ export const createAccount = mutation({
     const name = normalizeName(args.name);
     const requestedInitialBalance = args.initialBalance ?? 0;
 
-    const existingAccounts = await ctx.db
-      .query("finance_accounts")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+    const existingAccountOrders = await ctx.db
+      .query("finance_account_orders")
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
       .collect();
-    const maxOrder = existingAccounts.reduce((max, a) => Math.max(max, a.order ?? 0), -1);
+    const maxOrder = existingAccountOrders.reduce((max, a) => Math.max(max, a.order), -1);
     const order = maxOrder + 1;
 
     const id = await ctx.db.insert("finance_accounts", {
@@ -280,7 +278,6 @@ export const createAccount = mutation({
       isDeleted: false,
       createdAt: now,
       updatedAt: now,
-      order,
       parentAccountId: args.parentAccountId,
       creditLimit: args.creditLimit,
       paymentDay: args.paymentDay,
@@ -289,9 +286,14 @@ export const createAccount = mutation({
       interestRate: args.interestRate,
     });
 
+    await ctx.db.insert("finance_account_orders", {
+      userId,
+      accountId: id,
+      order,
+    });
+
     if (requestedInitialBalance !== 0 && args.type !== "credit") {
-      const inicialCategoryId = await getOrCreateInicialCategory(ctx, userId, args.groupId);
-      await createInitialTransaction(ctx, userId, args.groupId, id, Math.abs(requestedInitialBalance), inicialCategoryId);
+      await createInitialTransaction(ctx, userId, args.groupId, id, Math.abs(requestedInitialBalance));
     }
 
     return { id };
@@ -428,12 +430,20 @@ export const reorderAccounts = mutation({
   },
   handler: async (ctx, { accounts }) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    for (const { id } of accounts) {
-      await requireOwnedAccount(ctx, userId, userGroupIds, id);
-    }
     for (const { id, order } of accounts) {
-      await ctx.db.patch(id, { order });
+      const existing = await ctx.db
+        .query("finance_account_orders")
+        .withIndex("by_userId_accountId", (q) => q.eq("userId", userId).eq("accountId", id))
+        .unique();
+      if (existing) {
+        await ctx.db.patch(existing._id, { order });
+      } else {
+        await ctx.db.insert("finance_account_orders", {
+          userId,
+          accountId: id,
+          order,
+        });
+      }
     }
   },
 });

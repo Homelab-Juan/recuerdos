@@ -106,18 +106,21 @@ export const updateTransaction = mutation({
     const accountAccess = await requireAccessibleAccount(ctx, userId, userGroupIds, next.accountId);
     const account = accountAccess.account;
     assertSameScope("La cuenta", nextGroupId, account.groupId);
-    const categoryAccess = await requireAccessibleCategory(ctx, userId, userGroupIds, next.categoryId);
-    const category = categoryAccess.category;
-    if (accountAccess.isShared) {
-      if (category.userId !== userId && category.userId !== accountAccess.ownerId) {
-        throw new Error("La categoria debe pertenecer al propietario de la cuenta o a ti");
+    if (next.kind !== "initial_balance") {
+      if (!next.categoryId) throw new Error("La categoria es obligatoria para este tipo de movimiento");
+      const categoryAccess = await requireAccessibleCategory(ctx, userId, userGroupIds, next.categoryId);
+      const category = categoryAccess.category;
+      if (accountAccess.isShared) {
+        if (category.userId !== userId && category.userId !== accountAccess.ownerId) {
+          throw new Error("La categoria debe pertenecer al propietario de la cuenta o a ti");
+        }
+        assertSameScope("La categoria", nextGroupId, category.groupId);
+      } else {
+        assertSameScope("La categoria", nextGroupId, category.groupId);
       }
-      assertSameScope("La categoria", nextGroupId, category.groupId);
-    } else {
-      assertSameScope("La categoria", nextGroupId, category.groupId);
+      const categoryData = readCategoryData(category);
+      assertTransactionCategoryCompatibility(next.kind, categoryData.type);
     }
-    const categoryData = readCategoryData(category);
-    assertTransactionCategoryCompatibility(next.kind, categoryData.type);
 
     if (next.kind === "transfer") {
       if (!next.toAccountId) throw new Error("Las transferencias requieren toAccountId");

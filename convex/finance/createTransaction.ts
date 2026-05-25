@@ -32,7 +32,7 @@ export const createTransaction = mutation({
     occurredAt: v.optional(v.number()),
     accountId: v.id("finance_accounts"),
     amount: v.number(),
-    categoryId: v.id("finance_categories"),
+    categoryId: v.optional(v.id("finance_categories")),
     kind: v.union(
       v.literal("income"),
       v.literal("expense"),
@@ -70,19 +70,21 @@ export const createTransaction = mutation({
     const transactionGroupId = account.groupId;
     assertSameScope("La cuenta", args.groupId, transactionGroupId);
 
-    const categoryAccess = await requireAccessibleCategory(ctx, userId, userGroupIds, args.categoryId);
-    const category = categoryAccess.category;
-    // When account is shared, allow category owned by current user or account owner
-    if (accountAccess.isShared) {
-      if (category.userId !== userId && category.userId !== accountAccess.ownerId) {
-        throw new Error("La categoria debe pertenecer al propietario de la cuenta o a ti");
+    if (args.kind !== "initial_balance") {
+      if (!args.categoryId) throw new Error("La categoria es obligatoria para este tipo de movimiento");
+      const categoryAccess = await requireAccessibleCategory(ctx, userId, userGroupIds, args.categoryId);
+      const category = categoryAccess.category;
+      if (accountAccess.isShared) {
+        if (category.userId !== userId && category.userId !== accountAccess.ownerId) {
+          throw new Error("La categoria debe pertenecer al propietario de la cuenta o a ti");
+        }
+        assertSameScope("La categoria", transactionGroupId, category.groupId);
+      } else {
+        assertSameScope("La categoria", transactionGroupId, category.groupId);
       }
-      assertSameScope("La categoria", transactionGroupId, category.groupId);
-    } else {
-      assertSameScope("La categoria", transactionGroupId, category.groupId);
+      const categoryData = readCategoryData(category);
+      assertTransactionCategoryCompatibility(args.kind as FinanceTransactionKind, categoryData.type);
     }
-    const categoryData = readCategoryData(category);
-    assertTransactionCategoryCompatibility(args.kind as FinanceTransactionKind, categoryData.type);
 
     if (args.kind === "transfer") {
       if (!args.toAccountId) throw new Error("Las transferencias requieren toAccountId");
@@ -150,7 +152,7 @@ export const createTransaction = mutation({
     const txData: FinanceTransactionData = {
       accountId: args.accountId,
       amount: args.amount,
-      categoryId: args.categoryId,
+      ...(args.kind !== "initial_balance" ? { categoryId: args.categoryId } : {}),
       kind: args.kind as FinanceTransactionKind,
       ...(args.toAccountId ? { toAccountId: args.toAccountId } : {}),
       ...(args.loanId ? { loanId: args.loanId } : {}),

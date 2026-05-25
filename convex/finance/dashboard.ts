@@ -99,7 +99,7 @@ export function applyTransactionToAccountBalance(tx: FinanceTransactionData, acc
     return 0;
   }
 
-  if (tx.kind === "initial_balance") return 0;
+  if (tx.kind === "initial_balance") return tx.amount;
 
   if (tx.accountId !== accountId) return 0;
   
@@ -164,6 +164,7 @@ export const getMonthlySummary = query({
       }
       if (tx.kind === "saving") savings += tx.amount;
       if (tx.kind === "loan_payment") loanPayments += tx.amount;
+      if (!tx.categoryId) continue;
 
       const current = baseTotals.get(tx.categoryId) ?? 0;
       baseTotals.set(tx.categoryId, current + tx.amount);
@@ -219,6 +220,7 @@ export const getCategoryBreakdown = query({
     for (const tx of transactions) {
       if (tx.kind === "transfer") continue;
       if (tx.kind === "initial_balance") continue;
+      if (!tx.categoryId) continue;
       directTotals.set(tx.categoryId, (directTotals.get(tx.categoryId) ?? 0) + tx.amount);
     }
 
@@ -375,6 +377,7 @@ export const getFinanceDashboard = query({
       }
       if (tx.kind === "saving") savingsTotal += tx.amount;
       if (tx.kind === "loan_payment") loanPayments += tx.amount;
+      if (!tx.categoryId) continue;
       baseTotals.set(tx.categoryId, (baseTotals.get(tx.categoryId) ?? 0) + tx.amount);
     }
 

@@ -24,7 +24,7 @@ type TransactionFormSubmitArgs = {
   dayKey: string;
   accountId: Id<'finance_accounts'>;
   amount: number;
-  categoryId: Id<'finance_categories'>;
+  categoryId?: Id<'finance_categories'>;
   kind: FinanceTransactionKind;
   toAccountId?: Id<'finance_accounts'>;
 };
@@ -156,7 +156,7 @@ export function useTransactionForm(
   const onSubmit = useCallback(async () => {
     const amount = Number.parseFloat(formState.amountText.replace(',', '.'));
     if (!formState.accountId || !Number.isFinite(amount) || amount <= 0) return false;
-    if (!formState.categoryId) return false;
+    if (formState.kind !== 'initial_balance' && !formState.categoryId) return false;
     if (formState.kind === 'transfer' && (!formState.toAccountId || formState.accountId === formState.toAccountId)) return false;
 
     setIsSubmitting(true);
@@ -169,7 +169,7 @@ export function useTransactionForm(
         dayKey: formState.dayKey,
         accountId: formState.accountId,
         amount,
-        categoryId: formState.categoryId,
+        ...(formState.kind !== 'initial_balance' && formState.categoryId ? { categoryId: formState.categoryId } : {}),
         kind: formState.kind,
         groupId,
         ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
