@@ -28,13 +28,17 @@ function isItemActive(itemHref: string, activePath: string): boolean {
   return activePath.startsWith(trailingSlash) && itemHref.split('/').length > 2;
 }
 
-export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
-  const { colors, themeName } = useTheme();
-  const insets = useSafeAreaInsets();
-  const isModern = themeName === 'modern';
-  const safeBottom = Math.max(insets.bottom, 12);
-  const scrollable = items.length > 2;
+type ScrollableProps = {
+  scrollable: boolean;
+  children: React.ReactNode;
+  contentStyle: any;
+};
 
+function Scrollable({
+  scrollable,
+  children,
+  contentStyle,
+}: ScrollableProps) {
   const scrollRef = useRef<ScrollView>(null);
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(false);
@@ -65,6 +69,49 @@ export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
       animated: true,
     });
   };
+
+  if (!scrollable) {
+    return <View style={contentStyle}>{children}</View>;
+  }
+
+  return (
+    <View
+      style={styles.scrollContainer}
+      onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
+    >
+      {showLeftArrow && (
+        <TouchableOpacity style={styles.arrowButton} onPress={scrollLeft}>
+          <Text style={styles.arrowText}>‹</Text>
+        </TouchableOpacity>
+      )}
+
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        onScroll={handleScroll}
+        onContentSizeChange={handleContentSizeChange}
+        scrollEventThrottle={16}
+        contentContainerStyle={contentStyle}
+      >
+        {children}
+      </ScrollView>
+
+      {showRightArrow && (
+        <TouchableOpacity style={styles.arrowButton} onPress={scrollRight}>
+          <Text style={styles.arrowText}>›</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
+export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
+  const { colors, themeName } = useTheme();
+  const insets = useSafeAreaInsets();
+  const isModern = themeName === 'modern';
+  const safeBottom = Math.max(insets.bottom, 12);
+  const scrollable = items.length > 2;
 
   const handlePress = (href: string, active: boolean) => {
     if (!active) onPress(href);
@@ -133,50 +180,6 @@ export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
     );
   };
 
-  /* ─── Scrollable wrapper with arrows ─── */
-  const Scrollable = ({
-    children,
-    contentStyle,
-  }: {
-    children: React.ReactNode;
-    contentStyle: any;
-  }) => {
-    if (!scrollable) {
-      return <View style={contentStyle}>{children}</View>;
-    }
-
-    return (
-      <View
-        style={styles.scrollContainer}
-        onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
-      >
-        {showLeftArrow && (
-          <TouchableOpacity style={styles.arrowButton} onPress={scrollLeft}>
-            <Text style={styles.arrowText}>‹</Text>
-          </TouchableOpacity>
-        )}
-
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          onScroll={handleScroll}
-          onContentSizeChange={handleContentSizeChange}
-          scrollEventThrottle={16}
-          contentContainerStyle={contentStyle}
-        >
-          {children}
-        </ScrollView>
-
-        {showRightArrow && (
-          <TouchableOpacity style={styles.arrowButton} onPress={scrollRight}>
-            <Text style={styles.arrowText}>›</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-    );
-  };
-
   /* ─── Modern layout ─── */
   if (isModern) {
     return (
@@ -190,7 +193,7 @@ export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
         ]}
       >
         <View style={[mStyles.contentWrapper, { paddingBottom: safeBottom }]}>
-          <Scrollable contentStyle={mStyles.contentRow}>
+          <Scrollable scrollable={scrollable} contentStyle={mStyles.contentRow}>
             {items.map(renderModernTab)}
           </Scrollable>
         </View>
@@ -210,7 +213,7 @@ export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
 
       {/* Tabs */}
       <View style={{ paddingBottom: safeBottom }}>
-        <Scrollable contentStyle={vStyles.navRow}>
+        <Scrollable scrollable={scrollable} contentStyle={vStyles.navRow}>
           {items.map(renderVictorianTab)}
         </Scrollable>
       </View>
