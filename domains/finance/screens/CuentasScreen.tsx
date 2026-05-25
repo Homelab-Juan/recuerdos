@@ -1,6 +1,6 @@
 import { GripVertical, Share2 } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { SortableList } from '@/components/ui/SortableList';
@@ -143,9 +143,7 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
   const currentUserId = viewer?._id ?? null;
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [shareTarget, setShareTarget] = useState<DashboardAccountRow | null>(null);
-  const [isMigrating, setIsMigrating] = useState(false);
   const accountForm = useAccountForm();
-  const migrateMutation = useConvexMutation(api['finance/migrations'].migrateInitialBalancesToTransactions);
   const reorderAccountsMutation = useConvexMutation(api['finance/accounts'].reorderAccounts);
 
   const openAccountModal = useCallback(() => {
@@ -186,33 +184,6 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
     });
   }, [reorderAccountsMutation, accounts]);
 
-  const runMigration = useCallback(async () => {
-    Alert.alert(
-      'Migrar saldos iniciales',
-      'Se crearán movimientos de saldo inicial para las cuentas que tengan saldo inicial pero no tengan transacción. ¿Continuar?',
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: 'Migrar',
-          onPress: async () => {
-            setIsMigrating(true);
-            try {
-              const result = await migrateMutation({});
-              Alert.alert(
-                'Migración completada',
-                `Escaneadas: ${result.scanned}\nMigradas: ${result.migrated}\nOmitidas: ${result.skipped}\nErrores: ${result.errors}`,
-              );
-            } catch (err) {
-              Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo ejecutar la migración');
-            } finally {
-              setIsMigrating(false);
-            }
-          },
-        },
-      ],
-    );
-  }, [migrateMutation]);
-
   if (isLoading) {
     return (
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
@@ -229,7 +200,6 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
         <View style={styles.sectionHeader}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button label="🔄 Migrar" variant="secondary" fullWidth={false} onPress={runMigration} disabled={isMigrating} />
             <Button label={`+ ${t('finance.add_account')}`} variant="secondary" fullWidth={false} onPress={openAccountModal} />
           </View>
         </View>
