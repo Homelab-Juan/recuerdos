@@ -1,14 +1,12 @@
 import { v } from "convex/values";
 import { mutation } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { ensureTrackerByType } from "../shared/trackerUtils";
 import { getUserGroupIds, requireGroupMembership } from "./scope";
 import {
   assertSameScope,
   assertTransactionCategoryCompatibility,
   coerceTransactionFromDoc,
   dayKeyToUtcMs,
-  FINANCE_TRACKER_TYPES,
   type FinanceSplitStatus,
   type FinanceTransactionData,
   type FinanceTransactionKind,
@@ -107,18 +105,17 @@ export const createTransaction = mutation({
       assertSameScope("La meta de ahorro", transactionGroupId, saving.groupId);
     }
 
-    const transactionTracker = await ensureTrackerByType(ctx, transactionUserId, FINANCE_TRACKER_TYPES.transaction, "Finance Transactions", { currency: "EUR" });
     let splitStatus: FinanceSplitStatus | undefined;
 
     if (args.splitGroupId) {
       splitStatus = args.splitFinalize ? "final" : "draft";
       const existingSplit = transactionGroupId
         ? await ctx.db
-            .query("trackerEvents")
+            .query("finance_transactions")
             .withIndex("by_group_splitGroup", (q) => q.eq("groupId", transactionGroupId).eq("splitGroupId", args.splitGroupId))
             .take(MAX_SCOPED_QUERY_ROWS)
         : await ctx.db
-            .query("trackerEvents")
+            .query("finance_transactions")
             .withIndex("by_user_splitGroup", (q) => q.eq("userId", transactionUserId).eq("splitGroupId", args.splitGroupId))
             .take(MAX_SCOPED_QUERY_ROWS);
 
@@ -149,7 +146,10 @@ export const createTransaction = mutation({
 
     const now = Date.now();
     const occurredAt = args.occurredAt ?? Math.max(dayKeyToUtcMs(args.dayKey), now);
-    const txData: FinanceTransactionData = {
+
+    const eventId = await ctx.db.insert("finance_transactions", {
+      userId: transactionUserId,
+      groupId: transactionGroupId,
       accountId: args.accountId,
       amount: args.amount,
       ...(args.kind !== "initial_balance" ? { categoryId: args.categoryId } : {}),
@@ -163,31 +163,9 @@ export const createTransaction = mutation({
       ...(normalizeExternalRef(args.externalRef) ? { externalRef: normalizeExternalRef(args.externalRef) } : {}),
       ...(sanitizeTags(args.tags) ? { tags: sanitizeTags(args.tags) } : {}),
       ...(args.receiptPath?.trim() ? { receiptPath: args.receiptPath.trim() } : {}),
-    };
-
-    const eventId = await ctx.db.insert("trackerEvents", {
-      userId: transactionUserId,
-      groupId: transactionGroupId,
-      trackerId: transactionTracker._id,
-      trackerType: FINANCE_TRACKER_TYPES.transaction,
       occurredAt,
       dayKey: args.dayKey,
-      accountId: txData.accountId,
-      categoryId: txData.categoryId,
-      toAccountId: txData.toAccountId,
-      loanId: txData.loanId,
-      savingId: txData.savingId,
-      transactionKind: txData.kind,
-      amount: txData.amount,
-      splitGroupId: txData.splitGroupId,
-      splitStatus: txData.splitStatus,
-      externalRef: txData.externalRef,
-      parentEventId: undefined,
-      cycleDay: undefined,
-      cycleLength: undefined,
-      data: txData,
       source: args.source?.trim() || "manual",
-      tags: txData.tags,
       deletedAt: undefined,
       createdAt: now,
       updatedAt: now,
@@ -196,11 +174,11 @@ export const createTransaction = mutation({
     if (args.splitFinalize && args.splitGroupId) {
       const latestSplitDocs = transactionGroupId
         ? await ctx.db
-            .query("trackerEvents")
+            .query("finance_transactions")
             .withIndex("by_group_splitGroup", (q) => q.eq("groupId", transactionGroupId).eq("splitGroupId", args.splitGroupId!))
             .take(MAX_SCOPED_QUERY_ROWS)
         : await ctx.db
-            .query("trackerEvents")
+            .query("finance_transactions")
             .withIndex("by_user_splitGroup", (q) => q.eq("userId", transactionUserId).eq("splitGroupId", args.splitGroupId!))
             .take(MAX_SCOPED_QUERY_ROWS);
 
@@ -218,14 +196,11 @@ export const createTransaction = mutation({
 
       for (const groupedDoc of latestSplitDocs) {
         if (groupedDoc.deletedAt) continue;
-        const groupedData = groupedDoc.data && typeof groupedDoc.data === "object" ? (groupedDoc.data as Record<string, unknown>) : {};
-        const finalData: FinanceTransactionData = { ...(groupedData as FinanceTransactionData), splitStatus: "final" };
-        await ctx.db.patch(groupedDoc._id, { splitStatus: "final", data: finalData, updatedAt: now });
+        await ctx.db.patch(groupedDoc._id, { splitStatus: "final", updatedAt: now });
       }
     }
 
     await ctx.db.patch(account._id, { updatedAt: now });
-    await ctx.db.patch(transactionTracker._id, { lastEventAt: occurredAt });
     return { id: eventId };
   },
 });

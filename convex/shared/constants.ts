@@ -16,14 +16,6 @@ export const SIDE_EFFECT_OPTIONS: string[] = [];
 export const MEDICATION_OPTIONS: string[] = [];
 
 // Finance domain
-export const FINANCE_TRACKER_TYPES = {
-  transaction: "finance_transaction",
-  account: "finance_account",
-  category: "finance_category",
-  loan: "finance_loan",
-  saving: "finance_saving",
-} as const;
-
 export const TRANSACTION_KINDS = ["income", "expense", "transfer", "loan_payment", "saving", "initial_balance"] as const;
 export const AMOUNT_TOLERANCE = 0.01;
 

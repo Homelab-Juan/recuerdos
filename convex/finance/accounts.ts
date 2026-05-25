@@ -3,13 +3,11 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { ensureTrackerByType } from "../shared/trackerUtils";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { loadSharedFinanceSnapshots } from "./sharedVisibility";
 import {
     dayKeyToUtcMs,
-    FINANCE_TRACKER_TYPES,
-    type FinanceTransactionData,
+    MAX_SCOPED_QUERY_ROWS,
 } from "./transactionHelpers";
 
 function normalizeName(value: string): string {
@@ -27,40 +25,19 @@ async function createInitialTransaction(
   accountId: Id<"finance_accounts">,
   amount: number,
 ): Promise<void> {
-  const transactionTracker = await ensureTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction, "Finance Transactions", { currency: "EUR" });
   const now = Date.now();
   const dayKey = new Date().toISOString().split("T")[0];
   const occurredAt = Math.max(dayKeyToUtcMs(dayKey), now);
 
-  const txData: FinanceTransactionData = {
+  await ctx.db.insert("finance_transactions", {
+    userId,
+    groupId,
     accountId,
     amount,
     kind: "initial_balance",
-  };
-
-  await ctx.db.insert("trackerEvents", {
-    userId,
-    groupId,
-    trackerId: transactionTracker._id,
-    trackerType: FINANCE_TRACKER_TYPES.transaction,
     occurredAt,
     dayKey,
-    accountId: txData.accountId,
-    categoryId: undefined,
-    toAccountId: txData.toAccountId,
-    loanId: txData.loanId,
-    savingId: txData.savingId,
-    transactionKind: txData.kind,
-    amount: txData.amount,
-    splitGroupId: txData.splitGroupId,
-    splitStatus: txData.splitStatus,
-    externalRef: txData.externalRef,
-    parentEventId: undefined,
-    cycleDay: undefined,
-    cycleLength: undefined,
-    data: txData,
     source: "initial_balance",
-    tags: undefined,
     deletedAt: undefined,
     createdAt: now,
     updatedAt: now,
@@ -82,7 +59,6 @@ export type FinanceAccountData = {
 
 const ACCOUNT_TYPES = ["checking", "savings", "investment", "credit"] as const;
 const ACCOUNT_TYPE_SET = new Set<string>(ACCOUNT_TYPES);
-const MAX_SCOPED_QUERY_ROWS = 300;
 
 function dedupeById(rows: Doc<"finance_accounts">[]): Doc<"finance_accounts">[] {
   const seen = new Set<string>();
@@ -387,8 +363,8 @@ export const deleteAccount = mutation({
     });
 
     const transactions = await ctx.db
-      .query("trackerEvents")
-      .withIndex("by_user_account_time", (q: any) => q.eq("userId", userId).eq("accountId", args.accountId))
+      .query("finance_transactions")
+      .withIndex("by_user_account_time", (q) => q.eq("userId", userId).eq("accountId", args.accountId))
       .collect();
 
     for (const tx of transactions) {

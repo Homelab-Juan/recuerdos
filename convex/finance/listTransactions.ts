@@ -2,7 +2,6 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { query } from "../_generated/server";
-import { getTrackerByType } from "../shared/trackerUtils";
 import {
     getScopedRows,
     getUserGroupIds,
@@ -12,7 +11,6 @@ import {
 } from "./scope";
 import {
     coerceTransactionFromDoc,
-    FINANCE_TRACKER_TYPES,
     getMonthRange, listSharedFinanceTransactions, MAX_LIST_TRANSACTIONS,
     MAX_SCOPED_QUERY_ROWS
 } from "./transactionHelpers";
@@ -58,8 +56,7 @@ export const listTransactions = query({
       }));
     }
 
-    const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
-    let docs: Doc<"trackerEvents">[] = [];
+    let docs: Doc<"finance_transactions">[] = [];
 
     const sharedRows = !isSharedScope
       ? await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
@@ -76,30 +73,31 @@ export const listTransactions = query({
         ctx, userId, userGroupIds, scopeArgs,
         () =>
           ctx.db
-            .query("trackerEvents")
+            .query("finance_transactions")
             .withIndex("by_user_splitGroup", (q) => q.eq("userId", userId).eq("splitGroupId", args.splitGroupId))
             .take(MAX_SCOPED_QUERY_ROWS),
         (groupId) =>
           ctx.db
-            .query("trackerEvents")
+            .query("finance_transactions")
             .withIndex("by_group_splitGroup", (q) => q.eq("groupId", groupId).eq("splitGroupId", args.splitGroupId))
             .take(MAX_SCOPED_QUERY_ROWS),
       );
     } else if (args.accountId && args.monthKey) {
       const { startMs, endMsExclusive } = getMonthRange(args.monthKey);
+      const accountId = args.accountId;
       docs = await getScopedRows(
         ctx, userId, userGroupIds, scopeArgs,
         () =>
           ctx.db
-            .query("trackerEvents")
+            .query("finance_transactions")
             .withIndex("by_user_account_time", (q) =>
-              q.eq("userId", userId).eq("accountId", args.accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+              q.eq("userId", userId).eq("accountId", accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
             .take(MAX_SCOPED_QUERY_ROWS),
         (groupId) =>
           ctx.db
-            .query("trackerEvents")
+            .query("finance_transactions")
             .withIndex("by_group_account_time", (q) =>
-              q.eq("groupId", groupId).eq("accountId", args.accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+              q.eq("groupId", groupId).eq("accountId", accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
             .take(MAX_SCOPED_QUERY_ROWS),
       );
     } else if (args.monthKey) {
@@ -107,33 +105,32 @@ export const listTransactions = query({
       docs = await getScopedRows(
         ctx, userId, userGroupIds, scopeArgs,
         () =>
-          tracker
-            ? ctx.db
-                .query("trackerEvents")
-                .withIndex("by_user_tracker_time", (q) =>
-                  q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-                .take(MAX_SCOPED_QUERY_ROWS)
-            : Promise.resolve([] as Doc<"trackerEvents">[]),
+          ctx.db
+            .query("finance_transactions")
+            .withIndex("by_user_time", (q) =>
+              q.eq("userId", userId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+            .take(MAX_SCOPED_QUERY_ROWS),
         (groupId) =>
           ctx.db
-            .query("trackerEvents")
-            .withIndex("by_group_tracker_time", (q) =>
-              q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+            .query("finance_transactions")
+            .withIndex("by_group_time", (q) =>
+              q.eq("groupId", groupId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
             .take(MAX_SCOPED_QUERY_ROWS),
       );
     } else if (args.accountId) {
+      const accountId = args.accountId;
       docs = await getScopedRows(
         ctx, userId, userGroupIds, scopeArgs,
         () =>
           ctx.db
-            .query("trackerEvents")
-            .withIndex("by_user_account_time", (q) => q.eq("userId", userId).eq("accountId", args.accountId))
+            .query("finance_transactions")
+            .withIndex("by_user_account_time", (q) => q.eq("userId", userId).eq("accountId", accountId))
             .order("desc")
             .take(300),
         (groupId) =>
           ctx.db
-            .query("trackerEvents")
-            .withIndex("by_group_account_time", (q) => q.eq("groupId", groupId).eq("accountId", args.accountId))
+            .query("finance_transactions")
+            .withIndex("by_group_account_time", (q) => q.eq("groupId", groupId).eq("accountId", accountId))
             .order("desc")
             .take(300),
       );
@@ -141,17 +138,15 @@ export const listTransactions = query({
       docs = await getScopedRows(
         ctx, userId, userGroupIds, scopeArgs,
         () =>
-          tracker
-            ? ctx.db
-                .query("trackerEvents")
-                .withIndex("by_user_tracker_time", (q) => q.eq("userId", userId).eq("trackerId", tracker._id))
-                .order("desc")
-                .take(300)
-            : Promise.resolve([] as Doc<"trackerEvents">[]),
+          ctx.db
+            .query("finance_transactions")
+            .withIndex("by_user_time", (q) => q.eq("userId", userId))
+            .order("desc")
+            .take(300),
         (groupId) =>
           ctx.db
-            .query("trackerEvents")
-            .withIndex("by_group_tracker_time", (q) => q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction))
+            .query("finance_transactions")
+            .withIndex("by_group_time", (q) => q.eq("groupId", groupId))
             .order("desc")
             .take(300),
       );

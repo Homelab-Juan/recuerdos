@@ -1,11 +1,9 @@
 import { v } from "convex/values";
 import { mutation } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { ensureTrackerByType } from "../shared/trackerUtils";
 import {
     dayKeyToUtcMs,
-    FINANCE_TRACKER_TYPES,
-    type FinanceTransactionData,
+    MAX_SCOPED_QUERY_ROWS,
 } from "./transactionHelpers";
 
 const MAX_MIGRATION_ROWS = 500;
@@ -35,7 +33,7 @@ export const migrateInitialBalancesToTransactions = mutation({
       scanned += 1;
 
       const existingInitialTx = await ctx.db
-        .query("trackerEvents")
+        .query("finance_transactions")
         .withIndex("by_user_account_time", (q) =>
           q.eq("userId", userId).eq("accountId", account._id),
         )
@@ -54,40 +52,19 @@ export const migrateInitialBalancesToTransactions = mutation({
       }
 
       try {
-        const transactionTracker = await ensureTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction, "Finance Transactions", { currency: "EUR" });
         const now = Date.now();
         const dayKey = new Date().toISOString().split("T")[0];
         const occurredAt = Math.max(dayKeyToUtcMs(dayKey), now);
 
-        const txData: FinanceTransactionData = {
+        await ctx.db.insert("finance_transactions", {
+          userId,
+          groupId: account.groupId,
           accountId: account._id,
           amount: Math.abs(account.initialBalance),
           kind: "initial_balance",
-        };
-
-        await ctx.db.insert("trackerEvents", {
-          userId,
-          groupId: account.groupId,
-          trackerId: transactionTracker._id,
-          trackerType: FINANCE_TRACKER_TYPES.transaction,
           occurredAt,
           dayKey,
-          accountId: txData.accountId,
-          categoryId: undefined,
-          toAccountId: txData.toAccountId,
-          loanId: txData.loanId,
-          savingId: txData.savingId,
-          transactionKind: txData.kind,
-          amount: txData.amount,
-          splitGroupId: txData.splitGroupId,
-          splitStatus: txData.splitStatus,
-          externalRef: txData.externalRef,
-          parentEventId: undefined,
-          cycleDay: undefined,
-          cycleLength: undefined,
-          data: txData,
           source: "initial_balance",
-          tags: undefined,
           deletedAt: undefined,
           createdAt: now,
           updatedAt: now,

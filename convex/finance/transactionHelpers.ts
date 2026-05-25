@@ -1,6 +1,5 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { getTrackerByType } from "../shared/trackerUtils";
 import {
   getScopedRows,
   matchesScope,
@@ -11,14 +10,13 @@ import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibilit
 
 import {
   AMOUNT_TOLERANCE,
-  FINANCE_TRACKER_TYPES,
   MAX_LIST_TRANSACTIONS,
   MAX_SCOPED_QUERY_ROWS,
   TRANSACTION_KINDS,
 } from "../shared/constants";
 export { readCategoryData } from "./categories";
 export {
-  AMOUNT_TOLERANCE, FINANCE_TRACKER_TYPES, MAX_LIST_TRANSACTIONS, MAX_SCOPED_QUERY_ROWS, TRANSACTION_KINDS
+  AMOUNT_TOLERANCE, MAX_LIST_TRANSACTIONS, MAX_SCOPED_QUERY_ROWS, TRANSACTION_KINDS
 };
 export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
 
@@ -43,6 +41,14 @@ export type FinanceTransactionData = {
   }[];
   tags?: string[];
   receiptPath?: string;
+};
+
+export type FinanceTransactionRow = FinanceTransactionData & {
+  _id: Id<"finance_transactions">;
+  dayKey: string;
+  occurredAt: number;
+  groupId?: Id<"finance_groups">;
+  deletedAt?: number;
 };
 
 export async function requireOwnedItem(
@@ -85,17 +91,14 @@ export async function requireAccessibleAccount(
   const account = await ctx.db.get(accountId);
   if (!account || account.isDeleted) throw new Error("Elemento no encontrado");
 
-  // Check if owned by user
   if (account.userId === userId) {
     return { account, isShared: false, ownerId: userId };
   }
 
-  // Check if in user's group
   if (account.groupId && userGroupIds.includes(account.groupId)) {
     return { account, isShared: false, ownerId: account.userId };
   }
 
-  // Check if shared via social grant
   const grant = await ctx.db
     .query("social_share_grants")
     .withIndex("by_grantee_entity", (q) =>
@@ -144,17 +147,14 @@ export async function requireAccessibleCategory(
   const category = await ctx.db.get(categoryId);
   if (!category || category.isDeleted) throw new Error("Elemento no encontrado");
 
-  // Check if owned by user
   if (category.userId === userId) {
     return { category, isShared: false, ownerId: userId };
   }
 
-  // Check if in user's group
   if (category.groupId && userGroupIds.includes(category.groupId)) {
     return { category, isShared: false, ownerId: category.userId };
   }
 
-  // Check if shared via social grant
   const grant = await ctx.db
     .query("social_share_grants")
     .withIndex("by_grantee_entity", (q) =>
@@ -297,27 +297,14 @@ export function normalizeExternalRef(value?: string): string | undefined {
   return normalized.length > 0 ? normalized : undefined;
 }
 
-export function coerceTransactionFromDoc(doc: Doc<"trackerEvents">): (FinanceTransactionData & {
-  _id: Id<"trackerEvents">;
-  dayKey: string;
-  occurredAt: number;
-  groupId?: Id<"finance_groups">;
-  deletedAt?: number;
-}) | null {
-  if (doc.trackerType !== FINANCE_TRACKER_TYPES.transaction) return null;
-  if (!doc.accountId || !doc.transactionKind || typeof doc.amount !== "number") return null;
-  if (!TRANSACTION_KIND_SET.has(doc.transactionKind)) return null;
-  if (doc.transactionKind !== "initial_balance" && !doc.categoryId) return null;
+export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): FinanceTransactionRow | null {
+  if (!doc.accountId || !doc.kind || typeof doc.amount !== "number") return null;
+  if (!TRANSACTION_KIND_SET.has(doc.kind)) return null;
+  if (doc.kind !== "initial_balance" && !doc.categoryId) return null;
   const amount = doc.amount;
   if (!(amount > 0)) return null;
 
-  const dataObj = doc.data && typeof doc.data === "object" ? (doc.data as Record<string, unknown>) : null;
-  const splitStatusValue =
-    isFinanceSplitStatus(doc.splitStatus)
-      ? doc.splitStatus
-      : dataObj && isFinanceSplitStatus(dataObj.splitStatus)
-        ? dataObj.splitStatus
-        : undefined;
+  const splitStatusValue = isFinanceSplitStatus(doc.splitStatus) ? doc.splitStatus : undefined;
 
   return {
     _id: doc._id,
@@ -328,22 +315,16 @@ export function coerceTransactionFromDoc(doc: Doc<"trackerEvents">): (FinanceTra
     accountId: doc.accountId,
     amount,
     ...(doc.categoryId ? { categoryId: doc.categoryId } : {}),
-    kind: doc.transactionKind as FinanceTransactionKind,
+    kind: doc.kind as FinanceTransactionKind,
     ...(doc.toAccountId ? { toAccountId: doc.toAccountId } : {}),
     ...(doc.loanId ? { loanId: doc.loanId } : {}),
     ...(doc.savingId ? { savingId: doc.savingId } : {}),
     ...(doc.splitGroupId ? { splitGroupId: doc.splitGroupId } : {}),
     ...(splitStatusValue ? { splitStatus: splitStatusValue } : {}),
-    ...(typeof doc.externalRef === "string"
-      ? { externalRef: doc.externalRef }
-      : dataObj && typeof dataObj.externalRef === "string"
-        ? { externalRef: dataObj.externalRef }
-        : {}),
+    ...(typeof doc.externalRef === "string" ? { externalRef: doc.externalRef } : {}),
     ...(doc.tags ? { tags: doc.tags } : {}),
-    ...(dataObj && Array.isArray(dataObj.participants)
-      ? { participants: dataObj.participants as { userId: Id<"users">; share: number }[] }
-      : {}),
-    ...(dataObj && "receiptPath" in dataObj ? { receiptPath: dataObj.receiptPath as string | undefined } : {}),
+    ...(doc.participants ? { participants: doc.participants } : {}),
+    ...(doc.receiptPath ? { receiptPath: doc.receiptPath } : {}),
   };
 }
 
@@ -406,7 +387,7 @@ export async function listFinanceTransactionsInMonth(
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   monthKey: string,
-): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
+): Promise<FinanceTransactionRow[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
   if (normalizedScope.scope === "shared") {
     return await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
@@ -415,22 +396,19 @@ export async function listFinanceTransactionsInMonth(
   const sharedTxs = await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
 
   const { startMs, endMsExclusive } = getMonthRange(monthKey);
-  const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
   const docs = await getScopedRows(
     ctx, userId, userGroupIds, scopeArgs,
     () =>
-      tracker
-        ? ctx.db
-            .query("trackerEvents")
-            .withIndex("by_user_tracker_time", (q) =>
-              q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-            .take(MAX_SCOPED_QUERY_ROWS)
-        : Promise.resolve([] as Doc<"trackerEvents">[]),
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_user_time", (q) =>
+          q.eq("userId", userId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+        .take(MAX_SCOPED_QUERY_ROWS),
     (groupId) =>
       ctx.db
-        .query("trackerEvents")
-        .withIndex("by_group_tracker_time", (q) =>
-          q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+        .query("finance_transactions")
+        .withIndex("by_group_time", (q) =>
+          q.eq("groupId", groupId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
         .take(MAX_SCOPED_QUERY_ROWS),
   );
 
@@ -455,7 +433,7 @@ export async function listAllFinanceTransactions(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
-): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
+): Promise<FinanceTransactionRow[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
   if (normalizedScope.scope === "shared") {
     return await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
@@ -467,22 +445,19 @@ export async function listAllFinanceTransactions(
   const startYear = now.getUTCFullYear() - 5;
   const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
   const endMsExclusive = Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
-  const tracker = await getTrackerByType(ctx, userId, FINANCE_TRACKER_TYPES.transaction);
   const docs = await getScopedRows(
     ctx, userId, userGroupIds, scopeArgs,
     () =>
-      tracker
-        ? ctx.db
-            .query("trackerEvents")
-            .withIndex("by_user_tracker_time", (q) =>
-              q.eq("userId", userId).eq("trackerId", tracker._id).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-            .take(MAX_SCOPED_QUERY_ROWS)
-        : Promise.resolve([] as Doc<"trackerEvents">[]),
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_user_time", (q) =>
+          q.eq("userId", userId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+        .take(MAX_SCOPED_QUERY_ROWS),
     (groupId) =>
       ctx.db
-        .query("trackerEvents")
-        .withIndex("by_group_tracker_time", (q) =>
-          q.eq("groupId", groupId).eq("trackerType", FINANCE_TRACKER_TYPES.transaction).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+        .query("finance_transactions")
+        .withIndex("by_group_time", (q) =>
+          q.eq("groupId", groupId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
         .take(MAX_SCOPED_QUERY_ROWS),
   );
 
@@ -515,7 +490,7 @@ export async function listSharedFinanceTransactions(
   userId: Id<"users">,
   scopeArgs: ScopeArgs,
   filter: SharedTransactionFilter,
-): Promise<(FinanceTransactionData & { _id: Id<"trackerEvents">; occurredAt: number; dayKey: string; groupId?: Id<"finance_groups"> })[]> {
+): Promise<FinanceTransactionRow[]> {
   const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
   const rows = collectSharedDocs(snapshots, (snapshot) => snapshot.transactions)
     .map(coerceTransactionFromDoc)

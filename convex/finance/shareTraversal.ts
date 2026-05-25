@@ -6,7 +6,6 @@ export const FINANCE_SHARE_ROOT_ENTITY_TYPE = "account";
 export const FINANCE_SHARE_CATEGORY_ENTITY_TYPE = "category";
 export const FINANCE_SHARE_MAX_DEPTH = 3;
 export const FINANCE_SHARE_MAX_FANOUT = 100;
-const FINANCE_SHARE_TRACKER_TYPE = "finance_transaction";
 
 export type FinanceShareEntityType =
   | "account"
@@ -27,7 +26,7 @@ export interface FinanceShareTraversalLookup {
   listTransactionsByAccount(
     accountId: Id<"finance_accounts">,
     limit: number,
-  ): Promise<readonly Doc<"trackerEvents">[]>;
+  ): Promise<readonly Doc<"finance_transactions">[]>;
 
   listCategoriesByIds(
     categoryIds: readonly Id<"finance_categories">[],
@@ -111,7 +110,7 @@ function coerceAccountRef(account: Doc<"finance_accounts">): EntityRef {
 
 function coerceTransactionRef(
   ownerId: Id<"users">,
-  transaction: Doc<"trackerEvents">,
+  transaction: Doc<"finance_transactions">,
 ): EntityRef {
   return createEntityRef(ownerId, "transaction", transaction._id);
 }
@@ -233,8 +232,7 @@ export async function resolveFinanceVisibleEntities(
   for (const transaction of transactionDocs) {
     if (
       transaction.accountId !== account._id ||
-      transaction.deletedAt ||
-      transaction.trackerType !== FINANCE_SHARE_TRACKER_TYPE
+      transaction.deletedAt
     ) {
       continue;
     }

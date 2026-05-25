@@ -23,7 +23,7 @@ import {
 
 export const updateTransaction = mutation({
   args: {
-    transactionId: v.id("trackerEvents"),
+    transactionId: v.id("finance_transactions"),
     groupId: v.optional(v.id("finance_groups")),
     dayKey: v.optional(v.string()),
     occurredAt: v.optional(v.number()),
@@ -55,7 +55,6 @@ export const updateTransaction = mutation({
     const current = await ctx.db.get(args.transactionId);
     if (!current || current.deletedAt) throw new Error("Movimiento no encontrada");
 
-    // Check access: owned, group, or shared
     const currentAccountAccess = current.accountId
       ? await requireAccessibleAccount(ctx, userId, userGroupIds, current.accountId)
       : null;
@@ -146,11 +145,11 @@ export const updateTransaction = mutation({
     if (next.splitGroupId) {
       const groupedDocs = nextGroupId
         ? await ctx.db
-            .query("trackerEvents")
+            .query("finance_transactions")
             .withIndex("by_group_splitGroup", (q) => q.eq("groupId", nextGroupId).eq("splitGroupId", next.splitGroupId!))
             .take(MAX_SCOPED_QUERY_ROWS)
         : await ctx.db
-            .query("trackerEvents")
+            .query("finance_transactions")
             .withIndex("by_user_splitGroup", (q) => q.eq("userId", transactionUserId).eq("splitGroupId", next.splitGroupId!))
             .take(MAX_SCOPED_QUERY_ROWS);
 
@@ -181,13 +180,13 @@ export const updateTransaction = mutation({
       toAccountId: next.kind === "transfer" ? next.toAccountId : undefined,
       loanId: next.kind === "loan_payment" ? next.loanId : undefined,
       savingId: next.kind === "saving" ? next.savingId : undefined,
-      transactionKind: next.kind,
+      kind: next.kind,
       amount: next.amount,
       splitGroupId: next.splitGroupId,
       splitStatus: next.splitStatus,
       externalRef: next.externalRef,
       tags: next.tags,
-      data: next,
+      receiptPath: next.receiptPath,
       updatedAt: Date.now(),
     });
 
@@ -196,16 +195,15 @@ export const updateTransaction = mutation({
 });
 
 export const softDeleteTransaction = mutation({
-  args: { transactionId: v.id("trackerEvents") },
+  args: { transactionId: v.id("finance_transactions") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const tx = await ctx.db.get(args.transactionId);
     if (!tx || tx.deletedAt) throw new Error("Movimiento no encontrada");
 
-    if (tx.transactionKind === "initial_balance") throw new Error("No se puede eliminar el saldo inicial, solo modificarlo");
+    if (tx.kind === "initial_balance") throw new Error("No se puede eliminar el saldo inicial, solo modificarlo");
 
-    // Check access: owned, group, or shared
     const accountAccess = tx.accountId
       ? await requireAccessibleAccount(ctx, userId, userGroupIds, tx.accountId)
       : null;

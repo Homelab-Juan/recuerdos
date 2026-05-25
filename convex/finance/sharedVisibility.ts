@@ -21,7 +21,7 @@ export type SharedFinanceSnapshot = {
   ownerId: Id<"users">;
   access: AccessResolutionResult;
   account: Doc<"finance_accounts"> | null;
-  transactions: Doc<"trackerEvents">[];
+  transactions: Doc<"finance_transactions">[];
   categories: Doc<"finance_categories">[];
   loans: Doc<"finance_loans">[];
   recurring: Doc<"finance_recurring">[];
@@ -91,19 +91,19 @@ function createFinanceTraversalLookup(
 
       const [ownedRows, groupedRows] = await Promise.all([
         ctx.db
-          .query("trackerEvents")
+          .query("finance_transactions")
           .withIndex("by_user_account_time", (q) =>
             q.eq("userId", account.userId).eq("accountId", accountId),
           )
           .take(limit),
         account.groupId
           ? ctx.db
-              .query("trackerEvents")
+              .query("finance_transactions")
               .withIndex("by_group_account_time", (q) =>
                 q.eq("groupId", account.groupId!).eq("accountId", accountId),
               )
               .take(limit)
-          : Promise.resolve([] as Doc<"trackerEvents">[]),
+          : Promise.resolve([] as Doc<"finance_transactions">[]),
       ]);
 
       return dedupeById([...ownedRows, ...groupedRows]).slice(0, limit);
@@ -303,14 +303,14 @@ export async function loadSharedFinanceSnapshots(
     }
 
     const visibleRefs = access.visibleEntities;
-    const transactionIds = new Set<Id<"trackerEvents">>();
+    const transactionIds = new Set<Id<"finance_transactions">>();
     const categoryIds = new Set<Id<"finance_categories">>();
     const loanIds = new Set<Id<"finance_loans">>();
     const recurringIds = new Set<Id<"finance_recurring">>();
 
     for (const entity of visibleRefs) {
       if (entity.entityType === "transaction") {
-        transactionIds.add(entity.entityId as Id<"trackerEvents">);
+        transactionIds.add(entity.entityId as Id<"finance_transactions">);
       } else if (entity.entityType === "category") {
         categoryIds.add(entity.entityId as Id<"finance_categories">);
       } else if (entity.entityType === "loan") {
@@ -331,7 +331,7 @@ export async function loadSharedFinanceSnapshots(
       ownerId: grant.ownerId,
       access,
       account,
-      transactions: transactions.filter((row): row is Doc<"trackerEvents"> => row !== null),
+      transactions: transactions.filter((row): row is Doc<"finance_transactions"> => row !== null),
       categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null),
       loans: loans.filter((row): row is Doc<"finance_loans"> => row !== null),
       recurring: recurring.filter((row): row is Doc<"finance_recurring"> => row !== null && !row.isDeleted),

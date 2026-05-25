@@ -8,36 +8,6 @@ import {
     workoutHeartRateDataValidator,
 } from "./shared/workoutData";
 
-const financeTransactionDataValidator = v.object({
-  accountId: v.id("finance_accounts"),
-  amount: v.number(),
-  categoryId: v.optional(v.id("finance_categories")),
-  kind: v.union(
-    v.literal("income"),
-    v.literal("expense"),
-    v.literal("transfer"),
-    v.literal("loan_payment"),
-    v.literal("saving"),
-    v.literal("initial_balance"),
-  ),
-  toAccountId: v.optional(v.id("finance_accounts")),
-  loanId: v.optional(v.id("finance_loans")),
-  savingId: v.optional(v.id("finance_savings")),
-  splitGroupId: v.optional(v.string()),
-  splitStatus: v.optional(v.union(v.literal("draft"), v.literal("final"))),
-  externalRef: v.optional(v.string()),
-  participants: v.optional(
-    v.array(
-      v.object({
-        userId: v.id("users"),
-        share: v.number(),
-      }),
-    ),
-  ),
-  tags: v.optional(v.array(v.string())),
-  receiptPath: v.optional(v.string()),
-});
-
 const healthWeightEventDataValidator = v.object({
   entryType: v.literal("weight"),
   weight: v.number(),
@@ -103,7 +73,6 @@ const healthMeasurementLegacyPayloadValidator = v.union(
 );
 
 const trackerEventDataValidator = v.union(
-  financeTransactionDataValidator,
   healthWeightEventDataValidator,
   healthStepsEventDataValidator,
   healthCaloriesEventDataValidator,
@@ -157,61 +126,6 @@ const trackerEventDataValidator = v.union(
   }),
 );
 
-const financeCategoryAttributesValidator = v.object({
-  name: v.string(),
-  type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan")),
-  parentId: v.optional(v.id("finance_categories")),
-  color: v.optional(v.string()),
-  icon: v.optional(v.string()),
-});
-
-const financeAccountAttributesValidator = v.object({
-  name: v.string(),
-  type: v.union(v.literal("bank"), v.literal("cash"), v.literal("virtual")),
-  currency: v.literal("EUR"),
-  initialBalance: v.number(),
-});
-
-const financePlanAttributesValidator = v.object({
-  type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan_payment")),
-  categoryId: v.id("finance_categories"),
-  amount: v.number(),
-  frequency: v.union(v.literal("monthly"), v.literal("yearly"), v.literal("custom")),
-  month: v.optional(v.number()),
-  startDate: v.string(),
-  endDate: v.optional(v.string()),
-  proration: v.union(v.literal("none"), v.literal("monthly")),
-  variability: v.union(v.literal("fixed"), v.literal("variable")),
-});
-
-const financeLoanAttributesValidator = v.object({
-  name: v.string(),
-  principal: v.number(),
-  interestRate: v.number(),
-  termMonths: v.number(),
-  startDate: v.string(),
-  type: v.union(v.literal("external"), v.literal("internal")),
-});
-
-const financeSavingAttributesValidator = v.object({
-  name: v.string(),
-  targetAmount: v.number(),
-  targetDate: v.optional(v.string()),
-});
-
-const trackerItemAttributesValidator = v.union(
-  financeCategoryAttributesValidator,
-  financeAccountAttributesValidator,
-  financePlanAttributesValidator,
-  financeLoanAttributesValidator,
-  financeSavingAttributesValidator,
-);
-
-const financeTrackerConfigValidator = v.object({
-  currency: v.literal("EUR"),
-  initializedAt: v.optional(v.number()),
-});
-
 const healthStepsTrackerConfigValidator = v.object({
   unit: v.optional(v.literal("steps")),
   goalDaily: v.optional(v.number()),
@@ -248,7 +162,6 @@ const healthMeasurementTrackerConfigValidator = v.object({
 });
 
 const userTrackerConfigValidator = v.union(
-  financeTrackerConfigValidator,
   healthStepsTrackerConfigValidator,
   healthWeightTrackerConfigValidator,
   healthCaloriesTrackerConfigValidator,
@@ -563,7 +476,7 @@ const schema = defineSchema({
     name: v.string(),
     enabled: v.boolean(),
     sortOrder: v.number(),
-    config: userTrackerConfigValidator,
+    config: v.any(),
     lastEventAt: v.optional(v.number()),
     archivedAt: v.optional(v.number()),
   })
@@ -571,6 +484,46 @@ const schema = defineSchema({
     .index("by_user_enabled", ["userId", "enabled"])
     .index("by_user_type", ["userId", "type"])
     .index("by_user_lastEvent", ["userId", "lastEventAt"]),
+
+  finance_transactions: defineTable({
+    userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
+    accountId: v.id("finance_accounts"),
+    amount: v.number(),
+    categoryId: v.optional(v.id("finance_categories")),
+    kind: v.union(
+      v.literal("income"),
+      v.literal("expense"),
+      v.literal("transfer"),
+      v.literal("loan_payment"),
+      v.literal("saving"),
+      v.literal("initial_balance"),
+    ),
+    toAccountId: v.optional(v.id("finance_accounts")),
+    loanId: v.optional(v.id("finance_loans")),
+    savingId: v.optional(v.id("finance_savings")),
+    splitGroupId: v.optional(v.string()),
+    splitStatus: v.optional(v.union(v.literal("draft"), v.literal("final"))),
+    externalRef: v.optional(v.string()),
+    participants: v.optional(
+      v.array(v.object({ userId: v.id("users"), share: v.number() })),
+    ),
+    tags: v.optional(v.array(v.string())),
+    receiptPath: v.optional(v.string()),
+    occurredAt: v.number(),
+    dayKey: v.string(),
+    source: v.optional(v.string()),
+    deletedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user_day", ["userId", "dayKey"])
+    .index("by_user_time", ["userId", "occurredAt"])
+    .index("by_user_account_time", ["userId", "accountId", "occurredAt"])
+    .index("by_user_splitGroup", ["userId", "splitGroupId"])
+    .index("by_group_time", ["groupId", "occurredAt"])
+    .index("by_group_account_time", ["groupId", "accountId", "occurredAt"])
+    .index("by_group_splitGroup", ["groupId", "splitGroupId"]),
 
   finance_groups: defineTable({
     name: v.string(),
@@ -694,7 +647,6 @@ const schema = defineSchema({
 
   trackerEvents: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     trackerId: v.id("userTrackers"),
     trackerType: v.union(
       v.literal("weight"),
@@ -702,31 +654,14 @@ const schema = defineSchema({
       v.literal("calories"),
       v.literal("medication"),
       v.literal("measurement"),
-      v.literal("finance_transaction"),
-      v.literal("finance_account"),
-      v.literal("finance_category"),
-      v.literal("finance_plan"),
-      v.literal("finance_loan"),
-      v.literal("finance_saving"),
     ),
     occurredAt: v.number(),
     dayKey: v.string(),
-    accountId: v.optional(v.id("finance_accounts")),
-    categoryId: v.optional(v.id("finance_categories")),
-    toAccountId: v.optional(v.id("finance_accounts")),
-    loanId: v.optional(v.id("finance_loans")),
-    savingId: v.optional(v.id("finance_savings")),
-    transactionKind: v.optional(v.string()),
-    amount: v.optional(v.number()),
-    splitGroupId: v.optional(v.string()),
-    splitStatus: v.optional(v.string()),
-    externalRef: v.optional(v.string()),
     parentEventId: v.optional(v.id("trackerEvents")),
     cycleDay: v.optional(v.number()),
     cycleLength: v.optional(v.number()),
     data: trackerEventDataValidator,
     source: v.optional(v.string()),
-    tags: v.optional(v.array(v.string())),
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -734,17 +669,11 @@ const schema = defineSchema({
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_user_tracker_day", ["userId", "trackerId", "dayKey"])
     .index("by_user_tracker_time", ["userId", "trackerId", "occurredAt"])
-    .index("by_user_account_time", ["userId", "accountId", "occurredAt"])
-    .index("by_user_splitGroup", ["userId", "splitGroupId"])
-    .index("by_group_tracker_time", ["groupId", "trackerType", "occurredAt"])
-    .index("by_group_account_time", ["groupId", "accountId", "occurredAt"])
-    .index("by_group_splitGroup", ["groupId", "splitGroupId"])
     .index("by_user_parent", ["userId", "parentEventId"])
     .index("by_user_parent_cycleDay", ["userId", "parentEventId", "cycleDay"]),
 
   trackerItems: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     trackerId: v.id("userTrackers"),
     trackerType: v.union(
       v.literal("weight"),
@@ -752,17 +681,11 @@ const schema = defineSchema({
       v.literal("calories"),
       v.literal("medication"),
       v.literal("measurement"),
-      v.literal("finance_transaction"),
-      v.literal("finance_account"),
-      v.literal("finance_category"),
-      v.literal("finance_plan"),
-      v.literal("finance_loan"),
-      v.literal("finance_saving"),
     ),
     parentId: v.optional(v.id("trackerItems")),
     name: v.string(),
     status: v.union(v.literal("active"), v.literal("archived")),
-    attributes: trackerItemAttributesValidator,
+    attributes: v.any(),
     tags: v.optional(v.array(v.string())),
     archivedAt: v.optional(v.number()),
     deletedAt: v.optional(v.number()),
@@ -772,8 +695,6 @@ const schema = defineSchema({
     .index("by_user_tracker", ["userId", "trackerId"])
     .index("by_user_tracker_type", ["userId", "trackerType"])
     .index("by_user_parent", ["userId", "parentId"])
-    .index("by_group_tracker_type", ["groupId", "trackerType"])
-    .index("by_group_parent", ["groupId", "parentId"])
     .index("by_user_name", ["userId", "name"])
     .index("by_user_tracker_status", ["userId", "trackerId", "status"]),
 

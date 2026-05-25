@@ -22,39 +22,6 @@ async function createTestContext() {
   const hiddenOwner = await t.run(async (ctx) => ctx.db.insert("users", {}));
   const grantee = await t.run(async (ctx) => ctx.db.insert("users", {}));
 
-  const ownerATrackerId = await t.run(async (ctx) => {
-    return await ctx.db.insert("userTrackers", {
-      userId: ownerA,
-      type: "finance_transaction",
-      name: "Owner A finance tracker",
-      enabled: true,
-      sortOrder: 0,
-      config: {},
-    });
-  });
-
-  const ownerBTrackerId = await t.run(async (ctx) => {
-    return await ctx.db.insert("userTrackers", {
-      userId: ownerB,
-      type: "finance_transaction",
-      name: "Owner B finance tracker",
-      enabled: true,
-      sortOrder: 0,
-      config: {},
-    });
-  });
-
-  const hiddenTrackerId = await t.run(async (ctx) => {
-    return await ctx.db.insert("userTrackers", {
-      userId: hiddenOwner,
-      type: "finance_transaction",
-      name: "Hidden finance tracker",
-      enabled: true,
-      sortOrder: 0,
-      config: {},
-    });
-  });
-
   const ownerAAccount = await t.run(async (ctx) => {
     return await ctx.db.insert("finance_accounts", {
       userId: ownerA,
@@ -146,34 +113,16 @@ async function createTestContext() {
   });
 
   const ownerATransaction = await t.run(async (ctx) => {
-    return await ctx.db.insert("trackerEvents", {
+    return await ctx.db.insert("finance_transactions", {
       userId: ownerA,
       groupId: undefined,
-      trackerId: ownerATrackerId,
-      trackerType: "finance_transaction",
       occurredAt: Date.UTC(2026, 0, 5),
       dayKey: "2026-01-05",
       accountId: ownerAAccount,
       categoryId: ownerACategory,
-      toAccountId: undefined,
-      loanId: undefined,
-      savingId: undefined,
-      transactionKind: "expense",
       amount: 25,
-      splitGroupId: undefined,
-      splitStatus: undefined,
-      externalRef: undefined,
-      parentEventId: undefined,
-      cycleDay: undefined,
-      cycleLength: undefined,
-      data: {
-        accountId: ownerAAccount,
-        amount: 25,
-        categoryId: ownerACategory,
-        kind: "expense",
-      },
+      kind: "expense",
       source: "manual",
-      tags: undefined,
       deletedAt: undefined,
       createdAt: 1,
       updatedAt: 1,
@@ -181,34 +130,16 @@ async function createTestContext() {
   });
 
   const ownerBTransaction = await t.run(async (ctx) => {
-    return await ctx.db.insert("trackerEvents", {
+    return await ctx.db.insert("finance_transactions", {
       userId: ownerB,
       groupId: undefined,
-      trackerId: ownerBTrackerId,
-      trackerType: "finance_transaction",
       occurredAt: Date.UTC(2026, 0, 6),
       dayKey: "2026-01-06",
       accountId: ownerBAccount,
       categoryId: ownerBCategory,
-      toAccountId: undefined,
-      loanId: undefined,
-      savingId: undefined,
-      transactionKind: "expense",
       amount: 40,
-      splitGroupId: undefined,
-      splitStatus: undefined,
-      externalRef: undefined,
-      parentEventId: undefined,
-      cycleDay: undefined,
-      cycleLength: undefined,
-      data: {
-        accountId: ownerBAccount,
-        amount: 40,
-        categoryId: ownerBCategory,
-        kind: "expense",
-      },
+      kind: "expense",
       source: "manual",
-      tags: undefined,
       deletedAt: undefined,
       createdAt: 1,
       updatedAt: 1,
@@ -216,34 +147,16 @@ async function createTestContext() {
   });
 
   const hiddenTransaction = await t.run(async (ctx) => {
-    return await ctx.db.insert("trackerEvents", {
+    return await ctx.db.insert("finance_transactions", {
       userId: hiddenOwner,
       groupId: undefined,
-      trackerId: hiddenTrackerId,
-      trackerType: "finance_transaction",
       occurredAt: Date.UTC(2026, 0, 7),
       dayKey: "2026-01-07",
       accountId: hiddenAccount,
       categoryId: hiddenCategory,
-      toAccountId: undefined,
-      loanId: undefined,
-      savingId: undefined,
-      transactionKind: "expense",
       amount: 999,
-      splitGroupId: undefined,
-      splitStatus: undefined,
-      externalRef: undefined,
-      parentEventId: undefined,
-      cycleDay: undefined,
-      cycleLength: undefined,
-      data: {
-        accountId: hiddenAccount,
-        amount: 999,
-        categoryId: hiddenCategory,
-        kind: "expense",
-      },
+      kind: "expense",
       source: "manual",
-      tags: undefined,
       deletedAt: undefined,
       createdAt: 1,
       updatedAt: 1,

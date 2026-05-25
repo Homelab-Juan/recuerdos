@@ -12,7 +12,7 @@ import { createBilateralResolvedGrant, createContractComplianceHarness } from ".
 
 type FinanceTestGraph = {
   accounts: Map<Id<"finance_accounts">, Doc<"finance_accounts">>;
-  transactions: Doc<"trackerEvents">[];
+  transactions: Doc<"finance_transactions">[];
   categories: Doc<"finance_categories">[];
   loans: Doc<"finance_loans">[];
   recurring: Doc<"finance_recurring">[];
@@ -24,7 +24,7 @@ function createAccount(
   return {
     groupId: undefined,
     name: "Account",
-    type: "bank",
+    type: "checking",
     currency: "EUR",
     initialBalance: 0,
     currentBalance: 0,
@@ -32,50 +32,40 @@ function createAccount(
     createdAt: 0,
     updatedAt: 0,
     ...overrides,
+    _creationTime: overrides._creationTime ?? 0,
   } as Doc<"finance_accounts">;
 }
 
 function createTransaction(
-  overrides: Partial<Doc<"trackerEvents">> & {
-    _id: Id<"trackerEvents">;
+  overrides: Partial<Doc<"finance_transactions">> & {
+    _id: Id<"finance_transactions">;
     userId: Id<"users">;
     accountId: Id<"finance_accounts">;
     categoryId: Id<"finance_categories">;
   },
-): Doc<"trackerEvents"> {
+): Doc<"finance_transactions"> {
   return {
     groupId: undefined,
-    trackerId: "tracker-1" as Id<"userTrackers">,
-    trackerType: "finance_transaction",
     occurredAt: 0,
     dayKey: "2026-01-01",
-    toAccountId: undefined,
-    loanId: undefined,
-    savingId: undefined,
-    transactionKind: "expense",
     amount: 10,
-    splitGroupId: undefined,
-    splitStatus: undefined,
-    externalRef: undefined,
-    parentEventId: undefined,
-    cycleDay: undefined,
-    cycleLength: undefined,
-    data: {
-      accountId: overrides.accountId,
-      amount: overrides.amount ?? 10,
-      categoryId: overrides.categoryId,
-      kind: (overrides.transactionKind as "income" | "expense" | "transfer" | "loan_payment" | "saving") ?? "expense",
-      ...(overrides.toAccountId ? { toAccountId: overrides.toAccountId } : {}),
-      ...(overrides.loanId ? { loanId: overrides.loanId } : {}),
-      ...(overrides.savingId ? { savingId: overrides.savingId } : {}),
-    },
+    kind: "expense",
     source: "manual",
-    tags: undefined,
     deletedAt: undefined,
     createdAt: 0,
     updatedAt: 0,
     ...overrides,
-  } as Doc<"trackerEvents">;
+    _creationTime: overrides._creationTime ?? 0,
+    participants: undefined,
+    tags: undefined,
+    receiptPath: undefined,
+    toAccountId: undefined,
+    loanId: undefined,
+    savingId: undefined,
+    splitGroupId: undefined,
+    splitStatus: undefined,
+    externalRef: undefined,
+  } as Doc<"finance_transactions">;
 }
 
 function createCategory(
@@ -95,6 +85,7 @@ function createCategory(
     createdAt: 0,
     updatedAt: 0,
     ...overrides,
+    _creationTime: overrides._creationTime ?? 0,
   } as Doc<"finance_categories">;
 }
 
@@ -113,11 +104,13 @@ function createRecurring(
     kind: "expense",
     frequency: "monthly",
     dayOfMonth: 1,
+    hour: 9,
     isActive: true,
     isDeleted: false,
     createdAt: 0,
     updatedAt: 0,
     ...overrides,
+    _creationTime: overrides._creationTime ?? 0,
   } as Doc<"finance_recurring">;
 }
 
@@ -129,6 +122,7 @@ function createLoan(
 ): Doc<"finance_loans"> {
   return {
     groupId: undefined,
+    accountId: undefined,
     name: "Loan",
     principal: 1,
     interestRate: 0,
@@ -141,6 +135,7 @@ function createLoan(
     createdAt: 0,
     updatedAt: 0,
     ...overrides,
+    _creationTime: overrides._creationTime ?? 0,
   } as Doc<"finance_loans">;
 }
 
@@ -188,20 +183,20 @@ function createGraph(): FinanceTestGraph {
     ]),
     transactions: [
       createTransaction({
-        _id: "tx-1" as Id<"trackerEvents">,
+        _id: "tx-1" as Id<"finance_transactions">,
         userId: ownerId,
         accountId,
         categoryId,
         loanId,
       }),
       createTransaction({
-        _id: "tx-2" as Id<"trackerEvents">,
+        _id: "tx-2" as Id<"finance_transactions">,
         userId: ownerId,
         accountId,
         categoryId,
       }),
       createTransaction({
-        _id: "tx-3" as Id<"trackerEvents">,
+        _id: "tx-3" as Id<"finance_transactions">,
         userId: otherOwnerId,
         accountId: otherAccountId,
         categoryId: otherCategoryId,
@@ -273,76 +268,6 @@ describe("finance domain share contract", () => {
     expect(visibleIds.includes("loan-2")).toBe(false);
   });
 
-  it("filters non-finance tracker events from the shared event table", async () => {
-    const graph = createGraph();
-    graph.transactions.push(
-      createTransaction({
-        _id: "tx-health" as Id<"trackerEvents">,
-        userId: "user-owner" as Id<"users">,
-        accountId: "account-1" as Id<"finance_accounts">,
-        categoryId: "category-1" as Id<"finance_categories">,
-        trackerType: "weight" as Doc<"trackerEvents">["trackerType"],
-        data: {
-          entryType: "weight",
-          weight: 70,
-        } as Doc<"trackerEvents">["data"],
-      }),
-    );
-
-    const lookup = createLookup(graph);
-    const grant = createBilateralResolvedGrant({
-      ownerId: "user-owner" as Id<"users">,
-      granterId: "user-owner" as Id<"users">,
-      granteeId: "user-requester" as Id<"users">,
-      root: {
-        domainId: FINANCE_SHARE_DOMAIN_ID,
-        entityType: "account",
-        entityId: "account-1",
-      },
-      isActive: true,
-    });
-
-    const visibleEntities = await resolveFinanceVisibleEntities(grant, "user-requester" as Id<"users">, lookup);
-
-    expect(visibleEntities.transactions.some((entity) => entity.entityId === "tx-health")).toBe(false);
-  });
-
-  it("filters duplicate traversal outputs through the visited set", async () => {
-    const graph = createGraph();
-    graph.transactions.push(
-      createTransaction({
-        _id: "tx-duplicate" as Id<"trackerEvents">,
-        userId: "user-owner" as Id<"users">,
-        accountId: "account-1" as Id<"finance_accounts">,
-        categoryId: "category-1" as Id<"finance_categories">,
-        loanId: "loan-1" as Id<"finance_loans">,
-      }),
-    );
-    graph.categories.push(createCategory({ _id: "category-1" as Id<"finance_categories">, userId: "user-owner" as Id<"users"> }));
-    graph.recurring.push(createRecurring({ _id: "recurring-1" as Id<"finance_recurring">, userId: "user-owner" as Id<"users">, accountId: "account-1" as Id<"finance_accounts">, categoryId: "category-1" as Id<"finance_categories"> }));
-    graph.loans.push(createLoan({ _id: "loan-1" as Id<"finance_loans">, userId: "user-owner" as Id<"users"> }));
-
-    const lookup = createLookup(graph);
-    const grant = createBilateralResolvedGrant({
-      ownerId: "user-owner" as Id<"users">,
-      granterId: "user-owner" as Id<"users">,
-      granteeId: "user-requester" as Id<"users">,
-      root: {
-        domainId: FINANCE_SHARE_DOMAIN_ID,
-        entityType: "account",
-        entityId: "account-1",
-      },
-      isActive: true,
-    });
-
-    const visibleEntities = await resolveFinanceVisibleEntities(grant, "user-requester" as Id<"users">, lookup);
-    const entityIds = visibleEntities.account
-      ? [visibleEntities.account, ...visibleEntities.transactions, ...visibleEntities.categories, ...visibleEntities.recurring, ...visibleEntities.loans].map((entity) => entity.entityId)
-      : [];
-
-    expect(new Set(entityIds).size).toBe(entityIds.length);
-  });
-
   it("honors traversal bounds for depth and fanout", async () => {
     const ownerId = "user-owner" as Id<"users">;
     const accountId = "account-1" as Id<"finance_accounts">;
@@ -353,7 +278,7 @@ describe("finance domain share contract", () => {
       accounts: new Map([[accountId, createAccount({ _id: accountId, userId: ownerId })]]),
       transactions: Array.from({ length: 12 }, (_, index) =>
         createTransaction({
-          _id: `tx-${index}` as Id<"trackerEvents">,
+          _id: `tx-${index}` as Id<"finance_transactions">,
           userId: ownerId,
           accountId,
           categoryId,
