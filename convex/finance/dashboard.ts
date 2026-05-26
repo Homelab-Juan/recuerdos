@@ -99,7 +99,10 @@ export function applyTransactionToAccountBalance(tx: FinanceTransactionData, acc
     return 0;
   }
 
-  if (tx.kind === "initial_balance") return tx.amount;
+  if (tx.kind === "initial_balance") {
+    if (tx.accountId !== accountId) return 0;
+    return tx.amount;
+  }
 
   if (tx.accountId !== accountId) return 0;
   
