@@ -48,9 +48,12 @@ export function ScrollableNavContainer({ children, scrollable = false, itemWidth
     return (
       <View style={styles.scrollContainer} onLayout={handleLayout}>
         {showLeftArrow && (
-          <TouchableOpacity style={styles.arrowButton} onPress={scrollLeft}>
-            <Text style={styles.arrowText}>‹</Text>
-          </TouchableOpacity>
+          <>
+            <View style={styles.arrowGradientLeft} pointerEvents="none" />
+            <TouchableOpacity style={[styles.arrowButton, styles.arrowButtonLeft]} onPress={scrollLeft}>
+              <Text style={styles.arrowText}>‹</Text>
+            </TouchableOpacity>
+          </>
         )}
 
         <ScrollView
@@ -73,9 +76,12 @@ export function ScrollableNavContainer({ children, scrollable = false, itemWidth
         </ScrollView>
 
         {showRightArrow && (
-          <TouchableOpacity style={styles.arrowButton} onPress={scrollRight}>
-            <Text style={styles.arrowText}>›</Text>
-          </TouchableOpacity>
+          <>
+            <View style={styles.arrowGradientRight} pointerEvents="none" />
+            <TouchableOpacity style={[styles.arrowButton, styles.arrowButtonRight]} onPress={scrollRight}>
+              <Text style={styles.arrowText}>›</Text>
+            </TouchableOpacity>
+          </>
         )}
       </View>
     );
@@ -101,15 +107,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   arrowButton: {
-    width: 32,
-    height: 52,
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 40,
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 1,
+    zIndex: 10,
+  },
+  arrowButtonLeft: {
+    left: 0,
+  },
+  arrowButtonRight: {
+    right: 0,
+  },
+  arrowGradientLeft: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: 60,
+    backgroundColor: 'rgba(255,255,255,0.8)',
+  },
+  arrowGradientRight: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
+    width: 60,
+    backgroundColor: 'rgba(255,255,255,0.8)',
   },
   arrowText: {
     fontSize: 24,
     fontWeight: 'bold',
+    opacity: 0.7,
   },
   row: {
     flexDirection: 'row',
