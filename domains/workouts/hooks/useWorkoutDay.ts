@@ -4,7 +4,7 @@ import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { toDayKey } from '@/utils/dateUtils';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 // ─── Dev telemetry (dev-only, no-op in prod) ──────────────────────────────────
 
@@ -81,6 +81,9 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const upsertNote = useConvexMutation(api.workoutLogs.upsertExerciseNote);
   const assignRoutine = useConvexMutation(api.calendar.assignRoutine);
   const unassignDay = useConvexMutation(api.calendar.unassignDay);
+  const setMonthlyStepsGoal = useConvexMutation(api["health/steps"].setMonthlyStepsGoal);
+
+  const [editingStepsGoal, setEditingStepsGoal] = useState(false);
 
   const handleLog = useCallback(
     (exerciseId: Id<'fitness_exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => {
@@ -117,6 +120,23 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     () => unassignDay({ dayKey: selectedDayKey }),
     [selectedDayKey, unassignDay],
   );
+
+  const handleSaveStepsGoal = useCallback(
+    async (value: string) => {
+      const parsed = Number.parseInt(value.trim(), 10);
+      if (Number.isNaN(parsed) || parsed <= 0) return;
+      try {
+        await setMonthlyStepsGoal({ dailyGoalSteps: parsed });
+      } finally {
+        setEditingStepsGoal(false);
+      }
+    },
+    [setMonthlyStepsGoal],
+  );
+
+  const handleStartEditingStepsGoal = useCallback(() => {
+    setEditingStepsGoal(true);
+  }, []);
 
   // ── Derived display values ───────────────────────────────────────────────
   const displayContext = dayContext;
@@ -274,6 +294,11 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     handleSaveNote,
     handleAssignRoutine,
     handleUnassignDay,
+    // Steps goal editing
+    monthlyGoalDailySteps: healthSetup?.monthlyGoalDailySteps,
+    editingStepsGoal,
+    handleSaveStepsGoal,
+    handleStartEditingStepsGoal,
     // Allow caller to reset the day-open latency probe on manual navigation
     resetDayOpenProbe: () => { dayOpenTimeRef.current = Date.now(); },
   };

@@ -5,7 +5,8 @@ import { DayStripDatePicker } from '@/domains/workouts/components/DayStripDatePi
 import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
 import { getTodayKey, useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { t } from '@/i18n';
-import { Badge, Body, Button, Caption, Card, ScreenHeader, ThemedCard, TitleM } from '@/ui/components';
+import { Badge, Body, Button, Caption, Card, Input, ScreenHeader, ThemedCard, TitleM } from '@/ui/components';
+import { Pencil } from 'lucide-react-native';
 import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate } from '@/utils/dateUtils';
@@ -31,6 +32,7 @@ export function WorkoutsScreen() {
   const [selectedDayKey, setSelectedDayKey] = useState(() => getTodayKey());
   const [plannerVisible, setPlannerVisible] = useState(false);
   const [todayKey, setTodayKey] = useState(() => getTodayKey());
+  const [stepsGoalEditValue, setStepsGoalEditValue] = useState('');
 
   const weekOffset = useMemo(() => getWeekOffsetFromDayKey(selectedDayKey), [selectedDayKey]);
 
@@ -52,6 +54,10 @@ export function WorkoutsScreen() {
     medianDailySteps,
     suggestedNextMonthlyDailyGoal,
     monthlyGoalAchieved,
+    monthlyGoalDailySteps,
+    editingStepsGoal,
+    handleSaveStepsGoal,
+    handleStartEditingStepsGoal,
     handleLog,
     handleSaveNote,
     handleAssignRoutine,
@@ -59,7 +65,13 @@ export function WorkoutsScreen() {
     resetDayOpenProbe,
   } = useWorkoutDay(selectedDayKey, plannerVisible, weekOffset);
 
-  useKeyboardAction(t('common.save'), () => Keyboard.dismiss());
+  useKeyboardAction(t('common.save'), () => {
+    if (editingStepsGoal) {
+      handleSaveStepsGoal(stepsGoalEditValue);
+    } else {
+      Keyboard.dismiss();
+    }
+  });
 
   useEffect(() => {
     const syncCurrentDay = () => {
@@ -93,6 +105,12 @@ export function WorkoutsScreen() {
     setSelectedDayKey(getTodayKey());
   }, [resetDayOpenProbe]);
 
+  useEffect(() => {
+    if (editingStepsGoal) {
+      setStepsGoalEditValue(monthlyGoalDailySteps ? String(monthlyGoalDailySteps) : '');
+    }
+  }, [editingStepsGoal, monthlyGoalDailySteps]);
+
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
@@ -105,6 +123,48 @@ export function WorkoutsScreen() {
             onSelectDay={handleSelectDay}
             onTodayPress={goToToday}
           />
+
+          {editingStepsGoal ? (
+            <ThemedCard>
+              <Stack space={12}>
+                <Caption color="subtext">{t('health.set_monthly_goal')}</Caption>
+                <View className="flex-row items-center gap-2">
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      value={stepsGoalEditValue}
+                      onChangeText={setStepsGoalEditValue}
+                      keyboardType="number-pad"
+                      placeholder="10000"
+                      autoFocus
+                    />
+                  </View>
+                  <Button
+                    variant="edit"
+                    fullWidth={false}
+                    label={t('common.save')}
+                    onPress={() => handleSaveStepsGoal(stepsGoalEditValue)}
+                  />
+                </View>
+              </Stack>
+            </ThemedCard>
+          ) : (
+            <ThemedCard>
+              <View className="flex-row items-center justify-between">
+                <View className="flex-1 gap-1">
+                  <Caption color="subtext">{t('health.set_monthly_goal')}</Caption>
+                  <TitleM>{monthlyGoalDailySteps ? formatNumber(monthlyGoalDailySteps) : '--'}</TitleM>
+                </View>
+                <Button
+                  variant="edit"
+                  fullWidth={false}
+                  label=""
+                  rightIcon={<Pencil size={14} color={colors.text} />}
+                  onPress={handleStartEditingStepsGoal}
+                  style={{ paddingHorizontal: 10, paddingVertical: 6 }}
+                />
+              </View>
+            </ThemedCard>
+          )}
 
           {selectedDayKey <= todayKey ? (
             <ThemedCard>

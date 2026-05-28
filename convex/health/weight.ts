@@ -85,8 +85,7 @@ export const saveSetup = mutation({
     currentWeight: v.number(),
     goalWeight: v.number(),
     desiredLossRate: v.number(),
-    dailyGoalSteps: v.optional(v.number()),
-    dailyGoalCalories: v.optional(v.number()),
+    dailyGoalCalories: v.optional(v.union(v.null(), v.number())),
     medication: v.union(
       v.literal("mounjaro"),
       v.literal("ozempic"),
@@ -108,10 +107,7 @@ export const saveSetup = mutation({
     if (args.desiredLossRate <= 0) {
       throw new Error("La tasa de pérdida debe ser mayor que 0");
     }
-    if (args.dailyGoalSteps !== undefined && Math.round(args.dailyGoalSteps) <= 0) {
-      throw new Error("La meta diaria de pasos debe ser mayor que 0");
-    }
-    if (args.dailyGoalCalories !== undefined && Math.round(args.dailyGoalCalories) <= 0) {
+    if (args.dailyGoalCalories !== undefined && args.dailyGoalCalories !== null && Math.round(args.dailyGoalCalories) <= 0) {
       throw new Error("La meta diaria de calorías debe ser mayor que 0");
     }
 
@@ -128,24 +124,6 @@ export const saveSetup = mutation({
       { unit: "kg" },
     );
 
-    const existingStepsTracker = await ctx.db
-      .query("health_trackers")
-      .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
-      .first();
-    const existingStepsConfig = (existingStepsTracker?.config ?? {}) as Record<string, unknown>;
-    const existingDailyGoalRaw =
-      typeof existingStepsConfig.monthlyGoalDailySteps === "number"
-        ? existingStepsConfig.monthlyGoalDailySteps
-        : typeof existingStepsConfig.goalDaily === "number"
-          ? existingStepsConfig.goalDaily
-          : undefined;
-    const normalizedDailyGoalSteps =
-      args.dailyGoalSteps !== undefined
-        ? Math.round(args.dailyGoalSteps)
-        : typeof existingDailyGoalRaw === "number" && existingDailyGoalRaw > 0
-          ? Math.round(existingDailyGoalRaw)
-          : 10000;
-
     const existingCaloriesTracker = await ctx.db
       .query("health_trackers")
       .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "calories"))
@@ -158,16 +136,35 @@ export const saveSetup = mutation({
           ? existingCaloriesConfig.goalDaily
           : undefined;
     const normalizedDailyGoalCalories =
-      args.dailyGoalCalories !== undefined
-        ? Math.round(args.dailyGoalCalories)
-        : typeof existingDailyGoalCaloriesRaw === "number" && existingDailyGoalCaloriesRaw > 0
-          ? Math.round(existingDailyGoalCaloriesRaw)
+      args.dailyGoalCalories === null
+        ? undefined
+        : args.dailyGoalCalories !== undefined
+          ? Math.round(args.dailyGoalCalories)
+          : typeof existingDailyGoalCaloriesRaw === "number" && existingDailyGoalCaloriesRaw > 0
+            ? Math.round(existingDailyGoalCaloriesRaw)
+            : undefined;
+
+    const existingStepsTracker = await ctx.db
+      .query("health_trackers")
+      .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
+      .first();
+    const existingStepsConfig = (existingStepsTracker?.config ?? {}) as Record<string, unknown>;
+    const existingStepsGoalRaw =
+      typeof existingStepsConfig.monthlyGoalDailySteps === "number"
+        ? existingStepsConfig.monthlyGoalDailySteps
+        : typeof existingStepsConfig.goalDaily === "number"
+          ? existingStepsConfig.goalDaily
           : undefined;
+    const stepsGoal =
+      typeof existingStepsGoalRaw === "number" && existingStepsGoalRaw > 0
+        ? Math.round(existingStepsGoalRaw)
+        : 10000;
 
     await ensureTracker(ctx, userId, "steps", "Steps", true, {
+      ...existingStepsConfig,
       unit: "steps",
-      goalDaily: normalizedDailyGoalSteps,
-      monthlyGoalDailySteps: normalizedDailyGoalSteps,
+      goalDaily: stepsGoal,
+      monthlyGoalDailySteps: stepsGoal,
     });
 
     await ensureTracker(
@@ -182,7 +179,14 @@ export const saveSetup = mutation({
             goalDaily: normalizedDailyGoalCalories,
             goalDailyCalories: normalizedDailyGoalCalories,
           }
-        : existingCaloriesConfig,
+        : args.dailyGoalCalories === null
+          ? (() => {
+              const cleaned = { ...existingCaloriesConfig };
+              delete cleaned.goalDaily;
+              delete cleaned.goalDailyCalories;
+              return cleaned;
+            })()
+          : existingCaloriesConfig,
     );
 
     await ensureTracker(

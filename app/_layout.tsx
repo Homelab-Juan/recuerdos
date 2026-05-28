@@ -25,8 +25,9 @@ const WORKOUT_NAV_ITEMS = [
 ] as const;
 
 const HEALTH_NAV_ITEMS = [
-  { href: '/health', label: 'common.day_today' as const },
+  { href: '/health', label: 'health.summary' as const },
   { href: '/health/history', label: 'health.history_title' as const },
+  { href: '/health/settings', label: 'health.settings' as const },
 ] as const;
 
 const FINANCE_NAV_ITEMS = [
@@ -196,6 +197,7 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
       <Stack.Screen name="routines" options={sharedHeaderOptions} />
       <Stack.Screen name="health" options={sharedHeaderOptions} />
       <Stack.Screen name="health/history" options={sharedHeaderOptions} />
+      <Stack.Screen name="health/settings" options={sharedHeaderOptions} />
       <Stack.Screen name="finance" options={sharedHeaderOptions} />
       <Stack.Screen name="finance/movimientos" options={sharedHeaderOptions} />
       <Stack.Screen name="finance/planificacion" options={sharedHeaderOptions} />

@@ -131,6 +131,8 @@ const es = {
     period_3m: "3M",
     period_all: "Todos",
     no_weight_data: "Aún no hay datos de peso.",
+    summary: "Resumen",
+    settings: "Configuracion",
     history_title: "Historial",
     history_requires_setup: "Completa la configuración de salud primero para gestionar el historial.",
     history_tab_weights: "Pesos",

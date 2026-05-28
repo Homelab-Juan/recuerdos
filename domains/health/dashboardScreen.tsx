@@ -8,7 +8,6 @@ import { devHealthLog } from './devLog';
 import { EntryEditModal } from './editors/EntryEditModal';
 import { HealthDashboardSection } from './components/dashboard/HealthDashboardSection';
 import { HealthQuickActionsCard } from './components/dashboard/HealthQuickActionsCard';
-import { HealthSetupCard } from './components/setup/HealthSetupCard';
 import { toDayKey } from '@/utils/dateUtils';
 import { ActivityIndicator, View } from 'react-native';
 import { useEffect } from 'react';
@@ -25,39 +24,22 @@ export function HealthDashboardScreen() {
     dashboard,
     hasMedicationTracking,
     activeCycleDay,
-    selectedMeasurementFields,
     medications,
     sideEffects,
+    activeAction,
     showSetup,
     showDashboardLoading,
     showDashboardEmpty,
     showEffectsNoCycle,
     showEffectsEditor,
-    activeAction,
-    savingSetup,
-    currentWeight,
-    dailyStepsGoal,
-    dailyCaloriesGoal,
-    goalWeight,
-    lossRate,
-    medication,
-    setCurrentWeight,
-    setDailyStepsGoal,
-    setDailyCaloriesGoal,
-    setGoalWeight,
-    setLossRate,
-    setMedication,
     setActiveAction,
-    toggleMeasureField,
-    openSetupEditor,
-    openStepsGoalEditor,
     closeAction,
-    handleSaveSetup,
     handleLogWeight,
     handleLogInjection,
     handleLogEffects,
     handleLogMeasurements,
     handleCreateHealthMeasurement,
+    navigateToSettings,
     navigateToHistory,
   } = useHealthDashboard();
 
@@ -96,38 +78,19 @@ export function HealthDashboardScreen() {
         <Stack space={16}>
           <ScreenHeader title={t('tabs.health')} variant="title" />
           {showSetup ? (
-            <View>
-              <HealthSetupCard
-                currentWeight={currentWeight}
-                onChangeCurrentWeight={setCurrentWeight}
-                dailyStepsGoal={dailyStepsGoal}
-                onChangeDailyStepsGoal={setDailyStepsGoal}
-                dailyCaloriesGoal={dailyCaloriesGoal}
-                onChangeDailyCaloriesGoal={setDailyCaloriesGoal}
-                goalWeight={goalWeight}
-                onChangeGoalWeight={setGoalWeight}
-                medication={medication}
-                onSelectMedication={setMedication}
-                medications={medications}
-                measurementFields={selectedMeasurementFields}
-                onToggleMeasurementField={toggleMeasureField}
-                availableMeasurements={selectedMeasurementFields}
-                lossRate={lossRate}
-                onChangeLossRate={setLossRate}
-                autoFocusDailyStepsGoal={false}
-                savingSetup={savingSetup}
-                onSave={() => void handleSaveSetup()}
-                optionLabel={optionLabel}
-              />
-            </View>
+            <EmptyState
+              title={t('health.dashboard_empty_title')}
+              description={t('health.dashboard_empty_description')}
+              actionLabel={t('health.settings')}
+              onAction={navigateToSettings}
+            />
           ) : null}
 
           {!showSetup && dashboard ? (
             <ThemedFrame>
               <HealthDashboardSection
                 dashboard={dashboard}
-                onPressEditSetup={openSetupEditor}
-                onPressEditStepsGoal={openStepsGoalEditor}
+                onPressOpenSettings={navigateToSettings}
                 showInjectionFeatures={hasMedicationTracking}
                 optionLabel={optionLabel}
                 onPressOpenHistory={navigateToHistory}
@@ -154,7 +117,7 @@ export function HealthDashboardScreen() {
               title={t('health.dashboard_empty_title')}
               description={t('health.dashboard_empty_description')}
               actionLabel={t('health.edit_setup')}
-              onAction={openSetupEditor}
+              onAction={navigateToSettings}
             />
           ) : null}
         </Stack>
@@ -192,7 +155,7 @@ export function HealthDashboardScreen() {
         title={t('health.log_measurements')}
         initialDayKey={toDayKey(new Date())}
         initialMeasurementValues={{}}
-        measurementFields={selectedMeasurementFields}
+        measurementFields={[]}
         initialNote=""
         onClose={closeAction}
         optionLabel={(domain, value) => optionLabel(domain, value)}
@@ -240,7 +203,7 @@ export function HealthDashboardScreen() {
         mode="injection"
         title={t('health.log_injection')}
         initialDayKey={toDayKey(new Date())}
-        initialMedication={medication ?? 'mounjaro'}
+        initialMedication={medications[0]}
         initialDoseMg="5"
         initialInjectionSite="stomach"
         availableMedications={medications}
