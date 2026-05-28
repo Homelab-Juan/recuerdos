@@ -128,6 +128,17 @@ const trackerEventDataValidator = v.union(
 
 const healthStepsTrackerConfigValidator = v.object({
   unit: v.optional(v.literal("steps")),
+  defaultDailyGoalSteps: v.optional(v.number()),
+  monthlyGoals: v.optional(
+    v.record(
+      v.string(),
+      v.object({
+        goal: v.number(),
+        updatedAt: v.number(),
+      }),
+    ),
+  ),
+  // Legacy fields — tolerated on reads, never written back:
   goalDaily: v.optional(v.number()),
   monthlyGoalDailySteps: v.optional(v.number()),
 });

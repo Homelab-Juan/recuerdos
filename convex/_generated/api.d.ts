@@ -48,6 +48,7 @@ import type * as publicIngestion from "../publicIngestion.js";
 import type * as routines from "../routines.js";
 import type * as shared_constants from "../shared/constants.js";
 import type * as shared_dateUtils from "../shared/dateUtils.js";
+import type * as shared_monthlyGoalResolver from "../shared/monthlyGoalResolver.js";
 import type * as shared_social_contracts from "../shared/social/contracts.js";
 import type * as shared_social_friendshipLookups from "../shared/social/friendshipLookups.js";
 import type * as shared_social_helpers from "../shared/social/helpers.js";
@@ -116,6 +117,7 @@ declare const fullApi: ApiFromModules<{
   routines: typeof routines;
   "shared/constants": typeof shared_constants;
   "shared/dateUtils": typeof shared_dateUtils;
+  "shared/monthlyGoalResolver": typeof shared_monthlyGoalResolver;
   "shared/social/contracts": typeof shared_social_contracts;
   "shared/social/friendshipLookups": typeof shared_social_friendshipLookups;
   "shared/social/helpers": typeof shared_social_helpers;

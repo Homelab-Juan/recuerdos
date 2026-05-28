@@ -36,7 +36,7 @@ export {
 export { listSideEffectsHistory, updateSideEffectsEntry } from "./sideEffects";
 
 // Dashboard
-export { getSetupState, getDashboard, getActivityFeed, getReferenceData } from "./dashboard";
+export { getSetupState, getDashboard, getActivityFeed, getReferenceData, getStepsGoalsForRange } from "./dashboard";
 
 // Workouts
 export {

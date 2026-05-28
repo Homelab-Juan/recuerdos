@@ -27,17 +27,28 @@ import {
   SIDE_EFFECT_OPTIONS,
   MEASUREMENT_FIELDS,
 } from "../shared/constants";
+import {
+  resolveMonthlyGoal,
+  normalizeLegacyStepsConfig,
+} from "../shared/monthlyGoalResolver";
+
+function monthKeyFromDayKey(dayKey: string): string {
+  return dayKey.substring(0, 7);
+}
 
 export const getSetupState = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    monthKey: v.optional(v.string()),
+  },
+  handler: async (ctx, { monthKey }) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
       return {
         isConfigured: false,
         currentWeight: undefined,
         currentSteps: undefined,
-        monthlyGoalDailySteps: undefined,
+        goalForMonth: undefined,
+        defaultDailyGoalSteps: undefined,
         dailyGoalCalories: undefined,
         goalWeight: undefined,
         desiredLossRate: 0.5,
@@ -93,17 +104,12 @@ export const getSetupState = query({
     const latestStepsData = (latestStepsEvent?.data ?? {}) as Record<string, unknown>;
     const currentSteps =
       typeof latestStepsData.steps === "number" ? Math.round(latestStepsData.steps) : undefined;
-    const stepsConfig = (stepsTracker?.config ?? {}) as Record<string, unknown>;
-    const monthlyGoalDailyStepsRaw =
-      typeof stepsConfig.monthlyGoalDailySteps === "number"
-        ? stepsConfig.monthlyGoalDailySteps
-        : typeof stepsConfig.goalDaily === "number"
-          ? stepsConfig.goalDaily
-          : undefined;
-    const monthlyGoalDailySteps =
-      typeof monthlyGoalDailyStepsRaw === "number" && monthlyGoalDailyStepsRaw > 0
-        ? Math.round(monthlyGoalDailyStepsRaw)
-        : undefined;
+
+    const rawStepsConfig = (stepsTracker?.config ?? {}) as Record<string, unknown>;
+    const stepsConfig = normalizeLegacyStepsConfig(rawStepsConfig);
+    const goalForMonth = monthKey
+      ? resolveMonthlyGoal(stepsConfig, monthKey)
+      : undefined;
 
     const caloriesConfig = (caloriesTracker?.config ?? {}) as Record<string, unknown>;
     const dailyGoalCaloriesRaw =
@@ -121,7 +127,8 @@ export const getSetupState = query({
       isConfigured: Boolean(weightTracker && activeWeightGoal),
       currentWeight,
       currentSteps,
-      monthlyGoalDailySteps,
+      goalForMonth,
+      defaultDailyGoalSteps: stepsConfig.defaultDailyGoalSteps,
       dailyGoalCalories,
       goalWeight: activeWeightGoal?.targetValue,
       desiredLossRate: activeWeightGoal?.desiredRate ?? 0.5,
@@ -321,17 +328,9 @@ export const getDashboard = query({
             .order("desc")
             .take(90);
 
-    const stepsConfig = (stepsTracker?.config ?? {}) as Record<string, unknown>;
-    const monthlyGoalDailyStepsRaw =
-      typeof stepsConfig.monthlyGoalDailySteps === "number"
-        ? stepsConfig.monthlyGoalDailySteps
-        : typeof stepsConfig.goalDaily === "number"
-          ? stepsConfig.goalDaily
-          : undefined;
-    const monthlyGoalDailySteps =
-      typeof monthlyGoalDailyStepsRaw === "number" && monthlyGoalDailyStepsRaw > 0
-        ? Math.round(monthlyGoalDailyStepsRaw)
-        : undefined;
+    const rawStepsConfig = (stepsTracker?.config ?? {}) as Record<string, unknown>;
+    const stepsConfig = normalizeLegacyStepsConfig(rawStepsConfig);
+    const monthlyGoalDailySteps = resolveMonthlyGoal(stepsConfig, monthKeyFromDayKey(dayKey));
 
     const caloriesConfig = (caloriesTracker?.config ?? {}) as Record<string, unknown>;
     const dailyGoalCaloriesRaw =
@@ -565,6 +564,37 @@ export const getActivityFeed = query({
           data,
         };
       });
+  },
+});
+
+export const getStepsGoalsForRange = query({
+  args: {
+    monthKeys: v.array(v.string()),
+  },
+  handler: async (ctx, { monthKeys }) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return {};
+
+    const trackers = await getTrackersByType(ctx, userId);
+    const stepsTracker = trackers.steps;
+    if (!stepsTracker) return {};
+
+    const rawConfig = (stepsTracker.config ?? {}) as Record<string, unknown>;
+    const stepsConfig = normalizeLegacyStepsConfig(rawConfig);
+
+    const result: Record<string, { goal: number; isOverride: boolean }> = {};
+    for (const mk of monthKeys) {
+      const isOverride = Boolean(
+        stepsConfig.monthlyGoals?.[mk] &&
+        typeof stepsConfig.monthlyGoals[mk]!.goal === "number" &&
+        stepsConfig.monthlyGoals[mk]!.goal > 0
+      );
+      const goal = resolveMonthlyGoal(stepsConfig, mk);
+      if (goal !== undefined) {
+        result[mk] = { goal, isOverride };
+      }
+    }
+    return result;
   },
 });
 

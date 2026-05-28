@@ -16,6 +16,24 @@ function devLog(event: string, data?: Record<string, unknown>) {
   if (__DEV__) console.log(`[workout] ${event}`, data);
 }
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function monthKeyFromDayKey(dayKey: string): string {
+  return dayKey.substring(0, 7);
+}
+
+function collectMonthKeys(startKey: string, endKey: string): string[] {
+  const months = new Set<string>();
+  let current = startKey;
+  while (current <= endKey) {
+    months.add(monthKeyFromDayKey(current));
+    const d = new Date(current + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + 1);
+    current = toDayKey(d);
+  }
+  return Array.from(months).sort();
+}
+
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 /**
@@ -30,6 +48,8 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const dayOpenTimeRef = useRef<number | null>(Date.now());
   const prevSessionRequestTimeRef = useRef<number | null>(null);
   const prevSessionDayKeyRef = useRef<string | null>(null);
+
+  const monthKey = monthKeyFromDayKey(selectedDayKey);
 
   // ── Server subscriptions ────────────────────────────────────────────────
   const dayContext = useCachedQuery(api.calendar.getTodayContext, { dayKey: selectedDayKey });
@@ -75,6 +95,16 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     endKey: stripEndKey,
   });
   const { ingestedWorkouts, stepsHistory, healthSetup, stepsDashboard } = useActivityDay(selectedDayKey);
+
+  // Fetch per-month goals for all visible months in the strip
+  const visibleMonthKeys = useMemo(
+    () => collectMonthKeys(stripStartKey, stripEndKey),
+    [stripStartKey, stripEndKey],
+  );
+  const monthlyGoalsData = useCachedQuery(
+    api["health/dashboard"].getStepsGoalsForRange,
+    visibleMonthKeys.length > 0 ? { monthKeys: visibleMonthKeys } : 'skip',
+  );
 
   // ── Mutations ───────────────────────────────────────────────────────────
   const logSet = useConvexMutation(api.workoutLogs.logSet);
@@ -126,12 +156,12 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       const parsed = Number.parseInt(value.trim(), 10);
       if (Number.isNaN(parsed) || parsed <= 0) return;
       try {
-        await setMonthlyStepsGoal({ dailyGoalSteps: parsed });
+        await setMonthlyStepsGoal({ monthKey, dailyGoalSteps: parsed });
       } finally {
         setEditingStepsGoal(false);
       }
     },
-    [setMonthlyStepsGoal],
+    [setMonthlyStepsGoal, monthKey],
   );
 
   const handleStartEditingStepsGoal = useCallback(() => {
@@ -147,7 +177,25 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const displayPreviousLogs = (previousLogs ?? []) as Log[];
 
   const isLoading = displayContext === undefined;
-  const monthlyGoalDailySteps = healthSetup?.monthlyGoalDailySteps;
+
+  const goalForMonth = healthSetup?.goalForMonth;
+  const defaultDailyGoalSteps = healthSetup?.defaultDailyGoalSteps;
+
+  // Resolve per-day steps goal using month-specific goals from range query
+  const stepsGoalByMonth = useMemo(() => {
+    const map = new Map<string, { goal: number }>();
+    if (monthlyGoalsData) {
+      for (const [mk, data] of Object.entries(monthlyGoalsData)) {
+        map.set(mk, { goal: data.goal });
+      }
+    }
+    // Ensure the current month's goal is always resolved
+    if (!map.has(monthKey) && goalForMonth !== undefined) {
+      map.set(monthKey, { goal: goalForMonth });
+    }
+    return map;
+  }, [monthlyGoalsData, monthKey, goalForMonth]);
+
   const workoutDoneFromLogsByDayKey = Object.fromEntries(
     (weekVolume ?? []).map((row) => [row.dayKey, row.volume > 0]),
   ) as Record<string, boolean>;
@@ -161,13 +209,13 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     ...workoutDoneFromIngestionByDayKey,
   };
 
-  // Map every entry in stepsHistory (covers full strip range) rather than
-  // only the 7 days in weekDays, so the achievement tier is correct for
-  // all visible days in the scrollable strip.
+  // Map every entry in stepsHistory. Use month-specific goal per day.
   const stepsReachedByDayKey = Object.fromEntries(
     (stepsHistory ?? []).map((entry) => {
-      const reached = monthlyGoalDailySteps
-        ? entry.steps >= monthlyGoalDailySteps
+      const dayMonthKey = monthKeyFromDayKey(entry.dayKey);
+      const resolvedGoal = stepsGoalByMonth.get(dayMonthKey)?.goal ?? goalForMonth;
+      const reached = resolvedGoal
+        ? entry.steps >= resolvedGoal
         : entry.steps > 0;
       return [entry.dayKey, reached];
     }),
@@ -184,11 +232,6 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     requiredDailySteps: stepsDashboard?.requiredDailySteps ?? 0,
     remainingMonthlySteps: stepsDashboard?.remainingSteps ?? 0,
   };
-
-  const stepsRemaining =
-    stepsGauge.monthlyGoalDailySteps !== undefined
-      ? Math.max(0, stepsGauge.monthlyGoalDailySteps - stepsGauge.todaySteps)
-      : undefined;
 
   // Median and suggestion: compute the median daily steps for the current
   // month (based on selectedDayKey) and produce a "fancy" suggested daily
@@ -280,11 +323,16 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     // Selected-day step metrics
     stepsForSelectedDay,
     stepsGauge,
-    stepsRemaining,
     // Median & suggestion when monthly goal achieved
     medianDailySteps,
     suggestedNextMonthlyDailyGoal,
     monthlyGoalAchieved,
+    // Steps goal editing
+    goalForMonth,
+    defaultDailyGoalSteps,
+    editingStepsGoal,
+    handleSaveStepsGoal,
+    handleStartEditingStepsGoal,
     // Derived IDs used by caller
     routineId,
     plannerLoading: plannerVisible && plannerRoutinesData === undefined,
@@ -294,13 +342,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     handleSaveNote,
     handleAssignRoutine,
     handleUnassignDay,
-    // Steps goal editing
-    monthlyGoalDailySteps: healthSetup?.monthlyGoalDailySteps,
-    editingStepsGoal,
-    handleSaveStepsGoal,
-    handleStartEditingStepsGoal,
     // Allow caller to reset the day-open latency probe on manual navigation
     resetDayOpenProbe: () => { dayOpenTimeRef.current = Date.now(); },
   };
 }
-

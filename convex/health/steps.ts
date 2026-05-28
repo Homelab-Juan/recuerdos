@@ -6,6 +6,11 @@ import { requireAuth, requireHealthEventOwner } from "../authHelpers";
 import { ensureTracker } from "../shared/trackerUtils";
 import { toDayKey } from "../shared/dateUtils";
 import { eventIsSteps, getUserHealthTrackers } from "./eventUtils";
+import {
+  validateStepsGoal,
+  validateMonthKey,
+  normalizeLegacyStepsConfig,
+} from "../shared/monthlyGoalResolver";
 
 export const logSteps = mutation({
   args: {
@@ -47,14 +52,15 @@ export const logSteps = mutation({
 
 export const setMonthlyStepsGoal = mutation({
   args: {
+    monthKey: v.string(),
     dailyGoalSteps: v.number(),
   },
-  handler: async (ctx, { dailyGoalSteps }) => {
+  handler: async (ctx, { monthKey, dailyGoalSteps }) => {
     const userId = await requireAuth(ctx);
+    validateMonthKey(monthKey);
     const normalizedGoal = Math.round(dailyGoalSteps);
-    if (normalizedGoal <= 0) {
-      throw new Error("La meta diaria de pasos debe ser mayor que 0");
-    }
+    validateStepsGoal(normalizedGoal);
+    const now = Date.now();
 
     const tracker = await ctx.db
       .query("health_trackers")
@@ -64,23 +70,40 @@ export const setMonthlyStepsGoal = mutation({
     if (!tracker) {
       await ensureTracker(ctx, userId, "steps", "Steps", true, {
         unit: "steps",
-        goalDaily: normalizedGoal,
-        monthlyGoalDailySteps: normalizedGoal,
+        defaultDailyGoalSteps: normalizedGoal,
+        monthlyGoals: {
+          [monthKey]: { goal: normalizedGoal, updatedAt: now },
+        },
       });
-      return { dailyGoalSteps: normalizedGoal };
+      return { monthKey, dailyGoalSteps: normalizedGoal };
     }
 
-    const currentConfig = (tracker.config ?? {}) as Record<string, unknown>;
+    const rawConfig = (tracker.config ?? {}) as Record<string, unknown>;
+    // Normalize legacy fields into canonical shape, preserving existing monthlyGoals
+    const canonical = normalizeLegacyStepsConfig(rawConfig);
+
+    const nextMonthlyGoals = { ...(canonical.monthlyGoals ?? {}) };
+    nextMonthlyGoals[monthKey] = { goal: normalizedGoal, updatedAt: now };
+
+    // Persist ONLY canonical fields — strip legacy fields
+    const nextConfig: Record<string, unknown> = {
+      unit: "steps",
+      defaultDailyGoalSteps: canonical.defaultDailyGoalSteps ?? normalizedGoal,
+      monthlyGoals: nextMonthlyGoals,
+      // Preserve any non-legacy custom fields that may exist
+      ...Object.fromEntries(
+        Object.entries(rawConfig).filter(
+          ([key]) => !["goalDaily", "monthlyGoalDailySteps", "monthlyGoals", "defaultDailyGoalSteps", "unit"].includes(key),
+        ),
+      ),
+    };
+
     await ctx.db.patch(tracker._id, {
       enabled: true,
-      config: {
-        ...currentConfig,
-        goalDaily: normalizedGoal,
-        monthlyGoalDailySteps: normalizedGoal,
-      },
+      config: nextConfig,
     });
 
-    return { dailyGoalSteps: normalizedGoal };
+    return { monthKey, dailyGoalSteps: normalizedGoal };
   },
 });
 

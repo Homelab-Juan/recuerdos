@@ -369,7 +369,19 @@ export const ingestHealthPayloadInternal = internalMutation({
 
     const userId = secretDoc.userId;
     const weightTrackerId = await ensureTracker(ctx, userId, "weight", "Weight", true, { unit: "kg" });
-    const stepsTrackerId = await ensureTracker(ctx, userId, "steps", "Steps", true, { unit: "steps", goalDaily: 10000, monthlyGoalDailySteps: 10000 });
+
+    const existingStepsTracker = await ctx.db
+      .query("health_trackers")
+      .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
+      .first();
+    const stepsTrackerId = existingStepsTracker
+      ? existingStepsTracker._id
+      : await ensureTracker(ctx, userId, "steps", "Steps", true, {
+          unit: "steps",
+          defaultDailyGoalSteps: 10000,
+          monthlyGoals: {},
+        });
+
     const caloriesTrackerId = await ensureTracker(ctx, userId, "calories", "Calories", true, { unit: "cal" });
 
     const year = referenceDate.getUTCFullYear();

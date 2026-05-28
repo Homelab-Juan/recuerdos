@@ -120,7 +120,7 @@ const es = {
     remaining_steps: "Resto mensual",
     steps_answer_prefix: "Según tu progreso actual, necesitas",
     steps_unit_suffix: "pasos por día para llegar a tu meta mensual.",
-    set_monthly_goal: "Meta mensual de promedio diario",
+    set_monthly_goal: "Meta diaria del mes",
     weight_value: "Peso",
     goal_value: "Meta",
     min: "Mín",

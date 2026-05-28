@@ -15,6 +15,7 @@ import {
 import {
   MEASUREMENT_FIELDS,
 } from "../shared/constants";
+import { normalizeLegacyStepsConfig } from "../shared/monthlyGoalResolver";
 
 export const listWeightHistory = query({
   args: {
@@ -148,23 +149,14 @@ export const saveSetup = mutation({
       .query("health_trackers")
       .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
       .first();
-    const existingStepsConfig = (existingStepsTracker?.config ?? {}) as Record<string, unknown>;
-    const existingStepsGoalRaw =
-      typeof existingStepsConfig.monthlyGoalDailySteps === "number"
-        ? existingStepsConfig.monthlyGoalDailySteps
-        : typeof existingStepsConfig.goalDaily === "number"
-          ? existingStepsConfig.goalDaily
-          : undefined;
-    const stepsGoal =
-      typeof existingStepsGoalRaw === "number" && existingStepsGoalRaw > 0
-        ? Math.round(existingStepsGoalRaw)
-        : 10000;
+    const rawExistingStepsConfig = (existingStepsTracker?.config ?? {}) as Record<string, unknown>;
+    const canonicalSteps = normalizeLegacyStepsConfig(rawExistingStepsConfig);
+    const stepsGoal = canonicalSteps.defaultDailyGoalSteps ?? 10000;
 
     await ensureTracker(ctx, userId, "steps", "Steps", true, {
-      ...existingStepsConfig,
       unit: "steps",
-      goalDaily: stepsGoal,
-      monthlyGoalDailySteps: stepsGoal,
+      defaultDailyGoalSteps: stepsGoal,
+      monthlyGoals: canonicalSteps.monthlyGoals ?? {},
     });
 
     await ensureTracker(

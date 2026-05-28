@@ -54,7 +54,8 @@ export function WorkoutsScreen() {
     medianDailySteps,
     suggestedNextMonthlyDailyGoal,
     monthlyGoalAchieved,
-    monthlyGoalDailySteps,
+    goalForMonth,
+    defaultDailyGoalSteps,
     editingStepsGoal,
     handleSaveStepsGoal,
     handleStartEditingStepsGoal,
@@ -107,9 +108,10 @@ export function WorkoutsScreen() {
 
   useEffect(() => {
     if (editingStepsGoal) {
-      setStepsGoalEditValue(monthlyGoalDailySteps ? String(monthlyGoalDailySteps) : '');
+      const value = goalForMonth ?? defaultDailyGoalSteps;
+      setStepsGoalEditValue(value ? String(value) : '');
     }
-  }, [editingStepsGoal, monthlyGoalDailySteps]);
+  }, [editingStepsGoal, goalForMonth, defaultDailyGoalSteps]);
 
   return (
     <>
@@ -152,7 +154,7 @@ export function WorkoutsScreen() {
               <View className="flex-row items-center justify-between">
                 <View className="flex-1 gap-1">
                   <Caption color="subtext">{t('health.set_monthly_goal')}</Caption>
-                  <TitleM>{monthlyGoalDailySteps ? formatNumber(monthlyGoalDailySteps) : '--'}</TitleM>
+                  <TitleM>{(goalForMonth ?? defaultDailyGoalSteps) ? formatNumber(goalForMonth ?? defaultDailyGoalSteps!) : '--'}</TitleM>
                 </View>
                 <Button
                   variant="edit"
