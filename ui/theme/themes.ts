@@ -12,6 +12,7 @@ export type ThemeColors = {
   accentSoft: string;
   background: string;
   card: string;
+  cardAlt?: string;
   border: string;
   navbar: string;
   text: string;
@@ -63,6 +64,7 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       accentSoft: V.cream,
       background: V.cream,
       card: V.creamLight,
+      cardAlt: V.creamDark,
       border: V.gold,
       navbar: V.creamLight,
       text: V.text,

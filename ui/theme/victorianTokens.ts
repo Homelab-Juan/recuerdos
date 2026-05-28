@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export const V = {
   cream: '#EDE8DC',
   creamLight: '#F5F2EB',
@@ -8,10 +10,16 @@ export const V = {
   textMuted: '#7A6F65',
 };
 
+const serifFont = Platform.select({
+  ios: 'Georgia',
+  android: 'serif',
+  default: 'Georgia',
+});
+
 export const VFont = {
-  heading: { fontFamily: 'Georgia', fontWeight: '700' as const },
-  body: { fontFamily: 'Georgia', fontWeight: '400' as const },
-  label: { fontFamily: 'Georgia', fontWeight: '600' as const, letterSpacing: 0.5 },
+  heading: { fontFamily: serifFont, fontWeight: '700' as const },
+  body: { fontFamily: serifFont, fontWeight: '400' as const },
+  label: { fontFamily: serifFont, fontWeight: '600' as const, letterSpacing: 0.5 },
 };
 
 export const VDepth = {

@@ -3,6 +3,14 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { httpAction, internalMutation } from "./_generated/server";
+import { parseDayKey, toDayKey } from "./shared/dateUtils";
+import {
+    type WorkoutActiveEnergyData,
+    type WorkoutHeartRateData,
+    workoutActiveEnergyDataValidator,
+    workoutHeartRateDataValidator,
+} from "./shared/workoutData";
+import { ensureTracker } from "./shared/trackerUtils";
 
 type ParsedPayload = {
   secret: string;
@@ -21,25 +29,6 @@ type HealthKitMeasure = {
   units?: string;
 };
 
-type HeartRateData = {
-  date?: string;
-  Avg?: number;
-  Min?: number;
-  Max?: number;
-  avg?: number;
-  min?: number;
-  max?: number;
-  source?: string;
-  units?: string;
-};
-
-type ActiveEnergyData = {
-  date?: string;
-  qty?: number;
-  source?: string;
-  units?: string;
-};
-
 type WorkoutPayload = {
   id: string;
   name: string;
@@ -47,7 +36,7 @@ type WorkoutPayload = {
   end: string;
   duration: number;
   activeEnergyBurned?: HealthKitMeasure;
-  activeEnergy?: ActiveEnergyData[];
+  activeEnergy?: WorkoutActiveEnergyData[];
   avgHeartRate?: HealthKitMeasure;
   maxHeartRate?: HealthKitMeasure;
   heartRate?: {
@@ -55,16 +44,31 @@ type WorkoutPayload = {
     max?: HealthKitMeasure;
     min?: HealthKitMeasure;
   };
-  heartRateData?: HeartRateData[];
+  heartRateData?: WorkoutHeartRateData[];
   intensity?: HealthKitMeasure;
   temperature?: HealthKitMeasure;
   humidity?: HealthKitMeasure;
-  metadata?: unknown;
+  metadata?: Record<string, any>;
 };
 
 type ParsedWorkoutsPayload = {
   workouts: WorkoutPayload[];
 };
+
+type TrackerEventData = NonNullable<Doc<"health_events">["data"]>;
+type IngestionEntryType = "steps" | "weight" | "calories";
+type IngestionHealthData = Extract<TrackerEventData, { entryType: IngestionEntryType }>;
+
+function extractSecretFromBody(decodedJson: string): string {
+  try {
+    const parsed = JSON.parse(decodedJson) as Record<string, unknown>;
+    if (parsed && typeof parsed === "object") {
+      const secret = typeof parsed.secret === "string" ? parsed.secret.trim() : "";
+      if (secret) return secret;
+    }
+  } catch {}
+  return "";
+}
 
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -74,18 +78,6 @@ function jsonResponse(status: number, body: Record<string, unknown>): Response {
       "cache-control": "no-store",
     },
   });
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
-}
-
-function toDayKey(date: Date): string {
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
-}
-
-function parseDayKey(dayKey: string): Date {
-  return new Date(`${dayKey}T12:00:00.000Z`);
 }
 
 function toMonthKey(dayKey: string): string {
@@ -251,69 +243,33 @@ async function sha256(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function ensureTracker(
-  ctx: MutationCtx,
-  userId: Id<"users">,
-  type: "steps" | "weight" | "calories",
-): Promise<Id<"userTrackers">> {
-  const tracker = await ctx.db
-    .query("userTrackers")
-    .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", type))
-    .first();
-
-  if (tracker) {
-    if (!tracker.enabled) {
-      await ctx.db.patch(tracker._id, { enabled: true, archivedAt: undefined });
-    }
-    return tracker._id;
-  }
-
-  const existing = await ctx.db
-    .query("userTrackers")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
-
-  return await ctx.db.insert("userTrackers", {
-    userId,
-    type,
-    name: type === "weight" ? "Weight" : type === "steps" ? "Steps" : "Calories",
-    enabled: true,
-    sortOrder: existing.length,
-    config:
-      type === "weight"
-        ? { unit: "kg" }
-        : type === "steps"
-          ? { unit: "steps", goalDaily: 10000, monthlyGoalDailySteps: 10000 }
-          : { unit: "cal" },
-  });
-}
-
 async function upsertDayEvent(
   ctx: MutationCtx,
   args: {
     userId: Id<"users">;
-    trackerId: Id<"userTrackers">;
+    trackerId: Id<"health_trackers">;
     trackerType: "steps" | "weight" | "calories";
     dayKey: string;
     occurredAt: number;
-    data: Record<string, unknown>;
+    data: IngestionHealthData;
     source: string;
   },
 ) {
   const candidates = await ctx.db
-    .query("trackerEvents")
+    .query("health_events")
     .withIndex("by_user_tracker_day", (q) =>
       q.eq("userId", args.userId).eq("trackerId", args.trackerId).eq("dayKey", args.dayKey),
     )
-    .collect();
+    .take(300);
 
   const matching = candidates
-    .filter((event: Doc<"trackerEvents">) => {
+    .filter((event: Doc<"health_events">) => {
       if (event.deletedAt) return false;
-      const eventData = (event.data ?? {}) as Record<string, unknown>;
+      const eventData = event.data;
+      if (!eventData || !("entryType" in eventData)) return false;
       return eventData.entryType === args.data.entryType;
     })
-    .sort((a: Doc<"trackerEvents">, b: Doc<"trackerEvents">) => b.occurredAt - a.occurredAt);
+    .sort((a: Doc<"health_events">, b: Doc<"health_events">) => b.occurredAt - a.occurredAt);
 
   const now = Date.now();
   if (matching.length > 0) {
@@ -327,7 +283,7 @@ async function upsertDayEvent(
     return;
   }
 
-  await ctx.db.insert("trackerEvents", {
+  await ctx.db.insert("health_events", {
     userId: args.userId,
     trackerId: args.trackerId,
     trackerType: args.trackerType,
@@ -365,7 +321,7 @@ export const ingestHealthPayloadInternal = internalMutation({
   },
   handler: async (ctx, args) => {
     const secretDoc = await ctx.db
-      .query("userIngestionSecrets")
+      .query("ingestion_secrets")
       .withIndex("by_secret", (q) => q.eq("secret", args.secret))
       .first();
 
@@ -375,7 +331,7 @@ export const ingestHealthPayloadInternal = internalMutation({
 
     const now = Date.now();
     const duplicate = await ctx.db
-      .query("ingestionRequestLogs")
+      .query("ingestion_logs")
       .withIndex("by_user_hash", (q) =>
         q.eq("userId", secretDoc.userId).eq("requestHash", args.requestHash),
       )
@@ -412,9 +368,21 @@ export const ingestHealthPayloadInternal = internalMutation({
     }
 
     const userId = secretDoc.userId;
-    const weightTrackerId = await ensureTracker(ctx, userId, "weight");
-    const stepsTrackerId = await ensureTracker(ctx, userId, "steps");
-    const caloriesTrackerId = await ensureTracker(ctx, userId, "calories");
+    const weightTrackerId = await ensureTracker(ctx, userId, "weight", "Weight", true, { unit: "kg" });
+
+    const existingStepsTracker = await ctx.db
+      .query("health_trackers")
+      .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", "steps"))
+      .first();
+    const stepsTrackerId = existingStepsTracker
+      ? existingStepsTracker._id
+      : await ensureTracker(ctx, userId, "steps", "Steps", true, {
+          unit: "steps",
+          defaultDailyGoalSteps: 10000,
+          monthlyGoals: {},
+        });
+
+    const caloriesTrackerId = await ensureTracker(ctx, userId, "calories", "Calories", true, { unit: "cal" });
 
     const year = referenceDate.getUTCFullYear();
     const monthIndex = referenceDate.getUTCMonth();
@@ -531,7 +499,7 @@ export const ingestHealthPayloadInternal = internalMutation({
     await ctx.db.patch(stepsTrackerId, { lastEventAt: now });
     await ctx.db.patch(caloriesTrackerId, { lastEventAt: now });
 
-    await ctx.db.insert("ingestionRequestLogs", {
+    await ctx.db.insert("ingestion_logs", {
       userId,
       requestHash: args.requestHash,
       monthKey: toMonthKey(args.timestampDayKey),
@@ -637,7 +605,7 @@ function parseWorkoutsDecodedPayload(decodedJson: string): ParsedWorkoutsPayload
       end,
       duration,
       activeEnergyBurned: w.activeEnergyBurned as HealthKitMeasure | undefined,
-      activeEnergy: w.activeEnergy as ActiveEnergyData[] | undefined,
+      activeEnergy: w.activeEnergy as WorkoutActiveEnergyData[] | undefined,
       avgHeartRate: w.avgHeartRate as HealthKitMeasure | undefined,
       maxHeartRate: w.maxHeartRate as HealthKitMeasure | undefined,
       heartRate: w.heartRate as
@@ -647,11 +615,14 @@ function parseWorkoutsDecodedPayload(decodedJson: string): ParsedWorkoutsPayload
             min?: HealthKitMeasure;
           }
         | undefined,
-      heartRateData: w.heartRateData as HeartRateData[] | undefined,
+      heartRateData: w.heartRateData as WorkoutHeartRateData[] | undefined,
       intensity: w.intensity as HealthKitMeasure | undefined,
       temperature: w.temperature as HealthKitMeasure | undefined,
       humidity: w.humidity as HealthKitMeasure | undefined,
-      metadata: w.metadata,
+      metadata:
+        w.metadata && typeof w.metadata === "object" && !Array.isArray(w.metadata)
+          ? (w.metadata as Record<string, any>)
+          : undefined,
     });
   }
 
@@ -690,16 +661,20 @@ export const ingestWorkoutPayloadInternal = internalMutation({
         intensity: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
         temperature: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
         humidity: v.optional(v.object({ qty: v.optional(v.float64()), units: v.optional(v.string()) })),
-        heartRateData: v.optional(v.array(v.any())),
-        activeEnergy: v.optional(v.array(v.any())),
-        metadata: v.optional(v.any()),
+        heartRateData: v.optional(v.array(workoutHeartRateDataValidator)),
+        activeEnergy: v.optional(v.array(workoutActiveEnergyDataValidator)),
+        metadata: v.optional(v.object({
+          source: v.optional(v.string()),
+          device: v.optional(v.string()),
+          notes: v.optional(v.string()),
+        })),
       }),
     ),
     requestHash: v.string(),
   },
   handler: async (ctx, args) => {
     const secretDoc = await ctx.db
-      .query("userIngestionSecrets")
+      .query("ingestion_secrets")
       .withIndex("by_secret", (q) => q.eq("secret", args.secret))
       .first();
 
@@ -709,7 +684,7 @@ export const ingestWorkoutPayloadInternal = internalMutation({
 
     const now = Date.now();
     const duplicate = await ctx.db
-      .query("ingestionRequestLogs")
+      .query("ingestion_logs")
       .withIndex("by_user_hash", (q) =>
         q.eq("userId", secretDoc.userId).eq("requestHash", args.requestHash),
       )
@@ -748,7 +723,7 @@ export const ingestWorkoutPayloadInternal = internalMutation({
 
         // Check for existing workout with same externalId (upsert)
         const existing = await ctx.db
-          .query("workouts")
+          .query("fitness_workouts")
           .withIndex("by_user_externalId", (q) =>
             q.eq("userId", userId).eq("externalId", workout.id),
           )
@@ -785,7 +760,7 @@ export const ingestWorkoutPayloadInternal = internalMutation({
           });
         } else {
           // Insert new workout
-          await ctx.db.insert("workouts", {
+          await ctx.db.insert("fitness_workouts", {
             userId,
             externalId: workout.id,
             dayKey,
@@ -809,7 +784,7 @@ export const ingestWorkoutPayloadInternal = internalMutation({
 
     await ctx.db.patch(secretDoc._id, { lastUsedAt: now });
 
-    await ctx.db.insert("ingestionRequestLogs", {
+    await ctx.db.insert("ingestion_logs", {
       userId,
       requestHash: args.requestHash,
       monthKey: toMonthKey(toDayKey(new Date())),
@@ -839,21 +814,21 @@ export const ingestWorkoutHttp = httpAction(async (ctx, request) => {
   }
 
   try {
-    // Extract secret from header
-    const secret = request.headers.get("x-ingestion-secret");
-    if (!secret) {
-      return jsonResponse(401, {
-        ok: false,
-        code: "missing_secret",
-        message: "Header 'x-ingestion-secret' es requerido",
-      });
-    }
-
     const bodyText = await request.text();
     const payloadBase64 = extractBase64Payload(bodyText, request.headers.get("content-type"));
     const decodedJson = decodeBase64ToUtf8(payloadBase64);
     const parsed = parseWorkoutsDecodedPayload(decodedJson);
     const requestHash = await sha256(decodedJson);
+
+    // Extract secret from decoded JSON body
+    const secret = extractSecretFromBody(decodedJson);
+    if (!secret) {
+      return jsonResponse(401, {
+        ok: false,
+        code: "missing_secret",
+        message: "Secret es requerido en el cuerpo",
+      });
+    }
 
     // Workout payloads are passed through directly - no transformation needed
     const result = await ctx.runMutation(internal.publicIngestion.ingestWorkoutPayloadInternal, {

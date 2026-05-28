@@ -16,6 +16,8 @@ type StatCardProps = {
   onMeasureHeight?: (height: number) => void;
   contentAlign?: 'top' | 'center';
   cardStyle?: StyleProp<ViewStyle>;
+  leading?: React.ReactNode;
+  valueColor?: string;
 };
 
 export function StatCard({
@@ -30,22 +32,23 @@ export function StatCard({
   onMeasureHeight,
   contentAlign = 'top',
   cardStyle,
+  leading,
+  valueColor,
 }: StatCardProps) {
   const { colors } = useTheme();
   const safeProgress = progress === undefined ? undefined : Math.min(100, Math.max(0, progress));
+  const contentStyle: StyleProp<ViewStyle> = fixedHeight
+    ? ({
+        minHeight: fixedHeight,
+        justifyContent: contentAlign === 'center' ? 'center' : 'flex-start',
+      } as ViewStyle)
+    : contentAlign === 'center'
+      ? ({ justifyContent: 'center' } as ViewStyle)
+      : undefined;
 
   const content = (
     <Card.Content
-      style={
-        fixedHeight
-          ? {
-              minHeight: fixedHeight,
-              justifyContent: contentAlign === 'center' ? 'center' : 'flex-start',
-            }
-          : contentAlign === 'center'
-            ? { justifyContent: 'center' }
-            : undefined
-      }
+      style={contentStyle}
       onLayout={
         onMeasureHeight
           ? (event) => {
@@ -54,10 +57,11 @@ export function StatCard({
           : undefined
       }
     >
+      {leading ? <View style={{ marginBottom: 8 }}>{leading}</View> : null}
       <Caption color="subtext" numberOfLines={1} ellipsizeMode="tail" style={{ marginBottom: 4 }}>
         {label}
       </Caption>
-      <TitleM>{value}</TitleM>
+      <TitleM style={valueColor ? { color: valueColor } : undefined}>{value}</TitleM>
       {hint ? <Body color="subtext">{hint}</Body> : null}
       {safeProgress !== undefined ? (
         <View

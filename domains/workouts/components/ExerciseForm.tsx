@@ -3,7 +3,6 @@ import { t } from '@/i18n';
 import { Body, Button, Input } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { V } from '@/ui/theme/victorianTokens';
 import React, { useState } from 'react';
 import { Keyboard, Switch, View } from 'react-native';
 
@@ -38,7 +37,7 @@ export function ExerciseForm({
   onCancel,
   autoFocusName = false,
 }: ExerciseFormProps) {
-  const { tokens } = useTheme();
+  const { tokens, colors } = useTheme();
   const [name, setName] = useState(initialValues.name);
   const [sets, setSets] = useState(initialValues.sets);
   const [reps, setReps] = useState(initialValues.reps);
@@ -61,7 +60,7 @@ export function ExerciseForm({
         returnKeyType="done"
         onSubmitEditing={submit}
         autoFocus={autoFocusName}
-        style={{ borderColor: V.gold, backgroundColor: V.cream }}
+        style={{ borderColor: colors.border, backgroundColor: colors.card }}
       />
 
       <View className="flex-row gap-3">
@@ -71,7 +70,7 @@ export function ExerciseForm({
             value={sets}
             onChangeText={setSets}
             keyboardType="number-pad"
-            style={{ borderColor: V.gold, backgroundColor: V.cream }}
+            style={{ borderColor: colors.border, backgroundColor: colors.card }}
           />
         </View>
         <View className="flex-1">
@@ -80,14 +79,14 @@ export function ExerciseForm({
             value={reps}
             onChangeText={setReps}
             keyboardType="number-pad"
-            style={{ borderColor: V.gold, backgroundColor: V.cream }}
+            style={{ borderColor: colors.border, backgroundColor: colors.card }}
           />
         </View>
       </View>
 
       <View
         className="min-h-12 flex-row items-center justify-between rounded-xl border px-3 py-3"
-        style={{ borderColor: V.gold, backgroundColor: V.cream }}
+        style={{ borderColor: colors.border, backgroundColor: colors.card }}
       >
         <View style={{ flex: 1, minWidth: 0, paddingRight: tokens.spacing[12] }}>
           <Body>{t('exercise_form.track_sides')}</Body>
@@ -96,8 +95,8 @@ export function ExerciseForm({
           <Switch
             value={trackSides}
             onValueChange={setTrackSides}
-            trackColor={{ false: V.creamDark, true: V.goldDark }}
-            thumbColor={V.creamLight}
+            trackColor={{ false: colors.surfaceContainer ?? colors.card, true: colors.primarySoft }}
+            thumbColor={colors.card}
           />
         </View>
       </View>
@@ -108,7 +107,7 @@ export function ExerciseForm({
         placeholder={t('exercise_form.notes_optional')}
         multiline
         numberOfLines={3}
-        style={{ minHeight: 88, textAlignVertical: 'top', paddingTop: 12, borderColor: V.gold, backgroundColor: V.cream }}
+        style={{ minHeight: 88, textAlignVertical: 'top', paddingTop: 12, borderColor: colors.border, backgroundColor: colors.card }}
       />
 
       <View className="flex-row gap-3">
@@ -137,5 +136,3 @@ export function ExerciseForm({
     </Stack>
   );
 }
-
-// button styles were replaced by shared `Button` component

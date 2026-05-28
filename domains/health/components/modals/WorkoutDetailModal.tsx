@@ -68,15 +68,15 @@ export function WorkoutDetailModal({
   const maxAvailableHeight = Math.max(240, windowHeight - 24);
 
   // Cast the workoutId to the proper type or 'skip'
-  const queryArg = workoutId && workoutId !== '' ? { workoutId: workoutId as Id<'workouts'> } : 'skip';
+  const queryArg = workoutId && workoutId !== '' ? { workoutId: workoutId as Id<'fitness_workouts'> } : 'skip';
 
   const workout = useCachedQuery(
-    api.health.getWorkoutDetail,
+     api["health/workouts"].getWorkoutDetail,
     queryArg,
   );
 
-  const updateUserMeta = useConvexMutation(api.health.updateWorkoutUserMetadata);
-  const deleteWorkout = useConvexMutation(api.health.deleteWorkout);
+   const updateUserMeta = useConvexMutation(api["health/workouts"].updateWorkoutUserMetadata);
+  const deleteWorkout = useConvexMutation(api["health/workouts"].deleteWorkout);
 
   useEffect(() => {
     if (workout && visible) {

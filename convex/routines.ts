@@ -15,9 +15,9 @@ export const listAll = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
     return await ctx.db
-      .query("routines")
+      .query("fitness_routines")
       .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect();
+      .take(100);
   },
 });
 
@@ -25,12 +25,12 @@ export const createRoutine = mutation({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     const userId = await requireAuth(ctx);
-    return await ctx.db.insert("routines", { userId, name });
+    return await ctx.db.insert("fitness_routines", { userId, name });
   },
 });
 
 export const renameRoutine = mutation({
-  args: { routineId: v.id("routines"), name: v.string() },
+  args: { routineId: v.id("fitness_routines"), name: v.string() },
   handler: async (ctx, { routineId, name }) => {
     const userId = await requireAuth(ctx);
     await requireRoutineOwner(ctx, routineId, userId);
@@ -39,7 +39,7 @@ export const renameRoutine = mutation({
 });
 
 export const deleteRoutine = mutation({
-  args: { routineId: v.id("routines") },
+  args: { routineId: v.id("fitness_routines") },
   handler: async (ctx, { routineId }) => {
     const userId = await requireAuth(ctx);
     await requireRoutineOwner(ctx, routineId, userId);
@@ -47,19 +47,19 @@ export const deleteRoutine = mutation({
     // Cascade: soft-delete exercises in this routine template to preserve
     // historical workout logs that reference them.
     const exercises = await ctx.db
-      .query("exercises")
+      .query("fitness_exercises")
       .withIndex("by_routine", (q) => q.eq("routineId", routineId))
-      .collect();
+      .take(50);
     const now = Date.now();
     for (const ex of exercises) await ctx.db.patch(ex._id, { deletedAt: now });
 
     // Cascade: remove any calendar assignments pointing to this routine.
     const assignments = await ctx.db
-      .query("calendarAssignments")
+      .query("fitness_calendar_assignments")
       .withIndex("by_user_routine", (q) =>
         q.eq("userId", userId).eq("routineId", routineId),
       )
-      .collect();
+      .take(50);
     for (const a of assignments) await ctx.db.delete(a._id);
 
     await ctx.db.delete(routineId);
@@ -73,7 +73,7 @@ export const deleteRoutine = mutation({
 // Uses by_routine index.  Client receives them pre-sorted by order.
 
 export const getExercises = query({
-  args: { routineId: v.id("routines") },
+  args: { routineId: v.id("fitness_routines") },
   handler: async (ctx, { routineId }) => {
     // Ownership check: verify the caller owns the parent routine.
     const userId = await getAuthUserId(ctx);
@@ -82,9 +82,9 @@ export const getExercises = query({
     if (!routine || routine.userId !== userId) return [];
 
     const items = await ctx.db
-      .query("exercises")
+      .query("fitness_exercises")
       .withIndex("by_routine_order", (q) => q.eq("routineId", routineId))
-      .collect();
+      .take(100);
     // Exclude soft-deleted exercises from the active template view.
     // Results come pre-sorted by order from the index — no client sort needed.
     return items.filter((e) => !e.deletedAt);
@@ -93,7 +93,7 @@ export const getExercises = query({
 
 export const addExercise = mutation({
   args: {
-    routineId: v.id("routines"),
+    routineId: v.id("fitness_routines"),
     name: v.string(),
     sets: v.number(),
     reps: v.number(),
@@ -105,11 +105,11 @@ export const addExercise = mutation({
     await requireRoutineOwner(ctx, routineId, userId);
 
     const existing = await ctx.db
-      .query("exercises")
-      .withIndex("by_routine", (q) => q.eq("routineId", routineId))
-      .collect();
+      .query("fitness_exercises")
+      .withIndex("by_routine_order", (q) => q.eq("routineId", routineId))
+      .take(50);
     const order = existing.length === 0 ? 0 : Math.max(...existing.map((e) => e.order)) + 1;
-    return await ctx.db.insert("exercises", {
+    return await ctx.db.insert("fitness_exercises", {
       routineId,
       name,
       sets,
@@ -123,7 +123,7 @@ export const addExercise = mutation({
 
 export const updateExercise = mutation({
   args: {
-    exerciseId: v.id("exercises"),
+    exerciseId: v.id("fitness_exercises"),
     name: v.optional(v.string()),
     sets: v.optional(v.number()),
     reps: v.optional(v.number()),
@@ -144,7 +144,7 @@ export const updateExercise = mutation({
 
     if (setsReducing || sidesToggling) {
       const hasLogs = await ctx.db
-        .query("workoutLogs")
+        .query("fitness_workout_logs")
         .withIndex("by_exercise_day", (q) => q.eq("exerciseId", exerciseId))
         .first();
       if (hasLogs) {
@@ -166,7 +166,7 @@ export const updateExercise = mutation({
 });
 
 export const deleteExercise = mutation({
-  args: { exerciseId: v.id("exercises") },
+  args: { exerciseId: v.id("fitness_exercises") },
   handler: async (ctx, { exerciseId }) => {
     const userId = await requireAuth(ctx);
     await requireExerciseOwner(ctx, exerciseId, userId);
@@ -177,7 +177,7 @@ export const deleteExercise = mutation({
 
 export const reorderExercises = mutation({
   args: {
-    exercises: v.array(v.object({ id: v.id("exercises"), order: v.number() })),
+    exercises: v.array(v.object({ id: v.id("fitness_exercises"), order: v.number() })),
   },
   handler: async (ctx, { exercises }) => {
     const userId = await requireAuth(ctx);

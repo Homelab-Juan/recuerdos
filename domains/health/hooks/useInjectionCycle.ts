@@ -3,10 +3,10 @@ import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useMemo } from 'react';
 
 export function useInjectionCycle(
-  editingCycle: { injectionEventId: Id<'trackerEvents'>; cycleDay: number } | null,
+  editingCycle: { injectionEventId: Id<'health_events'>; cycleDay: number } | null,
 ) {
   const selectedCycle = useCachedQuery(
-    api.health.getInjectionCycle,
+     api["health/medication"].getInjectionCycle,
     editingCycle ? { injectionEventId: editingCycle.injectionEventId } : 'skip',
   );
 

@@ -1,5 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 
 type ReadCtx = QueryCtx | MutationCtx;
@@ -20,7 +20,7 @@ export async function requireAuth(ctx: ReadCtx): Promise<Id<"users">> {
  */
 export async function requireRoutineOwner(
   ctx: ReadCtx,
-  routineId: Id<"routines">,
+  routineId: Id<"fitness_routines">,
   userId: Id<"users">,
 ) {
   const routine = await ctx.db.get(routineId);
@@ -35,7 +35,7 @@ export async function requireRoutineOwner(
  */
 export async function requireExerciseOwner(
   ctx: ReadCtx,
-  exerciseId: Id<"exercises">,
+  exerciseId: Id<"fitness_exercises">,
   userId: Id<"users">,
 ) {
   const exercise = await ctx.db.get(exerciseId);
@@ -43,4 +43,21 @@ export async function requireExerciseOwner(
   const routine = await ctx.db.get(exercise.routineId);
   if (!routine || routine.userId !== userId) throw new Error("Not authorized");
   return { exercise, routine };
+}
+
+/**
+ * Validates that `userId` owns the given health event.
+ * Throws if the event is missing, deleted, or not owned by the user.
+ * Returns the event document.
+ */
+export async function requireHealthEventOwner(
+  ctx: ReadCtx,
+  userId: Id<"users">,
+  eventId: Id<"health_events">,
+): Promise<Doc<"health_events">> {
+  const event = await ctx.db.get(eventId);
+  if (!event || event.deletedAt || event.userId !== userId) {
+    throw new Error("Event not found");
+  }
+  return event;
 }

@@ -1,24 +1,10 @@
-import { t } from '@/i18n';
-import { Body } from '@/ui/components';
-import { Screen } from '@/ui/layout';
-import { AuthLoading, Authenticated, Unauthenticated } from 'convex/react';
-import { Redirect } from 'expo-router';
-import "../global.css";
+import { HomeScreen } from '@/domains/home';
+import { ProtectedRoute } from '@/lib/auth/authClient';
 
 export default function IndexRoute() {
   return (
-    <>
-      <AuthLoading>
-        <Screen className="items-center justify-center">
-          <Body>{t("app.loading")}</Body>
-        </Screen>
-      </AuthLoading>
-      <Unauthenticated>
-        <Redirect href="/auth/signin" />
-      </Unauthenticated>
-      <Authenticated>
-        <Redirect href="/workouts" />
-      </Authenticated>
-    </>
+    <ProtectedRoute>
+      <HomeScreen />
+    </ProtectedRoute>
   );
 }

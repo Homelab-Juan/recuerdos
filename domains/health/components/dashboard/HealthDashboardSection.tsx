@@ -49,8 +49,7 @@ type DashboardData = {
 
 type HealthDashboardSectionProps = {
   dashboard: DashboardData;
-  onPressEditSetup: () => void;
-  onPressEditStepsGoal: () => void;
+  onPressOpenSettings: () => void;
   showInjectionFeatures?: boolean;
   optionLabel: (domain: 'medication' | 'injection_sites', value: string) => string;
   onPressOpenHistory: () => void;
@@ -181,8 +180,7 @@ function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: s
 
 export function HealthDashboardSection({
   dashboard,
-  onPressEditSetup,
-  onPressEditStepsGoal: _onPressEditStepsGoal,
+  onPressOpenSettings,
   showInjectionFeatures = true,
   optionLabel,
   onPressOpenHistory,
@@ -266,7 +264,7 @@ export function HealthDashboardSection({
                 fullWidth={false}
                 label={t('health.edit_setup')}
                 rightIcon={<Pencil size={14} color={colors.text} />}
-                onPress={onPressEditSetup}
+                onPress={onPressOpenSettings}
               />
             </Stack>
           </View>

@@ -7,8 +7,6 @@ import { View } from 'react-native';
 type HealthSetupCardProps = {
   currentWeight: string;
   onChangeCurrentWeight: (value: string) => void;
-  dailyStepsGoal: string;
-  onChangeDailyStepsGoal: (value: string) => void;
   dailyCaloriesGoal: string;
   onChangeDailyCaloriesGoal: (value: string) => void;
   goalWeight: string;
@@ -21,7 +19,6 @@ type HealthSetupCardProps = {
   availableMeasurements: readonly string[];
   lossRate: string;
   onChangeLossRate: (value: string) => void;
-  autoFocusDailyStepsGoal?: boolean;
   savingSetup: boolean;
   onSave: () => void;
   optionLabel: (domain: "medication" | "measurements", value: string) => string;
@@ -32,8 +29,6 @@ type HealthSetupCardProps = {
 export function HealthSetupCard({
   currentWeight,
   onChangeCurrentWeight,
-  dailyStepsGoal,
-  onChangeDailyStepsGoal,
   dailyCaloriesGoal,
   onChangeDailyCaloriesGoal,
   goalWeight,
@@ -46,7 +41,6 @@ export function HealthSetupCard({
   availableMeasurements,
   lossRate,
   onChangeLossRate,
-  autoFocusDailyStepsGoal = false,
   savingSetup,
   onSave,
   optionLabel,
@@ -60,15 +54,6 @@ export function HealthSetupCard({
           onChangeText={onChangeCurrentWeight}
           keyboardType="decimal-pad"
           placeholder="88"
-        />
-
-        <Input
-          label={t("health.set_monthly_goal")}
-          value={dailyStepsGoal}
-          onChangeText={onChangeDailyStepsGoal}
-          keyboardType="number-pad"
-          placeholder="9000"
-          autoFocus={autoFocusDailyStepsGoal}
         />
 
         <Input

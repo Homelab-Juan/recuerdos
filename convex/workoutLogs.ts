@@ -20,7 +20,7 @@ import { requireAuth, requireExerciseOwner } from "./authHelpers";
  */
 export const logSet = mutation({
   args: {
-    exerciseId: v.id("exercises"),
+    exerciseId: v.id("fitness_exercises"),
     dayKey: v.string(),
     setNumber: v.number(),
     reps: v.number(),
@@ -35,7 +35,7 @@ export const logSet = mutation({
     // Use the compound set-level index for O(1) lookup; only filter on the
     // optional `side` field (at most 2 candidates: left / right).
     const existing = await ctx.db
-      .query("workoutLogs")
+      .query("fitness_workout_logs")
       .withIndex("by_exercise_day_set", (q) =>
         q
           .eq("exerciseId", args.exerciseId)
@@ -49,7 +49,7 @@ export const logSet = mutation({
       await ctx.db.patch(existing._id, { reps: args.reps, weight: args.weight });
       return existing._id;
     }
-    return await ctx.db.insert("workoutLogs", { userId, ...args });
+    return await ctx.db.insert("fitness_workout_logs", { userId, ...args });
   },
 });
 
@@ -73,17 +73,17 @@ export const getSessionData = query({
     if (!userId) return { logs: [], notes: [] };
     const [logs, notes] = await Promise.all([
       ctx.db
-        .query("workoutLogs")
+        .query("fitness_workout_logs")
         .withIndex("by_user_day", (q) =>
           q.eq("userId", userId).eq("dayKey", dayKey),
         )
-        .collect(),
+        .take(200),
       ctx.db
-        .query("exerciseNotes")
+        .query("fitness_exercise_notes")
         .withIndex("by_user_day", (q) =>
           q.eq("userId", userId).eq("dayKey", dayKey),
         )
-        .collect(),
+        .take(200),
     ]);
     return { logs, notes };
   },
@@ -100,11 +100,11 @@ export const getLogsForDay = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
     return await ctx.db
-      .query("workoutLogs")
+      .query("fitness_workout_logs")
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).eq("dayKey", dayKey),
       )
-      .collect();
+      .take(500);
   },
 });
 
@@ -121,11 +121,11 @@ export const getVolumeForRange = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
     const logs = await ctx.db
-      .query("workoutLogs")
+      .query("fitness_workout_logs")
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).gte("dayKey", startKey).lte("dayKey", endKey),
       )
-      .collect();
+      .take(2000);
 
     const byDay = new Map<string, number>();
     for (const log of logs) {
@@ -145,7 +145,7 @@ export const getVolumeForRange = query({
  */
 export const upsertExerciseNote = mutation({
   args: {
-    exerciseId: v.id("exercises"),
+    exerciseId: v.id("fitness_exercises"),
     dayKey: v.string(),
     notes: v.string(),
   },
@@ -155,7 +155,7 @@ export const upsertExerciseNote = mutation({
 
     // Use the three-field compound index for an O(1) deterministic lookup.
     const existing = await ctx.db
-      .query("exerciseNotes")
+      .query("fitness_exercise_notes")
       .withIndex("by_exercise_day", (q) =>
         q.eq("userId", userId).eq("exerciseId", exerciseId).eq("dayKey", dayKey),
       )
@@ -168,7 +168,7 @@ export const upsertExerciseNote = mutation({
     if (existing) {
       await ctx.db.patch(existing._id, { notes });
     } else {
-      await ctx.db.insert("exerciseNotes", { userId, exerciseId, dayKey, notes });
+      await ctx.db.insert("fitness_exercise_notes", { userId, exerciseId, dayKey, notes });
     }
   },
 });
@@ -185,11 +185,11 @@ export const getNotesForDay = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
     return await ctx.db
-      .query("exerciseNotes")
+      .query("fitness_exercise_notes")
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).eq("dayKey", dayKey),
       )
-      .collect();
+      .take(100);
   },
 });
 
@@ -202,7 +202,7 @@ export const getNotesForDay = query({
  */
 export const getPreviousNotesForExercises = query({
   args: {
-    exerciseIds: v.array(v.id("exercises")),
+    exerciseIds: v.array(v.id("fitness_exercises")),
     beforeDayKey: v.string(),
   },
   handler: async (ctx, { exerciseIds, beforeDayKey }) => {
@@ -212,7 +212,7 @@ export const getPreviousNotesForExercises = query({
     const results = await Promise.all(
       exerciseIds.map((exerciseId) =>
         ctx.db
-          .query("exerciseNotes")
+          .query("fitness_exercise_notes")
           .withIndex("by_exercise_day", (q) =>
             q.eq("userId", userId).eq("exerciseId", exerciseId).lt("dayKey", beforeDayKey),
           )
@@ -236,7 +236,7 @@ export const getPreviousNotesForExercises = query({
  */
 export const getPreviousLogsForExercises = query({
   args: {
-    exerciseIds: v.array(v.id("exercises")),
+    exerciseIds: v.array(v.id("fitness_exercises")),
     beforeDayKey: v.string(),
   },
   handler: async (ctx, { exerciseIds, beforeDayKey }) => {
@@ -247,7 +247,7 @@ export const getPreviousLogsForExercises = query({
       exerciseIds.map(async (exerciseId) => {
         // Find the latest log for this exercise strictly before today.
         const mostRecent = await ctx.db
-          .query("workoutLogs")
+          .query("fitness_workout_logs")
           .withIndex("by_exercise_day", (q) =>
             q.eq("exerciseId", exerciseId).lt("dayKey", beforeDayKey),
           )
@@ -258,11 +258,11 @@ export const getPreviousLogsForExercises = query({
 
         // Fetch every set logged on that day for this exercise.
         const prevDayLogs = await ctx.db
-          .query("workoutLogs")
+          .query("fitness_workout_logs")
           .withIndex("by_exercise_day", (q) =>
             q.eq("exerciseId", exerciseId).eq("dayKey", mostRecent.dayKey),
           )
-          .collect();
+          .take(50);
 
         return prevDayLogs.filter((l) => l.userId === userId);
       }),

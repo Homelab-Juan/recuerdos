@@ -1,7 +1,7 @@
 import type { Id } from '@/lib/convex/queries';
 
 export type Log = {
-  exerciseId: Id<'exercises'>;
+  exerciseId: Id<'fitness_exercises'>;
   setNumber: number;
   reps: number;
   weight: number;
@@ -9,7 +9,7 @@ export type Log = {
 };
 
 export type Exercise = {
-  _id: Id<'exercises'>;
+  _id: Id<'fitness_exercises'>;
   name: string;
   sets: number;
   reps: number;
@@ -18,11 +18,11 @@ export type Exercise = {
 };
 
 export type NoteDoc = {
-  exerciseId: Id<'exercises'>;
+  exerciseId: Id<'fitness_exercises'>;
   notes: string;
 };
 
 export type Routine = {
-  _id: Id<'routines'>;
+  _id: Id<'fitness_routines'>;
   name: string;
 };

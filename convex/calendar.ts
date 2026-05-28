@@ -20,7 +20,7 @@ export const getAssignmentForDay = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
     return await ctx.db
-      .query("calendarAssignments")
+      .query("fitness_calendar_assignments")
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).eq("dayKey", dayKey),
       )
@@ -42,11 +42,11 @@ export const getAssignmentsForRange = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
     return await ctx.db
-      .query("calendarAssignments")
+      .query("fitness_calendar_assignments")
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).gte("dayKey", startKey).lte("dayKey", endKey),
       )
-      .collect();
+      .take(365);
   },
 });
 
@@ -62,7 +62,7 @@ export const getTodayContext = query({
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
     const assignment = await ctx.db
-      .query("calendarAssignments")
+      .query("fitness_calendar_assignments")
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).eq("dayKey", dayKey),
       )
@@ -86,14 +86,14 @@ export const getTodayContext = query({
 export const assignRoutine = mutation({
   args: {
     dayKey: v.string(),
-    routineId: v.id("routines"),
+    routineId: v.id("fitness_routines"),
   },
   handler: async (ctx, { dayKey, routineId }) => {
     const userId = await requireAuth(ctx);
     await requireRoutineOwner(ctx, routineId, userId);
 
     const existing = await ctx.db
-      .query("calendarAssignments")
+      .query("fitness_calendar_assignments")
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).eq("dayKey", dayKey),
       )
@@ -103,7 +103,7 @@ export const assignRoutine = mutation({
       await ctx.db.patch(existing._id, { routineId });
       return existing._id;
     }
-    return await ctx.db.insert("calendarAssignments", {
+    return await ctx.db.insert("fitness_calendar_assignments", {
       userId,
       dayKey,
       routineId,
@@ -120,7 +120,7 @@ export const unassignDay = mutation({
   handler: async (ctx, { dayKey }) => {
     const userId = await requireAuth(ctx);
     const existing = await ctx.db
-      .query("calendarAssignments")
+      .query("fitness_calendar_assignments")
       .withIndex("by_user_day", (q) =>
         q.eq("userId", userId).eq("dayKey", dayKey),
       )

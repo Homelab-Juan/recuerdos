@@ -5,10 +5,9 @@ import { api, type Id } from '@/lib/convex/queries';
 import { toDayKey } from '@/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
-import { Body, Card, EmptyState, ThemedFrame } from '../../ui/components';
-import { Stack } from '../../ui/layout';
-import { useTheme } from '../../ui/theme';
+import { Alert, ScrollView, View } from 'react-native';
+import { Body, Card, EmptyState, ScreenHeader, ThemedCard } from '@/ui/components';
+import { Stack } from '@/ui/layout';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
 import { HistoryList } from './components/history/HistoryList';
 import { InjectionCycleCard } from './components/history/InjectionCycleCard';
@@ -18,58 +17,21 @@ import { InjectionDayEditor } from './editors/InjectionDayEditor';
 import { useHealthTimeline } from './hooks/useHealthTimeline';
 import { useInjectionCycle } from './hooks/useInjectionCycle';
 import type { HealthHistoryTab } from './types/health.types';
-
-const DEFAULT_SIDE_EFFECTS = ['nausea', 'fatigue', 'headache', 'constipation', 'diarrhea', 'bloating', 'none'] as const;
-const DEFAULT_MEDICATIONS = ['mounjaro', 'ozempic', 'wegovy', 'zepbound', 'semaglutide', 'tirzepatide', 'none'] as const;
-const INJECTION_SITES = ['stomach', 'arm', 'thigh', 'other'] as const;
-const DEFAULT_MEASUREMENT_FIELDS = ['body_fat', 'waist', 'hips', 'chest', 'arms', 'thighs', 'calves', 'neck'] as const;
-
-function optionLabel(domain: 'medication' | 'effects' | 'measurements' | 'injection_sites', value: string): string {
-  return t(`${domain}.${value}`);
-}
-
-function formatDate(dayKey: string): string {
-  const d = new Date(`${dayKey}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return dayKey;
-  return d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
-function formatDateTime(timestamp: number): string {
-  const d = new Date(timestamp);
-  if (Number.isNaN(d.getTime())) return '';
-  const datePart = d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
-  const timePart = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-  return `${datePart} - ${timePart}`;
-}
-
-function measurementCountLabel(count: number): string {
-  return `${count} ${count === 1 ? t('health.history_measurement_count_one') : t('health.history_measurement_count_other')}`;
-}
-
-function healthMeasurementTypeLabel(type: 'blood_pressure' | 'glucose'): string {
-  return type === 'blood_pressure' ? t('health.measurement_type_blood_pressure') : t('health.measurement_type_glucose');
-}
-
-function formatHealthMeasurementValue(entry: { type: 'blood_pressure' | 'glucose'; values: Record<string, number | undefined>; unit: string }): string {
-  if (entry.type === 'blood_pressure') {
-    return `${entry.values.systolic ?? '--'}/${entry.values.diastolic ?? '--'} ${entry.unit}`;
-  }
-  return `${entry.values.glucose ?? '--'} ${entry.unit}`;
-}
+import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants';
+import { formatDate, formatDateTime, measurementCountLabel, healthMeasurementTypeLabel, formatHealthMeasurementValue } from './utils';
 
 export function HealthHistoryScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
   const todayKey = toDayKey(new Date());
-  const setup = useCachedQuery(api.health.getSetupState, {});
-  const refData = useCachedQuery(api.health.getReferenceData, {});
+  const setup = useCachedQuery(api["health/dashboard"].getSetupState, {});
+  const refData = useCachedQuery(api["health/dashboard"].getReferenceData, {});
 
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
-  const [editingWeight, setEditingWeight] = React.useState<null | { id: Id<'trackerEvents'>; dayKey: string; weight: string; note: string }>(null);
-  const [editingMeasurements, setEditingMeasurements] = React.useState<null | { id: Id<'trackerEvents'>; dayKey: string; values: Record<string, string>; note: string; fields: string[] }>(null);
-  const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | { id: Id<'trackerEvents'>; type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, string>; note: string }>(null);
-  const [editingInjection, setEditingInjection] = React.useState<null | { id: Id<'trackerEvents'>; dayKey: string; medication: string; doseMg: string; site: string }>(null);
-  const [editingCycle, setEditingCycle] = React.useState<{ injectionEventId: Id<'trackerEvents'>; cycleDay: number } | null>(null);
+  const [editingWeight, setEditingWeight] = React.useState<null | { id: Id<'health_events'>; dayKey: string; weight: string; note: string }>(null);
+  const [editingMeasurements, setEditingMeasurements] = React.useState<null | { id: Id<'health_events'>; dayKey: string; values: Record<string, string>; note: string; fields: string[] }>(null);
+  const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | { id: Id<'health_events'>; type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, string>; note: string }>(null);
+  const [editingInjection, setEditingInjection] = React.useState<null | { id: Id<'health_events'>; dayKey: string; medication: string; doseMg: string; site: string }>(null);
+  const [editingCycle, setEditingCycle] = React.useState<{ injectionEventId: Id<'health_events'>; cycleDay: number } | null>(null);
   const hasMedicationTracking = setup?.medication !== 'none';
 
   const { weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles } = useHealthTimeline(
@@ -80,16 +42,16 @@ export function HealthHistoryScreen() {
   );
   const { selectedCycleDay, selectedCycle } = useInjectionCycle(editingCycle);
 
-  const updateWeightEntry = useConvexMutation(api.health.updateWeightEntry);
-  const updateMeasurementEntry = useConvexMutation(api.health.updateMeasurementEntry);
-  const updateHealthMeasurement = useConvexMutation(api.health.updateHealthMeasurement);
-  const updateInjectionEntry = useConvexMutation(api.health.updateInjectionEntry);
-  const updateSideEffectsEntry = useConvexMutation(api.health.updateSideEffectsEntry);
-  const updateEntryDayKey = useConvexMutation(api.health.updateEntryDayKey);
-  const deleteHistoryEntry = useConvexMutation(api.health.deleteHistoryEntry);
-  const deleteHealthMeasurement = useConvexMutation(api.health.deleteHealthMeasurement);
-  const logInjectionDayEffects = useConvexMutation(api.health.logInjectionDayEffects);
-  const deleteInjectionDayEffects = useConvexMutation(api.health.deleteInjectionDayEffects);
+  const updateWeightEntry = useConvexMutation(api["health/weight"].updateWeightEntry);
+  const updateMeasurementEntry = useConvexMutation(api["health/measurements"].updateMeasurementEntry);
+  const updateHealthMeasurement = useConvexMutation(api["health/measurements"].updateHealthMeasurement);
+  const updateInjectionEntry = useConvexMutation(api["health/medication"].updateInjectionEntry);
+  const updateSideEffectsEntry = useConvexMutation(api["health/sideEffects"].updateSideEffectsEntry);
+  const updateEntryDayKey = useConvexMutation(api["health/utils"].updateEntryDayKey);
+  const deleteHistoryEntry = useConvexMutation(api["health/utils"].deleteHistoryEntry);
+  const deleteHealthMeasurement = useConvexMutation(api["health/measurements"].deleteHealthMeasurement);
+  const logInjectionDayEffects = useConvexMutation(api["health/medication"].logInjectionDayEffects);
+  const deleteInjectionDayEffects = useConvexMutation(api["health/medication"].deleteInjectionDayEffects);
 
   const sideEffectOptions = (refData?.sideEffects ?? DEFAULT_SIDE_EFFECTS) as readonly string[];
   const medicationOptions = (refData?.medications ?? DEFAULT_MEDICATIONS) as readonly string[];
@@ -113,9 +75,9 @@ export function HealthHistoryScreen() {
 
   React.useEffect(() => {
     if (!__DEV__) return;
-    devHealthLog('history_mount', { dayKey: todayKey });
-    return () => devHealthLog('history_unmount', { dayKey: todayKey });
-  }, [todayKey]);
+    devHealthLog('history_mount');
+    return () => devHealthLog('history_unmount');
+  }, []);
 
   React.useEffect(() => {
     if (!__DEV__) return;
@@ -204,7 +166,6 @@ export function HealthHistoryScreen() {
       return (
         <Card>
           <View className="min-h-28 items-center justify-center gap-3">
-            <ActivityIndicator color={colors.primary} />
             <Body color="subtext">{t('common.loading')}</Body>
           </View>
         </Card>
@@ -275,12 +236,12 @@ export function HealthHistoryScreen() {
               key={String(cycle.injection._id)}
               cycle={{ ...cycle, injection: { ...cycle.injection, _id: String(cycle.injection._id) } }}
               optionLabel={optionLabel}
-              onPressDay={(injectionEventId, cycleDay) => setEditingCycle({ injectionEventId: injectionEventId as Id<'trackerEvents'>, cycleDay })}
+              onPressDay={(injectionEventId, cycleDay) => setEditingCycle({ injectionEventId: injectionEventId as Id<'health_events'>, cycleDay })}
               selectedCycleDay={selectedCycleDay?.cycleDay ?? null}
               isActiveCycle={Boolean(selectedCycle && String(selectedCycle.injection._id) === String(cycle.injection._id))}
               isTodayCycle={String(cycle.injection.dayKey) === String(todayKey)}
               onPressDeleteCycle={(injectionEventId) => onConfirmDelete(() => {
-                void deleteHistoryEntry({ eventId: injectionEventId as Id<'trackerEvents'> });
+                void deleteHistoryEntry({ eventId: injectionEventId as Id<'health_events'> });
               })}
               onPressEditCycle={(injectionEventId) => {
                 const selected = (injectionCycles ?? []).find((item) => String(item.injection._id) === injectionEventId);
@@ -302,13 +263,14 @@ export function HealthHistoryScreen() {
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }}
           keyboardShouldPersistTaps="handled"
         >
+          <ScreenHeader title={t('health.history_title')} variant="title" />
           <View>
-            <ThemedFrame>
+            <ThemedCard>
               <Stack space={16}>
                 <HealthHistoryTabs activeTab={activeTab} onSelectTab={setActiveTab} labels={tabLabels} tabs={visibleTabs} />
                 {renderTabContent()}
               </Stack>
-            </ThemedFrame>
+            </ThemedCard>
           </View>
         </ScrollView>
       </View>
@@ -435,4 +397,8 @@ export function HealthHistoryScreen() {
       />
     </>
   );
+}
+
+function optionLabel(domain: 'medication' | 'effects' | 'measurements' | 'injection_sites', value: string): string {
+  return t(`${domain}.${value}`);
 }

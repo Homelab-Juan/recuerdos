@@ -1,0 +1,247 @@
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { v } from "convex/values";
+
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { internalMutation, mutation } from "../_generated/server";
+import { canonicalFriendPair, friendPairToken, loadFriendRequestLockByPair, loadFriendship } from "../shared/social";
+
+const FRIEND_REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function resolvedRequestToken(requestId: Id<"social_friend_requests">): string {
+  return `resolved:${requestId}`;
+}
+
+async function loadRequestById(
+  ctx: MutationCtx,
+  requestId: Id<"social_friend_requests">,
+): Promise<Doc<"social_friend_requests"> | null> {
+  return await ctx.db.get(requestId);
+}
+
+async function clearRequestLock(ctx: MutationCtx, request: Doc<"social_friend_requests">) {
+  const lock = await loadFriendRequestLockByPair(ctx, request.fromUserId, request.toUserId);
+  if (lock && lock.activeRequestId === request._id) {
+    await ctx.db.delete(lock._id);
+  }
+}
+
+async function markResolvedRequest(
+  ctx: MutationCtx,
+  request: Doc<"social_friend_requests">,
+  status: "accepted" | "rejected" | "expired",
+  respondedAt: number,
+) {
+  await clearRequestLock(ctx, request);
+
+  return ctx.db.patch(request._id, {
+    status,
+    respondedAt,
+    inviteToken: resolvedRequestToken(request._id),
+  });
+}
+
+export const sendFriendRequest = mutation({
+  args: {
+    toUserId: v.id("users"),
+  },
+  handler: async (ctx, args) => {
+    const fromUserId = await getAuthUserId(ctx);
+    if (!fromUserId) {
+      throw new Error("Not authenticated");
+    }
+    if (fromUserId === args.toUserId) {
+      throw new Error("Cannot send a friend request to yourself");
+    }
+
+    const existingFriendship = await loadFriendship(ctx, fromUserId, args.toUserId);
+    if (existingFriendship) {
+      throw new Error("Users are already friends");
+    }
+
+    const existingLock = await loadFriendRequestLockByPair(ctx, fromUserId, args.toUserId);
+    if (existingLock) {
+      if (!existingLock.activeRequestId) {
+        await ctx.db.delete(existingLock._id);
+      } else {
+        const existingRequest = await loadRequestById(ctx, existingLock.activeRequestId);
+
+        if (!existingRequest || existingRequest.status !== "pending") {
+          await ctx.db.delete(existingLock._id);
+        } else if (
+          existingRequest.fromUserId === fromUserId &&
+          existingRequest.toUserId === args.toUserId
+        ) {
+          return {
+            requestId: existingRequest._id,
+            created: false,
+          };
+        } else {
+          throw new Error("A friend request is already pending for this pair");
+        }
+      }
+    }
+
+    const now = Date.now();
+    const requestId = await ctx.db.insert("social_friend_requests", {
+      fromUserId,
+      toUserId: args.toUserId,
+      status: "pending",
+      createdAt: now,
+      expiresAt: now + FRIEND_REQUEST_TTL_MS,
+    });
+
+    await ctx.db.insert("social_friend_request_locks", {
+      userLow: canonicalFriendPair(fromUserId, args.toUserId)[0],
+      userHigh: canonicalFriendPair(fromUserId, args.toUserId)[1],
+      pairToken: friendPairToken(fromUserId, args.toUserId),
+      activeRequestId: requestId,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return {
+      requestId,
+      created: true,
+    };
+  },
+});
+
+export const acceptFriendRequest = mutation({
+  args: {
+    requestId: v.id("social_friend_requests"),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      throw new Error("Not authenticated");
+    }
+
+    const request = await ctx.db.get(args.requestId);
+    if (!request) {
+      throw new Error("Friend request not found");
+    }
+    if (request.toUserId !== userId) {
+      throw new Error("Not authorized to accept this request");
+    }
+
+    const existingFriendship = await loadFriendship(ctx, request.fromUserId, request.toUserId);
+    if (request.status === "accepted" && existingFriendship) {
+      return {
+        requestId: request._id,
+        friendshipId: existingFriendship._id,
+        created: false,
+      };
+    }
+
+    if (request.status !== "pending") {
+      throw new Error("Friend request is no longer pending");
+    }
+
+    const now = Date.now();
+    if (existingFriendship) {
+      await markResolvedRequest(ctx, request, "accepted", now);
+      return {
+        requestId: request._id,
+        friendshipId: existingFriendship._id,
+        created: false,
+      };
+    }
+
+    const [userLow, userHigh] = canonicalFriendPair(request.fromUserId, request.toUserId);
+    const friendshipId = await ctx.db.insert("social_friends", {
+      userLow,
+      userHigh,
+      friendSince: now,
+    });
+
+    await markResolvedRequest(ctx, request, "accepted", now);
+
+    return {
+      requestId: request._id,
+      friendshipId,
+      created: true,
+    };
+  },
+});
+
+export const rejectFriendRequest = mutation({
+  args: {
+    requestId: v.id("social_friend_requests"),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      throw new Error("Not authenticated");
+    }
+
+    const request = await ctx.db.get(args.requestId);
+    if (!request) {
+      throw new Error("Friend request not found");
+    }
+    if (request.toUserId !== userId) {
+      throw new Error("Not authorized to reject this request");
+    }
+
+    if (request.status === "pending") {
+      await markResolvedRequest(ctx, request, "rejected", Date.now());
+      return {
+        requestId: request._id,
+        status: "rejected" as const,
+      };
+    }
+
+    return {
+      requestId: request._id,
+      status: request.status,
+    };
+  },
+});
+
+export const expireFriendRequest = internalMutation({
+  args: {
+    requestId: v.id("social_friend_requests"),
+  },
+  handler: async (ctx, args) => {
+    const request = await ctx.db.get(args.requestId);
+    if (!request) {
+      return { requestId: args.requestId, status: "missing" as const };
+    }
+
+    if (request.status === "pending") {
+      await markResolvedRequest(ctx, request, "expired", Date.now());
+      return {
+        requestId: request._id,
+        status: "expired" as const,
+      };
+    }
+
+    return {
+      requestId: request._id,
+      status: request.status,
+    };
+  },
+});
+
+export const removeFriend = mutation({
+  args: {
+    friendUserId: v.id("users"),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      throw new Error("Not authenticated");
+    }
+    if (userId === args.friendUserId) {
+      throw new Error("Cannot remove yourself as a friend");
+    }
+
+    const friendship = await loadFriendship(ctx, userId, args.friendUserId);
+    if (!friendship) {
+      return { removed: false };
+    }
+
+    await ctx.db.delete(friendship._id);
+    return { removed: true };
+  },
+});

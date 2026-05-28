@@ -1,0 +1,254 @@
+import { useCallback, useState } from 'react';
+
+import { useConvexMutation } from '@/lib/convex/mutations';
+import { api, type Id } from '@/lib/convex/queries';
+import { toDayKey } from '@/utils/dateUtils';
+
+import { devFinanceLog } from '../devLog';
+import type { FinanceTransactionKind, FinanceTransactionRowItem } from '../types/finance.types';
+
+type FinanceKindFull = FinanceTransactionKind;
+
+type TransactionFormState = {
+  editingId: Id<'finance_transactions'> | null;
+  dayKey: string;
+  kind: FinanceKindFull;
+  accountId: Id<'finance_accounts'> | undefined;
+  categoryText: string;
+  categoryId: Id<'finance_categories'> | undefined;
+  amountText: string;
+  toAccountId: Id<'finance_accounts'> | undefined;
+};
+
+type TransactionFormSubmitArgs = {
+  dayKey: string;
+  accountId: Id<'finance_accounts'>;
+  amount: number;
+  categoryId?: Id<'finance_categories'>;
+  kind: FinanceTransactionKind;
+  toAccountId?: Id<'finance_accounts'>;
+};
+
+const initialFormState: TransactionFormState = {
+  editingId: null,
+  dayKey: toDayKey(new Date()),
+  kind: 'expense',
+  accountId: undefined,
+  categoryText: '',
+  categoryId: undefined,
+  amountText: '',
+  toAccountId: undefined,
+};
+
+export type UseTransactionFormReturn = {
+  // Form state
+  editingId: Id<'finance_transactions'> | null;
+  dayKey: string;
+  kind: FinanceKindFull;
+  accountId: Id<'finance_accounts'> | undefined;
+  categoryText: string;
+  categoryId: Id<'finance_categories'> | undefined;
+  amountText: string;
+  toAccountId: Id<'finance_accounts'> | undefined;
+  splitGroupId: string;
+
+  // Derived values
+  selectedAccount: { id: Id<'finance_accounts'>; name: string } | undefined;
+  selectedCategory: { id: Id<'finance_categories'>; name: string } | undefined;
+  parentCategories: { id: Id<'finance_categories'>; name: string }[];
+  accounts: { id: Id<'finance_accounts'>; name: string }[];
+
+  // Setters
+  setEditingId: (id: Id<'finance_transactions'> | null) => void;
+  setDayKey: (dayKey: string) => void;
+  setKind: (kind: FinanceKindFull) => void;
+  setAccountId: (id: Id<'finance_accounts'> | undefined) => void;
+  setCategoryText: (id: Id<'finance_categories'> | undefined) => void;
+  setCategoryId: (id: Id<'finance_categories'> | undefined) => void;
+  setAmountText: (text: string) => void;
+  setToAccountId: (id: Id<'finance_accounts'> | undefined) => void;
+
+  // Actions
+  setEditingTransaction: (tx: FinanceTransactionRowItem) => void;
+  resetForm: () => void;
+  onSubmit: () => Promise<boolean>;
+  handleDelete: () => Promise<boolean>;
+
+  // State
+  isSubmitting: boolean;
+  error: string | null;
+};
+
+export function useTransactionForm(
+  accounts: { id: Id<'finance_accounts'>; name: string }[],
+  parentCategories: { id: Id<'finance_categories'>; name: string }[],
+  groupId?: Id<'finance_groups'>,
+  onDelete?: (transactionId: Id<'finance_transactions'>) => Promise<void>,
+): UseTransactionFormReturn {
+  const createTransactionMutation = useConvexMutation(api["finance/transactions"].createTransaction);
+  const updateTransactionMutation = useConvexMutation(api["finance/transactions"].updateTransaction);
+
+  const [formState, setFormState] = useState<TransactionFormState>(initialFormState);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const setEditingId = useCallback((id: Id<'finance_transactions'> | null) => {
+    setFormState((prev) => ({ ...prev, editingId: id }));
+  }, []);
+
+  const setDayKey = useCallback((dayKey: string) => {
+    setFormState((prev) => ({ ...prev, dayKey }));
+  }, []);
+
+  const setKind = useCallback((kind: FinanceKindFull) => {
+    setFormState((prev) => ({ ...prev, kind }));
+  }, []);
+
+  const setAccountId = useCallback((id: Id<'finance_accounts'> | undefined) => {
+    setFormState((prev) => ({ ...prev, accountId: id }));
+  }, []);
+
+  const setCategoryId = useCallback((id: Id<'finance_categories'> | undefined) => {
+    setFormState((prev) => ({ ...prev, categoryId: id }));
+  }, []);
+
+  const setAmountText = useCallback((text: string) => {
+    setFormState((prev) => ({ ...prev, amountText: text }));
+  }, []);
+
+  const setToAccountId = useCallback((id: Id<'finance_accounts'> | undefined) => {
+    setFormState((prev) => ({ ...prev, toAccountId: id }));
+  }, []);
+
+  const resetForm = useCallback(() => {
+    setFormState(initialFormState);
+    setError(null);
+  }, []);
+
+  const selectedAccount = accounts.find((a) => a.id === formState.accountId);
+  const selectedCategory = parentCategories.find((c) => c.id === formState.categoryId);
+
+  const handleCategorySelect = useCallback(
+    (categoryId: Id<'finance_categories'> | undefined) => {
+      const cat = parentCategories.find((c) => c.id === categoryId);
+      setFormState((prev) => ({
+        ...prev,
+        categoryId,
+        categoryText: cat?.name ?? '',
+      }));
+    },
+    [parentCategories],
+  );
+
+  const setEditingTransaction = useCallback((tx: FinanceTransactionRowItem) => {
+    setFormState({
+      editingId: tx.tx.id,
+      dayKey: tx.tx.dayKey,
+      kind: tx.tx.kind,
+      accountId: tx.tx.accountId,
+      categoryText: tx.categoryName,
+      categoryId: tx.tx.categoryId,
+      amountText: String(tx.tx.amount),
+      toAccountId: tx.tx.toAccountId,
+    });
+  }, []);
+
+  const onSubmit = useCallback(async () => {
+    const amount = Number.parseFloat(formState.amountText.replace(',', '.'));
+    if (!formState.accountId || !Number.isFinite(amount) || amount <= 0) return false;
+    if (formState.kind !== 'initial_balance' && !formState.categoryId) return false;
+    if (formState.kind === 'transfer' && (!formState.toAccountId || formState.accountId === formState.toAccountId)) return false;
+
+    setIsSubmitting(true);
+    setError(null);
+
+    const t0 = Date.now();
+
+    try {
+      const payload: TransactionFormSubmitArgs & { groupId?: Id<'finance_groups'> } = {
+        dayKey: formState.dayKey,
+        accountId: formState.accountId,
+        amount,
+        ...(formState.kind !== 'initial_balance' && formState.categoryId ? { categoryId: formState.categoryId } : {}),
+        kind: formState.kind,
+        groupId,
+        ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
+      };
+
+      if (formState.editingId) {
+        await updateTransactionMutation({ transactionId: formState.editingId, ...payload });
+        devFinanceLog('form_update_ok', { ms: Date.now() - t0 });
+      } else {
+        await createTransactionMutation(payload);
+        devFinanceLog('form_create_ok', { ms: Date.now() - t0 });
+      }
+
+      setFormState(initialFormState);
+      return true;
+    } catch (e) {
+      devFinanceLog('form_submit_fail', { ms: Date.now() - t0, error: String(e) });
+      const errorMessage = e instanceof Error ? e.message : (typeof e === 'object' && e !== null && 'message' in e ? String(e.message) : 'Failed to save transaction');
+      const userFriendlyMessage = errorMessage.includes('Categoria incompatible')
+        ? 'La categoría seleccionada no es compatible con el tipo de transacción'
+        : errorMessage.includes('mismo scope')
+          ? 'La cuenta y la categoría deben ser del mismo ámbito (personal o grupo)'
+          : errorMessage.includes('no encontrado')
+            ? 'La cuenta o categoría seleccionada ya no está disponible'
+            : errorMessage.includes('saldo inicial')
+              ? 'El saldo inicial no se puede eliminar, solo modificar'
+              : errorMessage;
+      setError(userFriendlyMessage);
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [formState, createTransactionMutation, updateTransactionMutation]);
+
+  const handleDelete = useCallback(async () => {
+    if (!formState.editingId || !onDelete) return false;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await onDelete(formState.editingId);
+      setFormState(initialFormState);
+      return true;
+    } catch (e) {
+      devFinanceLog('form_delete_fail', { error: String(e) });
+      const errorMessage = e instanceof Error ? e.message : 'Failed to delete transaction';
+      setError(errorMessage);
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [formState.editingId, onDelete]);
+
+  return {
+    editingId: formState.editingId,
+    dayKey: formState.dayKey,
+    kind: formState.kind,
+    accountId: formState.accountId,
+    categoryText: formState.categoryText,
+    categoryId: formState.categoryId,
+    amountText: formState.amountText,
+    toAccountId: formState.toAccountId,
+    splitGroupId: '',
+    selectedAccount,
+    selectedCategory,
+    parentCategories,
+    accounts,
+    setEditingId,
+    setDayKey,
+    setKind,
+    setAccountId,
+    setCategoryText: handleCategorySelect,
+    setCategoryId,
+    setAmountText,
+    setToAccountId,
+    setEditingTransaction,
+    resetForm,
+    onSubmit,
+    handleDelete,
+    isSubmitting,
+    error,
+  };
+}

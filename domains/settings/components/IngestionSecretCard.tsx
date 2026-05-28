@@ -1,0 +1,62 @@
+import { t } from '@/i18n';
+import { Body, Button, Caption } from '@/ui/components';
+import { Stack } from '@/ui/layout';
+import { useTheme } from '@/ui/theme';
+import { View } from 'react-native';
+
+interface IngestionSecretCardProps {
+  secret: string | null | undefined;
+  isGenerating: boolean;
+  isRegenerating: boolean;
+  onCopy: () => void;
+  onRegenerate: () => void;
+}
+
+export function IngestionSecretCard({
+  secret,
+  isGenerating,
+  isRegenerating,
+  onCopy,
+  onRegenerate,
+}: IngestionSecretCardProps) {
+  const { colors, tokens } = useTheme();
+
+  return (
+    <Stack space={12}>
+      <Caption color="subtext">{t('settings.external_secret_description')}</Caption>
+      <View
+        style={{
+          borderWidth: 1.5,
+          borderColor: colors.border,
+          borderRadius: tokens.radius.md,
+          backgroundColor: colors.accentSoft,
+          paddingHorizontal: 12,
+          paddingVertical: 10,
+        }}
+      >
+        <Body style={{ fontFamily: 'monospace' }}>
+          {secret ?? t('settings.external_secret_loading')}
+        </Body>
+      </View>
+      <Caption color="danger">{t('settings.external_secret_private_warning')}</Caption>
+      <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Button
+            label={t('settings.external_secret_copy')}
+            variant="edit"
+            onPress={onCopy}
+            disabled={!secret || isGenerating || isRegenerating}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button
+            label={t('settings.external_secret_regenerate_action')}
+            variant="danger"
+            onPress={onRegenerate}
+            disabled={isGenerating || isRegenerating}
+          />
+        </View>
+      </View>
+    </Stack>
+  );
+}

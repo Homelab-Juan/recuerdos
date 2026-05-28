@@ -6,6 +6,7 @@ export { HistoryList } from './components/history/HistoryList';
 export { InjectionCycleCard } from './components/history/InjectionCycleCard';
 export { HealthSetupCard } from './components/setup/HealthSetupCard';
 export { HealthDashboardScreen } from './dashboardScreen';
+export { HealthSettingsScreen } from './settingsScreen';
 export { EntryEditModal } from './editors/EntryEditModal';
 export { InjectionDayEditor } from './editors/InjectionDayEditor';
 export { HealthHistoryScreen } from './historyScreen';
