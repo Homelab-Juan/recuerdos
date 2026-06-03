@@ -63,6 +63,13 @@ export function SocialHubScreen() {
           onSubmit={() => void submitFriendRequest()}
         />
 
+        <FriendsListCard
+          friendRows={friendRows}
+          isLoading={isLoading}
+          onRemoveFriend={(friendUserId) => removeFriend(friendUserId)}
+          activeActionId={activeRequestActionId}
+        />
+
         <PendingRequestsCard
           incomingRows={incomingRows}
           outgoingRows={outgoingRows}
@@ -71,13 +78,6 @@ export function SocialHubScreen() {
           activeRequestActionId={activeRequestActionId}
           onAccept={(requestId) => void acceptRequest(requestId)}
           onReject={(requestId) => void rejectRequest(requestId)}
-        />
-
-        <FriendsListCard
-          friendRows={friendRows}
-          isLoading={isLoading}
-          onRemoveFriend={(friendUserId) => removeFriend(friendUserId)}
-          activeActionId={activeRequestActionId}
         />
       </Stack>
     </Screen>
