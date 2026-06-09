@@ -57,7 +57,7 @@ function Scrollable({
       duration: 200,
       useNativeDriver: true,
     }).start();
-  }, [showLeftArrow]);
+  }, [showLeftArrow, leftOpacity]);
 
   useEffect(() => {
     Animated.timing(rightOpacity, {
@@ -65,7 +65,7 @@ function Scrollable({
       duration: 200,
       useNativeDriver: true,
     }).start();
-  }, [showRightArrow]);
+  }, [showRightArrow, rightOpacity]);
 
   const handleScroll = (event: any) => {
     const offsetX = event.nativeEvent.contentOffset.x;

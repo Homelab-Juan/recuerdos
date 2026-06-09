@@ -89,7 +89,7 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
     visible && friendIds.length > 0 ? { userIds: friendIds } : 'skip',
   );
 
-  const activeGrants = (grants ?? []) as FinanceGrantListItem[];
+  const activeGrants = useMemo(() => (grants ?? []) as FinanceGrantListItem[], [grants]);
   const granteeIds = useMemo(
     () => activeGrants.map((g) => g.granteeId),
     [activeGrants],

@@ -8,7 +8,6 @@ import {
   coerceTransactionFromDoc,
   dayKeyToUtcMs,
   type FinanceSplitStatus,
-  type FinanceTransactionData,
   type FinanceTransactionKind,
   MAX_SCOPED_QUERY_ROWS,
   normalizeExternalRef,

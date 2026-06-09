@@ -195,7 +195,7 @@ export function SortableList<T>({
   // Update shared heights when measurements change
   useEffect(() => {
     heightsShared.value = heightsArray;
-  }, [heightsArray]);
+  }, [heightsArray, heightsShared]);
 
   const handleMeasure = useCallback((key: string, height: number) => {
     setMeasuredHeights((prev) => {

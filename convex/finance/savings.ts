@@ -15,28 +15,6 @@ export type FinanceSavingData = {
   targetDate?: string;
 };
 
-function assertUserHasAccess(
-  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-): void {
-  if (record.userId === userId) return;
-  if (record.groupId && userGroupIds.includes(record.groupId)) return;
-  throw new Error("Elemento no encontrado");
-}
-
-async function requireOwnedSaving(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-  savingId: Id<"finance_savings">,
-): Promise<Doc<"finance_savings">> {
-  const saving = await ctx.db.get(savingId);
-  if (!saving || saving.isDeleted) throw new Error("Elemento no encontrado");
-  assertUserHasAccess(saving, userId, userGroupIds);
-  return saving;
-}
-
 function readSavingData(item: Doc<"finance_savings">): FinanceSavingData {
   return {
     name: item.name,

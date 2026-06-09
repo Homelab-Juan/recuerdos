@@ -81,7 +81,7 @@ export function LoanFormModal({ visible, onClose, form, accounts }: LoanFormModa
     >
       <Input label={t('finance.loan_name')} value={form.name} onChangeText={form.setName} placeholder="Préstamo coche" editable={!isReadOnly} />
       <Input label={t('finance.principal')} value={form.principal} onChangeText={form.setPrincipal} placeholder="10000" keyboardType="decimal-pad" editable={!isReadOnly} />
-      <Input label={t('finance.interest_rate')} value={form.interestRate} onChangeText={form.setInterestRate} placeholder="5" keyboardType="decimal-pad" editable={!isReadOnly} />
+      <Input label={t('finance.loan_interest_rate')} value={form.interestRate} onChangeText={form.setInterestRate} placeholder="5" keyboardType="decimal-pad" editable={!isReadOnly} />
       <Input label={t('finance.term_months')} value={form.termMonths} onChangeText={form.setTermMonths} placeholder="60" keyboardType="number-pad" editable={!isReadOnly} />
       <Input label={t('finance.start_date')} value={form.startDate} onChangeText={form.setStartDate} placeholder="YYYY-MM-DD" editable={!isReadOnly} />
 

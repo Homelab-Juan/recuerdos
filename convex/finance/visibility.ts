@@ -313,21 +313,6 @@ function applyTransactionToAccountBalance(
   return -tx.amount;
 }
 
-function parseMonthKey(monthKey: string): { year: number; month: number } {
-  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
-  if (!match) {
-    throw new Error("monthKey invalido");
-  }
-
-  const year = Number.parseInt(match[1], 10);
-  const month = Number.parseInt(match[2], 10);
-  if (month < 1 || month > 12) {
-    throw new Error("monthKey invalido");
-  }
-
-  return { year, month };
-}
-
 function groupTotalsByCategory(
   categories: Doc<"finance_categories">[],
   baseTotals: Map<Id<"finance_categories">, number>,

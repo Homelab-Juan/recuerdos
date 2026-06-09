@@ -160,10 +160,6 @@ export function ShareAccountModal({ visible, onClose, account }: ShareAccountMod
     }
   };
 
-  const selectedFriend = shareState.selectedFriendId
-    ? shareState.friends.find((f) => f.friendUserId === shareState.selectedFriendId) ?? null
-    : null;
-
   if (!account) {
     return null;
   }

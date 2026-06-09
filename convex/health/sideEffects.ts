@@ -1,17 +1,13 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth, requireHealthEventOwner } from "../authHelpers";
 import {
   eventToSideEffectRow,
-  readAnySideEffects,
   sanitizeSideEffects,
   getUserHealthTrackers,
-  getTrackersByType,
   coerceMedication,
   sideEffectEntryValidator,
-  SIDE_EFFECT_OPTIONS,
   HistorySideEffectRow,
   getHealthSubtype,
 } from "./eventUtils";

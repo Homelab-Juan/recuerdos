@@ -62,7 +62,6 @@ export const updateTransaction = mutation({
       throw new Error("Movimiento no encontrada");
     }
     const transactionUserId = currentAccountAccess?.isShared ? currentAccountAccess.ownerId : current.userId;
-    const transactionGroupId = current.groupId;
 
     const tx = coerceTransactionFromDoc(current);
     if (!tx) throw new Error("Evento no es una movimiento financiera valida");

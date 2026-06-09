@@ -1,7 +1,6 @@
 import type { Id } from "../../_generated/dataModel";
 
 import type { DomainShareContract } from "./contracts";
-import { canonicalFriendPair } from "./helpers";
 import type {
     AccessResolutionAllowedResult,
     AccessResolutionDeniedResult,
@@ -161,4 +160,4 @@ export function createResolverTestHelpers(): ResolverTestHelpers {
   };
 }
 
-export { canonicalFriendPair };
+

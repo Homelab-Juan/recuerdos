@@ -32,16 +32,6 @@ function calculateMonthlyPayment(principal: number, interestRate: number, termMo
   return (principal * monthlyRate * factor) / (factor - 1);
 }
 
-function assertUserHasAccess(
-  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-): void {
-  if (record.userId === userId) return;
-  if (record.groupId && userGroupIds.includes(record.groupId)) return;
-  throw new Error("Elemento no encontrado");
-}
-
 async function requireOwnedLoan(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,

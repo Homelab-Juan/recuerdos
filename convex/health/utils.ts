@@ -1,19 +1,14 @@
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import { mutation, query } from "../_generated/server";
+import { mutation } from "../_generated/server";
 import { requireAuth, requireHealthEventOwner } from "../authHelpers";
 import { mergeOccurredAtWithDayKey, isValidDayKey, dayDiff } from "../shared/dateUtils";
 import {
-  eventIsInjection,
   readAnyInjectionPayload,
   getHealthSubtype,
 } from "./eventUtils";
 import {
   INJECTION_CYCLE_LENGTH,
   MAX_TRACKER_EVENT_ROWS,
-  MEDICATION_OPTIONS,
-  SIDE_EFFECT_OPTIONS,
-  MEASUREMENT_FIELDS,
 } from "../shared/constants";
 
 export const updateEntryDayKey = mutation({

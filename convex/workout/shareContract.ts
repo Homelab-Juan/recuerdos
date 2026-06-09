@@ -12,14 +12,12 @@ export const WORKOUT_SHARE_DOMAIN_ID = "workouts";
 export const WORKOUT_STEPS_CAPABILITY = "workout.steps";
 export const WORKOUT_SESSIONS_CAPABILITY = "workout.sessions";
 
-const WORKOUT_CAPABILITIES = [WORKOUT_STEPS_CAPABILITY, WORKOUT_SESSIONS_CAPABILITY] as const;
+export type WorkoutCapability = typeof WORKOUT_STEPS_CAPABILITY | typeof WORKOUT_SESSIONS_CAPABILITY;
 export const WORKOUT_SHARE_MAX_FANOUT = 100;
 export const WORKOUT_CONTRACT_BOUNDS = {
   maxFanout: WORKOUT_SHARE_MAX_FANOUT,
   maxVisibleEntities: WORKOUT_SHARE_MAX_FANOUT * 2,
-} as const;
-
-export type WorkoutCapability = (typeof WORKOUT_CAPABILITIES)[number];
+};
 
 export interface WorkoutStepSource {
   entryId: string;
@@ -109,7 +107,7 @@ export interface WorkoutWeeklyReadProjection {
   weeks: WorkoutWeekProjection[];
 }
 
-export interface WorkoutDomainShareContractDependencies extends WorkoutShareLookup {}
+export type WorkoutDomainShareContractDependencies = WorkoutShareLookup;
 
 interface NormalizedWorkoutEntryBase {
   ownerId: Id<"users">;

@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
-import { collectSharedDocs, loadSharedCategorySnapshots, loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { loadSharedCategorySnapshots, loadSharedFinanceSnapshots } from "./sharedVisibility";
 
 function normalizeName(value: string): string {
   const name = value.trim();

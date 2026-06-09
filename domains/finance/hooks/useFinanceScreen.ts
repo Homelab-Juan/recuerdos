@@ -77,7 +77,7 @@ export function useFinanceScreen(options: UseFinanceScreenOptions = {}): UseFina
     } else {
       setMonth((m) => m - 1);
     }
-  }, []);
+  }, [month]);
 
   const handleNext = useCallback(() => {
     if (month === 12) {
@@ -86,7 +86,7 @@ export function useFinanceScreen(options: UseFinanceScreenOptions = {}): UseFina
     } else {
       setMonth((m) => m + 1);
     }
-  }, []);
+  }, [month]);
 
   const scope = useFinanceScope();
 

@@ -1,10 +1,8 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth, requireHealthEventOwner } from "../authHelpers";
 import { ensureTracker } from "../shared/trackerUtils";
-import { toDayKey } from "../shared/dateUtils";
 import { eventIsSteps, getUserHealthTrackers } from "./eventUtils";
 import {
   validateStepsGoal,

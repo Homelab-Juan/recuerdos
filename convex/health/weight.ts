@@ -1,6 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth, requireHealthEventOwner } from "../authHelpers";
 import { ensureTracker } from "../shared/trackerUtils";
@@ -10,7 +9,6 @@ import {
   getLatestWeightForTracker,
   getUserHealthTrackers,
   estimateGoalDayKey,
-  MEDICATION_OPTIONS,
 } from "./eventUtils";
 import {
   MEASUREMENT_FIELDS,

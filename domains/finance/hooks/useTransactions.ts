@@ -78,8 +78,7 @@ export function useTransactions(args: UseTransactionsArgs) {
       args.kind,
       args.monthKey,
       args.splitGroupId,
-      scopeQueryParams.groupId,
-      scopeQueryParams.scope,
+      scopeQueryParams,
     ],
   );
 

@@ -10,14 +10,14 @@ import {
   WORKOUT_NAV_ITEMS,
 } from '@/lib/navigation';
 import { BottomNav } from '@/ui/components/BottomNav';
-import { ThemeProvider, useTheme } from '@/ui/theme';
+import { useTheme } from '@/ui/theme';
 import { themes } from '@/ui/theme/themes';
 import { V, VFont } from '@/ui/theme/victorianTokens';
 import { WallpaperBackground } from '@/ui/victorian';
 import { Authenticated } from 'convex/react';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { t } from '@/i18n';
 
 function BottomNavigation() {

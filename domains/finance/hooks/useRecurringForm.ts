@@ -192,6 +192,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
     categoryId,
     dayOfMonth,
     editingRecurringId,
+    hour,
     kind,
     name,
     resetForm,

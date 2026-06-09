@@ -160,10 +160,6 @@ export function ShareCategoryModal({ visible, onClose, category }: ShareCategory
     }
   };
 
-  const selectedFriend = shareState.selectedFriendId
-    ? shareState.friends.find((f) => f.friendUserId === shareState.selectedFriendId) ?? null
-    : null;
-
   if (!category) {
     return null;
   }

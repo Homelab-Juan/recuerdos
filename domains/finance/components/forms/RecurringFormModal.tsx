@@ -1,6 +1,5 @@
 import { t } from '@/i18n';
 import { Body, Button, Input, SharedEditorModal } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
 import { Alert, useWindowDimensions, View } from 'react-native';
 
 import type { UseRecurringFormReturn } from '../../hooks/useRecurringForm';
@@ -15,7 +14,6 @@ type RecurringFormModalProps = {
 };
 
 export function RecurringFormModal({ visible, onClose, form, accounts, categories }: RecurringFormModalProps) {
-  const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
   const verticalPadding = 12;

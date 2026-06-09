@@ -12,7 +12,7 @@ interface ThemeSelectorProps {
 }
 
 export function ThemeSelector({ currentTheme, availableThemes, onThemeChange }: ThemeSelectorProps) {
-  const { colors, tokens } = useTheme();
+  const { colors } = useTheme();
 
   return (
     <Stack space={12}>

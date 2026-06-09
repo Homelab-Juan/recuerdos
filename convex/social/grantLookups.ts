@@ -6,7 +6,6 @@ import type {
     BilateralResolvedGrant,
     GroupResolvedGrant,
 } from "../shared/social";
-import { isActiveGroupMembership } from "../shared/social";
 
 const LOOKUP_LIMIT = 100;
 

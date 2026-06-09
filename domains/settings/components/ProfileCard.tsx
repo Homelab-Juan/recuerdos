@@ -1,6 +1,5 @@
 import { t } from '@/i18n';
 import { Caption, TitleL, TitleM } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
 import { OvalFrame } from '@/ui/victorian';
 import { Image, View } from 'react-native';
 
@@ -12,8 +11,6 @@ interface ProfileCardProps {
 }
 
 export function ProfileCard({ name, email, image, initials }: ProfileCardProps) {
-  const { colors } = useTheme();
-
   return (
     <View style={{ alignItems: 'center', gap: 16 }}>
       <OvalFrame size={92}>

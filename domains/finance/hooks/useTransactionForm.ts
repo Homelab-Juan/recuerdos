@@ -202,7 +202,7 @@ export function useTransactionForm(
     } finally {
       setIsSubmitting(false);
     }
-  }, [formState, createTransactionMutation, updateTransactionMutation]);
+  }, [formState, createTransactionMutation, updateTransactionMutation, groupId]);
 
   const handleDelete = useCallback(async () => {
     if (!formState.editingId || !onDelete) return false;

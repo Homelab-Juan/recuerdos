@@ -72,7 +72,7 @@ export function adaptFinanceReadModel(
   };
 }
 
-export interface FinanceDomainShareContractDependencies extends FinanceShareTraversalLookup {}
+export type FinanceDomainShareContractDependencies = FinanceShareTraversalLookup;
 
 export function createFinanceDomainShareContract(
   dependencies: FinanceDomainShareContractDependencies,

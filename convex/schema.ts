@@ -126,60 +126,6 @@ const trackerEventDataValidator = v.union(
   }),
 );
 
-const healthStepsTrackerConfigValidator = v.object({
-  unit: v.optional(v.literal("steps")),
-  defaultDailyGoalSteps: v.optional(v.number()),
-  monthlyGoals: v.optional(
-    v.record(
-      v.string(),
-      v.object({
-        goal: v.number(),
-        updatedAt: v.number(),
-      }),
-    ),
-  ),
-  // Legacy fields — tolerated on reads, never written back:
-  goalDaily: v.optional(v.number()),
-  monthlyGoalDailySteps: v.optional(v.number()),
-});
-
-const healthWeightTrackerConfigValidator = v.object({
-  unit: v.optional(v.literal("kg")),
-});
-
-const healthCaloriesTrackerConfigValidator = v.object({
-  unit: v.optional(v.literal("cal")),
-  goalDaily: v.optional(v.number()),
-  goalDailyCalories: v.optional(v.number()),
-});
-
-const healthMedicationTrackerConfigValidator = v.object({
-  selectedMedication: v.optional(
-    v.union(
-      v.literal("mounjaro"),
-      v.literal("ozempic"),
-      v.literal("wegovy"),
-      v.literal("zepbound"),
-      v.literal("semaglutide"),
-      v.literal("tirzepatide"),
-      v.literal("none"),
-    ),
-  ),
-  intervalDays: v.optional(v.number()),
-});
-
-const healthMeasurementTrackerConfigValidator = v.object({
-  fields: v.optional(v.array(v.string())),
-});
-
-const userTrackerConfigValidator = v.union(
-  healthStepsTrackerConfigValidator,
-  healthWeightTrackerConfigValidator,
-  healthCaloriesTrackerConfigValidator,
-  healthMedicationTrackerConfigValidator,
-  healthMeasurementTrackerConfigValidator,
-);
-
 const socialFriendRequestStatusValidator = v.union(
   v.literal("pending"),
   v.literal("accepted"),

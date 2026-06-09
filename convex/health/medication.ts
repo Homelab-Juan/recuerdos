@@ -1,25 +1,18 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth, requireHealthEventOwner } from "../authHelpers";
 import {
   eventIsInjection,
   readAnyInjectionPayload,
-  readAnySideEffects,
-  sanitizeSideEffects,
-  readEffectNotes,
   readHealthSideEffects,
   getHealthSubtype,
   isObjectLike,
   upsertInjectionCycleDayEffects,
   getTrackersByType,
   getUserHealthTrackers,
-  SIDE_EFFECT_OPTIONS,
   coerceMedication,
   sideEffectEntryValidator,
-  HistorySideEffectRow,
-  MedicationOption,
   SideEffectEntry,
 } from "./eventUtils";
 import {
