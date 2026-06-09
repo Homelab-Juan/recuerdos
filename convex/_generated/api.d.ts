@@ -10,7 +10,6 @@
 
 import type * as auth from "../auth.js";
 import type * as authHelpers from "../authHelpers.js";
-import type * as calendar from "../calendar.js";
 import type * as finance_accounts from "../finance/accounts.js";
 import type * as finance_categories from "../finance/categories.js";
 import type * as finance_createTransaction from "../finance/createTransaction.js";
@@ -42,10 +41,8 @@ import type * as health_sideEffects from "../health/sideEffects.js";
 import type * as health_steps from "../health/steps.js";
 import type * as health_utils from "../health/utils.js";
 import type * as health_weight from "../health/weight.js";
-import type * as health_workouts from "../health/workouts.js";
 import type * as http from "../http.js";
 import type * as publicIngestion from "../publicIngestion.js";
-import type * as routines from "../routines.js";
 import type * as shared_constants from "../shared/constants.js";
 import type * as shared_dateUtils from "../shared/dateUtils.js";
 import type * as shared_monthlyGoalResolver from "../shared/monthlyGoalResolver.js";
@@ -67,8 +64,13 @@ import type * as social_grants from "../social/grants.js";
 import type * as social_groups from "../social/groups.js";
 import type * as social_revocations from "../social/revocations.js";
 import type * as users from "../users.js";
+import type * as workout_calendar from "../workout/calendar.js";
+import type * as workout_helpers from "../workout/helpers.js";
+import type * as workout_index from "../workout/index.js";
+import type * as workout_routines from "../workout/routines.js";
 import type * as workout_shareContract from "../workout/shareContract.js";
-import type * as workoutLogs from "../workoutLogs.js";
+import type * as workout_workoutLogs from "../workout/workoutLogs.js";
+import type * as workout_workouts from "../workout/workouts.js";
 
 import type {
   ApiFromModules,
@@ -79,7 +81,6 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   authHelpers: typeof authHelpers;
-  calendar: typeof calendar;
   "finance/accounts": typeof finance_accounts;
   "finance/categories": typeof finance_categories;
   "finance/createTransaction": typeof finance_createTransaction;
@@ -111,10 +112,8 @@ declare const fullApi: ApiFromModules<{
   "health/steps": typeof health_steps;
   "health/utils": typeof health_utils;
   "health/weight": typeof health_weight;
-  "health/workouts": typeof health_workouts;
   http: typeof http;
   publicIngestion: typeof publicIngestion;
-  routines: typeof routines;
   "shared/constants": typeof shared_constants;
   "shared/dateUtils": typeof shared_dateUtils;
   "shared/monthlyGoalResolver": typeof shared_monthlyGoalResolver;
@@ -136,8 +135,13 @@ declare const fullApi: ApiFromModules<{
   "social/groups": typeof social_groups;
   "social/revocations": typeof social_revocations;
   users: typeof users;
+  "workout/calendar": typeof workout_calendar;
+  "workout/helpers": typeof workout_helpers;
+  "workout/index": typeof workout_index;
+  "workout/routines": typeof workout_routines;
   "workout/shareContract": typeof workout_shareContract;
-  workoutLogs: typeof workoutLogs;
+  "workout/workoutLogs": typeof workout_workoutLogs;
+  "workout/workouts": typeof workout_workouts;
 }>;
 
 /**
