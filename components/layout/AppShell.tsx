@@ -75,12 +75,7 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
       <Stack.Screen name="workouts" options={sharedHeaderOptions} />
       <Stack.Screen name="routines" options={sharedHeaderOptions} />
       <Stack.Screen name="health" options={sharedHeaderOptions} />
-      <Stack.Screen name="health/history" options={sharedHeaderOptions} />
-      <Stack.Screen name="health/settings" options={sharedHeaderOptions} />
       <Stack.Screen name="finance" options={sharedHeaderOptions} />
-      <Stack.Screen name="finance/movimientos" options={sharedHeaderOptions} />
-      <Stack.Screen name="finance/planificacion" options={sharedHeaderOptions} />
-      <Stack.Screen name="finance/cuentas" options={sharedHeaderOptions} />
       <Stack.Screen name="social" options={sharedHeaderOptions} />
       <Stack.Screen
         name="settings/user"

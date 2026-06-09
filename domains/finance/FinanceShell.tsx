@@ -1,4 +1,5 @@
-import { CuentasScreen, useFinanceSetupStatus } from '@/domains/finance';
+import { CuentasScreen } from '@/domains/finance/screens/CuentasScreen';
+import { useFinanceSetupStatus } from '@/domains/finance/hooks/useFinanceSetupStatus';
 import { FinanceScopeProvider } from '@/domains/finance/context/FinanceScopeProvider';
 import { t } from '@/i18n';
 import { Body } from '@/ui/components';
