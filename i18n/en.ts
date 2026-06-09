@@ -22,6 +22,7 @@ const en = {
     value_not_available: "--",
   },
   tabs: {
+    home: "Home",
     workouts: "Workouts",
     routines: "Routines",
     health: "Health",
