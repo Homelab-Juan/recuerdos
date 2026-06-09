@@ -1,4 +1,5 @@
 import { useTheme } from '@/ui/theme';
+import { t } from '@/i18n';
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
   Animated,
@@ -70,7 +71,7 @@ export function Sidebar({ isOpen, onClose, items }: SidebarProps) {
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdropOpacity }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Cerrar menu lateral"
+          accessibilityLabel={t('accessibility.close_sidebar')}
           onPress={onClose}
           style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.36)' }]}
         />
@@ -88,7 +89,7 @@ export function Sidebar({ isOpen, onClose, items }: SidebarProps) {
         }}
       >
         <Animated.View style={containerStyle}>
-          <Text style={[styles.title, { color: colors.text }]}>Secciones</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{t('sidebar.sections')}</Text>
 
           <View style={[styles.divider, { backgroundColor: dividerColor }]} />
 

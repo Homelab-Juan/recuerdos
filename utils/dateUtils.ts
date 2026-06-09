@@ -7,6 +7,11 @@ export function toDayKey(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** Returns the canonical day key for today. */
+export function getTodayKey(): string {
+  return toDayKey(new Date());
+}
+
 /** Converts a "YYYY-MM-DD" day key back to a Date at noon (avoids midnight DST shifts). */
 export function dayKeyToDate(dayKey: string): Date {
   return new Date(dayKey + 'T12:00:00');

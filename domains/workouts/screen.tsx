@@ -1,9 +1,10 @@
 import { DayPlannerModal } from '@/domains/workouts/components/DayPlannerModal';
-import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
+import { useKeyboardAction } from '@/ui/components/KeyboardToolbar';
 import { WorkoutsCard } from '@/domains/workouts';
 import { DayStripDatePicker } from '@/domains/workouts/components/DayStripDatePicker';
 import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
-import { getTodayKey, useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
+import { getTodayKey } from '@/utils/dateUtils';
+import { useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { t } from '@/i18n';
 import { Badge, Body, Button, Caption, Card, Input, ScreenHeader, ThemedCard, TitleM } from '@/ui/components';
 import { Pencil } from 'lucide-react-native';

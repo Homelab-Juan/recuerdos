@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { SortableList } from '@/components/ui/SortableList';
+import { SortableList } from '@/ui/components/SortableList';
 import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';

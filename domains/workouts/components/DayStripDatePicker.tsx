@@ -1,4 +1,4 @@
-import { getTodayKey } from '@/domains/workouts/hooks/useWorkoutDay';
+import { getTodayKey } from '@/utils/dateUtils';
 import { ThemedFrame } from '@/ui/components';
 import { toDayKey } from '@/utils/dateUtils';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';

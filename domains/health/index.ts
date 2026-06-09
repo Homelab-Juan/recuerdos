@@ -1,14 +1,5 @@
-export { HealthActivityTimelineCard } from './components/dashboard/HealthActivityTimelineCard';
-export { HealthDashboardSection } from './components/dashboard/HealthDashboardSection';
-export { HealthQuickActionsCard } from './components/dashboard/HealthQuickActionsCard';
-export { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
-export { HistoryList } from './components/history/HistoryList';
-export { InjectionCycleCard } from './components/history/InjectionCycleCard';
-export { HealthSetupCard } from './components/setup/HealthSetupCard';
 export { HealthDashboardScreen } from './dashboardScreen';
 export { HealthSettingsScreen } from './settingsScreen';
-export { EntryEditModal } from './editors/EntryEditModal';
-export { InjectionDayEditor } from './editors/InjectionDayEditor';
 export { HealthHistoryScreen } from './historyScreen';
 export * from './hooks';
 export * from './types/health.types';

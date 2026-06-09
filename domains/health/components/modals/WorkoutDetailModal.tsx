@@ -71,12 +71,12 @@ export function WorkoutDetailModal({
   const queryArg = workoutId && workoutId !== '' ? { workoutId: workoutId as Id<'fitness_workouts'> } : 'skip';
 
   const workout = useCachedQuery(
-     api["health/workouts"].getWorkoutDetail,
+     api.workout.workouts.getWorkoutDetail,
     queryArg,
   );
 
-   const updateUserMeta = useConvexMutation(api["health/workouts"].updateWorkoutUserMetadata);
-  const deleteWorkout = useConvexMutation(api["health/workouts"].deleteWorkout);
+    const updateUserMeta = useConvexMutation(api.workout.workouts.updateWorkoutUserMetadata);
+   const deleteWorkout = useConvexMutation(api.workout.workouts.deleteWorkout);
 
   useEffect(() => {
     if (workout && visible) {

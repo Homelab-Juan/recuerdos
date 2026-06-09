@@ -5,6 +5,7 @@ import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useRouter } from 'expo-router';
 import { Alert, Pressable, View } from 'react-native';
+import { t } from '@/i18n';
 import '../../global.css';
 
 function HomeScreen() {
@@ -18,13 +19,13 @@ function HomeScreen() {
       return;
     }
 
-    Alert.alert(card.title, 'Esta seccion estara disponible pronto.');
+    Alert.alert(card.title, t('home.section_coming_soon'));
   };
 
   return (
     <Screen scrollable>
       <Stack space={16}>
-        <ScreenHeader title="Inicio" subtitle="Resumen rapido de tus dominios activos." />
+        <ScreenHeader title={t('home.title')} subtitle={t('home.subtitle')} />
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 }}>
           {domainCards.map((card) => (

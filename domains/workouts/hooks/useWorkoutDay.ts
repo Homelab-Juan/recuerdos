@@ -1,4 +1,4 @@
-import { useActivityDay } from '@/domains/activity/hooks/useActivityDay';
+import { useActivityDay } from '@/hooks/useActivityDay';
 import type { Exercise, Log, NoteDoc, Routine } from '@/domains/workouts/types/workout.types';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
@@ -7,10 +7,6 @@ import { toDayKey } from '@/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 // ─── Dev telemetry (dev-only, no-op in prod) ──────────────────────────────────
-
-export function getTodayKey() {
-  return toDayKey(new Date());
-}
 
 function devLog(event: string, data?: Record<string, unknown>) {
   if (__DEV__) console.log(`[workout] ${event}`, data);
@@ -52,34 +48,34 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const monthKey = monthKeyFromDayKey(selectedDayKey);
 
   // ── Server subscriptions ────────────────────────────────────────────────
-  const dayContext = useCachedQuery(api.calendar.getTodayContext, { dayKey: selectedDayKey });
+  const dayContext = useCachedQuery(api.workout.calendar.getTodayContext, { dayKey: selectedDayKey });
   const routineId: Id<'fitness_routines'> | undefined = dayContext?.routine._id;
 
   const exercises = useCachedQuery(
-    api.routines.getExercises,
+    api.workout.routines.getExercises,
     routineId ? { routineId } : 'skip',
   ) as Exercise[] | undefined;
 
-  const sessionData = useCachedQuery(api.workoutLogs.getSessionData, { dayKey: selectedDayKey });
+  const sessionData = useCachedQuery(api.workout.workoutLogs.getSessionData, { dayKey: selectedDayKey });
 
   const exerciseIds = exercises?.map((e) => e._id);
 
   const previousLogs = useCachedQuery(
-    api.workoutLogs.getPreviousLogsForExercises,
+    api.workout.workoutLogs.getPreviousLogsForExercises,
     exerciseIds && exerciseIds.length > 0
       ? { exerciseIds, beforeDayKey: selectedDayKey }
       : 'skip',
   );
 
   const previousNotes = useCachedQuery(
-    api.workoutLogs.getPreviousNotesForExercises,
+    api.workout.workoutLogs.getPreviousNotesForExercises,
     exerciseIds && exerciseIds.length > 0
       ? { exerciseIds, beforeDayKey: selectedDayKey }
       : 'skip',
   );
 
   const plannerRoutinesData = useCachedQuery(
-    api.routines.listAll,
+    api.workout.routines.listAll,
     plannerVisible ? {} : 'skip',
   );
 
@@ -90,7 +86,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const stripStartKey = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 365));
   const stripEndKey   = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7));
 
-  const weekVolume = useCachedQuery(api.workoutLogs.getVolumeForRange, {
+  const weekVolume = useCachedQuery(api.workout.workoutLogs.getVolumeForRange, {
     startKey: stripStartKey,
     endKey: stripEndKey,
   });
@@ -107,10 +103,10 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   );
 
   // ── Mutations ───────────────────────────────────────────────────────────
-  const logSet = useConvexMutation(api.workoutLogs.logSet);
-  const upsertNote = useConvexMutation(api.workoutLogs.upsertExerciseNote);
-  const assignRoutine = useConvexMutation(api.calendar.assignRoutine);
-  const unassignDay = useConvexMutation(api.calendar.unassignDay);
+  const logSet = useConvexMutation(api.workout.workoutLogs.logSet);
+  const upsertNote = useConvexMutation(api.workout.workoutLogs.upsertExerciseNote);
+  const assignRoutine = useConvexMutation(api.workout.calendar.assignRoutine);
+  const unassignDay = useConvexMutation(api.workout.calendar.unassignDay);
   const setMonthlyStepsGoal = useConvexMutation(api["health/steps"].setMonthlyStepsGoal);
 
   const [editingStepsGoal, setEditingStepsGoal] = useState(false);

@@ -9,20 +9,20 @@ describe('Module structure', () => {
     expect(fs.existsSync(path.join(PROJECT_ROOT, 'hooks/useViewer.ts'))).toBe(true);
   });
 
-  it('useHomeData hook exists', () => {
-    expect(fs.existsSync(path.join(PROJECT_ROOT, 'hooks/useHomeData.ts'))).toBe(true);
+  it('useHomeData hook exists in domain', () => {
+    expect(fs.existsSync(path.join(PROJECT_ROOT, 'domains/home/hooks/useHomeData.ts'))).toBe(true);
   });
 
-  it('useUserSettings hook exists', () => {
-    expect(fs.existsSync(path.join(PROJECT_ROOT, 'hooks/useUserSettings.ts'))).toBe(true);
+  it('useUserSettings hook exists in domain', () => {
+    expect(fs.existsSync(path.join(PROJECT_ROOT, 'domains/settings/hooks/useUserSettings.ts'))).toBe(true);
   });
 
   it('Domain registry exists', () => {
     expect(fs.existsSync(path.join(PROJECT_ROOT, 'domains/index.ts'))).toBe(true);
   });
 
-  it('ExerciseForm exists in UI', () => {
-    expect(fs.existsSync(path.join(PROJECT_ROOT, 'components/ui/ExerciseForm.tsx'))).toBe(true);
+  it('ExerciseForm exists in workouts domain', () => {
+    expect(fs.existsSync(path.join(PROJECT_ROOT, 'domains/workouts/components/ExerciseForm.tsx'))).toBe(true);
   });
 });
 
@@ -57,14 +57,14 @@ describe('Domain registry exports', () => {
 });
 
 describe('Hook exports', () => {
-  it('useHomeData exports DomainCard type', () => {
-    const content = fs.readFileSync(path.join(PROJECT_ROOT, 'hooks/useHomeData.ts'), 'utf-8');
+  it('useHomeData exports DomainCard type from domain', () => {
+    const content = fs.readFileSync(path.join(PROJECT_ROOT, 'domains/home/hooks/useHomeData.ts'), 'utf-8');
     expect(content).toContain('export type DomainCard');
     expect(content).toContain('export function useHomeData');
   });
 
-  it('useUserSettings exports useUserSettings function', () => {
-    const content = fs.readFileSync(path.join(PROJECT_ROOT, 'hooks/useUserSettings.ts'), 'utf-8');
+  it('useUserSettings exports useUserSettings function from domain', () => {
+    const content = fs.readFileSync(path.join(PROJECT_ROOT, 'domains/settings/hooks/useUserSettings.ts'), 'utf-8');
     expect(content).toContain('export function useUserSettings');
   });
 

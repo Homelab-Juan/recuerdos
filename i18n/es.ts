@@ -29,6 +29,7 @@ const es = {
     social: "Social",
   },
   app: {
+    name: "recuerdos",
     loading: "Cargando...",
     error_title: "Algo salió mal en",
     error_unknown: "Error desconocido",
@@ -408,6 +409,7 @@ const es = {
     no_budget_categories_month: "No hay categorías con presupuesto este mes",
   },
   workouts: {
+    title: "Entreno",
     days_short: {
       mon: "L",
       tue: "M",
@@ -549,6 +551,35 @@ const es = {
     location: "Lugar",
     delete_workout: "Eliminar entrenamiento",
     confirm_delete: "¿Eliminar este entrenamiento?",
+  },
+  activity: {
+    today_routine: "Rutina de hoy",
+    no_routine: "Sin rutina asignada",
+    last_record: "Último registro",
+    no_records: "Sin registros",
+    tracking: "Seguimiento",
+    records: "registros",
+    recent_activity: "Actividad reciente",
+  },
+  home: {
+    current_month: "Mes actual",
+    general_status: "Estado general",
+    tasks: "Tareas",
+    pending_tasks: "pendientes",
+    shopping: "Compras",
+    shopping_lists: "listas",
+    section_coming_soon: "Esta sección estará disponible pronto.",
+    title: "Inicio",
+    subtitle: "Resumen rápido de tus dominios activos.",
+  },
+  sidebar: {
+    sections: "Secciones",
+  },
+  accessibility: {
+    open_social: "Abrir social",
+    open_sidebar: "Abrir menú lateral",
+    close_sidebar: "Cerrar menú lateral",
+    go_home: "Ir al inicio",
   },
 };
 

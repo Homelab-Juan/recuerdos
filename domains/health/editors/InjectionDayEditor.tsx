@@ -1,4 +1,4 @@
-import { KeyboardToolbar } from '@/components/ui/KeyboardToolbar';
+import { KeyboardToolbar } from '@/ui/components/KeyboardToolbar';
 import { makeHealthSharedStyles } from '@/domains/health/styles/health.styles';
 import { t } from '@/i18n';
 import { Button, Chip, SharedEditorModal } from '@/ui/components';

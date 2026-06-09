@@ -1,6 +1,6 @@
 import type { Exercise } from '@/domains/routines/types/routine.types';
-import type { ExerciseFormValues } from '@/components/ui/ExerciseForm';
-import { ExerciseForm } from '@/components/ui/ExerciseForm';
+import type { ExerciseFormValues } from '@/domains/workouts/components/ExerciseForm';
+import { ExerciseForm } from '@/domains/workouts/components/ExerciseForm';
 import { t } from '@/i18n';
 import { Modal, TitleM } from '@/ui/components';
 import { Stack } from '@/ui/layout';

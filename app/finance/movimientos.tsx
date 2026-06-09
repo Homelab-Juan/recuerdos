@@ -1,4 +1,4 @@
-import { RouteErrorBoundary } from '@/components/ui/RouteErrorBoundary';
+import { RouteErrorBoundary } from '@/ui/components/RouteErrorBoundary';
 import { ProtectedRoute } from '@/lib/auth/authClient';
 import { MovimientosScreen } from '@/domains/finance';
 import { t } from '@/i18n';

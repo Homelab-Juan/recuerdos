@@ -1,5 +1,5 @@
 import { useHealthSettings } from '@/domains/health/hooks/useHealthSettings';
-import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
+import { useKeyboardAction } from '@/ui/components/KeyboardToolbar';
 import { t } from '@/i18n';
 import { Body, ScreenHeader } from '@/ui/components';
 import { Screen, Stack } from '@/ui/layout';

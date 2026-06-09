@@ -1,4 +1,4 @@
-import { useKeyboardAction } from '@/components/ui/KeyboardToolbar';
+import { useKeyboardAction } from '@/ui/components/KeyboardToolbar';
 import { t } from '@/i18n';
 import { Body, Button, Input } from '@/ui/components';
 import { Stack } from '@/ui/layout';

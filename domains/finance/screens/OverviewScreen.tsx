@@ -5,9 +5,17 @@ import { useTheme } from '@/ui/theme';
 import { StyleSheet, Text, View } from 'react-native';
 import { useFinanceOverview } from '../hooks';
 import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
+import { useEffect } from 'react';
+import { devFinanceLog } from '../devLog';
 
 export function OverviewScreen() {
   const { colors } = useTheme();
+
+  useEffect(() => {
+    if (!__DEV__) return;
+    devFinanceLog('route_finance_mount');
+    return () => devFinanceLog('route_finance_unmount');
+  }, []);
 
   const overview = useFinanceOverview();
   const { isLoading, summary, netWorth, netMonthly, todayExpenses } = overview;

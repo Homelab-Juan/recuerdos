@@ -11,7 +11,7 @@ describe('finance share account modal', () => {
     expect(content).toContain('SharedEditorModal');
     expect(content).toContain('useShareAccountModal');
     expect(content).toContain('revokeGrant');
-    expect(content).toContain('add_grantee');
+    expect(content).toContain('finance.share_action');
   });
 
   it('exports the modal from the forms barrel', () => {

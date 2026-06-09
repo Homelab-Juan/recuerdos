@@ -38,12 +38,4 @@ export { listSideEffectsHistory, updateSideEffectsEntry } from "./sideEffects";
 // Dashboard
 export { getSetupState, getDashboard, getActivityFeed, getReferenceData, getStepsGoalsForRange } from "./dashboard";
 
-// Workouts
-export {
-  getWorkoutsForUser,
-  getWorkoutDetail,
-  updateWorkoutUserMetadata,
-  deleteWorkout,
-} from "./workouts";
-
 export { updateEntryDayKey, deleteHistoryEntry } from "./utils";

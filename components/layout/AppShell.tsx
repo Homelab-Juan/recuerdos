@@ -1,0 +1,157 @@
+import { Sidebar } from '@/components/ui/Sidebar';
+import {
+  HeaderHomeTitle,
+  HeaderMenuButton,
+  HeaderRightActions,
+} from '@/components/layout/Header';
+import {
+  FINANCE_NAV_ITEMS,
+  HEALTH_NAV_ITEMS,
+  WORKOUT_NAV_ITEMS,
+} from '@/lib/navigation';
+import { BottomNav } from '@/ui/components/BottomNav';
+import { ThemeProvider, useTheme } from '@/ui/theme';
+import { themes } from '@/ui/theme/themes';
+import { V, VFont } from '@/ui/theme/victorianTokens';
+import { WallpaperBackground } from '@/ui/victorian';
+import { Authenticated } from 'convex/react';
+import { Stack, usePathname, useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Text, View } from 'react-native';
+import { t } from '@/i18n';
+
+function BottomNavigation() {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social')) {
+    return null;
+  }
+
+  const navItems = pathname.startsWith('/health')
+    ? HEALTH_NAV_ITEMS
+    : pathname.startsWith('/finance')
+      ? FINANCE_NAV_ITEMS
+      : WORKOUT_NAV_ITEMS;
+
+  const handlePress = (href: string) => {
+    router.navigate(href as any);
+  };
+
+  return (
+    <Authenticated>
+      <BottomNav items={navItems} activePath={pathname} onPress={handlePress} />
+    </Authenticated>
+  );
+}
+
+function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
+  const { themeName } = useTheme();
+  const isModern = themeName === 'modern';
+  const headerTintColor = isModern ? (themes[themeName].colors.onSurface ?? themes[themeName].colors.text) : V.text;
+  const headerFont = isModern ? {} : VFont.heading;
+  const sharedHeaderOptions = {
+    title: t('app.name'),
+    headerLeft: () => <HeaderMenuButton onPress={onOpenSidebar} />,
+    headerTitle: HeaderHomeTitle,
+    headerRight: HeaderRightActions,
+  };
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShadowVisible: false,
+        headerStyle: { backgroundColor: 'transparent' },
+        contentStyle: { backgroundColor: 'transparent' },
+        animation: 'none',
+        headerTintColor,
+        headerTitleAlign: 'center',
+        headerTitleStyle: { color: headerTintColor, fontSize: 16, ...headerFont },
+      }}
+    >
+      <Stack.Screen name="index" options={sharedHeaderOptions} />
+      <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
+      <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
+      <Stack.Screen name="workouts" options={sharedHeaderOptions} />
+      <Stack.Screen name="routines" options={sharedHeaderOptions} />
+      <Stack.Screen name="health" options={sharedHeaderOptions} />
+      <Stack.Screen name="health/history" options={sharedHeaderOptions} />
+      <Stack.Screen name="health/settings" options={sharedHeaderOptions} />
+      <Stack.Screen name="finance" options={sharedHeaderOptions} />
+      <Stack.Screen name="finance/movimientos" options={sharedHeaderOptions} />
+      <Stack.Screen name="finance/planificacion" options={sharedHeaderOptions} />
+      <Stack.Screen name="finance/cuentas" options={sharedHeaderOptions} />
+      <Stack.Screen name="social" options={sharedHeaderOptions} />
+      <Stack.Screen
+        name="settings/user"
+        options={{
+          ...sharedHeaderOptions,
+        }}
+      />
+    </Stack>
+  );
+}
+
+export function AppShell() {
+  const { themeName, useWallpaper } = useTheme();
+  const themeDef = themes[themeName];
+  const router = useRouter();
+  const [isSidebarOpen, setSidebarOpen] = useState(false);
+
+  const sidebarItems = useMemo(
+    () => [
+      {
+        id: 'home',
+        label: t('app.name'),
+        onPress: () => {
+          setSidebarOpen(false);
+          router.navigate('/');
+        },
+      },
+      {
+        id: 'exercise',
+        label: t('tabs.workouts'),
+        onPress: () => {
+          setSidebarOpen(false);
+          router.navigate('/workouts');
+        },
+      },
+      {
+        id: 'health',
+        label: t('tabs.health'),
+        onPress: () => {
+          setSidebarOpen(false);
+          router.navigate('/health');
+        },
+      },
+      {
+        id: 'finance',
+        label: t('tabs.finance'),
+        onPress: () => {
+          setSidebarOpen(false);
+          router.navigate('/finance');
+        },
+      },
+      {
+        id: 'home-life',
+        label: t('tabs.home'),
+        disabled: true,
+        onPress: () => {
+          setSidebarOpen(false);
+        },
+      },
+    ],
+    [router],
+  );
+
+  return (
+    <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }}>
+      {useWallpaper && <WallpaperBackground />}
+      <View className="flex-1">
+        <StackNavigator onOpenSidebar={() => setSidebarOpen(true)} />
+      </View>
+      <BottomNavigation />
+      <Sidebar isOpen={isSidebarOpen} onClose={() => setSidebarOpen(false)} items={sidebarItems} />
+    </View>
+  );
+}

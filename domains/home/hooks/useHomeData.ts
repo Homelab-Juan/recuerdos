@@ -1,8 +1,9 @@
-import { useActivityOverview } from '@/domains/activity';
-import { getTodayKey } from '@/domains/workouts/hooks/useWorkoutDay';
+import { useActivityOverview } from '@/hooks/useActivityOverview';
+import { getTodayKey } from '@/utils/dateUtils';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
 import { useMemo } from 'react';
+import { t } from '@/i18n';
 
 export type DomainCard = {
   id: string;
@@ -29,28 +30,28 @@ export function useHomeData() {
 
     cards.push({
       id: 'finance',
-      title: 'Finanzas',
-      subtitle: 'Mes actual',
+      title: t('tabs.finance'),
+      subtitle: t('home.current_month'),
       href: '/finance',
       metrics: [
         {
-          label: 'Balance',
-          value: financeAccounts === undefined ? 'Cargando...' : formatCurrency(financeAccounts.netWorth),
+          label: t('finance.current_balance'),
+          value: financeAccounts === undefined ? t('common.loading') : formatCurrency(financeAccounts.netWorth),
         },
         {
-          label: 'Neto mensual',
-          value: financeSummary === undefined ? 'Cargando...' : formatCurrency(financeSummary.netBalance),
+          label: t('finance.monthly_net'),
+          value: financeSummary === undefined ? t('common.loading') : formatCurrency(financeSummary.netBalance),
         },
       ],
     });
 
     cards.push({
       id: 'home',
-      title: 'Casa',
-      subtitle: 'Estado general',
+      title: t('tabs.home'),
+      subtitle: t('home.general_status'),
       metrics: [
-        { label: 'Tareas', value: '7 pendientes' },
-        { label: 'Compras', value: '3 listas' },
+        { label: t('home.tasks'), value: `7 ${t('home.pending_tasks')}` },
+        { label: t('home.shopping'), value: `3 ${t('home.shopping_lists')}` },
       ],
     });
 

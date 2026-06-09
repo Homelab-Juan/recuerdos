@@ -14,7 +14,7 @@ import { RoutineRail } from './components/RoutineRail';
 import { ExerciseRow } from './components/ExerciseRow';
 import { CreateRoutineModal } from './components/CreateRoutineModal';
 import { EditExerciseModal } from './components/EditExerciseModal';
-import { SortableList } from './components/SortableList';
+import { SortableList } from '@/ui/components/SortableList';
 
 const EXERCISE_HEIGHT = 76;
 
@@ -26,7 +26,7 @@ export function RoutinesScreen() {
   const [renameText, setRenameText] = useState('');
   const { colors } = useTheme();
 
-  const routinesData = useCachedQuery(api.routines.listAll);
+  const routinesData = useCachedQuery(api.workout.routines.listAll);
   const routines: Routine[] = routinesData ?? [];
 
   useEffect(() => {
@@ -39,15 +39,15 @@ export function RoutinesScreen() {
   }, [routinesData, selectedId]);
 
   const selectedRoutine = routines.find((routine) => routine._id === selectedId) ?? null;
-  const exercises = useCachedQuery(api.routines.getExercises, selectedId ? { routineId: selectedId } : 'skip') as Exercise[] | undefined;
+  const exercises = useCachedQuery(api.workout.routines.getExercises, selectedId ? { routineId: selectedId } : 'skip') as Exercise[] | undefined;
 
-  const createRoutine = useConvexMutation(api.routines.createRoutine);
-  const renameRoutine = useConvexMutation(api.routines.renameRoutine);
-  const deleteRoutine = useConvexMutation(api.routines.deleteRoutine);
-  const addExercise = useConvexMutation(api.routines.addExercise);
-  const updateExercise = useConvexMutation(api.routines.updateExercise);
-  const deleteExercise = useConvexMutation(api.routines.deleteExercise);
-  const reorderExercises = useConvexMutation(api.routines.reorderExercises);
+  const createRoutine = useConvexMutation(api.workout.routines.createRoutine);
+  const renameRoutine = useConvexMutation(api.workout.routines.renameRoutine);
+  const deleteRoutine = useConvexMutation(api.workout.routines.deleteRoutine);
+  const addExercise = useConvexMutation(api.workout.routines.addExercise);
+  const updateExercise = useConvexMutation(api.workout.routines.updateExercise);
+  const deleteExercise = useConvexMutation(api.workout.routines.deleteExercise);
+  const reorderExercises = useConvexMutation(api.workout.routines.reorderExercises);
 
   const handleCreate = async (name: string) => {
     const id = await createRoutine({ name }) as Id<'fitness_routines'> | undefined;

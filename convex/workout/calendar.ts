@@ -1,7 +1,8 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
-import { requireAuth, requireRoutineOwner } from "./authHelpers";
+import { mutation, query } from "../_generated/server";
+import { requireAuth } from "../authHelpers";
+import { requireRoutineOwner } from "./helpers";
 
 // ─── Calendar assignment queries ──────────────────────────────────────────────
 //

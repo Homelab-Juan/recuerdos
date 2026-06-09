@@ -3,19 +3,9 @@ import { useMemo } from 'react';
 import { useHealthTimeline } from '@/domains/health/hooks/useHealthTimeline';
 import { useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { formatDisplayDate } from '@/utils/dateUtils';
+import { t } from '@/i18n';
 
-type SummaryMetric = {
-  label: string;
-  value: string;
-};
-
-export type ActivityCard = {
-  id: 'exercise' | 'health';
-  title: string;
-  subtitle: string;
-  href: '/workouts' | '/health';
-  metrics: readonly SummaryMetric[];
-};
+import type { ActivityCard, SummaryMetric } from '@/domains/activity/types/activity.types';
 
 export function useActivityOverview(selectedDayKey: string): readonly ActivityCard[] {
   const workoutDay = useWorkoutDay(selectedDayKey, false, 0);
@@ -40,8 +30,8 @@ export function useActivityOverview(selectedDayKey: string): readonly ActivityCa
   const workoutSteps = workoutDay.stepsForSelectedDay;
   const workoutMetrics = useMemo<readonly SummaryMetric[]>(
     () => [
-      { label: 'Rutina de hoy', value: workoutName ?? 'Sin rutina asignada' },
-      { label: 'Pasos', value: workoutDay.isLoading ? 'Cargando...' : new Intl.NumberFormat().format(workoutSteps) },
+      { label: t('activity.today_routine'), value: workoutName ?? t('activity.no_routine') },
+      { label: t('health.steps_module_title'), value: workoutDay.isLoading ? t('common.loading') : new Intl.NumberFormat().format(workoutSteps) },
     ],
     [workoutDay.isLoading, workoutName, workoutSteps],
   );
@@ -59,12 +49,12 @@ export function useActivityOverview(selectedDayKey: string): readonly ActivityCa
   const healthMetrics = useMemo<readonly SummaryMetric[]>(
     () => [
       {
-        label: 'Ultimo registro',
-        value: latestHealthDayKey ? formatDisplayDate(latestHealthDayKey) : 'Sin registros',
+        label: t('activity.last_record'),
+        value: latestHealthDayKey ? formatDisplayDate(latestHealthDayKey) : t('activity.no_records'),
       },
       {
-        label: 'Seguimiento',
-        value: healthLoading ? 'Cargando...' : `${healthRecordCount} registros`,
+        label: t('activity.tracking'),
+        value: healthLoading ? t('common.loading') : `${healthRecordCount} ${t('activity.records')}`,
       },
     ],
     [healthLoading, healthRecordCount, latestHealthDayKey],
@@ -74,15 +64,15 @@ export function useActivityOverview(selectedDayKey: string): readonly ActivityCa
     () => [
       {
         id: 'exercise',
-        title: 'Ejercicio',
-        subtitle: 'Hoy',
+        title: t('tabs.workouts'),
+        subtitle: t('common.day_today'),
         href: '/workouts',
         metrics: workoutMetrics,
       },
       {
         id: 'health',
-        title: 'Salud',
-        subtitle: 'Actividad reciente',
+        title: t('tabs.health'),
+        subtitle: t('activity.recent_activity'),
         href: '/health',
         metrics: healthMetrics,
       },
