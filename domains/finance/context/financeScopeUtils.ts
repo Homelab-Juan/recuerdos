@@ -31,7 +31,7 @@ export function normalizeStoredState(value: unknown): FinanceScopeState {
   };
 }
 
-export function normalizeWithGroups(state: FinanceScopeState, groups: Array<{ id: Id<'finance_groups'> }>): FinanceScopeState {
+export function normalizeWithGroups(state: FinanceScopeState, groups: { id: Id<'finance_groups'> }[]): FinanceScopeState {
   if (state.scope !== 'group') return state;
 
   if (groups.length === 0) {
