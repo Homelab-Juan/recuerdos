@@ -29,6 +29,7 @@ export const updateTransaction = mutation({
     dayKey: v.optional(v.string()),
     occurredAt: v.optional(v.number()),
     accountId: v.optional(v.id("finance_accounts")),
+    name: v.optional(v.union(v.string(), v.null())),
     amount: v.optional(v.number()),
     categoryId: v.optional(v.id("finance_categories")),
     kind: v.optional(
@@ -80,6 +81,7 @@ export const updateTransaction = mutation({
 
     const next: FinanceTransactionData = {
       accountId: args.accountId ?? tx.accountId,
+      name: args.name === null ? undefined : args.name ?? tx.name,
       amount: args.amount ?? tx.amount,
       categoryId: args.categoryId ?? tx.categoryId,
       kind: args.kind ?? tx.kind,

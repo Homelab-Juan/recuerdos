@@ -14,6 +14,7 @@ type TransactionFormState = {
   dayKey: string;
   kind: FinanceKindFull;
   accountId: Id<'finance_accounts'> | undefined;
+  name: string;
   categoryText: string;
   categoryId: Id<'finance_categories'> | undefined;
   amountText: string;
@@ -23,6 +24,7 @@ type TransactionFormState = {
 type TransactionFormSubmitArgs = {
   dayKey: string;
   accountId: Id<'finance_accounts'>;
+  name?: string;
   amount: number;
   categoryId?: Id<'finance_categories'>;
   kind: FinanceTransactionKind;
@@ -34,6 +36,7 @@ const initialFormState: TransactionFormState = {
   dayKey: toDayKey(new Date()),
   kind: 'expense',
   accountId: undefined,
+  name: '',
   categoryText: '',
   categoryId: undefined,
   amountText: '',
@@ -46,6 +49,7 @@ export type UseTransactionFormReturn = {
   dayKey: string;
   kind: FinanceKindFull;
   accountId: Id<'finance_accounts'> | undefined;
+  name: string;
   categoryText: string;
   categoryId: Id<'finance_categories'> | undefined;
   amountText: string;
@@ -63,6 +67,7 @@ export type UseTransactionFormReturn = {
   setDayKey: (dayKey: string) => void;
   setKind: (kind: FinanceKindFull) => void;
   setAccountId: (id: Id<'finance_accounts'> | undefined) => void;
+  setName: (name: string) => void;
   setCategoryText: (id: Id<'finance_categories'> | undefined) => void;
   setCategoryId: (id: Id<'finance_categories'> | undefined) => void;
   setAmountText: (text: string) => void;
@@ -112,6 +117,10 @@ export function useTransactionForm(
     setFormState((prev) => ({ ...prev, categoryId: id }));
   }, []);
 
+  const setName = useCallback((name: string) => {
+    setFormState((prev) => ({ ...prev, name }));
+  }, []);
+
   const setAmountText = useCallback((text: string) => {
     setFormState((prev) => ({ ...prev, amountText: text }));
   }, []);
@@ -154,6 +163,7 @@ export function useTransactionForm(
       dayKey: tx.tx.dayKey,
       kind: tx.tx.kind,
       accountId: tx.tx.accountId,
+      name: tx.tx.name ?? '',
       categoryText: tx.categoryName,
       categoryId: tx.tx.categoryId,
       amountText: String(tx.tx.amount),
@@ -192,6 +202,7 @@ export function useTransactionForm(
         dayKey: formState.dayKey,
         accountId: formState.accountId,
         amount,
+        ...(formState.name ? { name: formState.name } : {}),
         ...(formState.kind !== 'initial_balance' && formState.categoryId ? { categoryId: formState.categoryId } : {}),
         kind: formState.kind,
         groupId,
@@ -251,6 +262,7 @@ export function useTransactionForm(
     dayKey: formState.dayKey,
     kind: formState.kind,
     accountId: formState.accountId,
+    name: formState.name,
     categoryText: formState.categoryText,
     categoryId: formState.categoryId,
     amountText: formState.amountText,
@@ -266,6 +278,7 @@ export function useTransactionForm(
     setAccountId,
     setCategoryText: handleCategorySelect,
     setCategoryId,
+    setName,
     setAmountText,
     setToAccountId,
     setEditingTransaction,

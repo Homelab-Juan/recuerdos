@@ -26,6 +26,7 @@ export type FinanceCategoryType = "income" | "expense" | "saving" | "loan" | "in
 
 export type FinanceTransactionData = {
   accountId: Id<"finance_accounts">;
+  name?: string;
   amount: number;
   categoryId?: Id<"finance_categories">;
   kind: FinanceTransactionKind;
@@ -313,6 +314,7 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
     ...(doc.groupId ? { groupId: doc.groupId } : {}),
     deletedAt: doc.deletedAt,
     accountId: doc.accountId,
+    ...(doc.name ? { name: doc.name } : {}),
     amount,
     kind: doc.kind as FinanceTransactionKind,
     ...(doc.categoryId ? { categoryId: doc.categoryId } : {}),

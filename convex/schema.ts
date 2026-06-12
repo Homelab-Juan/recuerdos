@@ -401,6 +401,7 @@ const schema = defineSchema({
     userId: v.id("users"),
     groupId: v.optional(v.id("finance_groups")),
     accountId: v.id("finance_accounts"),
+    name: v.optional(v.string()),
     amount: v.number(),
     categoryId: v.optional(v.id("finance_categories")),
     kind: v.union(

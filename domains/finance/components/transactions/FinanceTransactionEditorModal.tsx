@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Button, Caption, Chip, Micro, SharedEditorModal } from '@/ui/components';
+import { Body, Button, Caption, Chip, Input, Micro, SharedEditorModal } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -158,6 +158,15 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
     >
       <View style={styles.section}>
         <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
+      </View>
+
+      <View style={styles.section}>
+        <Input
+          label={t('finance.name')}
+          value={form.name}
+          onChangeText={form.setName}
+          placeholder="Descripción"
+        />
       </View>
 
       <View style={styles.section}>

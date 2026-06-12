@@ -322,6 +322,7 @@ const es = {
     recurring_actual: "Real",
     loan_singular: "Préstamo",
     transaction_singular: "Transacción",
+    name: "Nombre",
     yesterday: "Ayer",
     total: "Total",
     total_balance: "Balance total",

@@ -75,6 +75,7 @@ export type FinanceTransaction = {
   dayKey: string;
   occurredAt: number;
   accountId: Id<'finance_accounts'>;
+  name?: string;
   amount: number;
   categoryId?: Id<'finance_categories'>;
   kind: FinanceTransactionKind;

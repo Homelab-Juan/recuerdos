@@ -25,8 +25,8 @@ export function FinanceTransactionRow({ tx, categoryName, detail, style, onEdit 
         <Text style={styles.icon}>{icon}</Text>
       </View>
       <View style={styles.info}>
-        <Body style={styles.name}>{categoryName ?? t('finance.transaction_singular')}</Body>
-        <Caption color="subtext" style={styles.meta}>{detail}</Caption>
+        <Body style={styles.name}>{tx.name || categoryName || t('finance.transaction_singular')}</Body>
+        <Caption color="subtext" style={styles.meta}>{tx.name ? categoryName : detail}</Caption>
       </View>
       <Body style={[styles.amount, { color: amountColor }]}>{formatFinanceTransactionAmount(tx.amount, tx.kind)}</Body>
       {onEdit && (

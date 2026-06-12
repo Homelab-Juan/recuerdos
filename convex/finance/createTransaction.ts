@@ -28,6 +28,7 @@ export const createTransaction = mutation({
     groupId: v.optional(v.id("finance_groups")),
     occurredAt: v.optional(v.number()),
     accountId: v.id("finance_accounts"),
+    name: v.optional(v.string()),
     amount: v.number(),
     categoryId: v.optional(v.id("finance_categories")),
     kind: v.union(
@@ -151,6 +152,7 @@ export const createTransaction = mutation({
       userId: transactionUserId,
       groupId: transactionGroupId,
       accountId: args.accountId,
+      ...(args.name ? { name: args.name } : {}),
       amount: args.amount,
       ...(args.kind !== "initial_balance" && args.categoryId ? { categoryId: args.categoryId } : {}),
       kind: args.kind as FinanceTransactionKind,
