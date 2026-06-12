@@ -180,6 +180,7 @@ export const updateTransaction = mutation({
       dayKey: nextDayKey,
       occurredAt: nextOccurredAt,
       accountId: next.accountId,
+      name: next.name,
       categoryId: next.categoryId,
       toAccountId: next.kind === "transfer" ? next.toAccountId : undefined,
       loanId: next.kind === "loan_payment" ? next.loanId : undefined,
