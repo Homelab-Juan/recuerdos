@@ -32,7 +32,7 @@ export function FinanceTransactionRow({ tx, categoryName, detail, style, onEdit 
       {onEdit && (
         <IconButton
           icon={<Pencil size={16} />}
-          tone="neutral"
+          tone="edit"
           onPress={onEdit}
           accessibilityLabel={t('finance.edit_transaction')}
         />
@@ -70,5 +70,6 @@ const styles = {
   meta: {},
   amount: {
     fontWeight: '700' as const,
+    marginRight: 8,
   },
 };
