@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Button, Micro, SharedEditorModal } from '@/ui/components';
+import { Body, Button, SharedEditorModal } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -133,7 +133,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       </View>
 
       <View style={styles.section}>
-        <Micro color="subtext" style={styles.fieldLabel}>{t('finance.name').toUpperCase()}</Micro>
+        <Body color="subtext" style={styles.fieldLabel}>{t('finance.name').toUpperCase()}</Body>
         <View style={[styles.fieldInput, { borderColor: colors.border, backgroundColor: colors.card }]}>
           <TextInput
             style={[styles.fieldInputText, { color: colors.text }]}
@@ -158,7 +158,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       </View>
 
       <View style={styles.section}>
-        <Micro color="subtext" style={styles.fieldLabel}>{t('finance.day_key').toUpperCase()}</Micro>
+        <Body color="subtext" style={styles.fieldLabel}>{t('finance.day_key').toUpperCase()}</Body>
         <TouchableOpacity
           style={[
             styles.fieldInput,
@@ -274,6 +274,7 @@ const styles = StyleSheet.create({
   },
   fieldInputText: {
     fontWeight: '600',
+    padding: 0,
   },
   footer: {
     flexDirection: 'row',
