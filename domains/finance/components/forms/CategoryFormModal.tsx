@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import { Body, Button, Caption, Input, Micro, SharedEditorModal, ThemedCard } from '@/ui/components';
-import { Alert, Pressable, useWindowDimensions, View } from 'react-native';
+import { useTheme } from '@/ui/theme';
+import { Alert, Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 
 import type { Id } from '@/lib/convex/queries';
 import type { UseCategoryFormReturn } from '../../hooks/useCategoryForm';
@@ -24,6 +25,7 @@ type CategoryFormModalProps = {
 };
 
 export function CategoryFormModal({ visible, onClose, form, parentOptions, onEditSubcategory, onAddSubcategory }: CategoryFormModalProps) {
+  const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
   const verticalPadding = 12;
@@ -117,15 +119,21 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
         ]}
       />
 
-      <Input
-        label={t('finance.monthly_budget')}
-        value={form.monthlyBudget}
-        onChangeText={form.setMonthlyBudget}
-        placeholder={t('finance.budget_placeholder')}
-        keyboardType="numeric"
-        editable={!isReadOnly}
-        rightAddon="€"
-      />
+      <View style={{ gap: 4 }}>
+        <Body color="subtext">{t('finance.monthly_budget')}</Body>
+        <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 14, backgroundColor: colors.card }}>
+          <TextInput
+            value={form.monthlyBudget}
+            onChangeText={form.setMonthlyBudget}
+            placeholder={t('finance.budget_placeholder')}
+            keyboardType="numeric"
+            editable={!isReadOnly}
+            style={{ flex: 1, minHeight: 44, paddingHorizontal: 12, color: colors.text, fontWeight: '500' }}
+            placeholderTextColor={colors.subtext}
+          />
+          <Caption color="subtext" style={{ paddingRight: 12, fontWeight: '600' }}>€</Caption>
+        </View>
+      </View>
 
       {filteredParentOptions.length > 0 && (
         <OptionChipGroup
