@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Button, Caption, Chip, Input, Micro, SharedEditorModal } from '@/ui/components';
+import { Body, Button, Input, Micro, SharedEditorModal } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -42,22 +42,6 @@ type FinanceTransactionEditorModalProps = {
   form: UseTransactionFormReturn;
   allowInitialBalance?: boolean;
 };
-
-function KindChip({
-  label,
-  active,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Chip selected={active} onPress={onPress} style={styles.chip}>
-      <Caption style={styles.chipText}>{label}</Caption>
-    </Chip>
-  );
-}
 
 export function FinanceTransactionEditorModal({ visible, onClose, form, allowInitialBalance = false }: FinanceTransactionEditorModalProps) {
   const { colors } = useTheme();
@@ -158,12 +142,15 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       </View>
 
       <View style={styles.section}>
-        <Micro color="subtext" style={styles.fieldLabel}>{t('finance.kind').toUpperCase()}</Micro>
-        <View style={styles.chipRow}>
-          {ALL_KINDS.filter((kind) => kind !== 'initial_balance' || allowInitialBalance).map((kind) => (
-            <KindChip key={kind} label={getKindLabel(kind)} active={form.kind === kind} onPress={() => form.setKind(kind)} />
-          ))}
-        </View>
+        <OptionChipGroup
+          label={t('finance.kind').toUpperCase()}
+          value={form.kind}
+          onChange={(value) => form.setKind(value as FinanceKindFull)}
+          options={ALL_KINDS.filter((kind) => kind !== 'initial_balance' || allowInitialBalance).map((kind) => ({
+            value: kind,
+            label: getKindLabel(kind),
+          }))}
+        />
       </View>
 
       <View style={styles.section}>
@@ -268,19 +255,8 @@ const styles = StyleSheet.create({
   section: {
     gap: 8,
   },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
   deleteSection: {
     marginTop: 12,
-  },
-  chip: {
-    marginRight: 0,
-  },
-  chipText: {
-    textTransform: 'capitalize',
   },
   fieldLabel: {
     letterSpacing: 1,
