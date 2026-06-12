@@ -7,6 +7,7 @@ export {
     RecurringFormModal,
     ShareAccountModal
 } from './forms';
+export { CategoryTransactionsModal } from './transactions/CategoryTransactionsModal';
 export { FinanceTransactionEditorModal } from './transactions/FinanceTransactionEditorModal';
 export { FinanceTransactionRow } from './transactions/FinanceTransactionRow';
 export { CategoryList } from './CategoryList';

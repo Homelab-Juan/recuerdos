@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { LayoutGrid, List } from 'lucide-react-native';
 
-import { BubbleChart } from '../components/BubbleChart';
+import { BubbleChart, CategoryTransactionsModal } from '../components';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
 import { useCategoryForm, usePresupuestoData } from '../hooks';
@@ -25,6 +25,7 @@ export function PresupuestoScreen() {
   const categoryForm = useCategoryForm();
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
+  const [categoryTxModal, setCategoryTxModal] = useState<{ categoryId: Id<'finance_categories'>; categoryName: string } | null>(null);
 
   const categoryRows: CategoryListRow[] = (presupuesto.categories ?? []).map((cat: any) => ({
     id: cat.id ?? cat._id,
@@ -64,7 +65,7 @@ export function PresupuestoScreen() {
   const handleLeafPress = (nodeId: string) => {
     const cat = categoryRows.find((c) => c.id === nodeId);
     if (cat) {
-      openEditCategoryModal(cat);
+      setCategoryTxModal({ categoryId: cat.id as Id<'finance_categories'>, categoryName: cat.name });
     }
   };
 
@@ -159,6 +160,15 @@ export function PresupuestoScreen() {
         onClose={() => setShareCategoryTarget(null)}
         category={shareCategoryTarget ? { id: shareCategoryTarget.id as Id<'finance_categories'>, name: shareCategoryTarget.name } : null}
       />
+      {categoryTxModal && (
+        <CategoryTransactionsModal
+          visible
+          onClose={() => setCategoryTxModal(null)}
+          categoryId={categoryTxModal.categoryId}
+          categoryName={categoryTxModal.categoryName}
+          monthKey={presupuesto.monthKey}
+        />
+      )}
     </>
   );
 }
