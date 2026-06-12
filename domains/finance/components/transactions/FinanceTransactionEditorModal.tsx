@@ -134,15 +134,13 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
 
       <View style={styles.section}>
         <Body color="subtext" style={styles.fieldLabel}>{t('finance.name').toUpperCase()}</Body>
-        <View style={[styles.fieldInput, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <TextInput
-            style={[styles.fieldInputText, { color: colors.text }]}
-            value={form.name}
-            onChangeText={form.setName}
-            placeholder="Descripción"
-            placeholderTextColor={colors.subtext}
-          />
-        </View>
+        <TextInput
+          style={[styles.fieldInput, { borderColor: colors.border, backgroundColor: colors.card, color: colors.text, fontWeight: '600', paddingVertical: 0, textAlignVertical: 'center' }]}
+          value={form.name}
+          onChangeText={form.setName}
+          placeholder="Descripción"
+          placeholderTextColor={colors.subtext}
+        />
       </View>
 
       <View style={styles.section}>
@@ -274,7 +272,6 @@ const styles = StyleSheet.create({
   },
   fieldInputText: {
     fontWeight: '600',
-    padding: 0,
   },
   footer: {
     flexDirection: 'row',
