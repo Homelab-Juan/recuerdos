@@ -401,6 +401,7 @@ const es = {
     day_of_month: "Día del mes",
     last_day: "Último",
     day: "día",
+    hour: "Hora",
     kind: "Tipo",
     amount: "Importe",
     no_recurring: "No hay pagos recurrentes",

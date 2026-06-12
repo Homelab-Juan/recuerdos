@@ -401,6 +401,7 @@ const en = {
     day_of_month: "Day of month",
     last_day: "Last",
     day: "day",
+    hour: "Hour",
     kind: "Type",
     amount: "Amount",
     no_recurring: "No recurring payments",
