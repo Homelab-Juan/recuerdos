@@ -150,7 +150,7 @@ export function useAccountForm(): UseAccountFormReturn {
       setError('El nombre es obligatorio');
       return false;
     }
-    if (!Number.isFinite(parsedBalance)) {
+    if (!editingAccountId && !Number.isFinite(parsedBalance)) {
       setError('El balance inicial no es válido');
       return false;
     }
