@@ -283,7 +283,7 @@ const en = {
     receipt_path: "Receipt path (local)",
     receipt_path_placeholder: "file:///... or local path",
     transactions: "Transactions",
-    no_transactions: "No transactions for this month.",
+    no_transactions: "No transactions.",
     accounts: "Accounts",
     categories: "Categories",
     loans: "Loans",

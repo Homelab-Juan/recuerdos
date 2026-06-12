@@ -283,7 +283,7 @@ const es = {
     receipt_path: "Ruta recibo (local)",
     receipt_path_placeholder: "file:///... o ruta local",
     transactions: "Movimientos",
-    no_transactions: "No hay movimientos para este mes.",
+    no_transactions: "No hay movimientos",
     accounts: "Cuentas",
     categories: "Categorias",
     loans: "Prestamos",
