@@ -274,6 +274,10 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     letterSpacing: 1,
+    fontWeight: '700',
+    fontSize: 13,
+    marginTop: 8,
+    marginBottom: 4,
   },
   fieldInput: {
     borderWidth: 1,

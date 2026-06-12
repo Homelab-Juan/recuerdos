@@ -42,7 +42,7 @@ export function OptionChipGroup({
 
   return (
     <View style={{ gap: 4 }}>
-      <Body color="subtext" style={{ letterSpacing: 1 }}>
+      <Body color="subtext" style={{ letterSpacing: 1, fontWeight: '700', fontSize: 13 }}>
         {label}
       </Body>
       {options.length > 0 ? (
