@@ -1,22 +1,32 @@
-import { t } from '@/i18n';
+import { getLocale, t } from '@/i18n';
 import { Body, EmptyState } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useViewer } from '@/hooks/useViewer';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { LayoutGrid, List } from 'lucide-react-native';
 
 import { BubbleChart, CategoryTransactionsModal } from '../components';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
 import { useCategoryForm, usePresupuestoData } from '../hooks';
-import { formatFinanceMonthLabel } from '../utils';
 import type { FinanceCategoryType } from '../types/finance.types';
 import type { Id } from '@/lib/convex/queries';
 
 function toMonthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatMonthLabel(monthKey: string): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m)) return monthKey;
+  const locale = getLocale();
+  const date = new Date(y, m - 1, 1);
+  const monthName = new Intl.DateTimeFormat(locale, { month: 'long' }).format(date);
+  if (locale === 'es') return `${monthName} de ${y}`;
+  return `${monthName} ${y}`;
 }
 
 type ViewMode = 'bubble' | 'list';
@@ -32,6 +42,7 @@ export function PresupuestoScreen() {
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
   const [categoryTxModal, setCategoryTxModal] = useState<{ categoryId: Id<'finance_categories'>; categoryName: string } | null>(null);
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const categoryRows: CategoryListRow[] = (presupuesto.categories ?? []).map((cat: any) => ({
     id: cat.id ?? cat._id,
@@ -68,19 +79,27 @@ export function PresupuestoScreen() {
     setShareCategoryTarget(category);
   };
 
-  const monthLabel = useMemo(() => formatFinanceMonthLabel(selectedMonthKey, 'long'), [selectedMonthKey]);
+  const [ySel, mSel] = selectedMonthKey.split('-').map(Number);
+  const selectedDate = useMemo(() => new Date(ySel, mSel - 1, 1), [ySel, mSel]);
+
+  const monthLabel = useMemo(() => formatMonthLabel(selectedMonthKey), [selectedMonthKey]);
 
   const goToPrevMonth = useCallback(() => {
     const [y, m] = selectedMonthKey.split('-').map(Number);
-    const d = new Date(y, m - 2, 1);
-    setSelectedMonthKey(toMonthKey(d));
+    setSelectedMonthKey(toMonthKey(new Date(y, m - 2, 1)));
   }, [selectedMonthKey]);
 
   const goToNextMonth = useCallback(() => {
     const [y, m] = selectedMonthKey.split('-').map(Number);
-    const d = new Date(y, m, 1);
-    setSelectedMonthKey(toMonthKey(d));
+    setSelectedMonthKey(toMonthKey(new Date(y, m, 1)));
   }, [selectedMonthKey]);
+
+  const handleDateChange = useCallback((_event: any, newDate?: Date) => {
+    if (Platform.OS !== 'ios') setShowDatePicker(false);
+    if (newDate) {
+      setSelectedMonthKey(toMonthKey(newDate));
+    }
+  }, []);
 
   const handleLeafPress = (nodeId: string) => {
     const cat = categoryRows.find((c) => c.id === nodeId);
@@ -128,11 +147,35 @@ export function PresupuestoScreen() {
           <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
             <Body color="subtext" style={styles.arrowText}>{'\u00AB'}</Body>
           </Pressable>
-          <Body style={styles.monthLabel}>{monthLabel}</Body>
+          <Pressable onPress={() => setShowDatePicker(true)} style={styles.labelButton}>
+            <Body style={styles.monthLabel}>{monthLabel}</Body>
+          </Pressable>
           <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
             <Body color="subtext" style={styles.arrowText}>{'\u00BB'}</Body>
           </Pressable>
         </View>
+
+        {showDatePicker ? (
+          <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <DateTimePicker
+              value={selectedDate}
+              mode="date"
+              display={Platform.OS === 'ios' ? 'inline' : 'default'}
+              themeVariant="light"
+              accentColor={colors.primary}
+              style={styles.calendarPicker}
+              onChange={handleDateChange}
+            />
+            {Platform.OS === 'ios' ? (
+              <Pressable
+                style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
+                onPress={() => setShowDatePicker(false)}
+              >
+                <Body style={{ fontWeight: '700' }}>OK</Body>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
 
         {viewMode === 'bubble' ? (
           hasData ? (
@@ -222,9 +265,31 @@ const styles = StyleSheet.create({
   arrowText: {
     fontWeight: '700',
   },
+  labelButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
   monthLabel: {
     fontWeight: '700',
-    paddingHorizontal: 8,
+  },
+  pickerContainer: {
+    marginHorizontal: 16,
+    marginTop: -4,
+    marginBottom: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+    alignItems: 'center',
+  },
+  calendarPicker: {
+    width: '100%',
+  },
+  donePill: {
+    paddingVertical: 10,
+    paddingHorizontal: 32,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginVertical: 12,
   },
   loadingContainer: {
     flex: 1,

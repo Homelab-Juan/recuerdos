@@ -117,13 +117,15 @@ export function BubbleChart({
   }, [level, onNavigateTo, onLeafPress, opacity, layoutScale]);
 
   const peripheralAmounts = useMemo(
-    () => level.peripheral.map((n) => n.budgetAmount),
+    () => level.peripheral.map((n) => n.actualAmount || n.budgetAmount),
     [level.peripheral],
   );
 
+  const centerAmount = level.center.actualAmount || level.center.budgetAmount;
+
   const layout = useMemo(
-    () => computeBubbleLayout(level.center.budgetAmount, peripheralAmounts, containerSize.width, containerSize.height),
-    [level.center.budgetAmount, peripheralAmounts, containerSize.width, containerSize.height],
+    () => computeBubbleLayout(centerAmount, peripheralAmounts, containerSize.width, containerSize.height),
+    [centerAmount, peripheralAmounts, containerSize.width, containerSize.height],
   );
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -172,7 +174,7 @@ export function BubbleChart({
             id={level.center.id}
             name={level.center.name}
             type={level.center.type}
-            budgetAmount={level.center.budgetAmount}
+            budgetAmount={level.center.actualAmount || level.center.budgetAmount}
             x={layout.center.x}
             y={layout.center.y}
             radius={layout.center.r}
@@ -193,7 +195,7 @@ export function BubbleChart({
               id={node.id}
               name={node.name}
               type={node.type as FinanceCategoryType}
-              budgetAmount={node.budgetAmount}
+              budgetAmount={node.actualAmount || node.budgetAmount}
               x={pos.x}
               y={pos.y}
               radius={pos.r}
