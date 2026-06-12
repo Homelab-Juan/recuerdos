@@ -274,7 +274,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   deleteSection: {
-    paddingTop: 8,
   },
   chip: {
     marginRight: 0,
