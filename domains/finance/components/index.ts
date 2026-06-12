@@ -9,4 +9,8 @@ export {
 } from './forms';
 export { FinanceTransactionEditorModal } from './transactions/FinanceTransactionEditorModal';
 export { FinanceTransactionRow } from './transactions/FinanceTransactionRow';
+export { CategoryList } from './CategoryList';
+export type { CategoryListRow } from './CategoryList';
+export { BubbleChart } from './BubbleChart';
+export { Bubble } from './Bubble';
 

@@ -9,7 +9,7 @@ import { OptionChipGroup } from './OptionChipGroup';
 type CategoryOption = {
   id: Id<'finance_categories'>;
   name: string;
-  type: 'income' | 'expense' | 'saving' | 'loan';
+  type: 'income' | 'expense' | 'saving' | 'loan' | 'investment';
   parentId?: Id<'finance_categories'>;
 };
 
@@ -112,6 +112,7 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
           { value: 'income', label: t('finance.kind_income') },
           { value: 'saving', label: t('finance.kind_saving') },
           { value: 'loan', label: t('finance.loan_singular') },
+          { value: 'investment', label: t('finance.kind_investment') },
         ]}
       />
 
@@ -139,6 +140,14 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
         value={form.icon}
         onChangeText={form.setIcon}
         placeholder="🍔"
+        editable={!isReadOnly}
+      />
+      <Input
+        label={t('finance.monthly_budget')}
+        value={form.monthlyBudget}
+        onChangeText={form.setMonthlyBudget}
+        placeholder={t('finance.budget_placeholder')}
+        keyboardType="numeric"
         editable={!isReadOnly}
       />
 

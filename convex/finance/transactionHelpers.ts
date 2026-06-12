@@ -22,7 +22,7 @@ export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
 
 export type FinanceTransactionKind = (typeof TRANSACTION_KINDS)[number];
 export type FinanceSplitStatus = "draft" | "final";
-export type FinanceCategoryType = "income" | "expense" | "saving" | "loan";
+export type FinanceCategoryType = "income" | "expense" | "saving" | "loan" | "investment";
 
 export type FinanceTransactionData = {
   accountId: Id<"finance_accounts">;
@@ -217,17 +217,17 @@ export function assertSameScope(
 }
 
 export function assertTransactionCategoryCompatibility(kind: FinanceTransactionKind, categoryType: FinanceCategoryType): void {
-  const KIND_TO_CATEGORY_TYPE: Record<FinanceTransactionKind, FinanceCategoryType | null> = {
-    income: "income",
-    expense: "expense",
-    saving: "saving",
-    loan_payment: "loan",
+  const KIND_COMPATIBLE_CATEGORY_TYPES: Record<FinanceTransactionKind, FinanceCategoryType[] | null> = {
+    income: ["income"],
+    expense: ["expense"],
+    saving: ["saving", "investment"],
+    loan_payment: ["loan"],
     transfer: null,
     initial_balance: null,
   };
-  const expectedCategoryType = KIND_TO_CATEGORY_TYPE[kind];
-  if (expectedCategoryType === null) return;
-  if (categoryType !== expectedCategoryType) throw new Error("Categoria incompatible con el tipo de movimiento");
+  const compatibleTypes = KIND_COMPATIBLE_CATEGORY_TYPES[kind];
+  if (compatibleTypes === null) return;
+  if (!compatibleTypes.includes(categoryType)) throw new Error("Categoria incompatible con el tipo de movimiento");
 }
 
 export function isFinanceSplitStatus(value: unknown): value is FinanceSplitStatus {

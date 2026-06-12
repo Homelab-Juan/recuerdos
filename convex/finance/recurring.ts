@@ -5,6 +5,7 @@ import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { listFinanceTransactionsInMonth } from "./transactionHelpers";
 
 const RECURRING_KINDS = ["income", "expense"] as const;
 const RECURRING_KIND_SET = new Set<string>(RECURRING_KINDS);
@@ -247,6 +248,7 @@ export const listRecurring = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
+    monthKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -255,10 +257,21 @@ export const listRecurring = query({
 
     const recurring = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs);
 
+    let recurringTxById: Map<Id<"finance_recurring">, number> | undefined;
+    if (args.monthKey) {
+      const transactions = await listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey);
+      recurringTxById = new Map();
+      for (const tx of transactions) {
+        if (!tx.recurringId) continue;
+        recurringTxById.set(tx.recurringId, (recurringTxById.get(tx.recurringId) ?? 0) + tx.amount);
+      }
+    }
+
     const rows = recurring
       .filter((r) => !r.isDeleted)
       .map((r) => {
         const data = readRecurringData(r);
+        const actualAmount = recurringTxById?.get(r._id);
         return {
           recurringId: r._id,
           userId: r.userId,
@@ -271,6 +284,7 @@ export const listRecurring = query({
           accountId: data.accountId,
           categoryId: data.categoryId,
           ...(data.loanId ? { loanId: data.loanId } : {}),
+          ...(actualAmount !== undefined ? { actualAmount } : {}),
         };
       });
 

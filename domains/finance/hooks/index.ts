@@ -15,6 +15,8 @@ export { useMonthlySummary } from './useMonthlySummary';
 export { usePaginatedTransactions } from './usePaginatedTransactions';
 export { useRecurringForm } from './useRecurringForm';
 export { useTransactions } from './useTransactions';
+export { usePresupuestoData } from './usePresupuestoData';
+export type { BubbleNode, DrillDownLevel } from './usePresupuestoData';
 export {
     useGrantsForAccount,
     useMyIssuedGrants,

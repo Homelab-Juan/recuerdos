@@ -1,6 +1,5 @@
-import { Share2 } from 'lucide-react-native';
 import { t } from '@/i18n';
-import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from '@/ui/components';
+import { Body, Button, Caption, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useViewer } from '@/hooks/useViewer';
@@ -8,9 +7,12 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { CategoryFormModal, LoanFormModal, RecurringFormModal, ShareCategoryModal } from '../components/forms';
+import { CategoryList } from '../components/CategoryList';
+import type { CategoryListRow } from '../components/CategoryList';
 import { useCategoryForm, useFinancePlanningData, useLoanForm, useRecurringForm } from '../hooks';
 import { formatFinanceAmount } from '../utils';
 import type { Id } from '@/lib/convex/queries';
+import type { FinanceCategoryType } from '../types/finance.types';
 
 type LoanRow = {
   loanId: string;
@@ -27,17 +29,6 @@ type LoanRow = {
   remainingPrincipal: number;
   progress: number;
   isDeleted?: boolean;
-};
-
-type CategoryRow = {
-  id: string;
-  name: string;
-  type: string;
-  parentId?: string;
-  color?: string;
-  icon?: string;
-  isLeaf: boolean;
-  userId?: string;
 };
 
 type RecurringRow = {
@@ -103,50 +94,6 @@ function LoanProgressRow({ loan, onEdit }: { loan: LoanRow; onEdit: () => void }
   );
 }
 
-function CategoryRowItem({
-  category,
-  childCount,
-  isOwned,
-  onEdit,
-  onShare,
-}: {
-  category: CategoryRow;
-  childCount: number;
-  isOwned: boolean;
-  onEdit: () => void;
-  onShare: () => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Pressable onPress={onEdit}>
-      <ThemedCard style={styles.categoryChip}>
-        <View style={styles.categoryChipTop}>
-          <Caption color="subtext" style={styles.categoryType}>{category.type}</Caption>
-          <View style={styles.categoryChipActions}>
-            {childCount > 0 && (
-              <Caption style={{ color: colors.accent }}>
-                {childCount} {childCount === 1 ? t('finance.subcategory_singular') : t('finance.subcategories')}
-              </Caption>
-            )}
-            {isOwned && (
-              <IconButton
-                icon={<Share2 size={16} />}
-                tone="primary"
-                onPress={(e: any) => {
-                  e?.stopPropagation?.();
-                  onShare();
-                }}
-                accessibilityLabel={t('finance.share_category')}
-              />
-            )}
-          </View>
-        </View>
-        <Body style={styles.categoryName}>{category.name}</Body>
-      </ThemedCard>
-    </Pressable>
-  );
-}
-
 function RecurringRowItem({ recurring, onEdit }: { recurring: RecurringRow; onEdit: () => void }) {
   const { colors } = useTheme();
   const dayLabel = recurring.dayOfMonth === 0 ? t('finance.last_day') : `${recurring.dayOfMonth}`;
@@ -181,10 +128,22 @@ export function PlanificacionScreen() {
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
-  const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryRow | null>(null);
+  const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
   const loanForm = useLoanForm();
   const recurringForm = useRecurringForm();
   const categoryForm = useCategoryForm();
+
+  const categoryRows: CategoryListRow[] = (categories ?? []).map((cat: any) => ({
+    id: cat.id,
+    name: cat.name,
+    type: cat.type as FinanceCategoryType,
+    parentId: cat.parentId,
+    color: cat.color,
+    icon: cat.icon,
+    isLeaf: cat.isLeaf,
+    userId: cat.userId,
+    monthlyBudget: cat.monthlyBudget,
+  }));
 
   const openLoanModal = () => {
     loanForm.resetForm();
@@ -201,7 +160,7 @@ export function PlanificacionScreen() {
     setShowCategoryModal(true);
   };
 
-  const openEditCategoryModal = (category: CategoryRow) => {
+  const openEditCategoryModal = (category: CategoryListRow) => {
     categoryForm.loadForEditing({
       categoryId: category.id as any,
       name: category.name,
@@ -209,13 +168,14 @@ export function PlanificacionScreen() {
       parentId: category.parentId as any,
       color: category.color,
       icon: category.icon,
+      monthlyBudget: category.monthlyBudget,
       userId: category.userId as any,
     });
     setShowCategoryModal(true);
   };
 
   const openEditSubcategoryModal = (categoryId: Id<'finance_categories'>) => {
-    const cat = categories.find((c: CategoryRow) => c.id === categoryId);
+    const cat = categoryRows.find((c) => c.id === categoryId);
     if (cat) {
       openEditCategoryModal(cat);
     }
@@ -229,7 +189,7 @@ export function PlanificacionScreen() {
     setShowCategoryModal(true);
   };
 
-  const openShareCategoryModal = (category: CategoryRow) => {
+  const openShareCategoryModal = (category: CategoryListRow) => {
     setShareCategoryTarget(category);
   };
 
@@ -283,35 +243,13 @@ export function PlanificacionScreen() {
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={styles.sectionHeader}>
-          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
-          <Button label={`+ ${t('finance.add_category')}`} variant="secondary" fullWidth={false} onPress={openCategoryModal} />
-        </View>
-
-        {categories.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <EmptyState title={t('finance.no_categories')} actionLabel={t('finance.add_category')} onAction={openCategoryModal} />
-          </View>
-        )}
-
-        <View style={styles.categoryGrid}>
-          {categories
-            .filter((cat: CategoryRow) => !cat.parentId)
-            .map((cat: CategoryRow) => {
-              const childCount = categories.filter((c: CategoryRow) => c.parentId === cat.id).length;
-              const isOwned = !cat.userId || cat.userId === currentUserId;
-              return (
-                <CategoryRowItem
-                  key={cat.id}
-                  category={cat}
-                  childCount={childCount}
-                  isOwned={isOwned}
-                  onEdit={() => openEditCategoryModal(cat)}
-                  onShare={() => openShareCategoryModal(cat)}
-                />
-              );
-            })}
-        </View>
+        <CategoryList
+          categories={categoryRows}
+          currentUserId={currentUserId}
+          onEdit={openEditCategoryModal}
+          onShare={openShareCategoryModal}
+          onAddCategory={openCategoryModal}
+        />
 
         <View style={[styles.sectionHeader, { marginTop: 24 }]}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring').toUpperCase()}</Micro>
@@ -370,10 +308,10 @@ export function PlanificacionScreen() {
         visible={showCategoryModal}
         onClose={() => setShowCategoryModal(false)}
         form={categoryForm}
-        parentOptions={categories.map((category: CategoryRow) => ({
+        parentOptions={categoryRows.map((category) => ({
           id: category.id as any,
           name: category.name,
-          type: category.type as any,
+          type: category.type,
           parentId: category.parentId as any,
         }))}
         onEditSubcategory={openEditSubcategoryModal}
@@ -454,43 +392,5 @@ const styles = StyleSheet.create({
   emptyContainer: {
     paddingHorizontal: 16,
     paddingVertical: 8,
-  },
-  loadingCard: {
-    marginHorizontal: 16,
-    marginTop: 16,
-    minHeight: 150,
-  },
-  loadingContent: {
-    alignItems: 'center',
-    gap: 12,
-    padding: 24,
-  },
-  categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 12,
-  },
-  categoryChip: {
-    flex: 1,
-    minWidth: 140,
-    marginHorizontal: 6,
-    marginVertical: 5,
-  },
-  categoryChipTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  categoryChipActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  categoryType: {
-    marginBottom: 0,
-  },
-  categoryName: {
-    fontWeight: '700',
   },
 });

@@ -16,13 +16,14 @@ function normalizeName(value: string): string {
 
 export type FinanceCategoryData = {
   name: string;
-  type: "income" | "expense" | "saving" | "loan";
+  type: "income" | "expense" | "saving" | "loan" | "investment";
   parentId?: Id<"finance_categories">;
   color?: string;
   icon?: string;
+  monthlyBudget?: number;
 };
 
-const CATEGORY_TYPES = ["income", "expense", "saving", "loan"] as const;
+const CATEGORY_TYPES = ["income", "expense", "saving", "loan", "investment"] as const;
 const CATEGORY_TYPE_SET = new Set<string>(CATEGORY_TYPES);
 const MAX_SCOPED_QUERY_ROWS = 300;
 
@@ -66,6 +67,7 @@ export function readCategoryData(item: Doc<"finance_categories">): FinanceCatego
     ...(item.parentId ? { parentId: item.parentId } : {}),
     ...(item.color ? { color: item.color } : {}),
     ...(item.icon ? { icon: item.icon } : {}),
+    ...(item.monthlyBudget !== undefined ? { monthlyBudget: item.monthlyBudget } : {}),
   };
 }
 
@@ -136,11 +138,12 @@ export async function getFinanceCategories(
 export const createCategory = mutation({
   args: {
     name: v.string(),
-    type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan")),
+    type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan"), v.literal("investment")),
     groupId: v.optional(v.id("finance_groups")),
     parentId: v.optional(v.id("finance_categories")),
     color: v.optional(v.string()),
     icon: v.optional(v.string()),
+    monthlyBudget: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -168,6 +171,7 @@ export const createCategory = mutation({
       ...(args.parentId ? { parentId: args.parentId } : {}),
       ...(args.color?.trim() ? { color: args.color.trim() } : {}),
       ...(args.icon?.trim() ? { icon: args.icon.trim() } : {}),
+      ...(args.monthlyBudget !== undefined ? { monthlyBudget: args.monthlyBudget } : {}),
       isDeleted: false,
       createdAt: now,
       updatedAt: now,
@@ -182,10 +186,11 @@ export const updateCategory = mutation({
     categoryId: v.id("finance_categories"),
     groupId: v.optional(v.id("finance_groups")),
     name: v.optional(v.string()),
-    type: v.optional(v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan"))),
+    type: v.optional(v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan"), v.literal("investment"))),
     parentId: v.optional(v.union(v.id("finance_categories"), v.null())),
     color: v.optional(v.union(v.string(), v.null())),
     icon: v.optional(v.union(v.string(), v.null())),
+    monthlyBudget: v.optional(v.union(v.number(), v.null())),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -219,6 +224,7 @@ export const updateCategory = mutation({
       parentId: nextParentId,
       ...(args.color === undefined ? {} : args.color ? { color: args.color } : { color: undefined }),
       ...(args.icon === undefined ? {} : args.icon ? { icon: args.icon } : { icon: undefined }),
+      ...(args.monthlyBudget !== undefined ? { monthlyBudget: args.monthlyBudget ?? undefined } : {}),
       updatedAt: Date.now(),
     });
 
@@ -282,8 +288,26 @@ export const listCategories = query({
         parentId: category.parentId,
         color: category.color,
         icon: category.icon,
+        monthlyBudget: category.monthlyBudget,
         isLeaf: (childrenCountByParent.get(category._id) ?? 0) === 0,
       };
     });
+  },
+});
+
+export const setCategoryBudget = mutation({
+  args: {
+    categoryId: v.id("finance_categories"),
+    monthlyBudget: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    await requireOwnedCategory(ctx, userId, userGroupIds, args.categoryId);
+    await ctx.db.patch(args.categoryId, {
+      monthlyBudget: args.monthlyBudget,
+      updatedAt: Date.now(),
+    });
+    return { id: args.categoryId };
   },
 });

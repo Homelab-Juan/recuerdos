@@ -44,7 +44,7 @@ export type FinanceGoalProgress = {
 
 export type FinanceAccountType = 'bank' | 'cash' | 'virtual' | 'saving';
 
-export type FinanceCategoryType = 'income' | 'expense' | 'saving' | 'loan';
+export type FinanceCategoryType = 'income' | 'expense' | 'saving' | 'loan' | 'investment';
 
 export type FinanceAccount = {
   id: Id<'finance_accounts'>;
@@ -66,6 +66,7 @@ export type FinanceCategory = {
   color?: string;
   icon?: string;
   isLeaf: boolean;
+  monthlyBudget?: number;
 };
 
 export type FinanceTransaction = {

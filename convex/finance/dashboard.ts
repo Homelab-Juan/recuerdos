@@ -521,29 +521,53 @@ export const getFinanceDashboard = query({
     }, 0);
     const loansTotalMonthlyPayment = activeLoans.reduce((sum, loan) => sum + loan.monthlyPayment, 0);
 
-    const nonLoanRecurring = recurringDocs.filter((r) => !r.loanId && !r.isDeleted && r.isActive);
+    const nonLoanRecurring = recurringDocs.filter((r) => !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income");
     const recurringBudget = nonLoanRecurring.reduce((sum, r) => sum + r.amount, 0);
     const nonLoanRecurringIds = new Set(nonLoanRecurring.map((r) => r._id));
 
     let recurringActual = 0;
-    const recurringTxById = new Map<Id<"finance_recurring">, number>();
+    const allRecurringTxById = new Map<Id<"finance_recurring">, number>();
     for (const tx of monthTransactions) {
       if (!tx.recurringId) continue;
+      allRecurringTxById.set(tx.recurringId, (allRecurringTxById.get(tx.recurringId) ?? 0) + tx.amount);
       if (nonLoanRecurringIds.has(tx.recurringId)) {
         recurringActual += tx.amount;
-        recurringTxById.set(tx.recurringId, (recurringTxById.get(tx.recurringId) ?? 0) + tx.amount);
       }
     }
 
     let recurringEffectiveCost = 0;
     for (const r of nonLoanRecurring) {
-      const actual = recurringTxById.get(r._id);
+      const actual = allRecurringTxById.get(r._id);
       recurringEffectiveCost += actual !== undefined ? actual : r.amount;
     }
 
+    let effectiveIncome = income;
+    let effectiveExpense = expense;
+    let effectiveSavings = savingsTotal;
+    let effectiveLoanPayments = loanPayments;
+    for (const r of recurringDocs) {
+      if (r.isDeleted || !r.isActive) continue;
+      if (r.loanId) continue;
+      if (allRecurringTxById.has(r._id)) continue;
+      if (r.kind === 'income') effectiveIncome += r.amount;
+      if (r.kind === 'expense') effectiveExpense += r.amount;
+    }
+    for (const loan of activeLoans) {
+      if (!paidByLoan.has(loan._id)) effectiveLoanPayments += loan.monthlyPayment;
+    }
+
+    const summaryWithEffective = {
+      ...summary,
+      effectiveIncome,
+      effectiveExpense,
+      effectiveSavings,
+      effectiveLoanPayments,
+      effectiveNetBalance: effectiveIncome - effectiveExpense - effectiveSavings - effectiveLoanPayments,
+    };
+
     return {
       monthKey: args.monthKey,
-      summary,
+      summary: summaryWithEffective,
       accounts,
       loans,
       savings,
@@ -766,7 +790,7 @@ export const getFinanceDashboardAsOf = query({
     }, 0);
     const loansTotalMonthlyPayment = activeLoans.reduce((sum, loan) => sum + loan.monthlyPayment, 0);
 
-    const nonLoanRecurring = recurringDocs.filter((r) => !r.loanId && !r.isDeleted && r.isActive);
+    const nonLoanRecurring = recurringDocs.filter((r) => !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income");
     const recurringBudget = nonLoanRecurring.reduce((sum, r) => sum + r.amount, 0);
     const nonLoanRecurringIds = new Set(nonLoanRecurring.map((r) => r._id));
 
