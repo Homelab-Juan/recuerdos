@@ -77,12 +77,12 @@ export function Bubble({
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      scale.value = withSpring(1, { damping: 16, stiffness: 250 });
-    }, index * 22);
+      scale.value = withSpring(1, { damping: 22, stiffness: 300 });
+    }, index * 12);
     return () => clearTimeout(timer);
   }, [index, scale]);
 
-  const floatAmp = isCenter ? 2 : 4;
+  const floatAmp = isCenter ? 1 : 2;
   const floatDurX = 4000 + Math.random() * 2000;
   const floatDurY = 5000 + Math.random() * 2000;
   const phaseX = useMemo(() => Math.random() * Math.PI * 2, []);
@@ -106,7 +106,7 @@ export function Bubble({
   useEffect(() => {
     if (isCenter) {
       breatheScale.value = withRepeat(
-        withSequence(withTiming(1.03, { duration: 2000 }), withTiming(1.0, { duration: 2000 })),
+        withSequence(withTiming(1.015, { duration: 2500 }), withTiming(1.0, { duration: 2500 })),
         -1,
         true,
       );
@@ -114,7 +114,7 @@ export function Bubble({
   }, [isCenter, breatheScale]);
 
   const tapGesture = Gesture.Tap().onEnd(() => {
-    tapScale.value = withSequence(withTiming(0.93, { duration: 80 }), withSpring(1, { damping: 10 }));
+    tapScale.value = withSequence(withTiming(0.93, { duration: 60 }), withSpring(1, { damping: 18 }));
     runOnJS(onPress)(id);
   });
 

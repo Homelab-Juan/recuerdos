@@ -103,11 +103,11 @@ export function BubbleChart({
     const node = level.peripheral.find((n) => n.id === nodeId);
     if (!node) return;
     if (node.hasChildren) {
-      opacity.value = withTiming(0, { duration: 150 }, (finished) => {
+      opacity.value = withTiming(0, { duration: 80 }, (finished) => {
         if (finished) {
           layoutScale.value = 0.85;
-          opacity.value = withTiming(1, { duration: 250 });
-          layoutScale.value = withSpring(1, { damping: 15 });
+          opacity.value = withTiming(1, { duration: 120 });
+          layoutScale.value = withSpring(1, { damping: 22, stiffness: 200 });
         }
       });
       onNavigateTo(nodeId);
