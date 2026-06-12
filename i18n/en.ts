@@ -382,6 +382,7 @@ const en = {
     variable: "Variable",
     loan_type_external: "External",
     loan_type_internal: "Internal",
+    loan_monthly_estimated: "Estimated monthly payment",
     paid: "paid",
     edit_loan: "Edit loan",
     shared_loan: "Shared loan",

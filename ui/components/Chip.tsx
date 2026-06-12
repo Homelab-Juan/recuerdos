@@ -6,17 +6,18 @@ import { Pressable, View, type PressableProps, type StyleProp, type ViewStyle } 
 type ChipProps = PressableProps & {
   children?: React.ReactNode;
   selected?: boolean;
+  selectedBackgroundColor?: string;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Chip({ children, selected = false, style, ...props }: ChipProps) {
+export function Chip({ children, selected = false, selectedBackgroundColor, style, ...props }: ChipProps) {
   const { colors, tokens, themeName } = useTheme();
   const isModern = themeName === 'modern';
 
   const baseStyle: ViewStyle = {
     borderWidth: isModern ? 1 : 2,
     borderColor: selected ? colors.primary : colors.border,
-    backgroundColor: selected ? colors.actionEdit : colors.card,
+    backgroundColor: selected ? (selectedBackgroundColor ?? colors.actionEdit) : colors.card,
     borderRadius: tokens.radius.xl,
     paddingHorizontal: 12,
     paddingVertical: 8,

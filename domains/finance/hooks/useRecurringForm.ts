@@ -25,6 +25,8 @@ export type UseRecurringFormReturn = {
   setKind: (value: 'income' | 'expense') => void;
   dayOfMonth: string;
   setDayOfMonth: (value: string) => void;
+  isLastDay: boolean;
+  setIsLastDay: (value: boolean) => void;
   hour: string;
   setHour: (value: string) => void;
   accountId: Id<'finance_accounts'> | undefined;
@@ -47,7 +49,8 @@ const INITIAL_STATE = {
   amount: '',
   kind: 'expense' as const,
   dayOfMonth: '1',
-  hour: '9',
+  isLastDay: false,
+  hour: '09',
   accountId: undefined as Id<'finance_accounts'> | undefined,
   categoryId: undefined as Id<'finance_categories'> | undefined,
 };
@@ -62,6 +65,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
   const [amount, setAmount] = useState(INITIAL_STATE.amount);
   const [kind, setKind] = useState<UseRecurringFormReturn['kind']>(INITIAL_STATE.kind);
   const [dayOfMonth, setDayOfMonth] = useState(INITIAL_STATE.dayOfMonth);
+  const [isLastDay, setIsLastDay] = useState(INITIAL_STATE.isLastDay);
   const [hour, setHour] = useState(INITIAL_STATE.hour);
   const [accountId, setAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL_STATE.accountId);
   const [categoryId, setCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL_STATE.categoryId);
@@ -79,6 +83,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
     setAmount(INITIAL_STATE.amount);
     setKind(INITIAL_STATE.kind);
     setDayOfMonth(INITIAL_STATE.dayOfMonth);
+    setIsLastDay(INITIAL_STATE.isLastDay);
     setHour(INITIAL_STATE.hour);
     setAccountId(INITIAL_STATE.accountId);
     setCategoryId(INITIAL_STATE.categoryId);
@@ -92,7 +97,8 @@ export function useRecurringForm(): UseRecurringFormReturn {
     setKind(recurring.kind);
     setAmount(String(recurring.amount));
     setDayOfMonth(String(recurring.dayOfMonth));
-    setHour(String(recurring.hour));
+    setIsLastDay(recurring.dayOfMonth === 0);
+    setHour(String(recurring.hour).padStart(2, '0'));
     setAccountId(recurring.accountId);
     setCategoryId(recurring.categoryId);
     setEditingRecurringId(recurring.recurringId);
@@ -207,6 +213,8 @@ export function useRecurringForm(): UseRecurringFormReturn {
     setKind,
     dayOfMonth,
     setDayOfMonth,
+    isLastDay,
+    setIsLastDay,
     hour,
     setHour,
     accountId,
