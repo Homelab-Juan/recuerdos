@@ -84,14 +84,14 @@ export function PresupuestoScreen() {
 
   const monthLabel = useMemo(() => formatMonthLabel(selectedMonthKey), [selectedMonthKey]);
 
-  const goToPrevMonth = useCallback(() => {
+  const goToPrevYear = useCallback(() => {
     const [y, m] = selectedMonthKey.split('-').map(Number);
-    setSelectedMonthKey(toMonthKey(new Date(y, m - 2, 1)));
+    setSelectedMonthKey(toMonthKey(new Date(y - 1, m - 1, 1)));
   }, [selectedMonthKey]);
 
-  const goToNextMonth = useCallback(() => {
+  const goToNextYear = useCallback(() => {
     const [y, m] = selectedMonthKey.split('-').map(Number);
-    setSelectedMonthKey(toMonthKey(new Date(y, m, 1)));
+    setSelectedMonthKey(toMonthKey(new Date(y + 1, m - 1, 1)));
   }, [selectedMonthKey]);
 
   const handleDateChange = useCallback((_event: any, newDate?: Date) => {
@@ -144,13 +144,13 @@ export function PresupuestoScreen() {
         </View>
 
         <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
+          <Pressable onPress={goToPrevYear} style={styles.arrowButton}>
             <Body color="subtext" style={styles.arrowText}>{'\u00AB'}</Body>
           </Pressable>
           <Pressable onPress={() => setShowDatePicker(true)} style={styles.labelButton}>
             <Body style={styles.monthLabel}>{monthLabel}</Body>
           </Pressable>
-          <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
+          <Pressable onPress={goToNextYear} style={styles.arrowButton}>
             <Body color="subtext" style={styles.arrowText}>{'\u00BB'}</Body>
           </Pressable>
         </View>
