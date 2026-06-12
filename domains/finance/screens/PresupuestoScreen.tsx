@@ -102,11 +102,6 @@ export function PresupuestoScreen() {
   }, []);
 
   const handleLeafPress = (nodeId: string) => {
-    const isMeta = nodeId.startsWith('__');
-    if (isMeta) {
-      presupuesto.navigateTo(nodeId);
-      return;
-    }
     const cat = categoryRows.find((c) => c.id === nodeId);
     if (cat) {
       setCategoryTxModal({ categoryId: cat.id as Id<'finance_categories'>, categoryName: cat.name });
