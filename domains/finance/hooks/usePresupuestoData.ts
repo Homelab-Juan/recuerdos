@@ -94,7 +94,7 @@ function sumRecurringEffective(
     const rCat = categoryMap.get(r.categoryId);
     if (!rCat) continue;
     if (r.loanId) continue;
-    if (r.kind === 'income') continue;
+    if (cat.type === 'income' ? r.kind !== 'income' : r.kind === 'income') continue;
     if (rCat.id === cat.id || isDescendantOf(rCat, cat.id, categoryMap)) {
       total += r.actualAmount ?? r.amount;
     }
@@ -216,10 +216,14 @@ export function usePresupuestoData(): PresupuestoData {
     if (typeGroups.loan.actualAmount === 0) typeGroups.loan.actualAmount = dashboard?.summary?.loanPayments ?? 0;
 
     const peripheral: BubbleNode[] = [];
+    const incomeRootCategories = categoryRows.filter((c) => !c.parentId && c.type === 'income');
 
     for (const [type, group] of Object.entries(typeGroups) as [TypeGroupKey, typeof typeGroups[TypeGroupKey]][]) {
       const hasData = group.budgetAmount > 0 || group.actualAmount > 0 || group.rootCats.length > 0;
       if (!hasData) continue;
+
+      const hasLoansFromTable = type === 'loan' && (dashboard?.loansSummary?.totalMonthlyPayment ?? 0) > 0 && group.rootCats.length === 0;
+      const canDrill = group.rootCats.length > 0 || hasLoansFromTable;
 
       peripheral.push({
         id: TYPE_GROUP_ID[type],
@@ -227,8 +231,8 @@ export function usePresupuestoData(): PresupuestoData {
         type: type as FinanceCategoryType,
         budgetAmount: group.budgetAmount,
         actualAmount: group.actualAmount,
-        hasChildren: group.rootCats.length > 0,
-        childrenCount: group.rootCats.length,
+        hasChildren: canDrill,
+        childrenCount: canDrill ? Math.max(group.rootCats.length, 1) : 0,
       });
     }
 
@@ -239,8 +243,8 @@ export function usePresupuestoData(): PresupuestoData {
         type: 'income',
         budgetAmount: incomeBudgeted,
         actualAmount: incomeActual,
-        hasChildren: false,
-        childrenCount: 0,
+        hasChildren: incomeRootCategories.length > 0,
+        childrenCount: incomeRootCategories.length,
       },
       peripheral,
       path: [],
@@ -309,11 +313,51 @@ export function usePresupuestoData(): PresupuestoData {
         name: currentLevel.center.name.startsWith('finance.') ? '' : currentLevel.center.name,
       };
 
+      if (nodeId === INCOME_NODE_ID) {
+        const incomeRootCats = categoryRows.filter((c) => !c.parentId && c.type === 'income');
+        if (incomeRootCats.length === 0) return prev;
+        const newLevel = buildCategoryLevel(incomeRootCats, [centerEntry], 'finance.budget_income');
+        if (newLevel) return [...prev, newLevel];
+        return prev;
+      }
+
       const isTypeGroup = nodeId.startsWith('__type__');
       if (isTypeGroup) {
         const type = nodeId.slice('__type__'.length) as TypeGroupKey;
-        const rootCats = categoryRows.filter((c) => !c.parentId && c.type === type);
+        let rootCats = categoryRows.filter((c) => !c.parentId && c.type === type);
         const labelKey = TYPE_GROUP_LABEL_KEY[type];
+
+        if (rootCats.length === 0 && type === 'loan') {
+          const loanRows = planningData.loanRows ?? [];
+          if (loanRows.length === 0) return prev;
+          const activeLoanNodes: BubbleNode[] = loanRows
+            .filter((l: any) => !l.isDeleted)
+            .map((l: any) => ({
+              id: l.loanId,
+              name: l.name,
+              type: 'loan' as FinanceCategoryType,
+              budgetAmount: l.monthlyPayment ?? l.amount ?? 0,
+              actualAmount: 0,
+              hasChildren: false,
+              childrenCount: 0,
+            }));
+          const totalLoanBudget = activeLoanNodes.reduce((s: number, n: BubbleNode) => s + n.budgetAmount, 0);
+          const newLevel: DrillDownLevel = {
+            center: {
+              id: nodeId,
+              name: labelKey,
+              type: 'loan',
+              budgetAmount: totalLoanBudget,
+              actualAmount: currentLevel.center.actualAmount,
+              hasChildren: true,
+              childrenCount: activeLoanNodes.length,
+            },
+            peripheral: activeLoanNodes,
+            path: [centerEntry],
+          };
+          return [...prev, newLevel];
+        }
+
         const newLevel = buildCategoryLevel(rootCats, [centerEntry], labelKey);
         if (newLevel) return [...prev, newLevel];
         return prev;
@@ -327,7 +371,7 @@ export function usePresupuestoData(): PresupuestoData {
       if (newLevel) return [...prev, newLevel];
       return prev;
     });
-  }, [rootLevel, categoryRows, categoryMap, buildCategoryLevel]);
+  }, [rootLevel, categoryRows, categoryMap, buildCategoryLevel, planningData.loanRows]);
 
   const navigateBack = useCallback(() => {
     setLevelStack((prev) => prev.slice(0, -1));
