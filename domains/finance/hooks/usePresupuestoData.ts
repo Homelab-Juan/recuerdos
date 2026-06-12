@@ -218,7 +218,35 @@ export function usePresupuestoData(): PresupuestoData {
     const peripheral: BubbleNode[] = [];
     const incomeRootCategories = categoryRows.filter((c) => !c.parentId && c.type === 'income');
 
+    const expenseGroup = typeGroups.expense;
+    for (const cat of expenseGroup.rootCats) {
+      const actual = breakdownRows
+        .filter((row) => {
+          const rowCat = categoryMap.get(row.categoryId);
+          if (!rowCat) return false;
+          return rowCat.id === cat.id || rowCat.parentId === cat.id || isDescendantOf(rowCat, cat.id, categoryMap);
+        })
+        .reduce((sum, row) => sum + Math.abs(row.total), 0);
+
+      const grandChildren = categoryRows.filter((c) => c.parentId === cat.id);
+
+      peripheral.push({
+        id: cat.id,
+        name: cat.name,
+        type: cat.type,
+        budgetAmount: getEffectiveForCategory(cat, recurringRows, categoryMap),
+        actualAmount: actual,
+        color: cat.color,
+        icon: cat.icon,
+        categoryId: cat.id as Id<'finance_categories'>,
+        hasChildren: grandChildren.length > 0,
+        childrenCount: grandChildren.length,
+      });
+    }
+
     for (const [type, group] of Object.entries(typeGroups) as [TypeGroupKey, typeof typeGroups[TypeGroupKey]][]) {
+      if (type === 'expense') continue;
+
       const hasData = group.budgetAmount > 0 || group.actualAmount > 0 || group.rootCats.length > 0;
       if (!hasData) continue;
 

@@ -147,21 +147,6 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
         />
       )}
 
-      <Input
-        label={t('finance.color')}
-        value={form.color}
-        onChangeText={form.setColor}
-        placeholder="#FFAA00"
-        editable={!isReadOnly}
-      />
-      <Input
-        label={t('finance.icon')}
-        value={form.icon}
-        onChangeText={form.setIcon}
-        placeholder="🍔"
-        editable={!isReadOnly}
-      />
-
       {form.isEditing && subcategories.length > 0 && (
         <View style={{ marginTop: 4 }}>
           <Micro color="subtext" style={{ letterSpacing: 1, marginBottom: 8 }}>

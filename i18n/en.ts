@@ -268,8 +268,6 @@ const en = {
     category_type_loan: "Loan",
     category_type_investment: "Investment",
     parent_category: "Parent category",
-    color: "Color",
-    icon: "Icon",
     currency: "Currency",
     plan_type: "Plan type",
     frequency: "Frequency",

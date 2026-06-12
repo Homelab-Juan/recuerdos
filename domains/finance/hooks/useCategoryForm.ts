@@ -8,8 +8,6 @@ type CategoryFormData = {
   name: string;
   type: 'income' | 'expense' | 'saving' | 'loan' | 'investment';
   parentId?: Id<'finance_categories'>;
-  color?: string;
-  icon?: string;
   monthlyBudget?: number;
   userId?: Id<'users'>;
 };
@@ -21,10 +19,6 @@ export type UseCategoryFormReturn = {
   setType: (value: 'income' | 'expense' | 'saving' | 'loan' | 'investment') => void;
   parentId: Id<'finance_categories'> | undefined;
   setParentId: (value: Id<'finance_categories'> | undefined) => void;
-  color: string;
-  setColor: (value: string) => void;
-  icon: string;
-  setIcon: (value: string) => void;
   monthlyBudget: string;
   setMonthlyBudget: (value: string) => void;
   error: string | null;
@@ -43,8 +37,6 @@ const INITIAL_STATE = {
   name: '',
   type: 'expense' as const,
   parentId: undefined as Id<'finance_categories'> | undefined,
-  color: '',
-  icon: '',
   monthlyBudget: '',
 };
 
@@ -55,8 +47,6 @@ export function useCategoryForm(): UseCategoryFormReturn {
   const [name, setName] = useState(INITIAL_STATE.name);
   const [type, setType] = useState<UseCategoryFormReturn['type']>(INITIAL_STATE.type);
   const [parentId, setParentId] = useState<Id<'finance_categories'> | undefined>(INITIAL_STATE.parentId);
-  const [color, setColor] = useState(INITIAL_STATE.color);
-  const [icon, setIcon] = useState(INITIAL_STATE.icon);
   const [monthlyBudget, setMonthlyBudget] = useState(INITIAL_STATE.monthlyBudget);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -68,8 +58,6 @@ export function useCategoryForm(): UseCategoryFormReturn {
     setName(INITIAL_STATE.name);
     setType(INITIAL_STATE.type);
     setParentId(INITIAL_STATE.parentId);
-    setColor(INITIAL_STATE.color);
-    setIcon(INITIAL_STATE.icon);
     setMonthlyBudget(INITIAL_STATE.monthlyBudget);
     setEditingCategoryId(null);
     setEditingCategoryOwnerId(null);
@@ -80,8 +68,6 @@ export function useCategoryForm(): UseCategoryFormReturn {
     setName(category.name);
     setType(category.type);
     setParentId(category.parentId);
-    setColor(category.color ?? '');
-    setIcon(category.icon ?? '');
     setMonthlyBudget(category.monthlyBudget?.toString() ?? '');
     setEditingCategoryId(category.categoryId);
     setEditingCategoryOwnerId(category.userId ?? null);
@@ -110,8 +96,6 @@ export function useCategoryForm(): UseCategoryFormReturn {
           name: name.trim(),
           type,
           ...(parentId !== undefined ? { parentId } : {}),
-          ...(color.trim() ? { color: color.trim() } : { color: null }),
-          ...(icon.trim() ? { icon: icon.trim() } : { icon: null }),
           monthlyBudget: parsedBudget !== undefined ? parsedBudget : null,
         });
         resetForm();
@@ -122,8 +106,6 @@ export function useCategoryForm(): UseCategoryFormReturn {
         name: name.trim(),
         type,
         ...(parentId ? { parentId } : {}),
-        ...(color.trim() ? { color: color.trim() } : {}),
-        ...(icon.trim() ? { icon: icon.trim() } : {}),
         ...(parsedBudget !== undefined ? { monthlyBudget: parsedBudget } : {}),
       });
       resetForm();
@@ -134,7 +116,7 @@ export function useCategoryForm(): UseCategoryFormReturn {
     } finally {
       setIsSubmitting(false);
     }
-  }, [color, createCategoryMutation, editingCategoryId, icon, monthlyBudget, name, parentId, resetForm, type, updateCategoryMutation]);
+  }, [createCategoryMutation, editingCategoryId, monthlyBudget, name, parentId, resetForm, type, updateCategoryMutation]);
 
   const handleDelete = useCallback(async () => {
     if (!editingCategoryId) return false;
@@ -159,10 +141,6 @@ export function useCategoryForm(): UseCategoryFormReturn {
     setType,
     parentId,
     setParentId,
-    color,
-    setColor,
-    icon,
-    setIcon,
     monthlyBudget,
     setMonthlyBudget,
     error,
