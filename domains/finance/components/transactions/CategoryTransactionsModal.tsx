@@ -2,20 +2,15 @@ import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
 import { Body, EmptyState, Micro, SharedEditorModal, ThemedCard } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useFinanceScope, useTransactions, useVisibleAccounts } from '../../hooks';
 import { useTransactionForm } from '../../hooks/useTransactionForm';
 import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../../types/finance.types';
-import { formatFinanceDayHeaderLabel, formatFinanceMonthLabel } from '../../utils';
+import { formatFinanceDayHeaderLabel } from '../../utils';
 import { FinanceTransactionEditorModal } from './FinanceTransactionEditorModal';
 import { FinanceTransactionRow } from './FinanceTransactionRow';
-
-function toMonthKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
 
 type CategoryTransactionsModalProps = {
   visible: boolean;
@@ -25,32 +20,15 @@ type CategoryTransactionsModalProps = {
   monthKey: string;
 };
 
-export function CategoryTransactionsModal({ visible, onClose, categoryId, categoryName, monthKey: initialMonthKey }: CategoryTransactionsModalProps) {
-  const { colors } = useTheme();
+export function CategoryTransactionsModal({ visible, onClose, categoryId, categoryName, monthKey }: CategoryTransactionsModalProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
-  const [selectedMonthKey, setSelectedMonthKey] = useState(initialMonthKey);
-
-  const { transactions, isLoading: txLoading } = useTransactions({ monthKey: selectedMonthKey, categoryId });
+  const { transactions, isLoading: txLoading } = useTransactions({ monthKey, categoryId });
   const { accounts } = useVisibleAccounts();
   const categories: any[] = useCachedQuery((api as any)['finance/categories'].listCategories, scopeQueryParams);
   const isLoading = txLoading || categories === undefined;
-
-  const monthLabel = useMemo(() => formatFinanceMonthLabel(selectedMonthKey, 'long'), [selectedMonthKey]);
-
-  const goToPrevMonth = useCallback(() => {
-    const [y, m] = selectedMonthKey.split('-').map(Number);
-    const d = new Date(y, m - 2, 1);
-    setSelectedMonthKey(toMonthKey(d));
-  }, [selectedMonthKey]);
-
-  const goToNextMonth = useCallback(() => {
-    const [y, m] = selectedMonthKey.split('-').map(Number);
-    const d = new Date(y, m, 1);
-    setSelectedMonthKey(toMonthKey(d));
-  }, [selectedMonthKey]);
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const accountList = useMemo(() => accounts.map((a) => ({ id: a.id, name: a.name })), [accounts]);
@@ -127,18 +105,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
         width={sheetWidth}
         maxHeight={sheetMaxHeight}
         horizontalPadding={horizontalPadding}
-        bodyContentContainerStyle={{ gap: 4 }}
       >
-        <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
-            <Body color="subtext" style={styles.arrowText}>{'\u00AB'}</Body>
-          </Pressable>
-          <Body style={styles.monthLabel}>{monthLabel}</Body>
-          <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
-            <Body color="subtext" style={styles.arrowText}>{'\u00BB'}</Body>
-          </Pressable>
-        </View>
-
         {isLoading ? (
           <View style={styles.centered}>
             <Body>{t('common.loading')}</Body>
@@ -181,27 +148,6 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
 }
 
 const styles = StyleSheet.create({
-  monthPicker: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    paddingVertical: 6,
-    paddingHorizontal: 4,
-    borderRadius: 20,
-    borderWidth: 1,
-    marginBottom: 8,
-  },
-  arrowButton: {
-    padding: 6,
-  },
-  arrowText: {
-    fontWeight: '700',
-  },
-  monthLabel: {
-    fontWeight: '700',
-    paddingHorizontal: 8,
-  },
   centered: {
     alignItems: 'center',
     justifyContent: 'center',

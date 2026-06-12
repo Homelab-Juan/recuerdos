@@ -3,16 +3,21 @@ import { Body, EmptyState } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useViewer } from '@/hooks/useViewer';
-import { useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { LayoutGrid, List } from 'lucide-react-native';
 
 import { BubbleChart, CategoryTransactionsModal } from '../components';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
 import { useCategoryForm, usePresupuestoData } from '../hooks';
+import { formatFinanceMonthLabel } from '../utils';
 import type { FinanceCategoryType } from '../types/finance.types';
 import type { Id } from '@/lib/convex/queries';
+
+function toMonthKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
 
 type ViewMode = 'bubble' | 'list';
 
@@ -20,7 +25,8 @@ export function PresupuestoScreen() {
   const { colors } = useTheme();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
-  const presupuesto = usePresupuestoData();
+  const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
+  const presupuesto = usePresupuestoData(selectedMonthKey);
   const [viewMode, setViewMode] = useState<ViewMode>('bubble');
   const categoryForm = useCategoryForm();
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -62,6 +68,20 @@ export function PresupuestoScreen() {
     setShareCategoryTarget(category);
   };
 
+  const monthLabel = useMemo(() => formatFinanceMonthLabel(selectedMonthKey, 'long'), [selectedMonthKey]);
+
+  const goToPrevMonth = useCallback(() => {
+    const [y, m] = selectedMonthKey.split('-').map(Number);
+    const d = new Date(y, m - 2, 1);
+    setSelectedMonthKey(toMonthKey(d));
+  }, [selectedMonthKey]);
+
+  const goToNextMonth = useCallback(() => {
+    const [y, m] = selectedMonthKey.split('-').map(Number);
+    const d = new Date(y, m, 1);
+    setSelectedMonthKey(toMonthKey(d));
+  }, [selectedMonthKey]);
+
   const handleLeafPress = (nodeId: string) => {
     const cat = categoryRows.find((c) => c.id === nodeId);
     if (cat) {
@@ -102,6 +122,16 @@ export function PresupuestoScreen() {
               )}
             </TouchableOpacity>
           </View>
+        </View>
+
+        <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
+          <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
+            <Body color="subtext" style={styles.arrowText}>{'\u00AB'}</Body>
+          </Pressable>
+          <Body style={styles.monthLabel}>{monthLabel}</Body>
+          <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
+            <Body color="subtext" style={styles.arrowText}>{'\u00BB'}</Body>
+          </Pressable>
         </View>
 
         {viewMode === 'bubble' ? (
@@ -174,6 +204,28 @@ export function PresupuestoScreen() {
 }
 
 const styles = StyleSheet.create({
+  monthPicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginHorizontal: 16,
+    marginBottom: 12,
+  },
+  arrowButton: {
+    padding: 6,
+  },
+  arrowText: {
+    fontWeight: '700',
+  },
+  monthLabel: {
+    fontWeight: '700',
+    paddingHorizontal: 8,
+  },
   loadingContainer: {
     flex: 1,
     alignItems: 'center',

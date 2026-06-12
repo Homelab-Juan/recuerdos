@@ -121,18 +121,18 @@ type BreakdownRow = {
   canDrillDown: boolean;
 };
 
-export function usePresupuestoData(): PresupuestoData {
-  const { monthKey, dashboard, isLoading: dashboardLoading } = useFinanceDashboard();
+export function usePresupuestoData(monthKey?: string): PresupuestoData {
+  const { monthKey: resolvedMonthKey, dashboard, isLoading: dashboardLoading } = useFinanceDashboard(monthKey);
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
   const planningData = useFinancePlanningData();
   const recurringStatus = useCachedQuery(api["finance/recurring"].listRecurring, {
     ...scopeQueryParams,
-    monthKey,
+    monthKey: resolvedMonthKey,
   });
   const breakdown = useCachedQuery(api["finance/dashboard"].getCategoryBreakdown, {
-    monthKey,
+    monthKey: resolvedMonthKey,
     ...scopeQueryParams,
   }) as BreakdownRow[] | undefined;
 
@@ -407,7 +407,7 @@ export function usePresupuestoData(): PresupuestoData {
 
   const currentLevel = levelStack.length > 0 ? levelStack[levelStack.length - 1] : rootLevel;
 
-  const monthLabel = formatFinanceMonthLabel(monthKey, 'long');
+  const monthLabel = formatFinanceMonthLabel(resolvedMonthKey, 'long');
 
   return {
     isLoading,
@@ -417,7 +417,7 @@ export function usePresupuestoData(): PresupuestoData {
     navigateBack,
     canNavigateBack: levelStack.length > 0,
     categories: categoryRows,
-    monthKey,
+    monthKey: resolvedMonthKey,
     monthLabel,
     incomeTotal: incomeActual,
     incomeBudgeted,
