@@ -380,6 +380,14 @@ export function getMonthRange(monthKey: string): { startMs: number; endMsExclusi
   };
 }
 
+export function getDayRange(dayKey: string): { startMs: number; endMsExclusive: number } {
+  const [year, month, day] = dayKey.split("-").map(Number);
+  return {
+    startMs: Date.UTC(year, month - 1, day, 0, 0, 0, 0),
+    endMsExclusive: Date.UTC(year, month - 1, day + 1, 0, 0, 0, 0),
+  };
+}
+
 export async function listFinanceTransactionsInMonth(
   ctx: QueryCtx,
   userId: Id<"users">,
@@ -444,6 +452,106 @@ export async function listAllFinanceTransactions(
   const startYear = now.getUTCFullYear() - 5;
   const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
   const endMsExclusive = Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
+  const docs = await getScopedRows(
+    ctx, userId, userGroupIds, scopeArgs,
+    () =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_user_time", (q) =>
+          q.eq("userId", userId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+        .take(MAX_SCOPED_QUERY_ROWS),
+    (groupId) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_group_time", (q) =>
+          q.eq("groupId", groupId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+        .take(MAX_SCOPED_QUERY_ROWS),
+  );
+
+  const ownedRows = docs
+    .map(coerceTransactionFromDoc)
+    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
+    .filter((doc) => !doc.deletedAt)
+    .filter((doc) => matchesScope(doc.groupId, normalizedScope))
+    .filter((doc) => !isDraftSplit(doc))
+    .map(({ deletedAt: _deletedAt, ...rest }) => rest);
+
+  const seen = new Set<string>();
+  return [...ownedRows, ...sharedTxs].filter((row) => {
+    if (seen.has(row._id)) return false;
+    seen.add(row._id);
+    return true;
+  });
+}
+
+export async function listFinanceTransactionsInMonthUpTo(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  scopeArgs: ScopeArgs,
+  monthKey: string,
+  endMsExclusive: number,
+): Promise<FinanceTransactionRow[]> {
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+  if (normalizedScope.scope === "shared") {
+    return await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
+  }
+
+  const sharedTxs = await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
+
+  const monthRange = getMonthRange(monthKey);
+  const effectiveEnd = Math.min(monthRange.endMsExclusive, endMsExclusive);
+
+  const docs = await getScopedRows(
+    ctx, userId, userGroupIds, scopeArgs,
+    () =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_user_time", (q) =>
+          q.eq("userId", userId).gte("occurredAt", monthRange.startMs).lt("occurredAt", effectiveEnd))
+        .take(MAX_SCOPED_QUERY_ROWS),
+    (groupId) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_group_time", (q) =>
+          q.eq("groupId", groupId).gte("occurredAt", monthRange.startMs).lt("occurredAt", effectiveEnd))
+        .take(MAX_SCOPED_QUERY_ROWS),
+  );
+
+  const ownedRows = docs
+    .map(coerceTransactionFromDoc)
+    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
+    .filter((doc) => !doc.deletedAt)
+    .filter((doc) => matchesScope(doc.groupId, normalizedScope))
+    .filter((doc) => !isDraftSplit(doc))
+    .map(({ deletedAt: _deletedAt, ...rest }) => rest);
+
+  const seen = new Set<string>();
+  return [...ownedRows, ...sharedTxs].filter((row) => {
+    if (seen.has(row._id)) return false;
+    seen.add(row._id);
+    return true;
+  });
+}
+
+export async function listAllFinanceTransactionsUpTo(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  scopeArgs: ScopeArgs,
+  endMsExclusive: number,
+): Promise<FinanceTransactionRow[]> {
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+  if (normalizedScope.scope === "shared") {
+    return await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
+  }
+
+  const sharedTxs = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
+
+  const endDate = new Date(endMsExclusive);
+  const startYear = endDate.getUTCFullYear() - 5;
+  const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
+
   const docs = await getScopedRows(
     ctx, userId, userGroupIds, scopeArgs,
     () =>

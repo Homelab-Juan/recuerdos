@@ -1,4 +1,4 @@
-export { FinanceMonthNavigator } from './dashboard/FinanceMonthNavigator';
+export { FinanceDatePicker } from './dashboard/FinanceDatePicker';
 export { FinanceScopeSelector, ScopeSelector } from './dashboard/ScopeSelector';
 export {
     AccountFormModal,

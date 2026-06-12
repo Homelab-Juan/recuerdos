@@ -1,61 +1,133 @@
 import { useMemo, useCallback, useState } from 'react';
 
-import { toMonthKey } from './useFinanceDashboard';
-import { useFinanceOverviewData } from './useFinanceScreenData';
-import { useFinanceScope } from './useFinanceScope';
+import { getTodayKey, toDayKey } from '@/utils/dateUtils';
+
 import { formatFinanceMonthLabel } from '../utils';
+import { useFinanceDashboardAsOf } from './useFinanceDashboardAsOf';
+import { useFinanceScope } from './useFinanceScope';
+import { toMonthKey } from './useFinanceDashboard';
+import { useTransactions } from './useTransactions';
 
-export function useFinanceOverview(initialMonthKey?: string) {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+export function useFinanceOverview() {
+  const [selectedDate, setSelectedDate] = useState(new Date());
 
-  const monthKey = useMemo(
-    () => initialMonthKey ?? toMonthKey(new Date(year, month - 1)),
-    [initialMonthKey, year, month],
-  );
+  const dayKey = useMemo(() => toDayKey(selectedDate), [selectedDate]);
+  const monthKey = useMemo(() => toMonthKey(selectedDate), [selectedDate]);
 
-  const handlePrev = useCallback(() => {
-    if (month === 1) {
-      setMonth(12);
-      setYear((y) => y - 1);
-    } else {
-      setMonth((m) => m - 1);
-    }
-  }, [month]);
-
-  const handleNext = useCallback(() => {
-    if (month === 12) {
-      setMonth(1);
-      setYear((y) => y + 1);
-    } else {
-      setMonth((m) => m + 1);
-    }
-  }, [month]);
-
-  const overviewData = useFinanceOverviewData(monthKey);
+  const { dashboard, isLoading } = useFinanceDashboardAsOf(dayKey);
+  const { transactions } = useTransactions({ monthKey });
   const scope = useFinanceScope();
 
+  const todayKey = getTodayKey();
+  const isToday = dayKey === todayKey;
+
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const category of dashboard?.summary?.categories ?? []) {
+      map.set(category.categoryId, category.name);
+    }
+    return map;
+  }, [dashboard?.summary?.categories]);
+
+  const todayExpenses = useMemo(
+    () =>
+      (transactions ?? [])
+        .filter((tx) => tx.dayKey === todayKey && tx.kind === 'expense')
+        .reduce((sum, tx) => sum + tx.amount, 0),
+    [todayKey, transactions],
+  );
+
+  const selectedDayExpenses = useMemo(
+    () =>
+      (transactions ?? [])
+        .filter((tx) => tx.dayKey === dayKey && tx.kind === 'expense')
+        .reduce((sum, tx) => sum + tx.amount, 0),
+    [dayKey, transactions],
+  );
+
+  const recentTransactions = useMemo(
+    () =>
+      (transactions ?? [])
+        .filter((tx) => tx.dayKey <= dayKey)
+        .slice(0, 5)
+        .map((tx) => {
+          const categoryName =
+            categoryMap.get(tx.categoryId) ??
+            (tx.kind === 'initial_balance' ? 'Apertura' : tx.kind);
+          return { tx, categoryName, detail: categoryName };
+        }),
+    [transactions, dayKey, categoryMap],
+  );
+
+  const handlePrevMonth = useCallback(() => {
+    setSelectedDate((prev) => {
+      const d = new Date(prev);
+      const currentDay = d.getDate();
+      d.setMonth(d.getMonth() - 1);
+      if (d.getDate() !== currentDay) d.setDate(0);
+      return d;
+    });
+  }, []);
+
+  const handleNextMonth = useCallback(() => {
+    setSelectedDate((prev) => {
+      const d = new Date(prev);
+      const currentDay = d.getDate();
+      d.setMonth(d.getMonth() + 1);
+      if (d.getDate() !== currentDay) d.setDate(0);
+      return d;
+    });
+  }, []);
+
+  const handlePrevDay = useCallback(() => {
+    setSelectedDate((prev) => {
+      const d = new Date(prev);
+      d.setDate(d.getDate() - 1);
+      return d;
+    });
+  }, []);
+
+  const handleNextDay = useCallback(() => {
+    setSelectedDate((prev) => {
+      const d = new Date(prev);
+      d.setDate(d.getDate() + 1);
+      return d;
+    });
+  }, []);
+
+  const goToToday = useCallback(() => {
+    setSelectedDate(new Date());
+  }, []);
+
+  const year = selectedDate.getFullYear();
+  const month = selectedDate.getMonth() + 1;
+
   return {
-    isLoading: overviewData.isLoading,
+    isLoading,
+    selectedDate,
+    setSelectedDate,
+    dayKey,
     monthKey,
-    monthLabel: formatFinanceMonthLabel(monthKey, 'long'),
-    summary: overviewData.summary,
-    netWorth: overviewData.netWorth,
-    checkingBalance: overviewData.checkingBalance,
-    checkingMinusCreditBalance: overviewData.checkingMinusCreditBalance,
-    savingsBalance: overviewData.savingsBalance,
-    investmentBalance: overviewData.investmentBalance,
-    netMonthly: overviewData.netMonthly,
-    todayExpenses: overviewData.todayExpenses,
-    recentTransactions: overviewData.recentTransactions,
-    categoryMap: overviewData.categoryMap,
-    handlePrev,
-    handleNext,
+    isToday,
     year,
-    setYear,
     month,
-    setMonth,
+    summary: dashboard?.summary,
+    netWorth: dashboard?.accounts?.netWorth ?? 0,
+    checkingBalance: dashboard?.accounts?.checkingBalance ?? 0,
+    checkingMinusCreditBalance: dashboard?.accounts?.checkingMinusCreditBalance ?? 0,
+    savingsBalance: dashboard?.accounts?.savingsBalance ?? 0,
+    investmentBalance: dashboard?.accounts?.investmentBalance ?? 0,
+    netMonthly: dashboard?.summary?.netBalance ?? 0,
+    todayExpenses,
+    selectedDayExpenses,
+    recentTransactions,
+    categoryMap,
+    monthLabel: formatFinanceMonthLabel(monthKey, 'long'),
+    handlePrevMonth,
+    handleNextMonth,
+    handlePrevDay,
+    handleNextDay,
+    goToToday,
     scope,
   };
 }

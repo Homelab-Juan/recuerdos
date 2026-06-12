@@ -4,7 +4,7 @@ import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { FinanceMonthNavigator } from '../components';
+import { FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
 import { useFinanceOverview } from '../hooks';
 import { formatFinanceAmount } from '../utils';
@@ -19,7 +19,7 @@ export function OverviewScreen() {
   }, []);
 
   const overview = useFinanceOverview();
-  const { isLoading, summary, netWorth, checkingBalance, checkingMinusCreditBalance, savingsBalance, investmentBalance, todayExpenses } = overview;
+  const { isLoading, summary, netWorth, checkingBalance, checkingMinusCreditBalance, savingsBalance, investmentBalance } = overview;
 
   if (isLoading) {
     return (
@@ -31,26 +31,17 @@ export function OverviewScreen() {
     );
   }
 
-  const now = new Date();
-  const isCurrentMonth = overview.year === now.getFullYear() && overview.month === now.getMonth() + 1;
-
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <View style={styles.monthNavWrapper}>
-        <FinanceMonthNavigator
-          year={overview.year}
-          month={overview.month}
-          onPrevMonth={overview.handlePrev}
-          onNextMonth={overview.handleNext}
-          onPrevYear={() => overview.setYear(overview.year - 1)}
-          onNextYear={() => overview.setYear(overview.year + 1)}
-          onSelectMonth={(m) => overview.setMonth(m)}
-          onSelectYear={(y) => overview.setYear(y)}
-          onGoToCurrentMonth={() => {
-            const now = new Date();
-            overview.setYear(now.getFullYear());
-            overview.setMonth(now.getMonth() + 1);
-          }}
+        <FinanceDatePicker
+          selectedDate={overview.selectedDate}
+          onDateChange={overview.setSelectedDate}
+          onPrevDay={overview.handlePrevDay}
+          onNextDay={overview.handleNextDay}
+          onPrevMonth={overview.handlePrevMonth}
+          onNextMonth={overview.handleNextMonth}
+          onGoToToday={overview.goToToday}
         />
       </View>
         <ThemedCard style={styles.totalCard}>
@@ -125,16 +116,25 @@ export function OverviewScreen() {
               cardStyle={styles.statCard}
               contentAlign="center"
             />
-            {isCurrentMonth && (
+            {overview.isToday ? (
               <StatCard
                 label={`☕ ${t('finance.today_expenses').toUpperCase()}`}
-                value={formatFinanceAmount(todayExpenses)}
-                valueColor={todayExpenses > 0 ? colors.danger : undefined}
+                value={formatFinanceAmount(overview.todayExpenses)}
+                valueColor={overview.todayExpenses > 0 ? colors.danger : undefined}
                 labelNumberOfLines={2}
                 cardStyle={styles.statCard}
                 contentAlign="center"
               />
-            )}
+            ) : overview.selectedDayExpenses > 0 ? (
+              <StatCard
+                label={`☕ GASTOS DEL DÍA`}
+                value={formatFinanceAmount(overview.selectedDayExpenses)}
+                valueColor={overview.selectedDayExpenses > 0 ? colors.danger : undefined}
+                labelNumberOfLines={2}
+                cardStyle={styles.statCard}
+                contentAlign="center"
+              />
+            ) : null}
             <StatCard
               label={`💸 ${t('finance.loans').toUpperCase()}`}
               value={formatFinanceAmount(summary?.loanPayments ?? 0)}

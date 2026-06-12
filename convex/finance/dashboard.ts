@@ -9,7 +9,9 @@ import { getFinanceSavings } from "./savings";
 import { getUserGroupIds } from "./scope";
 import {
     listAllFinanceTransactions,
+    listAllFinanceTransactionsUpTo,
     listFinanceTransactionsInMonth,
+    listFinanceTransactionsInMonthUpTo,
     type FinanceTransactionData,
 } from "./transactions";
 
@@ -90,6 +92,14 @@ export function groupTotalsByCategory(
 
   rows.sort((a, b) => b.total - a.total);
   return { rows };
+}
+
+function getDayRange(dayKey: string): { startMs: number; endMsExclusive: number } {
+  const [year, month, day] = dayKey.split("-").map(Number);
+  return {
+    startMs: Date.UTC(year, month - 1, day, 0, 0, 0, 0),
+    endMsExclusive: Date.UTC(year, month - 1, day + 1, 0, 0, 0, 0),
+  };
 }
 
 export function applyTransactionToAccountBalance(tx: FinanceTransactionData, accountId: Id<"finance_accounts">): number {
@@ -495,6 +505,206 @@ export const getFinanceDashboard = query({
 
     return {
       monthKey: args.monthKey,
+      summary,
+      accounts,
+      loans,
+      savings,
+    };
+  },
+});
+
+export const getFinanceDashboardAsOf = query({
+  args: {
+    dayKey: v.string(),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
+    groupId: v.optional(v.id("finance_groups")),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    if (!userId) {
+      const monthKey = args.dayKey.slice(0, 7);
+      return {
+        dayKey: args.dayKey,
+        monthKey,
+        summary: {
+          monthKey,
+          income: 0,
+          expense: 0,
+          creditExpense: 0,
+          savings: 0,
+          loanPayments: 0,
+          netBalance: 0,
+          categories: [],
+        },
+        accounts: {
+          currency: "EUR",
+          netWorth: 0,
+          checkingBalance: 0,
+          checkingMinusCreditBalance: 0,
+          savingsBalance: 0,
+          investmentBalance: 0,
+          accounts: [],
+        },
+        loans: {
+          currency: "EUR",
+          loans: [],
+        },
+        savings: [],
+      };
+    }
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
+
+    const monthKey = args.dayKey.slice(0, 7);
+    const { endMsExclusive } = getDayRange(args.dayKey);
+
+    const [categories, monthTransactions, allTransactions, accountDocs, loanDocs, savingDocs] =
+      await Promise.all([
+        getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
+        listFinanceTransactionsInMonthUpTo(ctx, userId, userGroupIds, scopeArgs, monthKey, endMsExclusive),
+        listAllFinanceTransactionsUpTo(ctx, userId, userGroupIds, scopeArgs, endMsExclusive),
+        getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
+        getFinanceLoans(ctx, userId, userGroupIds, scopeArgs),
+        getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
+      ]);
+
+    let income = 0;
+    let expense = 0;
+    let creditExpense = 0;
+    let savingsTotal = 0;
+    let loanPayments = 0;
+    const baseTotals = new Map<Id<"finance_categories">, number>();
+    const accountTypeMap = new Map<Id<"finance_accounts">, string>();
+    for (const account of accountDocs) {
+      accountTypeMap.set(account._id, account.type);
+    }
+
+    for (const tx of monthTransactions) {
+      if (tx.kind === "transfer") continue;
+      if (tx.kind === "initial_balance") continue;
+      if (tx.kind === "income") income += tx.amount;
+      if (tx.kind === "expense") {
+        const accountType = accountTypeMap.get(tx.accountId);
+        if (accountType === "credit") {
+          creditExpense += tx.amount;
+        } else {
+          expense += tx.amount;
+        }
+      }
+      if (tx.kind === "saving") savingsTotal += tx.amount;
+      if (tx.kind === "loan_payment") loanPayments += tx.amount;
+      if (!tx.categoryId) continue;
+      baseTotals.set(tx.categoryId, (baseTotals.get(tx.categoryId) ?? 0) + tx.amount);
+    }
+
+    const summary = {
+      monthKey,
+      income,
+      expense,
+      creditExpense,
+      savings: savingsTotal,
+      loanPayments,
+      netBalance: income - expense - savingsTotal - loanPayments,
+      categories: groupTotalsByCategory(categories, baseTotals).rows,
+    };
+
+    const activeAccounts = accountDocs.filter((item) => !item.isDeleted);
+    const accountRows = activeAccounts.map((account) => {
+      const movement = allTransactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
+      return {
+        accountId: account._id,
+        userId: account.userId,
+        name: account.name,
+        type: account.type,
+        currency: account.currency,
+        initialBalance: account.initialBalance,
+        movement,
+        balance: account.initialBalance + movement,
+        parentAccountId: account.parentAccountId,
+        creditLimit: account.creditLimit,
+        paymentDay: account.paymentDay,
+        resetDay: account.resetDay,
+        installmentMonths: account.installmentMonths,
+        interestRate: account.interestRate,
+      };
+    });
+
+    const netWorth = accountRows.reduce((sum, row) => sum + row.balance, 0);
+    const checkingBalance = accountRows
+      .filter((row) => row.type === "checking")
+      .reduce((sum, row) => sum + row.balance, 0);
+    const savingsBalance = accountRows
+      .filter((row) => row.type === "savings")
+      .reduce((sum, row) => sum + row.balance, 0);
+    const investmentBalance = accountRows
+      .filter((row) => row.type === "investment")
+      .reduce((sum, row) => sum + row.balance, 0);
+    const creditBalance = accountRows
+      .filter((row) => row.type === "credit")
+      .reduce((sum, row) => sum + row.balance, 0);
+
+    const accounts = {
+      currency: "EUR",
+      netWorth,
+      checkingBalance,
+      checkingMinusCreditBalance: checkingBalance + creditBalance,
+      savingsBalance,
+      investmentBalance,
+      accounts: accountRows,
+    };
+
+    const paidByLoan = new Map<Id<"finance_loans">, number>();
+    for (const tx of allTransactions) {
+      if (tx.kind !== "loan_payment" || !tx.loanId) continue;
+      paidByLoan.set(tx.loanId, (paidByLoan.get(tx.loanId) ?? 0) + tx.amount);
+    }
+
+    const loans = {
+      currency: "EUR",
+      loans: loanDocs
+        .filter((loan) => !loan.isDeleted)
+        .map((loan) => {
+          const totalPaid = paidByLoan.get(loan._id) ?? 0;
+          const remainingPrincipal = Math.max(loan.principal - totalPaid, 0);
+          return {
+            loanId: loan._id,
+            name: loan.name,
+            principal: loan.principal,
+            interestRate: loan.interestRate,
+            termMonths: loan.termMonths,
+            startDate: loan.startDate,
+            type: loan.type,
+            totalPaid,
+            remainingPrincipal,
+            progress: loan.principal <= 0 ? 0 : Math.min(totalPaid / loan.principal, 1),
+          };
+        }),
+    };
+
+    const savingsByGoal = new Map<Id<"finance_savings">, number>();
+    for (const tx of allTransactions) {
+      if (tx.kind !== "saving" || !tx.savingId) continue;
+      savingsByGoal.set(tx.savingId, (savingsByGoal.get(tx.savingId) ?? 0) + tx.amount);
+    }
+
+    const savings = savingDocs
+      .filter((saving) => !saving.isDeleted)
+      .map((saving) => {
+        const totalSaved = savingsByGoal.get(saving._id) ?? 0;
+        return {
+          savingId: saving._id,
+          name: saving.name,
+          targetAmount: saving.targetAmount,
+          targetDate: saving.targetDate,
+          totalSaved,
+          remaining: Math.max(saving.targetAmount - totalSaved, 0),
+          progress: saving.targetAmount > 0 ? Math.min(totalSaved / saving.targetAmount, 1) : 0,
+        };
+      });
+
+    return {
+      dayKey: args.dayKey,
+      monthKey,
       summary,
       accounts,
       loans,
