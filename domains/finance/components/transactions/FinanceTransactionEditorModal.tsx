@@ -135,18 +135,6 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       bodyContentContainerStyle={{ gap: 12 }}
       footer={(
         <View style={styles.footer}>
-          {form.editingId && form.kind !== 'initial_balance' && (
-            <View style={styles.footerButton}>
-              <Button
-                leftIcon={<Trash2 size={16} />}
-                label={t('common.delete')}
-                variant="danger"
-                onPress={handleDeletePress}
-                disabled={form.isSubmitting}
-                fullWidth
-              />
-            </View>
-          )}
           <View style={styles.footerButton}>
             <Button label={t('common.cancel')} variant="secondary" onPress={onClose} fullWidth />
           </View>
@@ -258,6 +246,19 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
         </View>
       ) : null}
 
+      {form.editingId && form.kind !== 'initial_balance' && (
+        <View style={styles.deleteSection}>
+          <Button
+            leftIcon={<Trash2 size={16} />}
+            label={t('common.delete')}
+            variant="danger"
+            onPress={handleDeletePress}
+            disabled={form.isSubmitting}
+            fullWidth
+          />
+        </View>
+      )}
+
       {form.error ? <Body style={[styles.errorText, { color: colors.danger }]}>{form.error}</Body> : null}
     </SharedEditorModal>
   );
@@ -271,6 +272,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  deleteSection: {
+    paddingTop: 8,
   },
   chip: {
     marginRight: 0,
