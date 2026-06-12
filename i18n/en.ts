@@ -424,6 +424,7 @@ const en = {
     no_recurring_plans: "No recurring plans",
     no_budget_categories_month: "No categories with budget this month",
     select_month: "Select month",
+    fixed_costs: "Fixed costs",
     budget_tab: "Budget",
     budget_title: "Monthly budget",
     budget_income: "Income",

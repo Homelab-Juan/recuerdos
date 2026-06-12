@@ -424,6 +424,7 @@ const es = {
     no_recurring_plans: "No hay planes recurrentes",
     no_budget_categories_month: "No hay categorías con presupuesto este mes",
     select_month: "Seleccionar mes",
+    fixed_costs: "Fijos",
     budget_tab: "Presupuesto",
     budget_title: "Presupuesto mensual",
     budget_income: "Ingresos",

@@ -89,14 +89,14 @@ export function OverviewScreen() {
           <View style={styles.statGrid}>
             <StatCard
               label={`📥 ${t('finance.income').toUpperCase()}`}
-              value={formatFinanceAmount(summary?.income ?? 0)}
+              value={formatFinanceAmount(summary?.effectiveIncome ?? summary?.income ?? 0)}
               labelNumberOfLines={2}
               cardStyle={styles.statCard}
               contentAlign="center"
             />
             <StatCard
               label={`📤 ${t('finance.expense').toUpperCase()}`}
-              value={formatFinanceAmount(summary?.expense ?? 0)}
+              value={formatFinanceAmount(summary?.effectiveExpense ?? summary?.expense ?? 0)}
               valueColor={colors.danger}
               labelNumberOfLines={2}
               cardStyle={styles.statCard}
@@ -112,7 +112,7 @@ export function OverviewScreen() {
             />
             <StatCard
               label={`🛡️ ${t('finance.savings').toUpperCase()}`}
-              value={formatFinanceAmount(summary?.savings ?? 0)}
+              value={formatFinanceAmount(summary?.effectiveSavings ?? summary?.savings ?? 0)}
               labelNumberOfLines={2}
               cardStyle={styles.statCard}
               contentAlign="center"
@@ -137,8 +137,8 @@ export function OverviewScreen() {
               />
             ) : null}
             <StatCard
-              label={`💸 ${t('finance.loans').toUpperCase()}`}
-              value={formatFinanceAmount(summary?.loanPayments ?? 0)}
+              label={`🔥 ${t('finance.fixed_costs').toUpperCase()}`}
+              value={formatFinanceAmount(summary?.effectiveFijos ?? summary?.effectiveLoanPayments ?? 0)}
               labelNumberOfLines={2}
               cardStyle={styles.statCard}
               contentAlign="center"
