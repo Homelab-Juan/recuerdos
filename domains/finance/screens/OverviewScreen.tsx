@@ -3,6 +3,7 @@ import { Body, Caption, Micro, StatCard, ThemedCard, ThemedFrame, TitleXL } from
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { StyleSheet, Text, View } from 'react-native';
+import { FinanceMonthNavigator } from '../components';
 import { useFinanceOverview } from '../hooks';
 import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
 import { useEffect } from 'react';
@@ -36,7 +37,22 @@ export function OverviewScreen() {
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <ThemedFrame>
-        <ThemedCard style={styles.balanceCard} contentStyle={[styles.balanceCardContent, { backgroundColor: balanceBg }]}>
+        <FinanceMonthNavigator
+          year={overview.year}
+          month={overview.month}
+          onPrevMonth={overview.handlePrev}
+          onNextMonth={overview.handleNext}
+          onPrevYear={() => overview.setYear(overview.year - 1)}
+          onNextYear={() => overview.setYear(overview.year + 1)}
+          onSelectMonth={(m) => overview.setMonth(m)}
+          onSelectYear={(y) => overview.setYear(y)}
+          onGoToCurrentMonth={() => {
+            const now = new Date();
+            overview.setYear(now.getFullYear());
+            overview.setMonth(now.getMonth() + 1);
+          }}
+        />
+        <ThemedCard style={styles.balanceCard} contentStyle={[styles.balanceCardContent, { backgroundColor: balanceBg }]}> 
           <Micro style={[styles.balanceLabel, { color: colors.subtext }]}>{t('finance.total_balance').toUpperCase()}</Micro>
           <TitleXL style={[styles.balanceAmount, { color: balanceFg }]}>{formatFinanceAmount(netWorth)}</TitleXL>
           <View style={styles.balanceRow}>

@@ -49,11 +49,18 @@ export function formatFinanceTransactionAmount(amount: number, kind: FinanceTran
   return formatFinanceAmount(amount);
 }
 
-export function formatFinanceMonthLabel(monthKey: string, month: 'short' | 'long' = 'long'): string {
+export function formatFinanceMonthLabel(monthKey: string, format: 'short' | 'long' = 'long'): string {
   const [year, monthNumber] = monthKey.split('-').map((part) => Number.parseInt(part, 10));
   if (!Number.isFinite(year) || !Number.isFinite(monthNumber)) return monthKey;
 
-  return new Intl.DateTimeFormat(getLocale(), { month, year: 'numeric' }).format(new Date(year, monthNumber - 1, 1));
+  const date = new Date(year, monthNumber - 1, 1);
+  const locale = getLocale();
+  const monthName = new Intl.DateTimeFormat(locale, { month: format }).format(date);
+  const yearStr = new Intl.DateTimeFormat(locale, { year: 'numeric' }).format(date);
+
+  return locale === 'es' && format === 'long'
+    ? `${monthName} de ${yearStr}`
+    : `${monthName} ${yearStr}`;
 }
 
 export function formatFinanceRelativeDay(dayKey: string): string {

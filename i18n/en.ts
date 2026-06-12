@@ -405,6 +405,7 @@ const en = {
     recurring_plans: "Recurring plans",
     no_recurring_plans: "No recurring plans",
     no_budget_categories_month: "No categories with budget this month",
+    select_month: "Select month",
   },
   workouts: {
     title: "Workout",
