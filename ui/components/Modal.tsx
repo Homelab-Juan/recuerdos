@@ -1,8 +1,9 @@
-import { Card } from '@/ui/components/Card';
 import { PopupOverlay } from '@/ui/components/PopupOverlay';
+import { useTheme } from '@/ui/theme';
 import React from 'react';
-import { Keyboard, Platform, Modal as RNModal } from 'react-native';
+import { Keyboard, Platform, Modal as RNModal, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { getModalSurfaceStyle, MODAL_BODY_CONTENT_STYLE } from './modalStyles';
 
 type ModalProps = {
   visible: boolean;
@@ -11,6 +12,7 @@ type ModalProps = {
 };
 
 export function Modal({ visible, onClose, children }: ModalProps) {
+  const { colors } = useTheme();
   const keyboardShift = useSharedValue(0);
   const keyboardWrapStyle = useAnimatedStyle(() => ({
     alignSelf: 'stretch',
@@ -54,7 +56,9 @@ export function Modal({ visible, onClose, children }: ModalProps) {
     <RNModal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <PopupOverlay onClose={onClose} preset="center" horizontalPadding={12} verticalPadding={20}>
         <Animated.View style={keyboardWrapStyle}>
-          <Card style={{ width: '100%', minWidth: 280 }}>{children}</Card>
+          <View style={[getModalSurfaceStyle(colors), { minWidth: 280 }]}>
+            <View style={MODAL_BODY_CONTENT_STYLE}>{children}</View>
+          </View>
         </Animated.View>
       </PopupOverlay>
     </RNModal>

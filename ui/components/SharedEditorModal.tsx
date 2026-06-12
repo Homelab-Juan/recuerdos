@@ -6,6 +6,16 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton } from './IconButton';
 import { PopupOverlay } from './PopupOverlay';
+import {
+    MODAL_BODY_CONTENT_STYLE,
+    MODAL_FOOTER_HORIZONTAL_PADDING,
+    MODAL_FOOTER_TOP_PADDING,
+    MODAL_HEADER_HORIZONTAL_PADDING,
+    MODAL_HEADER_VERTICAL_PADDING,
+    MODAL_SUBTITLE_STYLE,
+    MODAL_TITLE_STYLE,
+    getModalSurfaceStyle,
+} from './modalStyles';
 
 type SharedEditorModalProps = {
   visible: boolean;
@@ -123,15 +133,8 @@ export function SharedEditorModal({
             onSheetLayout(h);
           }}
           style={[
-            {
-              width: effectiveSheetWidth,
-              maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight),
-              borderRadius: 18,
-              borderWidth: 1.5,
-              borderColor: colors.border,
-              backgroundColor: colors.card,
-              overflow: 'hidden',
-            },
+            getModalSurfaceStyle(colors),
+            { width: effectiveSheetWidth, maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight) },
             animatedKeyboardStyle,
             animatedStyle,
           ]}
@@ -143,32 +146,20 @@ export function SharedEditorModal({
               justifyContent: 'space-between',
               borderBottomWidth: 1,
               borderColor: colors.border,
-              paddingHorizontal: 14,
-              paddingVertical: 10,
+              paddingHorizontal: MODAL_HEADER_HORIZONTAL_PADDING,
+              paddingVertical: MODAL_HEADER_VERTICAL_PADDING,
             }}
           >
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text
-                style={{
-                  marginBottom: 0,
-                  fontSize: 28,
-                  lineHeight: 32,
-                  fontWeight: '700',
-                  color: colors.text,
-                }}
+                style={[MODAL_TITLE_STYLE, { color: colors.text }]}
                 numberOfLines={2}
               >
                 {title}
               </Text>
               {subtitle ? (
                 <Text
-                  style={{
-                    marginTop: 4,
-                    fontSize: 14,
-                    lineHeight: 18,
-                    fontWeight: '500',
-                    color: colors.subtext,
-                  }}
+                  style={[MODAL_SUBTITLE_STYLE, { color: colors.subtext }]}
                   numberOfLines={1}
                 >
                   {subtitle}
@@ -183,7 +174,7 @@ export function SharedEditorModal({
             keyboardDismissMode="none"
             bounces={false}
             style={{ flexShrink: 1 }}
-            contentContainerStyle={[{ padding: 16, paddingBottom: 32, gap: 10 }, bodyContentContainerStyle]}
+            contentContainerStyle={[MODAL_BODY_CONTENT_STYLE, bodyContentContainerStyle]}
             showsVerticalScrollIndicator={false}
           >
             <View>{children}</View>
@@ -194,8 +185,8 @@ export function SharedEditorModal({
               style={{
                 borderTopWidth: 1,
                 borderTopColor: colors.border,
-                paddingHorizontal: 16,
-                paddingTop: 10,
+                paddingHorizontal: MODAL_FOOTER_HORIZONTAL_PADDING,
+                paddingTop: MODAL_FOOTER_TOP_PADDING,
                 paddingBottom: Math.max(10, insets.bottom + 2),
                 backgroundColor: colors.card,
               }}
