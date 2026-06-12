@@ -202,7 +202,7 @@ export function useTransactionForm(
         dayKey: formState.dayKey,
         accountId: formState.accountId,
         amount,
-        ...(formState.name ? { name: formState.name } : {}),
+        ...(formState.editingId ? { name: formState.name } : formState.name ? { name: formState.name } : {}),
         ...(formState.kind !== 'initial_balance' && formState.categoryId ? { categoryId: formState.categoryId } : {}),
         kind: formState.kind,
         groupId,
