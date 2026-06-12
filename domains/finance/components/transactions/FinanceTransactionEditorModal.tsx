@@ -116,7 +116,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       maxHeight={sheetMaxHeight}
       horizontalPadding={horizontalPadding}
       verticalPadding={verticalPadding}
-      bodyContentContainerStyle={{ gap: 12, paddingTop: 16, paddingBottom: 16 }}
+      bodyContentContainerStyle={{ gap: 16, paddingTop: 16, paddingBottom: 16 }}
       footer={(
         <View style={styles.footer}>
           <View style={styles.footerButton}>
@@ -152,6 +152,9 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
             value: kind,
             label: getKindLabel(kind),
           }))}
+          chipMinHeight={32}
+          chipPaddingHorizontal={10}
+          chipPaddingVertical={6}
         />
       </View>
 
@@ -209,6 +212,9 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
             value={form.accountId ?? ''}
             onChange={(value) => form.setAccountId(value as Id<'finance_accounts'>)}
             options={accountOptions}
+            chipMinHeight={32}
+            chipPaddingHorizontal={10}
+            chipPaddingVertical={6}
           />
         </View>
       )}
@@ -220,6 +226,9 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
             value={form.categoryId ?? ''}
             onChange={(value) => form.setCategoryText(value as Id<'finance_categories'>)}
             options={categoryOptions}
+            chipMinHeight={32}
+            chipPaddingHorizontal={10}
+            chipPaddingVertical={6}
           />
         </View>
       )}
@@ -231,6 +240,9 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
             value={form.toAccountId ?? ''}
             onChange={(value) => form.setToAccountId(value as Id<'finance_accounts'>)}
             options={toAccountOptions}
+            chipMinHeight={32}
+            chipPaddingHorizontal={10}
+            chipPaddingVertical={6}
           />
         </View>
       ) : null}
