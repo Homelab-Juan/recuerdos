@@ -128,7 +128,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
         </View>
       )}
     >
-      <View style={styles.section}>
+      <View style={[styles.section, styles.amountSection]}>
         <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
       </View>
 
@@ -268,10 +268,12 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
 const styles = StyleSheet.create({
   section: {
     gap: 8,
-    backgroundColor: 'rgba(0, 0, 0, 0.02)',
     borderRadius: 12,
-    padding: 8,
+    padding: 6,
     marginBottom: 4,
+  },
+  amountSection: {
+    paddingVertical: 4,
   },
   deleteSection: {
     marginTop: 12,
@@ -280,13 +282,13 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     fontWeight: '700',
     fontSize: 13,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   fieldInput: {
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 8,
     minHeight: 44,
   },
   fieldInputText: {
