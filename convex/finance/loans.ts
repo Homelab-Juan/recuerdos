@@ -20,6 +20,7 @@ export type FinanceLoanData = {
   startDate: string;
   type: (typeof LOAN_TYPES)[number];
   monthlyPayment: number;
+  recurringId?: Id<"finance_recurring">;
   accountId?: Id<"finance_accounts">;
   groupId?: Id<"finance_groups">;
 };
@@ -61,6 +62,7 @@ function readLoanData(item: Doc<"finance_loans">): FinanceLoanData {
     startDate: item.startDate,
     type: item.type,
     monthlyPayment: item.monthlyPayment,
+    ...(item.recurringId ? { recurringId: item.recurringId } : {}),
     ...(item.accountId ? { accountId: item.accountId } : {}),
     ...(item.groupId ? { groupId: item.groupId } : {}),
   };
@@ -154,6 +156,8 @@ export const createLoan = mutation({
     termMonths: v.number(),
     startDate: v.string(),
     type: v.union(v.literal("external"), v.literal("internal")),
+    dayOfMonth: v.number(),
+    categoryId: v.id("finance_categories"),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -164,11 +168,12 @@ export const createLoan = mutation({
     if (!(args.principal > 0)) throw new Error("Principal invalido");
     if (!(args.termMonths > 0)) throw new Error("Plazo invalido");
     if (!LOAN_TYPE_SET.has(args.type)) throw new Error("Tipo de prestamo invalido");
+    if (args.dayOfMonth < 0 || args.dayOfMonth > 31) throw new Error("Dia del mes invalido");
     ensureDayKey(args.startDate);
 
     const now = Date.now();
     const monthlyPayment = calculateMonthlyPayment(args.principal, args.interestRate, Math.round(args.termMonths));
-    const id = await ctx.db.insert("finance_loans", {
+    const loanId = await ctx.db.insert("finance_loans", {
       userId,
       groupId: args.groupId,
       accountId: args.accountId,
@@ -184,7 +189,27 @@ export const createLoan = mutation({
       updatedAt: now,
     });
 
-    return { id };
+    const recurringId = await ctx.db.insert("finance_recurring", {
+      userId,
+      groupId: args.groupId,
+      accountId: args.accountId!,
+      categoryId: args.categoryId,
+      loanId,
+      name: args.name.trim(),
+      amount: monthlyPayment,
+      kind: "expense",
+      frequency: "monthly",
+      dayOfMonth: args.dayOfMonth,
+      hour: 0,
+      isActive: true,
+      isDeleted: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await ctx.db.patch(loanId, { recurringId });
+
+    return { id: loanId, recurringId };
   },
 });
 
@@ -199,6 +224,8 @@ export const updateLoan = mutation({
     termMonths: v.optional(v.number()),
     startDate: v.optional(v.string()),
     type: v.optional(v.union(v.literal("external"), v.literal("internal"))),
+    dayOfMonth: v.optional(v.number()),
+    categoryId: v.optional(v.id("finance_categories")),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -215,6 +242,7 @@ export const updateLoan = mutation({
     const nextTermMonths = args.termMonths ?? loan.termMonths;
     const nextStartDate = args.startDate ?? loan.startDate;
     const nextType = args.type ?? loan.type;
+    const nextAccountId = args.accountId ?? loan.accountId;
 
     if (!(nextPrincipal > 0)) throw new Error("Principal invalido");
     if (!(nextTermMonths > 0)) throw new Error("Plazo invalido");
@@ -225,7 +253,7 @@ export const updateLoan = mutation({
 
     await ctx.db.patch(loan._id, {
       groupId: args.groupId ?? loan.groupId,
-      accountId: args.accountId ?? loan.accountId,
+      accountId: nextAccountId,
       name: nextName,
       principal: nextPrincipal,
       interestRate: nextInterestRate,
@@ -235,6 +263,38 @@ export const updateLoan = mutation({
       type: nextType,
       updatedAt: Date.now(),
     });
+
+    if (loan.recurringId) {
+      const patches: Record<string, unknown> = {
+        name: nextName,
+        amount: monthlyPayment,
+        accountId: nextAccountId,
+        updatedAt: Date.now(),
+      };
+      if (args.dayOfMonth !== undefined) patches.dayOfMonth = args.dayOfMonth;
+      if (args.categoryId !== undefined) patches.categoryId = args.categoryId;
+      await ctx.db.patch(loan.recurringId, patches);
+    } else if (args.dayOfMonth !== undefined && args.categoryId !== undefined) {
+      const now = Date.now();
+      const recurringId = await ctx.db.insert("finance_recurring", {
+        userId,
+        groupId: loan.groupId,
+        accountId: nextAccountId!,
+        categoryId: args.categoryId,
+        loanId: loan._id,
+        name: nextName,
+        amount: monthlyPayment,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: args.dayOfMonth,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await ctx.db.patch(loan._id, { recurringId });
+    }
 
     return { ok: true };
   },
@@ -249,10 +309,18 @@ export const deleteLoan = mutation({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
 
+    const now = Date.now();
     await ctx.db.patch(loan._id, {
       isDeleted: true,
-      updatedAt: Date.now(),
+      updatedAt: now,
     });
+
+    if (loan.recurringId) {
+      await ctx.db.patch(loan.recurringId, {
+        isDeleted: true,
+        updatedAt: now,
+      });
+    }
 
     return { ok: true };
   },
@@ -269,10 +337,18 @@ export const getLoanStatus = query({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = { scope: args.scope, groupId: args.groupId };
 
-    const loans = await getFinanceLoans(ctx, userId, userGroupIds, scopeArgs);
+    const [loans, archivedLoans] = await Promise.all([
+      getFinanceLoans(ctx, userId, userGroupIds, scopeArgs),
+      ctx.db
+        .query("finance_loans")
+        .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", true))
+        .take(MAX_SCOPED_QUERY_ROWS),
+    ]);
+
+    const allLoans = [...loans, ...archivedLoans];
 
     const scopedLoanIds: Set<Id<"finance_loans">> = new Set();
-    const loanIds = args.loanId ? [args.loanId] : loans.map((loan) => loan._id);
+    const loanIds = args.loanId ? [args.loanId] : allLoans.map((loan) => loan._id);
     for (const id of loanIds) scopedLoanIds.add(id);
 
     const transactions = await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
@@ -284,8 +360,14 @@ export const getLoanStatus = query({
       paidByLoan.set(tx.loanId, (paidByLoan.get(tx.loanId) ?? 0) + tx.amount);
     }
 
-    const rows = loans
-      .filter((loan) => scopedLoanIds.has(loan._id))
+    const seenIds = new Set<string>();
+    const rows = allLoans
+      .filter((loan) => {
+        if (seenIds.has(loan._id)) return false;
+        seenIds.add(loan._id);
+        if (!scopedLoanIds.has(loan._id) && loan.userId !== userId) return false;
+        return true;
+      })
       .map((loan) => {
         const data = readLoanData(loan);
         const totalPaid = paidByLoan.get(loan._id) ?? 0;
@@ -296,6 +378,7 @@ export const getLoanStatus = query({
           loanId: loan._id,
           userId: loan.userId,
           accountId: loan.accountId,
+          recurringId: data.recurringId,
           name: data.name,
           principal: data.principal,
           interestRate: data.interestRate,
@@ -306,6 +389,7 @@ export const getLoanStatus = query({
           totalPaid,
           remainingPrincipal,
           progress,
+          isDeleted: loan.isDeleted,
         };
       });
 

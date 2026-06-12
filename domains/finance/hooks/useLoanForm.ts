@@ -15,6 +15,9 @@ type LoanFormLoan = {
   type: 'external' | 'internal';
   accountId?: Id<'finance_accounts'>;
   userId?: Id<'users'>;
+  recurringId?: Id<'finance_recurring'>;
+  dayOfMonth?: number;
+  categoryId?: Id<'finance_categories'>;
 };
 
 export type UseLoanFormReturn = {
@@ -32,6 +35,12 @@ export type UseLoanFormReturn = {
   setType: (value: 'external' | 'internal') => void;
   accountId: Id<'finance_accounts'> | undefined;
   setAccountId: (value: Id<'finance_accounts'> | undefined) => void;
+  dayOfMonth: string;
+  setDayOfMonth: (value: string) => void;
+  isLastDay: boolean;
+  setIsLastDay: (value: boolean) => void;
+  categoryId: Id<'finance_categories'> | undefined;
+  setCategoryId: (value: Id<'finance_categories'> | undefined) => void;
   error: string | null;
   isSubmitting: boolean;
   isDeleting: boolean;
@@ -51,6 +60,9 @@ const INITIAL_STATE = {
   startDate: toDayKey(new Date()),
   type: 'external' as const,
   accountId: undefined as Id<'finance_accounts'> | undefined,
+  dayOfMonth: '1',
+  isLastDay: false,
+  categoryId: undefined as Id<'finance_categories'> | undefined,
 };
 
 export function useLoanForm(): UseLoanFormReturn {
@@ -66,6 +78,9 @@ export function useLoanForm(): UseLoanFormReturn {
   const [startDate, setStartDate] = useState(INITIAL_STATE.startDate);
   const [type, setType] = useState<UseLoanFormReturn['type']>(INITIAL_STATE.type);
   const [accountId, setAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL_STATE.accountId);
+  const [dayOfMonth, setDayOfMonth] = useState(INITIAL_STATE.dayOfMonth);
+  const [isLastDay, setIsLastDay] = useState(INITIAL_STATE.isLastDay);
+  const [categoryId, setCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL_STATE.categoryId);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -83,6 +98,9 @@ export function useLoanForm(): UseLoanFormReturn {
     setStartDate(INITIAL_STATE.startDate);
     setType(INITIAL_STATE.type);
     setAccountId(INITIAL_STATE.accountId);
+    setDayOfMonth(INITIAL_STATE.dayOfMonth);
+    setIsLastDay(INITIAL_STATE.isLastDay);
+    setCategoryId(INITIAL_STATE.categoryId);
     setEditingLoanId(null);
     setEditingLoanOwnerId(null);
     setError(null);
@@ -96,6 +114,9 @@ export function useLoanForm(): UseLoanFormReturn {
     setTermMonths(String(loan.termMonths));
     setStartDate(loan.startDate);
     setAccountId(loan.accountId);
+    setDayOfMonth(loan.dayOfMonth !== undefined ? String(loan.dayOfMonth) : '1');
+    setIsLastDay(loan.dayOfMonth === 0);
+    setCategoryId(loan.categoryId);
     setEditingLoanId(loan.loanId);
     setEditingLoanOwnerId(loan.userId ?? null);
     setError(null);
@@ -123,6 +144,7 @@ export function useLoanForm(): UseLoanFormReturn {
     const parsedPrincipal = Number.parseFloat(principal.replace(',', '.'));
     const parsedInterestRate = Number.parseFloat(interestRate.replace(',', '.'));
     const parsedTermMonths = Number.parseInt(termMonths, 10);
+    const parsedDay = isLastDay ? 0 : Number.parseInt(dayOfMonth, 10);
 
     if (!name.trim()) {
       setError('El nombre es obligatorio');
@@ -144,6 +166,14 @@ export function useLoanForm(): UseLoanFormReturn {
       setError('Selecciona una cuenta');
       return false;
     }
+    if (!categoryId) {
+      setError('Selecciona una categoría para el pago recurrente');
+      return false;
+    }
+    if (parsedDay < 0 || parsedDay > 31) {
+      setError('El día del mes no es válido');
+      return false;
+    }
 
     setIsSubmitting(true);
     setError(null);
@@ -159,6 +189,8 @@ export function useLoanForm(): UseLoanFormReturn {
           startDate,
           type,
           accountId,
+          dayOfMonth: parsedDay,
+          categoryId,
         });
         resetForm();
         return true;
@@ -172,6 +204,8 @@ export function useLoanForm(): UseLoanFormReturn {
         startDate,
         type,
         accountId,
+        dayOfMonth: parsedDay,
+        categoryId,
       });
       resetForm();
       return true;
@@ -185,8 +219,11 @@ export function useLoanForm(): UseLoanFormReturn {
     createLoanMutation,
     updateLoanMutation,
     accountId,
+    categoryId,
+    dayOfMonth,
     editingLoanId,
     interestRate,
+    isLastDay,
     name,
     principal,
     resetForm,
@@ -210,6 +247,12 @@ export function useLoanForm(): UseLoanFormReturn {
     setType,
     accountId,
     setAccountId,
+    dayOfMonth,
+    setDayOfMonth,
+    isLastDay,
+    setIsLastDay,
+    categoryId,
+    setCategoryId,
     error,
     isSubmitting,
     isDeleting,

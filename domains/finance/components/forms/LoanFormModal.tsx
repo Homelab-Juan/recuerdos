@@ -1,5 +1,5 @@
 import { getLocale, t } from '@/i18n';
-import { Body, Button, Caption, Input, SharedEditorModal } from '@/ui/components';
+import { Body, Button, Caption, Chip, Input, SharedEditorModal } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Calendar, Trash2 } from 'lucide-react-native';
@@ -14,6 +14,7 @@ type LoanFormModalProps = {
   onClose: () => void;
   form: UseLoanFormReturn;
   accounts?: { id: string; name: string }[];
+  categories?: { id: string; name: string }[];
 };
 
 function formatNumberInput(value: string): string {
@@ -44,7 +45,7 @@ function calculateMonthlyPayment(principal: number, annualRate: number, months: 
   return principal * (monthlyRate * factor) / (factor - 1);
 }
 
-export function LoanFormModal({ visible, onClose, form, accounts }: LoanFormModalProps) {
+export function LoanFormModal({ visible, onClose, form, accounts, categories }: LoanFormModalProps) {
   const { colors, tokens, themeName } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
@@ -242,6 +243,60 @@ export function LoanFormModal({ visible, onClose, form, accounts }: LoanFormModa
           value={form.accountId ?? ''}
           onChange={(value) => form.setAccountId(value as any)}
           options={normalizedAccounts.map((acc) => ({ value: acc.id, label: acc.name }))}
+          showChevron
+          selectedTint={accentColor}
+          chipMinHeight={44}
+          chipPaddingHorizontal={14}
+          chipPaddingVertical={8}
+        />
+      )}
+
+      <View style={{ gap: 6 }}>
+        <Body color="subtext" style={{ letterSpacing: 1 }}>{t('finance.day_of_month')}</Body>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Input
+              label=""
+              value={form.isLastDay ? '' : form.dayOfMonth === '0' ? '' : form.dayOfMonth}
+              onChangeText={(v) => {
+                form.setIsLastDay(false);
+                form.setDayOfMonth(v);
+              }}
+              placeholder="1-31"
+              keyboardType="number-pad"
+              editable={!isReadOnly && !form.isLastDay}
+              style={form.isLastDay ? { opacity: 0.4 } : undefined}
+            />
+          </View>
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <Chip
+              selected={form.isLastDay}
+              selectedBackgroundColor={accentColor}
+              onPress={() => {
+                if (isReadOnly) return;
+                if (form.isLastDay) {
+                  form.setIsLastDay(false);
+                  form.setDayOfMonth('1');
+                } else {
+                  form.setIsLastDay(true);
+                  form.setDayOfMonth('0');
+                }
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.last_day')}</Body>
+              </View>
+            </Chip>
+          </View>
+        </View>
+      </View>
+
+      {categories && categories.length > 0 && (
+        <OptionChipGroup
+          label={t('finance.category')}
+          value={form.categoryId ?? ''}
+          onChange={(value) => form.setCategoryId(value as any)}
+          options={categories.map((cat) => ({ value: cat.id, label: cat.name }))}
           showChevron
           selectedTint={accentColor}
           chipMinHeight={44}

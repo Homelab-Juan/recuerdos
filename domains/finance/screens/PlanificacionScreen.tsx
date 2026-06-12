@@ -16,6 +16,7 @@ type LoanRow = {
   loanId: string;
   userId: string;
   accountId: string;
+  recurringId?: string;
   name: string;
   principal: number;
   interestRate: number;
@@ -25,6 +26,7 @@ type LoanRow = {
   totalPaid: number;
   remainingPrincipal: number;
   progress: number;
+  isDeleted?: boolean;
 };
 
 type CategoryRow = {
@@ -49,6 +51,7 @@ type RecurringRow = {
   hour: number;
   accountId: string;
   categoryId: string;
+  loanId?: string;
 };
 
 function ProgressBar({ ratio, over }: { ratio: number; over: boolean }) {
@@ -147,7 +150,6 @@ function CategoryRowItem({
 function RecurringRowItem({ recurring, onEdit }: { recurring: RecurringRow; onEdit: () => void }) {
   const { colors } = useTheme();
   const dayLabel = recurring.dayOfMonth === 0 ? t('finance.last_day') : `${recurring.dayOfMonth}`;
-  const hourLabel = `${String(recurring.hour).padStart(2, '0')}:00`;
   return (
     <Pressable onPress={onEdit}>
       <ThemedCard style={styles.budgetRow}>
@@ -155,7 +157,7 @@ function RecurringRowItem({ recurring, onEdit }: { recurring: RecurringRow; onEd
           <View style={styles.budgetRowLeft}>
             <Body style={styles.budgetName}>{recurring.name}</Body>
             <Caption color="subtext" style={styles.budgetMeta}>
-              {t('finance.monthly')} · {t('finance.day')} {dayLabel} · {hourLabel}
+              {t('finance.monthly')} · {t('finance.day')} {dayLabel}
             </Caption>
           </View>
           <View style={styles.budgetRowRight}>
@@ -232,6 +234,9 @@ export function PlanificacionScreen() {
   };
 
   const openEditLoanModal = (loan: LoanRow) => {
+    const recurring = loan.recurringId
+      ? recurringRows.find((r: RecurringRow) => r.recurringId === loan.recurringId)
+      : undefined;
     loanForm.loadForEditing({
       loanId: loan.loanId as any,
       name: loan.name,
@@ -242,6 +247,9 @@ export function PlanificacionScreen() {
       type: loan.type as any,
       accountId: loan.accountId as any,
       userId: loan.userId as any,
+      recurringId: loan.recurringId as any,
+      dayOfMonth: recurring?.dayOfMonth,
+      categoryId: (recurring?.categoryId ?? undefined) as any,
     });
     setShowLoanModal(true);
   };
@@ -257,6 +265,7 @@ export function PlanificacionScreen() {
       accountId: recurring.accountId as any,
       categoryId: recurring.categoryId as any,
       userId: recurring.userId as any,
+      loanId: (recurring as any).loanId,
     });
     setShowRecurringModal(true);
   };
@@ -330,9 +339,29 @@ export function PlanificacionScreen() {
           </View>
         )}
 
-        {loanRows.map((loan: LoanRow) => (
-          <LoanProgressRow key={loan.loanId} loan={loan} onEdit={() => openEditLoanModal(loan)} />
-        ))}
+        {(() => {
+          const activeLoans = loanRows.filter((l: LoanRow) => !l.isDeleted);
+          const archivedLoans = loanRows.filter((l: LoanRow) => l.isDeleted);
+          return (
+            <>
+              {activeLoans.map((loan: LoanRow) => (
+                <LoanProgressRow key={loan.loanId} loan={loan} onEdit={() => openEditLoanModal(loan)} />
+              ))}
+              {archivedLoans.length > 0 && (
+                <>
+                  <View style={[styles.sectionHeader, { marginTop: 24 }]}>
+                    <Micro color="subtext" style={styles.sectionTitle}>{t('common.archived').toUpperCase()}</Micro>
+                  </View>
+                  {archivedLoans.map((loan: LoanRow) => (
+                    <View key={loan.loanId} style={{ opacity: 0.5 }}>
+                      <LoanProgressRow loan={loan} onEdit={() => openEditLoanModal(loan)} />
+                    </View>
+                  ))}
+                </>
+              )}
+            </>
+          );
+        })()}
 
         <View style={{ height: 24 }} />
       </Screen>
@@ -362,6 +391,7 @@ export function PlanificacionScreen() {
         onClose={() => setShowLoanModal(false)}
         form={loanForm}
         accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
+        categories={leafCategories.filter((cat: any) => cat.type === 'expense').map((category: any) => ({ id: category.id, name: category.name }))}
       />
       <ShareCategoryModal
         visible={shareCategoryTarget !== null}

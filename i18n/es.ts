@@ -20,6 +20,7 @@ const es = {
     unit_mgdl: "mg/dL",
     week: "semana",
     value_not_available: "--",
+    archived: "Archivado",
   },
   tabs: {
     home: "Hogar",
@@ -386,6 +387,7 @@ const es = {
     paid: "pagado",
     edit_loan: "Editar préstamo",
     shared_loan: "Préstamo compartido",
+    loan_recurring: "Recurrente de préstamo",
     delete_loan_title: "Eliminar préstamo",
     delete_loan_confirm: "Esta acción eliminará el préstamo. No se puede deshacer.",
     delete_loan_action: "Eliminar préstamo",

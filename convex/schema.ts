@@ -507,6 +507,7 @@ const schema = defineSchema({
     groupId: v.optional(v.id("finance_groups")),
     accountId: v.id("finance_accounts"),
     categoryId: v.id("finance_categories"),
+    loanId: v.optional(v.id("finance_loans")),
     name: v.string(),
     amount: v.number(),
     kind: v.union(v.literal("income"), v.literal("expense")),
@@ -520,7 +521,8 @@ const schema = defineSchema({
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
-    .index("by_userId_accountId", ["userId", "accountId"]),
+    .index("by_userId_accountId", ["userId", "accountId"])
+    .index("by_loanId", ["loanId"]),
 
   finance_loans: defineTable({
     userId: v.id("users"),
@@ -532,6 +534,7 @@ const schema = defineSchema({
     termMonths: v.number(),
     startDate: v.string(),
     monthlyPayment: v.number(),
+    recurringId: v.optional(v.id("finance_recurring")),
     type: v.union(v.literal("external"), v.literal("internal")),
     counterpartyId: v.optional(v.id("users")),
     isDeleted: v.boolean(),

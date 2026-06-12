@@ -1,9 +1,8 @@
 import { t } from '@/i18n';
 import { Body, Button, Chip, Input, SharedEditorModal } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, useWindowDimensions, View } from 'react-native';
+import { useMemo } from 'react';
+import { Alert, Pressable, useWindowDimensions, View } from 'react-native';
 
 import type { UseRecurringFormReturn } from '../../hooks/useRecurringForm';
 import { OptionChipGroup } from './OptionChipGroup';
@@ -24,8 +23,7 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
   const sheetWidth = Math.min(600, Math.max(340, windowWidth - horizontalPadding * 2));
   const sheetMaxHeight = Math.max(380, windowHeight - 24);
 
-  const isReadOnly = form.isEditing && !form.isOwned;
-  const [showTimePicker, setShowTimePicker] = useState(false);
+  const isReadOnly = (form.isEditing && !form.isOwned) || !!form.loanId;
 
   const accentColor = useMemo(
     () => (form.kind === 'income' ? colors.successSoft : colors.actionEdit),
@@ -52,22 +50,10 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
 
   const getTitle = () => {
     if (!form.isEditing) return t('finance.add_recurring');
+    if (!!form.loanId) return t('finance.loan_recurring');
     if (isReadOnly) return t('finance.shared_recurring');
     return t('finance.edit_recurring');
   };
-
-  const handleHourChange = (_event: unknown, date?: Date) => {
-    setShowTimePicker(Platform.OS === 'ios');
-    if (date) {
-      form.setHour(String(date.getHours()).padStart(2, '0'));
-    }
-  };
-
-  const timePickerDate = useMemo(() => {
-    const d = new Date();
-    d.setHours(Number.parseInt(form.hour, 10) || 9, 0, 0, 0);
-    return d;
-  }, [form.hour]);
 
   return (
     <SharedEditorModal
@@ -155,34 +141,6 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
             </Chip>
           </View>
         </View>
-      </View>
-
-      <View style={{ gap: 6 }}>
-        <Body color="subtext" style={{ letterSpacing: 1 }}>{t('finance.hour')}</Body>
-        <Pressable
-          onPress={() => !isReadOnly && setShowTimePicker(true)}
-          disabled={isReadOnly}
-          style={{
-            borderWidth: 2,
-            borderColor: colors.border,
-            borderRadius: 12,
-            backgroundColor: colors.card,
-            paddingHorizontal: 12,
-            paddingVertical: 11,
-            minHeight: 44,
-            justifyContent: 'center',
-          }}
-        >
-          <Body style={{ color: colors.text, fontWeight: '600' }}>{form.hour}:00</Body>
-        </Pressable>
-        {showTimePicker && (
-          <DateTimePicker
-            mode="time"
-            value={timePickerDate}
-            onChange={handleHourChange}
-            accentColor={colors.primary}
-          />
-        )}
       </View>
 
       {accounts && accounts.length > 0 && (

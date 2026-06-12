@@ -20,6 +20,7 @@ const en = {
     unit_mgdl: "mg/dL",
     week: "week",
     value_not_available: "--",
+    archived: "Archived",
   },
   tabs: {
     home: "Home",
@@ -386,6 +387,7 @@ const en = {
     paid: "paid",
     edit_loan: "Edit loan",
     shared_loan: "Shared loan",
+    loan_recurring: "Loan recurring payment",
     delete_loan_title: "Delete loan",
     delete_loan_confirm: "This will delete the loan. This cannot be undone.",
     delete_loan_action: "Delete loan",

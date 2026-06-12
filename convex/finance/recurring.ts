@@ -19,6 +19,7 @@ export type FinanceRecurringData = {
   hour: number | undefined;
   accountId: Id<"finance_accounts">;
   categoryId: Id<"finance_categories">;
+  loanId?: Id<"finance_loans">;
   groupId?: Id<"finance_groups">;
 };
 
@@ -56,6 +57,7 @@ function readRecurringData(item: Doc<"finance_recurring">): FinanceRecurringData
     hour: item.hour,
     accountId: item.accountId,
     categoryId: item.categoryId,
+    ...(item.loanId ? { loanId: item.loanId } : {}),
     ...(item.groupId ? { groupId: item.groupId } : {}),
   };
 }
@@ -125,6 +127,7 @@ export const createRecurring = mutation({
     groupId: v.optional(v.id("finance_groups")),
     accountId: v.id("finance_accounts"),
     categoryId: v.id("finance_categories"),
+    loanId: v.optional(v.id("finance_loans")),
     amount: v.number(),
     kind: v.union(v.literal("income"), v.literal("expense")),
     dayOfMonth: v.number(),
@@ -147,6 +150,7 @@ export const createRecurring = mutation({
       groupId: args.groupId,
       accountId: args.accountId,
       categoryId: args.categoryId,
+      loanId: args.loanId,
       name: args.name.trim(),
       amount: args.amount,
       kind: args.kind,
@@ -180,6 +184,10 @@ export const updateRecurring = mutation({
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const recurring = await requireOwnedRecurring(ctx, userId, userGroupIds, args.recurringId);
+
+    if (recurring.loanId) {
+      throw new Error("No se puede editar un pago recurrente vinculado a un prestamo");
+    }
 
     if (args.groupId !== undefined && args.groupId !== recurring.groupId) {
       throw new Error("No se permite mover entre scopes");
@@ -222,6 +230,10 @@ export const deleteRecurring = mutation({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const recurring = await requireOwnedRecurring(ctx, userId, userGroupIds, args.recurringId);
 
+    if (recurring.loanId) {
+      throw new Error("No se puede eliminar un pago recurrente vinculado a un prestamo");
+    }
+
     await ctx.db.patch(recurring._id, {
       isDeleted: true,
       updatedAt: Date.now(),
@@ -258,6 +270,7 @@ export const listRecurring = query({
           hour: data.hour,
           accountId: data.accountId,
           categoryId: data.categoryId,
+          ...(data.loanId ? { loanId: data.loanId } : {}),
         };
       });
 
