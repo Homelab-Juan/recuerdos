@@ -1,12 +1,12 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Button, Input, Micro, SharedEditorModal } from '@/ui/components';
+import { Body, Button, Micro, SharedEditorModal } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Trash2 } from 'lucide-react-native';
 import React from 'react';
-import { Alert, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Alert, Platform, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
 import { devFinanceLog } from '../../devLog';
@@ -133,12 +133,16 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       </View>
 
       <View style={styles.section}>
-        <Input
-          label={t('finance.name')}
-          value={form.name}
-          onChangeText={form.setName}
-          placeholder="Descripción"
-        />
+        <Micro color="subtext" style={styles.fieldLabel}>{t('finance.name').toUpperCase()}</Micro>
+        <View style={[styles.fieldInput, { borderColor: colors.border, backgroundColor: colors.card }]}>
+          <TextInput
+            style={[styles.fieldInputText, { color: colors.text }]}
+            value={form.name}
+            onChangeText={form.setName}
+            placeholder="Descripción"
+            placeholderTextColor={colors.subtext}
+          />
+        </View>
       </View>
 
       <View style={styles.section}>
@@ -167,7 +171,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
           onPress={() => setShowDatePicker((v) => !v)}
           activeOpacity={0.75}
         >
-          <Text style={{ color: form.dayKey ? colors.text : colors.subtext, fontSize: 15 }}>
+          <Text style={[styles.fieldInputText, { color: form.dayKey ? colors.text : colors.subtext }]}>
             {form.dayKey ? formatDisplayDate(form.dayKey) : t('health.select_date')}
           </Text>
         </TouchableOpacity>
