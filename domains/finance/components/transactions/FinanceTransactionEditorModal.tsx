@@ -273,7 +273,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   amountSection: {
-    paddingVertical: 4,
+    paddingVertical: 0,
+    marginBottom: 0,
   },
   deleteSection: {
     marginTop: 12,

@@ -40,7 +40,6 @@ const styles = {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    marginBottom: 20,
     gap: 4,
   },
   currencySymbol: {
