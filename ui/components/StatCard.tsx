@@ -18,6 +18,7 @@ type StatCardProps = {
   cardStyle?: StyleProp<ViewStyle>;
   leading?: React.ReactNode;
   valueColor?: string;
+  labelNumberOfLines?: number;
 };
 
 export function StatCard({
@@ -34,6 +35,7 @@ export function StatCard({
   cardStyle,
   leading,
   valueColor,
+  labelNumberOfLines = 1,
 }: StatCardProps) {
   const { colors } = useTheme();
   const safeProgress = progress === undefined ? undefined : Math.min(100, Math.max(0, progress));
@@ -41,9 +43,10 @@ export function StatCard({
     ? ({
         minHeight: fixedHeight,
         justifyContent: contentAlign === 'center' ? 'center' : 'flex-start',
+        alignItems: contentAlign === 'center' ? 'center' : undefined,
       } as ViewStyle)
     : contentAlign === 'center'
-      ? ({ justifyContent: 'center' } as ViewStyle)
+      ? ({ justifyContent: 'center', alignItems: 'center' } as ViewStyle)
       : undefined;
 
   const content = (
@@ -58,10 +61,10 @@ export function StatCard({
       }
     >
       {leading ? <View style={{ marginBottom: 8 }}>{leading}</View> : null}
-      <Caption color="subtext" numberOfLines={1} ellipsizeMode="tail" style={{ marginBottom: 4 }}>
+      <Caption color="subtext" numberOfLines={labelNumberOfLines} ellipsizeMode="tail" style={[{ marginBottom: 4, fontWeight: '600', letterSpacing: 0.5 }, contentAlign === 'center' && { textAlign: 'center' }]}>
         {label}
       </Caption>
-      <TitleM style={valueColor ? { color: valueColor } : undefined}>{value}</TitleM>
+      <TitleM style={[valueColor ? { color: valueColor } : undefined, contentAlign === 'center' && { textAlign: 'center' }]}>{value}</TitleM>
       {hint ? <Body color="subtext">{hint}</Body> : null}
       {safeProgress !== undefined ? (
         <View

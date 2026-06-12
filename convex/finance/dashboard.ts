@@ -331,6 +331,10 @@ export const getFinanceDashboard = query({
         accounts: {
           currency: "EUR",
           netWorth: 0,
+          checkingBalance: 0,
+          checkingMinusCreditBalance: 0,
+          savingsBalance: 0,
+          investmentBalance: 0,
           accounts: [],
         },
         loans: {
@@ -416,9 +420,27 @@ export const getFinanceDashboard = query({
       };
     });
 
+    const netWorth = accountRows.reduce((sum, row) => sum + row.balance, 0);
+    const checkingBalance = accountRows
+      .filter((row) => row.type === "checking")
+      .reduce((sum, row) => sum + row.balance, 0);
+    const savingsBalance = accountRows
+      .filter((row) => row.type === "savings")
+      .reduce((sum, row) => sum + row.balance, 0);
+    const investmentBalance = accountRows
+      .filter((row) => row.type === "investment")
+      .reduce((sum, row) => sum + row.balance, 0);
+    const creditBalance = accountRows
+      .filter((row) => row.type === "credit")
+      .reduce((sum, row) => sum + row.balance, 0);
+
     const accounts = {
       currency: "EUR",
-      netWorth: accountRows.reduce((sum, row) => sum + row.balance, 0),
+      netWorth,
+      checkingBalance,
+      checkingMinusCreditBalance: checkingBalance + creditBalance,
+      savingsBalance,
+      investmentBalance,
       accounts: accountRows,
     };
 

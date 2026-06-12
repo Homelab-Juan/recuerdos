@@ -47,7 +47,7 @@ export function FinanceMonthNavigator({
 
   return (
     <>
-      <View style={[styles.container, { borderColor: colors.border }]}>
+      <View style={[styles.container, { borderColor: colors.border, backgroundColor: colors.card }]}>
         <Pressable onPress={onPrevYear} style={styles.arrowButton}>
           <Body color="subtext" style={styles.arrowText}>{'\u25C0'}</Body>
         </Pressable>

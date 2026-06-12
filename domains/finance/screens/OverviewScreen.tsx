@@ -1,13 +1,13 @@
 import { t } from '@/i18n';
-import { Body, Micro, StatCard, ThemedCard, ThemedFrame, TitleXL } from '@/ui/components';
+import { Body, StatCard, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
+import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FinanceMonthNavigator } from '../components';
+import { devFinanceLog } from '../devLog';
 import { useFinanceOverview } from '../hooks';
 import { formatFinanceAmount } from '../utils';
-import { useEffect } from 'react';
-import { devFinanceLog } from '../devLog';
 
 export function OverviewScreen() {
   const { colors } = useTheme();
@@ -19,7 +19,7 @@ export function OverviewScreen() {
   }, []);
 
   const overview = useFinanceOverview();
-  const { isLoading, summary, netWorth, todayExpenses } = overview;
+  const { isLoading, summary, netWorth, checkingBalance, checkingMinusCreditBalance, savingsBalance, investmentBalance, todayExpenses } = overview;
 
   if (isLoading) {
     return (
@@ -31,14 +31,12 @@ export function OverviewScreen() {
     );
   }
 
-  const balanceBg = colors.card;
-  const balanceFg = colors.text;
   const now = new Date();
   const isCurrentMonth = overview.year === now.getFullYear() && overview.month === now.getMonth() + 1;
 
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-      <ThemedFrame>
+      <View style={styles.monthNavWrapper}>
         <FinanceMonthNavigator
           year={overview.year}
           month={overview.month}
@@ -54,90 +52,155 @@ export function OverviewScreen() {
             overview.setMonth(now.getMonth() + 1);
           }}
         />
-        <ThemedCard style={styles.balanceCard} contentStyle={[styles.balanceCardContent, { backgroundColor: balanceBg }]}> 
-          <Micro style={[styles.balanceLabel, { color: colors.subtext }]}>{t('finance.total_balance').toUpperCase()}</Micro>
-          <TitleXL style={[styles.balanceAmount, { color: balanceFg }]}>{formatFinanceAmount(netWorth)}</TitleXL>
+      </View>
+        <ThemedCard style={styles.totalCard}>
+          <View style={styles.totalHeader}>
+            <Body style={[styles.totalLabel, { color: colors.subtext }]}>{t('finance.total').toUpperCase()}</Body>
+            <Text style={[styles.totalAmount, { color: colors.text }]}>{formatFinanceAmount(netWorth)}</Text>
+          </View>
+          <View style={styles.balanceGrid}>
+            <StatCard
+              label={`🏦 ${t('finance.balance_checking').toUpperCase()}`}
+              value={formatFinanceAmount(checkingBalance)}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+            <StatCard
+              label={`💵 ${t('finance.balance_checking_net').toUpperCase()}`}
+              value={formatFinanceAmount(checkingMinusCreditBalance)}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+            <StatCard
+              label={`🐷 ${t('finance.balance_savings').toUpperCase()}`}
+              value={formatFinanceAmount(savingsBalance)}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+            <StatCard
+              label={`📈 ${t('finance.balance_investments').toUpperCase()}`}
+              value={formatFinanceAmount(investmentBalance)}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+          </View>
         </ThemedCard>
 
-        <View style={styles.statGrid}>
-          <StatCard
-            leading={<Text style={styles.statIcon}>💚</Text>}
-            label={t('finance.income').toUpperCase()}
-            value={formatFinanceAmount(summary?.income ?? 0)}
-            cardStyle={styles.statCard}
-          />
-          <StatCard
-            leading={<Text style={styles.statIcon}>🔴</Text>}
-            label={t('finance.expense').toUpperCase()}
-            value={formatFinanceAmount(summary?.expense ?? 0)}
-            valueColor={colors.danger}
-            cardStyle={styles.statCard}
-          />
-          <StatCard
-            leading={<Text style={styles.statIcon}>💳</Text>}
-            label={t('finance.credit_expense').toUpperCase()}
-            value={formatFinanceAmount(summary?.creditExpense ?? 0)}
-            valueColor={colors.primary}
-            cardStyle={styles.statCard}
-          />
-          <StatCard
-            leading={<Text style={styles.statIcon}>💙</Text>}
-            label={t('finance.savings').toUpperCase()}
-            value={formatFinanceAmount(summary?.savings ?? 0)}
-            cardStyle={styles.statCard}
-          />
-          {isCurrentMonth && (
+        <ThemedCard style={styles.monthCard}>
+          <View style={styles.sectionHeader}>
+            <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.month').toUpperCase()}</Body>
+          </View>
+          <View style={styles.statGrid}>
             <StatCard
-              leading={<Text style={styles.statIcon}>💸</Text>}
-              label={t('finance.today_expenses').toUpperCase()}
-              value={formatFinanceAmount(todayExpenses)}
-              valueColor={todayExpenses > 0 ? colors.danger : undefined}
+              label={`📥 ${t('finance.income').toUpperCase()}`}
+              value={formatFinanceAmount(summary?.income ?? 0)}
+              labelNumberOfLines={2}
               cardStyle={styles.statCard}
+              contentAlign="center"
             />
-          )}
-          <StatCard
-            leading={<Text style={styles.statIcon}></Text>}
-            label={t('finance.loans').toUpperCase()}
-            value={formatFinanceAmount(summary?.loanPayments ?? 0)}
-            cardStyle={styles.statCard}
-          />
-        </View>
-      </ThemedFrame>
+            <StatCard
+              label={`📤 ${t('finance.expense').toUpperCase()}`}
+              value={formatFinanceAmount(summary?.expense ?? 0)}
+              valueColor={colors.danger}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+            <StatCard
+              label={`💳 ${t('finance.credit_expense').toUpperCase()}`}
+              value={formatFinanceAmount(summary?.creditExpense ?? 0)}
+              valueColor={colors.primary}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+            <StatCard
+              label={`🛡️ ${t('finance.savings').toUpperCase()}`}
+              value={formatFinanceAmount(summary?.savings ?? 0)}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+            {isCurrentMonth && (
+              <StatCard
+                label={`☕ ${t('finance.today_expenses').toUpperCase()}`}
+                value={formatFinanceAmount(todayExpenses)}
+                valueColor={todayExpenses > 0 ? colors.danger : undefined}
+                labelNumberOfLines={2}
+                cardStyle={styles.statCard}
+                contentAlign="center"
+              />
+            )}
+            <StatCard
+              label={`💸 ${t('finance.loans').toUpperCase()}`}
+              value={formatFinanceAmount(summary?.loanPayments ?? 0)}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+          </View>
+        </ThemedCard>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  balanceCard: {
-    marginHorizontal: 16,
-    marginBottom: 16,
-    borderRadius: 20,
+  totalCard: {
+    marginHorizontal: 12,
+    marginBottom: 12,
+    borderRadius: 16,
   },
-  balanceCardContent: {
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 20,
-    borderRadius: 20,
+  totalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    paddingHorizontal: 16,
+    paddingTop: 2,
+    paddingBottom: 12,
   },
-  balanceLabel: {
+  totalLabel: {
     letterSpacing: 1,
-    marginBottom: 6,
   },
-  balanceAmount: {
-    letterSpacing: -1,
+  totalAmount: {
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
+  balanceGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 8,
+    paddingBottom: 10,
+    gap: 6,
+  },
+  monthCard: {
+    marginHorizontal: 12,
+    marginBottom: 16,
+    borderRadius: 16,
+  },
+  sectionHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 2,
+    paddingBottom: 12,
+  },
+  sectionLabel: {
+    letterSpacing: 1,
   },
   statGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginHorizontal: 12,
-    marginBottom: 20,
-    gap: 8,
+    paddingHorizontal: 8,
+    paddingBottom: 10,
+    gap: 6,
   },
   statCard: {
-    width: '47%',
+    width: '48%',
     flexGrow: 1,
-  },
-  statIcon: {
-    fontSize: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });
