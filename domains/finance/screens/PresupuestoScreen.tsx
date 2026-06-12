@@ -147,9 +147,9 @@ export function PresupuestoScreen() {
           <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
             <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
           </Pressable>
-          <View style={styles.monthLabelContainer}>
+          <Pressable onPress={() => setShowDatePicker(true)} style={styles.monthLabelContainer}>
             <Body style={styles.monthLabel} numberOfLines={1}>{monthLabel}</Body>
-          </View>
+          </Pressable>
           <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
             <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
           </Pressable>
