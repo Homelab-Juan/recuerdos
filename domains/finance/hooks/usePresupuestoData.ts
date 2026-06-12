@@ -283,6 +283,7 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
     children: CategoryRow[],
     path: Array<{ id: string; name: string }>,
     centerName: string,
+    centerId?: string,
   ): DrillDownLevel | null => {
     if (children.length === 0) return null;
 
@@ -320,7 +321,7 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
 
     return {
       center: {
-        id: path.length > 0 ? path[path.length - 1].id : '',
+        id: centerId ?? (path.length > 0 ? path[path.length - 1].id : ''),
         name: centerName,
         type: nodes[0]?.type ?? 'expense',
         budgetAmount: totalBudget,
@@ -344,7 +345,7 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
       if (nodeId === INCOME_NODE_ID) {
         const incomeRootCats = categoryRows.filter((c) => !c.parentId && c.type === 'income');
         if (incomeRootCats.length === 0) return prev;
-        const newLevel = buildCategoryLevel(incomeRootCats, [centerEntry], 'finance.budget_income');
+        const newLevel = buildCategoryLevel(incomeRootCats, [centerEntry], 'finance.budget_income', INCOME_NODE_ID);
         if (newLevel) return [...prev, newLevel];
         return prev;
       }
@@ -386,7 +387,7 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
           return [...prev, newLevel];
         }
 
-        const newLevel = buildCategoryLevel(rootCats, [centerEntry], labelKey);
+        const newLevel = buildCategoryLevel(rootCats, [centerEntry], labelKey, nodeId);
         if (newLevel) return [...prev, newLevel];
         return prev;
       }
@@ -395,7 +396,7 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
       const cat = categoryMap.get(nodeId);
       const catName = cat?.name ?? nodeId;
       const newPath = [...currentLevel.path, centerEntry];
-      const newLevel = buildCategoryLevel(catChildren, newPath, catName);
+      const newLevel = buildCategoryLevel(catChildren, newPath, catName, nodeId);
       if (newLevel) return [...prev, newLevel];
       return prev;
     });
