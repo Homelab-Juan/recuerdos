@@ -1,11 +1,12 @@
-import { Share2 } from 'lucide-react-native';
 import { t } from '@/i18n';
-import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from '@/ui/components';
+import { Button, Caption, EmptyState, IconButton, Micro, ThemedCard, TitleM } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
+import { Share2 } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { FinanceCategoryType } from '../types/finance.types';
 import { formatFinanceAmount } from '../utils';
+import { getFinanceCategoryTypeLabel } from '../utils/categoryTypes';
 
 export type CategoryListRow = {
   id: string;
@@ -41,38 +42,86 @@ function CategoryRowItem({
   onShare: () => void;
 }) {
   const { colors } = useTheme();
+  const categoryTint = category.color?.trim() || colors.primary;
+  const palette = {
+    income: {
+      bubbleBackground: colors.successSoft,
+      bubbleBorder: colors.successSoft,
+      accentText: colors.success,
+      icon: '↗',
+    },
+    expense: {
+      bubbleBackground: colors.dangerSoft,
+      bubbleBorder: colors.dangerSoft,
+      accentText: colors.danger,
+      icon: '↘',
+    },
+    saving: {
+      bubbleBackground: colors.primarySoft,
+      bubbleBorder: colors.primarySoft,
+      accentText: colors.primary,
+      icon: '🐷',
+    },
+    loan: {
+      bubbleBackground: colors.accentSoft ?? colors.primarySoft,
+      bubbleBorder: colors.accentSoft ?? colors.primarySoft,
+      accentText: colors.accent ?? colors.primary,
+      icon: '↺',
+    },
+    investment: {
+      bubbleBackground: colors.accentSoft ?? colors.primarySoft,
+      bubbleBorder: colors.accentSoft ?? colors.primarySoft,
+      accentText: colors.accent ?? colors.primary,
+      icon: '📈',
+    },
+  }[category.type];
+
   return (
-    <Pressable onPress={onEdit}>
-      <ThemedCard style={styles.categoryChip}>
-        <View style={styles.categoryChipTop}>
-          <Caption color="subtext" style={styles.categoryType}>{category.type}</Caption>
-          <View style={styles.categoryChipActions}>
-            {childCount > 0 && (
-              <Caption style={{ color: colors.accent }}>
-                {childCount} {childCount === 1 ? t('finance.subcategory_singular') : t('finance.subcategories')}
-              </Caption>
-            )}
-            {isOwned && (
-              <IconButton
-                icon={<Share2 size={16} />}
-                tone="primary"
-                onPress={(e: any) => {
-                  e?.stopPropagation?.();
-                  onShare();
-                }}
-                accessibilityLabel={t('finance.share_category')}
-              />
-            )}
-          </View>
-        </View>
-        <Body style={styles.categoryName}>{category.name}</Body>
-        {category.monthlyBudget != null && category.monthlyBudget > 0 && (
-          <View style={styles.budgetBadge}>
-            <Caption style={{ color: colors.subtext }}>
-              {formatFinanceAmount(category.monthlyBudget)}/mes
+    <Pressable
+      onPress={onEdit}
+      style={({ pressed }) => [styles.categoryPressable, pressed && styles.categoryPressablePressed]}
+    >
+      <ThemedCard style={[styles.categoryCard, { borderColor: categoryTint }]} contentStyle={styles.categoryCardContent}>
+        <View style={styles.categoryTopRow}>
+          <View style={styles.categoryTitleBlock}>
+            <TitleM numberOfLines={2} style={styles.categoryName}>{category.name}</TitleM>
+            <Caption style={[styles.categoryType, { color: palette.accentText }]} numberOfLines={1}>
+              {getFinanceCategoryTypeLabel(category.type)}
             </Caption>
           </View>
-        )}
+
+          {isOwned ? (
+            <IconButton
+              icon={<Share2 size={16} />}
+              tone="primary"
+              onPress={(e: any) => {
+                e?.stopPropagation?.();
+                onShare();
+              }}
+              accessibilityLabel={t('finance.share_category')}
+            />
+          ) : (
+            <View style={styles.categoryHeaderSpacer} />
+          )}
+        </View>
+
+        <View style={styles.categoryFooter}>
+          {category.monthlyBudget != null && category.monthlyBudget > 0 ? (
+            <Caption color="subtext" numberOfLines={1}>
+              {formatFinanceAmount(category.monthlyBudget)}/mes
+            </Caption>
+          ) : (
+            <Caption color="subtext" style={styles.categoryLeafHint}>{t('finance.category_leaf')}</Caption>
+          )}
+
+          {childCount > 0 ? (
+            <View style={[styles.categorySubcategoryPill, { backgroundColor: palette.bubbleBackground }]}>
+              <Caption style={[styles.categorySubcategoryCount, { color: palette.accentText }]}>
+                {childCount} {childCount === 1 ? t('finance.subcategory_singular') : t('finance.subcategories')}
+              </Caption>
+            </View>
+          ) : null}
+        </View>
       </ThemedCard>
     </Pressable>
   );
@@ -139,31 +188,68 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     paddingHorizontal: 12,
+    gap: 8,
   },
-  categoryChip: {
+  categoryPressable: {
+    flexBasis: '49%',
     flex: 1,
-    minWidth: 140,
-    marginHorizontal: 6,
-    marginVertical: 5,
+    minWidth: 145,
   },
-  categoryChipTop: {
+  categoryPressablePressed: {
+    opacity: 0.92,
+    transform: [{ scale: 0.99 }],
+  },
+  categoryCard: {
+    minHeight: 112,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  categoryCardContent: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  categoryTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  categoryTitleBlock: {
+    flex: 1,
+  },
+  categoryType: {
+    fontSize: 12,
+    lineHeight: 14,
+    letterSpacing: 0.3,
+    marginTop: 3,
+  },
+  categoryHeaderSpacer: {
+    width: 36,
+    height: 36,
+  },
+  categoryName: {
+    lineHeight: 22,
+  },
+  categoryFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: 8,
   },
-  categoryChipActions: {
+  categorySubcategoryPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
-  categoryType: {
+  categorySubcategoryCount: {
     marginBottom: 0,
-  },
-  categoryName: {
     fontWeight: '700',
+    fontSize: 11,
+    lineHeight: 13,
   },
-  budgetBadge: {
-    marginTop: 4,
+  categoryLeafHint: {
+    flex: 1,
   },
 });

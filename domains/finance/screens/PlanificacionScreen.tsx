@@ -2,17 +2,12 @@ import { t } from '@/i18n';
 import { Body, Button, Caption, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { useViewer } from '@/hooks/useViewer';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { CategoryFormModal, LoanFormModal, RecurringFormModal, ShareCategoryModal } from '../components/forms';
-import { CategoryList } from '../components/CategoryList';
-import type { CategoryListRow } from '../components/CategoryList';
-import { useCategoryForm, useFinancePlanningData, useLoanForm, useRecurringForm } from '../hooks';
+import { LoanFormModal, RecurringFormModal } from '../components/forms';
+import { useFinancePlanningData, useLoanForm, useRecurringForm } from '../hooks';
 import { formatFinanceAmount } from '../utils';
-import type { Id } from '@/lib/convex/queries';
-import type { FinanceCategoryType } from '../types/finance.types';
 
 type LoanRow = {
   loanId: string;
@@ -122,28 +117,11 @@ function RecurringRowItem({ recurring, onEdit }: { recurring: RecurringRow; onEd
 }
 
 export function PlanificacionScreen() {
-  const { isLoading, loanRows, recurringRows, leafCategories, accounts, categories } = useFinancePlanningData();
-  const viewer = useViewer();
-  const currentUserId = viewer?._id ?? null;
+  const { isLoading, loanRows, recurringRows, leafCategories, accounts } = useFinancePlanningData();
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
-  const [showCategoryModal, setShowCategoryModal] = useState(false);
-  const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
   const loanForm = useLoanForm();
   const recurringForm = useRecurringForm();
-  const categoryForm = useCategoryForm();
-
-  const categoryRows: CategoryListRow[] = (categories ?? []).map((cat: any) => ({
-    id: cat.id,
-    name: cat.name,
-    type: cat.type as FinanceCategoryType,
-    parentId: cat.parentId,
-    color: cat.color,
-    icon: cat.icon,
-    isLeaf: cat.isLeaf,
-    userId: cat.userId,
-    monthlyBudget: cat.monthlyBudget,
-  }));
 
   const openLoanModal = () => {
     loanForm.resetForm();
@@ -153,44 +131,6 @@ export function PlanificacionScreen() {
   const openRecurringModal = () => {
     recurringForm.resetForm();
     setShowRecurringModal(true);
-  };
-
-  const openCategoryModal = () => {
-    categoryForm.resetForm();
-    setShowCategoryModal(true);
-  };
-
-  const openEditCategoryModal = (category: CategoryListRow) => {
-    categoryForm.loadForEditing({
-      categoryId: category.id as any,
-      name: category.name,
-      type: category.type as any,
-      parentId: category.parentId as any,
-      color: category.color,
-      icon: category.icon,
-      monthlyBudget: category.monthlyBudget,
-      userId: category.userId as any,
-    });
-    setShowCategoryModal(true);
-  };
-
-  const openEditSubcategoryModal = (categoryId: Id<'finance_categories'>) => {
-    const cat = categoryRows.find((c) => c.id === categoryId);
-    if (cat) {
-      openEditCategoryModal(cat);
-    }
-  };
-
-  const openAddSubcategoryModal = () => {
-    categoryForm.resetForm();
-    if (categoryForm.isEditing) {
-      categoryForm.setParentId(categoryForm.editingCategoryId as any);
-    }
-    setShowCategoryModal(true);
-  };
-
-  const openShareCategoryModal = (category: CategoryListRow) => {
-    setShareCategoryTarget(category);
   };
 
   const openEditLoanModal = (loan: LoanRow) => {
@@ -243,14 +183,6 @@ export function PlanificacionScreen() {
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <CategoryList
-          categories={categoryRows}
-          currentUserId={currentUserId}
-          onEdit={openEditCategoryModal}
-          onShare={openShareCategoryModal}
-          onAddCategory={openCategoryModal}
-        />
-
         <View style={[styles.sectionHeader, { marginTop: 24 }]}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring').toUpperCase()}</Micro>
           <Button label={`+ ${t('finance.add_recurring')}`} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
@@ -303,20 +235,6 @@ export function PlanificacionScreen() {
 
         <View style={{ height: 24 }} />
       </Screen>
-
-      <CategoryFormModal
-        visible={showCategoryModal}
-        onClose={() => setShowCategoryModal(false)}
-        form={categoryForm}
-        parentOptions={categoryRows.map((category) => ({
-          id: category.id as any,
-          name: category.name,
-          type: category.type,
-          parentId: category.parentId as any,
-        }))}
-        onEditSubcategory={openEditSubcategoryModal}
-        onAddSubcategory={openAddSubcategoryModal}
-      />
       <RecurringFormModal
         visible={showRecurringModal}
         onClose={() => setShowRecurringModal(false)}
@@ -330,11 +248,6 @@ export function PlanificacionScreen() {
         form={loanForm}
         accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
         categories={leafCategories.filter((cat: any) => cat.type === 'expense').map((category: any) => ({ id: category.id, name: category.name }))}
-      />
-      <ShareCategoryModal
-        visible={shareCategoryTarget !== null}
-        onClose={() => setShareCategoryTarget(null)}
-        category={shareCategoryTarget ? { id: shareCategoryTarget.id as any, name: shareCategoryTarget.name } : null}
       />
     </>
   );

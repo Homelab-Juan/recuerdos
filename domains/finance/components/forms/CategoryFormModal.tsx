@@ -4,6 +4,7 @@ import { Alert, Pressable, useWindowDimensions, View } from 'react-native';
 
 import type { Id } from '@/lib/convex/queries';
 import type { UseCategoryFormReturn } from '../../hooks/useCategoryForm';
+import { getFinanceCategoryTypeLabel } from '../../utils/categoryTypes';
 import { OptionChipGroup } from './OptionChipGroup';
 
 type CategoryOption = {
@@ -108,12 +109,22 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
         value={form.type}
         onChange={(value) => form.setType(value as UseCategoryFormReturn['type'])}
         options={[
-          { value: 'expense', label: t('finance.kind_expense') },
-          { value: 'income', label: t('finance.kind_income') },
-          { value: 'saving', label: t('finance.kind_saving') },
-          { value: 'loan', label: t('finance.loan_singular') },
-          { value: 'investment', label: t('finance.kind_investment') },
+          { value: 'expense', label: getFinanceCategoryTypeLabel('expense') },
+          { value: 'income', label: getFinanceCategoryTypeLabel('income') },
+          { value: 'saving', label: getFinanceCategoryTypeLabel('saving') },
+          { value: 'loan', label: getFinanceCategoryTypeLabel('loan') },
+          { value: 'investment', label: getFinanceCategoryTypeLabel('investment') },
         ]}
+      />
+
+      <Input
+        label={t('finance.monthly_budget')}
+        value={form.monthlyBudget}
+        onChangeText={form.setMonthlyBudget}
+        placeholder={t('finance.budget_placeholder')}
+        keyboardType="numeric"
+        editable={!isReadOnly}
+        rightAddon="€"
       />
 
       {filteredParentOptions.length > 0 && (
@@ -140,14 +151,6 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
         value={form.icon}
         onChangeText={form.setIcon}
         placeholder="🍔"
-        editable={!isReadOnly}
-      />
-      <Input
-        label={t('finance.monthly_budget')}
-        value={form.monthlyBudget}
-        onChangeText={form.setMonthlyBudget}
-        placeholder={t('finance.budget_placeholder')}
-        keyboardType="numeric"
         editable={!isReadOnly}
       />
 

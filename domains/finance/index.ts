@@ -1,8 +1,9 @@
 export * from './components';
-export * from './hooks';
 export { FinanceScopeProvider } from './context/FinanceScopeProvider';
-export { FinanceShell } from './FinanceShell';
 export { devFinanceLog } from './devLog';
+export { FinanceShell } from './FinanceShell';
+export * from './hooks';
+export { CategoriasScreen } from './screens/CategoriasScreen';
 export { CuentasScreen } from './screens/CuentasScreen';
 export { MovimientosScreen } from './screens/MovimientosScreen';
 export { OverviewScreen } from './screens/OverviewScreen';
