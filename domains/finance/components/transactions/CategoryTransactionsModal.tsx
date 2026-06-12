@@ -18,9 +18,10 @@ type CategoryTransactionsModalProps = {
   categoryId?: Id<'finance_categories'>;
   categoryName: string;
   monthKey: string;
+  kind?: string;
 };
 
-export function CategoryTransactionsModal({ visible, onClose, categoryId, categoryName, monthKey }: CategoryTransactionsModalProps) {
+export function CategoryTransactionsModal({ visible, onClose, categoryId, categoryName, monthKey, kind }: CategoryTransactionsModalProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
@@ -80,6 +81,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of (transactions as any[] ?? [])) {
+      if (kind && tx.kind !== kind) continue;
       if (categoryId && !descendantIds.has(tx.categoryId)) continue;
       const name = categoryMap.get(tx.categoryId) ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
       const existing = groups.get(tx.dayKey) ?? [];

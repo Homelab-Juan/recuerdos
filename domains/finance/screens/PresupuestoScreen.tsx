@@ -41,7 +41,7 @@ export function PresupuestoScreen() {
   const categoryForm = useCategoryForm();
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
-  const [categoryTxModal, setCategoryTxModal] = useState<{ categoryId?: Id<'finance_categories'>; categoryName: string } | null>(null);
+  const [categoryTxModal, setCategoryTxModal] = useState<{ categoryId?: Id<'finance_categories'>; categoryName: string; kind?: string } | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const categoryRows: CategoryListRow[] = (presupuesto.categories ?? []).map((cat: any) => ({
@@ -105,7 +105,8 @@ export function PresupuestoScreen() {
     if (nodeId.startsWith('__')) {
       const name = presupuesto.currentLevel.center.name;
       const label = name.startsWith('finance.') ? t(name as any) : name;
-      setCategoryTxModal({ categoryName: label });
+      const metaKind: Record<string, string> = { __income__: 'income', '__type__expense': 'expense', '__type__saving': 'saving', '__type__loan': 'loan_payment', '__type__investment': 'expense' };
+      setCategoryTxModal({ categoryName: label, kind: metaKind[nodeId] });
       return;
     }
     const cat = categoryRows.find((c) => c.id === nodeId);
@@ -246,6 +247,7 @@ export function PresupuestoScreen() {
           categoryId={categoryTxModal.categoryId}
           categoryName={categoryTxModal.categoryName}
           monthKey={presupuesto.monthKey}
+          kind={categoryTxModal.kind}
         />
       )}
     </>
