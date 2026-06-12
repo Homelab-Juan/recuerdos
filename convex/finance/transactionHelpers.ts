@@ -1,22 +1,22 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import {
-  getScopedRows,
-  matchesScope,
-  normalizeScopeArgs,
-  type ScopeArgs
+    getScopedRows,
+    matchesScope,
+    normalizeScopeArgs,
+    type ScopeArgs
 } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
 
 import {
-  AMOUNT_TOLERANCE,
-  MAX_LIST_TRANSACTIONS,
-  MAX_SCOPED_QUERY_ROWS,
-  TRANSACTION_KINDS,
+    AMOUNT_TOLERANCE,
+    MAX_LIST_TRANSACTIONS,
+    MAX_SCOPED_QUERY_ROWS,
+    TRANSACTION_KINDS,
 } from "../shared/constants";
 export { readCategoryData } from "./categories";
 export {
-  AMOUNT_TOLERANCE, MAX_LIST_TRANSACTIONS, MAX_SCOPED_QUERY_ROWS, TRANSACTION_KINDS
+    AMOUNT_TOLERANCE, MAX_LIST_TRANSACTIONS, MAX_SCOPED_QUERY_ROWS, TRANSACTION_KINDS
 };
 export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
 
@@ -300,7 +300,6 @@ export function normalizeExternalRef(value?: string): string | undefined {
 export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): FinanceTransactionRow | null {
   if (!doc.accountId || !doc.kind || typeof doc.amount !== "number") return null;
   if (!TRANSACTION_KIND_SET.has(doc.kind)) return null;
-  if (doc.kind !== "initial_balance" && !doc.categoryId) return null;
   const amount = doc.amount;
   if (!(amount > 0)) return null;
 
@@ -314,8 +313,8 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
     deletedAt: doc.deletedAt,
     accountId: doc.accountId,
     amount,
-    ...(doc.categoryId ? { categoryId: doc.categoryId } : {}),
     kind: doc.kind as FinanceTransactionKind,
+    ...(doc.categoryId ? { categoryId: doc.categoryId } : {}),
     ...(doc.toAccountId ? { toAccountId: doc.toAccountId } : {}),
     ...(doc.loanId ? { loanId: doc.loanId } : {}),
     ...(doc.savingId ? { savingId: doc.savingId } : {}),

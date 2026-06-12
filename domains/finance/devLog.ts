@@ -1,5 +1,4 @@
 export function devFinanceLog(event: string, data?: Record<string, unknown>) {
-  if (__DEV__) {
-    console.log(`[finance] ${event}`, data ?? {});
-  }
+  const payload = data ? JSON.stringify(data) : '{}';
+  console.log(`LOG  [finance] ${event} ${payload}`);
 }

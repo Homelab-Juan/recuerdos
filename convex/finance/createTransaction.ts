@@ -52,6 +52,7 @@ export const createTransaction = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
+    console.log(`LOG  [finance] createTransaction_start ${JSON.stringify({ dayKey: args.dayKey, kind: args.kind, accountId: args.accountId, amount: args.amount, categoryId: args.categoryId, groupId: args.groupId, userId })}`);
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeGroup = args.groupId
       ? await requireGroupMembership(ctx, userId, args.groupId, userGroupIds)
@@ -67,8 +68,7 @@ export const createTransaction = mutation({
     const transactionGroupId = account.groupId;
     assertSameScope("La cuenta", args.groupId, transactionGroupId);
 
-    if (args.kind !== "initial_balance") {
-      if (!args.categoryId) throw new Error("La categoria es obligatoria para este tipo de movimiento");
+    if (args.kind !== "initial_balance" && args.categoryId) {
       const categoryAccess = await requireAccessibleCategory(ctx, userId, userGroupIds, args.categoryId);
       const category = categoryAccess.category;
       if (accountAccess.isShared) {
@@ -151,7 +151,7 @@ export const createTransaction = mutation({
       groupId: transactionGroupId,
       accountId: args.accountId,
       amount: args.amount,
-      ...(args.kind !== "initial_balance" ? { categoryId: args.categoryId } : {}),
+      ...(args.kind !== "initial_balance" && args.categoryId ? { categoryId: args.categoryId } : {}),
       kind: args.kind as FinanceTransactionKind,
       ...(args.toAccountId ? { toAccountId: args.toAccountId } : {}),
       ...(args.loanId ? { loanId: args.loanId } : {}),
@@ -200,6 +200,7 @@ export const createTransaction = mutation({
     }
 
     await ctx.db.patch(account._id, { updatedAt: now });
+    console.log(`LOG  [finance] createTransaction_ok ${JSON.stringify({ eventId, dayKey: args.dayKey, kind: args.kind, amount: args.amount, groupId: transactionGroupId, userId: transactionUserId })}`);
     return { id: eventId };
   },
 });

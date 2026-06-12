@@ -174,6 +174,8 @@ export const listTransactions = query({
       .sort((a, b) => b.occurredAt - a.occurredAt)
       .slice(0, MAX_LIST_TRANSACTIONS);
 
+    console.log(`LOG  [finance] listTransactions_result ${JSON.stringify({ scope: args.scope, monthKey: args.monthKey, accountId: args.accountId, categoryId: args.categoryId, kind: args.kind, rowCount: rows.length, firstRows: rows.slice(0, 3).map(r => ({ id: r.id, dayKey: r.dayKey, kind: r.kind, amount: r.amount })) })}`);
+
     return rows;
   },
 });

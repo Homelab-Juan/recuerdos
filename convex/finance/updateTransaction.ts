@@ -104,8 +104,7 @@ export const updateTransaction = mutation({
     const accountAccess = await requireAccessibleAccount(ctx, userId, userGroupIds, next.accountId);
     const account = accountAccess.account;
     assertSameScope("La cuenta", nextGroupId, account.groupId);
-    if (next.kind !== "initial_balance") {
-      if (!next.categoryId) throw new Error("La categoria es obligatoria para este tipo de movimiento");
+    if (next.kind !== "initial_balance" && next.categoryId) {
       const categoryAccess = await requireAccessibleCategory(ctx, userId, userGroupIds, next.categoryId);
       const category = categoryAccess.category;
       if (accountAccess.isShared) {

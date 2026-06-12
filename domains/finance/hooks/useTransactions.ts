@@ -86,63 +86,64 @@ export function useTransactions(args: UseTransactionsArgs) {
 
   const createTransaction = async (payload: CreateTransactionArgs) => {
     const t0 = Date.now();
+    devFinanceLog('tx_create_start', {
+      dayKey: payload.dayKey,
+      kind: payload.kind,
+      accountId: payload.accountId,
+      amount: payload.amount,
+      categoryId: payload.categoryId,
+      groupId: scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined,
+      scope: scopeQueryParams.scope,
+    });
     try {
       const result = await createTx({
         ...payload,
         groupId: scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined,
       });
-      if (__DEV__) {
-        console.log('[finance] tx_create_ok', { ms: Date.now() - t0 });
-      }
+      devFinanceLog('tx_create_ok', { ms: Date.now() - t0, result });
       return result;
     } catch (e) {
-      if (__DEV__) {
-        console.log('[finance] tx_create_fail', { ms: Date.now() - t0, error: String(e) });
-      }
+      devFinanceLog('tx_create_fail', { ms: Date.now() - t0, error: String(e) });
       throw e;
     }
   };
 
   const updateTransaction = async (payload: UpdateTransactionArgs) => {
     const t0 = Date.now();
+    devFinanceLog('tx_update_start', { transactionId: payload.transactionId, kind: payload.kind, amount: payload.amount });
     try {
       const result = await updateTx(payload);
-      if (__DEV__) {
-        console.log('[finance] tx_update_ok', { ms: Date.now() - t0 });
-      }
+      devFinanceLog('tx_update_ok', { ms: Date.now() - t0, result });
       return result;
     } catch (e) {
-      if (__DEV__) {
-        console.log('[finance] tx_update_fail', { ms: Date.now() - t0, error: String(e) });
-      }
+      devFinanceLog('tx_update_fail', { ms: Date.now() - t0, error: String(e) });
       throw e;
     }
   };
 
   const softDeleteTransaction = async (transactionId: Id<'finance_transactions'>) => {
     const t0 = Date.now();
+    devFinanceLog('tx_delete_start', { transactionId });
     try {
       const result = await deleteTx({ transactionId });
-      if (__DEV__) {
-        console.log('[finance] tx_delete_ok', { ms: Date.now() - t0 });
-      }
+      devFinanceLog('tx_delete_ok', { ms: Date.now() - t0, result });
       return result;
     } catch (e) {
-      if (__DEV__) {
-        console.log('[finance] tx_delete_fail', { ms: Date.now() - t0, error: String(e) });
-      }
+      devFinanceLog('tx_delete_fail', { ms: Date.now() - t0, error: String(e) });
       throw e;
     }
   };
 
   const isLoading = transactions === undefined;
 
-  if (__DEV__) {
-    devFinanceLog('transactions_query', {
-      monthKey: args.monthKey,
-      txCount: transactions?.length ?? 0,
-    });
-  }
+  devFinanceLog('transactions_query', {
+    monthKey: args.monthKey,
+    txCount: transactions?.length ?? 0,
+    scope: scopeQueryParams.scope,
+    accountId: args.accountId,
+    categoryId: args.categoryId,
+    kind: args.kind,
+  });
 
   return {
     transactions,

@@ -9,6 +9,7 @@ import React from 'react';
 import { Alert, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
+import { devFinanceLog } from '../../devLog';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
 import { OptionChipGroup } from '../forms/OptionChipGroup';
 
@@ -71,8 +72,11 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
   const submitLabel = form.editingId ? t('common.save') : t('finance.save_transaction');
 
   const handleSubmit = async () => {
+    devFinanceLog('modal_submit_clicked', { editingId: form.editingId, kind: form.kind, amountText: form.amountText });
     const success = await form.onSubmit();
+    devFinanceLog('modal_submit_result', { success, editingId: form.editingId });
     if (success) {
+      devFinanceLog('modal_closing', { reason: 'submit_success' });
       onClose();
     }
   };

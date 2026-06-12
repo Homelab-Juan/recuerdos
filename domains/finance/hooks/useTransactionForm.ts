@@ -155,14 +155,29 @@ export function useTransactionForm(
 
   const onSubmit = useCallback(async () => {
     const amount = Number.parseFloat(formState.amountText.replace(',', '.'));
-    if (!formState.accountId || !Number.isFinite(amount) || amount <= 0) return false;
-    if (formState.kind !== 'initial_balance' && !formState.categoryId) return false;
-    if (formState.kind === 'transfer' && (!formState.toAccountId || formState.accountId === formState.toAccountId)) return false;
+    if (!formState.accountId || !Number.isFinite(amount) || amount <= 0) {
+      setError('Selecciona una cuenta y un importe válido.');
+      return false;
+    }
+    if (formState.kind === 'transfer' && (!formState.toAccountId || formState.accountId === formState.toAccountId)) {
+      setError('Selecciona una cuenta de destino diferente.');
+      return false;
+    }
 
     setIsSubmitting(true);
     setError(null);
 
     const t0 = Date.now();
+    devFinanceLog('form_submit_start', {
+      editingId: formState.editingId,
+      dayKey: formState.dayKey,
+      kind: formState.kind,
+      accountId: formState.accountId,
+      categoryId: formState.categoryId,
+      amount,
+      groupId,
+      toAccountId: formState.kind === 'transfer' ? formState.toAccountId : undefined,
+    });
 
     try {
       const payload: TransactionFormSubmitArgs & { groupId?: Id<'finance_groups'> } = {
@@ -176,14 +191,15 @@ export function useTransactionForm(
       };
 
       if (formState.editingId) {
-        await updateTransactionMutation({ transactionId: formState.editingId, ...payload });
-        devFinanceLog('form_update_ok', { ms: Date.now() - t0 });
+        const result = await updateTransactionMutation({ transactionId: formState.editingId, ...payload });
+        devFinanceLog('form_update_ok', { ms: Date.now() - t0, result });
       } else {
-        await createTransactionMutation(payload);
-        devFinanceLog('form_create_ok', { ms: Date.now() - t0 });
+        const result = await createTransactionMutation(payload);
+        devFinanceLog('form_create_ok', { ms: Date.now() - t0, result });
       }
 
       setFormState(initialFormState);
+      devFinanceLog('form_submit_done', { ms: Date.now() - t0 });
       return true;
     } catch (e) {
       devFinanceLog('form_submit_fail', { ms: Date.now() - t0, error: String(e) });
