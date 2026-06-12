@@ -84,14 +84,14 @@ export function PresupuestoScreen() {
 
   const monthLabel = useMemo(() => formatMonthLabel(selectedMonthKey), [selectedMonthKey]);
 
-  const goToPrevYear = useCallback(() => {
+  const goToPrevMonth = useCallback(() => {
     const [y, m] = selectedMonthKey.split('-').map(Number);
-    setSelectedMonthKey(toMonthKey(new Date(y - 1, m - 1, 1)));
+    setSelectedMonthKey(toMonthKey(new Date(y, m - 2, 1)));
   }, [selectedMonthKey]);
 
-  const goToNextYear = useCallback(() => {
+  const goToNextMonth = useCallback(() => {
     const [y, m] = selectedMonthKey.split('-').map(Number);
-    setSelectedMonthKey(toMonthKey(new Date(y + 1, m - 1, 1)));
+    setSelectedMonthKey(toMonthKey(new Date(y, m, 1)));
   }, [selectedMonthKey]);
 
   const handleDateChange = useCallback((_event: any, newDate?: Date) => {
@@ -144,14 +144,14 @@ export function PresupuestoScreen() {
         </View>
 
         <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <Pressable onPress={goToPrevYear} style={styles.arrowButton}>
-            <Body color="subtext" style={styles.arrowText}>{'\u00AB'}</Body>
+          <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
+            <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
           </Pressable>
-          <Pressable onPress={() => setShowDatePicker(true)} style={styles.labelButton}>
-            <Body style={styles.monthLabel}>{monthLabel}</Body>
-          </Pressable>
-          <Pressable onPress={goToNextYear} style={styles.arrowButton}>
-            <Body color="subtext" style={styles.arrowText}>{'\u00BB'}</Body>
+          <View style={styles.monthLabelContainer}>
+            <Body style={styles.monthLabel} numberOfLines={1}>{monthLabel}</Body>
+          </View>
+          <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
+            <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
           </Pressable>
         </View>
 
@@ -251,23 +251,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
     paddingVertical: 6,
-    paddingHorizontal: 4,
     borderRadius: 20,
     borderWidth: 1,
     marginHorizontal: 16,
     marginBottom: 12,
   },
   arrowButton: {
-    padding: 6,
+    width: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
   },
   arrowText: {
     fontWeight: '700',
+    fontSize: 18,
   },
-  labelButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+  monthLabelContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
   },
   monthLabel: {
     fontWeight: '700',
