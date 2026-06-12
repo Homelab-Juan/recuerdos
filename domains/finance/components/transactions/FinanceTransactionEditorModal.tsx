@@ -116,7 +116,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       maxHeight={sheetMaxHeight}
       horizontalPadding={horizontalPadding}
       verticalPadding={verticalPadding}
-      bodyContentContainerStyle={{ gap: 16, paddingTop: 16, paddingBottom: 16 }}
+      bodyContentContainerStyle={{ gap: 24, paddingTop: 16, paddingBottom: 16 }}
       footer={(
         <View style={styles.footer}>
           <View style={styles.footerButton}>
