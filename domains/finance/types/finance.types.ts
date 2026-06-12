@@ -80,6 +80,7 @@ export type FinanceTransaction = {
   toAccountId?: Id<'finance_accounts'>;
   loanId?: Id<'finance_loans'>;
   savingId?: Id<'finance_savings'>;
+  recurringId?: Id<'finance_recurring'>;
   splitGroupId?: string;
   tags?: string[];
   receiptPath?: string;

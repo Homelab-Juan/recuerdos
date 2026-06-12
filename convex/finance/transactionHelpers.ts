@@ -32,6 +32,7 @@ export type FinanceTransactionData = {
   toAccountId?: Id<"finance_accounts">;
   loanId?: Id<"finance_loans">;
   savingId?: Id<"finance_savings">;
+  recurringId?: Id<"finance_recurring">;
   splitGroupId?: string;
   splitStatus?: FinanceSplitStatus;
   externalRef?: string;
@@ -318,6 +319,7 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
     ...(doc.toAccountId ? { toAccountId: doc.toAccountId } : {}),
     ...(doc.loanId ? { loanId: doc.loanId } : {}),
     ...(doc.savingId ? { savingId: doc.savingId } : {}),
+    ...(doc.recurringId ? { recurringId: doc.recurringId } : {}),
     ...(doc.splitGroupId ? { splitGroupId: doc.splitGroupId } : {}),
     ...(splitStatusValue ? { splitStatus: splitStatusValue } : {}),
     ...(typeof doc.externalRef === "string" ? { externalRef: doc.externalRef } : {}),

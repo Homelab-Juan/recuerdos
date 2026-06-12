@@ -5,6 +5,7 @@ import { requireAuth } from "../authHelpers";
 import { getFinanceAccounts } from "./accounts";
 import { getFinanceCategories } from "./categories";
 import { getFinanceLoans } from "./loans";
+import { getFinanceRecurring } from "./recurring";
 import { getFinanceSavings } from "./savings";
 import { getUserGroupIds } from "./scope";
 import {
@@ -352,6 +353,15 @@ export const getFinanceDashboard = query({
           loans: [],
         },
         savings: [],
+        loansSummary: {
+          totalRemaining: 0,
+          totalMonthlyPayment: 0,
+        },
+        recurringSummary: {
+          budget: 0,
+          actual: 0,
+          effectiveCost: 0,
+        },
       };
     }
     const userGroupIds = await getUserGroupIds(ctx, userId);
@@ -359,7 +369,7 @@ export const getFinanceDashboard = query({
 
     const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
 
-    const [categories, monthTransactions, allTransactions, accountDocs, loanDocs, savingDocs] =
+    const [categories, monthTransactions, allTransactions, accountDocs, loanDocs, savingDocs, recurringDocs] =
       await Promise.all([
         getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
         listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey),
@@ -367,6 +377,7 @@ export const getFinanceDashboard = query({
         getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
         getFinanceLoans(ctx, userId, userGroupIds, scopeArgs),
         getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
+        getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs),
       ]);
 
     let income = 0;
@@ -503,12 +514,48 @@ export const getFinanceDashboard = query({
         };
       });
 
+    const activeLoans = loanDocs.filter((loan) => !loan.isDeleted);
+    const loansTotalRemaining = activeLoans.reduce((sum, loan) => {
+      const totalPaid = paidByLoan.get(loan._id) ?? 0;
+      return sum + Math.max(loan.principal - totalPaid, 0);
+    }, 0);
+    const loansTotalMonthlyPayment = activeLoans.reduce((sum, loan) => sum + loan.monthlyPayment, 0);
+
+    const nonLoanRecurring = recurringDocs.filter((r) => !r.loanId && !r.isDeleted && r.isActive);
+    const recurringBudget = nonLoanRecurring.reduce((sum, r) => sum + r.amount, 0);
+    const nonLoanRecurringIds = new Set(nonLoanRecurring.map((r) => r._id));
+
+    let recurringActual = 0;
+    const recurringTxById = new Map<Id<"finance_recurring">, number>();
+    for (const tx of monthTransactions) {
+      if (!tx.recurringId) continue;
+      if (nonLoanRecurringIds.has(tx.recurringId)) {
+        recurringActual += tx.amount;
+        recurringTxById.set(tx.recurringId, (recurringTxById.get(tx.recurringId) ?? 0) + tx.amount);
+      }
+    }
+
+    let recurringEffectiveCost = 0;
+    for (const r of nonLoanRecurring) {
+      const actual = recurringTxById.get(r._id);
+      recurringEffectiveCost += actual !== undefined ? actual : r.amount;
+    }
+
     return {
       monthKey: args.monthKey,
       summary,
       accounts,
       loans,
       savings,
+      loansSummary: {
+        totalRemaining: loansTotalRemaining,
+        totalMonthlyPayment: loansTotalMonthlyPayment,
+      },
+      recurringSummary: {
+        budget: recurringBudget,
+        actual: recurringActual,
+        effectiveCost: recurringEffectiveCost,
+      },
     };
   },
 });
@@ -550,6 +597,15 @@ export const getFinanceDashboardAsOf = query({
           loans: [],
         },
         savings: [],
+        loansSummary: {
+          totalRemaining: 0,
+          totalMonthlyPayment: 0,
+        },
+        recurringSummary: {
+          budget: 0,
+          actual: 0,
+          effectiveCost: 0,
+        },
       };
     }
     const userGroupIds = await getUserGroupIds(ctx, userId);
@@ -558,7 +614,7 @@ export const getFinanceDashboardAsOf = query({
     const monthKey = args.dayKey.slice(0, 7);
     const { endMsExclusive } = getDayRange(args.dayKey);
 
-    const [categories, monthTransactions, allTransactions, accountDocs, loanDocs, savingDocs] =
+    const [categories, monthTransactions, allTransactions, accountDocs, loanDocs, savingDocs, recurringDocs] =
       await Promise.all([
         getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
         listFinanceTransactionsInMonthUpTo(ctx, userId, userGroupIds, scopeArgs, monthKey, endMsExclusive),
@@ -566,6 +622,7 @@ export const getFinanceDashboardAsOf = query({
         getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
         getFinanceLoans(ctx, userId, userGroupIds, scopeArgs),
         getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
+        getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs),
       ]);
 
     let income = 0;
@@ -702,6 +759,33 @@ export const getFinanceDashboardAsOf = query({
         };
       });
 
+    const activeLoans = loanDocs.filter((loan) => !loan.isDeleted);
+    const loansTotalRemaining = activeLoans.reduce((sum, loan) => {
+      const totalPaid = paidByLoan.get(loan._id) ?? 0;
+      return sum + Math.max(loan.principal - totalPaid, 0);
+    }, 0);
+    const loansTotalMonthlyPayment = activeLoans.reduce((sum, loan) => sum + loan.monthlyPayment, 0);
+
+    const nonLoanRecurring = recurringDocs.filter((r) => !r.loanId && !r.isDeleted && r.isActive);
+    const recurringBudget = nonLoanRecurring.reduce((sum, r) => sum + r.amount, 0);
+    const nonLoanRecurringIds = new Set(nonLoanRecurring.map((r) => r._id));
+
+    let recurringActual = 0;
+    const recurringTxById = new Map<Id<"finance_recurring">, number>();
+    for (const tx of monthTransactions) {
+      if (!tx.recurringId) continue;
+      if (nonLoanRecurringIds.has(tx.recurringId)) {
+        recurringActual += tx.amount;
+        recurringTxById.set(tx.recurringId, (recurringTxById.get(tx.recurringId) ?? 0) + tx.amount);
+      }
+    }
+
+    let recurringEffectiveCost = 0;
+    for (const r of nonLoanRecurring) {
+      const actual = recurringTxById.get(r._id);
+      recurringEffectiveCost += actual !== undefined ? actual : r.amount;
+    }
+
     return {
       dayKey: args.dayKey,
       monthKey,
@@ -709,6 +793,15 @@ export const getFinanceDashboardAsOf = query({
       accounts,
       loans,
       savings,
+      loansSummary: {
+        totalRemaining: loansTotalRemaining,
+        totalMonthlyPayment: loansTotalMonthlyPayment,
+      },
+      recurringSummary: {
+        budget: recurringBudget,
+        actual: recurringActual,
+        effectiveCost: recurringEffectiveCost,
+      },
     };
   },
 });

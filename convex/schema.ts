@@ -414,6 +414,7 @@ const schema = defineSchema({
     toAccountId: v.optional(v.id("finance_accounts")),
     loanId: v.optional(v.id("finance_loans")),
     savingId: v.optional(v.id("finance_savings")),
+    recurringId: v.optional(v.id("finance_recurring")),
     splitGroupId: v.optional(v.string()),
     splitStatus: v.optional(v.union(v.literal("draft"), v.literal("final"))),
     externalRef: v.optional(v.string()),
@@ -435,7 +436,8 @@ const schema = defineSchema({
     .index("by_user_splitGroup", ["userId", "splitGroupId"])
     .index("by_group_time", ["groupId", "occurredAt"])
     .index("by_group_account_time", ["groupId", "accountId", "occurredAt"])
-    .index("by_group_splitGroup", ["groupId", "splitGroupId"]),
+    .index("by_group_splitGroup", ["groupId", "splitGroupId"])
+    .index("by_recurringId", ["recurringId"]),
 
   finance_groups: defineTable({
     name: v.string(),

@@ -7,7 +7,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
 import { useFinanceOverview } from '../hooks';
-import { formatFinanceAmount } from '../utils';
+import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
 
 export function OverviewScreen() {
   const { colors } = useTheme();
@@ -19,7 +19,7 @@ export function OverviewScreen() {
   }, []);
 
   const overview = useFinanceOverview();
-  const { isLoading, summary, netWorth, checkingBalance, checkingMinusCreditBalance, savingsBalance, investmentBalance } = overview;
+  const { isLoading, summary, netWorth, checkingBalance, savingsBalance, investmentBalance, loansTotalRemaining, loansMonthlyPayment, recurringBudget, recurringActual, availableAfterObligations } = overview;
 
   if (isLoading) {
     return (
@@ -59,7 +59,8 @@ export function OverviewScreen() {
             />
             <StatCard
               label={`💵 ${t('finance.balance_checking_net').toUpperCase()}`}
-              value={formatFinanceAmount(checkingMinusCreditBalance)}
+              value={formatFinanceSignedAmount(availableAfterObligations)}
+              valueColor={availableAfterObligations < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
               cardStyle={styles.statCard}
               contentAlign="center"
@@ -138,6 +139,50 @@ export function OverviewScreen() {
             <StatCard
               label={`💸 ${t('finance.loans').toUpperCase()}`}
               value={formatFinanceAmount(summary?.loanPayments ?? 0)}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+          </View>
+        </ThemedCard>
+
+        <ThemedCard style={styles.monthCard}>
+          <View style={styles.sectionHeader}>
+            <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.loans_total_label').toUpperCase()}</Body>
+          </View>
+          <View style={styles.statGrid}>
+            <StatCard
+              label={`💰 ${t('finance.loans_total').toUpperCase()}`}
+              value={formatFinanceAmount(loansTotalRemaining)}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+            <StatCard
+              label={`📅 ${t('finance.loans_monthly').toUpperCase()}`}
+              value={formatFinanceAmount(loansMonthlyPayment)}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+          </View>
+        </ThemedCard>
+
+        <ThemedCard style={styles.monthCard}>
+          <View style={styles.sectionHeader}>
+            <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.recurring_title').toUpperCase()}</Body>
+          </View>
+          <View style={styles.statGrid}>
+            <StatCard
+              label={`📋 ${t('finance.recurring_budget').toUpperCase()}`}
+              value={formatFinanceAmount(recurringBudget)}
+              labelNumberOfLines={2}
+              cardStyle={styles.statCard}
+              contentAlign="center"
+            />
+            <StatCard
+              label={`✅ ${t('finance.recurring_actual').toUpperCase()}`}
+              value={formatFinanceAmount(recurringActual)}
               labelNumberOfLines={2}
               cardStyle={styles.statCard}
               contentAlign="center"
