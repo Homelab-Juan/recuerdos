@@ -7,6 +7,7 @@ import {
   assertSameScope,
   assertTransactionCategoryCompatibility,
   coerceTransactionFromDoc,
+  dayKeyToUtcMs,
   MAX_SCOPED_QUERY_ROWS,
   normalizeExternalRef,
   normalizeParticipants,
@@ -170,9 +171,12 @@ export const updateTransaction = mutation({
       }
     }
 
+    const nextDayKey = args.dayKey ?? current.dayKey;
+    const nextOccurredAt = args.occurredAt ?? (args.dayKey ? dayKeyToUtcMs(args.dayKey) : current.occurredAt);
+
     await ctx.db.patch(args.transactionId, {
-      dayKey: args.dayKey ?? current.dayKey,
-      occurredAt: args.occurredAt ?? current.occurredAt,
+      dayKey: nextDayKey,
+      occurredAt: nextOccurredAt,
       accountId: next.accountId,
       categoryId: next.categoryId,
       toAccountId: next.kind === "transfer" ? next.toAccountId : undefined,

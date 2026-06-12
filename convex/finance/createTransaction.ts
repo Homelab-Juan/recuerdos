@@ -144,7 +144,7 @@ export const createTransaction = mutation({
     }
 
     const now = Date.now();
-    const occurredAt = args.occurredAt ?? Math.max(dayKeyToUtcMs(args.dayKey), now);
+    const occurredAt = args.occurredAt ?? dayKeyToUtcMs(args.dayKey);
 
     const eventId = await ctx.db.insert("finance_transactions", {
       userId: transactionUserId,

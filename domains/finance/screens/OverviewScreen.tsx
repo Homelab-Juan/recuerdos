@@ -1,11 +1,11 @@
 import { t } from '@/i18n';
-import { Body, Caption, Micro, StatCard, ThemedCard, ThemedFrame, TitleXL } from '@/ui/components';
+import { Body, Micro, StatCard, ThemedCard, ThemedFrame, TitleXL } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { StyleSheet, Text, View } from 'react-native';
 import { FinanceMonthNavigator } from '../components';
 import { useFinanceOverview } from '../hooks';
-import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
+import { formatFinanceAmount } from '../utils';
 import { useEffect } from 'react';
 import { devFinanceLog } from '../devLog';
 
@@ -19,7 +19,7 @@ export function OverviewScreen() {
   }, []);
 
   const overview = useFinanceOverview();
-  const { isLoading, summary, netWorth, netMonthly, todayExpenses } = overview;
+  const { isLoading, summary, netWorth, todayExpenses } = overview;
 
   if (isLoading) {
     return (
@@ -33,6 +33,8 @@ export function OverviewScreen() {
 
   const balanceBg = colors.card;
   const balanceFg = colors.text;
+  const now = new Date();
+  const isCurrentMonth = overview.year === now.getFullYear() && overview.month === now.getMonth() + 1;
 
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
@@ -55,20 +57,6 @@ export function OverviewScreen() {
         <ThemedCard style={styles.balanceCard} contentStyle={[styles.balanceCardContent, { backgroundColor: balanceBg }]}> 
           <Micro style={[styles.balanceLabel, { color: colors.subtext }]}>{t('finance.total_balance').toUpperCase()}</Micro>
           <TitleXL style={[styles.balanceAmount, { color: balanceFg }]}>{formatFinanceAmount(netWorth)}</TitleXL>
-          <View style={styles.balanceRow}>
-            <View style={[styles.balanceSub, { backgroundColor: colors.background }]}>
-              <Caption style={[styles.balanceSubLabel, { color: colors.subtext }]}>{t('finance.monthly_net')}</Caption>
-              <Body style={[styles.balanceSubValue, { color: netMonthly >= 0 ? colors.success : colors.danger }]}>
-                {formatFinanceSignedAmount(netMonthly)}
-              </Body>
-            </View>
-            <View style={[styles.balanceSub, { backgroundColor: colors.background, marginLeft: 12 }]}>
-              <Caption style={[styles.balanceSubLabel, { color: colors.subtext }]}>{t('finance.today_expenses')}</Caption>
-              <Body style={[styles.balanceSubValue, { color: colors.danger }]}>
-                {todayExpenses > 0 ? formatFinanceSignedAmount(-todayExpenses) : formatFinanceAmount(0)}
-              </Body>
-            </View>
-          </View>
         </ThemedCard>
 
         <View style={styles.statGrid}>
@@ -98,6 +86,15 @@ export function OverviewScreen() {
             value={formatFinanceAmount(summary?.savings ?? 0)}
             cardStyle={styles.statCard}
           />
+          {isCurrentMonth && (
+            <StatCard
+              leading={<Text style={styles.statIcon}>💸</Text>}
+              label={t('finance.today_expenses').toUpperCase()}
+              value={formatFinanceAmount(todayExpenses)}
+              valueColor={todayExpenses > 0 ? colors.danger : undefined}
+              cardStyle={styles.statCard}
+            />
+          )}
           <StatCard
             leading={<Text style={styles.statIcon}></Text>}
             label={t('finance.loans').toUpperCase()}
@@ -128,19 +125,6 @@ const styles = StyleSheet.create({
   },
   balanceAmount: {
     letterSpacing: -1,
-    marginBottom: 20,
-  },
-  balanceRow: { flexDirection: 'row' },
-  balanceSub: {
-    flex: 1,
-    borderRadius: 12,
-    padding: 12,
-  },
-  balanceSubLabel: {
-    marginBottom: 4,
-  },
-  balanceSubValue: {
-    fontWeight: '700',
   },
   statGrid: {
     flexDirection: 'row',

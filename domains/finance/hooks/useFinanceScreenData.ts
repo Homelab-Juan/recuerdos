@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
+import { getTodayKey } from '@/utils/dateUtils';
 
 import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
 import {
@@ -31,7 +32,7 @@ export function useFinanceOverviewData(monthKey: string) {
     return map;
   }, [dashboard?.summary?.categories]);
 
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = getTodayKey();
   const todayExpenses = useMemo(
     () =>
       (transactions ?? [])
