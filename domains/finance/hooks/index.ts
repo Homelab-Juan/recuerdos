@@ -7,10 +7,12 @@ export { useLoanForm } from './useLoanForm';
 export { useFinanceOverview } from './useFinanceOverview';
 export { useFinanceScope } from './useFinanceScope';
 export { useFinanceScreen } from './useFinanceScreen';
-export { useFinanceAccountsData, useFinancePlanningData } from './useFinanceScreenData';
+export { useFinanceAccountsData, useFinancePlanningData, usePaginatedTransactionsData } from './useFinanceScreenData';
+export type { FinanceTransactionFilter } from './useFinanceScreenData';
 export { useFinanceSetupStatus } from './useFinanceSetupStatus';
 export { useFinanceTransactions } from './useFinanceTransactions';
 export { useMonthlySummary } from './useMonthlySummary';
+export { usePaginatedTransactions } from './usePaginatedTransactions';
 export { useRecurringForm } from './useRecurringForm';
 export { useTransactions } from './useTransactions';
 export {

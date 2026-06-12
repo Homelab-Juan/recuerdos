@@ -14,6 +14,7 @@ import {
 import { useFinanceDashboard } from './useFinanceDashboard';
 import { useFinanceScope } from './useFinanceScope';
 import { useVisibleAccounts } from './useFinanceSharing';
+import { usePaginatedTransactions } from './usePaginatedTransactions';
 import { useTransactions } from './useTransactions';
 
 export type FinanceTransactionFilter = 'all' | 'expense' | 'income' | 'transfer';
@@ -149,6 +150,89 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
     groupedTransactions,
     txCount: (transactionState.transactions ?? []).length,
     monthLabel: formatFinanceMonthLabel(monthKey, 'short'),
+  };
+}
+
+export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+
+  const paginatedState = usePaginatedTransactions();
+  const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
+  const categories = useCachedQuery(api['finance/categories'].listCategories, scopeQueryParams);
+
+  const isLoading = paginatedState.isLoadingFirst || accountsLoading || categories === undefined;
+
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const category of categories ?? []) {
+      map.set(category.id, category.name);
+    }
+    return map;
+  }, [categories]);
+
+  const leafCategories = useMemo(() => (categories ?? []).filter((category) => category.isLeaf), [categories]);
+
+  const parentCategoriesForSelector = useMemo(() => {
+    const cats = categories ?? [];
+    const parentIds = new Set<string>();
+    for (const c of cats) {
+      if (c.parentId) {
+        parentIds.add(c.parentId);
+      }
+    }
+    const parents = cats.filter((c) => parentIds.has(c.id) || !c.parentId);
+    const seen = new Set<string>();
+    return parents.filter((p) => {
+      if (seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+  }, [categories]);
+
+  const filteredTransactions = useMemo(() => {
+    const rows = paginatedState.transactions ?? [];
+    if (filter === 'all') return rows;
+    return rows.filter((tx) => tx.kind === filter);
+  }, [filter, paginatedState.transactions]);
+
+  const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
+    const groups = new Map<string, FinanceTransactionRowItem[]>();
+    for (const tx of filteredTransactions) {
+      const categoryName = categoryMap.get(tx.categoryId) ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+      const existing = groups.get(tx.dayKey) ?? [];
+      groups.set(tx.dayKey, [
+        ...existing,
+        {
+          tx,
+          categoryName,
+          detail: categoryName,
+        },
+      ]);
+    }
+
+    return Array.from(groups.entries())
+      .sort(([left], [right]) => right.localeCompare(left))
+      .map(([dayKey, items]) => ({
+        dayKey,
+        label: formatFinanceDayHeaderLabel(dayKey),
+        items,
+      }));
+  }, [categoryMap, filteredTransactions]);
+
+  return {
+    isLoading,
+    isLoadingMore: paginatedState.isLoadingMore,
+    loadMore: paginatedState.loadMore,
+    hasMore: paginatedState.hasMore,
+    accounts: accounts ?? [],
+    categories: categories ?? [],
+    leafCategories,
+    parentCategoriesForSelector,
+    categoryMap,
+    filteredTransactions,
+    groupedTransactions,
+    transactions: paginatedState.transactions,
   };
 }
 

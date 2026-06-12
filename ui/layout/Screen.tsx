@@ -29,10 +29,9 @@ export function Screen({
 
     if (keyboardAware) {
       return (
-        <SafeAreaView edges={safeAreaEdges} className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
+        <SafeAreaView edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: 'transparent' }}>
           <KeyboardAwareScrollView
-            className="flex-1"
-            style={{ backgroundColor: 'transparent' }}
+            style={{ flex: 1, backgroundColor: 'transparent' }}
             contentContainerClassName={contentContainerClassName}
             keyboardShouldPersistTaps="handled"
             bottomOffset={bottomOffset}
@@ -44,10 +43,9 @@ export function Screen({
     }
 
     return (
-      <SafeAreaView edges={safeAreaEdges} className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
+      <SafeAreaView edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: 'transparent' }}>
         <ScrollView
-          className="flex-1"
-          style={{ backgroundColor: 'transparent' }}
+          style={{ flex: 1, backgroundColor: 'transparent' }}
           contentContainerClassName={contentContainerClassName}
           keyboardShouldPersistTaps="handled"
         >
@@ -58,8 +56,10 @@ export function Screen({
   }
 
   return (
-    <SafeAreaView edges={safeAreaEdges} className={`flex-1 ${className ?? ''}`} style={{ backgroundColor: 'transparent' }}>
-      <View className={`flex-1 ${padded ? 'px-4 pb-8 pt-4' : ''} ${contentClassName ?? ''}`}>{children}</View>
+    <SafeAreaView edges={safeAreaEdges} className={className} style={{ flex: 1, backgroundColor: 'transparent' }}>
+      <View style={{ flex: 1, backgroundColor: 'transparent' }} className={`${padded ? 'px-4 pb-8 pt-4' : ''} ${contentClassName ?? ''}`}>
+        {children}
+      </View>
     </SafeAreaView>
   );
 }

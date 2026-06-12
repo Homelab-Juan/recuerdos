@@ -1,4 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import { query } from "../_generated/server";
@@ -7,11 +8,12 @@ import {
     getUserGroupIds,
     matchesScope,
     normalizeScopeArgs,
+    requireGroupMembership,
     type FinanceScope
 } from "./scope";
 import {
     coerceTransactionFromDoc,
-    getMonthRange, listSharedFinanceTransactions, MAX_LIST_TRANSACTIONS,
+    getMonthRange, isDraftSplit, listSharedFinanceTransactions, MAX_LIST_TRANSACTIONS,
     MAX_SCOPED_QUERY_ROWS
 } from "./transactionHelpers";
 
@@ -177,5 +179,124 @@ export const listTransactions = query({
     console.log(`LOG  [finance] listTransactions_result ${JSON.stringify({ scope: args.scope, monthKey: args.monthKey, accountId: args.accountId, categoryId: args.categoryId, kind: args.kind, rowCount: rows.length, firstRows: rows.slice(0, 3).map(r => ({ id: r.id, dayKey: r.dayKey, kind: r.kind, amount: r.amount })) })}`);
 
     return rows;
+  },
+});
+
+export const paginatedListTransactions = query({
+  args: {
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
+    groupId: v.optional(v.id("finance_groups")),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return { page: [], isDone: true, continueCursor: "" };
+
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
+
+    if (args.scope === "shared") {
+      return { page: [], isDone: true, continueCursor: "" };
+    }
+
+    if (args.scope === "group") {
+      await requireGroupMembership(ctx, userId, args.groupId!, userGroupIds);
+
+      const result = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_group_time", (q) => q.eq("groupId", args.groupId!))
+        .order("desc")
+        .paginate(args.paginationOpts);
+
+      const page = result.page
+        .map(coerceTransactionFromDoc)
+        .filter((row): row is NonNullable<typeof row> => row !== null)
+        .filter((row) => !row.deletedAt)
+        .filter((row) => matchesScope(row.groupId, scopeArgs))
+        .filter((row) => !isDraftSplit(row))
+        .map(({ _id, ...data }) => ({ id: _id, ...data }));
+
+      return { page, isDone: result.isDone, continueCursor: result.continueCursor };
+    }
+
+    const result = await ctx.db
+      .query("finance_transactions")
+      .withIndex("by_user_time", (q) => q.eq("userId", userId))
+      .order("desc")
+      .paginate(args.paginationOpts);
+
+    const page = result.page
+      .map(coerceTransactionFromDoc)
+      .filter((row): row is NonNullable<typeof row> => row !== null)
+      .filter((row) => !row.deletedAt)
+      .filter((row) => matchesScope(row.groupId, scopeArgs))
+      .filter((row) => !isDraftSplit(row))
+      .map(({ _id, ...data }) => ({ id: _id, ...data }));
+
+    return { page, isDone: result.isDone, continueCursor: result.continueCursor };
+  },
+});
+
+export const listGroupTransactions = query({
+  args: {
+    scope: v.union(v.literal("all")),
+    groupId: v.optional(v.id("finance_groups")),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    if (userGroupIds.length === 0) return [];
+
+    const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
+
+    const allDocs = await Promise.all(
+      userGroupIds.map((groupId) =>
+        ctx.db
+          .query("finance_transactions")
+          .withIndex("by_group_time", (q) => q.eq("groupId", groupId))
+          .order("desc")
+          .take(MAX_LIST_TRANSACTIONS),
+      ),
+    );
+
+    const docs = allDocs.flat();
+
+    const seen = new Set<string>();
+    return docs
+      .map(coerceTransactionFromDoc)
+      .filter((row): row is NonNullable<typeof row> => row !== null)
+      .filter((row) => !row.deletedAt)
+      .filter((row) => matchesScope(row.groupId, scopeArgs))
+      .filter((row) => !isDraftSplit(row))
+      .filter((row) => {
+        if (seen.has(row._id)) return false;
+        seen.add(row._id);
+        return true;
+      })
+      .sort((a, b) => b.occurredAt - a.occurredAt)
+      .map(({ _id, ...data }) => ({ id: _id, ...data }));
+  },
+});
+
+export const listSharedTransactions = query({
+  args: {
+    scope: v.union(v.literal("shared")),
+    groupId: v.optional(v.id("finance_groups")),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const scopeArgs = normalizeScopeArgs({ scope: "shared" as FinanceScope, groupId: args.groupId });
+    const rows = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
+
+    return rows.map(({ _id, occurredAt, dayKey, ...data }) => ({
+      id: _id,
+      occurredAt,
+      dayKey,
+      ...data,
+    }));
   },
 });
