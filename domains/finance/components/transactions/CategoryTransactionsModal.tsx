@@ -25,7 +25,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
-  const { transactions, isLoading: txLoading } = useTransactions({ monthKey, categoryId });
+  const { transactions, isLoading: txLoading } = useTransactions({ monthKey });
   const { accounts } = useVisibleAccounts();
   const categories: any[] = useCachedQuery((api as any)['finance/categories'].listCategories, scopeQueryParams);
   const isLoading = txLoading || categories === undefined;
@@ -59,9 +59,27 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
     return map;
   }, [categories]);
 
+  const descendantIds = useMemo(() => {
+    const ids = new Set<string>();
+    ids.add(categoryId);
+    const cats: any[] = categories ?? [];
+    const stack = [categoryId];
+    while (stack.length > 0) {
+      const parentId = stack.pop()!;
+      for (const c of cats) {
+        if (c.parentId === parentId && !ids.has(c.id)) {
+          ids.add(c.id);
+          stack.push(c.id);
+        }
+      }
+    }
+    return ids;
+  }, [categoryId, categories]);
+
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of (transactions as any[] ?? [])) {
+      if (!descendantIds.has(tx.categoryId)) continue;
       const name = categoryMap.get(tx.categoryId) ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
@@ -77,7 +95,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
         label: formatFinanceDayHeaderLabel(dayKey),
         items,
       }));
-  }, [categoryMap, transactions]);
+  }, [categoryMap, transactions, descendantIds]);
 
   const openTransactionForEdit = useCallback(
     (transaction: FinanceTransactionRowItem) => {

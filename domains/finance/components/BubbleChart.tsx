@@ -180,7 +180,7 @@ export function BubbleChart({
             radius={layout.center.r}
             isCenter
             index={0}
-            onPress={level.center.hasChildren ? () => onNavigateTo(level.center.id) : () => onLeafPress(level.center.id)}
+            onPress={() => onLeafPress(level.center.id)}
             colors={colors}
             labelOverride={level.center.name.startsWith('finance.') ? level.center.name : undefined}
           />
