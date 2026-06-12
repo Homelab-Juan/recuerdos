@@ -116,7 +116,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       maxHeight={sheetMaxHeight}
       horizontalPadding={horizontalPadding}
       verticalPadding={verticalPadding}
-      bodyContentContainerStyle={{ gap: 32, paddingTop: 16, paddingBottom: 16 }}
+      bodyContentContainerStyle={{ gap: 16, paddingTop: 16, paddingBottom: 16 }}
       footer={(
         <View style={styles.footer}>
           <View style={styles.footerButton}>
@@ -270,8 +270,8 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: 'rgba(0, 0, 0, 0.02)',
     borderRadius: 12,
-    padding: 12,
-    marginBottom: 8,
+    padding: 8,
+    marginBottom: 4,
   },
   deleteSection: {
     marginTop: 12,
@@ -280,7 +280,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     fontWeight: '700',
     fontSize: 13,
-    marginTop: 16,
     marginBottom: 4,
   },
   fieldInput: {
