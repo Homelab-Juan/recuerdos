@@ -170,7 +170,7 @@ export function SharedEditorModal({
           </View>
 
           <ScrollView
-            keyboardShouldPersistTaps="handled"
+            keyboardShouldPersistTaps="always"
             keyboardDismissMode="none"
             bounces={false}
             style={{ flexShrink: 1 }}

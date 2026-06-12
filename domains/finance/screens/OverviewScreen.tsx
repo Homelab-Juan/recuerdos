@@ -59,7 +59,7 @@ export function OverviewScreen() {
             />
             <StatCard
               label={`💵 ${t('finance.balance_checking_net').toUpperCase()}`}
-              value={formatFinanceSignedAmount(availableAfterObligations)}
+              value={formatFinanceAmount(availableAfterObligations)}
               valueColor={availableAfterObligations < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
               cardStyle={styles.statCard}

@@ -34,19 +34,23 @@ function formatFinanceAbsoluteAmount(value: number): string {
 }
 
 export function formatFinanceAmount(value: number): string {
-  return `€${formatFinanceAbsoluteAmount(value)}`;
+  const abs = formatFinanceAbsoluteAmount(value);
+  const sign = value < 0 ? '-' : '';
+  return `${sign}${abs} €`;
 }
 
 export function formatFinanceSignedAmount(value: number): string {
-  if (value > 0) return `+${formatFinanceAmount(value)}`;
-  if (value < 0) return `-${formatFinanceAmount(value)}`;
-  return formatFinanceAmount(0);
+  const abs = formatFinanceAbsoluteAmount(value);
+  if (value > 0) return `+${abs} €`;
+  if (value < 0) return `-${abs} €`;
+  return `0,00 €`;
 }
 
 export function formatFinanceTransactionAmount(amount: number, kind: FinanceTransactionKind): string {
-  if (kind === 'income') return `+${formatFinanceAmount(amount)}`;
-  if (kind === 'expense') return `-${formatFinanceAmount(amount)}`;
-  return formatFinanceAmount(amount);
+  const abs = formatFinanceAbsoluteAmount(amount);
+  if (kind === 'income') return `+${abs} €`;
+  if (kind === 'expense') return `-${abs} €`;
+  return `${abs} €`;
 }
 
 export function formatFinanceMonthLabel(monthKey: string, format: 'short' | 'long' = 'long'): string {

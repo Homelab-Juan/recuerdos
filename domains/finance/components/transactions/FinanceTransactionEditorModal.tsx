@@ -100,6 +100,18 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
   };
 
   React.useEffect(() => {
+    if (visible) {
+      devFinanceLog('modal_opened', {
+        editingId: form.editingId,
+        amountText: form.amountText,
+        amountTextType: typeof form.amountText,
+        kind: form.kind,
+        dayKey: form.dayKey,
+      });
+    }
+  }, [visible]);
+
+  React.useEffect(() => {
     if (!visible) {
       setShowDatePicker(false);
     }

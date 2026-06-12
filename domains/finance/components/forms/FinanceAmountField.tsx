@@ -1,6 +1,7 @@
-import { Body, Input } from '@/ui/components';
+import { Body } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import { View } from 'react-native';
+import { TextInput, View } from 'react-native';
+import { devFinanceLog } from '../../devLog';
 
 type FinanceAmountFieldProps = {
   value: string;
@@ -11,16 +12,24 @@ type FinanceAmountFieldProps = {
 export function FinanceAmountField({ value, onChangeText, placeholder = '0,00' }: FinanceAmountFieldProps) {
   const { colors } = useTheme();
 
+  devFinanceLog('FinanceAmountField_render', { value, valueType: typeof value, valueLength: value?.length, placeholder });
+
+  const handleChangeText = (text: string) => {
+    devFinanceLog('FinanceAmountField_changeText', { from: value, to: text });
+    onChangeText(text);
+  };
+
   return (
     <View style={styles.row}>
       <Body color="subtext" style={[styles.currencySymbol, { color: colors.subtext }]}>€</Body>
-      <Input
+      <TextInput
         value={value}
-        onChangeText={onChangeText}
+        onChangeText={handleChangeText}
         placeholder={placeholder}
-        keyboardType="decimal-pad"
-        className="flex-1"
-        style={styles.input}
+        placeholderTextColor={colors.subtext}
+        keyboardType="numeric"
+        inputMode="decimal"
+        style={[styles.input, { color: colors.text }]}
       />
     </View>
   );
@@ -38,7 +47,7 @@ const styles = {
     fontSize: 28,
   },
   input: {
-    minHeight: 0,
+    minHeight: 56,
     borderWidth: 0,
     borderRadius: 0,
     backgroundColor: 'transparent',
@@ -47,6 +56,6 @@ const styles = {
     letterSpacing: -1,
     textAlign: 'center' as const,
     paddingHorizontal: 0,
-    paddingVertical: 0,
+    paddingVertical: 8,
   },
 };

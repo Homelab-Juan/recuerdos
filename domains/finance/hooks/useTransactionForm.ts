@@ -141,6 +141,14 @@ export function useTransactionForm(
   );
 
   const setEditingTransaction = useCallback((tx: FinanceTransactionRowItem) => {
+    devFinanceLog('setEditingTransaction_called', {
+      txId: tx.tx.id,
+      amount: tx.tx.amount,
+      amountType: typeof tx.tx.amount,
+      amountString: String(tx.tx.amount),
+      kind: tx.tx.kind,
+      dayKey: tx.tx.dayKey,
+    });
     setFormState({
       editingId: tx.tx.id,
       dayKey: tx.tx.dayKey,
