@@ -41,7 +41,7 @@ export function PresupuestoScreen() {
   const categoryForm = useCategoryForm();
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
-  const [categoryTxModal, setCategoryTxModal] = useState<{ categoryId: Id<'finance_categories'>; categoryName: string } | null>(null);
+  const [categoryTxModal, setCategoryTxModal] = useState<{ categoryId?: Id<'finance_categories'>; categoryName: string } | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const categoryRows: CategoryListRow[] = (presupuesto.categories ?? []).map((cat: any) => ({
@@ -102,6 +102,12 @@ export function PresupuestoScreen() {
   }, []);
 
   const handleLeafPress = (nodeId: string) => {
+    if (nodeId.startsWith('__')) {
+      const name = presupuesto.currentLevel.center.name;
+      const label = name.startsWith('finance.') ? t(name as any) : name;
+      setCategoryTxModal({ categoryName: label });
+      return;
+    }
     const cat = categoryRows.find((c) => c.id === nodeId);
     if (cat) {
       setCategoryTxModal({ categoryId: cat.id as Id<'finance_categories'>, categoryName: cat.name });

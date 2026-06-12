@@ -15,7 +15,7 @@ import { FinanceTransactionRow } from './FinanceTransactionRow';
 type CategoryTransactionsModalProps = {
   visible: boolean;
   onClose: () => void;
-  categoryId: Id<'finance_categories'>;
+  categoryId?: Id<'finance_categories'>;
   categoryName: string;
   monthKey: string;
 };
@@ -61,6 +61,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
 
   const descendantIds = useMemo(() => {
     const ids = new Set<string>();
+    if (!categoryId) return ids;
     ids.add(categoryId);
     const cats: any[] = categories ?? [];
     const stack = [categoryId];
@@ -79,7 +80,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of (transactions as any[] ?? [])) {
-      if (!descendantIds.has(tx.categoryId)) continue;
+      if (categoryId && !descendantIds.has(tx.categoryId)) continue;
       const name = categoryMap.get(tx.categoryId) ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
