@@ -209,6 +209,14 @@ export const createLoan = mutation({
 
     await ctx.db.patch(loanId, { recurringId });
 
+    const category = await ctx.db.get(args.categoryId);
+    if (category && !category.isDeleted) {
+      await ctx.db.patch(args.categoryId, {
+        monthlyBudget: monthlyPayment,
+        updatedAt: now,
+      });
+    }
+
     return { id: loanId, recurringId };
   },
 });
@@ -264,18 +272,43 @@ export const updateLoan = mutation({
       updatedAt: Date.now(),
     });
 
+    const now = Date.now();
+
     if (loan.recurringId) {
+      const oldRecurring = await ctx.db.get(loan.recurringId);
+      const oldCategoryId = oldRecurring?.categoryId;
+      const finalCategoryId = args.categoryId ?? oldCategoryId;
+
       const patches: Record<string, unknown> = {
         name: nextName,
         amount: monthlyPayment,
         accountId: nextAccountId,
-        updatedAt: Date.now(),
+        updatedAt: now,
       };
       if (args.dayOfMonth !== undefined) patches.dayOfMonth = args.dayOfMonth;
       if (args.categoryId !== undefined) patches.categoryId = args.categoryId;
       await ctx.db.patch(loan.recurringId, patches);
+
+      if (oldCategoryId && args.categoryId !== undefined && oldCategoryId !== args.categoryId) {
+        const oldCat = await ctx.db.get(oldCategoryId);
+        if (oldCat && !oldCat.isDeleted) {
+          await ctx.db.patch(oldCategoryId, {
+            monthlyBudget: undefined,
+            updatedAt: now,
+          });
+        }
+      }
+
+      if (finalCategoryId) {
+        const finalCat = await ctx.db.get(finalCategoryId);
+        if (finalCat && !finalCat.isDeleted) {
+          await ctx.db.patch(finalCategoryId, {
+            monthlyBudget: monthlyPayment,
+            updatedAt: now,
+          });
+        }
+      }
     } else if (args.dayOfMonth !== undefined && args.categoryId !== undefined) {
-      const now = Date.now();
       const recurringId = await ctx.db.insert("finance_recurring", {
         userId,
         groupId: loan.groupId,
@@ -294,6 +327,14 @@ export const updateLoan = mutation({
         updatedAt: now,
       });
       await ctx.db.patch(loan._id, { recurringId });
+
+      const category = await ctx.db.get(args.categoryId);
+      if (category && !category.isDeleted) {
+        await ctx.db.patch(args.categoryId, {
+          monthlyBudget: monthlyPayment,
+          updatedAt: now,
+        });
+      }
     }
 
     return { ok: true };
@@ -316,6 +357,17 @@ export const deleteLoan = mutation({
     });
 
     if (loan.recurringId) {
+      const recurring = await ctx.db.get(loan.recurringId);
+      if (recurring) {
+        const category = await ctx.db.get(recurring.categoryId);
+        if (category && !category.isDeleted) {
+          await ctx.db.patch(recurring.categoryId, {
+            monthlyBudget: undefined,
+            updatedAt: now,
+          });
+        }
+      }
+
       await ctx.db.patch(loan.recurringId, {
         isDeleted: true,
         updatedAt: now,

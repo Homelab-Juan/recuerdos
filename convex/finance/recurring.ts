@@ -164,6 +164,16 @@ export const createRecurring = mutation({
       updatedAt: now,
     });
 
+    if (args.kind === "expense") {
+      const category = await ctx.db.get(args.categoryId);
+      if (category && !category.isDeleted) {
+        await ctx.db.patch(args.categoryId, {
+          monthlyBudget: args.amount,
+          updatedAt: now,
+        });
+      }
+    }
+
     return { id };
   },
 });
@@ -205,6 +215,8 @@ export const updateRecurring = mutation({
     if (nextHour < 0 || nextHour > 23) throw new Error("Hora invalida");
     if (!RECURRING_KIND_SET.has(nextKind)) throw new Error("Tipo invalido");
 
+    const now = Date.now();
+
     await ctx.db.patch(recurring._id, {
       groupId: args.groupId ?? recurring.groupId,
       accountId: args.accountId ?? recurring.accountId,
@@ -215,8 +227,27 @@ export const updateRecurring = mutation({
       dayOfMonth: nextDayOfMonth,
       hour: nextHour,
       isActive: args.isActive ?? recurring.isActive,
-      updatedAt: Date.now(),
+      updatedAt: now,
     });
+
+    const finalCategoryId = args.categoryId ?? recurring.categoryId;
+    if (recurring.kind === "expense" && nextKind !== "expense") {
+      const category = await ctx.db.get(finalCategoryId);
+      if (category && !category.isDeleted) {
+        await ctx.db.patch(finalCategoryId, {
+          monthlyBudget: undefined,
+          updatedAt: now,
+        });
+      }
+    } else if (nextKind === "expense") {
+      const category = await ctx.db.get(finalCategoryId);
+      if (category && !category.isDeleted) {
+        await ctx.db.patch(finalCategoryId, {
+          monthlyBudget: nextAmount,
+          updatedAt: now,
+        });
+      }
+    }
 
     return { ok: true };
   },
@@ -235,9 +266,21 @@ export const deleteRecurring = mutation({
       throw new Error("No se puede eliminar un pago recurrente vinculado a un prestamo");
     }
 
+    const now = Date.now();
+
+    if (recurring.kind === "expense") {
+      const category = await ctx.db.get(recurring.categoryId);
+      if (category && !category.isDeleted) {
+        await ctx.db.patch(recurring.categoryId, {
+          monthlyBudget: undefined,
+          updatedAt: now,
+        });
+      }
+    }
+
     await ctx.db.patch(recurring._id, {
       isDeleted: true,
-      updatedAt: Date.now(),
+      updatedAt: now,
     });
 
     return { ok: true };
