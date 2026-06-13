@@ -282,14 +282,14 @@ export const listGroupTransactions = query({
 
 export const listSharedTransactions = query({
   args: {
-    scope: v.union(v.literal("shared")),
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
 
-    const scopeArgs = normalizeScopeArgs({ scope: "shared" as FinanceScope, groupId: args.groupId });
+    const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
     const rows = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
 
     return rows.map(({ _id, occurredAt, dayKey, ...data }) => ({

@@ -41,8 +41,8 @@ export function usePaginatedTransactions() {
   );
 
   const sharedTx = useCachedQuery(
-    rawScope === 'shared' ? api['finance/transactions'].listSharedTransactions : 'skip',
-    rawScope === 'shared' ? { scope: 'shared' as const } : 'skip',
+    api['finance/transactions'].listSharedTransactions,
+    scopeQueryParams,
   );
 
   const transactions = useMemo<FinanceTransaction[]>(() => {
@@ -54,6 +54,10 @@ export function usePaginatedTransactions() {
 
     if (isAll && groupTx) {
       merged = [...merged, ...(groupTx as FinanceTransaction[])];
+    }
+
+    if (sharedTx) {
+      merged = [...merged, ...(sharedTx as FinanceTransaction[])];
     }
 
     const seen = new Set<string>();
