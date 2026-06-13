@@ -182,7 +182,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     const map = new Map<string, { goal: number }>();
     if (monthlyGoalsData) {
       for (const [mk, data] of Object.entries(monthlyGoalsData)) {
-        map.set(mk, { goal: data.goal });
+        map.set(mk, { goal: (data as { goal: number }).goal });
       }
     }
     // Ensure the current month's goal is always resolved

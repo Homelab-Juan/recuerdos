@@ -194,6 +194,10 @@ export function OverviewScreen() {
 }
 
 const styles = StyleSheet.create({
+  monthNavWrapper: {
+    marginHorizontal: 12,
+    marginBottom: 12,
+  },
   totalCard: {
     marginHorizontal: 12,
     marginBottom: 12,

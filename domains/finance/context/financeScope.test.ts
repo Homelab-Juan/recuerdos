@@ -1,3 +1,4 @@
+import type { Id } from '@/convex/_generated/dataModel';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,24 +7,26 @@ import {
     toScopeQueryParams,
 } from './financeScopeUtils';
 
+const groupId = 'finance_group_1' as Id<'finance_groups'>;
+
 describe('finance scope persistence', () => {
   it('preserves shared scope through storage normalization', () => {
-    expect(normalizeStoredState({ scope: 'shared', groupId: 'finance_group_1' })).toEqual({
+    expect(normalizeStoredState({ scope: 'shared', groupId })).toEqual({
       scope: 'shared',
-      groupId: 'finance_group_1',
+      groupId,
     });
   });
 
   it('keeps shared scope out of query params', () => {
-    expect(toScopeQueryParams({ scope: 'shared', groupId: 'finance_group_1' })).toEqual({
+    expect(toScopeQueryParams({ scope: 'shared', groupId })).toEqual({
       scope: 'shared',
     });
   });
 
   it('keeps backwards compatibility for stored all scope group ids', () => {
-    expect(normalizeStoredState({ scope: 'all', groupId: 'finance_group_1' })).toEqual({
+    expect(normalizeStoredState({ scope: 'all', groupId })).toEqual({
       scope: 'all',
-      groupId: 'finance_group_1',
+      groupId,
     });
   });
 

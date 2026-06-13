@@ -2,7 +2,7 @@ import { t } from '@/i18n';
 import { Body, Button, Caption } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
-import { themes } from '@/ui/theme/themes';
+import { themes, type ThemeName } from '@/ui/theme/themes';
 import { View } from 'react-native';
 
 interface ThemeSelectorProps {
@@ -17,7 +17,7 @@ export function ThemeSelector({ currentTheme, availableThemes, onThemeChange }: 
   return (
     <Stack space={12}>
       {availableThemes.map((name) => {
-        const theme = themes[name];
+        const theme = themes[name as ThemeName];
         const isActive = name === currentTheme;
 
         return (

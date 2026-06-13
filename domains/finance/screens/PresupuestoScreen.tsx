@@ -67,8 +67,6 @@ export function PresupuestoScreen() {
       name: category.name,
       type: category.type,
       parentId: category.parentId as Id<'finance_categories'> | undefined,
-      color: category.color,
-      icon: category.icon,
       monthlyBudget: category.monthlyBudget,
       userId: category.userId as Id<'users'> | undefined,
     });

@@ -29,7 +29,7 @@ export function SettingsScreen() {
           </ThemedFrame>
           <Section title={t('settings.theme_title')}>
             <ThemedCard>
-              <ThemeSelector currentTheme={themeName} availableThemes={availableThemes} onThemeChange={setTheme} />
+              <ThemeSelector currentTheme={themeName} availableThemes={availableThemes} onThemeChange={(theme) => setTheme(theme as any)} />
             </ThemedCard>
           </Section>
           <Section title={t('settings.external_secret_title')}>

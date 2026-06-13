@@ -77,7 +77,7 @@ export function FinanceScopeProvider({ children }: FinanceScopeProviderProps) {
     (nextScope: FinanceScope) => {
       setState((prev) => {
         if (nextScope === 'group') {
-          if (groups.length === 0) return DEFAULT_STATE;
+          if (groups.length === 0) return DEFAULT_FINANCE_SCOPE_STATE;
           const hasCurrentGroup = prev.groupId ? groups.some((group) => group.id === prev.groupId) : false;
           return {
             scope: 'group',
