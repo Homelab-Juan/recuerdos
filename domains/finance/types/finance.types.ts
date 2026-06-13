@@ -4,8 +4,6 @@ export type FinanceTransactionKind =
   | 'income'
   | 'expense'
   | 'transfer'
-  | 'loan_payment'
-  | 'saving'
   | 'initial_balance';
 
 export type FinanceScope = 'personal' | 'group' | 'all' | 'shared';
@@ -44,8 +42,6 @@ export type FinanceGoalProgress = {
 
 export type FinanceAccountType = 'bank' | 'cash' | 'virtual' | 'saving';
 
-export type FinanceCategoryType = 'income' | 'expense' | 'saving' | 'loan' | 'investment';
-
 export type FinanceAccount = {
   id: Id<'finance_accounts'>;
   groupId?: Id<'finance_groups'>;
@@ -61,8 +57,7 @@ export type FinanceCategory = {
   id: Id<'finance_categories'>;
   groupId?: Id<'finance_groups'>;
   name: string;
-  type: FinanceCategoryType;
-  parentId?: Id<'finance_categories'>;
+  parentIds?: Id<'finance_categories'>[];
   color?: string;
   icon?: string;
   isLeaf: boolean;
@@ -104,14 +99,11 @@ export type MonthlySummary = {
   monthKey: string;
   income: number;
   expense: number;
-  savings: number;
-  loanPayments: number;
   netBalance: number;
   categories: {
     categoryId: Id<'finance_categories'>;
-    parentId?: Id<'finance_categories'>;
+    parentIds?: Id<'finance_categories'>[];
     name: string;
-    type: FinanceCategoryType;
     total: number;
     isLeaf: boolean;
   }[];

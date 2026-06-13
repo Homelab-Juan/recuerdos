@@ -150,7 +150,7 @@ function createLookup(graph: FinanceTestGraph): FinanceShareTraversalLookup {
       graph.categories.filter((category) => categoryIds.includes(category._id)).slice(0, limit),
     ),
     listCategoriesByParentId: vi.fn(async (parentId, limit) =>
-      graph.categories.filter((c) => c.parentId === parentId && !c.isDeleted).slice(0, limit),
+      graph.categories.filter((c) => c.parentIds?.includes(parentId) && !c.isDeleted).slice(0, limit),
     ),
     listLoansByIds: vi.fn(async (loanIds, limit) =>
       graph.loans.filter((loan) => loanIds.includes(loan._id)).slice(0, limit),

@@ -151,7 +151,7 @@ async function resolveCategoryVisibleEntities(
   if (maxDepth >= 1) {
     const childDocs = await lookup.listCategoriesByParentId(category._id, maxFanout);
     for (const child of childDocs) {
-      if (!child.isDeleted && child.parentId === category._id) {
+      if (!child.isDeleted && child.parentIds?.includes(category._id)) {
         categoryRefs.push(coerceCategoryRef(child));
       }
     }

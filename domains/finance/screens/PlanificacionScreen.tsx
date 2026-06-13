@@ -2,11 +2,13 @@ import { t } from '@/i18n';
 import { Body, Button, Caption, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { LoanFormModal, RecurringFormModal } from '../components/forms';
-import { useFinancePlanningData, useLoanForm, useRecurringForm } from '../hooks';
+import { useFinancePlanningData, useRecurringForm } from '../hooks';
+import { useLoanForm } from '../hooks/useLoanForm';
 import { formatFinanceAmount } from '../utils';
 
 type LoanRow = {
@@ -118,6 +120,7 @@ function RecurringRowItem({ recurring, onEdit }: { recurring: RecurringRow; onEd
 
 export function PlanificacionScreen() {
   const { isLoading, loanRows, recurringRows, leafCategories, accounts } = useFinancePlanningData();
+  const router = useRouter();
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
   const loanForm = useLoanForm();
@@ -183,6 +186,11 @@ export function PlanificacionScreen() {
   return (
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        <View style={[styles.sectionHeader, { marginTop: 16 }]}>
+          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
+          <Button label={t('finance.manage_categories')} variant="secondary" fullWidth={false} onPress={() => router.push('/finance/categorias')} />
+        </View>
+
         <View style={[styles.sectionHeader, { marginTop: 24 }]}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring').toUpperCase()}</Micro>
           <Button label={`+ ${t('finance.add_recurring')}`} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
@@ -247,7 +255,7 @@ export function PlanificacionScreen() {
         onClose={() => setShowLoanModal(false)}
         form={loanForm}
         accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
-        categories={leafCategories.filter((cat: any) => cat.type === 'expense').map((category: any) => ({ id: category.id, name: category.name }))}
+        categories={leafCategories.map((category: any) => ({ id: category.id, name: category.name }))}
       />
     </>
   );

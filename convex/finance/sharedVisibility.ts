@@ -16,6 +16,7 @@ import {
 } from "./shareTraversal";
 
 const MAX_SHARED_GRANTS = 100;
+const MAX_SCOPED_QUERY_ROWS = 300;
 
 export type SharedFinanceSnapshot = {
   ownerId: Id<"users">;
@@ -113,11 +114,13 @@ function createFinanceTraversalLookup(
         rows.filter((row): row is Doc<"finance_categories"> => row !== null),
       ),
     listCategoriesByParentId: async (parentId, limit) => {
-      return await ctx.db
+      const parent = await ctx.db.get(parentId);
+      if (!parent) return [];
+      const allCats = await ctx.db
         .query("finance_categories")
-        .withIndex("by_parentId", (q) => q.eq("parentId", parentId))
-        .filter((q) => q.eq(q.field("isDeleted"), false))
-        .take(limit);
+        .withIndex("by_userId_isDeleted", (q) => q.eq("userId", parent.userId).eq("isDeleted", false))
+        .take(MAX_SCOPED_QUERY_ROWS);
+      return allCats.filter((c) => c.parentIds?.includes(parentId)).slice(0, limit);
     },
     listLoansByIds: async (loanIds, limit) =>
       await Promise.all(loanIds.slice(0, limit).map((loanId) => ctx.db.get(loanId))).then((rows) =>
@@ -248,11 +251,13 @@ function createCategoryTraversalLookup(
         rows.filter((row): row is Doc<"finance_categories"> => row !== null),
       ),
     listCategoriesByParentId: async (parentId, limit) => {
-      return await ctx.db
+      const parent = await ctx.db.get(parentId);
+      if (!parent) return [];
+      const allCats = await ctx.db
         .query("finance_categories")
-        .withIndex("by_parentId", (q) => q.eq("parentId", parentId))
-        .filter((q) => q.eq(q.field("isDeleted"), false))
-        .take(limit);
+        .withIndex("by_userId_isDeleted", (q) => q.eq("userId", parent.userId).eq("isDeleted", false))
+        .take(MAX_SCOPED_QUERY_ROWS);
+      return allCats.filter((c) => c.parentIds?.includes(parentId)).slice(0, limit);
     },
     listLoansByIds: async () => [],
     listLoansByAccountId: async () => [],

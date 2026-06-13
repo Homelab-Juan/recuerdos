@@ -408,8 +408,6 @@ const schema = defineSchema({
       v.literal("income"),
       v.literal("expense"),
       v.literal("transfer"),
-      v.literal("loan_payment"),
-      v.literal("saving"),
       v.literal("initial_balance"),
     ),
     toAccountId: v.optional(v.id("finance_accounts")),
@@ -492,8 +490,10 @@ const schema = defineSchema({
     userId: v.id("users"),
     groupId: v.optional(v.id("finance_groups")),
     name: v.string(),
-    type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan"), v.literal("investment")),
+    parentIds: v.optional(v.array(v.id("finance_categories"))),
+    // DEPRECATED: kept temporarily for migration — will be removed after
     parentId: v.optional(v.id("finance_categories")),
+    type: v.optional(v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan"), v.literal("investment"))),
     color: v.optional(v.string()),
     icon: v.optional(v.string()),
     monthlyBudget: v.optional(v.number()),
@@ -503,7 +503,6 @@ const schema = defineSchema({
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
-    .index("by_userId_type", ["userId", "type"])
     .index("by_parentId", ["parentId"]),
 
   finance_recurring: defineTable({

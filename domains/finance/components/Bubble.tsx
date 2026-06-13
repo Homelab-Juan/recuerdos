@@ -4,15 +4,14 @@ import Svg, { Circle, Text as SvgText } from 'react-native-svg';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import type { ThemeColors } from '@/ui/theme/themes';
-import type { FinanceCategoryType } from '../types/finance.types';
 import { formatFinanceAmount } from '../utils';
 import { t } from '@/i18n';
 
 type BubbleProps = {
   id: string;
   name: string;
-  type: FinanceCategoryType;
   budgetAmount: number;
+  actualAmount: number;
   x: number;
   y: number;
   radius: number;
@@ -22,14 +21,6 @@ type BubbleProps = {
   colors: ThemeColors;
   labelOverride?: string;
   colorOverride?: string;
-};
-
-const TYPE_COLOR_KEY: Record<FinanceCategoryType, keyof ThemeColors> = {
-  income: 'success',
-  expense: 'danger',
-  saving: 'primary',
-  loan: 'subtext',
-  investment: 'accent',
 };
 
 function isColorLight(hex: string): boolean {
@@ -52,8 +43,8 @@ function lightenColor(hex: string, factor: number): string {
 export function Bubble({
   id,
   name,
-  type,
   budgetAmount,
+  actualAmount,
   x,
   y,
   radius,
@@ -70,7 +61,7 @@ export function Bubble({
   const floatOffsetY = useSharedValue(0);
   const breatheScale = useSharedValue(1);
 
-  const fillColor = colorOverride ?? colors[TYPE_COLOR_KEY[type]] ?? colors.primary;
+  const fillColor = colorOverride ?? (isCenter ? colors.success : colors.primary);
   const softFillColor = isCenter ? fillColor : lightenColor(fillColor, 0.45);
   const strokeColor = isCenter ? fillColor : lightenColor(fillColor, 0.2);
   const textColor = isColorLight(softFillColor) ? colors.text : '#FFFFFF';
@@ -136,13 +127,16 @@ export function Bubble({
     ? resolveName(labelOverride)
     : resolveName(name);
 
-  const fontSize = isCenter ? 14 : radius > 50 ? 13 : radius > 38 ? 11 : 10;
-  const amountFontSize = isCenter ? 12 : radius > 50 ? 11 : radius > 38 ? 10 : 9;
+  const fontSize = isCenter ? 13 : radius > 50 ? 12 : radius > 38 ? 10 : 9;
+  const lineFontSize = isCenter ? 11 : radius > 50 ? 10 : radius > 38 ? 9 : 8;
+
+  const pLabel = t('finance.budget_p');
+  const rLabel = t('finance.budget_r');
 
   return (
     <Animated.View style={[styles.bubbleContainer, { left: x - radius, top: y - radius, width: radius * 2, height: radius * 2 }, animatedStyle]}>
       <GestureDetector gesture={tapGesture}>
-        <Pressable style={styles.bubbleInner} accessibilityLabel={`${displayName}: ${formatFinanceAmount(budgetAmount)}`}>
+        <Pressable style={styles.bubbleInner} accessibilityLabel={`${displayName}: P ${formatFinanceAmount(budgetAmount)}, R ${formatFinanceAmount(actualAmount)}`}>
           <Svg width={radius * 2} height={radius * 2}>
             <Circle
               cx={radius}
@@ -154,7 +148,7 @@ export function Bubble({
             />
             <SvgText
               x={radius}
-              y={radius - 6}
+              y={radius - 12}
               textAnchor="middle"
               alignmentBaseline="central"
               fontSize={fontSize}
@@ -165,15 +159,27 @@ export function Bubble({
             </SvgText>
             <SvgText
               x={radius}
-              y={radius + 10}
+              y={radius + 1}
               textAnchor="middle"
               alignmentBaseline="central"
-              fontSize={amountFontSize}
+              fontSize={lineFontSize}
               fontWeight="700"
               fill={textColor}
               opacity={0.85}
             >
-              {formatFinanceAmount(budgetAmount)}
+              {`${pLabel}: ${formatFinanceAmount(budgetAmount)}`}
+            </SvgText>
+            <SvgText
+              x={radius}
+              y={radius + 13}
+              textAnchor="middle"
+              alignmentBaseline="central"
+              fontSize={lineFontSize}
+              fontWeight="700"
+              fill={textColor}
+              opacity={0.85}
+            >
+              {`${rLabel}: ${formatFinanceAmount(actualAmount)}`}
             </SvgText>
           </Svg>
         </Pressable>

@@ -1,14 +1,15 @@
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
-import { Body, EmptyState, Micro, SharedEditorModal, ThemedCard } from '@/ui/components';
+import { Body, Caption, EmptyState, Micro, SharedEditorModal, ThemedCard } from '@/ui/components';
+import { useTheme } from '@/ui/theme';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useFinanceScope, useTransactions, useVisibleAccounts } from '../../hooks';
 import { useTransactionForm } from '../../hooks/useTransactionForm';
 import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../../types/finance.types';
-import { formatFinanceDayHeaderLabel } from '../../utils';
+import { formatFinanceAmount, formatFinanceDayHeaderLabel } from '../../utils';
 import { FinanceTransactionEditorModal } from './FinanceTransactionEditorModal';
 import { FinanceTransactionRow } from './FinanceTransactionRow';
 
@@ -29,7 +30,11 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   const { transactions, isLoading: txLoading } = useTransactions({ monthKey });
   const { accounts } = useVisibleAccounts();
   const categories: any[] = useCachedQuery((api as any)['finance/categories'].listCategories, scopeQueryParams);
-  const isLoading = txLoading || categories === undefined;
+  const recurringStatus: any = useCachedQuery(api["finance/recurring"].listRecurring, {
+    ...scopeQueryParams,
+    monthKey,
+  });
+  const isLoading = txLoading || categories === undefined || recurringStatus === undefined;
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const accountList = useMemo(() => accounts.map((a) => ({ id: a.id, name: a.name })), [accounts]);
@@ -38,9 +43,11 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
     const cats: any[] = categories ?? [];
     const parentIds = new Set<string>();
     for (const c of cats) {
-      if (c.parentId) parentIds.add(c.parentId);
+      if (c.parentIds) {
+        for (const pid of c.parentIds) parentIds.add(pid);
+      }
     }
-    const parents = cats.filter((c: any) => parentIds.has(c.id) || !c.parentId);
+    const parents = cats.filter((c: any) => parentIds.has(c.id) || !c.parentIds || c.parentIds.length === 0);
     const seen = new Set<string>();
     return parents.filter((p: any) => {
       if (seen.has(p.id)) return false;
@@ -60,6 +67,49 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
     return map;
   }, [categories]);
 
+  const categoryMapFull = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const cat of (categories as any[] ?? [])) {
+      map.set(cat.id, cat);
+    }
+    return map;
+  }, [categories]);
+
+  const isDescendantOf = useCallback((catId: string, ancestorId: string): boolean => {
+    let current = categoryMapFull.get(catId);
+    let depth = 0;
+    while (current && depth < 10) {
+      if (current.id === ancestorId) return true;
+      if (!current.parentIds || current.parentIds.length === 0) return false;
+      current = categoryMapFull.get(current.parentIds[0]);
+      depth++;
+    }
+    return false;
+  }, [categoryMapFull]);
+
+  const pendingRecurring = useMemo(() => {
+    if (!recurringStatus?.recurring) return [];
+    const rows = recurringStatus.recurring as any[];
+    return rows.filter((r: any) => {
+      if (r.loanId) return false;
+      if (kind && r.kind !== kind) return false;
+      if (categoryId) {
+        const matchesCategory = r.categoryId === categoryId || isDescendantOf(r.categoryId, categoryId);
+        if (!matchesCategory) return false;
+      }
+      const actual = r.actualAmount ?? 0;
+      const expected = r.amount;
+      return expected > actual;
+    }).map((r: any) => ({
+      recurringId: r.recurringId,
+      name: r.name,
+      amount: r.amount,
+      actualAmount: r.actualAmount ?? 0,
+      dayOfMonth: r.dayOfMonth,
+      kind: r.kind,
+    }));
+  }, [categoryId, recurringStatus, kind, isDescendantOf]);
+
   const descendantIds = useMemo(() => {
     const ids = new Set<string>();
     if (!categoryId) return ids;
@@ -69,7 +119,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
     while (stack.length > 0) {
       const parentId = stack.pop()!;
       for (const c of cats) {
-        if (c.parentId === parentId && !ids.has(c.id)) {
+        if (c.parentIds && c.parentIds.includes(parentId) && !ids.has(c.id)) {
           ids.add(c.id);
           stack.push(c.id);
         }
@@ -131,7 +181,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
           <View style={styles.centered}>
             <Body>{t('common.loading')}</Body>
           </View>
-        ) : groupedTransactions.length === 0 ? (
+        ) : pendingRecurring.length === 0 && groupedTransactions.length === 0 ? (
           <EmptyState title={t('finance.no_transactions')} />
         ) : (
           <ScrollView
@@ -139,6 +189,18 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
+            {pendingRecurring.length > 0 && (
+              <View>
+                <Micro color="subtext" style={styles.dayHeader}>
+                  {t('finance.budget_pending').toUpperCase()}
+                </Micro>
+                <ThemedCard style={styles.txList}>
+                  {pendingRecurring.map((item) => (
+                    <PendingRecurringRow key={item.recurringId} item={item} />
+                  ))}
+                </ThemedCard>
+              </View>
+            )}
             {groupedTransactions.map((group) => (
               <View key={group.dayKey}>
                 <Micro color="subtext" style={styles.dayHeader}>
@@ -168,6 +230,30 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   );
 }
 
+function PendingRecurringRow({ item }: { item: { recurringId: string; name: string; amount: number; actualAmount: number; dayOfMonth: number; kind: string } }) {
+  const { colors } = useTheme();
+  const isIncome = item.kind === 'income';
+  const pendingAmount = item.amount - item.actualAmount;
+  const amountColor = isIncome ? colors.success : colors.danger;
+
+  return (
+    <View style={[styles.row, { borderTopColor: colors.border, opacity: 0.6 }]}>
+      <View style={[styles.iconWrapper, { backgroundColor: colors.card }]}>
+        <Body style={styles.icon}>⏳</Body>
+      </View>
+      <View style={styles.info}>
+        <Body style={styles.name}>{item.name}</Body>
+        <Caption color="subtext" style={styles.meta}>
+          {`${t('finance.budget_pending')} · ${t('finance.day_of_month')} ${item.dayOfMonth}`}
+        </Caption>
+      </View>
+      <Body style={[styles.amount, { color: amountColor }]}>
+        {`${isIncome ? '+' : '-'}${formatFinanceAmount(pendingAmount)}`}
+      </Body>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   centered: {
     alignItems: 'center',
@@ -188,5 +274,37 @@ const styles = StyleSheet.create({
   },
   txList: {
     overflow: 'hidden',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 10,
+  },
+  iconWrapper: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  icon: {
+    fontSize: 18,
+  },
+  info: {
+    flex: 1,
+    gap: 2,
+  },
+  name: {
+    fontWeight: '600',
+  },
+  meta: {
+    fontSize: 12,
+  },
+  amount: {
+    fontWeight: '700',
+    fontSize: 14,
   },
 });

@@ -92,17 +92,17 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
   }, [categories]);
 
   const leafCategories = useMemo(() => (categories ?? []).filter((category) => category.isLeaf), [categories]);
-  const rootCategories = useMemo(() => (categories ?? []).filter((category) => !category.parentId), [categories]);
+  const rootCategories = useMemo(() => (categories ?? []).filter((category) => !category.parentIds || category.parentIds.length === 0), [categories]);
 
   const parentCategoriesForSelector = useMemo(() => {
     const cats = categories ?? [];
     const parentIds = new Set<string>();
     for (const c of cats) {
-      if (c.parentId) {
-        parentIds.add(c.parentId);
+      if (c.parentIds) {
+        for (const pid of c.parentIds) parentIds.add(pid);
       }
     }
-    const parents = cats.filter((c) => parentIds.has(c.id) || !c.parentId);
+    const parents = cats.filter((c) => parentIds.has(c.id) || !c.parentIds || c.parentIds.length === 0);
     const seen = new Set<string>();
     return parents.filter((p) => {
       if (seen.has(p.id)) return false;
@@ -181,11 +181,11 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
     const cats = categories ?? [];
     const parentIds = new Set<string>();
     for (const c of cats) {
-      if (c.parentId) {
-        parentIds.add(c.parentId);
+      if (c.parentIds) {
+        for (const pid of c.parentIds) parentIds.add(pid);
       }
     }
-    const parents = cats.filter((c) => parentIds.has(c.id) || !c.parentId);
+    const parents = cats.filter((c) => parentIds.has(c.id) || !c.parentIds || c.parentIds.length === 0);
     const seen = new Set<string>();
     return parents.filter((p) => {
       if (seen.has(p.id)) return false;
@@ -249,7 +249,7 @@ export function useFinanceAccountsData() {
   const isLoading = dashboardLoading || categories === undefined;
 
   const rootCategories = useMemo(
-    () => (categories ?? []).filter((category) => !category.parentId && category.isLeaf),
+    () => (categories ?? []).filter((category) => (!category.parentIds || category.parentIds.length === 0) && category.isLeaf),
     [categories],
   );
 

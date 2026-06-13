@@ -5,7 +5,6 @@ import { useTheme } from '@/ui/theme';
 import { t } from '@/i18n';
 import { Button } from '@/ui/components';
 import type { DrillDownLevel } from '../hooks/usePresupuestoData';
-import type { FinanceCategoryType } from '../types/finance.types';
 import { Bubble } from './Bubble';
 
 type BubbleChartProps = {
@@ -173,16 +172,17 @@ export function BubbleChart({
           <Bubble
             id={level.center.id}
             name={level.center.name}
-            type={level.center.type}
-            budgetAmount={level.center.actualAmount || level.center.budgetAmount}
+            budgetAmount={level.center.budgetAmount}
+            actualAmount={level.center.actualAmount}
             x={layout.center.x}
             y={layout.center.y}
             radius={layout.center.r}
             isCenter
             index={0}
-            onPress={level.path.length === 0 ? () => onNavigateTo(level.center.id) : () => onLeafPress(level.center.id)}
+            onPress={level.path.length === 0 && level.center.hasChildren ? () => onNavigateTo(level.center.id) : () => onLeafPress(level.center.id)}
             colors={colors}
             labelOverride={level.center.name.startsWith('finance.') ? level.center.name : undefined}
+            colorOverride={colors.success}
           />
         )}
 
@@ -194,8 +194,8 @@ export function BubbleChart({
               key={node.id}
               id={node.id}
               name={node.name}
-              type={node.type as FinanceCategoryType}
-              budgetAmount={node.actualAmount || node.budgetAmount}
+              budgetAmount={node.budgetAmount}
+              actualAmount={node.actualAmount}
               x={pos.x}
               y={pos.y}
               radius={pos.r}

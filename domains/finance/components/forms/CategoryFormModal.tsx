@@ -5,15 +5,19 @@ import { Alert, Pressable, TextInput, useWindowDimensions, View } from 'react-na
 
 import type { Id } from '@/lib/convex/queries';
 import type { UseCategoryFormReturn } from '../../hooks/useCategoryForm';
-import { getFinanceCategoryTypeLabel } from '../../utils/categoryTypes';
-import { OptionChipGroup } from './OptionChipGroup';
 
 type CategoryOption = {
   id: Id<'finance_categories'>;
   name: string;
-  type: 'income' | 'expense' | 'saving' | 'loan' | 'investment';
-  parentId?: Id<'finance_categories'>;
+  parentIds?: Id<'finance_categories'>[];
 };
+
+const PRESET_COLORS = [
+  '#EF4444', '#F97316', '#F59E0B', '#84CC16',
+  '#22C55E', '#14B8A6', '#06B6D4', '#3B82F6',
+  '#6366F1', '#8B5CF6', '#A855F7', '#EC4899',
+  '#78716C', '#6B7280', '#0EA5E9', '#10B981',
+];
 
 type CategoryFormModalProps = {
   visible: boolean;
@@ -23,6 +27,52 @@ type CategoryFormModalProps = {
   onEditSubcategory?: (categoryId: Id<'finance_categories'>) => void;
   onAddSubcategory?: () => void;
 };
+
+function ColorPicker({ selected, onSelect }: { selected: string | undefined; onSelect: (color: string | undefined) => void }) {
+  const { colors } = useTheme();
+
+  return (
+    <View style={{ gap: 8 }}>
+      <Body color="subtext">{t('finance.category_color')}</Body>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <Pressable
+          onPress={() => onSelect(undefined)}
+          style={({ pressed }) => ({
+            width: 36,
+            height: 36,
+            borderRadius: 18,
+            borderWidth: 2,
+            borderColor: selected === undefined ? colors.primary : colors.border,
+            backgroundColor: colors.card,
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <Caption style={{ fontSize: 10 }}>Auto</Caption>
+        </Pressable>
+        {PRESET_COLORS.map((presetColor) => {
+          const isSelected = selected === presetColor;
+          return (
+            <Pressable
+              key={presetColor}
+              onPress={() => onSelect(presetColor)}
+              style={({ pressed }) => ({
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: presetColor,
+                borderWidth: isSelected ? 3 : 0,
+                borderColor: colors.text,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+}
 
 export function CategoryFormModal({ visible, onClose, form, parentOptions, onEditSubcategory, onAddSubcategory }: CategoryFormModalProps) {
   const { colors } = useTheme();
@@ -35,11 +85,13 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
   const isReadOnly = form.isEditing && !form.isOwned;
 
   const filteredParentOptions = parentOptions.filter(
-    (opt) => opt.type === form.type && opt.id !== (form as any).editingCategoryId,
+    (opt) => opt.id !== (form as any).editingCategoryId,
   );
 
+  const hasParentOptions = parentOptions.length > 0;
+
   const subcategories = form.isEditing
-    ? parentOptions.filter((opt) => opt.parentId === (form as any).editingCategoryId)
+    ? parentOptions.filter((opt) => opt.parentIds && opt.parentIds.includes((form as any).editingCategoryId))
     : [];
 
   const handleDeletePress = () => {
@@ -64,6 +116,16 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
     if (!form.isEditing) return t('finance.add_category');
     if (isReadOnly) return t('finance.shared_category');
     return t('finance.edit_category');
+  };
+
+  const toggleParent = (parentId: Id<'finance_categories'>) => {
+    if (isReadOnly) return;
+    const current = form.parentIds;
+    if (current.includes(parentId)) {
+      form.setParentIds(current.filter((id) => id !== parentId));
+    } else {
+      form.setParentIds([...current, parentId]);
+    }
   };
 
   return (
@@ -106,17 +168,9 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
         editable={!isReadOnly}
       />
 
-      <OptionChipGroup
-        label={t('finance.category_type')}
-        value={form.type}
-        onChange={(value) => form.setType(value as UseCategoryFormReturn['type'])}
-        options={[
-          { value: 'expense', label: getFinanceCategoryTypeLabel('expense') },
-          { value: 'income', label: getFinanceCategoryTypeLabel('income') },
-          { value: 'saving', label: getFinanceCategoryTypeLabel('saving') },
-          { value: 'loan', label: getFinanceCategoryTypeLabel('loan') },
-          { value: 'investment', label: getFinanceCategoryTypeLabel('investment') },
-        ]}
+      <ColorPicker
+        selected={form.color}
+        onSelect={form.setColor}
       />
 
       <View style={{ gap: 4 }}>
@@ -135,16 +189,35 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
         </View>
       </View>
 
-      {filteredParentOptions.length > 0 && (
-        <OptionChipGroup
-          label={t('finance.parent_category')}
-          value={form.parentId ?? 'none'}
-          onChange={(value) => form.setParentId(value === 'none' ? undefined : (value as Id<'finance_categories'>))}
-          options={[
-            { value: 'none', label: t('common.none') },
-            ...filteredParentOptions.map((category) => ({ value: category.id, label: category.name })),
-          ]}
-        />
+      {hasParentOptions && (
+        <View style={{ gap: 8 }}>
+          <Body color="subtext">{t('finance.parent_categories')}</Body>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {parentOptions.map((category) => {
+              const isSelf = category.id === (form as any).editingCategoryId;
+              const isSelected = !isSelf && form.parentIds.includes(category.id);
+              return (
+                <Pressable
+                  key={category.id}
+                  onPress={() => !isSelf && toggleParent(category.id)}
+                  style={({ pressed }) => ({
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                    borderRadius: 20,
+                    borderWidth: 1,
+                    borderColor: isSelf ? colors.border : isSelected ? colors.primary : colors.border,
+                    backgroundColor: isSelf ? colors.card : isSelected ? colors.primarySoft ?? colors.card : colors.card,
+                    opacity: (isSelf || pressed) ? 0.5 : 1,
+                  })}
+                >
+                  <Caption style={{ color: isSelf ? colors.subtext : isSelected ? colors.primary : colors.text, fontWeight: isSelected ? '700' : '500' }}>
+                    {category.name}{isSelf ? ' (ésta)' : ''}
+                  </Caption>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
       )}
 
       {form.isEditing && subcategories.length > 0 && (

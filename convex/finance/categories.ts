@@ -16,15 +16,12 @@ function normalizeName(value: string): string {
 
 export type FinanceCategoryData = {
   name: string;
-  type: "income" | "expense" | "saving" | "loan" | "investment";
-  parentId?: Id<"finance_categories">;
+  parentIds?: Id<"finance_categories">[];
   color?: string;
   icon?: string;
   monthlyBudget?: number;
 };
 
-const CATEGORY_TYPES = ["income", "expense", "saving", "loan", "investment"] as const;
-const CATEGORY_TYPE_SET = new Set<string>(CATEGORY_TYPES);
 const MAX_SCOPED_QUERY_ROWS = 300;
 
 function assertUserHasAccess(
@@ -60,11 +57,35 @@ async function requireOwnedCategory(
   return category;
 }
 
+async function wouldCreateCycle(
+  ctx: QueryCtx | MutationCtx,
+  categoryId: Id<"finance_categories">,
+  newParentIds: Id<"finance_categories">[],
+): Promise<boolean> {
+  const visited = new Set<string>();
+  const queue = [...newParentIds];
+
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+    if (currentId === categoryId) return true;
+    if (visited.has(currentId)) continue;
+    visited.add(currentId);
+
+    const parent = await ctx.db.get(currentId);
+    if (!parent || parent.isDeleted) continue;
+    if (parent.parentIds) {
+      for (const gpId of parent.parentIds) {
+        if (!visited.has(gpId)) queue.push(gpId);
+      }
+    }
+  }
+  return false;
+}
+
 export function readCategoryData(item: Doc<"finance_categories">): FinanceCategoryData {
   return {
     name: item.name,
-    type: item.type,
-    ...(item.parentId ? { parentId: item.parentId } : {}),
+    ...(item.parentIds ? { parentIds: item.parentIds } : {}),
     ...(item.color ? { color: item.color } : {}),
     ...(item.icon ? { icon: item.icon } : {}),
     ...(item.monthlyBudget !== undefined ? { monthlyBudget: item.monthlyBudget } : {}),
@@ -138,9 +159,8 @@ export async function getFinanceCategories(
 export const createCategory = mutation({
   args: {
     name: v.string(),
-    type: v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan"), v.literal("investment")),
     groupId: v.optional(v.id("finance_groups")),
-    parentId: v.optional(v.id("finance_categories")),
+    parentIds: v.optional(v.array(v.id("finance_categories"))),
     color: v.optional(v.string()),
     icon: v.optional(v.string()),
     monthlyBudget: v.optional(v.number()),
@@ -151,13 +171,11 @@ export const createCategory = mutation({
     if (args.groupId) {
       await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
     }
-    if (!CATEGORY_TYPE_SET.has(args.type)) throw new Error("Tipo de categoria invalido");
 
-    if (args.parentId) {
-      const parent = await requireOwnedCategory(ctx, userId, userGroupIds, args.parentId);
-      assertSameScope("La categoria padre", args.groupId, parent.groupId);
-      if (parent.type !== args.type) {
-        throw new Error("La categoria hija debe tener el mismo tipo que el padre");
+    if (args.parentIds && args.parentIds.length > 0) {
+      for (const parentId of args.parentIds) {
+        const parent = await requireOwnedCategory(ctx, userId, userGroupIds, parentId);
+        assertSameScope("La categoria padre", args.groupId, parent.groupId);
       }
     }
 
@@ -167,8 +185,7 @@ export const createCategory = mutation({
       userId,
       groupId: args.groupId,
       name: normalizeName(args.name),
-      type: args.type,
-      ...(args.parentId ? { parentId: args.parentId } : {}),
+      ...(args.parentIds && args.parentIds.length > 0 ? { parentIds: args.parentIds } : {}),
       ...(args.color?.trim() ? { color: args.color.trim() } : {}),
       ...(args.icon?.trim() ? { icon: args.icon.trim() } : {}),
       ...(args.monthlyBudget !== undefined ? { monthlyBudget: args.monthlyBudget } : {}),
@@ -186,8 +203,7 @@ export const updateCategory = mutation({
     categoryId: v.id("finance_categories"),
     groupId: v.optional(v.id("finance_groups")),
     name: v.optional(v.string()),
-    type: v.optional(v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan"), v.literal("investment"))),
-    parentId: v.optional(v.union(v.id("finance_categories"), v.null())),
+    parentIds: v.optional(v.union(v.array(v.id("finance_categories")), v.null())),
     color: v.optional(v.union(v.string(), v.null())),
     icon: v.optional(v.union(v.string(), v.null())),
     monthlyBudget: v.optional(v.union(v.number(), v.null())),
@@ -199,29 +215,31 @@ export const updateCategory = mutation({
     if (args.groupId !== undefined && args.groupId !== category.groupId) {
       throw new Error("No se permite mover categorias entre scopes");
     }
-    const nextType = args.type ?? category.type;
 
-    let nextParentId: Id<"finance_categories"> | undefined = category.parentId;
-    if (args.parentId !== undefined) {
-      if (args.parentId === null) {
-        nextParentId = undefined;
+    let nextParentIds: Id<"finance_categories">[] | undefined = category.parentIds;
+    if (args.parentIds !== undefined) {
+      if (args.parentIds === null) {
+        nextParentIds = undefined;
       } else {
-        if (args.parentId === category._id) {
+        const selfRef = args.parentIds.find((pid) => pid === category._id);
+        if (selfRef) {
           throw new Error("Una categoria no puede ser su propio padre");
         }
-        const parent = await requireOwnedCategory(ctx, userId, userGroupIds, args.parentId);
-        assertSameScope("La categoria padre", category.groupId, parent.groupId);
-        if (parent.type !== nextType) {
-          throw new Error("La categoria hija debe tener el mismo tipo que el padre");
+        for (const parentId of args.parentIds) {
+          const parent = await requireOwnedCategory(ctx, userId, userGroupIds, parentId);
+          assertSameScope("La categoria padre", category.groupId, parent.groupId);
         }
-        nextParentId = args.parentId;
+        const hasCycle = await wouldCreateCycle(ctx, category._id, args.parentIds);
+        if (hasCycle) {
+          throw new Error("La jerarquia de categorias no puede contener ciclos");
+        }
+        nextParentIds = args.parentIds;
       }
     }
 
     await ctx.db.patch(category._id, {
       name: args.name !== undefined ? normalizeName(args.name) : category.name,
-      type: nextType,
-      parentId: nextParentId,
+      parentIds: nextParentIds,
       ...(args.color === undefined ? {} : args.color ? { color: args.color } : { color: undefined }),
       ...(args.icon === undefined ? {} : args.icon ? { icon: args.icon } : { icon: undefined }),
       ...(args.monthlyBudget !== undefined ? { monthlyBudget: args.monthlyBudget ?? undefined } : {}),
@@ -241,11 +259,14 @@ export const deleteCategory = mutation({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const category = await requireOwnedCategory(ctx, userId, userGroupIds, args.categoryId);
 
-    const children = await ctx.db
+    const allCategories = await ctx.db
       .query("finance_categories")
-      .withIndex("by_parentId", (q) => q.eq("parentId", args.categoryId))
-      .filter((q) => q.eq(q.field("isDeleted"), false))
-      .collect();
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", category.userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS);
+
+    const children = allCategories.filter(
+      (c) => c.parentIds && c.parentIds.includes(args.categoryId),
+    );
 
     if (children.length > 0) {
       throw new Error("No se puede eliminar una categoría con subcategorías. Elimina primero las subcategorías.");
@@ -274,21 +295,23 @@ export const listCategories = query({
     const childrenCountByParent = new Map<Id<"finance_categories">, number>();
 
     for (const category of categories) {
-      if (!category.parentId) continue;
-      const current = childrenCountByParent.get(category.parentId) ?? 0;
-      childrenCountByParent.set(category.parentId, current + 1);
+      if (!category.parentIds) continue;
+      for (const pid of category.parentIds) {
+        const current = childrenCountByParent.get(pid) ?? 0;
+        childrenCountByParent.set(pid, current + 1);
+      }
     }
 
     return categories.map((category) => {
       return {
         id: category._id,
         name: category.name,
-        type: category.type,
         groupId: category.groupId,
-        parentId: category.parentId,
+        parentIds: category.parentIds,
         color: category.color,
         icon: category.icon,
         monthlyBudget: category.monthlyBudget,
+        userId: category.userId,
         isLeaf: (childrenCountByParent.get(category._id) ?? 0) === 0,
       };
     });

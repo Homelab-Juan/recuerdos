@@ -118,7 +118,7 @@ export const listSavingsStatus = query({
     const contributions = new Map<Id<"finance_savings">, number>();
 
     for (const tx of transactions) {
-      if (tx.kind !== "saving" || !tx.savingId) continue;
+      if (!(tx.kind === "expense" && tx.savingId)) continue;
       contributions.set(tx.savingId, (contributions.get(tx.savingId) ?? 0) + tx.amount);
     }
 

@@ -4,7 +4,6 @@ import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, requireGroupMembership } from "./scope";
 import {
   assertSameScope,
-  assertTransactionCategoryCompatibility,
   coerceTransactionFromDoc,
   dayKeyToUtcMs,
   type FinanceSplitStatus,
@@ -12,7 +11,6 @@ import {
   MAX_SCOPED_QUERY_ROWS,
   normalizeExternalRef,
   normalizeParticipants,
-  readCategoryData,
   requireAccessibleAccount,
   requireAccessibleCategory,
   requireOwnedLoan,
@@ -35,8 +33,6 @@ export const createTransaction = mutation({
       v.literal("income"),
       v.literal("expense"),
       v.literal("transfer"),
-      v.literal("loan_payment"),
-      v.literal("saving"),
       v.literal("initial_balance"),
     ),
     toAccountId: v.optional(v.id("finance_accounts")),
@@ -81,8 +77,6 @@ export const createTransaction = mutation({
       } else {
         assertSameScope("La categoria", transactionGroupId, category.groupId);
       }
-      const categoryData = readCategoryData(category);
-      assertTransactionCategoryCompatibility(args.kind as FinanceTransactionKind, categoryData.type);
     }
 
     if (args.kind === "transfer") {
@@ -94,14 +88,12 @@ export const createTransaction = mutation({
       assertSameScope("La cuenta destino", transactionGroupId, toAccount.groupId);
     }
 
-    if (args.kind === "loan_payment") {
-      if (!args.loanId) throw new Error("Los pagos de prestamo requieren loanId");
+    if (args.loanId) {
       const loan = await requireOwnedLoan(ctx, transactionUserId, userGroupIds, args.loanId);
       assertSameScope("El prestamo", transactionGroupId, loan.groupId);
     }
 
-    if (args.kind === "saving") {
-      if (!args.savingId) throw new Error("Los aportes de ahorro requieren savingId");
+    if (args.savingId) {
       const saving = await requireOwnedSaving(ctx, transactionUserId, userGroupIds, args.savingId);
       assertSameScope("La meta de ahorro", transactionGroupId, saving.groupId);
     }

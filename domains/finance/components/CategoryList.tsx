@@ -4,15 +4,12 @@ import { useTheme } from '@/ui/theme';
 import { Share2 } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import type { FinanceCategoryType } from '../types/finance.types';
 import { formatFinanceAmount } from '../utils';
-import { getFinanceCategoryTypeLabel } from '../utils/categoryTypes';
 
 export type CategoryListRow = {
   id: string;
   name: string;
-  type: FinanceCategoryType;
-  parentId?: string;
+  parentIds?: string[];
   color?: string;
   icon?: string;
   isLeaf: boolean;
@@ -43,38 +40,7 @@ function CategoryRowItem({
 }) {
   const { colors } = useTheme();
   const categoryTint = category.color?.trim() || colors.primary;
-  const palette = {
-    income: {
-      bubbleBackground: colors.successSoft,
-      bubbleBorder: colors.successSoft,
-      accentText: colors.success,
-      icon: '↗',
-    },
-    expense: {
-      bubbleBackground: colors.dangerSoft,
-      bubbleBorder: colors.dangerSoft,
-      accentText: colors.danger,
-      icon: '↘',
-    },
-    saving: {
-      bubbleBackground: colors.primarySoft,
-      bubbleBorder: colors.primarySoft,
-      accentText: colors.primary,
-      icon: '🐷',
-    },
-    loan: {
-      bubbleBackground: colors.accentSoft ?? colors.primarySoft,
-      bubbleBorder: colors.accentSoft ?? colors.primarySoft,
-      accentText: colors.accent ?? colors.primary,
-      icon: '↺',
-    },
-    investment: {
-      bubbleBackground: colors.accentSoft ?? colors.primarySoft,
-      bubbleBorder: colors.accentSoft ?? colors.primarySoft,
-      accentText: colors.accent ?? colors.primary,
-      icon: '📈',
-    },
-  }[category.type];
+  const softTint = categoryTint + '20';
 
   return (
     <Pressable
@@ -85,9 +51,6 @@ function CategoryRowItem({
         <View style={styles.categoryTopRow}>
           <View style={styles.categoryTitleBlock}>
             <TitleM numberOfLines={2} style={styles.categoryName}>{category.name}</TitleM>
-            <Caption style={[styles.categoryType, { color: palette.accentText }]} numberOfLines={1}>
-              {getFinanceCategoryTypeLabel(category.type)}
-            </Caption>
           </View>
 
           {isOwned ? (
@@ -115,8 +78,8 @@ function CategoryRowItem({
           )}
 
           {childCount > 0 ? (
-            <View style={[styles.categorySubcategoryPill, { backgroundColor: palette.bubbleBackground }]}>
-              <Caption style={[styles.categorySubcategoryCount, { color: palette.accentText }]}>
+            <View style={[styles.categorySubcategoryPill, { backgroundColor: softTint }]}>
+              <Caption style={[styles.categorySubcategoryCount, { color: categoryTint }]}>
                 {childCount} {childCount === 1 ? t('finance.subcategory_singular') : t('finance.subcategories')}
               </Caption>
             </View>
@@ -134,7 +97,7 @@ export function CategoryList({
   onShare,
   onAddCategory,
 }: CategoryListProps) {
-  const rootCategories = categories.filter((cat) => !cat.parentId);
+  const rootCategories = categories.filter((cat) => !cat.parentIds || cat.parentIds.length === 0);
 
   return (
     <>
@@ -151,7 +114,7 @@ export function CategoryList({
 
       <View style={styles.categoryGrid}>
         {rootCategories.map((cat) => {
-          const childCount = categories.filter((c) => c.parentId === cat.id).length;
+          const childCount = categories.filter((c) => c.parentIds && c.parentIds.includes(cat.id)).length;
           const isOwned = !cat.userId || cat.userId === currentUserId;
           return (
             <CategoryRowItem
@@ -216,12 +179,6 @@ const styles = StyleSheet.create({
   },
   categoryTitleBlock: {
     flex: 1,
-  },
-  categoryType: {
-    fontSize: 12,
-    lineHeight: 14,
-    letterSpacing: 0.3,
-    marginTop: 3,
   },
   categoryHeaderSpacer: {
     width: 36,

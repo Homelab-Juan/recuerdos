@@ -37,9 +37,8 @@ export function groupTotalsByCategory(
 ): {
   rows: {
     categoryId: Id<"finance_categories">;
-    parentId?: Id<"finance_categories">;
+    parentIds?: Id<"finance_categories">[];
     name: string;
-    type: string;
     total: number;
     isLeaf: boolean;
   }[];
@@ -49,8 +48,7 @@ export function groupTotalsByCategory(
 
   for (const category of categories) {
     categoryMap.set(category._id, category);
-    const parentId = category.parentId;
-    if (parentId) {
+    for (const parentId of category.parentIds ?? []) {
       const list = childrenMap.get(parentId) ?? [];
       list.push(category._id);
       childrenMap.set(parentId, list);
@@ -60,32 +58,36 @@ export function groupTotalsByCategory(
   const totals = new Map<Id<"finance_categories">, number>(baseTotals);
 
   const nodesByDepth = [...categories].sort((a, b) => {
-    const depthOf = (item: Doc<"finance_categories">) => {
-      let depth = 0;
-      let current = item.parentId;
-      while (current) {
-        depth += 1;
-        current = categoryMap.get(current)?.parentId;
+    const depthOf = (item: Doc<"finance_categories">, visited = new Set<Id<"finance_categories">>()): number => {
+      const parentIds = item.parentIds ?? [];
+      if (parentIds.length === 0) return 0;
+      if (visited.has(item._id)) return 0;
+      visited.add(item._id);
+      let maxDepth = 0;
+      for (const parentId of parentIds) {
+        const parent = categoryMap.get(parentId);
+        if (parent) {
+          maxDepth = Math.max(maxDepth, depthOf(parent, visited) + 1);
+        }
       }
-      return depth;
+      return maxDepth;
     };
     return depthOf(b) - depthOf(a);
   });
 
   for (const node of nodesByDepth) {
-    const parentId = node.parentId;
-    if (!parentId) continue;
-    const current = totals.get(parentId) ?? 0;
-    totals.set(parentId, current + (totals.get(node._id) ?? 0));
+    for (const parentId of node.parentIds ?? []) {
+      const current = totals.get(parentId) ?? 0;
+      totals.set(parentId, current + (totals.get(node._id) ?? 0));
+    }
   }
 
   const rows = categories.map((category) => {
     const isLeaf = (childrenMap.get(category._id) ?? []).length === 0;
     return {
       categoryId: category._id,
-      ...(category.parentId ? { parentId: category.parentId } : {}),
+      ...(category.parentIds?.length ? { parentIds: category.parentIds } : {}),
       name: category.name,
-      type: category.type,
       total: totals.get(category._id) ?? 0,
       isLeaf,
     };
@@ -134,8 +136,6 @@ export const getMonthlySummary = query({
         monthKey: args.monthKey,
         income: 0,
         expense: 0,
-        savings: 0,
-        loanPayments: 0,
         netBalance: 0,
         categories: [],
       };
@@ -154,8 +154,6 @@ export const getMonthlySummary = query({
     let income = 0;
     let expense = 0;
     let creditExpense = 0;
-    let savings = 0;
-    let loanPayments = 0;
 
     const baseTotals = new Map<Id<"finance_categories">, number>();
     const accountTypeMap = new Map<Id<"finance_accounts">, string>();
@@ -176,15 +174,13 @@ export const getMonthlySummary = query({
           expense += tx.amount;
         }
       }
-      if (tx.kind === "saving") savings += tx.amount;
-      if (tx.kind === "loan_payment") loanPayments += tx.amount;
       if (!tx.categoryId) continue;
 
       const current = baseTotals.get(tx.categoryId) ?? 0;
       baseTotals.set(tx.categoryId, current + tx.amount);
     }
 
-    const netBalance = income - expense - savings - loanPayments;
+    const netBalance = income - expense;
     const grouped = groupTotalsByCategory(categories, baseTotals).rows;
 
     return {
@@ -192,8 +188,6 @@ export const getMonthlySummary = query({
       income,
       expense,
       creditExpense,
-      savings,
-      loanPayments,
       netBalance,
       categories: grouped,
     };
@@ -244,18 +238,16 @@ export const getCategoryBreakdown = query({
       rollupByCategory.set(row.categoryId, row.total);
     }
 
-    const children = categories.filter((category) => {
-      if (args.parentCategoryId) return category.parentId === args.parentCategoryId;
-      return !category.parentId;
-    });
+    const children = args.parentCategoryId
+      ? categories.filter((category) => category.parentIds?.includes(args.parentCategoryId!))
+      : categories;
 
     return children.map((category) => {
-      const hasChildren = categories.some((candidate) => candidate.parentId === category._id);
+      const hasChildren = categories.some((candidate) => candidate.parentIds?.includes(category._id));
       return {
         categoryId: category._id,
-        parentId: category.parentId,
+        parentIds: category.parentIds,
         name: category.name,
-        type: category.type,
         total: rollupByCategory.get(category._id) ?? 0,
         hasChildren,
         canDrillDown: hasChildren,
@@ -334,8 +326,6 @@ export const getFinanceDashboard = query({
           income: 0,
           expense: 0,
           creditExpense: 0,
-          savings: 0,
-          loanPayments: 0,
           netBalance: 0,
           categories: [],
         },
@@ -383,8 +373,6 @@ export const getFinanceDashboard = query({
     let income = 0;
     let expense = 0;
     let creditExpense = 0;
-    let savingsTotal = 0;
-    let loanPayments = 0;
     const baseTotals = new Map<Id<"finance_categories">, number>();
     const accountTypeMap = new Map<Id<"finance_accounts">, string>();
     for (const account of accountDocs) {
@@ -403,8 +391,6 @@ export const getFinanceDashboard = query({
           expense += tx.amount;
         }
       }
-      if (tx.kind === "saving") savingsTotal += tx.amount;
-      if (tx.kind === "loan_payment") loanPayments += tx.amount;
       if (!tx.categoryId) continue;
       baseTotals.set(tx.categoryId, (baseTotals.get(tx.categoryId) ?? 0) + tx.amount);
     }
@@ -414,9 +400,7 @@ export const getFinanceDashboard = query({
       income,
       expense,
       creditExpense,
-      savings: savingsTotal,
-      loanPayments,
-      netBalance: income - expense - savingsTotal - loanPayments,
+      netBalance: income - expense,
       categories: groupTotalsByCategory(categories, baseTotals).rows,
     };
 
@@ -467,7 +451,7 @@ export const getFinanceDashboard = query({
 
     const paidByLoan = new Map<Id<"finance_loans">, number>();
     for (const tx of allTransactions) {
-      if (tx.kind !== "loan_payment" || !tx.loanId) continue;
+      if (tx.kind !== "expense" || !tx.loanId) continue;
       paidByLoan.set(tx.loanId, (paidByLoan.get(tx.loanId) ?? 0) + tx.amount);
     }
 
@@ -495,7 +479,7 @@ export const getFinanceDashboard = query({
 
     const savingsByGoal = new Map<Id<"finance_savings">, number>();
     for (const tx of allTransactions) {
-      if (tx.kind !== "saving" || !tx.savingId) continue;
+      if (tx.kind !== "expense" || !tx.savingId) continue;
       savingsByGoal.set(tx.savingId, (savingsByGoal.get(tx.savingId) ?? 0) + tx.amount);
     }
 
@@ -543,8 +527,6 @@ export const getFinanceDashboard = query({
 
     let effectiveIncome = income;
     let effectiveExpense = expense;
-    let effectiveSavings = savingsTotal;
-    let effectiveLoanPayments = loanPayments;
     for (const r of recurringDocs) {
       if (r.isDeleted || !r.isActive) continue;
       if (r.loanId) continue;
@@ -553,17 +535,15 @@ export const getFinanceDashboard = query({
       if (r.kind === 'expense') effectiveExpense += r.amount;
     }
     for (const loan of activeLoans) {
-      if (!paidByLoan.has(loan._id)) effectiveLoanPayments += loan.monthlyPayment;
+      if (!paidByLoan.has(loan._id)) effectiveExpense += loan.monthlyPayment;
     }
 
     const summaryWithEffective = {
       ...summary,
       effectiveIncome,
       effectiveExpense,
-      effectiveSavings,
-      effectiveLoanPayments,
-      effectiveFijos: recurringEffectiveCost + effectiveLoanPayments,
-      effectiveNetBalance: effectiveIncome - effectiveExpense - effectiveSavings - effectiveLoanPayments,
+      effectiveFijos: recurringEffectiveCost,
+      effectiveNetBalance: effectiveIncome - effectiveExpense,
     };
 
     return {
@@ -603,8 +583,6 @@ export const getFinanceDashboardAsOf = query({
           income: 0,
           expense: 0,
           creditExpense: 0,
-          savings: 0,
-          loanPayments: 0,
           netBalance: 0,
           categories: [],
         },
@@ -653,8 +631,6 @@ export const getFinanceDashboardAsOf = query({
     let income = 0;
     let expense = 0;
     let creditExpense = 0;
-    let savingsTotal = 0;
-    let loanPayments = 0;
     const baseTotals = new Map<Id<"finance_categories">, number>();
     const accountTypeMap = new Map<Id<"finance_accounts">, string>();
     for (const account of accountDocs) {
@@ -673,8 +649,6 @@ export const getFinanceDashboardAsOf = query({
           expense += tx.amount;
         }
       }
-      if (tx.kind === "saving") savingsTotal += tx.amount;
-      if (tx.kind === "loan_payment") loanPayments += tx.amount;
       if (!tx.categoryId) continue;
       baseTotals.set(tx.categoryId, (baseTotals.get(tx.categoryId) ?? 0) + tx.amount);
     }
@@ -684,9 +658,7 @@ export const getFinanceDashboardAsOf = query({
       income,
       expense,
       creditExpense,
-      savings: savingsTotal,
-      loanPayments,
-      netBalance: income - expense - savingsTotal - loanPayments,
+      netBalance: income - expense,
       categories: groupTotalsByCategory(categories, baseTotals).rows,
     };
 
@@ -737,7 +709,7 @@ export const getFinanceDashboardAsOf = query({
 
     const paidByLoan = new Map<Id<"finance_loans">, number>();
     for (const tx of allTransactions) {
-      if (tx.kind !== "loan_payment" || !tx.loanId) continue;
+      if (tx.kind !== "expense" || !tx.loanId) continue;
       paidByLoan.set(tx.loanId, (paidByLoan.get(tx.loanId) ?? 0) + tx.amount);
     }
 
@@ -765,7 +737,7 @@ export const getFinanceDashboardAsOf = query({
 
     const savingsByGoal = new Map<Id<"finance_savings">, number>();
     for (const tx of allTransactions) {
-      if (tx.kind !== "saving" || !tx.savingId) continue;
+      if (tx.kind !== "expense" || !tx.savingId) continue;
       savingsByGoal.set(tx.savingId, (savingsByGoal.get(tx.savingId) ?? 0) + tx.amount);
     }
 
@@ -813,8 +785,6 @@ export const getFinanceDashboardAsOf = query({
 
     let effectiveIncome = income;
     let effectiveExpense = expense;
-    let effectiveSavings = savingsTotal;
-    let effectiveLoanPayments = loanPayments;
     for (const r of recurringDocs) {
       if (r.isDeleted || !r.isActive) continue;
       if (r.loanId) continue;
@@ -823,17 +793,15 @@ export const getFinanceDashboardAsOf = query({
       if (r.kind === 'expense') effectiveExpense += r.amount;
     }
     for (const loan of activeLoans) {
-      if (!paidByLoan.has(loan._id)) effectiveLoanPayments += loan.monthlyPayment;
+      if (!paidByLoan.has(loan._id)) effectiveExpense += loan.monthlyPayment;
     }
 
     const summaryWithEffective = {
       ...summary,
       effectiveIncome,
       effectiveExpense,
-      effectiveSavings,
-      effectiveLoanPayments,
-      effectiveFijos: recurringEffectiveCost + effectiveLoanPayments,
-      effectiveNetBalance: effectiveIncome - effectiveExpense - effectiveSavings - effectiveLoanPayments,
+      effectiveFijos: recurringEffectiveCost,
+      effectiveNetBalance: effectiveIncome - effectiveExpense,
     };
 
     return {

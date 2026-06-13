@@ -12,7 +12,6 @@ import { BubbleChart, CategoryTransactionsModal } from '../components';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
 import { useCategoryForm, usePresupuestoData } from '../hooks';
-import type { FinanceCategoryType } from '../types/finance.types';
 import type { Id } from '@/lib/convex/queries';
 
 function toMonthKey(date: Date): string {
@@ -38,7 +37,7 @@ export function PresupuestoScreen() {
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
   const presupuesto = usePresupuestoData(selectedMonthKey);
   const [viewMode, setViewMode] = useState<ViewMode>('bubble');
-  const categoryForm = useCategoryForm();
+  const categoryForm = useCategoryForm(currentUserId);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
   const [categoryTxModal, setCategoryTxModal] = useState<{ categoryId?: Id<'finance_categories'>; categoryName: string; kind?: string } | null>(null);
@@ -47,8 +46,7 @@ export function PresupuestoScreen() {
   const categoryRows: CategoryListRow[] = (presupuesto.categories ?? []).map((cat: any) => ({
     id: cat.id ?? cat._id,
     name: cat.name,
-    type: cat.type as FinanceCategoryType,
-    parentId: cat.parentId,
+    parentIds: cat.parentIds,
     color: cat.color,
     icon: cat.icon,
     isLeaf: cat.isLeaf,
@@ -65,8 +63,8 @@ export function PresupuestoScreen() {
     categoryForm.loadForEditing({
       categoryId: category.id as Id<'finance_categories'>,
       name: category.name,
-      type: category.type,
-      parentId: category.parentId as Id<'finance_categories'> | undefined,
+      color: category.color,
+      parentIds: category.parentIds as Id<'finance_categories'>[] | undefined,
       monthlyBudget: category.monthlyBudget,
       userId: category.userId as Id<'users'> | undefined,
     });
@@ -100,16 +98,21 @@ export function PresupuestoScreen() {
   }, []);
 
   const handleLeafPress = (nodeId: string) => {
-    if (nodeId.startsWith('__')) {
+    if (nodeId === '__income__') {
       const name = presupuesto.currentLevel.center.name;
       const label = name.startsWith('finance.') ? t(name as any) : name;
-      const metaKind: Record<string, string> = { __income__: 'income', '__type__expense': 'expense', '__type__saving': 'saving', '__type__loan': 'loan_payment', '__type__investment': 'expense' };
-      setCategoryTxModal({ categoryName: label, kind: metaKind[nodeId] });
+      setCategoryTxModal({ categoryName: label, kind: 'income' });
       return;
     }
     const cat = categoryRows.find((c) => c.id === nodeId);
     if (cat) {
       setCategoryTxModal({ categoryId: cat.id as Id<'finance_categories'>, categoryName: cat.name });
+      return;
+    }
+    const node = presupuesto.currentLevel.peripheral.find((n) => n.id === nodeId);
+    if (node?.categoryId) {
+      const isInIncomeDrillDown = presupuesto.currentLevel.center.id === '__income__';
+      setCategoryTxModal({ categoryId: node.categoryId, categoryName: node.name, kind: isInIncomeDrillDown ? 'income' : undefined });
     }
   };
 
@@ -218,8 +221,7 @@ export function PresupuestoScreen() {
         parentOptions={categoryRows.map((category) => ({
           id: category.id as Id<'finance_categories'>,
           name: category.name,
-          type: category.type,
-          parentId: category.parentId as Id<'finance_categories'> | undefined,
+          parentIds: category.parentIds as Id<'finance_categories'>[] | undefined,
         }))}
         onEditSubcategory={(categoryId: Id<'finance_categories'>) => {
           const cat = categoryRows.find((c) => c.id === categoryId);
@@ -228,7 +230,7 @@ export function PresupuestoScreen() {
         onAddSubcategory={() => {
           categoryForm.resetForm();
           if (categoryForm.isEditing) {
-            categoryForm.setParentId(categoryForm.editingCategoryId as Id<'finance_categories'>);
+            categoryForm.setParentIds([categoryForm.editingCategoryId as Id<'finance_categories'>]);
           }
           setShowCategoryModal(true);
         }}

@@ -9,7 +9,6 @@ import type { Id } from '@/lib/convex/queries';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
 import { useCategoryForm, useFinancePlanningData } from '../hooks';
-import type { FinanceCategoryType } from '../types/finance.types';
 
 export function CategoriasScreen() {
   const { isLoading, categories } = useFinancePlanningData();
@@ -17,13 +16,12 @@ export function CategoriasScreen() {
   const currentUserId = viewer?._id ?? null;
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
-  const categoryForm = useCategoryForm();
+  const categoryForm = useCategoryForm(currentUserId);
 
   const categoryRows: CategoryListRow[] = (categories ?? []).map((cat: any) => ({
     id: cat.id,
     name: cat.name,
-    type: cat.type as FinanceCategoryType,
-    parentId: cat.parentId,
+    parentIds: cat.parentIds,
     color: cat.color,
     icon: cat.icon,
     isLeaf: cat.isLeaf,
@@ -40,8 +38,8 @@ export function CategoriasScreen() {
     categoryForm.loadForEditing({
       categoryId: category.id as Id<'finance_categories'>,
       name: category.name,
-      type: category.type,
-      parentId: category.parentId as Id<'finance_categories'> | undefined,
+      color: category.color,
+      parentIds: category.parentIds as Id<'finance_categories'>[] | undefined,
       monthlyBudget: category.monthlyBudget,
       userId: category.userId as Id<'users'> | undefined,
     });
@@ -83,8 +81,7 @@ export function CategoriasScreen() {
         parentOptions={categoryRows.map((category) => ({
           id: category.id as Id<'finance_categories'>,
           name: category.name,
-          type: category.type,
-          parentId: category.parentId as Id<'finance_categories'> | undefined,
+          parentIds: category.parentIds as Id<'finance_categories'>[] | undefined,
         }))}
       />
       <ShareCategoryModal

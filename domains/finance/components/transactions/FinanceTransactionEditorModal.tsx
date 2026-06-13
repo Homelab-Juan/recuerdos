@@ -13,9 +13,9 @@ import { devFinanceLog } from '../../devLog';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
 import { OptionChipGroup } from '../forms/OptionChipGroup';
 
-type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'saving' | 'loan_payment' | 'initial_balance';
+type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
 
-const ALL_KINDS: readonly FinanceKindFull[] = ['income', 'expense', 'transfer', 'saving', 'loan_payment', 'initial_balance'];
+const ALL_KINDS: readonly FinanceKindFull[] = ['income', 'expense', 'transfer', 'initial_balance'];
 
 function getKindLabel(kind: FinanceKindFull): string {
   switch (kind) {
@@ -25,10 +25,6 @@ function getKindLabel(kind: FinanceKindFull): string {
       return t('finance.kind_expense');
     case 'transfer':
       return t('finance.kind_transfer');
-    case 'saving':
-      return t('finance.kind_saving');
-    case 'loan_payment':
-      return t('finance.kind_loan_payment');
     case 'initial_balance':
       return t('finance.kind_initial_balance');
     default:

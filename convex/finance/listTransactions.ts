@@ -29,8 +29,6 @@ export const listTransactions = query({
         v.literal("income"),
         v.literal("expense"),
         v.literal("transfer"),
-        v.literal("loan_payment"),
-        v.literal("saving"),
       ),
     ),
     splitGroupId: v.optional(v.string()),

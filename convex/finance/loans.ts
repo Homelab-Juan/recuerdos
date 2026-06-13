@@ -407,7 +407,7 @@ export const getLoanStatus = query({
     const paidByLoan = new Map<Id<"finance_loans">, number>();
 
     for (const tx of transactions) {
-      if (tx.kind !== "loan_payment" || !tx.loanId) continue;
+      if (!(tx.kind === "expense" && tx.loanId)) continue;
       if (!scopedLoanIds.has(tx.loanId)) continue;
       paidByLoan.set(tx.loanId, (paidByLoan.get(tx.loanId) ?? 0) + tx.amount);
     }

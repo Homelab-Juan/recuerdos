@@ -14,7 +14,6 @@ import {
     MAX_SCOPED_QUERY_ROWS,
     TRANSACTION_KINDS,
 } from "../shared/constants";
-export { readCategoryData } from "./categories";
 export {
     AMOUNT_TOLERANCE, MAX_LIST_TRANSACTIONS, MAX_SCOPED_QUERY_ROWS, TRANSACTION_KINDS
 };
@@ -22,7 +21,6 @@ export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
 
 export type FinanceTransactionKind = (typeof TRANSACTION_KINDS)[number];
 export type FinanceSplitStatus = "draft" | "final";
-export type FinanceCategoryType = "income" | "expense" | "saving" | "loan" | "investment";
 
 export type FinanceTransactionData = {
   accountId: Id<"finance_accounts">;
@@ -217,20 +215,6 @@ export function assertSameScope(
   throw new Error(`${entityLabel} debe pertenecer al mismo scope`);
 }
 
-export function assertTransactionCategoryCompatibility(kind: FinanceTransactionKind, categoryType: FinanceCategoryType): void {
-  const KIND_COMPATIBLE_CATEGORY_TYPES: Record<FinanceTransactionKind, FinanceCategoryType[] | null> = {
-    income: ["income"],
-    expense: ["expense"],
-    saving: ["saving", "investment"],
-    loan_payment: ["loan"],
-    transfer: null,
-    initial_balance: null,
-  };
-  const compatibleTypes = KIND_COMPATIBLE_CATEGORY_TYPES[kind];
-  if (compatibleTypes === null) return;
-  if (!compatibleTypes.includes(categoryType)) throw new Error("Categoria incompatible con el tipo de movimiento");
-}
-
 export function isFinanceSplitStatus(value: unknown): value is FinanceSplitStatus {
   return value === "draft" || value === "final";
 }
@@ -355,7 +339,7 @@ export async function isLeafCategory(
         .query("finance_categories")
         .withIndex("by_userId_isDeleted", (q) => q.eq("userId", category.userId).eq("isDeleted", false))
         .take(MAX_SCOPED_QUERY_ROWS);
-  return children.filter((child) => child.parentId === categoryId).length === 0;
+  return children.filter((child) => child.parentIds?.includes(categoryId)).length === 0;
 }
 
 export function dayKeyToUtcMs(dayKey: string): number {

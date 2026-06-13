@@ -32,13 +32,12 @@ import {
 } from "./transactionHelpers";
 
 const MAX_VISIBLE_ROWS = 300;
+const MAX_SCOPED_QUERY_ROWS = 300;
 const MAX_SHARED_GRANTS = 100;
 const VISIBLE_TRANSACTION_KINDS = new Set([
   "income",
   "expense",
   "transfer",
-  "loan_payment",
-  "saving",
 ]);
 
 type VisibleTransactionRow = FinanceTransactionData & {
@@ -159,11 +158,13 @@ function createFinanceTraversalLookup(
         rows.filter((row): row is Doc<"finance_categories"> => row !== null),
       ),
     listCategoriesByParentId: async (parentId, limit) => {
-      return await ctx.db
+      const parent = await ctx.db.get(parentId);
+      if (!parent) return [];
+      const allCats = await ctx.db
         .query("finance_categories")
-        .withIndex("by_parentId", (q) => q.eq("parentId", parentId))
-        .filter((q) => q.eq(q.field("isDeleted"), false))
-        .take(limit);
+        .withIndex("by_userId_isDeleted", (q) => q.eq("userId", parent.userId).eq("isDeleted", false))
+        .take(MAX_SCOPED_QUERY_ROWS);
+      return allCats.filter((c) => c.parentIds?.includes(parentId)).slice(0, limit);
     },
     listLoansByIds: async (loanIds, limit) =>
       await Promise.all(loanIds.slice(0, limit).map((loanId) => ctx.db.get(loanId))).then((rows) =>
@@ -319,9 +320,8 @@ function groupTotalsByCategory(
 ): {
   rows: {
     categoryId: Id<"finance_categories">;
-    parentId?: Id<"finance_categories">;
+    parentIds?: Id<"finance_categories">[];
     name: string;
-    type: string;
     total: number;
     isLeaf: boolean;
   }[];
@@ -331,40 +331,43 @@ function groupTotalsByCategory(
 
   for (const category of categories) {
     categoryMap.set(category._id, category);
-    if (category.parentId) {
-      const list = childrenMap.get(category.parentId) ?? [];
+    for (const parentId of category.parentIds ?? []) {
+      const list = childrenMap.get(parentId) ?? [];
       list.push(category._id);
-      childrenMap.set(category.parentId, list);
+      childrenMap.set(parentId, list);
     }
   }
 
   const totals = new Map<Id<"finance_categories">, number>(baseTotals);
 
   const nodesByDepth = [...categories].sort((a, b) => {
-    const depthOf = (item: Doc<"finance_categories">) => {
-      let depth = 0;
-      let current = item.parentId;
-      while (current) {
-        depth += 1;
-        current = categoryMap.get(current)?.parentId;
+    const depthOf = (item: Doc<"finance_categories">, visited = new Set<Id<"finance_categories">>()): number => {
+      const parentIds = item.parentIds ?? [];
+      if (parentIds.length === 0) return 0;
+      if (visited.has(item._id)) return 0;
+      visited.add(item._id);
+      let maxDepth = 0;
+      for (const parentId of parentIds) {
+        const parent = categoryMap.get(parentId);
+        if (parent) {
+          maxDepth = Math.max(maxDepth, depthOf(parent, visited) + 1);
+        }
       }
-      return depth;
+      return maxDepth;
     };
     return depthOf(b) - depthOf(a);
   });
 
   for (const node of nodesByDepth) {
-    if (!node.parentId) {
-      continue;
+    for (const parentId of node.parentIds ?? []) {
+      totals.set(parentId, (totals.get(parentId) ?? 0) + (totals.get(node._id) ?? 0));
     }
-    totals.set(node.parentId, (totals.get(node.parentId) ?? 0) + (totals.get(node._id) ?? 0));
   }
 
   const rows = categories.map((category) => ({
     categoryId: category._id,
-    ...(category.parentId ? { parentId: category.parentId } : {}),
+    ...(category.parentIds?.length ? { parentIds: category.parentIds } : {}),
     name: category.name,
-    type: category.type,
     total: totals.get(category._id) ?? 0,
     isLeaf: (childrenMap.get(category._id) ?? []).length === 0,
   }));
@@ -469,8 +472,6 @@ export const listVisibleTransactions = query({
         v.literal("income"),
         v.literal("expense"),
         v.literal("transfer"),
-        v.literal("loan_payment"),
-        v.literal("saving"),
       ),
     ),
     splitGroupId: v.optional(v.string()),
@@ -537,8 +538,6 @@ export const listVisibleDashboardData = query({
           monthKey: args.monthKey,
           income: 0,
           expense: 0,
-          savings: 0,
-          loanPayments: 0,
           netBalance: 0,
           categories: [],
         },
@@ -578,8 +577,6 @@ export const listVisibleDashboardData = query({
       let income = 0;
       let expense = 0;
       let creditExpense = 0;
-      let savingsTotal = 0;
-      let loanPayments = 0;
       const baseTotals = new Map<Id<"finance_categories">, number>();
       const accountTypeMap = new Map<Id<"finance_accounts">, string>();
       for (const account of ownedAccounts) {
@@ -602,8 +599,6 @@ export const listVisibleDashboardData = query({
             expense += tx.amount;
           }
         }
-        if (tx.kind === "saving") savingsTotal += tx.amount;
-        if (tx.kind === "loan_payment") loanPayments += tx.amount;
         if (!tx.categoryId) continue;
 
         baseTotals.set(tx.categoryId, (baseTotals.get(tx.categoryId) ?? 0) + tx.amount);
@@ -614,9 +609,7 @@ export const listVisibleDashboardData = query({
         income,
         expense,
         creditExpense,
-        savings: savingsTotal,
-        loanPayments,
-        netBalance: income - expense - savingsTotal - loanPayments,
+        netBalance: income - expense,
         categories: groupTotalsByCategory(categories, baseTotals).rows,
       };
 
@@ -641,7 +634,7 @@ export const listVisibleDashboardData = query({
 
       const paidByLoan = new Map<Id<"finance_loans">, number>();
       for (const tx of allTransactions) {
-        if (tx.kind !== "loan_payment" || !tx.loanId) {
+        if (!(tx.kind === "expense" && tx.loanId)) {
           continue;
         }
 
@@ -724,8 +717,6 @@ export const listVisibleDashboardData = query({
     let income = 0;
     let expense = 0;
     let creditExpense = 0;
-    let savingsTotal = 0;
-    let loanPayments = 0;
     const baseTotals = new Map<Id<"finance_categories">, number>();
     const accountTypeMap = new Map<Id<"finance_accounts">, string>();
     for (const account of accounts) {
@@ -748,8 +739,6 @@ export const listVisibleDashboardData = query({
           expense += tx.amount;
         }
       }
-      if (tx.kind === "saving") savingsTotal += tx.amount;
-      if (tx.kind === "loan_payment") loanPayments += tx.amount;
       if (!tx.categoryId) continue;
 
       baseTotals.set(tx.categoryId, (baseTotals.get(tx.categoryId) ?? 0) + tx.amount);
@@ -760,9 +749,7 @@ export const listVisibleDashboardData = query({
       income,
       expense,
       creditExpense,
-      savings: savingsTotal,
-      loanPayments,
-      netBalance: income - expense - savingsTotal - loanPayments,
+      netBalance: income - expense,
       categories: groupTotalsByCategory(categories, baseTotals).rows,
     };
 
@@ -787,7 +774,7 @@ export const listVisibleDashboardData = query({
 
     const paidByLoan = new Map<Id<"finance_loans">, number>();
     for (const tx of allTransactions) {
-      if (tx.kind !== "loan_payment" || !tx.loanId) {
+      if (!(tx.kind === "expense" && tx.loanId)) {
         continue;
       }
 
@@ -815,7 +802,7 @@ export const listVisibleDashboardData = query({
 
     const savingsByGoal = new Map<Id<"finance_savings">, number>();
     for (const tx of allTransactions) {
-      if (tx.kind !== "saving" || !tx.savingId) {
+      if (!(tx.kind === "expense" && tx.savingId)) {
         continue;
       }
 

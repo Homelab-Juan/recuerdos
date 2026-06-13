@@ -6,8 +6,6 @@ export const FINANCE_TRANSACTION_ICONS: Record<string, string> = {
   income: '💼',
   expense: '🛒',
   transfer: '↔️',
-  saving: '💙',
-  loan_payment: '🏠',
   initial_balance: '🏁',
   Alimentación: '🛒',
   Transporte: '⛽',

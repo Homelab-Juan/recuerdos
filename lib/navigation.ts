@@ -16,6 +16,5 @@ export const FINANCE_NAV_ITEMS = [
   { href: '/finance/movimientos', label: 'finance.transactions' as const },
   { href: '/finance/planificacion', label: 'finance.planning' as const },
   { href: '/finance/presupuesto', label: 'finance.budget_tab' as const },
-  { href: '/finance/categorias', label: 'finance.categories' as const },
   { href: '/finance/cuentas', label: 'finance.accounts' as const },
 ] as const;

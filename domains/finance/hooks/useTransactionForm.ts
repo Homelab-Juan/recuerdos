@@ -223,15 +223,13 @@ export function useTransactionForm(
     } catch (e) {
       devFinanceLog('form_submit_fail', { ms: Date.now() - t0, error: String(e) });
       const errorMessage = e instanceof Error ? e.message : (typeof e === 'object' && e !== null && 'message' in e ? String(e.message) : 'Failed to save transaction');
-      const userFriendlyMessage = errorMessage.includes('Categoria incompatible')
-        ? 'La categoría seleccionada no es compatible con el tipo de transacción'
-        : errorMessage.includes('mismo scope')
-          ? 'La cuenta y la categoría deben ser del mismo ámbito (personal o grupo)'
-          : errorMessage.includes('no encontrado')
-            ? 'La cuenta o categoría seleccionada ya no está disponible'
-            : errorMessage.includes('saldo inicial')
-              ? 'El saldo inicial no se puede eliminar, solo modificar'
-              : errorMessage;
+      const userFriendlyMessage = errorMessage.includes('mismo scope')
+        ? 'La cuenta y la categoría deben ser del mismo ámbito (personal o grupo)'
+        : errorMessage.includes('no encontrado')
+          ? 'La cuenta o categoría seleccionada ya no está disponible'
+          : errorMessage.includes('saldo inicial')
+            ? 'El saldo inicial no se puede eliminar, solo modificar'
+            : errorMessage;
       setError(userFriendlyMessage);
       return false;
     } finally {

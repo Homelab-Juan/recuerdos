@@ -5,13 +5,11 @@ import { ensureDayKey } from "../shared/dateUtils";
 import { getUserGroupIds, requireGroupMembership } from "./scope";
 import {
   assertSameScope,
-  assertTransactionCategoryCompatibility,
   coerceTransactionFromDoc,
   dayKeyToUtcMs,
   MAX_SCOPED_QUERY_ROWS,
   normalizeExternalRef,
   normalizeParticipants,
-  readCategoryData,
   requireAccessibleAccount,
   requireAccessibleCategory,
   requireOwnedLoan,
@@ -37,8 +35,6 @@ export const updateTransaction = mutation({
         v.literal("income"),
         v.literal("expense"),
         v.literal("transfer"),
-        v.literal("loan_payment"),
-        v.literal("saving"),
         v.literal("initial_balance"),
       ),
     ),
@@ -118,8 +114,6 @@ export const updateTransaction = mutation({
       } else {
         assertSameScope("La categoria", nextGroupId, category.groupId);
       }
-      const categoryData = readCategoryData(category);
-      assertTransactionCategoryCompatibility(next.kind, categoryData.type);
     }
 
     if (next.kind === "transfer") {
@@ -131,14 +125,12 @@ export const updateTransaction = mutation({
       assertSameScope("La cuenta destino", nextGroupId, toAccount.groupId);
     }
 
-    if (next.kind === "loan_payment") {
-      if (!next.loanId) throw new Error("Los pagos de prestamo requieren loanId");
+    if (next.loanId) {
       const loan = await requireOwnedLoan(ctx, transactionUserId, userGroupIds, next.loanId);
       assertSameScope("El prestamo", nextGroupId, loan.groupId);
     }
 
-    if (next.kind === "saving") {
-      if (!next.savingId) throw new Error("Los aportes de ahorro requieren savingId");
+    if (next.savingId) {
       const saving = await requireOwnedSaving(ctx, transactionUserId, userGroupIds, next.savingId);
       assertSameScope("La meta de ahorro", nextGroupId, saving.groupId);
     }
@@ -183,8 +175,8 @@ export const updateTransaction = mutation({
       name: next.name,
       categoryId: next.categoryId,
       toAccountId: next.kind === "transfer" ? next.toAccountId : undefined,
-      loanId: next.kind === "loan_payment" ? next.loanId : undefined,
-      savingId: next.kind === "saving" ? next.savingId : undefined,
+      loanId: next.loanId,
+      savingId: next.savingId,
       kind: next.kind,
       amount: next.amount,
       splitGroupId: next.splitGroupId,

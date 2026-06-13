@@ -3,7 +3,6 @@ export { useAccounts } from './useAccounts';
 export { useCategoryForm } from './useCategoryForm';
 export { useFinanceDashboard } from './useFinanceDashboard';
 export { useFinanceGoals, useFinanceGoalsProgress } from './useFinanceGoals';
-export { useLoanForm } from './useLoanForm';
 export { useFinanceOverview } from './useFinanceOverview';
 export { useFinanceScope } from './useFinanceScope';
 export { useFinanceScreen } from './useFinanceScreen';

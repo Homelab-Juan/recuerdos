@@ -110,13 +110,6 @@ export function OverviewScreen() {
               cardStyle={styles.statCard}
               contentAlign="center"
             />
-            <StatCard
-              label={`🛡️ ${t('finance.savings').toUpperCase()}`}
-              value={formatFinanceAmount(summary?.effectiveSavings ?? summary?.savings ?? 0)}
-              labelNumberOfLines={2}
-              cardStyle={styles.statCard}
-              contentAlign="center"
-            />
             {overview.isToday ? (
               <StatCard
                 label={`☕ ${t('finance.today_expenses').toUpperCase()}`}
@@ -138,7 +131,7 @@ export function OverviewScreen() {
             ) : null}
             <StatCard
               label={`🔥 ${t('finance.fixed_costs').toUpperCase()}`}
-              value={formatFinanceAmount(summary?.effectiveFijos ?? summary?.effectiveLoanPayments ?? 0)}
+              value={formatFinanceAmount(summary?.effectiveFijos ?? 0)}
               labelNumberOfLines={2}
               cardStyle={styles.statCard}
               contentAlign="center"
