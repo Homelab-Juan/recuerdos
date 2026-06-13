@@ -36,6 +36,10 @@ type RecurringRow = {
   kind: string;
   frequency: string;
   dayOfMonth: number;
+  dayOfWeek?: number;
+  daysOfMonth?: number[];
+  interval?: number;
+  monthOfYear?: number;
   hour: number;
   accountId: string;
   categoryId: string;
@@ -91,9 +95,49 @@ function LoanProgressRow({ loan, onEdit }: { loan: LoanRow; onEdit: () => void }
   );
 }
 
+function getFrequencyLabel(recurring: RecurringRow): string {
+  const freq = recurring.frequency;
+  switch (freq) {
+    case 'daily':
+      return t('finance.frequency_daily');
+    case 'weekly': {
+      const dayNames = [
+        t('finance.sunday'), t('finance.monday'), t('finance.tuesday'),
+        t('finance.wednesday'), t('finance.thursday'), t('finance.friday'), t('finance.saturday'),
+      ];
+      return `${t('finance.frequency_weekly')} · ${dayNames[recurring.dayOfWeek ?? 1]}`;
+    }
+    case 'semiMonthly':
+      return `${t('finance.frequency_semiMonthly')} · ${(recurring.daysOfMonth ?? [1, 15]).join(', ')}`;
+    case 'monthly': {
+      const dayLabel = recurring.dayOfMonth === 0 ? t('finance.last_day') : `${recurring.dayOfMonth}`;
+      return `${t('finance.frequency_monthly')} · ${t('finance.day')} ${dayLabel}`;
+    }
+    case 'intervalMonths':
+      return `${t('finance.every_n_months').replace('N', String(recurring.interval ?? 2))} · ${t('finance.day')} ${recurring.dayOfMonth}`;
+    case 'yearly': {
+      const monthNames = [
+        '', t('finance.january'), t('finance.february'), t('finance.march'), t('finance.april'),
+        t('finance.may'), t('finance.june'), t('finance.july'), t('finance.august'),
+        t('finance.september'), t('finance.october'), t('finance.november'), t('finance.december'),
+      ];
+      return `${t('finance.frequency_yearly')} · ${monthNames[recurring.monthOfYear ?? 1]} ${recurring.dayOfMonth}`;
+    }
+    case 'intervalYears': {
+      const monthNames = [
+        '', t('finance.january'), t('finance.february'), t('finance.march'), t('finance.april'),
+        t('finance.may'), t('finance.june'), t('finance.july'), t('finance.august'),
+        t('finance.september'), t('finance.october'), t('finance.november'), t('finance.december'),
+      ];
+      return `${t('finance.every_n_years').replace('N', String(recurring.interval ?? 2))} · ${monthNames[recurring.monthOfYear ?? 1]} ${recurring.dayOfMonth}`;
+    }
+    default:
+      return `${t('finance.frequency_monthly')} · ${t('finance.day')} ${recurring.dayOfMonth}`;
+  }
+}
+
 function RecurringRowItem({ recurring, onEdit }: { recurring: RecurringRow; onEdit: () => void }) {
   const { colors } = useTheme();
-  const dayLabel = recurring.dayOfMonth === 0 ? t('finance.last_day') : `${recurring.dayOfMonth}`;
   return (
     <Pressable onPress={onEdit}>
       <ThemedCard style={styles.budgetRow}>
@@ -101,7 +145,7 @@ function RecurringRowItem({ recurring, onEdit }: { recurring: RecurringRow; onEd
           <View style={styles.budgetRowLeft}>
             <Body style={styles.budgetName}>{recurring.name}</Body>
             <Caption color="subtext" style={styles.budgetMeta}>
-              {t('finance.monthly')} · {t('finance.day')} {dayLabel}
+              {getFrequencyLabel(recurring)}
             </Caption>
           </View>
           <View style={styles.budgetRowRight}>
@@ -153,6 +197,11 @@ export function PlanificacionScreen() {
       recurringId: loan.recurringId as any,
       dayOfMonth: recurring?.dayOfMonth,
       categoryId: (recurring?.categoryId ?? undefined) as any,
+      frequency: (recurring?.frequency as any) ?? 'monthly',
+      dayOfWeek: recurring?.dayOfWeek,
+      daysOfMonth: recurring?.daysOfMonth,
+      interval: recurring?.interval,
+      monthOfYear: recurring?.monthOfYear,
     });
     setShowLoanModal(true);
   };
@@ -163,7 +212,12 @@ export function PlanificacionScreen() {
       name: recurring.name,
       amount: recurring.amount,
       kind: recurring.kind as any,
+      frequency: recurring.frequency as any,
       dayOfMonth: recurring.dayOfMonth,
+      dayOfWeek: recurring.dayOfWeek,
+      daysOfMonth: recurring.daysOfMonth,
+      interval: recurring.interval,
+      monthOfYear: recurring.monthOfYear,
       hour: recurring.hour,
       accountId: recurring.accountId as any,
       categoryId: recurring.categoryId as any,

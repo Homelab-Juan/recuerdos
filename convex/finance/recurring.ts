@@ -11,18 +11,95 @@ const RECURRING_KINDS = ["income", "expense"] as const;
 const RECURRING_KIND_SET = new Set<string>(RECURRING_KINDS);
 const MAX_SCOPED_QUERY_ROWS = 300;
 
+const RECURRING_FREQUENCIES = [
+  "daily",
+  "weekly",
+  "semiMonthly",
+  "monthly",
+  "intervalMonths",
+  "yearly",
+  "intervalYears",
+] as const;
+const RECURRING_FREQUENCY_SET = new Set<string>(RECURRING_FREQUENCIES);
+
+export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
+
 export type FinanceRecurringData = {
   name: string;
   amount: number;
   kind: (typeof RECURRING_KINDS)[number];
-  frequency: "monthly";
+  frequency: RecurringFrequency;
   dayOfMonth: number;
+  dayOfWeek?: number;
+  daysOfMonth?: number[];
+  interval?: number;
+  monthOfYear?: number;
   hour: number | undefined;
   accountId: Id<"finance_accounts">;
   categoryId: Id<"finance_categories">;
   loanId?: Id<"finance_loans">;
   groupId?: Id<"finance_groups">;
 };
+
+export function getMonthlyAmount(r: { frequency: RecurringFrequency; amount: number; interval?: number }): number {
+  switch (r.frequency) {
+    case "daily":
+      return r.amount * 30.44;
+    case "weekly":
+      return r.amount * 4.33;
+    case "semiMonthly":
+      return r.amount * 2;
+    case "monthly":
+      return r.amount;
+    case "intervalMonths":
+      return r.amount / (r.interval ?? 1);
+    case "yearly":
+      return r.amount / 12;
+    case "intervalYears":
+      return r.amount / ((r.interval ?? 1) * 12);
+  }
+}
+
+function validateFrequencyArgs(
+  frequency: RecurringFrequency,
+  dayOfMonth: number,
+  dayOfWeek: number | undefined,
+  daysOfMonth: number[] | undefined,
+  interval: number | undefined,
+  monthOfYear: number | undefined,
+): void {
+  if (!RECURRING_FREQUENCY_SET.has(frequency)) throw new Error("Frecuencia invalida");
+
+  switch (frequency) {
+    case "daily":
+      break;
+    case "weekly":
+      if (dayOfWeek === undefined || dayOfWeek < 0 || dayOfWeek > 6) throw new Error("Dia de la semana invalido");
+      break;
+    case "semiMonthly":
+      if (!daysOfMonth || daysOfMonth.length !== 2) throw new Error("Se requieren exactamente 2 dias del mes");
+      for (const d of daysOfMonth) {
+        if (d < 1 || d > 31) throw new Error("Dia del mes invalido");
+      }
+      break;
+    case "monthly":
+      if (dayOfMonth < 0 || dayOfMonth > 31) throw new Error("Dia del mes invalido");
+      break;
+    case "intervalMonths":
+      if (dayOfMonth < 0 || dayOfMonth > 31) throw new Error("Dia del mes invalido");
+      if (interval === undefined || interval < 2) throw new Error("Intervalo invalido");
+      break;
+    case "yearly":
+      if (dayOfMonth < 1 || dayOfMonth > 31) throw new Error("Dia del mes invalido");
+      if (monthOfYear === undefined || monthOfYear < 1 || monthOfYear > 12) throw new Error("Mes invalido");
+      break;
+    case "intervalYears":
+      if (dayOfMonth < 1 || dayOfMonth > 31) throw new Error("Dia del mes invalido");
+      if (monthOfYear === undefined || monthOfYear < 1 || monthOfYear > 12) throw new Error("Mes invalido");
+      if (interval === undefined || interval < 2) throw new Error("Intervalo invalido");
+      break;
+  }
+}
 
 function assertUserHasAccess(
   record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
@@ -55,6 +132,10 @@ function readRecurringData(item: Doc<"finance_recurring">): FinanceRecurringData
     kind: item.kind,
     frequency: item.frequency,
     dayOfMonth: item.dayOfMonth,
+    ...(item.dayOfWeek !== undefined ? { dayOfWeek: item.dayOfWeek } : {}),
+    ...(item.daysOfMonth ? { daysOfMonth: item.daysOfMonth } : {}),
+    ...(item.interval !== undefined ? { interval: item.interval } : {}),
+    ...(item.monthOfYear !== undefined ? { monthOfYear: item.monthOfYear } : {}),
     hour: item.hour,
     accountId: item.accountId,
     categoryId: item.categoryId,
@@ -131,7 +212,20 @@ export const createRecurring = mutation({
     loanId: v.optional(v.id("finance_loans")),
     amount: v.number(),
     kind: v.union(v.literal("income"), v.literal("expense")),
+    frequency: v.union(
+      v.literal("daily"),
+      v.literal("weekly"),
+      v.literal("semiMonthly"),
+      v.literal("monthly"),
+      v.literal("intervalMonths"),
+      v.literal("yearly"),
+      v.literal("intervalYears"),
+    ),
     dayOfMonth: v.number(),
+    dayOfWeek: v.optional(v.number()),
+    daysOfMonth: v.optional(v.array(v.number())),
+    interval: v.optional(v.number()),
+    monthOfYear: v.optional(v.number()),
     hour: v.number(),
   },
   handler: async (ctx, args) => {
@@ -141,9 +235,9 @@ export const createRecurring = mutation({
       await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
     }
     if (!(args.amount > 0)) throw new Error("Importe invalido");
-    if (args.dayOfMonth < 0 || args.dayOfMonth > 31) throw new Error("Dia del mes invalido");
     if (args.hour < 0 || args.hour > 23) throw new Error("Hora invalida");
     if (!RECURRING_KIND_SET.has(args.kind)) throw new Error("Tipo invalido");
+    validateFrequencyArgs(args.frequency, args.dayOfMonth, args.dayOfWeek, args.daysOfMonth, args.interval, args.monthOfYear);
 
     const now = Date.now();
     const id = await ctx.db.insert("finance_recurring", {
@@ -155,8 +249,12 @@ export const createRecurring = mutation({
       name: args.name.trim(),
       amount: args.amount,
       kind: args.kind,
-      frequency: "monthly",
+      frequency: args.frequency,
       dayOfMonth: args.dayOfMonth,
+      dayOfWeek: args.dayOfWeek,
+      daysOfMonth: args.daysOfMonth,
+      interval: args.interval,
+      monthOfYear: args.monthOfYear,
       hour: args.hour,
       isActive: true,
       isDeleted: false,
@@ -168,7 +266,7 @@ export const createRecurring = mutation({
       const category = await ctx.db.get(args.categoryId);
       if (category && !category.isDeleted) {
         await ctx.db.patch(args.categoryId, {
-          monthlyBudget: args.amount,
+          monthlyBudget: getMonthlyAmount({ frequency: args.frequency, amount: args.amount, interval: args.interval }),
           updatedAt: now,
         });
       }
@@ -187,7 +285,20 @@ export const updateRecurring = mutation({
     name: v.optional(v.string()),
     amount: v.optional(v.number()),
     kind: v.optional(v.union(v.literal("income"), v.literal("expense"))),
+    frequency: v.optional(v.union(
+      v.literal("daily"),
+      v.literal("weekly"),
+      v.literal("semiMonthly"),
+      v.literal("monthly"),
+      v.literal("intervalMonths"),
+      v.literal("yearly"),
+      v.literal("intervalYears"),
+    )),
     dayOfMonth: v.optional(v.number()),
+    dayOfWeek: v.optional(v.number()),
+    daysOfMonth: v.optional(v.array(v.number())),
+    interval: v.optional(v.number()),
+    monthOfYear: v.optional(v.number()),
     hour: v.optional(v.number()),
     isActive: v.optional(v.boolean()),
   },
@@ -207,13 +318,18 @@ export const updateRecurring = mutation({
     const nextName = args.name !== undefined ? args.name.trim() : recurring.name;
     const nextAmount = args.amount ?? recurring.amount;
     const nextKind = args.kind ?? recurring.kind;
+    const nextFrequency = args.frequency ?? recurring.frequency;
     const nextDayOfMonth = args.dayOfMonth ?? recurring.dayOfMonth;
+    const nextDayOfWeek = args.dayOfWeek ?? recurring.dayOfWeek;
+    const nextDaysOfMonth = args.daysOfMonth ?? recurring.daysOfMonth;
+    const nextInterval = args.interval ?? recurring.interval;
+    const nextMonthOfYear = args.monthOfYear ?? recurring.monthOfYear;
     const nextHour = args.hour ?? recurring.hour ?? 9;
 
     if (!(nextAmount > 0)) throw new Error("Importe invalido");
-    if (nextDayOfMonth < 0 || nextDayOfMonth > 31) throw new Error("Dia del mes invalido");
     if (nextHour < 0 || nextHour > 23) throw new Error("Hora invalida");
     if (!RECURRING_KIND_SET.has(nextKind)) throw new Error("Tipo invalido");
+    validateFrequencyArgs(nextFrequency, nextDayOfMonth, nextDayOfWeek, nextDaysOfMonth, nextInterval, nextMonthOfYear);
 
     const now = Date.now();
 
@@ -224,7 +340,12 @@ export const updateRecurring = mutation({
       name: nextName,
       amount: nextAmount,
       kind: nextKind,
+      frequency: nextFrequency,
       dayOfMonth: nextDayOfMonth,
+      dayOfWeek: nextDayOfWeek,
+      daysOfMonth: nextDaysOfMonth,
+      interval: nextInterval,
+      monthOfYear: nextMonthOfYear,
       hour: nextHour,
       isActive: args.isActive ?? recurring.isActive,
       updatedAt: now,
@@ -243,7 +364,7 @@ export const updateRecurring = mutation({
       const category = await ctx.db.get(finalCategoryId);
       if (category && !category.isDeleted) {
         await ctx.db.patch(finalCategoryId, {
-          monthlyBudget: nextAmount,
+          monthlyBudget: getMonthlyAmount({ frequency: nextFrequency, amount: nextAmount, interval: nextInterval }),
           updatedAt: now,
         });
       }
@@ -323,6 +444,10 @@ export const listRecurring = query({
           kind: data.kind,
           frequency: data.frequency,
           dayOfMonth: data.dayOfMonth,
+          ...(data.dayOfWeek !== undefined ? { dayOfWeek: data.dayOfWeek } : {}),
+          ...(data.daysOfMonth ? { daysOfMonth: data.daysOfMonth } : {}),
+          ...(data.interval !== undefined ? { interval: data.interval } : {}),
+          ...(data.monthOfYear !== undefined ? { monthOfYear: data.monthOfYear } : {}),
           hour: data.hour,
           accountId: data.accountId,
           categoryId: data.categoryId,

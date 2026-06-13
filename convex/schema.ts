@@ -436,7 +436,8 @@ const schema = defineSchema({
     .index("by_group_time", ["groupId", "occurredAt"])
     .index("by_group_account_time", ["groupId", "accountId", "occurredAt"])
     .index("by_group_splitGroup", ["groupId", "splitGroupId"])
-    .index("by_recurringId", ["recurringId"]),
+    .index("by_recurringId", ["recurringId"])
+    .index("by_recurringId_dayKey", ["recurringId", "dayKey"]),
 
   finance_groups: defineTable({
     name: v.string(),
@@ -514,8 +515,20 @@ const schema = defineSchema({
     name: v.string(),
     amount: v.number(),
     kind: v.union(v.literal("income"), v.literal("expense")),
-    frequency: v.literal("monthly"),
+    frequency: v.union(
+      v.literal("daily"),
+      v.literal("weekly"),
+      v.literal("semiMonthly"),
+      v.literal("monthly"),
+      v.literal("intervalMonths"),
+      v.literal("yearly"),
+      v.literal("intervalYears"),
+    ),
     dayOfMonth: v.number(),
+    dayOfWeek: v.optional(v.number()),
+    daysOfMonth: v.optional(v.array(v.number())),
+    interval: v.optional(v.number()),
+    monthOfYear: v.optional(v.number()),
     hour: v.number(),
     isActive: v.boolean(),
     isDeleted: v.boolean(),

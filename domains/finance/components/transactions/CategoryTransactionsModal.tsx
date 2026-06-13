@@ -106,6 +106,11 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
       amount: r.amount,
       actualAmount: r.actualAmount ?? 0,
       dayOfMonth: r.dayOfMonth,
+      frequency: r.frequency,
+      dayOfWeek: r.dayOfWeek,
+      daysOfMonth: r.daysOfMonth,
+      interval: r.interval,
+      monthOfYear: r.monthOfYear,
       kind: r.kind,
     }));
   }, [categoryId, recurringStatus, kind, isDescendantOf]);
@@ -230,11 +235,20 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   );
 }
 
-function PendingRecurringRow({ item }: { item: { recurringId: string; name: string; amount: number; actualAmount: number; dayOfMonth: number; kind: string } }) {
+function PendingRecurringRow({ item }: { item: { recurringId: string; name: string; amount: number; actualAmount: number; dayOfMonth: number; frequency?: string; dayOfWeek?: number; daysOfMonth?: number[]; interval?: number; monthOfYear?: number; kind: string } }) {
   const { colors } = useTheme();
   const isIncome = item.kind === 'income';
   const pendingAmount = item.amount - item.actualAmount;
   const amountColor = isIncome ? colors.success : colors.danger;
+
+  const freq = item.frequency ?? 'monthly';
+  let freqLabel = t('finance.frequency_monthly');
+  if (freq === 'daily') freqLabel = t('finance.frequency_daily');
+  else if (freq === 'weekly') freqLabel = t('finance.frequency_weekly');
+  else if (freq === 'semiMonthly') freqLabel = t('finance.frequency_semiMonthly');
+  else if (freq === 'intervalMonths') freqLabel = t('finance.every_n_months').replace('N', String(item.interval ?? 2));
+  else if (freq === 'yearly') freqLabel = t('finance.frequency_yearly');
+  else if (freq === 'intervalYears') freqLabel = t('finance.every_n_years').replace('N', String(item.interval ?? 2));
 
   return (
     <View style={[styles.row, { borderTopColor: colors.border, opacity: 0.6 }]}>
@@ -244,7 +258,7 @@ function PendingRecurringRow({ item }: { item: { recurringId: string; name: stri
       <View style={styles.info}>
         <Body style={styles.name}>{item.name}</Body>
         <Caption color="subtext" style={styles.meta}>
-          {`${t('finance.budget_pending')} · ${t('finance.day_of_month')} ${item.dayOfMonth}`}
+          {`${t('finance.budget_pending')} · ${freqLabel}`}
         </Caption>
       </View>
       <Body style={[styles.amount, { color: amountColor }]}>

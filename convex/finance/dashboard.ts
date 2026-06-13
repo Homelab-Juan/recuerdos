@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getFinanceAccounts } from "./accounts";
+import { getMonthlyAmount } from "./recurring";
 import { getFinanceCategories } from "./categories";
 import { getFinanceLoans } from "./loans";
 import { getFinanceRecurring } from "./recurring";
@@ -506,7 +507,7 @@ export const getFinanceDashboard = query({
     const loansTotalMonthlyPayment = activeLoans.reduce((sum, loan) => sum + loan.monthlyPayment, 0);
 
     const nonLoanRecurring = recurringDocs.filter((r) => !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income");
-    const recurringBudget = nonLoanRecurring.reduce((sum, r) => sum + r.amount, 0);
+    const recurringBudget = nonLoanRecurring.reduce((sum, r) => sum + getMonthlyAmount(r), 0);
     const nonLoanRecurringIds = new Set(nonLoanRecurring.map((r) => r._id));
 
     let recurringActual = 0;
@@ -522,7 +523,7 @@ export const getFinanceDashboard = query({
     let recurringEffectiveCost = 0;
     for (const r of nonLoanRecurring) {
       const actual = allRecurringTxById.get(r._id);
-      recurringEffectiveCost += actual !== undefined ? actual : r.amount;
+      recurringEffectiveCost += actual !== undefined ? actual : getMonthlyAmount(r);
     }
 
     let effectiveIncome = income;
@@ -531,8 +532,9 @@ export const getFinanceDashboard = query({
       if (r.isDeleted || !r.isActive) continue;
       if (r.loanId) continue;
       if (allRecurringTxById.has(r._id)) continue;
-      if (r.kind === 'income') effectiveIncome += r.amount;
-      if (r.kind === 'expense') effectiveExpense += r.amount;
+      const monthly = getMonthlyAmount(r);
+      if (r.kind === 'income') effectiveIncome += monthly;
+      if (r.kind === 'expense') effectiveExpense += monthly;
     }
     for (const loan of activeLoans) {
       if (!paidByLoan.has(loan._id)) effectiveExpense += loan.monthlyPayment;
@@ -764,7 +766,7 @@ export const getFinanceDashboardAsOf = query({
     const loansTotalMonthlyPayment = activeLoans.reduce((sum, loan) => sum + loan.monthlyPayment, 0);
 
     const nonLoanRecurring = recurringDocs.filter((r) => !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income");
-    const recurringBudget = nonLoanRecurring.reduce((sum, r) => sum + r.amount, 0);
+    const recurringBudget = nonLoanRecurring.reduce((sum, r) => sum + getMonthlyAmount(r), 0);
     const nonLoanRecurringIds = new Set(nonLoanRecurring.map((r) => r._id));
 
     let recurringActual = 0;
@@ -780,7 +782,7 @@ export const getFinanceDashboardAsOf = query({
     let recurringEffectiveCost = 0;
     for (const r of nonLoanRecurring) {
       const actual = allRecurringTxById.get(r._id);
-      recurringEffectiveCost += actual !== undefined ? actual : r.amount;
+      recurringEffectiveCost += actual !== undefined ? actual : getMonthlyAmount(r);
     }
 
     let effectiveIncome = income;
@@ -789,8 +791,9 @@ export const getFinanceDashboardAsOf = query({
       if (r.isDeleted || !r.isActive) continue;
       if (r.loanId) continue;
       if (allRecurringTxById.has(r._id)) continue;
-      if (r.kind === 'income') effectiveIncome += r.amount;
-      if (r.kind === 'expense') effectiveExpense += r.amount;
+      const monthly = getMonthlyAmount(r);
+      if (r.kind === 'income') effectiveIncome += monthly;
+      if (r.kind === 'expense') effectiveExpense += monthly;
     }
     for (const loan of activeLoans) {
       if (!paidByLoan.has(loan._id)) effectiveExpense += loan.monthlyPayment;

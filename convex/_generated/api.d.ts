@@ -10,7 +10,9 @@
 
 import type * as auth from "../auth.js";
 import type * as authHelpers from "../authHelpers.js";
+import type * as crons from "../crons.js";
 import type * as finance_accounts from "../finance/accounts.js";
+import type * as finance_autoRecurring from "../finance/autoRecurring.js";
 import type * as finance_categories from "../finance/categories.js";
 import type * as finance_createTransaction from "../finance/createTransaction.js";
 import type * as finance_dashboard from "../finance/dashboard.js";
@@ -82,7 +84,9 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   authHelpers: typeof authHelpers;
+  crons: typeof crons;
   "finance/accounts": typeof finance_accounts;
+  "finance/autoRecurring": typeof finance_autoRecurring;
   "finance/categories": typeof finance_categories;
   "finance/createTransaction": typeof finance_createTransaction;
   "finance/dashboard": typeof finance_dashboard;

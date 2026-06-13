@@ -7,7 +7,43 @@ import { useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 
 import type { UseLoanFormReturn } from '../../hooks/useLoanForm';
+import type { RecurringFrequency } from '../../hooks/useRecurringForm';
 import { OptionChipGroup } from './OptionChipGroup';
+
+const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
+  { value: 'daily', label: t('finance.frequency_daily') },
+  { value: 'weekly', label: t('finance.frequency_weekly') },
+  { value: 'semiMonthly', label: t('finance.frequency_semiMonthly') },
+  { value: 'monthly', label: t('finance.frequency_monthly') },
+  { value: 'intervalMonths', label: t('finance.frequency_intervalMonths') },
+  { value: 'yearly', label: t('finance.frequency_yearly') },
+  { value: 'intervalYears', label: t('finance.frequency_intervalYears') },
+];
+
+const DAY_OF_WEEK_OPTIONS = [
+  { value: '1', label: t('finance.monday') },
+  { value: '2', label: t('finance.tuesday') },
+  { value: '3', label: t('finance.wednesday') },
+  { value: '4', label: t('finance.thursday') },
+  { value: '5', label: t('finance.friday') },
+  { value: '6', label: t('finance.saturday') },
+  { value: '0', label: t('finance.sunday') },
+];
+
+const MONTH_OPTIONS = [
+  { value: '1', label: t('finance.january') },
+  { value: '2', label: t('finance.february') },
+  { value: '3', label: t('finance.march') },
+  { value: '4', label: t('finance.april') },
+  { value: '5', label: t('finance.may') },
+  { value: '6', label: t('finance.june') },
+  { value: '7', label: t('finance.july') },
+  { value: '8', label: t('finance.august') },
+  { value: '9', label: t('finance.september') },
+  { value: '10', label: t('finance.october') },
+  { value: '11', label: t('finance.november') },
+  { value: '12', label: t('finance.december') },
+];
 
 type LoanFormModalProps = {
   visible: boolean;
@@ -251,45 +287,114 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
         />
       )}
 
-      <View style={{ gap: 6 }}>
-        <Body color="subtext" style={{ letterSpacing: 1 }}>{t('finance.day_of_month')}</Body>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Input
-              label=""
-              value={form.isLastDay ? '' : form.dayOfMonth === '0' ? '' : form.dayOfMonth}
-              onChangeText={(v) => {
-                form.setIsLastDay(false);
-                form.setDayOfMonth(v);
-              }}
-              placeholder="1-31"
-              keyboardType="number-pad"
-              editable={!isReadOnly && !form.isLastDay}
-              style={form.isLastDay ? { opacity: 0.4 } : undefined}
-            />
-          </View>
-          <View style={{ flex: 1, justifyContent: 'center' }}>
-            <Chip
-              selected={form.isLastDay}
-              selectedBackgroundColor={accentColor}
-              onPress={() => {
-                if (isReadOnly) return;
-                if (form.isLastDay) {
-                  form.setIsLastDay(false);
-                  form.setDayOfMonth('1');
-                } else {
-                  form.setIsLastDay(true);
-                  form.setDayOfMonth('0');
-                }
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.last_day')}</Body>
-              </View>
-            </Chip>
+      <OptionChipGroup
+        label={t('finance.frequency')}
+        value={form.frequency}
+        onChange={(value) => form.setFrequency(value as RecurringFrequency)}
+        options={FREQUENCY_OPTIONS}
+        selectedTint={accentColor}
+      />
+
+      {form.frequency === 'weekly' && (
+        <OptionChipGroup
+          label={t('finance.day_of_week')}
+          value={form.dayOfWeek}
+          onChange={form.setDayOfWeek}
+          options={DAY_OF_WEEK_OPTIONS}
+          selectedTint={accentColor}
+        />
+      )}
+
+      {form.frequency === 'semiMonthly' && (
+        <View style={{ gap: 6 }}>
+          <Body color="subtext" style={{ letterSpacing: 1 }}>{t('finance.days_of_month')}</Body>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Input
+                label=""
+                value={form.daysOfMonth[0]}
+                onChangeText={(v) => form.setDaysOfMonth([v, form.daysOfMonth[1]])}
+                placeholder="1-31"
+                keyboardType="number-pad"
+                editable={!isReadOnly}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Input
+                label=""
+                value={form.daysOfMonth[1]}
+                onChangeText={(v) => form.setDaysOfMonth([form.daysOfMonth[0], v])}
+                placeholder="1-31"
+                keyboardType="number-pad"
+                editable={!isReadOnly}
+              />
+            </View>
           </View>
         </View>
-      </View>
+      )}
+
+      {['monthly', 'intervalMonths', 'yearly', 'intervalYears'].includes(form.frequency) && (
+        <View style={{ gap: 6 }}>
+          <Body color="subtext" style={{ letterSpacing: 1 }}>{t('finance.day_of_month')}</Body>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Input
+                label=""
+                value={form.isLastDay ? '' : form.dayOfMonth === '0' ? '' : form.dayOfMonth}
+                onChangeText={(v) => {
+                  form.setIsLastDay(false);
+                  form.setDayOfMonth(v);
+                }}
+                placeholder="1-31"
+                keyboardType="number-pad"
+                editable={!isReadOnly && !form.isLastDay}
+                style={form.isLastDay ? { opacity: 0.4 } : undefined}
+              />
+            </View>
+            <View style={{ flex: 1, justifyContent: 'center' }}>
+              <Chip
+                selected={form.isLastDay}
+                selectedBackgroundColor={accentColor}
+                onPress={() => {
+                  if (isReadOnly) return;
+                  if (form.isLastDay) {
+                    form.setIsLastDay(false);
+                    form.setDayOfMonth('1');
+                  } else {
+                    form.setIsLastDay(true);
+                    form.setDayOfMonth('0');
+                  }
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.last_day')}</Body>
+                </View>
+              </Chip>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {['intervalMonths', 'intervalYears'].includes(form.frequency) && (
+        <Input
+          label={t('finance.interval')}
+          value={form.interval}
+          onChangeText={form.setInterval}
+          placeholder="2"
+          keyboardType="number-pad"
+          editable={!isReadOnly}
+        />
+      )}
+
+      {['yearly', 'intervalYears'].includes(form.frequency) && (
+        <OptionChipGroup
+          label={t('finance.month_of_year')}
+          value={form.monthOfYear}
+          onChange={form.setMonthOfYear}
+          options={MONTH_OPTIONS}
+          selectedTint={accentColor}
+        />
+      )}
 
       {categories && categories.length > 0 && (
         <OptionChipGroup

@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { ensureDayKey } from "../shared/dateUtils";
+import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
 import { listAllFinanceTransactions } from "./transactions";
@@ -11,6 +12,16 @@ import { listAllFinanceTransactions } from "./transactions";
 const LOAN_TYPES = ["external", "internal"] as const;
 const LOAN_TYPE_SET = new Set<string>(LOAN_TYPES);
 const MAX_SCOPED_QUERY_ROWS = 300;
+
+const FREQUENCY_VALIDATORS = v.union(
+  v.literal("daily"),
+  v.literal("weekly"),
+  v.literal("semiMonthly"),
+  v.literal("monthly"),
+  v.literal("intervalMonths"),
+  v.literal("yearly"),
+  v.literal("intervalYears"),
+);
 
 export type FinanceLoanData = {
   name: string;
@@ -158,6 +169,11 @@ export const createLoan = mutation({
     type: v.union(v.literal("external"), v.literal("internal")),
     dayOfMonth: v.number(),
     categoryId: v.id("finance_categories"),
+    frequency: v.optional(FREQUENCY_VALIDATORS),
+    dayOfWeek: v.optional(v.number()),
+    daysOfMonth: v.optional(v.array(v.number())),
+    interval: v.optional(v.number()),
+    monthOfYear: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -170,6 +186,8 @@ export const createLoan = mutation({
     if (!LOAN_TYPE_SET.has(args.type)) throw new Error("Tipo de prestamo invalido");
     if (args.dayOfMonth < 0 || args.dayOfMonth > 31) throw new Error("Dia del mes invalido");
     ensureDayKey(args.startDate);
+
+    const loanFrequency: RecurringFrequency = args.frequency ?? "monthly";
 
     const now = Date.now();
     const monthlyPayment = calculateMonthlyPayment(args.principal, args.interestRate, Math.round(args.termMonths));
@@ -198,8 +216,12 @@ export const createLoan = mutation({
       name: args.name.trim(),
       amount: monthlyPayment,
       kind: "expense",
-      frequency: "monthly",
+      frequency: loanFrequency,
       dayOfMonth: args.dayOfMonth,
+      dayOfWeek: args.dayOfWeek,
+      daysOfMonth: args.daysOfMonth,
+      interval: args.interval,
+      monthOfYear: args.monthOfYear,
       hour: 0,
       isActive: true,
       isDeleted: false,
@@ -212,7 +234,7 @@ export const createLoan = mutation({
     const category = await ctx.db.get(args.categoryId);
     if (category && !category.isDeleted) {
       await ctx.db.patch(args.categoryId, {
-        monthlyBudget: monthlyPayment,
+        monthlyBudget: getMonthlyAmount({ frequency: loanFrequency, amount: monthlyPayment, interval: args.interval }),
         updatedAt: now,
       });
     }
@@ -234,6 +256,11 @@ export const updateLoan = mutation({
     type: v.optional(v.union(v.literal("external"), v.literal("internal"))),
     dayOfMonth: v.optional(v.number()),
     categoryId: v.optional(v.id("finance_categories")),
+    frequency: v.optional(FREQUENCY_VALIDATORS),
+    dayOfWeek: v.optional(v.number()),
+    daysOfMonth: v.optional(v.array(v.number())),
+    interval: v.optional(v.number()),
+    monthOfYear: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -279,6 +306,9 @@ export const updateLoan = mutation({
       const oldCategoryId = oldRecurring?.categoryId;
       const finalCategoryId = args.categoryId ?? oldCategoryId;
 
+      const nextFrequency: RecurringFrequency = args.frequency ?? (oldRecurring?.frequency as RecurringFrequency) ?? "monthly";
+      const nextInterval = args.interval ?? oldRecurring?.interval;
+
       const patches: Record<string, unknown> = {
         name: nextName,
         amount: monthlyPayment,
@@ -287,6 +317,11 @@ export const updateLoan = mutation({
       };
       if (args.dayOfMonth !== undefined) patches.dayOfMonth = args.dayOfMonth;
       if (args.categoryId !== undefined) patches.categoryId = args.categoryId;
+      if (args.frequency !== undefined) patches.frequency = args.frequency;
+      if (args.dayOfWeek !== undefined) patches.dayOfWeek = args.dayOfWeek;
+      if (args.daysOfMonth !== undefined) patches.daysOfMonth = args.daysOfMonth;
+      if (args.interval !== undefined) patches.interval = args.interval;
+      if (args.monthOfYear !== undefined) patches.monthOfYear = args.monthOfYear;
       await ctx.db.patch(loan.recurringId, patches);
 
       if (oldCategoryId && args.categoryId !== undefined && oldCategoryId !== args.categoryId) {
@@ -303,12 +338,13 @@ export const updateLoan = mutation({
         const finalCat = await ctx.db.get(finalCategoryId);
         if (finalCat && !finalCat.isDeleted) {
           await ctx.db.patch(finalCategoryId, {
-            monthlyBudget: monthlyPayment,
+            monthlyBudget: getMonthlyAmount({ frequency: nextFrequency, amount: monthlyPayment, interval: nextInterval }),
             updatedAt: now,
           });
         }
       }
     } else if (args.dayOfMonth !== undefined && args.categoryId !== undefined) {
+      const loanFrequency: RecurringFrequency = args.frequency ?? "monthly";
       const recurringId = await ctx.db.insert("finance_recurring", {
         userId,
         groupId: loan.groupId,
@@ -318,8 +354,12 @@ export const updateLoan = mutation({
         name: nextName,
         amount: monthlyPayment,
         kind: "expense",
-        frequency: "monthly",
+        frequency: loanFrequency,
         dayOfMonth: args.dayOfMonth,
+        dayOfWeek: args.dayOfWeek,
+        daysOfMonth: args.daysOfMonth,
+        interval: args.interval,
+        monthOfYear: args.monthOfYear,
         hour: 0,
         isActive: true,
         isDeleted: false,
@@ -331,7 +371,7 @@ export const updateLoan = mutation({
       const category = await ctx.db.get(args.categoryId);
       if (category && !category.isDeleted) {
         await ctx.db.patch(args.categoryId, {
-          monthlyBudget: monthlyPayment,
+          monthlyBudget: getMonthlyAmount({ frequency: loanFrequency, amount: monthlyPayment, interval: args.interval }),
           updatedAt: now,
         });
       }
