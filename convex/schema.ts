@@ -494,7 +494,6 @@ const schema = defineSchema({
     parentIds: v.optional(v.array(v.id("finance_categories"))),
     // DEPRECATED: kept temporarily for migration — will be removed after
     parentId: v.optional(v.id("finance_categories")),
-    type: v.optional(v.union(v.literal("income"), v.literal("expense"), v.literal("saving"), v.literal("loan"), v.literal("investment"))),
     color: v.optional(v.string()),
     icon: v.optional(v.string()),
     monthlyBudget: v.optional(v.number()),

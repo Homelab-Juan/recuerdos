@@ -16,6 +16,7 @@ export { useRecurringForm } from './useRecurringForm';
 export { useTransactions } from './useTransactions';
 export { usePresupuestoData } from './usePresupuestoData';
 export type { BubbleNode, DrillDownLevel } from './usePresupuestoData';
+export { INCOME_NODE_ID, SAVINGS_NODE_ID, INVESTMENTS_NODE_ID } from './usePresupuestoData';
 export {
     useGrantsForAccount,
     useMyIssuedGrants,

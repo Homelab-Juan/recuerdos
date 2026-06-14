@@ -9,12 +9,9 @@ export const stripOldCategoryFields = internalMutation({
     for (const cat of categories) {
       const patch: Record<string, unknown> = {};
 
-      // Strip deprecated parentId and type fields
+      // Strip deprecated parentId field
       if (cat.parentId !== undefined) {
         patch.parentId = undefined;
-      }
-      if (cat.type !== undefined) {
-        patch.type = undefined;
       }
 
       if (Object.keys(patch).length > 0) {

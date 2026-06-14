@@ -460,6 +460,8 @@ const en = {
     budget_tab: "Budget",
     budget_title: "Monthly budget",
     budget_income: "Income",
+    budget_savings: "Savings",
+    budget_investments: "Investments",
     budget_no_data: "No budgeted data",
     budget_view_bubble: "Bubble view",
     budget_view_list: "List view",

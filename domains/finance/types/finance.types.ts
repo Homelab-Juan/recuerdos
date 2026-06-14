@@ -40,7 +40,7 @@ export type FinanceGoalProgress = {
   daysRemaining: number;
 };
 
-export type FinanceAccountType = 'bank' | 'cash' | 'virtual' | 'saving';
+export type FinanceAccountType = 'checking' | 'savings' | 'investment' | 'credit';
 
 export type FinanceAccount = {
   id: Id<'finance_accounts'>;

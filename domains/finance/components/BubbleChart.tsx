@@ -182,7 +182,7 @@ export function BubbleChart({
             onPress={level.path.length === 0 && level.center.hasChildren ? () => onNavigateTo(level.center.id) : () => onLeafPress(level.center.id)}
             colors={colors}
             labelOverride={level.center.name.startsWith('finance.') ? level.center.name : undefined}
-            colorOverride={colors.success}
+            colorOverride={level.center.color || colors.success}
           />
         )}
 

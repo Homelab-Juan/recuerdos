@@ -20,9 +20,10 @@ type CategoryTransactionsModalProps = {
   categoryName: string;
   monthKey: string;
   kind?: string;
+  accountType?: string;
 };
 
-export function CategoryTransactionsModal({ visible, onClose, categoryId, categoryName, monthKey, kind }: CategoryTransactionsModalProps) {
+export function CategoryTransactionsModal({ visible, onClose, categoryId, categoryName, monthKey, kind, accountType }: CategoryTransactionsModalProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
@@ -59,6 +60,14 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   const groupId = scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined;
   const form = useTransactionForm(accountList, parentCategoriesForSelector, groupId);
 
+  const accountTypeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const acc of accounts) {
+      map.set(acc.id, acc.type);
+    }
+    return map;
+  }, [accounts]);
+
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const cat of (categories as any[] ?? [])) {
@@ -93,6 +102,14 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
     return rows.filter((r: any) => {
       if (r.loanId) return false;
       if (kind && r.kind !== kind) return false;
+      if (accountType && accountTypeMap) {
+        const rAccountType = accountTypeMap.get(r.accountId);
+        if (accountType === 'expense') {
+          if (rAccountType !== 'checking' && rAccountType !== 'credit') return false;
+        } else {
+          if (rAccountType !== accountType) return false;
+        }
+      }
       if (categoryId) {
         const matchesCategory = r.categoryId === categoryId || isDescendantOf(r.categoryId, categoryId);
         if (!matchesCategory) return false;
@@ -113,7 +130,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
       monthOfYear: r.monthOfYear,
       kind: r.kind,
     }));
-  }, [categoryId, recurringStatus, kind, isDescendantOf]);
+  }, [categoryId, recurringStatus, kind, accountType, accountTypeMap, isDescendantOf]);
 
   const descendantIds = useMemo(() => {
     const ids = new Set<string>();
@@ -138,6 +155,15 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
     for (const tx of (transactions as any[] ?? [])) {
       if (kind && tx.kind !== kind) continue;
       if (categoryId && !descendantIds.has(tx.categoryId)) continue;
+      if (accountType && accountTypeMap) {
+        const txAccountType = accountTypeMap.get(tx.accountId);
+        if (!txAccountType) continue;
+        if (accountType === 'expense') {
+          if (txAccountType !== 'checking' && txAccountType !== 'credit') continue;
+        } else {
+          if (txAccountType !== accountType) continue;
+        }
+      }
       const name = categoryMap.get(tx.categoryId) ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
@@ -153,7 +179,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
         label: formatFinanceDayHeaderLabel(dayKey),
         items,
       }));
-  }, [categoryMap, transactions, descendantIds]);
+  }, [categoryMap, transactions, descendantIds, kind, accountType, accountTypeMap]);
 
   const openTransactionForEdit = useCallback(
     (transaction: FinanceTransactionRowItem) => {

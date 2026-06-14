@@ -460,6 +460,8 @@ const es = {
     budget_tab: "Presupuesto",
     budget_title: "Presupuesto mensual",
     budget_income: "Ingresos",
+    budget_savings: "Ahorros",
+    budget_investments: "Inversiones",
     budget_no_data: "No hay datos presupuestados",
     budget_view_bubble: "Vista burbujas",
     budget_view_list: "Vista lista",

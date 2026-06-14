@@ -8,6 +8,7 @@ import { useFinanceDashboard } from './useFinanceDashboard';
 import { useFinanceScope } from './useFinanceScope';
 import { useFinancePlanningData } from './useFinanceScreenData';
 import { useTransactions } from './useTransactions';
+import { useVisibleAccounts } from './useFinanceSharing';
 
 type CategoryRow = {
   id: string;
@@ -36,6 +37,7 @@ export type DrillDownLevel = {
   center: BubbleNode;
   peripheral: BubbleNode[];
   path: Array<{ id: string; name: string }>;
+  accountTypeFilter?: 'income' | 'savings' | 'investment' | 'expense';
 };
 
 export type PresupuestoData = {
@@ -52,7 +54,14 @@ export type PresupuestoData = {
   incomeBudgeted: number;
 };
 
-const INCOME_NODE_ID = '__income__';
+export const INCOME_NODE_ID = '__income__';
+export const SAVINGS_NODE_ID = '__savings__';
+export const INVESTMENTS_NODE_ID = '__investments__';
+
+const SAVINGS_COLOR = '#3B82F6';
+const INVESTMENTS_COLOR = '#F59E0B';
+
+type GroupFilter = 'income' | 'savings' | 'investment' | 'expense';
 
 function isDescendantOf(cat: CategoryRow, ancestorId: string, categoryMap: Map<string, CategoryRow>): boolean {
   let current: CategoryRow | undefined = cat;
@@ -66,17 +75,59 @@ function isDescendantOf(cat: CategoryRow, ancestorId: string, categoryMap: Map<s
   return false;
 }
 
-function sumRecurringEffective(
+function txMatchesFilter(
+  tx: any,
+  accountTypeMap: Map<string, string> | undefined,
+  filter: GroupFilter | undefined,
+): boolean {
+  if (!filter || !accountTypeMap) return true;
+  if (filter === 'income') return tx.kind === 'income';
+  const accountType = accountTypeMap.get(tx.accountId);
+  if (!accountType) return false;
+  if (filter === 'savings') {
+    if (tx.kind === 'transfer' && tx.toAccountId) {
+      return accountTypeMap.get(tx.toAccountId) === 'savings' || accountType === 'savings';
+    }
+    return tx.kind === 'expense' && accountType === 'savings';
+  }
+  if (filter === 'investment') {
+    if (tx.kind === 'transfer' && tx.toAccountId) {
+      return accountTypeMap.get(tx.toAccountId) === 'investment' || accountType === 'investment';
+    }
+    return tx.kind === 'expense' && accountType === 'investment';
+  }
+  if (filter === 'expense') return tx.kind === 'expense' && (accountType === 'checking' || accountType === 'credit');
+  return false;
+}
+
+function recurringMatchesFilter(
+  r: any,
+  accountTypeMap: Map<string, string> | undefined,
+  filter: GroupFilter | undefined,
+): boolean {
+  if (!filter || !accountTypeMap) return true;
+  if (filter === 'income') return r.kind === 'income';
+  const accountType = accountTypeMap.get(r.accountId);
+  if (!accountType) return false;
+  if (filter === 'savings') return r.kind === 'expense' && accountType === 'savings';
+  if (filter === 'investment') return r.kind === 'expense' && accountType === 'investment';
+  if (filter === 'expense') return r.kind === 'expense' && (accountType === 'checking' || accountType === 'credit');
+  return false;
+}
+
+function sumRecurringForCategory(
   cat: CategoryRow,
   recurringRows: any[],
   categoryMap: Map<string, CategoryRow>,
+  accountTypeMap?: Map<string, string>,
+  groupFilter?: GroupFilter,
 ): number {
   let total = 0;
   for (const r of recurringRows) {
     const rCat = categoryMap.get(r.categoryId);
     if (!rCat) continue;
     if (r.loanId) continue;
-    if (r.kind === 'income') continue;
+    if (!recurringMatchesFilter(r, accountTypeMap, groupFilter)) continue;
     if (rCat.id === cat.id || isDescendantOf(rCat, cat.id, categoryMap)) {
       total += r.actualAmount ?? r.amount;
     }
@@ -84,25 +135,30 @@ function sumRecurringEffective(
   return total;
 }
 
-function getEffectiveForCategory(
+function getBudgetForCategory(
   cat: CategoryRow,
   recurringRows: any[],
   categoryMap: Map<string, CategoryRow>,
+  accountTypeMap?: Map<string, string>,
+  groupFilter?: GroupFilter,
 ): number {
-  if (cat.monthlyBudget !== undefined && cat.monthlyBudget > 0) return cat.monthlyBudget;
-  return sumRecurringEffective(cat, recurringRows, categoryMap);
+  if ((groupFilter === undefined || groupFilter === 'savings' || groupFilter === 'investment') && cat.monthlyBudget !== undefined && cat.monthlyBudget > 0) return cat.monthlyBudget;
+  return sumRecurringForCategory(cat, recurringRows, categoryMap, accountTypeMap, groupFilter);
 }
 
 function sumRecurringPending(
   cat: CategoryRow,
   recurringRows: any[],
   categoryMap: Map<string, CategoryRow>,
+  accountTypeMap?: Map<string, string>,
+  groupFilter?: GroupFilter,
 ): number {
   let total = 0;
   for (const r of recurringRows) {
     const rCat = categoryMap.get(r.categoryId);
     if (!rCat) continue;
     if (r.loanId) continue;
+    if (!recurringMatchesFilter(r, accountTypeMap, groupFilter)) continue;
     if (rCat.id === cat.id || isDescendantOf(rCat, cat.id, categoryMap)) {
       const actual = r.actualAmount ?? 0;
       if (actual > 0) continue;
@@ -122,20 +178,36 @@ function getRealizedForCategory(
   transactions: any[],
   recurringRows: any[],
   categoryMap: Map<string, CategoryRow>,
+  accountTypeMap?: Map<string, string>,
+  groupFilter?: GroupFilter,
 ): number {
   let actual = 0;
   for (const tx of transactions) {
-    if (tx.kind === 'transfer') continue;
     if (tx.kind === 'initial_balance') continue;
+    if (tx.kind === 'transfer' && (!groupFilter || (groupFilter !== 'savings' && groupFilter !== 'investment'))) continue;
     if (!tx.categoryId) continue;
+    if (!txMatchesFilter(tx, accountTypeMap, groupFilter)) continue;
     const txCat = categoryMap.get(tx.categoryId);
     if (!txCat) continue;
     if (txCat.id === cat.id || isDescendantOf(txCat, cat.id, categoryMap)) {
-      const signedAmount = tx.kind === 'income' ? tx.amount : -tx.amount;
+      let signedAmount: number;
+      if (tx.kind === 'transfer') {
+        const toAccountType = tx.toAccountId ? accountTypeMap?.get(tx.toAccountId) : undefined;
+        const fromAccountType = accountTypeMap?.get(tx.accountId);
+        if (groupFilter === 'savings') {
+          signedAmount = toAccountType === 'savings' ? tx.amount : -tx.amount;
+        } else if (groupFilter === 'investment') {
+          signedAmount = toAccountType === 'investment' ? tx.amount : -tx.amount;
+        } else {
+          signedAmount = -tx.amount;
+        }
+      } else {
+        signedAmount = tx.kind === 'income' ? tx.amount : -tx.amount;
+      }
       actual += signedAmount;
     }
   }
-  const pending = sumRecurringPending(cat, recurringRows, categoryMap);
+  const pending = sumRecurringPending(cat, recurringRows, categoryMap, accountTypeMap, groupFilter);
   return actual + pending;
 }
 
@@ -155,6 +227,7 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
   const planningData = useFinancePlanningData();
+  const { accounts } = useVisibleAccounts();
   const recurringStatus = useCachedQuery(api["finance/recurring"].listRecurring, {
     ...scopeQueryParams,
     monthKey: resolvedMonthKey,
@@ -199,6 +272,28 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
     return map;
   }, [categoryRows]);
 
+  const accountTypeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const acc of (accounts ?? [])) {
+      map.set(acc.id, acc.type);
+    }
+    return map;
+  }, [accounts]);
+
+  const hasSavingsAccounts = useMemo(() => {
+    for (const acc of (accounts ?? [])) {
+      if (acc.type === 'savings') return true;
+    }
+    return false;
+  }, [accounts]);
+
+  const hasInvestmentAccounts = useMemo(() => {
+    for (const acc of (accounts ?? [])) {
+      if (acc.type === 'investment') return true;
+    }
+    return false;
+  }, [accounts]);
+
   const incomeBudgeted = useMemo(() => {
     let total = 0;
     for (const r of recurringRows) {
@@ -231,9 +326,57 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
 
     const peripheral: BubbleNode[] = [];
 
+    let totalSavingsBudget = 0;
+    let totalSavingsActual = 0;
+    let hasSavingsActivity = false;
+
     for (const cat of rootCats) {
-      const budget = getEffectiveForCategory(cat, recurringRows, categoryMap);
-      const realized = getRealizedForCategory(cat, txData ?? [], recurringRows, categoryMap);
+      const budget = sumRecurringForCategory(cat, recurringRows, categoryMap, accountTypeMap, 'savings');
+      const realized = getRealizedForCategory(cat, txData ?? [], recurringRows, categoryMap, accountTypeMap, 'savings');
+      totalSavingsBudget += budget;
+      totalSavingsActual += realized;
+      if (budget > 0 || realized !== 0) hasSavingsActivity = true;
+    }
+
+    let totalInvestmentsBudget = 0;
+    let totalInvestmentsActual = 0;
+    let hasInvestmentsActivity = false;
+
+    for (const cat of rootCats) {
+      const budget = sumRecurringForCategory(cat, recurringRows, categoryMap, accountTypeMap, 'investment');
+      const realized = getRealizedForCategory(cat, txData ?? [], recurringRows, categoryMap, accountTypeMap, 'investment');
+      totalInvestmentsBudget += budget;
+      totalInvestmentsActual += realized;
+      if (budget > 0 || realized !== 0) hasInvestmentsActivity = true;
+    }
+
+    if (hasSavingsAccounts && hasSavingsActivity) {
+      peripheral.push({
+        id: SAVINGS_NODE_ID,
+        name: 'finance.budget_savings',
+        budgetAmount: totalSavingsBudget,
+        actualAmount: totalSavingsActual,
+        color: SAVINGS_COLOR,
+        hasChildren: totalSavingsBudget > 0 || totalSavingsActual !== 0,
+        childrenCount: 0,
+      });
+    }
+
+    if (hasInvestmentAccounts && hasInvestmentsActivity) {
+      peripheral.push({
+        id: INVESTMENTS_NODE_ID,
+        name: 'finance.budget_investments',
+        budgetAmount: totalInvestmentsBudget,
+        actualAmount: totalInvestmentsActual,
+        color: INVESTMENTS_COLOR,
+        hasChildren: totalInvestmentsBudget > 0 || totalInvestmentsActual !== 0,
+        childrenCount: 0,
+      });
+    }
+
+    for (const cat of rootCats) {
+      const budget = getBudgetForCategory(cat, recurringRows, categoryMap, accountTypeMap, 'expense');
+      const realized = getRealizedForCategory(cat, txData ?? [], recurringRows, categoryMap, accountTypeMap, 'expense');
 
       if (budget <= 0 && realized === 0) continue;
 
@@ -252,52 +395,66 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
       });
     }
 
+    const hasIncomeChildren = incomeRecurringRows.length > 0 || incomeActual > 0;
+
     return {
       center: {
         id: INCOME_NODE_ID,
         name: 'finance.budget_income',
         budgetAmount: incomeBudgeted,
         actualAmount: incomeRealized,
-        hasChildren: incomeRecurringRows.length > 0,
-        childrenCount: incomeRecurringRows.length,
+        hasChildren: hasIncomeChildren,
+        childrenCount: hasIncomeChildren ? 1 : 0,
       },
       peripheral,
       path: [],
     };
-  }, [categoryRows, recurringRows, txData, categoryMap, incomeBudgeted, incomeRealized, incomeRecurringRows]);
+  }, [categoryRows, recurringRows, txData, categoryMap, accountTypeMap, hasSavingsAccounts, hasInvestmentAccounts, incomeBudgeted, incomeRealized, incomeRecurringRows, incomeActual]);
 
   const buildCategoryLevel = useCallback((
     children: CategoryRow[],
     path: Array<{ id: string; name: string }>,
     centerName: string,
     centerId?: string,
+    groupFilter?: GroupFilter,
   ): DrillDownLevel | null => {
     if (children.length === 0) return null;
 
     let totalBudget = 0;
     let totalActual = 0;
 
-    const nodes: BubbleNode[] = children.map((child) => {
-      const budget = getEffectiveForCategory(child, recurringRows, categoryMap);
-      const realized = getRealizedForCategory(child, txData ?? [], recurringRows, categoryMap);
+    const nodes: BubbleNode[] = [];
 
-      totalBudget += budget;
+    for (const child of children) {
+      const budget = sumRecurringForCategory(child, recurringRows, categoryMap, accountTypeMap, groupFilter);
+      const realized = getRealizedForCategory(child, txData ?? [], recurringRows, categoryMap, accountTypeMap, groupFilter);
+      const includeMonthlyBudget = groupFilter === 'savings' || groupFilter === 'investment';
+      const hasNonGroupActivity =
+        getRealizedForCategory(child, txData ?? [], recurringRows, categoryMap, accountTypeMap, 'expense') !== 0 ||
+        getRealizedForCategory(child, txData ?? [], recurringRows, categoryMap, accountTypeMap, 'income') !== 0;
+      const monthlyBudget = includeMonthlyBudget && !hasNonGroupActivity && child.monthlyBudget !== undefined && child.monthlyBudget > 0 ? child.monthlyBudget : 0;
+      const hasActivity = budget > 0 || realized !== 0;
+      const effectiveBudget = hasActivity ? Math.max(budget, monthlyBudget) : 0;
+
+      if (effectiveBudget <= 0 && realized === 0) continue;
+
+      totalBudget += effectiveBudget;
       totalActual += realized;
 
       const grandChildren = categoryRows.filter((c) => c.parentIds && c.parentIds.includes(child.id));
 
-      return {
+      nodes.push({
         id: child.id,
         name: child.name,
-        budgetAmount: budget,
+        budgetAmount: effectiveBudget,
         actualAmount: realized,
         color: child.color,
         icon: child.icon,
         categoryId: child.id as Id<'finance_categories'>,
         hasChildren: grandChildren.length > 0,
         childrenCount: grandChildren.length,
-      };
-    });
+      });
+    }
 
     return {
       center: {
@@ -306,12 +463,78 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
         budgetAmount: totalBudget,
         actualAmount: totalActual,
         hasChildren: true,
-        childrenCount: children.length,
+        childrenCount: nodes.length,
       },
       peripheral: nodes,
       path,
+      accountTypeFilter: groupFilter,
     };
-  }, [categoryRows, recurringRows, txData, categoryMap]);
+  }, [categoryRows, recurringRows, txData, categoryMap, accountTypeMap]);
+
+  const buildGroupLevel = useCallback((
+    groupFilter: GroupFilter,
+    centerName: string,
+    centerId: string,
+    centerColor: string,
+    currentPath: Array<{ id: string; name: string }>,
+    centerEntry: { id: string; name: string },
+  ): DrillDownLevel | null => {
+    const rootCats = categoryRows.filter((c) => !c.parentIds || c.parentIds.length === 0);
+
+    let totalBudget = 0;
+    let totalActual = 0;
+    const nodes: BubbleNode[] = [];
+
+    for (const cat of rootCats) {
+      const budget = sumRecurringForCategory(cat, recurringRows, categoryMap, accountTypeMap, groupFilter);
+      const realized = getRealizedForCategory(cat, txData ?? [], recurringRows, categoryMap, accountTypeMap, groupFilter);
+      const includeMonthlyBudget = groupFilter === 'savings' || groupFilter === 'investment';
+      const hasNonGroupActivity =
+        getRealizedForCategory(cat, txData ?? [], recurringRows, categoryMap, accountTypeMap, 'expense') !== 0 ||
+        getRealizedForCategory(cat, txData ?? [], recurringRows, categoryMap, accountTypeMap, 'income') !== 0;
+      const monthlyBudget = includeMonthlyBudget && !hasNonGroupActivity && cat.monthlyBudget !== undefined && cat.monthlyBudget > 0 ? cat.monthlyBudget : 0;
+      const hasActivity = budget > 0 || realized !== 0;
+      const effectiveBudget = hasActivity ? Math.max(budget, monthlyBudget) : 0;
+
+      if (effectiveBudget <= 0 && realized === 0) continue;
+
+      totalBudget += effectiveBudget;
+      totalActual += realized;
+
+      const grandChildren = categoryRows.filter((c) => c.parentIds && c.parentIds.includes(cat.id));
+
+      nodes.push({
+        id: cat.id,
+        name: cat.name,
+        budgetAmount: effectiveBudget,
+        actualAmount: realized,
+        color: cat.color,
+        icon: cat.icon,
+        categoryId: cat.id as Id<'finance_categories'>,
+        hasChildren: grandChildren.length > 0,
+        childrenCount: grandChildren.length,
+      });
+    }
+
+    if (nodes.length === 0) return null;
+
+    const newPath = [...currentPath, centerEntry];
+
+    return {
+      center: {
+        id: centerId,
+        name: centerName,
+        budgetAmount: totalBudget,
+        actualAmount: totalActual,
+        color: centerColor,
+        hasChildren: true,
+        childrenCount: nodes.length,
+      },
+      peripheral: nodes,
+      path: newPath,
+      accountTypeFilter: groupFilter,
+    };
+  }, [categoryRows, recurringRows, txData, categoryMap, accountTypeMap]);
 
   const navigateTo = useCallback((nodeId: string) => {
     setLevelStack((prev) => {
@@ -322,60 +545,30 @@ export function usePresupuestoData(monthKey?: string): PresupuestoData {
       };
 
       if (nodeId === INCOME_NODE_ID) {
-        if (incomeRecurringRows.length === 0) return prev;
-        const centerEntry = {
-          id: currentLevel.center.id,
-          name: '',
-        };
-        const newPath = [...currentLevel.path, centerEntry];
-        let totalBudget = 0;
-        let totalActual = 0;
-        const nodes: BubbleNode[] = incomeRecurringRows.map((r: any) => {
-          const cat = categoryMap.get(r.categoryId);
-          const expected = r.amount;
-          const actualFromBreakdown = breakdownRows
-            .filter((row) => row.categoryId === r.categoryId)
-            .reduce((sum, row) => sum + Math.abs(row.total), 0);
-          const actualFromRecurring = r.actualAmount ?? 0;
-          const actual = Math.max(actualFromBreakdown, actualFromRecurring);
-          const pending = actualFromRecurring > 0 ? Math.max(0, expected - actualFromRecurring) : expected;
-          totalBudget += expected;
-          totalActual += actual + pending;
-          return {
-            id: r.recurringId,
-            name: r.name,
-            budgetAmount: expected,
-            actualAmount: actual + pending,
-            color: cat?.color,
-            categoryId: r.categoryId as Id<'finance_categories'>,
-            hasChildren: false,
-            childrenCount: 0,
-          };
-        });
-        const newLevel: DrillDownLevel = {
-          center: {
-            id: INCOME_NODE_ID,
-            name: 'finance.budget_income',
-            budgetAmount: totalBudget,
-            actualAmount: totalActual,
-            hasChildren: true,
-            childrenCount: nodes.length,
-          },
-          peripheral: nodes,
-          path: newPath,
-        };
-        return [...prev, newLevel];
+        const result = buildGroupLevel('income', 'finance.budget_income', INCOME_NODE_ID, '', currentLevel.path, centerEntry);
+        return result ? [...prev, result] : prev;
       }
 
+      if (nodeId === SAVINGS_NODE_ID) {
+        const result = buildGroupLevel('savings', 'finance.budget_savings', SAVINGS_NODE_ID, SAVINGS_COLOR, currentLevel.path, centerEntry);
+        return result ? [...prev, result] : prev;
+      }
+
+      if (nodeId === INVESTMENTS_NODE_ID) {
+        const result = buildGroupLevel('investment', 'finance.budget_investments', INVESTMENTS_NODE_ID, INVESTMENTS_COLOR, currentLevel.path, centerEntry);
+        return result ? [...prev, result] : prev;
+      }
+
+      const filter = currentLevel.accountTypeFilter ?? 'expense';
       const catChildren = categoryRows.filter((c) => c.parentIds && c.parentIds.includes(nodeId));
       const cat = categoryMap.get(nodeId);
       const catName = cat?.name ?? nodeId;
       const newPath = [...currentLevel.path, centerEntry];
-      const newLevel = buildCategoryLevel(catChildren, newPath, catName, nodeId);
+      const newLevel = buildCategoryLevel(catChildren, newPath, catName, nodeId, filter);
       if (newLevel) return [...prev, newLevel];
       return prev;
     });
-  }, [rootLevel, categoryRows, categoryMap, buildCategoryLevel, incomeRecurringRows]);
+  }, [rootLevel, categoryRows, categoryMap, buildCategoryLevel, buildGroupLevel]);
 
   const navigateBack = useCallback(() => {
     setLevelStack((prev) => prev.slice(0, -1));

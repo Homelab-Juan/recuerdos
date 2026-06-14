@@ -11,7 +11,7 @@ import { LayoutGrid, List } from 'lucide-react-native';
 import { BubbleChart, CategoryTransactionsModal } from '../components';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
-import { useCategoryForm, usePresupuestoData } from '../hooks';
+import { useCategoryForm, usePresupuestoData, INCOME_NODE_ID, SAVINGS_NODE_ID, INVESTMENTS_NODE_ID } from '../hooks';
 import type { Id } from '@/lib/convex/queries';
 
 function toMonthKey(date: Date): string {
@@ -40,7 +40,12 @@ export function PresupuestoScreen() {
   const categoryForm = useCategoryForm(currentUserId);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
-  const [categoryTxModal, setCategoryTxModal] = useState<{ categoryId?: Id<'finance_categories'>; categoryName: string; kind?: string } | null>(null);
+  const [categoryTxModal, setCategoryTxModal] = useState<{
+    categoryId?: Id<'finance_categories'>;
+    categoryName: string;
+    kind?: string;
+    accountType?: string;
+  } | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const categoryRows: CategoryListRow[] = (presupuesto.categories ?? []).map((cat: any) => ({
@@ -98,21 +103,43 @@ export function PresupuestoScreen() {
   }, []);
 
   const handleLeafPress = (nodeId: string) => {
-    if (nodeId === '__income__') {
+    if (nodeId === INCOME_NODE_ID) {
       const name = presupuesto.currentLevel.center.name;
       const label = name.startsWith('finance.') ? t(name as any) : name;
       setCategoryTxModal({ categoryName: label, kind: 'income' });
       return;
     }
+    if (nodeId === SAVINGS_NODE_ID) {
+      setCategoryTxModal({ categoryName: t('finance.budget_savings'), kind: 'expense', accountType: 'savings' });
+      return;
+    }
+    if (nodeId === INVESTMENTS_NODE_ID) {
+      setCategoryTxModal({ categoryName: t('finance.budget_investments'), kind: 'expense', accountType: 'investment' });
+      return;
+    }
+
+    const levelFilter = presupuesto.currentLevel.accountTypeFilter;
+    const effectiveKind = levelFilter === 'income' ? 'income' : 'expense';
+    const effectiveAccountType = levelFilter === 'income' ? undefined : (levelFilter || 'expense');
+
     const cat = categoryRows.find((c) => c.id === nodeId);
     if (cat) {
-      setCategoryTxModal({ categoryId: cat.id as Id<'finance_categories'>, categoryName: cat.name });
+      setCategoryTxModal({
+        categoryId: cat.id as Id<'finance_categories'>,
+        categoryName: cat.name,
+        kind: effectiveKind,
+        accountType: effectiveAccountType,
+      });
       return;
     }
     const node = presupuesto.currentLevel.peripheral.find((n) => n.id === nodeId);
     if (node?.categoryId) {
-      const isInIncomeDrillDown = presupuesto.currentLevel.center.id === '__income__';
-      setCategoryTxModal({ categoryId: node.categoryId, categoryName: node.name, kind: isInIncomeDrillDown ? 'income' : undefined });
+      setCategoryTxModal({
+        categoryId: node.categoryId,
+        categoryName: node.name,
+        kind: effectiveKind,
+        accountType: effectiveAccountType,
+      });
     }
   };
 
@@ -248,6 +275,7 @@ export function PresupuestoScreen() {
           categoryName={categoryTxModal.categoryName}
           monthKey={presupuesto.monthKey}
           kind={categoryTxModal.kind}
+          accountType={categoryTxModal.accountType}
         />
       )}
     </>
