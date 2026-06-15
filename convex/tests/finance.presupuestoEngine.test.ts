@@ -292,4 +292,40 @@ describe("presupuesto engine (PR 3)", () => {
     expect(sharedRow!.ownerId).toBe(ownerId);
     expect(sharedRow!.planned).toBe(200);
   });
+
+  it("only counts a one_month rule in its anchored monthKey", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId,
+      pillar: "expense",
+      kind: "one_month",
+      amount: 80,
+      monthKey: "2026-06",
+    });
+
+    const june = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+    const juneRow = june.rows.find(
+      (r) => r.pillar === "expense" && !r.isContainer,
+    );
+    expect(juneRow?.planned).toBe(80);
+
+    const july = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+        monthKey: "2026-07",
+        scope: "personal",
+      });
+    const julyExpenseRows = july.rows.filter(
+      (r) => r.pillar === "expense" && !r.isContainer,
+    );
+    expect(julyExpenseRows).toHaveLength(0);
+  });
 });

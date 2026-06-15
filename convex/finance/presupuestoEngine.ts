@@ -51,7 +51,7 @@ export type PillarRow = {
   monthsUntilTarget?: number;
   goalStatus?: "on_track" | "behind" | "ahead";
   isContainer?: boolean;
-  ruleKind?: "fixed" | "goal";
+  ruleKind?: "fixed" | "goal" | "one_month";
   isShared?: boolean;
   ownerId?: Id<"users">;
 };
@@ -232,6 +232,15 @@ export const getPillarBubbleView = query({
         monthsUntilTarget = computation.monthsLeft;
         goalStatus = computation.status;
         pending = 0; // pending for goals is shown as the planned - realized diff
+      } else if (rule.kind === "one_month" && rule.amount != null) {
+        // A one_month rule only contributes in the month it is anchored
+        // to. For any other month the row is suppressed by the
+        // (planned == 0) check below.
+        if (rule.monthKey === args.monthKey) {
+          planned = rule.amount;
+          realized = realizedByCategory.get(`${rule.pillar}::${rule.categoryId}`) ?? 0;
+          pending = pendingByCategory.get(`${rule.pillar}::${rule.categoryId}`) ?? 0;
+        }
       }
 
       // Suppress rows with no activity (planned=0 AND realized=0 AND pending=0)
@@ -304,6 +313,12 @@ export const getPillarBubbleView = query({
         monthsUntilTarget = computation.monthsLeft;
         goalStatus = computation.status;
         pending = 0;
+      } else if (rule.kind === "one_month" && rule.amount != null) {
+        if (rule.monthKey === args.monthKey) {
+          planned = rule.amount;
+          realized = realizedByCategory.get(`${rule.pillar}::${rule.categoryId}`) ?? 0;
+          pending = pendingByCategory.get(`${rule.pillar}::${rule.categoryId}`) ?? 0;
+        }
       }
 
       rows.push({

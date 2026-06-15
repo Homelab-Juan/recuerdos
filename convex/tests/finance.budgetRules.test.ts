@@ -162,6 +162,70 @@ describe("finance_budget_rules CRUD (PR 5)", () => {
     expect(after?.isDeleted).toBe(true);
     expect(after?.isActive).toBe(false);
   });
+
+  it("creates a one_month punctual rule anchored to the current month", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const { id } = await asUser.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "one_month",
+        amount: 75,
+        monthKey: "2026-06",
+      },
+    );
+
+    const rule = await t.run(async (ctx) =>
+      ctx.db.get(id as Id<"finance_budget_rules">),
+    );
+    expect(rule).toMatchObject({
+      userId,
+      categoryId,
+      pillar: "expense",
+      kind: "one_month",
+      amount: 75,
+      monthKey: "2026-06",
+    });
+    expect(rule?.frequency).toBeUndefined();
+    expect(rule?.goalId).toBeUndefined();
+  });
+
+  it("rejects a one_month rule with a frequency", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.createBudgetRule, {
+        categoryId,
+        pillar: "expense",
+        kind: "one_month",
+        amount: 75,
+        monthKey: "2026-06",
+        frequency: "monthly" as any,
+      }),
+    ).rejects.toThrow(/no admite frequency/);
+  });
+
+  it("rejects one_month on savings (goal-shaped pillars)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.createBudgetRule, {
+        categoryId,
+        pillar: "savings",
+        kind: "one_month",
+        amount: 100,
+        monthKey: "2026-06",
+      }),
+    ).rejects.toThrow(/Combinación pilar\/tipo inválida/);
+  });
 });
 
 describe("finance_budget_rules write delegation (grants)", () => {

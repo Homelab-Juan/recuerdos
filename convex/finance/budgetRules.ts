@@ -1,12 +1,16 @@
 // ── Budget rules CRUD ──────────────────────────────────────────────────────
 //
 // The execution layer linking a Category to a Pillar with a specific
-// kind (fixed monthly rule or dynamic goal). This is the API the UI
-// uses to create the new entries the engine reads from.
+// kind (fixed monthly rule, dynamic goal, or a one-month punctual
+// budget). This is the API the UI uses to create the new entries
+// the engine reads from.
 //
 // Validation rules per kind:
-//   - kind: "fixed"  → requires amount > 0 and a frequency.
-//   - kind: "goal"   → requires goalId; amount + frequency must be empty.
+//   - kind: "fixed"      → requires amount > 0 and a frequency.
+//   - kind: "goal"       → requires goalId; amount + frequency must be empty.
+//   - kind: "one_month"  → requires amount > 0; frequency + goalId must
+//                          be empty; the rule is anchored to a single
+//                          monthKey (defaults to the create-time month).
 //
 // Idempotency: per (userId, categoryId, pillar, kind) at most one
 // active rule. Re-creating the same shape returns the existing id.
@@ -15,6 +19,7 @@ import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
+import { toDayKey } from "../shared/dateUtils";
 import {
   getUserGroupIds,
   normalizeScopeArgs,
@@ -33,9 +38,9 @@ import { assertUserCanWrite } from "./transactionHelpers";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
 
-const PILLAR_KIND_COMBOS: Record<string, ReadonlyArray<"fixed" | "goal">> = {
-  income: ["fixed"],
-  expense: ["fixed"],
+const PILLAR_KIND_COMBOS: Record<string, ReadonlyArray<"fixed" | "goal" | "one_month">> = {
+  income: ["fixed", "one_month"],
+  expense: ["fixed", "one_month"],
   savings: ["fixed", "goal"],
   investment: ["fixed", "goal"],
 };
@@ -49,6 +54,11 @@ const RECURRING_FREQUENCY_SET = new Set([
   "yearly",
   "intervalYears",
 ]);
+
+function currentMonthKey(): string {
+  // dayKey is "YYYY-MM-DD" UTC; the monthKey is the first 7 chars.
+  return toDayKey(new Date()).slice(0, 7);
+}
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -91,7 +101,7 @@ async function requireOwnedGoal(
 }
 
 function validateKindShape(
-  kind: "fixed" | "goal",
+  kind: "fixed" | "goal" | "one_month",
   amount: number | undefined,
   frequency: string | undefined,
   goalId: Id<"finance_goals"> | undefined,
@@ -106,7 +116,7 @@ function validateKindShape(
     if (goalId) {
       throw new Error("Una regla fija no puede tener goalId");
     }
-  } else {
+  } else if (kind === "goal") {
     if (!goalId) {
       throw new Error("Las reglas-meta requieren goalId");
     }
@@ -115,6 +125,17 @@ function validateKindShape(
     }
     if (frequency !== undefined) {
       throw new Error("Una regla-meta no admite frequency");
+    }
+  } else {
+    // one_month
+    if (amount === undefined || !(amount > 0)) {
+      throw new Error("Importe inválido");
+    }
+    if (frequency !== undefined) {
+      throw new Error("Una regla puntual no admite frequency");
+    }
+    if (goalId) {
+      throw new Error("Una regla puntual no admite goalId");
     }
   }
 }
@@ -125,10 +146,15 @@ export const createBudgetRule = mutation({
   args: {
     categoryId: v.id("finance_categories"),
     pillar: financePillarValidator,
-    kind: v.union(v.literal("fixed"), v.literal("goal")),
+    kind: v.union(
+      v.literal("fixed"),
+      v.literal("goal"),
+      v.literal("one_month"),
+    ),
     amount: v.optional(v.number()),
     frequency: v.optional(recurringFrequencyValidator),
     goalId: v.optional(v.id("finance_goals")),
+    monthKey: v.optional(v.string()),
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
@@ -159,6 +185,12 @@ export const createBudgetRule = mutation({
       }
     }
 
+    // one_month rules are anchored to a specific month. Default to
+    // the current month when the caller doesn't supply one.
+    const monthKey = args.kind === "one_month"
+      ? (args.monthKey ?? currentMonthKey())
+      : undefined;
+
     // Idempotency: if there's already an active rule for this
     // (user, category, pillar, kind), return it.
     const existing = await findActiveRule(
@@ -180,6 +212,7 @@ export const createBudgetRule = mutation({
       ...(args.amount !== undefined ? { amount: args.amount } : {}),
       ...(args.frequency !== undefined ? { frequency: args.frequency } : {}),
       ...(args.goalId !== undefined ? { goalId: args.goalId } : {}),
+      ...(monthKey !== undefined ? { monthKey } : {}),
       isActive: true,
       isDeleted: false,
       createdAt: now,
@@ -280,6 +313,7 @@ export const listBudgetRules = query({
         amount: r.amount,
         frequency: r.frequency,
         goalId: r.goalId,
+        monthKey: r.monthKey,
         isActive: r.isActive,
         isShared: false as const,
         ownerId: r.userId,
@@ -304,6 +338,7 @@ export const listBudgetRules = query({
         amount: r.amount,
         frequency: r.frequency,
         goalId: r.goalId,
+        monthKey: r.monthKey,
         isActive: r.isActive,
         isShared: true as const,
         ownerId: r.userId,
@@ -359,6 +394,7 @@ export const getRuleById = query({
       amount: rule.amount,
       frequency: rule.frequency,
       goalId: rule.goalId,
+      monthKey: rule.monthKey,
       isActive: rule.isActive,
     };
   },
@@ -371,7 +407,7 @@ async function findActiveRule(
   userId: Id<"users">,
   categoryId: Id<"finance_categories">,
   pillar: string,
-  kind: "fixed" | "goal",
+  kind: "fixed" | "goal" | "one_month",
 ): Promise<Doc<"finance_budget_rules"> | null> {
   const all = await ctx.db
     .query("finance_budget_rules")

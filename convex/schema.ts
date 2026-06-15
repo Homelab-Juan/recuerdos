@@ -620,10 +620,18 @@ const schema = defineSchema({
     groupId: v.optional(v.id("finance_groups")),
     categoryId: v.id("finance_categories"),
     pillar: financePillarValidator,
-    kind: v.union(v.literal("fixed"), v.literal("goal")),
+    kind: v.union(
+      v.literal("fixed"),
+      v.literal("goal"),
+      v.literal("one_month"),
+    ),
     amount: v.optional(v.number()),
     frequency: v.optional(recurringFrequencyValidator),
     goalId: v.optional(v.id("finance_goals")),
+    // Anchors a one_month rule to a specific month (YYYY-MM). Absent
+    // for fixed/goal rules. The engine treats one_month rules with a
+    // non-matching monthKey as zero-planned for the queried month.
+    monthKey: v.optional(v.string()),
     isActive: v.boolean(),
     isDeleted: v.boolean(),
     createdAt: v.number(),
