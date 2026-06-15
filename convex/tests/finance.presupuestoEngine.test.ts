@@ -328,4 +328,89 @@ describe("presupuesto engine (PR 3)", () => {
     );
     expect(julyExpenseRows).toHaveLength(0);
   });
+
+  it("emits a synthetic parent row aggregating child rules", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId: _unused, accountId } = await setup(t);
+
+    const parentId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId,
+        name: "Coche",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const gasolinaId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId,
+        name: "Gasolina",
+        parentIds: [parentId],
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const itvId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId,
+        name: "ITV",
+        parentIds: [parentId],
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    void _unused;
+
+    const asUser = t.withIdentity({ subject: userId });
+    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId: gasolinaId,
+      pillar: "expense",
+      kind: "fixed",
+      amount: 100,
+      frequency: "monthly",
+    });
+    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId: itvId,
+      pillar: "expense",
+      kind: "fixed",
+      amount: 50,
+      frequency: "yearly",
+    });
+    // Add a transaction on Gasolina so realized is non-zero.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: gasolinaId,
+        amount: 40,
+        kind: "expense",
+        pillar: "expense",
+        dayKey: "2026-06-10",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const view = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    const parentRow = view.rows.find(
+      (r) => r.isContainer && r.categoryId === parentId,
+    );
+    expect(parentRow).toBeTruthy();
+    expect(parentRow?.name).toBe("Coche");
+    // planned: gasolina 100 (monthly) + itv 50/12 (yearly) ≈ 104.16
+    expect(parentRow!.planned).toBeGreaterThan(100);
+    // realized: -40 from the gasolina transaction
+    expect(parentRow!.realized).toBe(-40);
+  });
 });

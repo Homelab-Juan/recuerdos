@@ -14,6 +14,7 @@ import {
   CategoryTransactionsModal,
   GlobalCreateFab,
   PillarBubbleView,
+  PillarCategoryList,
   PillarListView,
 } from '../components';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
@@ -111,6 +112,17 @@ export function PresupuestoScreen() {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [detailRow, setDetailRow] = useState<PillarViewRow | null>(null);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
+  const [bubbleDrill, setBubbleDrill] = useState<
+    | { kind: 'pillar'; pillar: 'income' | 'expense' | 'savings' | 'investment' }
+    | {
+        kind: 'parent';
+        pillar: 'income' | 'expense' | 'savings' | 'investment';
+        parentId: string;
+        parentName: string;
+        childCategoryIds: string[];
+      }
+    | null
+  >(null);
 
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(
@@ -140,17 +152,20 @@ export function PresupuestoScreen() {
   const goToPrevMonth = useCallback(() => {
     const [y, m] = selectedMonthKey.split('-').map(Number);
     setSelectedMonthKey(toMonthKey(new Date(y, m - 2, 1)));
+    setBubbleDrill(null);
   }, [selectedMonthKey]);
 
   const goToNextMonth = useCallback(() => {
     const [y, m] = selectedMonthKey.split('-').map(Number);
     setSelectedMonthKey(toMonthKey(new Date(y, m, 1)));
+    setBubbleDrill(null);
   }, [selectedMonthKey]);
 
   const handleDateChange = useCallback((_event: any, newDate?: Date) => {
     if (Platform.OS !== 'ios') setShowDatePicker(false);
     if (newDate) {
       setSelectedMonthKey(toMonthKey(newDate));
+      setBubbleDrill(null);
     }
   }, []);
 
@@ -164,6 +179,10 @@ export function PresupuestoScreen() {
     );
   }
 
+  // Stash the engine view for use in nested callbacks (the optional
+  // type doesn't survive the closure check below).
+  const engineView = newEngine.view;
+
   const bubblesContent = (
     <>
       <SubTabStrip active={tab} onChange={setTab} />
@@ -174,7 +193,10 @@ export function PresupuestoScreen() {
         </View>
         <View style={styles.headerRight}>
           <TouchableOpacity
-            onPress={() => setViewMode((m) => (m === 'bubble' ? 'list' : 'bubble'))}
+            onPress={() => {
+              setBubbleDrill(null);
+              setViewMode((m) => (m === 'bubble' ? 'list' : 'bubble'));
+            }}
             style={[styles.viewToggle, { borderColor: colors.border, backgroundColor: colors.card }]}
             accessibilityLabel={viewMode === 'bubble' ? t('finance.budget_view_list') : t('finance.budget_view_bubble')}
           >
@@ -223,20 +245,88 @@ export function PresupuestoScreen() {
 
       {newEngine.view ? (
         viewMode === 'bubble' ? (
-          <PillarBubbleView
-            view={newEngine.view}
-            onRowPress={(row) => {
-              if (row.ruleId) {
-                setDetailRow(row);
-              } else if (row.categoryId) {
-                setCategoryTxModal({
-                  categoryId: row.categoryId,
-                  categoryName: row.name,
-                  kind: row.pillar === 'income' ? 'income' : 'expense',
-                });
+          bubbleDrill ? (
+            <PillarCategoryList
+              pillar={bubbleDrill.pillar}
+              rows={newEngine.view.rows}
+              view={newEngine.view}
+              onBack={() => {
+                if (bubbleDrill.kind === 'parent') {
+                  setBubbleDrill({ kind: 'pillar', pillar: bubbleDrill.pillar });
+                } else {
+                  setBubbleDrill(null);
+                }
+              }}
+              onRowPress={(row) => {
+                if (row.ruleId) {
+                  setDetailRow(row);
+                } else if (row.categoryId) {
+                  setCategoryTxModal({
+                    categoryId: row.categoryId,
+                    categoryName: row.name,
+                    kind: row.pillar === 'income' ? 'income' : 'expense',
+                  });
+                }
+              }}
+              parentFilter={
+                bubbleDrill.kind === 'parent'
+                  ? {
+                      parentId: bubbleDrill.parentId,
+                      childCategoryIds: bubbleDrill.childCategoryIds,
+                    }
+                  : undefined
               }
-            }}
-          />
+              parentFilterName={
+                bubbleDrill.kind === 'parent' ? bubbleDrill.parentName : undefined
+              }
+            />
+          ) : (
+            <PillarBubbleView
+              view={engineView!}
+              onCenterPress={() => {
+                setBubbleDrill({ kind: 'pillar', pillar: 'income' });
+              }}
+              onContainerPress={(p) => {
+                setBubbleDrill({ kind: 'pillar', pillar: p });
+              }}
+              onRowPress={(row) => {
+                // Parent rows (engine-emitted isContainer rows whose id
+                // starts with __parent__::) drill into the parent's
+                // children. Other rule rows open the detail modal.
+                if (
+                  row.isContainer &&
+                  row.id.startsWith('__parent__::') &&
+                  row.categoryId
+                ) {
+                  const childIds = engineView!.rows
+                    .filter(
+                      (rr) =>
+                        !rr.isContainer &&
+                        rr.pillar === row.pillar &&
+                        rr.categoryId !== undefined,
+                    )
+                    .map((rr) => rr.categoryId!);
+                  setBubbleDrill({
+                    kind: 'parent',
+                    pillar: row.pillar,
+                    parentId: row.categoryId,
+                    parentName: row.name,
+                    childCategoryIds: childIds,
+                  });
+                  return;
+                }
+                if (row.ruleId) {
+                  setDetailRow(row);
+                } else if (row.categoryId) {
+                  setCategoryTxModal({
+                    categoryId: row.categoryId,
+                    categoryName: row.name,
+                    kind: row.pillar === 'income' ? 'income' : 'expense',
+                  });
+                }
+              }}
+            />
+          )
         ) : (
           <PillarListView
             view={newEngine.view}

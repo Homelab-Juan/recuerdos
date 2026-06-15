@@ -18,6 +18,7 @@ export type PillarBubbleViewProps = {
   view: PillarView;
   onContainerPress?: (pillar: 'savings' | 'investment') => void;
   onRowPress?: (row: PillarViewRow) => void;
+  onCenterPress?: () => void;
 };
 
 type BubbleLayout = { x: number; y: number; r: number };
@@ -92,6 +93,7 @@ export function PillarBubbleView({
   view,
   onContainerPress,
   onRowPress,
+  onCenterPress,
 }: PillarBubbleViewProps) {
   const { colors } = useTheme();
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
@@ -225,7 +227,7 @@ export function PillarBubbleView({
               isCenter
               index={0}
               onPress={() => {
-                /* center tap is a no-op */
+                onCenterPress?.();
               }}
               colors={colors}
               colorOverride={colors.success}

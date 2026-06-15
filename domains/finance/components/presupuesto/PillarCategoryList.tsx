@@ -15,6 +15,16 @@ export type PillarCategoryListProps = {
   view: PillarView;
   onBack: () => void;
   onRowPress: (row: PillarViewRow) => void;
+  /**
+   * If set, only rows whose `categoryId` matches this id (or that
+   * belong to a child of this category) are rendered. Used by the
+   * parent drill-down flow.
+   */
+  parentFilter?: {
+    parentId: string;
+    childCategoryIds: string[];
+  };
+  parentFilterName?: string;
 };
 
 const PILLAR_COLORS: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
@@ -165,11 +175,20 @@ export function PillarCategoryList({
   view,
   onBack,
   onRowPress,
+  parentFilter,
+  parentFilterName,
 }: PillarCategoryListProps) {
   const { colors } = useTheme();
   const accent = PILLAR_COLORS[pillar];
-  const leafRows = rows.filter((r) => !r.isContainer);
+  const baseLeafRows = rows.filter((r) => !r.isContainer);
+  const leafRows = parentFilter
+    ? baseLeafRows.filter((r) =>
+        r.categoryId ? parentFilter.childCategoryIds.includes(r.categoryId) : false,
+      )
+    : baseLeafRows;
   const totals = view.totalsByPillar[pillar];
+
+  const title = parentFilterName ?? pillarLabel(pillar);
 
   return (
     <View style={styles.container}>
@@ -183,7 +202,7 @@ export function PillarCategoryList({
           <Body style={[styles.backChevron, { color: colors.primary }]}>{'‹'}</Body>
         </Pressable>
         <View style={styles.headerTitleBlock}>
-          <Body style={styles.headerTitle}>{pillarLabel(pillar)}</Body>
+          <Body style={styles.headerTitle}>{title}</Body>
           <Caption color="subtext" style={styles.headerSubtitle}>
             {formatFinanceAmount(totals.realized)} / {formatFinanceAmount(totals.planned)}{' '}
             · {t('finance.list_view_categories_count').replace('{n}', String(leafRows.length))}
@@ -194,7 +213,7 @@ export function PillarCategoryList({
       {leafRows.length === 0 ? (
         <View style={styles.emptyContainer}>
           <Body color="subtext" style={styles.emptyText}>
-            {t('finance.list_view_no_categories_for_pillar').replace('{pillar}', pillarLabel(pillar))}
+            {t('finance.list_view_no_categories_for_pillar').replace('{pillar}', title)}
           </Body>
         </View>
       ) : (

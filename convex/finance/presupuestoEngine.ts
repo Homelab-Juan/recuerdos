@@ -269,6 +269,106 @@ export const getPillarBubbleView = query({
       t.pending += pending;
     }
 
+    // Synthetic parent rows: for every parent of a child category
+    // that has a rule, emit a single aggregate row. The aggregate
+    // sums planned/realized/pending of its children. The parent
+    // row is not editable (no ruleId) and acts as a drill-down
+    // entry: tapping it opens the category list scoped to the
+    // parent's children.
+    const childToParent = new Map<
+      Id<"finance_categories">,
+      { parentId: Id<"finance_categories">; pillar: FinancePillar }
+    >();
+    for (const rule of rules) {
+      if (rule.isDeleted || !rule.isActive) continue;
+      const childCategory = categoryById.get(rule.categoryId);
+      if (!childCategory) continue;
+      const parentIds = childCategory.parentIds ?? [];
+      // Use the first parent (categories typically have a single
+      // primary parent; multi-parent is rare).
+      const parentId = parentIds[0];
+      if (!parentId) continue;
+      childToParent.set(rule.categoryId, {
+        parentId,
+        pillar: rule.pillar as FinancePillar,
+      });
+    }
+
+    const childKeysByParent = new Map<
+      Id<"finance_categories">,
+      Array<{ categoryId: Id<"finance_categories">; pillar: FinancePillar }>
+    >();
+    for (const rule of rules) {
+      if (rule.isDeleted || !rule.isActive) continue;
+      const parentInfo = childToParent.get(rule.categoryId);
+      if (!parentInfo) continue;
+      const list = childKeysByParent.get(parentInfo.parentId) ?? [];
+      // Dedupe by categoryId+pillar.
+      if (
+        !list.some(
+          (c) =>
+            c.categoryId === rule.categoryId && c.pillar === parentInfo.pillar,
+        )
+      ) {
+        list.push({ categoryId: rule.categoryId, pillar: parentInfo.pillar });
+      }
+      childKeysByParent.set(parentInfo.parentId, list);
+    }
+
+    for (const [parentId, childKeys] of childKeysByParent) {
+      const parentCategory = categoryById.get(parentId);
+      if (!parentCategory) continue;
+      // Group children by pillar.
+      const byPillar = new Map<FinancePillar, Id<"finance_categories">[]>();
+      for (const ck of childKeys) {
+        const arr = byPillar.get(ck.pillar) ?? [];
+        arr.push(ck.categoryId);
+        byPillar.set(ck.pillar, arr);
+      }
+      for (const [pillar, childCategoryIds] of byPillar) {
+        let planned = 0;
+        let realized = 0;
+        let pending = 0;
+        for (const cid of childCategoryIds) {
+          const key = `${pillar}::${cid}`;
+          realized += realizedByCategory.get(key) ?? 0;
+          pending += pendingByCategory.get(key) ?? 0;
+        }
+        // Planned for parent = sum of child rules' planned values.
+        for (const rule of rules) {
+          if (rule.isDeleted || !rule.isActive) continue;
+          if (rule.pillar !== pillar) continue;
+          if (!childCategoryIds.includes(rule.categoryId)) continue;
+          if (rule.kind === "fixed" && rule.amount != null && rule.frequency) {
+            const monthly = getMonthlyAmount({
+              frequency: rule.frequency as RecurringFrequency,
+              amount: rule.amount,
+              interval: undefined,
+            });
+            planned += monthly;
+          } else if (rule.kind === "goal") {
+            // Goal rules carry their own logic; skip in aggregate.
+            continue;
+          } else if (rule.kind === "one_month" && rule.amount != null) {
+            if (rule.monthKey === args.monthKey) {
+              planned += rule.amount;
+            }
+          }
+        }
+        if (planned === 0 && realized === 0 && pending === 0) continue;
+        rows.push({
+          id: `__parent__::${parentId}::${pillar}`,
+          name: parentCategory.name,
+          pillar,
+          categoryId: parentId,
+          planned,
+          realized,
+          pending,
+          isContainer: true,
+        });
+      }
+    }
+
     // Shared rules: render even if no activity so the grantee can see
     // the owner's plan for the month.
     for (const rule of sharedRules) {
@@ -345,6 +445,74 @@ export const getPillarBubbleView = query({
       t.planned += planned;
       t.realized += realized;
       t.pending += pending;
+    }
+
+    // Synthetic parent rows for shared rules.
+    const sharedChildToParent = new Map<
+      Id<"finance_categories">,
+      { parentId: Id<"finance_categories">; pillar: FinancePillar }
+    >();
+    for (const rule of sharedRules) {
+      if (rule.isDeleted || !rule.isActive) continue;
+      const childCategory = categoryById.get(rule.categoryId);
+      if (!childCategory) continue;
+      const parentIds = childCategory.parentIds ?? [];
+      const parentId = parentIds[0];
+      if (!parentId) continue;
+      sharedChildToParent.set(rule.categoryId, {
+        parentId,
+        pillar: rule.pillar as FinancePillar,
+      });
+    }
+    const sharedChildKeysByParent = new Map<
+      Id<"finance_categories">,
+      Array<{ categoryId: Id<"finance_categories">; pillar: FinancePillar }>
+    >();
+    for (const rule of sharedRules) {
+      if (rule.isDeleted || !rule.isActive) continue;
+      const info = sharedChildToParent.get(rule.categoryId);
+      if (!info) continue;
+      const list = sharedChildKeysByParent.get(info.parentId) ?? [];
+      if (
+        !list.some(
+          (c) =>
+            c.categoryId === rule.categoryId && c.pillar === info.pillar,
+        )
+      ) {
+        list.push({ categoryId: rule.categoryId, pillar: info.pillar });
+      }
+      sharedChildKeysByParent.set(info.parentId, list);
+    }
+    for (const [parentId, childKeys] of sharedChildKeysByParent) {
+      const parentCategory = categoryById.get(parentId);
+      if (!parentCategory) continue;
+      const byPillar = new Map<FinancePillar, Id<"finance_categories">[]>();
+      for (const ck of childKeys) {
+        const arr = byPillar.get(ck.pillar) ?? [];
+        arr.push(ck.categoryId);
+        byPillar.set(ck.pillar, arr);
+      }
+      for (const [pillar, childCategoryIds] of byPillar) {
+        let planned = 0;
+        let realized = 0;
+        let pending = 0;
+        for (const cid of childCategoryIds) {
+          const key = `${pillar}::${cid}`;
+          realized += realizedByCategory.get(key) ?? 0;
+          pending += pendingByCategory.get(key) ?? 0;
+        }
+        rows.push({
+          id: `__shared_parent__::${parentId}::${pillar}`,
+          name: parentCategory.name,
+          pillar,
+          categoryId: parentId,
+          planned,
+          realized,
+          pending,
+          isContainer: true,
+          isShared: true,
+        });
+      }
     }
 
     // Add container rows for savings and investment (only if at least one

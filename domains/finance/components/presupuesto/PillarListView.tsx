@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -20,7 +20,14 @@ export type PillarListViewProps = {
 
 type ListMode =
   | { kind: 'pillars' }
-  | { kind: 'category-list'; pillar: 'income' | 'expense' | 'savings' | 'investment' };
+  | { kind: 'category-list'; pillar: 'income' | 'expense' | 'savings' | 'investment' }
+  | {
+      kind: 'parent-list';
+      pillar: 'income' | 'expense' | 'savings' | 'investment';
+      parentId: string;
+      parentName: string;
+      childCategoryIds: string[];
+    };
 
 const PILLAR_COLORS: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
   income: '#22C55E',
@@ -100,7 +107,11 @@ export function PillarListView({ view, onRowPress }: PillarListViewProps) {
     opacity.value = 0;
     opacity.value = withTiming(1, { duration: 150 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode.kind, mode.kind === 'category-list' ? mode.pillar : null]);
+  }, [
+    mode.kind,
+    mode.kind === 'category-list' ? mode.pillar : null,
+    mode.kind === 'parent-list' ? mode.parentId : null,
+  ]);
 
   const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
@@ -112,10 +123,51 @@ export function PillarListView({ view, onRowPress }: PillarListViewProps) {
   );
 
   const handleBack = useCallback(() => {
-    setMode({ kind: 'pillars' });
-  }, []);
+    if (mode.kind === 'parent-list') {
+      setMode({ kind: 'category-list', pillar: mode.pillar });
+    } else {
+      setMode({ kind: 'pillars' });
+    }
+  }, [mode]);
 
-  if (mode.kind === 'category-list') {
+  // When the engine emits new rows, the parent rows tell us which
+  // children to drill into. We pre-compute a parentId -> children
+  // map from the synthetic parent rows in view.rows.
+  const parentChildMap = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const r of view.rows) {
+      if (!r.isContainer) continue;
+      if (!r.id.startsWith('__parent__::') && !r.id.startsWith('__shared_parent__::')) continue;
+      if (!r.categoryId) continue;
+      // Find child rows for this parent + pillar by categoryId.
+      const childIds = view.rows
+        .filter(
+          (rr) =>
+            !rr.isContainer &&
+            rr.pillar === r.pillar &&
+            rr.categoryId !== undefined,
+        )
+        .map((rr) => rr.categoryId!) ?? [];
+      m.set(r.categoryId, childIds);
+    }
+    return m;
+  }, [view.rows]);
+
+  const handleParentPress = useCallback(
+    (parentId: string, parentName: string, pillar: 'income' | 'expense' | 'savings' | 'investment') => {
+      const childIds = parentChildMap.get(parentId) ?? [];
+      setMode({
+        kind: 'parent-list',
+        pillar,
+        parentId,
+        parentName,
+        childCategoryIds: childIds,
+      });
+    },
+    [parentChildMap],
+  );
+
+  if (mode.kind === 'category-list' || mode.kind === 'parent-list') {
     return (
       <Animated.View style={animatedStyle}>
         <PillarCategoryList
@@ -123,7 +175,24 @@ export function PillarListView({ view, onRowPress }: PillarListViewProps) {
           rows={view.rows}
           view={view}
           onBack={handleBack}
-          onRowPress={(row) => onRowPress?.(row)}
+          onRowPress={(row) => {
+            // Parent row in this view → drill into the parent-list.
+            if (
+              row.isContainer &&
+              row.id.startsWith('__parent__::') &&
+              row.categoryId
+            ) {
+              handleParentPress(row.categoryId, row.name, row.pillar);
+              return;
+            }
+            onRowPress?.(row);
+          }}
+          parentFilter={
+            mode.kind === 'parent-list'
+              ? { parentId: mode.parentId, childCategoryIds: mode.childCategoryIds }
+              : undefined
+          }
+          parentFilterName={mode.kind === 'parent-list' ? mode.parentName : undefined}
         />
       </Animated.View>
     );
