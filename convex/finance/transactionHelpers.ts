@@ -304,7 +304,7 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
     ...(doc.categoryId ? { categoryId: doc.categoryId } : {}),
     ...(doc.toAccountId ? { toAccountId: doc.toAccountId } : {}),
     ...(doc.loanId ? { loanId: doc.loanId } : {}),
-    ...(doc.savingId ? { savingId: doc.savingId } : {}),
+    ...(doc.savingId ? { savingId: doc.savingId as Id<"finance_savings"> } : {}),
     ...(doc.recurringId ? { recurringId: doc.recurringId } : {}),
     ...(doc.splitGroupId ? { splitGroupId: doc.splitGroupId } : {}),
     ...(splitStatusValue ? { splitStatus: splitStatusValue } : {}),

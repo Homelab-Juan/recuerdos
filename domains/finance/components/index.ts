@@ -10,6 +10,7 @@ export {
 export { CategoryTransactionsModal } from './transactions/CategoryTransactionsModal';
 export { FinanceTransactionEditorModal } from './transactions/FinanceTransactionEditorModal';
 export { FinanceTransactionRow } from './transactions/FinanceTransactionRow';
+export { TransferAllocator } from './transactions/TransferAllocator';
 export { CategoryList } from './CategoryList';
 export type { CategoryListRow } from './CategoryList';
 export { BubbleChart } from './BubbleChart';

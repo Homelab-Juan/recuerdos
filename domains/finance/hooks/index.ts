@@ -36,6 +36,8 @@ export type {
 } from './usePillarBubbleView';
 export { useRecurringForm } from './useRecurringForm';
 export { useTransactions } from './useTransactions';
+export { useTransferAllocation } from './useTransferAllocation';
+export type { AllocationLine, UseTransferAllocationResult } from './useTransferAllocation';
 export { usePresupuestoData } from './usePresupuestoData';
 export type { BubbleNode, DrillDownLevel } from './usePresupuestoData';
 export { INCOME_NODE_ID, SAVINGS_NODE_ID, INVESTMENTS_NODE_ID } from './usePresupuestoData';
