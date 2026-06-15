@@ -17,11 +17,15 @@ import {
 } from '../components';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
+import { CuentasTabContent } from '../components/presupuesto/CuentasTabContent';
+import { PlanificacionTabContent } from '../components/presupuesto/PlanificacionTabContent';
 import {
   useBudgetFeatureFlag,
   useCategoryForm,
   usePillarBubbleView,
+  usePresupuestoActiveTab,
   usePresupuestoData,
+  useVisibleAccounts,
   INCOME_NODE_ID,
   SAVINGS_NODE_ID,
   INVESTMENTS_NODE_ID,
@@ -44,6 +48,56 @@ function formatMonthLabel(monthKey: string): string {
 
 type ViewMode = 'bubble' | 'list';
 
+function SubTabStrip({
+  active,
+  onChange,
+}: {
+  active: 'bubbles' | 'planning' | 'accounts';
+  onChange: (next: 'bubbles' | 'planning' | 'accounts') => void;
+}) {
+  const { colors } = useTheme();
+  const tabs: Array<{ key: 'bubbles' | 'planning' | 'accounts'; label: string }> = [
+    { key: 'bubbles', label: t('finance.tab_bubbles') },
+    { key: 'planning', label: t('finance.tab_planning') },
+    { key: 'accounts', label: t('finance.tab_accounts') },
+  ];
+  return (
+    <View
+      style={[
+        styles.subTabStrip,
+        { borderColor: colors.border, backgroundColor: colors.card },
+      ]}
+    >
+      {tabs.map((tab) => {
+        const isActive = active === tab.key;
+        return (
+          <Pressable
+            key={tab.key}
+            onPress={() => onChange(tab.key)}
+            style={[
+              styles.subTab,
+              isActive
+                ? { backgroundColor: colors.primary }
+                : { backgroundColor: 'transparent' },
+            ]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
+          >
+            <Body
+              style={[
+                styles.subTabLabel,
+                { color: isActive ? '#fff' : colors.text },
+              ]}
+            >
+              {tab.label}
+            </Body>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function PresupuestoScreen() {
   const { colors } = useTheme();
   const viewer = useViewer();
@@ -63,6 +117,11 @@ export function PresupuestoScreen() {
     accountType?: string;
   } | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
+
+  // Account-driven default sub-tab (Cuentas when 0 accounts).
+  const { accounts: visibleAccounts, isLoading: accountsLoading } = useVisibleAccounts();
+  const hasAccounts = (visibleAccounts ?? []).filter((a: any) => !a.isDeleted).length > 0;
+  const { tab, setTab } = usePresupuestoActiveTab(hasAccounts);
 
   const categoryRows: CategoryListRow[] = (presupuesto.categories ?? []).map((cat: any) => ({
     id: cat.id ?? cat._id,
@@ -159,7 +218,7 @@ export function PresupuestoScreen() {
     }
   };
 
-  if (presupuesto.isLoading) {
+  if (presupuesto.isLoading || accountsLoading) {
     return (
       <Screen scrollable safeAreaEdges={['left', 'right']}>
         <View style={styles.loadingContainer}>
@@ -174,141 +233,161 @@ export function PresupuestoScreen() {
 
   return (
     <>
-      <Screen scrollable={viewMode === 'list'} safeAreaEdges={['left', 'right']}>
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <Body style={styles.headerTitle}>{t('finance.budget_title')}</Body>
-          </View>
-          <View style={styles.headerRight}>
-            <TouchableOpacity
-              onPress={toggleEngine}
-              style={[
-                styles.engineToggle,
-                {
-                  borderColor: engineEnabled ? colors.primary : colors.border,
-                  backgroundColor: engineEnabled
-                    ? (colors.primarySoft ?? colors.card)
-                    : colors.card,
-                },
-              ]}
-              accessibilityLabel={
-                engineEnabled
-                  ? 'Desactivar motor de metas'
-                  : 'Activar motor de metas'
-              }
-            >
-              {engineEnabled ? (
-                <Sparkles size={16} color={colors.primary} />
-              ) : (
-                <Sparkle size={16} color={colors.subtext} />
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setViewMode((m) => m === 'bubble' ? 'list' : 'bubble')}
-              style={[styles.viewToggle, { borderColor: colors.border, backgroundColor: colors.card }]}
-              accessibilityLabel={viewMode === 'bubble' ? t('finance.budget_view_list') : t('finance.budget_view_bubble')}
-            >
-              {viewMode === 'bubble' ? (
-                <List size={20} color={colors.text} />
-              ) : (
-                <LayoutGrid size={20} color={colors.text} />
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
+      <Screen scrollable={tab === 'bubbles'} safeAreaEdges={['left', 'right']}>
+        {tab === 'bubbles' ? (
+          <>
+            <View style={styles.header}>
+              <View style={styles.headerLeft}>
+                <Body style={styles.headerTitle}>{t('finance.budget_title')}</Body>
+              </View>
+              <View style={styles.headerRight}>
+                <TouchableOpacity
+                  onPress={toggleEngine}
+                  style={[
+                    styles.engineToggle,
+                    {
+                      borderColor: engineEnabled ? colors.primary : colors.border,
+                      backgroundColor: engineEnabled
+                        ? (colors.primarySoft ?? colors.card)
+                        : colors.card,
+                    },
+                  ]}
+                  accessibilityLabel={
+                    engineEnabled
+                      ? 'Desactivar motor de metas'
+                      : 'Activar motor de metas'
+                  }
+                >
+                  {engineEnabled ? (
+                    <Sparkles size={16} color={colors.primary} />
+                  ) : (
+                    <Sparkle size={16} color={colors.subtext} />
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setViewMode((m) => (m === 'bubble' ? 'list' : 'bubble'))}
+                  style={[styles.viewToggle, { borderColor: colors.border, backgroundColor: colors.card }]}
+                  accessibilityLabel={viewMode === 'bubble' ? t('finance.budget_view_list') : t('finance.budget_view_bubble')}
+                >
+                  {viewMode === 'bubble' ? (
+                    <List size={20} color={colors.text} />
+                  ) : (
+                    <LayoutGrid size={20} color={colors.text} />
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
 
-        <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
-            <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
-          </Pressable>
-          <Pressable onPress={() => setShowDatePicker(true)} style={styles.monthLabelContainer}>
-            <Body style={styles.monthLabel} numberOfLines={1}>{monthLabel}</Body>
-          </Pressable>
-          <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
-            <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
-          </Pressable>
-        </View>
-
-        {showDatePicker ? (
-          <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-            <DateTimePicker
-              value={selectedDate}
-              mode="date"
-              display={Platform.OS === 'ios' ? 'inline' : 'default'}
-              themeVariant="light"
-              accentColor={colors.primary}
-              style={styles.calendarPicker}
-              onChange={handleDateChange}
-            />
-            {Platform.OS === 'ios' ? (
-              <Pressable
-                style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
-                onPress={() => setShowDatePicker(false)}
-              >
-                <Body style={{ fontWeight: '700' }}>OK</Body>
+            <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
+                <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
               </Pressable>
+              <Pressable onPress={() => setShowDatePicker(true)} style={styles.monthLabelContainer}>
+                <Body style={styles.monthLabel} numberOfLines={1}>{monthLabel}</Body>
+              </Pressable>
+              <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
+                <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
+              </Pressable>
+            </View>
+
+            {showDatePicker ? (
+              <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
+                <DateTimePicker
+                  value={selectedDate}
+                  mode="date"
+                  display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                  themeVariant="light"
+                  accentColor={colors.primary}
+                  style={styles.calendarPicker}
+                  onChange={handleDateChange}
+                />
+                {Platform.OS === 'ios' ? (
+                  <Pressable
+                    style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
+                    onPress={() => setShowDatePicker(false)}
+                  >
+                    <Body style={{ fontWeight: '700' }}>OK</Body>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : null}
+
+            <SubTabStrip active={tab} onChange={setTab} />
+
+            {engineEnabled && newEngine.view ? (
+              viewMode === 'bubble' ? (
+                <PillarBubbleView
+                  view={newEngine.view}
+                  onRowPress={(row) => {
+                    if (row.categoryId) {
+                      setCategoryTxModal({
+                        categoryId: row.categoryId,
+                        categoryName: row.name,
+                        kind: row.pillar === 'income' ? 'income' : 'expense',
+                      });
+                    }
+                  }}
+                />
+              ) : (
+                <PillarListView
+                  view={newEngine.view}
+                  onRowPress={(row) => {
+                    if (row.categoryId) {
+                      setCategoryTxModal({
+                        categoryId: row.categoryId,
+                        categoryName: row.name,
+                        kind: row.pillar === 'income' ? 'income' : 'expense',
+                      });
+                    }
+                  }}
+                />
+              )
+            ) : viewMode === 'bubble' ? (
+              hasData ? (
+                <BubbleChart
+                  level={currentLevel}
+                  onNavigateTo={presupuesto.navigateTo}
+                  onNavigateBack={presupuesto.navigateBack}
+                  canNavigateBack={presupuesto.canNavigateBack}
+                  onLeafPress={handleLeafPress}
+                />
+              ) : (
+                <View style={styles.emptyContainer}>
+                  <EmptyState
+                    title={t('finance.budget_no_data')}
+                    actionLabel={t('finance.add_category')}
+                    onAction={openCategoryModal}
+                  />
+                </View>
+              )
+            ) : (
+              <CategoryList
+                categories={categoryRows}
+                currentUserId={currentUserId}
+                onEdit={openEditCategoryModal}
+                onShare={openShareCategoryModal}
+                onAddCategory={openCategoryModal}
+              />
+            )}
+          </>
+        ) : null}
+
+        {tab === 'planning' ? (
+          <View>
+            <SubTabStrip active={tab} onChange={setTab} />
+            <PlanificacionTabContent />
           </View>
         ) : null}
 
-        {engineEnabled && newEngine.view ? (
-          viewMode === 'bubble' ? (
-            <PillarBubbleView
-              view={newEngine.view}
-              onRowPress={(row) => {
-                if (row.categoryId) {
-                  setCategoryTxModal({
-                    categoryId: row.categoryId,
-                    categoryName: row.name,
-                    kind: row.pillar === 'income' ? 'income' : 'expense',
-                  });
-                }
-              }}
-            />
-          ) : (
-            <PillarListView
-              view={newEngine.view}
-              onRowPress={(row) => {
-                if (row.categoryId) {
-                  setCategoryTxModal({
-                    categoryId: row.categoryId,
-                    categoryName: row.name,
-                    kind: row.pillar === 'income' ? 'income' : 'expense',
-                  });
-                }
-              }}
-            />
-          )
-        ) : viewMode === 'bubble' ? (
-          hasData ? (
-            <BubbleChart
-              level={currentLevel}
-              onNavigateTo={presupuesto.navigateTo}
-              onNavigateBack={presupuesto.navigateBack}
-              canNavigateBack={presupuesto.canNavigateBack}
-              onLeafPress={handleLeafPress}
-            />
-          ) : (
-            <View style={styles.emptyContainer}>
-              <EmptyState
-                title={t('finance.budget_no_data')}
-                actionLabel={t('finance.add_category')}
-                onAction={openCategoryModal}
-              />
-            </View>
-          )
-        ) : (
-          <CategoryList
-            categories={categoryRows}
-            currentUserId={currentUserId}
-            onEdit={openEditCategoryModal}
-            onShare={openShareCategoryModal}
-            onAddCategory={openCategoryModal}
-          />
-        )}
+        {tab === 'accounts' ? (
+          <View>
+            <SubTabStrip active={tab} onChange={setTab} />
+            <CuentasTabContent />
+          </View>
+        ) : null}
       </Screen>
 
-      <GlobalCreateFab />
+      {tab === 'bubbles' ? <GlobalCreateFab /> : null}
 
       <CategoryFormModal
         visible={showCategoryModal}
@@ -446,5 +525,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 32,
+  },
+  subTabStrip: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginBottom: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  subTab: {
+    flex: 1,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subTabLabel: {
+    fontWeight: '600',
+    fontSize: 13,
   },
 });

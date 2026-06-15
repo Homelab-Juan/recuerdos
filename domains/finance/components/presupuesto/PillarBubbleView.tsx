@@ -12,6 +12,7 @@ import { t } from '@/i18n';
 import { Bubble } from '../Bubble';
 import { formatFinanceAmount } from '../../utils';
 import type { PillarView, PillarViewRow } from '../../hooks/usePillarBubbleView';
+import { SharedBadge } from './SharedBadge';
 
 export type PillarBubbleViewProps = {
   view: PillarView;
@@ -237,6 +238,14 @@ export function PillarBubbleView({
           );
         })}
       </View>
+      {/* Shared marker: if any row in the view is shared, surface a
+          single badge in the corner so the grantee knows the totals
+          include the owner's data. */}
+      {view.rows.some((r) => r.isShared) ? (
+        <View style={styles.sharedCorner}>
+          <SharedBadge compact />
+        </View>
+      ) : null}
       <Animated.View
         style={[styles.bubbleArea, { height: containerSize.height }, animatedStyle]}
       >
@@ -328,5 +337,10 @@ const styles = StyleSheet.create({
   tabPillAmount: {
     fontSize: 11,
     opacity: 0.6,
+  },
+  sharedCorner: {
+    position: 'absolute',
+    top: 4,
+    right: 12,
   },
 });

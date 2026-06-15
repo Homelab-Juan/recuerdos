@@ -1,179 +1,45 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { t } from '@/i18n';
 import { Body, Caption, ThemedCard } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 
 import { formatFinanceAmount } from '../../utils';
-import {
-  groupRowsByPillar,
-  PILLARS,
-  type Pillar,
-  type PillarView,
-  type PillarViewRow,
-} from '../../hooks/usePillarBubbleView';
+import type { PillarView, PillarViewRow } from '../../hooks/usePillarBubbleView';
+
+import { PillarCardsView } from './PillarCardsView';
+import { PillarCategoryList } from './PillarCategoryList';
+import { SharedBadge } from './SharedBadge';
 
 export type PillarListViewProps = {
   view: PillarView;
   onRowPress?: (row: PillarViewRow) => void;
 };
 
-const PILLAR_LABELS: Record<Pillar, string> = {
-  income: t('finance.income'),
-  expense: t('finance.expense'),
-  savings: t('finance.budget_savings'),
-  investment: t('finance.budget_investments'),
-};
+type ListMode =
+  | { kind: 'pillars' }
+  | { kind: 'category-list'; pillar: 'income' | 'expense' | 'savings' | 'investment' };
 
-const PILLAR_COLORS: Record<Pillar, string> = {
+const PILLAR_COLORS: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
   income: '#22C55E',
   expense: '#EF4444',
   savings: '#3B82F6',
   investment: '#F59E0B',
 };
 
-export function PillarListView({ view, onRowPress }: PillarListViewProps) {
-  const grouped = useMemo(() => groupRowsByPillar(view.rows), [view.rows]);
-
-  return (
-    <View style={styles.container}>
-      {PILLARS.map((pillar) => {
-        const rows = grouped[pillar];
-        const totals = view.totalsByPillar[pillar];
-        return (
-          <PillarSection
-            key={pillar}
-            pillar={pillar}
-            rows={rows}
-            totals={totals}
-            onRowPress={onRowPress}
-          />
-        );
-      })}
-    </View>
-  );
-}
-
-type PillarSectionProps = {
-  pillar: Pillar;
-  rows: PillarViewRow[];
-  totals: { planned: number; realized: number; pending: number };
-  onRowPress?: (row: PillarViewRow) => void;
-};
-
-function PillarSection({
-  pillar,
-  rows,
-  totals,
-  onRowPress,
-}: PillarSectionProps) {
-  const { colors } = useTheme();
-  const accentColor = PILLAR_COLORS[pillar];
-
-  if (rows.length === 0) {
-    return null;
+function pillarLabel(pillar: 'income' | 'expense' | 'savings' | 'investment'): string {
+  switch (pillar) {
+    case 'income':
+      return t('finance.income');
+    case 'expense':
+      return t('finance.expense');
+    case 'savings':
+      return t('finance.budget_savings');
+    case 'investment':
+      return t('finance.budget_investments');
   }
-
-  return (
-    <View style={styles.section}>
-      <View
-        style={[
-          styles.sectionHeader,
-          { borderBottomColor: colors.border },
-        ]}
-      >
-        <View style={[styles.pillarDot, { backgroundColor: accentColor }]} />
-        <Body style={[styles.pillarLabel, { color: colors.text }]}>
-          {PILLAR_LABELS[pillar].toUpperCase()}
-        </Body>
-        <View style={styles.spacer} />
-        <Body style={[styles.totalsLabel, { color: colors.subtext }]}>
-          {formatFinanceAmount(totals.realized)} / {formatFinanceAmount(totals.planned)}
-        </Body>
-      </View>
-
-      {rows
-        .filter((r) => !r.isContainer)
-        .map((row) => (
-          <PillarRowItem
-            key={row.id}
-            row={row}
-            accentColor={accentColor}
-            onPress={onRowPress}
-          />
-        ))}
-    </View>
-  );
-}
-
-function PillarRowItem({
-  row,
-  accentColor,
-  onPress,
-}: {
-  row: PillarViewRow;
-  accentColor: string;
-  onPress?: (row: PillarViewRow) => void;
-}) {
-  const { colors } = useTheme();
-  const hasGoal = row.goalId !== undefined;
-  const goalPaceLabel =
-    hasGoal && row.monthsUntilTarget !== undefined
-      ? `${row.monthsUntilTarget}m`
-      : undefined;
-  const statusLabel = row.goalStatus;
-
-  return (
-    <Pressable
-      onPress={onPress ? () => onPress(row) : undefined}
-      disabled={!onPress}
-      style={({ pressed }) => [pressed && styles.rowPressed]}
-    >
-      <ThemedCard style={styles.rowCard} contentStyle={styles.rowContent}>
-        <View style={styles.rowTop}>
-          <View style={[styles.rowColorBar, { backgroundColor: accentColor }]} />
-          <View style={styles.rowTextBlock}>
-            <Body style={styles.rowName}>{row.name}</Body>
-            {hasGoal ? (
-              <Caption color="subtext" style={styles.rowSubtitle}>
-                {goalPaceLabel} {statusLabel ? `· ${statusLabel}` : ''}
-              </Caption>
-            ) : null}
-          </View>
-          <View style={styles.rowAmounts}>
-            <Body
-              style={[
-                styles.rowRealized,
-                {
-                  color:
-                    row.realized < 0
-                      ? colors.danger
-                      : row.realized > 0
-                      ? colors.success
-                      : colors.text,
-                },
-              ]}
-            >
-              {formatFinanceAmount(row.realized)}
-            </Body>
-            <Caption color="subtext" style={styles.rowPlanned}>
-              {t('finance.budget_p')} {formatFinanceAmount(row.planned)}
-              {row.pending !== 0
-                ? ` · ${t('finance.budget_pending')} ${formatFinanceAmount(Math.abs(row.pending))}`
-                : ''}
-            </Caption>
-          </View>
-        </View>
-        <RealPlannedPendingBar
-          realized={row.realized}
-          planned={row.planned}
-          pending={row.pending}
-          accent={accentColor}
-        />
-      </ThemedCard>
-    </Pressable>
-  );
 }
 
 export function RealPlannedPendingBar({
@@ -225,11 +91,182 @@ export function RealPlannedPendingBar({
   );
 }
 
+export function PillarListView({ view, onRowPress }: PillarListViewProps) {
+  const [mode, setMode] = useState<ListMode>({ kind: 'pillars' });
+
+  const opacity = useSharedValue(1);
+
+  useEffect(() => {
+    opacity.value = 0;
+    opacity.value = withTiming(1, { duration: 150 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode.kind, mode.kind === 'category-list' ? mode.pillar : null]);
+
+  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  const handlePillarPress = useCallback(
+    (pillar: 'income' | 'expense' | 'savings' | 'investment') => {
+      setMode({ kind: 'category-list', pillar });
+    },
+    [],
+  );
+
+  const handleBack = useCallback(() => {
+    setMode({ kind: 'pillars' });
+  }, []);
+
+  if (mode.kind === 'category-list') {
+    return (
+      <Animated.View style={animatedStyle}>
+        <PillarCategoryList
+          pillar={mode.pillar}
+          rows={view.rows}
+          view={view}
+          onBack={handleBack}
+          onRowPress={(row) => onRowPress?.(row)}
+        />
+      </Animated.View>
+    );
+  }
+
+  return (
+    <Animated.View style={animatedStyle}>
+      <PillarCardsView view={view} onPillarPress={handlePillarPress} />
+    </Animated.View>
+  );
+}
+
+// Legacy flat-section re-exports for backward-compat consumers that
+// still reference PillarListView's section types. These are not used
+// by the rewritten 2-level view but are kept so the module shape
+// remains stable for imports elsewhere in the app.
+export type PillarRowSectionProps = {
+  pillar: 'income' | 'expense' | 'savings' | 'investment';
+  rows: PillarViewRow[];
+  totals: { planned: number; realized: number; pending: number };
+  onRowPress?: (row: PillarViewRow) => void;
+};
+
+function PillarRowItem({
+  row,
+  accentColor,
+  onPress,
+}: {
+  row: PillarViewRow;
+  accentColor: string;
+  onPress?: (row: PillarViewRow) => void;
+}) {
+  const { colors } = useTheme();
+  const hasGoal = row.goalId !== undefined;
+  const goalPaceLabel =
+    hasGoal && row.monthsUntilTarget !== undefined
+      ? `${row.monthsUntilTarget}m`
+      : undefined;
+  const statusLabel = row.goalStatus;
+
+  return (
+    <Pressable
+      onPress={onPress ? () => onPress(row) : undefined}
+      disabled={!onPress}
+      style={({ pressed }) => [pressed && styles.rowPressed]}
+    >
+      <ThemedCard style={styles.rowCard} contentStyle={styles.rowContent}>
+        <View style={styles.rowTop}>
+          <View style={[styles.rowColorBar, { backgroundColor: accentColor }]} />
+          <View style={styles.rowTextBlock}>
+            <View style={styles.rowNameRow}>
+              <Body style={styles.rowName}>{row.name}</Body>
+              {row.isShared ? <SharedBadge compact /> : null}
+            </View>
+            {hasGoal ? (
+              <Caption color="subtext" style={styles.rowSubtitle}>
+                {goalPaceLabel} {statusLabel ? `· ${statusLabel}` : ''}
+              </Caption>
+            ) : null}
+          </View>
+          <View style={styles.rowAmounts}>
+            <Body
+              style={[
+                styles.rowRealized,
+                {
+                  color:
+                    row.realized < 0
+                      ? colors.danger
+                      : row.realized > 0
+                      ? colors.success
+                      : colors.text,
+                },
+              ]}
+            >
+              {formatFinanceAmount(row.realized)}
+            </Body>
+            <Caption color="subtext" style={styles.rowPlanned}>
+              {t('finance.budget_p')} {formatFinanceAmount(row.planned)}
+              {row.pending !== 0
+                ? ` · ${t('finance.budget_pending')} ${formatFinanceAmount(Math.abs(row.pending))}`
+                : ''}
+            </Caption>
+          </View>
+        </View>
+        <RealPlannedPendingBar
+          realized={row.realized}
+          planned={row.planned}
+          pending={row.pending}
+          accent={accentColor}
+        />
+      </ThemedCard>
+    </Pressable>
+  );
+}
+
+function PillarSection({
+  pillar,
+  rows,
+  totals,
+  onRowPress,
+}: PillarRowSectionProps) {
+  const { colors } = useTheme();
+  const accentColor = PILLAR_COLORS[pillar];
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  return (
+    <View style={styles.section}>
+      <View
+        style={[
+          styles.sectionHeader,
+          { borderBottomColor: colors.border },
+        ]}
+      >
+        <View style={[styles.pillarDot, { backgroundColor: accentColor }]} />
+        <Body style={[styles.pillarLabel, { color: colors.text }]}>
+          {pillarLabel(pillar).toUpperCase()}
+        </Body>
+        <View style={styles.spacer} />
+        <Body style={[styles.totalsLabel, { color: colors.subtext }]}>
+          {formatFinanceAmount(totals.realized)} / {formatFinanceAmount(totals.planned)}
+        </Body>
+      </View>
+
+      {rows
+        .filter((r) => !r.isContainer)
+        .map((row) => (
+          <PillarRowItem
+            key={row.id}
+            row={row}
+            accentColor={accentColor}
+            onPress={onRowPress}
+          />
+        ))}
+    </View>
+  );
+}
+
+export { PillarSection };
+
 const styles = StyleSheet.create({
-  container: {
-    paddingHorizontal: 12,
-    paddingBottom: 24,
-  },
   section: {
     marginBottom: 16,
   },
@@ -283,6 +320,11 @@ const styles = StyleSheet.create({
   },
   rowTextBlock: {
     flex: 1,
+  },
+  rowNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   rowName: {
     fontWeight: '600',

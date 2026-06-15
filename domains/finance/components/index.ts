@@ -19,6 +19,11 @@ export { Bubble } from './Bubble';
 // Goal-oriented engine components (PR 4+).
 export { PillarBubbleView } from './presupuesto/PillarBubbleView';
 export { PillarListView, RealPlannedPendingBar } from './presupuesto/PillarListView';
+export { PillarCardsView } from './presupuesto/PillarCardsView';
+export { PillarCategoryList } from './presupuesto/PillarCategoryList';
+export { PlanificacionTabContent } from './presupuesto/PlanificacionTabContent';
+export { CuentasTabContent } from './presupuesto/CuentasTabContent';
+export { SharedBadge } from './presupuesto/SharedBadge';
 export { PillarPickerModal } from './create/PillarPickerModal';
 export { RuleTypePickerModal } from './create/RuleTypePickerModal';
 export { BudgetRuleFormModal } from './create/BudgetRuleFormModal';

@@ -500,6 +500,26 @@ const en = {
     budget_rules_choose_category: "Category",
     budget_rules_no_categories: "Create a category first.",
 
+    // Sub-tabs inside PresupuestoScreen.
+    tab_bubbles: "Bubbles",
+    tab_planning: "Planning",
+    tab_accounts: "Accounts",
+
+    // Pillar list view (drill-down).
+    list_view_realized: "Realized",
+    list_view_planned: "Planned",
+    list_view_pending: "Pending",
+    list_view_saved: "Saved",
+    list_view_target: "Target",
+    list_view_categories_count: "{n} categories",
+    list_view_back_to_pillars: "Back to pillars",
+    list_view_view_more: "View ▸",
+    list_view_no_rules: "You haven't set a budget this month — tap + to create a rule",
+    list_view_no_categories_for_pillar: "No budget for {pillar} yet — tap + to create a rule",
+
+    // Goal-kind pill rendered in the drill-down list.
+    goal_kind_label: "🏆 Goal",
+
   },
   workouts: {
     title: "Workout",

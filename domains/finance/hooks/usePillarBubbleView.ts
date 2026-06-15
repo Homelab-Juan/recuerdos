@@ -18,6 +18,8 @@ export type PillarViewRow = {
   goalStatus?: 'on_track' | 'behind' | 'ahead';
   isContainer?: boolean;
   ruleKind?: 'fixed' | 'goal';
+  isShared?: boolean;
+  ownerId?: Id<'users'>;
 };
 
 export type PillarTotals = {

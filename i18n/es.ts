@@ -500,6 +500,26 @@ const es = {
     budget_rules_choose_category: "Categoría",
     budget_rules_no_categories: "Crea primero una categoría.",
 
+    // Sub-tabs inside PresupuestoScreen.
+    tab_bubbles: "Burbujas",
+    tab_planning: "Planificación",
+    tab_accounts: "Cuentas",
+
+    // Pillar list view (drill-down).
+    list_view_realized: "Realizado",
+    list_view_planned: "Planificado",
+    list_view_pending: "Pendiente",
+    list_view_saved: "Aportado",
+    list_view_target: "Objetivo",
+    list_view_categories_count: "{n} categorías",
+    list_view_back_to_pillars: "Volver a pilares",
+    list_view_view_more: "Ver ▸",
+    list_view_no_rules: "No has definido presupuesto este mes — toca el + para crear una regla",
+    list_view_no_categories_for_pillar: "No hay presupuesto para {pillar} todavía — toca el + para crear una regla",
+
+    // Goal-kind pill rendered in the drill-down list.
+    goal_kind_label: "🏆 Meta",
+
   },
   workouts: {
     title: "Entreno",

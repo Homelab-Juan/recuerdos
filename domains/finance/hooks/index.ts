@@ -22,12 +22,6 @@ export type {
 export { useGoalForm } from './useGoalForm';
 export { useMonthlySummary } from './useMonthlySummary';
 export { usePaginatedTransactions } from './usePaginatedTransactions';
-export { usePlanificacionData } from './usePlanificacionData';
-export type {
-  PlanificacionGoalRow,
-  PlanificacionRuleRow,
-  UsePlanificacionDataResult,
-} from './usePlanificacionData';
 export {
   PILLARS,
   groupRowsByPillar,
@@ -40,6 +34,8 @@ export type {
   PillarViewRow,
   UsePillarBubbleViewResult,
 } from './usePillarBubbleView';
+export { usePresupuestoActiveTab } from './usePresupuestoActiveTab';
+export type { PresupuestoActiveTab } from './usePresupuestoActiveTab';
 export { useRecurringForm } from './useRecurringForm';
 export { useLoanForm } from './useLoanForm';
 export { useTransactions } from './useTransactions';
