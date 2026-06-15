@@ -1,9 +1,10 @@
-import { StyleSheet, View } from 'react-native';
-
 import { t } from '@/i18n';
-import { Body, Button, Caption, ThemedCard } from '@/ui/components';
+import { Button, Caption, EmptyState, IconButton, Micro, ThemedCard, TitleM } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import { Plus } from 'lucide-react-native';
+import { Share2 } from 'lucide-react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { formatFinanceAmount } from '../utils';
 
 export type CategoryListRow = {
   id: string;
@@ -12,8 +13,8 @@ export type CategoryListRow = {
   color?: string;
   icon?: string;
   isLeaf: boolean;
-  userId: string;
   monthlyBudget?: number;
+  userId?: string;
 };
 
 type CategoryListProps = {
@@ -24,65 +25,68 @@ type CategoryListProps = {
   onAddCategory: () => void;
 };
 
-function CategoryRow({
+function CategoryRowItem({
   category,
-  isShared,
+  childCount,
+  isOwned,
   onEdit,
   onShare,
 }: {
   category: CategoryListRow;
-  isShared: boolean;
+  childCount: number;
+  isOwned: boolean;
   onEdit: () => void;
   onShare: () => void;
 }) {
   const { colors } = useTheme();
+  const categoryTint = category.color?.trim() || colors.primary;
+  const softTint = categoryTint + '20';
+
   return (
-    <ThemedCard style={styles.rowCard}>
-      <View style={styles.rowInner}>
-        {category.color ? (
-          <View
-            style={[
-              styles.swatch,
-              { backgroundColor: category.color },
-            ]}
-          />
-        ) : (
-          <View
-            style={[
-              styles.swatch,
-              { backgroundColor: colors.border },
-            ]}
-          />
-        )}
-        <View style={styles.text}>
-          <Body style={styles.name}>{category.name}</Body>
-          {isShared ? (
-            <Caption color="primary" style={styles.sharedTag}>
-              {t('finance.shared_badge')}
+    <Pressable
+      onPress={onEdit}
+      style={({ pressed }) => [styles.categoryPressable, pressed && styles.categoryPressablePressed]}
+    >
+      <ThemedCard style={[styles.categoryCard, { borderColor: categoryTint }]} contentStyle={styles.categoryCardContent}>
+        <View style={styles.categoryTopRow}>
+          <View style={styles.categoryTitleBlock}>
+            <TitleM numberOfLines={2} style={styles.categoryName}>{category.name}</TitleM>
+          </View>
+
+          {isOwned ? (
+            <IconButton
+              icon={<Share2 size={16} />}
+              tone="primary"
+              onPress={(e: any) => {
+                e?.stopPropagation?.();
+                onShare();
+              }}
+              accessibilityLabel={t('finance.share_category')}
+            />
+          ) : (
+            <View style={styles.categoryHeaderSpacer} />
+          )}
+        </View>
+
+        <View style={styles.categoryFooter}>
+          {category.monthlyBudget != null && category.monthlyBudget > 0 ? (
+            <Caption color="subtext" numberOfLines={1}>
+              {formatFinanceAmount(category.monthlyBudget)}/mes
             </Caption>
+          ) : (
+            <Caption color="subtext" style={styles.categoryLeafHint}>{t('finance.category_leaf')}</Caption>
+          )}
+
+          {childCount > 0 ? (
+            <View style={[styles.categorySubcategoryPill, { backgroundColor: softTint }]}>
+              <Caption style={[styles.categorySubcategoryCount, { color: categoryTint }]}>
+                {childCount} {childCount === 1 ? t('finance.subcategory_singular') : t('finance.subcategories')}
+              </Caption>
+            </View>
           ) : null}
         </View>
-        <View style={styles.actions}>
-          {category.isLeaf ? null : (
-            <Caption color="subtext" style={styles.leafHint}>
-              {t('finance.category_leaf')}
-            </Caption>
-          )}
-          <Button
-            label={t('common.edit')}
-            variant="secondary"
-            fullWidth={false}
-            onPress={onEdit}
-          />
-          <Button
-            label={t('common.share')}
-            variant="secondary"
-            fullWidth={false}
-            onPress={onShare}
-          />
-        </View>
-      </View>
-    </ThemedCard>
+      </ThemedCard>
+    </Pressable>
   );
 }
 
@@ -93,99 +97,116 @@ export function CategoryList({
   onShare,
   onAddCategory,
 }: CategoryListProps) {
+  const rootCategories = categories.filter((cat) => !cat.parentIds || cat.parentIds.length === 0);
+
   return (
-    <View>
-      <View style={styles.header}>
-        <Body style={styles.headerTitle}>{t('finance.categories')}</Body>
-        <Button
-          label={`+ ${t('finance.add_category')}`}
-          variant="secondary"
-          fullWidth={false}
-          onPress={onAddCategory}
-        />
+    <>
+      <View style={styles.sectionHeader}>
+        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
+        <Button label={`+ ${t('finance.add_category')}`} variant="secondary" fullWidth={false} onPress={onAddCategory} />
       </View>
 
-      {categories.length === 0 ? (
+      {categories.length === 0 && (
         <View style={styles.emptyContainer}>
-          <Body color="subtext">{t('finance.no_categories')}</Body>
-          <Button
-            label={t('finance.add_category')}
-            variant="primary"
-            fullWidth={false}
-            onPress={onAddCategory}
-            leftIcon={<Plus size={16} color="#fff" />}
-          />
-        </View>
-      ) : (
-        <View>
-          {categories.map((category) => {
-            const isOwned =
-              currentUserId !== null && category.userId === currentUserId;
-            return (
-            <CategoryRow
-              key={category.id}
-              category={category}
-              isShared={!isOwned}
-              onEdit={() => onEdit(category)}
-              onShare={() => onShare(category)}
-            />
-            );
-          })}
+          <EmptyState title={t('finance.no_categories')} actionLabel={t('finance.add_category')} onAction={onAddCategory} />
         </View>
       )}
-    </View>
+
+      <View style={styles.categoryGrid}>
+        {rootCategories.map((cat) => {
+          const childCount = categories.filter((c) => c.parentIds && c.parentIds.includes(cat.id)).length;
+          const isOwned = !cat.userId || cat.userId === currentUserId;
+          return (
+            <CategoryRowItem
+              key={cat.id}
+              category={cat}
+              childCount={childCount}
+              isOwned={isOwned}
+              onEdit={() => onEdit(cat)}
+              onShare={() => onShare(cat)}
+            />
+          );
+        })}
+      </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
+  sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
     marginBottom: 10,
   },
-  headerTitle: {
-    fontWeight: '700',
-    fontSize: 16,
-  },
-  rowCard: {
-    marginHorizontal: 16,
-    marginVertical: 4,
-  },
-  rowInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  swatch: {
-    width: 14,
-    height: 14,
-    borderRadius: 4,
-  },
-  text: {
-    flex: 1,
-  },
-  name: {
-    fontWeight: '600',
-  },
-  sharedTag: {
-    marginTop: 2,
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  leafHint: {
-    fontSize: 10,
+  sectionTitle: {
+    letterSpacing: 1,
   },
   emptyContainer: {
     paddingHorizontal: 16,
-    paddingVertical: 32,
+    paddingVertical: 8,
+  },
+  categoryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  categoryPressable: {
+    flexBasis: '49%',
+    flex: 1,
+    minWidth: 145,
+  },
+  categoryPressablePressed: {
+    opacity: 0.92,
+    transform: [{ scale: 0.99 }],
+  },
+  categoryCard: {
+    minHeight: 112,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  categoryCardContent: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  categoryTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  categoryTitleBlock: {
+    flex: 1,
+  },
+  categoryHeaderSpacer: {
+    width: 36,
+    height: 36,
+  },
+  categoryName: {
+    lineHeight: 22,
+  },
+  categoryFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
+  },
+  categorySubcategoryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  categorySubcategoryCount: {
+    marginBottom: 0,
+    fontWeight: '700',
+    fontSize: 11,
+    lineHeight: 13,
+  },
+  categoryLeafHint: {
+    flex: 1,
   },
 });
