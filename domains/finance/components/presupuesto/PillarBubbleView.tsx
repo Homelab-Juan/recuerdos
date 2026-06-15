@@ -23,6 +23,13 @@ export type PillarBubbleViewProps = {
 
 type BubbleLayout = { x: number; y: number; r: number };
 
+const PILLAR_DOTS: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
+  income: '🟢',
+  expense: '🔴',
+  savings: '🔵',
+  investment: '🟠',
+};
+
 function computeLayout(
   centerAmount: number,
   peripheralAmounts: number[],
@@ -244,26 +251,32 @@ export function PillarBubbleView({
   return (
     <View style={styles.container} onLayout={handleLayout}>
       <View style={styles.tabs}>
-        {(['income', 'savings', 'investment', 'expense'] as const).map((p) => {
-          const totals = view.totalsByPillar[p];
-          return (
-            <View key={p} style={styles.tabPill}>
-              <Body style={styles.tabPillLabel}>
-                {p === 'income'
-                  ? t('finance.budget_income')
-                  : p === 'savings'
-                  ? t('finance.budget_savings')
-                  : p === 'investment'
-                  ? t('finance.budget_investments')
-                  : t('finance.expense')}
+        <Body style={styles.tabsSummary}>
+          {(['income', 'expense', 'savings', 'investment'] as const).map((p, i) => {
+            const totals = view.totalsByPillar[p];
+            const label =
+              p === 'income'
+                ? t('finance.budget_income')
+                : p === 'expense'
+                ? t('finance.expense')
+                : p === 'savings'
+                ? t('finance.budget_savings')
+                : t('finance.budget_investments');
+            const dot = PILLAR_DOTS[p];
+            return (
+              <Body
+                key={p}
+                style={styles.tabsPillarItem}
+              >
+                <Body style={styles.tabsPillarDot}>{dot}</Body> {label}{' '}
+                <Body color="subtext" style={styles.tabsPillarAmount}>
+                  {formatFinanceAmount(totals.realized)} / {formatFinanceAmount(totals.planned)}
+                </Body>
+                {i < 3 ? <Body color="subtext" style={styles.tabsSeparator}> · </Body> : null}
               </Body>
-              <Body style={styles.tabPillAmount}>
-                {formatFinanceAmount(totals.realized)} /{' '}
-                {formatFinanceAmount(totals.planned)}
-              </Body>
-            </View>
-          );
-        })}
+            );
+          })}
+        </Body>
       </View>
       {/* Shared marker: if any row in the view is shared, surface a
           single badge in the corner so the grantee knows the totals
@@ -354,26 +367,30 @@ const styles = StyleSheet.create({
   tabs: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
     paddingHorizontal: 12,
     paddingBottom: 8,
   },
-  tabPill: {
+  tabsSummary: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    fontSize: 11,
+  },
+  tabsPillarItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
+    gap: 4,
   },
-  tabPillLabel: {
-    fontWeight: '700',
-    fontSize: 11,
-    letterSpacing: 0.5,
+  tabsPillarDot: {
+    fontSize: 8,
   },
-  tabPillAmount: {
+  tabsPillarAmount: {
     fontSize: 11,
     opacity: 0.6,
+  },
+  tabsSeparator: {
+    fontSize: 11,
+    marginHorizontal: 4,
   },
   sharedCorner: {
     position: 'absolute',

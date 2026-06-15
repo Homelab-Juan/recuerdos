@@ -74,6 +74,30 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
     [create, onCreated],
   );
 
+  // Reset every form on FAB open. Each pillar has its own form
+  // instance; without this they keep their previous selection and
+  // the next user-tap inherits a stale category / amount. The
+  // previous version only reset the active form on close, which
+  // was fine in isolation but easy to confuse with "create a fresh
+  // form" UX.
+  const handleOpen = useCallback(() => {
+    incomeForm.resetForm();
+    expenseForm.resetForm();
+    savingsForm.resetForm();
+    investmentForm.resetForm();
+    goalSavingsForm.resetForm();
+    goalInvestmentForm.resetForm();
+    create.open();
+  }, [
+    create,
+    incomeForm,
+    expenseForm,
+    savingsForm,
+    investmentForm,
+    goalSavingsForm,
+    goalInvestmentForm,
+  ]);
+
   const activeForm =
     create.step.kind === "fixed-form"
       ? create.step.pillar === "income"
@@ -98,7 +122,7 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
     <>
       <Pressable
         accessibilityLabel="Crear"
-        onPress={create.open}
+        onPress={handleOpen}
         style={({ pressed }) => [
           styles.fab,
           {
