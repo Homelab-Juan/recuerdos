@@ -1,0 +1,225 @@
+/// <reference types="vite/client" />
+
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+
+import { api } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import schema from "../schema";
+
+const modules = import.meta.glob([
+  "../**/*.ts",
+  "!../**/*.test.ts",
+  "!../tests/**/*.ts",
+]);
+
+async function setup(
+  t: ReturnType<typeof convexTest>,
+): Promise<{
+  userId: Id<"users">;
+  categoryId: Id<"finance_categories">;
+  accountId: Id<"finance_accounts">;
+  savingsAccountId: Id<"finance_accounts">;
+}> {
+  const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+  const categoryId = await t.run(async (ctx) =>
+    ctx.db.insert("finance_categories", {
+      userId,
+      name: "Alquiler",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+  const accountId = await t.run(async (ctx) =>
+    ctx.db.insert("finance_accounts", {
+      userId,
+      name: "Checking",
+      type: "checking",
+      currency: "EUR",
+      initialBalance: 0,
+      currentBalance: 0,
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+  const savingsAccountId = await t.run(async (ctx) =>
+    ctx.db.insert("finance_accounts", {
+      userId,
+      name: "Savings",
+      type: "savings",
+      currency: "EUR",
+      initialBalance: 0,
+      currentBalance: 0,
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+  return { userId, categoryId, accountId, savingsAccountId };
+}
+
+async function asUser(
+  t: ReturnType<typeof convexTest>,
+  userId: Id<"users">,
+) {
+  return t.withIdentity({ subject: userId });
+}
+
+describe("presupuesto engine (PR 3)", () => {
+  it("returns an empty view when no rules exist", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    expect(result.rows).toEqual([]);
+    expect(result.totalsByPillar.income.planned).toBe(0);
+    expect(result.totalsByPillar.expense.planned).toBe(0);
+  });
+
+  it("computes planned/realized/pending for a fixed expense rule", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId, accountId } = await setup(t);
+
+    // Insert a fixed expense rule of 450/month
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 450,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    // And an executed transaction of 200 this month
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId,
+        amount: 200,
+        kind: "expense",
+        pillar: "expense",
+        dayKey: "2026-06-05",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    const row = result.rows.find((r) => r.pillar === "expense" && !r.isContainer);
+    expect(row).toBeTruthy();
+    expect(row!.planned).toBe(450);
+    expect(row!.realized).toBe(-200); // expenses are negative
+    expect(result.totalsByPillar.expense.planned).toBe(450);
+    expect(result.totalsByPillar.expense.realized).toBe(-200);
+  });
+
+  it("computes realized for a goal rule via signed goalAllocations", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId, accountId, savingsAccountId } = await setup(t);
+
+    const goalId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_goals", {
+        userId,
+        name: "Vacaciones",
+        pillar: "savings",
+        targetAmount: 1500,
+        startDayKey: "2026-01-01",
+        estimatedGoalDayKey: "2026-12-01",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        pillar: "savings",
+        kind: "goal",
+        goalId,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    // Transfer with a positive allocation of 100 and a negative
+    // allocation of 30 on a different rule (in the same array, summing
+    // to 70 net). The engine should see realized=70.
+    const otherRuleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        pillar: "savings",
+        kind: "goal",
+        goalId,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        toAccountId: savingsAccountId,
+        amount: 70,
+        kind: "transfer",
+        pillar: "savings",
+        goalAllocations: [
+          { ruleId, amount: 100, order: 0 },
+          { ruleId: otherRuleId, amount: -30, order: 1 },
+        ],
+        dayKey: "2026-06-10",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    // We expect the savings container + two goal rows. The first rule
+    // should show realized=100, the second realized=-30.
+    const goalRows = result.rows.filter(
+      (r) => r.pillar === "savings" && !r.isContainer,
+    );
+    expect(goalRows).toHaveLength(2);
+    const sum = goalRows.reduce((s, r) => s + r.realized, 0);
+    expect(sum).toBe(70);
+  });
+});

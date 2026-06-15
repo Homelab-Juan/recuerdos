@@ -9,3 +9,21 @@ export { createRecurring, listRecurring, updateRecurring, deleteRecurring } from
 export { createSavingGoal, listSavingsStatus } from "./savings";
 export { createTransaction, listTransactions, softDeleteTransaction, updateTransaction } from "./transactions";
 export { listVisibleAccounts, listVisibleDashboardData, listVisibleTransactions } from "./visibility";
+
+// Goal-oriented engine (PR 1-3): pillar bubble view, goal math helpers.
+export { getPillarBubbleView } from "./presupuestoEngine";
+export type { PillarBubbleView, PillarRow } from "./presupuestoEngine";
+export {
+  planMonthlyContribution,
+  realizedForRule,
+  validateGoalAllocations,
+  monthsBetween,
+  addMonths,
+} from "./goalMath";
+export {
+  financePillarValidator,
+  goalAllocationsValidator,
+  recurringFrequencyValidator,
+} from "./validators";
+export type { FinancePillar, RecurringFrequency } from "./validators";
+
