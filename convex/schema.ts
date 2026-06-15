@@ -417,7 +417,13 @@ const schema = defineSchema({
     ),
     toAccountId: v.optional(v.id("finance_accounts")),
     loanId: v.optional(v.id("finance_loans")),
-    savingId: v.optional(v.id("finance_savings")),
+    // PR 6: savingId can now point to either a legacy finance_savings
+    // row or a new finance_goals row. New writes should use the goal's
+    // id; old data still uses the savings id. The new engine reads
+    // goalAllocations (canonical) and ignores this field.
+    savingId: v.optional(
+      v.union(v.id("finance_savings"), v.id("finance_goals")),
+    ),
     recurringId: v.optional(v.id("finance_recurring")),
     splitGroupId: v.optional(v.string()),
     splitStatus: v.optional(v.union(v.literal("draft"), v.literal("final"))),

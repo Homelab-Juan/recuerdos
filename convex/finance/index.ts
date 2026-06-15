@@ -48,3 +48,9 @@ export {
   getGoal,
 } from "./financeGoals";
 
+// PR 6: goalAllocations write path on transactions.
+export {
+  createTransactionWithAllocations,
+  updateTransactionWithAllocations,
+} from "./transactionEnhancements";
+
