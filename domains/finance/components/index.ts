@@ -18,4 +18,9 @@ export { Bubble } from './Bubble';
 // Goal-oriented engine components (PR 4+).
 export { PillarBubbleView } from './presupuesto/PillarBubbleView';
 export { PillarListView, RealPlannedPendingBar } from './presupuesto/PillarListView';
+export { PillarPickerModal } from './create/PillarPickerModal';
+export { RuleTypePickerModal } from './create/RuleTypePickerModal';
+export { BudgetRuleFormModal } from './create/BudgetRuleFormModal';
+export { GoalFormModal } from './create/GoalFormModal';
+export { GlobalCreateFab } from './create/GlobalCreateFab';
 

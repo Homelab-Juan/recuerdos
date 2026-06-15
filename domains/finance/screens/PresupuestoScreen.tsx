@@ -11,6 +11,7 @@ import { LayoutGrid, List, Sparkles, Sparkle } from 'lucide-react-native';
 import {
   BubbleChart,
   CategoryTransactionsModal,
+  GlobalCreateFab,
   PillarBubbleView,
   PillarListView,
 } from '../components';
@@ -306,6 +307,8 @@ export function PresupuestoScreen() {
           />
         )}
       </Screen>
+
+      <GlobalCreateFab />
 
       <CategoryFormModal
         visible={showCategoryModal}

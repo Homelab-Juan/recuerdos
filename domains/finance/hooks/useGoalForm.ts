@@ -1,0 +1,112 @@
+import { useCallback, useState } from "react";
+
+import { useConvexMutation } from "@/lib/convex/mutations";
+import { api } from "@/lib/convex/queries";
+import { toDayKey } from "@/utils/dateUtils";
+
+export type UseGoalFormReturn = {
+  name: string;
+  setName: (value: string) => void;
+  targetAmount: string;
+  setTargetAmount: (value: string) => void;
+  deadline: string;
+  setDeadline: (value: string) => void;
+  pace: string;
+  setPace: (value: string) => void;
+  pillar: "savings" | "investment";
+  setPillar: (value: "savings" | "investment") => void;
+  error: string | null;
+  isSubmitting: boolean;
+  handleSubmit: () => Promise<boolean>;
+  resetForm: () => void;
+};
+
+const INITIAL_STATE = {
+  name: "",
+  targetAmount: "",
+  deadline: "",
+  pace: "",
+  pillar: "savings" as const,
+};
+
+export function useGoalForm(
+  initialPillar: "savings" | "investment" = "savings",
+): UseGoalFormReturn {
+  const createGoal = useConvexMutation(api["finance/financeGoals"].createGoal);
+
+  const [name, setName] = useState(INITIAL_STATE.name);
+  const [targetAmount, setTargetAmount] = useState(INITIAL_STATE.targetAmount);
+  const [deadline, setDeadline] = useState(INITIAL_STATE.deadline);
+  const [pace, setPace] = useState(INITIAL_STATE.pace);
+  const [pillar, setPillar] = useState<"savings" | "investment">(initialPillar);
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const resetForm = useCallback(() => {
+    setName(INITIAL_STATE.name);
+    setTargetAmount(INITIAL_STATE.targetAmount);
+    setDeadline(INITIAL_STATE.deadline);
+    setPace(INITIAL_STATE.pace);
+    setPillar(initialPillar);
+    setError(null);
+  }, [initialPillar]);
+
+  const handleSubmit = useCallback(async () => {
+    const target = Number.parseFloat(targetAmount.replace(",", "."));
+    if (!name.trim()) {
+      setError("El nombre es obligatorio");
+      return false;
+    }
+    if (!Number.isFinite(target) || target <= 0) {
+      setError("Importe objetivo inválido");
+      return false;
+    }
+    if (pace) {
+      const parsedPace = Number.parseFloat(pace.replace(",", "."));
+      if (!Number.isFinite(parsedPace) || parsedPace <= 0) {
+        setError("Ritmo mensual inválido");
+        return false;
+      }
+    }
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const trimmedDeadline = deadline.trim();
+      await createGoal({
+        name: name.trim(),
+        pillar,
+        targetAmount: target,
+        startDayKey: toDayKey(new Date()),
+        ...(trimmedDeadline ? { estimatedGoalDayKey: trimmedDeadline } : {}),
+        ...(pace
+          ? { userMonthlyPace: Number.parseFloat(pace.replace(",", ".")) }
+          : {}),
+      });
+      resetForm();
+      return true;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "No se pudo guardar";
+      setError(message);
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [createGoal, deadline, name, pace, pillar, resetForm, targetAmount]);
+
+  return {
+    name,
+    setName,
+    targetAmount,
+    setTargetAmount,
+    deadline,
+    setDeadline,
+    pace,
+    setPace,
+    pillar,
+    setPillar,
+    error,
+    isSubmitting,
+    handleSubmit,
+    resetForm,
+  };
+}
