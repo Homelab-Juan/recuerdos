@@ -146,6 +146,8 @@ export function PresupuestoScreen() {
 
   const bubblesContent = (
     <>
+      <SubTabStrip active={tab} onChange={setTab} />
+
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Body style={styles.headerTitle}>{t('finance.budget_title')}</Body>
@@ -198,8 +200,6 @@ export function PresupuestoScreen() {
           ) : null}
         </View>
       ) : null}
-
-      <SubTabStrip active={tab} onChange={setTab} />
 
       {newEngine.view ? (
         viewMode === 'bubble' ? (
