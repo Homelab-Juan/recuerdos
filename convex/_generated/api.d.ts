@@ -32,6 +32,7 @@ import type * as finance_sharedVisibility from "../finance/sharedVisibility.js";
 import type * as finance_transactionHelpers from "../finance/transactionHelpers.js";
 import type * as finance_transactions from "../finance/transactions.js";
 import type * as finance_updateTransaction from "../finance/updateTransaction.js";
+import type * as finance_validators from "../finance/validators.js";
 import type * as finance_visibility from "../finance/visibility.js";
 import type * as health_calories from "../health/calories.js";
 import type * as health_dashboard from "../health/dashboard.js";
@@ -106,6 +107,7 @@ declare const fullApi: ApiFromModules<{
   "finance/transactionHelpers": typeof finance_transactionHelpers;
   "finance/transactions": typeof finance_transactions;
   "finance/updateTransaction": typeof finance_updateTransaction;
+  "finance/validators": typeof finance_validators;
   "finance/visibility": typeof finance_visibility;
   "health/calories": typeof health_calories;
   "health/dashboard": typeof health_dashboard;

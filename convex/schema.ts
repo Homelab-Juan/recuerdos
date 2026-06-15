@@ -2,6 +2,11 @@ import { authTables } from "@convex-dev/auth/server";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import {
+  financePillarValidator,
+  goalAllocationsValidator,
+  recurringFrequencyValidator,
+} from "./finance/validators";
 import { entityRootValidator } from "./shared/social/validators";
 import {
   workoutActiveEnergyDataValidator,
@@ -416,6 +421,11 @@ const schema = defineSchema({
     recurringId: v.optional(v.id("finance_recurring")),
     splitGroupId: v.optional(v.string()),
     splitStatus: v.optional(v.union(v.literal("draft"), v.literal("final"))),
+    // ── NEW: goal-oriented engine fields (PR 1, widen phase) ──────────
+    pillar: v.optional(financePillarValidator),
+    isSplit: v.optional(v.boolean()),
+    goalAllocations: v.optional(goalAllocationsValidator),
+    // ──────────────────────────────────────────────────────────────────
     externalRef: v.optional(v.string()),
     participants: v.optional(
       v.array(v.object({ userId: v.id("users"), share: v.number() })),
@@ -514,15 +524,7 @@ const schema = defineSchema({
     name: v.string(),
     amount: v.number(),
     kind: v.union(v.literal("income"), v.literal("expense")),
-    frequency: v.union(
-      v.literal("daily"),
-      v.literal("weekly"),
-      v.literal("semiMonthly"),
-      v.literal("monthly"),
-      v.literal("intervalMonths"),
-      v.literal("yearly"),
-      v.literal("intervalYears"),
-    ),
+    frequency: recurringFrequencyValidator,
     dayOfMonth: v.number(),
     dayOfWeek: v.optional(v.number()),
     daysOfMonth: v.optional(v.array(v.number())),
@@ -574,6 +576,74 @@ const schema = defineSchema({
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_targetDate", ["userId", "targetDate"]),
+
+  // ── NEW (PR 1, widen phase) ────────────────────────────────────────
+  // Dynamic goal records for the Savings / Investment pillars. The
+  // canonical source for "how much is left, by when, pace required".
+  // Replaces the dual usage of `trackerGoals` (with finance metricKey)
+  // and the older `finance_savings` table. Both are migrated by the
+  // backfill script (PR 2).
+  finance_goals: defineTable({
+    userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
+    name: v.string(),
+    pillar: v.union(v.literal("savings"), v.literal("investment")),
+    categoryId: v.optional(v.id("finance_categories")),
+    targetAmount: v.number(),
+    startDayKey: v.string(),
+    estimatedGoalDayKey: v.optional(v.string()),
+    userMonthlyPace: v.optional(v.number()),
+    isActive: v.boolean(),
+    isDeleted: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user_active", ["userId", "isActive"])
+    .index("by_user_pillar", ["userId", "pillar"])
+    .index("by_user_pillar_active", ["userId", "pillar", "isActive"])
+    .index("by_group", ["groupId"])
+    .index("by_category", ["categoryId"]),
+
+  // ── NEW (PR 1, widen phase) ────────────────────────────────────────
+  // The execution layer linking a Category to a Pillar with a specific
+  // kind (fixed monthly rule or dynamic goal). Decouples categories
+  // from pillars so the same category can have, e.g., both an Expense
+  // budget rule and a Savings goal rule.
+  finance_budget_rules: defineTable({
+    userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
+    categoryId: v.id("finance_categories"),
+    pillar: financePillarValidator,
+    kind: v.union(v.literal("fixed"), v.literal("goal")),
+    amount: v.optional(v.number()),
+    frequency: v.optional(recurringFrequencyValidator),
+    goalId: v.optional(v.id("finance_goals")),
+    isActive: v.boolean(),
+    isDeleted: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user_pillar_active", ["userId", "pillar", "isActive"])
+    .index("by_user_category", ["userId", "categoryId"])
+    .index("by_category", ["categoryId"])
+    .index("by_goal", ["goalId"]),
+
+  // ── NEW (PR 1, widen phase) ────────────────────────────────────────
+  // Child rows of a finance_transaction. Used for the new "Split Bill"
+  // UX: one bank charge, multiple category+amount lines. Replaces the
+  // legacy `splitGroupId` model with a first-class join.
+  finance_split_items: defineTable({
+    transactionId: v.id("finance_transactions"),
+    userId: v.id("users"),
+    order: v.number(),
+    amount: v.number(),
+    categoryId: v.optional(v.id("finance_categories")),
+    savingId: v.optional(v.id("finance_goals")),
+    note: v.optional(v.string()),
+  })
+    .index("by_transaction_order", ["transactionId", "order"])
+    .index("by_user", ["userId"])
+    .index("by_goal", ["savingId"]),
 
   trackerGoals: defineTable({
     userId: v.id("users"),
