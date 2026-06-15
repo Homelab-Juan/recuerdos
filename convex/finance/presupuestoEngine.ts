@@ -251,15 +251,16 @@ export const getPillarBubbleView = query({
         name: catName,
         pillar: rule.pillar as FinancePillar,
         categoryId: rule.categoryId,
-        ...(rule.kind === "goal" && rule.goalId
-          ? { goalId: rule.goalId, ruleId: rule._id }
-          : {}),
+        ruleId: rule._id,
+        ...(rule.kind === "goal" && rule.goalId ? { goalId: rule.goalId } : {}),
         planned,
         realized,
         pending,
         ...(monthsUntilTarget !== undefined ? { monthsUntilTarget } : {}),
         ...(goalStatus ? { goalStatus } : {}),
         ruleKind: rule.kind,
+        ...(rule.frequency ? { frequency: rule.frequency } : {}),
+        ...(rule.monthKey ? { monthKey: rule.monthKey } : {}),
       });
 
       const t = totals[rule.pillar as FinancePillar];
@@ -326,15 +327,16 @@ export const getPillarBubbleView = query({
         name: catName,
         pillar: rule.pillar as FinancePillar,
         categoryId: rule.categoryId,
-        ...(rule.kind === "goal" && rule.goalId
-          ? { goalId: rule.goalId, ruleId: rule._id }
-          : {}),
+        ruleId: rule._id,
+        ...(rule.kind === "goal" && rule.goalId ? { goalId: rule.goalId } : {}),
         planned,
         realized,
         pending,
         ...(monthsUntilTarget !== undefined ? { monthsUntilTarget } : {}),
         ...(goalStatus ? { goalStatus } : {}),
         ruleKind: rule.kind,
+        ...(rule.frequency ? { frequency: rule.frequency } : {}),
+        ...(rule.monthKey ? { monthKey: rule.monthKey } : {}),
         isShared: true,
         ownerId: rule.userId,
       });

@@ -496,6 +496,7 @@ const es = {
 
     budget_rules_title: "Reglas",
     budget_rules_add_fixed: "Nueva recurrente",
+    budget_rules_edit: "Editar regla",
     budget_rules_amount_placeholder: "ej. 450",
     budget_rules_choose_category: "Categoría",
     budget_rules_no_categories: "Crea primero una categoría.",
@@ -512,6 +513,8 @@ const es = {
     list_view_realized: "Realizado",
     list_view_planned: "Planificado",
     list_view_pending: "Pendiente",
+    budget_view_remaining: "Restante",
+    budget_view_transactions: "Ver movimientos",
     list_view_saved: "Aportado",
     list_view_target: "Objetivo",
     list_view_categories_count: "{n} categorías",

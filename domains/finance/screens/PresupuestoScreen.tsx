@@ -3,25 +3,31 @@ import { Body } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useViewer } from '@/hooks/useViewer';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useCallback, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { LayoutGrid, List } from 'lucide-react-native';
 
 import {
+  BudgetDetailModal,
   CategoryTransactionsModal,
   GlobalCreateFab,
   PillarBubbleView,
   PillarListView,
 } from '../components';
+import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
 import { CuentasTabContent } from '../components/presupuesto/CuentasTabContent';
 import { PlanificacionTabContent } from '../components/presupuesto/PlanificacionTabContent';
 import {
+  useEditBudgetRuleForm,
   usePillarBubbleView,
   usePresupuestoActiveTab,
   useVisibleAccounts,
 } from '../hooks';
-import type { Id } from '@/lib/convex/queries';
+import { useFinanceScope } from '../hooks/useFinanceScope';
+import { api, type Id } from '@/lib/convex/queries';
+import type { PillarViewRow } from '../hooks/usePillarBubbleView';
 
 function toMonthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
@@ -103,6 +109,20 @@ export function PresupuestoScreen() {
     accountType?: string;
   } | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [detailRow, setDetailRow] = useState<PillarViewRow | null>(null);
+  const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
+
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = useMemo(
+    () => getScopeQueryParams(),
+    [getScopeQueryParams],
+  );
+  const categories = useCachedQuery(
+    api['finance/categories'].listCategories,
+    scopeQueryParams,
+  ) as { id: Id<'finance_categories'>; name: string; isLeaf: boolean }[] | undefined;
+
+  const editForm = useEditBudgetRuleForm(editingRuleId);
 
   // Account-driven default sub-tab (Cuentas when 0 accounts).
   const { accounts: visibleAccounts, isLoading: accountsLoading } = useVisibleAccounts();
@@ -206,7 +226,9 @@ export function PresupuestoScreen() {
           <PillarBubbleView
             view={newEngine.view}
             onRowPress={(row) => {
-              if (row.categoryId) {
+              if (row.ruleId) {
+                setDetailRow(row);
+              } else if (row.categoryId) {
                 setCategoryTxModal({
                   categoryId: row.categoryId,
                   categoryName: row.name,
@@ -219,7 +241,9 @@ export function PresupuestoScreen() {
           <PillarListView
             view={newEngine.view}
             onRowPress={(row) => {
-              if (row.categoryId) {
+              if (row.ruleId) {
+                setDetailRow(row);
+              } else if (row.categoryId) {
                 setCategoryTxModal({
                   categoryId: row.categoryId,
                   categoryName: row.name,
@@ -275,6 +299,41 @@ export function PresupuestoScreen() {
           accountType={categoryTxModal.accountType}
         />
       )}
+
+      <BudgetDetailModal
+        visible={detailRow !== null}
+        row={detailRow}
+        monthKey={selectedMonthKey}
+        onClose={() => setDetailRow(null)}
+        onEdit={() => {
+          if (detailRow?.ruleId) {
+            setEditingRuleId(detailRow.ruleId);
+            setDetailRow(null);
+          }
+        }}
+        onViewTransactions={() => {
+          if (detailRow?.categoryId) {
+            setCategoryTxModal({
+              categoryId: detailRow.categoryId,
+              categoryName: detailRow.name,
+              kind: detailRow.pillar === 'income' ? 'income' : 'expense',
+            });
+            setDetailRow(null);
+          }
+        }}
+      />
+
+      {editingRuleId ? (
+        <BudgetRuleFormModal
+          visible
+          mode="edit"
+          form={editForm}
+          categories={(categories ?? [])
+            .filter((c) => c.isLeaf)
+            .map((c) => ({ id: c.id, name: c.name }))}
+          onClose={() => setEditingRuleId(null)}
+        />
+      ) : null}
     </>
   );
 }

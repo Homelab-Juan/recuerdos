@@ -17,7 +17,9 @@ export type PillarViewRow = {
   monthsUntilTarget?: number;
   goalStatus?: 'on_track' | 'behind' | 'ahead';
   isContainer?: boolean;
-  ruleKind?: 'fixed' | 'goal';
+  ruleKind?: 'fixed' | 'goal' | 'one_month';
+  frequency?: string;
+  monthKey?: string;
   isShared?: boolean;
   ownerId?: Id<'users'>;
 };

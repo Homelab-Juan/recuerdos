@@ -22,6 +22,7 @@ export { PillarCardsView } from './presupuesto/PillarCardsView';
 export { PillarCategoryList } from './presupuesto/PillarCategoryList';
 export { PlanificacionTabContent } from './presupuesto/PlanificacionTabContent';
 export { CuentasTabContent } from './presupuesto/CuentasTabContent';
+export { BudgetDetailModal } from './presupuesto/BudgetDetailModal';
 export { SharedBadge } from './presupuesto/SharedBadge';
 export { PillarPickerModal } from './create/PillarPickerModal';
 export { RuleTypePickerModal } from './create/RuleTypePickerModal';

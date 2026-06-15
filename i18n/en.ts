@@ -496,6 +496,7 @@ const en = {
 
     budget_rules_title: "Rules",
     budget_rules_add_fixed: "New recurring",
+    budget_rules_edit: "Edit rule",
     budget_rules_amount_placeholder: "e.g. 450",
     budget_rules_choose_category: "Category",
     budget_rules_no_categories: "Create a category first.",
@@ -512,6 +513,8 @@ const en = {
     list_view_realized: "Realized",
     list_view_planned: "Planned",
     list_view_pending: "Pending",
+    budget_view_remaining: "Remaining",
+    budget_view_transactions: "View transactions",
     list_view_saved: "Saved",
     list_view_target: "Target",
     list_view_categories_count: "{n} categories",

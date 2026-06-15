@@ -1,6 +1,9 @@
 export { useAccountForm } from './useAccountForm';
 export { useAccounts } from './useAccounts';
 export { useBudgetRuleForm } from './useBudgetRuleForm';
+export type { BudgetRuleFormKind } from './useBudgetRuleForm';
+export { useEditBudgetRuleForm } from './useEditBudgetRuleForm';
+export type { EditableRule, UseEditBudgetRuleFormReturn } from './useEditBudgetRuleForm';
 export { useCategoryForm } from './useCategoryForm';
 export { useFinanceDashboard } from './useFinanceDashboard';
 export { useFinanceGoals, useFinanceGoalsProgress } from './useFinanceGoals';
