@@ -41,6 +41,14 @@ export function BudgetRuleFormModal({
     [categories],
   );
 
+  const kindOptions = useMemo(
+    () => [
+      { value: "one_month", label: t("finance.budget_kind_one_month") },
+      { value: "fixed", label: t("finance.budget_kind_recurring") },
+    ],
+    [],
+  );
+
   return (
     <SharedEditorModal
       visible={visible}
@@ -101,13 +109,25 @@ export function BudgetRuleFormModal({
         keyboardType="decimal-pad"
       />
 
-      <OptionChipGroup
-        label={t("finance.frequency")}
-        value={form.frequency}
-        onChange={(value) => form.setFrequency(value as RecurringFrequency)}
-        options={FREQUENCY_OPTIONS.filter((o) => o.value !== ("biweekly" as RecurringFrequency))}
-        selectedTint={colors.primary}
-      />
+      {form.pillar === "income" || form.pillar === "expense" ? (
+        <OptionChipGroup
+          label={t("finance.budget_kind_label")}
+          value={form.kind}
+          onChange={(value) => form.setKind(value as "fixed" | "one_month")}
+          options={kindOptions}
+          selectedTint={colors.primary}
+        />
+      ) : null}
+
+      {form.kind === "fixed" ? (
+        <OptionChipGroup
+          label={t("finance.frequency")}
+          value={form.frequency}
+          onChange={(value) => form.setFrequency(value as RecurringFrequency)}
+          options={FREQUENCY_OPTIONS.filter((o) => o.value !== ("biweekly" as RecurringFrequency))}
+          selectedTint={colors.primary}
+        />
+      ) : null}
 
       {form.error ? <Body color="danger">{form.error}</Body> : null}
     </SharedEditorModal>

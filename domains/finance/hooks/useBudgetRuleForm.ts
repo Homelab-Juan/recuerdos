@@ -6,12 +6,16 @@ import type { RecurringFrequency } from "./useRecurringForm";
 
 export type FinancePillar = "income" | "expense" | "savings" | "investment";
 
+export type BudgetRuleFormKind = "fixed" | "one_month";
+
 export type UseBudgetRuleFormReturn = {
   pillar: FinancePillar;
   categoryId: Id<"finance_categories"> | undefined;
   setCategoryId: (id: Id<"finance_categories"> | undefined) => void;
   amount: string;
   setAmount: (value: string) => void;
+  kind: BudgetRuleFormKind;
+  setKind: (kind: BudgetRuleFormKind) => void;
   frequency: RecurringFrequency;
   setFrequency: (value: RecurringFrequency) => void;
   error: string | null;
@@ -23,6 +27,7 @@ export type UseBudgetRuleFormReturn = {
 const INITIAL_STATE = {
   categoryId: undefined as Id<"finance_categories"> | undefined,
   amount: "",
+  kind: "fixed" as BudgetRuleFormKind,
   frequency: "monthly" as RecurringFrequency,
 };
 
@@ -36,6 +41,7 @@ export function useBudgetRuleForm(
     Id<"finance_categories"> | undefined
   >(preselectedCategoryId ?? INITIAL_STATE.categoryId);
   const [amount, setAmount] = useState(INITIAL_STATE.amount);
+  const [kind, setKind] = useState<BudgetRuleFormKind>(INITIAL_STATE.kind);
   const [frequency, setFrequency] = useState<RecurringFrequency>(
     INITIAL_STATE.frequency,
   );
@@ -45,6 +51,7 @@ export function useBudgetRuleForm(
   const resetForm = useCallback(() => {
     setCategoryId(preselectedCategoryId ?? INITIAL_STATE.categoryId);
     setAmount(INITIAL_STATE.amount);
+    setKind(INITIAL_STATE.kind);
     setFrequency(INITIAL_STATE.frequency);
     setError(null);
   }, [preselectedCategoryId]);
@@ -62,13 +69,22 @@ export function useBudgetRuleForm(
     setIsSubmitting(true);
     setError(null);
     try {
-      await createRule({
-        categoryId,
-        pillar,
-        kind: "fixed",
-        amount: parsed,
-        frequency,
-      });
+      if (kind === "one_month") {
+        await createRule({
+          categoryId,
+          pillar,
+          kind: "one_month",
+          amount: parsed,
+        });
+      } else {
+        await createRule({
+          categoryId,
+          pillar,
+          kind: "fixed",
+          amount: parsed,
+          frequency,
+        });
+      }
       resetForm();
       return true;
     } catch (e) {
@@ -78,7 +94,7 @@ export function useBudgetRuleForm(
     } finally {
       setIsSubmitting(false);
     }
-  }, [amount, categoryId, createRule, frequency, pillar, resetForm]);
+  }, [amount, categoryId, createRule, frequency, kind, pillar, resetForm]);
 
   return {
     pillar,
@@ -86,6 +102,8 @@ export function useBudgetRuleForm(
     setCategoryId,
     amount,
     setAmount,
+    kind,
+    setKind,
     frequency,
     setFrequency,
     error,

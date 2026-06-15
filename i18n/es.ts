@@ -499,6 +499,9 @@ const es = {
     budget_rules_amount_placeholder: "ej. 450",
     budget_rules_choose_category: "Categoría",
     budget_rules_no_categories: "Crea primero una categoría.",
+    budget_kind_label: "Tipo de presupuesto",
+    budget_kind_one_month: "Puntual (este mes)",
+    budget_kind_recurring: "Recurrente",
 
     // Sub-tabs inside PresupuestoScreen.
     tab_bubbles: "Burbujas",
