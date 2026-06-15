@@ -12,7 +12,9 @@ export type FinanceShareEntityType =
   | "transaction"
   | "category"
   | "loan"
-  | "recurring";
+  | "recurring"
+  | "budget_rule"
+  | "goal";
 
 export interface FinanceShareTraversalLookup {
   getAccount(
@@ -52,6 +54,16 @@ export interface FinanceShareTraversalLookup {
     accountId: Id<"finance_accounts">,
     limit: number,
   ): Promise<readonly Doc<"finance_recurring">[]>;
+
+  listBudgetRulesByCategoryIds(
+    categoryIds: readonly Id<"finance_categories">[],
+    limit: number,
+  ): Promise<readonly Doc<"finance_budget_rules">[]>;
+
+  listGoalsByIds(
+    goalIds: readonly Id<"finance_goals">[],
+    limit: number,
+  ): Promise<readonly Doc<"finance_goals">[]>;
 }
 
 export interface FinanceShareTraversalOptions {
@@ -65,6 +77,8 @@ export interface FinanceShareTraversalResult {
   categories: EntityRef[];
   loans: EntityRef[];
   recurring: EntityRef[];
+  budgetRules: EntityRef[];
+  goals: EntityRef[];
 }
 
 function createEntityRef(
@@ -127,6 +141,14 @@ function coerceRecurringRef(recurring: Doc<"finance_recurring">): EntityRef {
   return createEntityRef(recurring.userId, "recurring", recurring._id);
 }
 
+function coerceBudgetRuleRef(rule: Doc<"finance_budget_rules">): EntityRef {
+  return createEntityRef(rule.userId, "budget_rule", rule._id);
+}
+
+function coerceGoalRef(goal: Doc<"finance_goals">): EntityRef {
+  return createEntityRef(goal.userId, "goal", goal._id);
+}
+
 async function resolveCategoryVisibleEntities(
   grant: ResolvedGrant,
   lookup: FinanceShareTraversalLookup,
@@ -142,6 +164,8 @@ async function resolveCategoryVisibleEntities(
       categories: [],
       loans: [],
       recurring: [],
+      budgetRules: [],
+      goals: [],
     };
   }
 
@@ -157,12 +181,48 @@ async function resolveCategoryVisibleEntities(
     }
   }
 
+  if (maxDepth >= 2) {
+    const ruleDocs = await lookup.listBudgetRulesByCategoryIds(
+      categoryRefs.map((c) => c.entityId as Id<"finance_categories">),
+      maxFanout,
+    );
+    const ruleRefs = ruleDocs
+      .filter((r) => !r.isDeleted)
+      .slice(0, maxFanout)
+      .map(coerceBudgetRuleRef);
+    const goalIds = new Set<Id<"finance_goals">>();
+    for (const r of ruleDocs) {
+      if (!r.isDeleted && r.kind === "goal" && r.goalId) {
+        goalIds.add(r.goalId);
+      }
+    }
+    const goalDocs = goalIds.size > 0
+      ? await lookup.listGoalsByIds(Array.from(goalIds), maxFanout)
+      : [];
+    const goalRefs = goalDocs
+      .filter((g) => !g.isDeleted)
+      .slice(0, maxFanout)
+      .map(coerceGoalRef);
+
+    return {
+      account: null,
+      transactions: [],
+      categories: dedupeRefs(categoryRefs),
+      loans: [],
+      recurring: [],
+      budgetRules: dedupeRefs(ruleRefs),
+      goals: dedupeRefs(goalRefs),
+    };
+  }
+
   return {
     account: null,
     transactions: [],
     categories: dedupeRefs(categoryRefs),
     loans: [],
     recurring: [],
+    budgetRules: [],
+    goals: [],
   };
 }
 
@@ -182,6 +242,8 @@ export async function resolveFinanceVisibleEntities(
       categories: [],
       loans: [],
       recurring: [],
+      budgetRules: [],
+      goals: [],
     };
   }
 
@@ -196,6 +258,8 @@ export async function resolveFinanceVisibleEntities(
       categories: [],
       loans: [],
       recurring: [],
+      budgetRules: [],
+      goals: [],
     };
   }
 
@@ -208,6 +272,8 @@ export async function resolveFinanceVisibleEntities(
       categories: [],
       loans: [],
       recurring: [],
+      budgetRules: [],
+      goals: [],
     };
   }
 
@@ -221,6 +287,8 @@ export async function resolveFinanceVisibleEntities(
       categories: [],
       loans: [],
       recurring: [],
+      budgetRules: [],
+      goals: [],
     };
   }
 
@@ -260,6 +328,8 @@ export async function resolveFinanceVisibleEntities(
       categories: [],
       loans: [],
       recurring: [],
+      budgetRules: [],
+      goals: [],
     };
   }
 
@@ -279,6 +349,8 @@ export async function resolveFinanceVisibleEntities(
       categories: dedupeRefs(categoryRefs),
       loans: [],
       recurring: [],
+      budgetRules: [],
+      goals: [],
     };
   }
 
@@ -315,12 +387,58 @@ export async function resolveFinanceVisibleEntities(
       .map(coerceCategoryRef),
   ]);
 
+  // First, fetch all rules reachable from this account (the lookup
+  // returns the full set when called with an empty category list).
+  const allRuleDocs = await lookup.listBudgetRulesByCategoryIds([], maxFanout);
+
+  // Discover additional categories reachable through the account's
+  // budget rules: a category may not appear in any transaction but
+  // still own a rule (which the grantee should be able to see).
+  const extraCategoryIds = new Set<Id<"finance_categories">>();
+  for (const r of allRuleDocs) {
+    if (!r.isDeleted) {
+      extraCategoryIds.add(r.categoryId);
+    }
+  }
+  const extraCategoryDocs = extraCategoryIds.size > 0
+    ? await lookup.listCategoriesByIds(Array.from(extraCategoryIds), maxFanout)
+    : [];
+  const extraCategoryRefs = extraCategoryDocs
+    .filter((c) => !c.isDeleted)
+    .slice(0, maxFanout)
+    .map(coerceCategoryRef);
+  const allCategoryRefsWithRules = dedupeRefs([
+    ...allCategoryRefs,
+    ...extraCategoryRefs,
+  ]);
+
+  const ruleRefs = allRuleDocs
+    .filter((r) => !r.isDeleted)
+    .slice(0, maxFanout)
+    .map(coerceBudgetRuleRef);
+
+  const goalIds = new Set<Id<"finance_goals">>();
+  for (const r of allRuleDocs) {
+    if (!r.isDeleted && r.kind === "goal" && r.goalId) {
+      goalIds.add(r.goalId);
+    }
+  }
+  const goalDocs = goalIds.size > 0
+    ? await lookup.listGoalsByIds(Array.from(goalIds), maxFanout)
+    : [];
+  const goalRefs = goalDocs
+    .filter((g) => !g.isDeleted)
+    .slice(0, maxFanout)
+    .map(coerceGoalRef);
+
   return {
     account: accountRef,
     transactions: dedupeRefs(transactionRefs),
     categories: allCategoryRefs,
     loans: dedupeRefs(loanRefs),
     recurring: dedupeRefs(recurringRefs),
+    budgetRules: dedupeRefs(ruleRefs),
+    goals: dedupeRefs(goalRefs),
   };
 }
 
@@ -333,5 +451,7 @@ export function flattenFinanceVisibleEntities(
     ...result.categories,
     ...result.loans,
     ...result.recurring,
+    ...result.budgetRules,
+    ...result.goals,
   ]);
 }

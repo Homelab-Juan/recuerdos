@@ -206,6 +206,40 @@ export function assertUserHasAccess(
   throw new Error("Elemento no encontrado");
 }
 
+/**
+ * Write-side counterpart of `assertUserHasAccess`. Allows the row's
+ * owner, group members, and any user with an active bilateral grant
+ * on the root entity that was originally shared (an account or a
+ * category) to mutate the row. Use this for finance write paths that
+ * should be shared (budget rules, finance_goals). Pass the root
+ * entity (the thing that was shared) via `rootEntityType` /
+ * `rootEntityId`.
+ */
+export async function assertUserCanWrite<
+  T extends { userId: Id<"users">; groupId?: Id<"finance_groups"> }
+>(
+  ctx: QueryCtx | MutationCtx,
+  row: T,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  rootEntityType: "account" | "category",
+  rootEntityId: string,
+): Promise<T> {
+  if (row.userId === userId) return row;
+  if (row.groupId && userGroupIds.includes(row.groupId)) return row;
+  const grants = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_entity", (q) =>
+      q.eq("granteeId", userId)
+        .eq("root.domainId", "finance")
+        .eq("root.entityType", rootEntityType)
+        .eq("root.entityId", rootEntityId),
+    )
+    .take(1);
+  if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) return row;
+  throw new Error("Elemento no encontrado");
+}
+
 export function assertSameScope(
   entityLabel: string,
   expectedGroupId: Id<"finance_groups"> | undefined,
@@ -304,7 +338,7 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
     ...(doc.categoryId ? { categoryId: doc.categoryId } : {}),
     ...(doc.toAccountId ? { toAccountId: doc.toAccountId } : {}),
     ...(doc.loanId ? { loanId: doc.loanId } : {}),
-    ...(doc.savingId ? { savingId: doc.savingId } : {}),
+    ...(doc.savingId ? { savingId: doc.savingId as Id<"finance_savings"> } : {}),
     ...(doc.recurringId ? { recurringId: doc.recurringId } : {}),
     ...(doc.splitGroupId ? { splitGroupId: doc.splitGroupId } : {}),
     ...(splitStatusValue ? { splitStatus: splitStatusValue } : {}),

@@ -10,8 +10,23 @@ export {
 export { CategoryTransactionsModal } from './transactions/CategoryTransactionsModal';
 export { FinanceTransactionEditorModal } from './transactions/FinanceTransactionEditorModal';
 export { FinanceTransactionRow } from './transactions/FinanceTransactionRow';
+export { TransferAllocator } from './transactions/TransferAllocator';
 export { CategoryList } from './CategoryList';
 export type { CategoryListRow } from './CategoryList';
-export { BubbleChart } from './BubbleChart';
 export { Bubble } from './Bubble';
+
+// Goal-oriented engine components (PR 4+).
+export { PillarBubbleView } from './presupuesto/PillarBubbleView';
+export { PillarListView, RealPlannedPendingBar } from './presupuesto/PillarListView';
+export { PillarCardsView } from './presupuesto/PillarCardsView';
+export { PillarCategoryList } from './presupuesto/PillarCategoryList';
+export { PlanificacionTabContent } from './presupuesto/PlanificacionTabContent';
+export { CuentasTabContent } from './presupuesto/CuentasTabContent';
+export { BudgetDetailModal } from './presupuesto/BudgetDetailModal';
+export { SharedBadge } from './presupuesto/SharedBadge';
+export { PillarPickerModal } from './create/PillarPickerModal';
+export { RuleTypePickerModal } from './create/RuleTypePickerModal';
+export { BudgetRuleFormModal } from './create/BudgetRuleFormModal';
+export { GoalFormModal } from './create/GoalFormModal';
+export { GlobalCreateFab } from './create/GlobalCreateFab';
 

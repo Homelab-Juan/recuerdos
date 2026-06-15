@@ -1,13 +1,17 @@
-import { CuentasScreen } from '@/domains/finance/screens/CuentasScreen';
 import { useFinanceSetupStatus } from '@/domains/finance/hooks/useFinanceSetupStatus';
 import { FinanceScopeProvider } from '@/domains/finance/context/FinanceScopeProvider';
 import { t } from '@/i18n';
-import { Body } from '@/ui/components';
+import { Body, Button, EmptyState } from '@/ui/components';
 import { Screen } from '@/ui/layout';
+import { useAccountForm } from '@/domains/finance/hooks/useAccountForm';
+import { AccountFormModal } from '@/domains/finance/components/forms';
+import { useState } from 'react';
 import { Slot } from 'expo-router';
 
 function FinanceLayoutContent() {
   const { isLoading, hasAccounts } = useFinanceSetupStatus();
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const accountForm = useAccountForm();
 
   if (isLoading) {
     return (
@@ -18,7 +22,26 @@ function FinanceLayoutContent() {
   }
 
   if (!hasAccounts) {
-    return <CuentasScreen setupMode />;
+    return (
+      <>
+        <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+          <EmptyState
+            title={t('finance.no_accounts')}
+            actionLabel={t('finance.add_account')}
+            onAction={() => {
+              accountForm.resetForm();
+              setShowAccountModal(true);
+            }}
+          />
+        </Screen>
+        <AccountFormModal
+          visible={showAccountModal}
+          onClose={() => setShowAccountModal(false)}
+          form={accountForm}
+          availableAccounts={[]}
+        />
+      </>
+    );
   }
 
   return <Slot />;

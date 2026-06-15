@@ -26,6 +26,8 @@ export type SharedFinanceSnapshot = {
   categories: Doc<"finance_categories">[];
   loans: Doc<"finance_loans">[];
   recurring: Doc<"finance_recurring">[];
+  budgetRules: Doc<"finance_budget_rules">[];
+  goals: Doc<"finance_goals">[];
 };
 
 type SharedCategorySnapshot = {
@@ -150,6 +152,42 @@ function createFinanceTraversalLookup(
         )
         .take(limit);
     },
+    listBudgetRulesByCategoryIds: async (categoryIds, limit) => {
+      const result: Doc<"finance_budget_rules">[] = [];
+      if (categoryIds.length === 0) {
+        // No categories provided — return all active rules for this
+        // user so the traversal can discover their categories too.
+        const rows = await ctx.db
+          .query("finance_budget_rules")
+          .withIndex("by_user_category", (q) =>
+            q.eq("userId", account.userId),
+          )
+          .take(limit);
+        for (const r of rows) {
+          if (!r.isDeleted) result.push(r);
+          if (result.length >= limit) return result;
+        }
+        return result;
+      }
+      const uniqueIds = Array.from(new Set(categoryIds));
+      for (const cid of uniqueIds) {
+        const rows = await ctx.db
+          .query("finance_budget_rules")
+          .withIndex("by_user_category", (q) =>
+            q.eq("userId", account.userId).eq("categoryId", cid),
+          )
+          .take(limit);
+        for (const r of rows) {
+          if (!r.isDeleted) result.push(r);
+          if (result.length >= limit) return result;
+        }
+      }
+      return result;
+    },
+    listGoalsByIds: async (goalIds, limit) =>
+      await Promise.all(goalIds.slice(0, limit).map((goalId) => ctx.db.get(goalId))).then((rows) =>
+        rows.filter((row): row is Doc<"finance_goals"> => row !== null),
+      ),
   };
 }
 
@@ -262,6 +300,26 @@ function createCategoryTraversalLookup(
     listLoansByIds: async () => [],
     listLoansByAccountId: async () => [],
     listRecurringByAccountId: async () => [],
+    listBudgetRulesByCategoryIds: async (categoryIds, limit) => {
+      const result: Doc<"finance_budget_rules">[] = [];
+      for (const cid of categoryIds) {
+        const rows = await ctx.db
+          .query("finance_budget_rules")
+          .withIndex("by_user_category", (q) =>
+            q.eq("userId", category.userId).eq("categoryId", cid),
+          )
+          .take(limit);
+        for (const r of rows) {
+          if (!r.isDeleted) result.push(r);
+          if (result.length >= limit) return result;
+        }
+      }
+      return result;
+    },
+    listGoalsByIds: async (goalIds, limit) =>
+      await Promise.all(goalIds.slice(0, limit).map((goalId) => ctx.db.get(goalId))).then((rows) =>
+        rows.filter((row): row is Doc<"finance_goals"> => row !== null),
+      ),
   };
 }
 
@@ -276,71 +334,150 @@ export async function loadSharedFinanceSnapshots(
   const seenRoots = new Set<string>();
 
   for (const grant of grants) {
-    if (!isFinanceAccountRoot(grant.root)) continue;
-
-    const accountId = grant.root.entityId as Id<"finance_accounts">;
-    const account = await ctx.db.get(accountId);
-    if (!account || account.isDeleted || account.userId !== grant.ownerId) {
-      continue;
-    }
-
-    if (scopeArgs.scope !== "shared" && !matchesScope(account.groupId, scopeArgs)) {
-      continue;
-    }
-
-    const rootKey = `${grant.ownerId}:${grant.root.domainId}:${grant.root.entityType}:${grant.root.entityId}`;
-    if (seenRoots.has(rootKey)) {
-      continue;
-    }
-    seenRoots.add(rootKey);
-
-    const contract = createFinanceDomainShareContract(createFinanceTraversalLookup(ctx, account));
-
-    const access = await resolver.resolveAccess({
-      requesterId,
-      ownerId: grant.ownerId,
-      root: grant.root,
-      contract,
-    });
-
-    if (!access.allowed) {
-      continue;
-    }
-
-    const visibleRefs = access.visibleEntities;
-    const transactionIds = new Set<Id<"finance_transactions">>();
-    const categoryIds = new Set<Id<"finance_categories">>();
-    const loanIds = new Set<Id<"finance_loans">>();
-    const recurringIds = new Set<Id<"finance_recurring">>();
-
-    for (const entity of visibleRefs) {
-      if (entity.entityType === "transaction") {
-        transactionIds.add(entity.entityId as Id<"finance_transactions">);
-      } else if (entity.entityType === "category") {
-        categoryIds.add(entity.entityId as Id<"finance_categories">);
-      } else if (entity.entityType === "loan") {
-        loanIds.add(entity.entityId as Id<"finance_loans">);
-      } else if (entity.entityType === "recurring") {
-        recurringIds.add(entity.entityId as Id<"finance_recurring">);
+    // Support both account-root and category-root grants so the
+    // grantee can read shared budget_rules, finance_goals, recurrings,
+    // and loans reachable through either root.
+    if (isFinanceAccountRoot(grant.root)) {
+      const accountId = grant.root.entityId as Id<"finance_accounts">;
+      const account = await ctx.db.get(accountId);
+      if (!account || account.isDeleted || account.userId !== grant.ownerId) {
+        continue;
       }
+
+      if (scopeArgs.scope !== "shared" && !matchesScope(account.groupId, scopeArgs)) {
+        continue;
+      }
+
+      const rootKey = `${grant.ownerId}:${grant.root.domainId}:${grant.root.entityType}:${grant.root.entityId}`;
+      if (seenRoots.has(rootKey)) {
+        continue;
+      }
+      seenRoots.add(rootKey);
+
+      const contract = createFinanceDomainShareContract(createFinanceTraversalLookup(ctx, account));
+
+      const access = await resolver.resolveAccess({
+        requesterId,
+        ownerId: grant.ownerId,
+        root: grant.root,
+        contract,
+      });
+
+      if (!access.allowed) {
+        continue;
+      }
+
+      const visibleRefs = access.visibleEntities;
+      const transactionIds = new Set<Id<"finance_transactions">>();
+      const categoryIds = new Set<Id<"finance_categories">>();
+      const loanIds = new Set<Id<"finance_loans">>();
+      const recurringIds = new Set<Id<"finance_recurring">>();
+      const budgetRuleIds = new Set<Id<"finance_budget_rules">>();
+      const goalIds = new Set<Id<"finance_goals">>();
+
+      for (const entity of visibleRefs) {
+        if (entity.entityType === "transaction") {
+          transactionIds.add(entity.entityId as Id<"finance_transactions">);
+        } else if (entity.entityType === "category") {
+          categoryIds.add(entity.entityId as Id<"finance_categories">);
+        } else if (entity.entityType === "loan") {
+          loanIds.add(entity.entityId as Id<"finance_loans">);
+        } else if (entity.entityType === "recurring") {
+          recurringIds.add(entity.entityId as Id<"finance_recurring">);
+        } else if (entity.entityType === "budget_rule") {
+          budgetRuleIds.add(entity.entityId as Id<"finance_budget_rules">);
+        } else if (entity.entityType === "goal") {
+          goalIds.add(entity.entityId as Id<"finance_goals">);
+        }
+      }
+
+      const [transactions, categories, loans, recurring, budgetRules, goals] = await Promise.all([
+        Promise.all(Array.from(transactionIds).map((transactionId) => ctx.db.get(transactionId))),
+        Promise.all(Array.from(categoryIds).map((categoryId) => ctx.db.get(categoryId))),
+        Promise.all(Array.from(loanIds).map((loanId) => ctx.db.get(loanId))),
+        Promise.all(Array.from(recurringIds).map((recurringId) => ctx.db.get(recurringId))),
+        Promise.all(Array.from(budgetRuleIds).map((ruleId) => ctx.db.get(ruleId))),
+        Promise.all(Array.from(goalIds).map((goalId) => ctx.db.get(goalId))),
+      ]);
+
+      snapshots.push({
+        ownerId: grant.ownerId,
+        access,
+        account,
+        transactions: transactions.filter((row): row is Doc<"finance_transactions"> => row !== null),
+        categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null),
+        loans: loans.filter((row): row is Doc<"finance_loans"> => row !== null),
+        recurring: recurring.filter((row): row is Doc<"finance_recurring"> => row !== null && !row.isDeleted),
+        budgetRules: budgetRules.filter((row): row is Doc<"finance_budget_rules"> => row !== null && !row.isDeleted),
+        goals: goals.filter((row): row is Doc<"finance_goals"> => row !== null && !row.isDeleted),
+      });
+      continue;
     }
 
-    const [transactions, categories, loans, recurring] = await Promise.all([
-      Promise.all(Array.from(transactionIds).map((transactionId) => ctx.db.get(transactionId))),
-      Promise.all(Array.from(categoryIds).map((categoryId) => ctx.db.get(categoryId))),
-      Promise.all(Array.from(loanIds).map((loanId) => ctx.db.get(loanId))),
-      Promise.all(Array.from(recurringIds).map((recurringId) => ctx.db.get(recurringId))),
-    ]);
+    if (isFinanceCategoryRoot(grant.root)) {
+      const categoryId = grant.root.entityId as Id<"finance_categories">;
+      const category = await ctx.db.get(categoryId);
+      if (!category || category.isDeleted || category.userId !== grant.ownerId) {
+        continue;
+      }
 
-    snapshots.push({
-      ownerId: grant.ownerId,
-      access,
-      account,
-      transactions: transactions.filter((row): row is Doc<"finance_transactions"> => row !== null),
-      categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null),
-      loans: loans.filter((row): row is Doc<"finance_loans"> => row !== null),
-      recurring: recurring.filter((row): row is Doc<"finance_recurring"> => row !== null && !row.isDeleted),
-    });
+      if (scopeArgs.scope !== "shared" && !matchesScope(category.groupId, scopeArgs)) {
+        continue;
+      }
+
+      const rootKey = `${grant.ownerId}:${grant.root.domainId}:${grant.root.entityType}:${grant.root.entityId}`;
+      if (seenRoots.has(rootKey)) {
+        continue;
+      }
+      seenRoots.add(rootKey);
+
+      const contract = createFinanceDomainShareContract(createCategoryTraversalLookup(ctx, category));
+
+      const access = await resolver.resolveAccess({
+        requesterId,
+        ownerId: grant.ownerId,
+        root: grant.root,
+        contract,
+      });
+
+      if (!access.allowed) {
+        continue;
+      }
+
+      const visibleRefs = access.visibleEntities;
+      const categoryIds = new Set<Id<"finance_categories">>();
+      const budgetRuleIds = new Set<Id<"finance_budget_rules">>();
+      const goalIds = new Set<Id<"finance_goals">>();
+
+      for (const entity of visibleRefs) {
+        if (entity.entityType === "category") {
+          categoryIds.add(entity.entityId as Id<"finance_categories">);
+        } else if (entity.entityType === "budget_rule") {
+          budgetRuleIds.add(entity.entityId as Id<"finance_budget_rules">);
+        } else if (entity.entityType === "goal") {
+          goalIds.add(entity.entityId as Id<"finance_goals">);
+        }
+      }
+
+      const [categories, budgetRules, goals] = await Promise.all([
+        Promise.all(Array.from(categoryIds).map((cid) => ctx.db.get(cid))),
+        Promise.all(Array.from(budgetRuleIds).map((ruleId) => ctx.db.get(ruleId))),
+        Promise.all(Array.from(goalIds).map((goalId) => ctx.db.get(goalId))),
+      ]);
+
+      snapshots.push({
+        ownerId: grant.ownerId,
+        access,
+        account: null,
+        transactions: [],
+        categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null),
+        loans: [],
+        recurring: [],
+        budgetRules: budgetRules.filter((row): row is Doc<"finance_budget_rules"> => row !== null && !row.isDeleted),
+        goals: goals.filter((row): row is Doc<"finance_goals"> => row !== null && !row.isDeleted),
+      });
+      continue;
+    }
   }
 
   return snapshots;

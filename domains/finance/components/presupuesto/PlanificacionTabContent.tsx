@@ -2,14 +2,16 @@ import { t } from '@/i18n';
 import { Body, Button, Caption, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
+import { useViewer } from '@/hooks/useViewer';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { LoanFormModal, RecurringFormModal } from '../components/forms';
-import { useFinancePlanningData, useRecurringForm } from '../hooks';
-import { useLoanForm } from '../hooks/useLoanForm';
-import { formatFinanceAmount } from '../utils';
+import { LoanFormModal, RecurringFormModal } from '../forms';
+import { SharedBadge } from './SharedBadge';
+import { useFinancePlanningData, useRecurringForm } from '../../hooks';
+import { useLoanForm } from '../../hooks/useLoanForm';
+import { formatFinanceAmount } from '../../utils';
 
 type LoanRow = {
   loanId: string;
@@ -64,14 +66,25 @@ function ProgressBar({ ratio, over }: { ratio: number; over: boolean }) {
   );
 }
 
-function LoanProgressRow({ loan, onEdit }: { loan: LoanRow; onEdit: () => void }) {
+function LoanProgressRow({
+  loan,
+  isShared,
+  onEdit,
+}: {
+  loan: LoanRow;
+  isShared: boolean;
+  onEdit: () => void;
+}) {
   const { colors } = useTheme();
   return (
     <Pressable onPress={onEdit}>
       <ThemedCard style={styles.budgetRow}>
         <View style={styles.budgetRowTop}>
           <View style={styles.budgetRowLeft}>
-            <Body style={styles.budgetName}>{loan.name}</Body>
+            <View style={styles.budgetNameRow}>
+              <Body style={styles.budgetName}>{loan.name}</Body>
+              {isShared ? <SharedBadge compact /> : null}
+            </View>
             <Caption color="subtext" style={styles.budgetMeta}>
               {t('finance.loan_monthly')} · {loan.interestRate}% · {loan.termMonths}m
             </Caption>
@@ -136,14 +149,25 @@ function getFrequencyLabel(recurring: RecurringRow): string {
   }
 }
 
-function RecurringRowItem({ recurring, onEdit }: { recurring: RecurringRow; onEdit: () => void }) {
+function RecurringRowItem({
+  recurring,
+  isShared,
+  onEdit,
+}: {
+  recurring: RecurringRow;
+  isShared: boolean;
+  onEdit: () => void;
+}) {
   const { colors } = useTheme();
   return (
     <Pressable onPress={onEdit}>
       <ThemedCard style={styles.budgetRow}>
         <View style={styles.budgetRowTop}>
           <View style={styles.budgetRowLeft}>
-            <Body style={styles.budgetName}>{recurring.name}</Body>
+            <View style={styles.budgetNameRow}>
+              <Body style={styles.budgetName}>{recurring.name}</Body>
+              {isShared ? <SharedBadge compact /> : null}
+            </View>
             <Caption color="subtext" style={styles.budgetMeta}>
               {getFrequencyLabel(recurring)}
             </Caption>
@@ -162,8 +186,10 @@ function RecurringRowItem({ recurring, onEdit }: { recurring: RecurringRow; onEd
   );
 }
 
-export function PlanificacionScreen() {
+export function PlanificacionTabContent() {
   const { isLoading, loanRows, recurringRows, leafCategories, accounts } = useFinancePlanningData();
+  const viewer = useViewer();
+  const currentUserId = viewer?._id ?? null;
   const router = useRouter();
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
@@ -229,74 +255,93 @@ export function PlanificacionScreen() {
 
   if (isLoading) {
     return (
-      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Body>{t('common.loading')}</Body>
-        </View>
-      </Screen>
+      <View style={styles.loadingContainer}>
+        <Body>{t('common.loading')}</Body>
+      </View>
     );
   }
 
   return (
     <>
-      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={[styles.sectionHeader, { marginTop: 16 }]}>
-          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
-          <Button label={t('finance.manage_categories')} variant="secondary" fullWidth={false} onPress={() => router.push('/finance/categorias')} />
+      <View style={[styles.sectionHeader, { marginTop: 16 }]}>
+        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
+        <Button label={t('finance.manage_categories')} variant="secondary" fullWidth={false} onPress={() => router.push('/finance/categorias')} />
+      </View>
+
+      <View style={[styles.sectionHeader, { marginTop: 24 }]}>
+        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring').toUpperCase()}</Micro>
+        <Button label={`+ ${t('finance.add_recurring')}`} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
+      </View>
+
+      {recurringRows.length === 0 && (
+        <View style={styles.emptyContainer}>
+          <EmptyState title={t('finance.no_recurring')} actionLabel={t('finance.add_recurring')} onAction={openRecurringModal} />
         </View>
+      )}
 
-        <View style={[styles.sectionHeader, { marginTop: 24 }]}>
-          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring').toUpperCase()}</Micro>
-          <Button label={`+ ${t('finance.add_recurring')}`} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
+      {recurringRows.map((recurring: RecurringRow) => {
+        const isShared = currentUserId !== null && recurring.userId !== currentUserId;
+        return (
+          <RecurringRowItem
+            key={recurring.recurringId}
+            recurring={recurring}
+            isShared={isShared}
+            onEdit={() => openEditRecurringModal(recurring)}
+          />
+        );
+      })}
+
+      <View style={[styles.sectionHeader, { marginTop: 24 }]}>
+        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.loans').toUpperCase()}</Micro>
+        <Button label={`+ ${t('finance.add_loan')}`} variant="secondary" fullWidth={false} onPress={openLoanModal} />
+      </View>
+
+      {loanRows.length === 0 && (
+        <View style={styles.emptyContainer}>
+          <EmptyState title={t('finance.no_loans')} actionLabel={t('finance.add_loan')} onAction={openLoanModal} />
         </View>
+      )}
 
-        {recurringRows.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <EmptyState title={t('finance.no_recurring')} actionLabel={t('finance.add_recurring')} onAction={openRecurringModal} />
-          </View>
-        )}
-
-        {recurringRows.map((recurring: RecurringRow) => (
-          <RecurringRowItem key={recurring.recurringId} recurring={recurring} onEdit={() => openEditRecurringModal(recurring)} />
-        ))}
-
-        <View style={[styles.sectionHeader, { marginTop: 24 }]}>
-          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.loans').toUpperCase()}</Micro>
-          <Button label={`+ ${t('finance.add_loan')}`} variant="secondary" fullWidth={false} onPress={openLoanModal} />
-        </View>
-
-        {loanRows.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <EmptyState title={t('finance.no_loans')} actionLabel={t('finance.add_loan')} onAction={openLoanModal} />
-          </View>
-        )}
-
-        {(() => {
-          const activeLoans = loanRows.filter((l: LoanRow) => !l.isDeleted);
-          const archivedLoans = loanRows.filter((l: LoanRow) => l.isDeleted);
-          return (
-            <>
-              {activeLoans.map((loan: LoanRow) => (
-                <LoanProgressRow key={loan.loanId} loan={loan} onEdit={() => openEditLoanModal(loan)} />
-              ))}
-              {archivedLoans.length > 0 && (
-                <>
-                  <View style={[styles.sectionHeader, { marginTop: 24 }]}>
-                    <Micro color="subtext" style={styles.sectionTitle}>{t('common.archived').toUpperCase()}</Micro>
-                  </View>
-                  {archivedLoans.map((loan: LoanRow) => (
+      {(() => {
+        const activeLoans = loanRows.filter((l: LoanRow) => !l.isDeleted);
+        const archivedLoans = loanRows.filter((l: LoanRow) => l.isDeleted);
+        return (
+          <>
+            {activeLoans.map((loan: LoanRow) => {
+              const isShared = currentUserId !== null && loan.userId !== currentUserId;
+              return (
+                <LoanProgressRow
+                  key={loan.loanId}
+                  loan={loan}
+                  isShared={isShared}
+                  onEdit={() => openEditLoanModal(loan)}
+                />
+              );
+            })}
+            {archivedLoans.length > 0 && (
+              <>
+                <View style={[styles.sectionHeader, { marginTop: 24 }]}>
+                  <Micro color="subtext" style={styles.sectionTitle}>{t('common.archived').toUpperCase()}</Micro>
+                </View>
+                {archivedLoans.map((loan: LoanRow) => {
+                  const isShared = currentUserId !== null && loan.userId !== currentUserId;
+                  return (
                     <View key={loan.loanId} style={{ opacity: 0.5 }}>
-                      <LoanProgressRow loan={loan} onEdit={() => openEditLoanModal(loan)} />
+                      <LoanProgressRow
+                        loan={loan}
+                        isShared={isShared}
+                        onEdit={() => openEditLoanModal(loan)}
+                      />
                     </View>
-                  ))}
-                </>
-              )}
-            </>
-          );
-        })()}
+                  );
+                })}
+              </>
+            )}
+          </>
+        );
+      })()}
 
-        <View style={{ height: 24 }} />
-      </Screen>
+      <View style={{ height: 24 }} />
       <RecurringFormModal
         visible={showRecurringModal}
         onClose={() => setShowRecurringModal(false)}
@@ -338,6 +383,10 @@ const styles = StyleSheet.create({
   },
   budgetRowLeft: { flex: 1 },
   budgetRowRight: { alignItems: 'flex-end' },
+  budgetNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   budgetName: {
     fontWeight: '700',
     marginBottom: 3,
@@ -367,5 +416,11 @@ const styles = StyleSheet.create({
   emptyContainer: {
     paddingHorizontal: 16,
     paddingVertical: 8,
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
   },
 });

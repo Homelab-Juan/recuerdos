@@ -9,21 +9,21 @@ import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { Body, Button, Caption, EmptyState, IconButton, Micro, ThemedCard } from '@/ui/components';
-import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 
-import { AccountFormModal, ShareAccountModal } from '../components/forms';
-import { useAccountForm, useFinanceAccountsData } from '../hooks';
-import { formatFinanceAmount } from '../utils';
+import { AccountFormModal, ShareAccountModal } from '../forms';
+import { useAccountForm, useFinanceAccountsData } from '../../hooks';
+import { formatFinanceAmount } from '../../utils';
+import { SharedBadge } from './SharedBadge';
 
 type FinanceAccountsData = ReturnType<typeof useFinanceAccountsData>;
 type DashboardAccountRow = FinanceAccountsData['accounts'][number];
 
 const ACCOUNT_TYPE_ICONS: Record<string, string> = {
-  checking: '🏦',
-  savings: '💰',
+  checking: '',
+  savings: '',
   investment: '',
-  credit: '💳',
+  credit: '',
 };
 
 const ACCOUNT_ROW_ESTIMATE = 80;
@@ -43,10 +43,18 @@ function getAccountTypeLabel(type: string) {
   }
 }
 
-function AccountRow({ account, allAccounts, isDragging, onPress, onShare }: {
+function AccountRow({
+  account,
+  allAccounts,
+  isDragging,
+  isShared,
+  onPress,
+  onShare,
+}: {
   account: DashboardAccountRow;
   allAccounts: DashboardAccountRow[];
   isDragging: boolean;
+  isShared: boolean;
   onPress?: () => void;
   onShare: () => void;
 }) {
@@ -85,7 +93,10 @@ function AccountRow({ account, allAccounts, isDragging, onPress, onShare }: {
         <Text style={styles.accountIcon}>{icon}</Text>
       </View>
       <View style={styles.accountInfo}>
-        <Body style={styles.accountName}>{account.name}</Body>
+        <View style={styles.accountNameRow}>
+          <Body style={styles.accountName}>{account.name}</Body>
+          {isShared ? <SharedBadge compact /> : null}
+        </View>
         <Caption color="subtext" style={styles.accountType}>{typeLabel}</Caption>
         {isCredit && creditLimit !== undefined && (
           <>
@@ -133,11 +144,7 @@ function AccountRow({ account, allAccounts, isDragging, onPress, onShare }: {
   );
 }
 
-type CuentasScreenProps = {
-  setupMode?: boolean;
-};
-
-export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
+export function CuentasTabContent() {
   const { isLoading, accounts } = useFinanceAccountsData();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
@@ -186,52 +193,49 @@ export function CuentasScreen({ setupMode = false }: CuentasScreenProps) {
 
   if (isLoading) {
     return (
-      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Body>{t('common.loading')}</Body>
-        </View>
-      </Screen>
+      <View style={styles.loadingContainer}>
+        <Body>{t('common.loading')}</Body>
+      </View>
     );
   }
 
   return (
     <>
-      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-        <View style={styles.sectionHeader}>
-          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button label={`+ ${t('finance.add_account')}`} variant="secondary" fullWidth={false} onPress={openAccountModal} />
-          </View>
+      <View style={styles.sectionHeader}>
+        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button label={`+ ${t('finance.add_account')}`} variant="secondary" fullWidth={false} onPress={openAccountModal} />
         </View>
+      </View>
 
-        {accounts.length === 0 && (
-          <View style={styles.emptyContainer}>
-            <EmptyState title={t('finance.no_accounts')} actionLabel={t('finance.add_account')} onAction={openAccountModal} />
-          </View>
-        )}
+      {accounts.length === 0 && (
+        <View style={styles.emptyContainer}>
+          <EmptyState title={t('finance.no_accounts')} actionLabel={t('finance.add_account')} onAction={openAccountModal} />
+        </View>
+      )}
 
-        <SortableList
-          data={accounts}
-          itemHeight={ACCOUNT_ROW_ESTIMATE}
-          keyExtractor={(account: DashboardAccountRow) => account.accountId}
-          onReorder={handleReorder}
-          renderItem={(account: DashboardAccountRow, isDragging: boolean) => {
-            const isOwned = currentUserId === (account as any).userId;
-            return (
-              <AccountRow
-                account={account}
-                allAccounts={accounts}
-                isDragging={isDragging}
-                onPress={isOwned ? () => openEditAccountModal(account) : undefined}
-                onShare={() => openShareModal(account)}
-              />
-            );
-          }}
-        />
+      <SortableList
+        data={accounts}
+        itemHeight={ACCOUNT_ROW_ESTIMATE}
+        keyExtractor={(account: DashboardAccountRow) => account.accountId}
+        onReorder={handleReorder}
+        renderItem={(account: DashboardAccountRow, isDragging: boolean) => {
+          const isOwned = currentUserId === (account as any).userId;
+          const isShared = !isOwned;
+          return (
+            <AccountRow
+              account={account}
+              allAccounts={accounts}
+              isDragging={isDragging}
+              isShared={isShared}
+              onPress={isOwned ? () => openEditAccountModal(account) : undefined}
+              onShare={() => openShareModal(account)}
+            />
+          );
+        }}
+      />
 
-        <View style={{ height: 24 }} />
-      </Screen>
-
+      <View style={{ height: 24 }} />
       <AccountFormModal
         visible={showAccountModal}
         onClose={() => setShowAccountModal(false)}
@@ -281,9 +285,12 @@ const styles = StyleSheet.create({
   },
   accountIcon: { fontSize: 24 },
   accountInfo: { flex: 1 },
-  accountName: {
+  accountNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: 3,
   },
+  accountName: {},
   accountType: {},
   creditInfo: {
     marginTop: 2,
@@ -302,5 +309,11 @@ const styles = StyleSheet.create({
   emptyContainer: {
     paddingHorizontal: 16,
     paddingVertical: 8,
+  },
+  loadingContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
   },
 });

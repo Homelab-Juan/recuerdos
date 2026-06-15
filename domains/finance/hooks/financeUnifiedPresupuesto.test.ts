@@ -1,0 +1,99 @@
+/// <reference types="vite/client" />
+
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = resolve(__dirname, '../../..');
+
+function read(rel: string): string {
+  const abs = resolve(ROOT, rel);
+  if (!existsSync(abs)) return '';
+  return readFileSync(abs, 'utf8');
+}
+
+describe('financeUnifiedPresupuesto: file-content contracts', () => {
+  it('usePresupuestoActiveTab exports a hook with MMKV persistence and Cuentas default', () => {
+    const src = read('domains/finance/hooks/usePresupuestoActiveTab.ts');
+    expect(src).toContain('getItem');
+    expect(src).toContain('setItem');
+    expect(src).toContain('finance:presupuesto:active-tab');
+    expect(src).toContain("return 'accounts'");
+    expect(src).toContain("return 'bubbles'");
+  });
+
+  it('PillarListView implements the 2-level state machine (pillars / category-list)', () => {
+    const src = read('domains/finance/components/presupuesto/PillarListView.tsx');
+    expect(src).toContain("kind: 'pillars'");
+    expect(src).toContain("kind: 'category-list'");
+    expect(src).toContain('PillarCardsView');
+    expect(src).toContain('PillarCategoryList');
+    expect(src).toContain('onPillarPress');
+  });
+
+  it('SharedBadge reads t(finance.shared_badge)', () => {
+    const src = read('domains/finance/components/presupuesto/SharedBadge.tsx');
+    expect(src).toContain("t('finance.shared_badge')");
+  });
+
+  it('PillarCardsView references the four pillars in canonical order', () => {
+    const src = read('domains/finance/components/presupuesto/PillarCardsView.tsx');
+    expect(src).toContain("'income'");
+    expect(src).toContain("'expense'");
+    expect(src).toContain("'savings'");
+    expect(src).toContain("'investment'");
+    // Canonical order: income, expense, savings, investment.
+    const incomeIdx = src.indexOf("'income'");
+    const expenseIdx = src.indexOf("'expense'");
+    const savingsIdx = src.indexOf("'savings'");
+    const investmentIdx = src.indexOf("'investment'");
+    expect(incomeIdx).toBeGreaterThan(0);
+    expect(expenseIdx).toBeGreaterThan(incomeIdx);
+    expect(savingsIdx).toBeGreaterThan(expenseIdx);
+    expect(investmentIdx).toBeGreaterThan(savingsIdx);
+  });
+
+  it('PillarCategoryList filters rows by pillar', () => {
+    const src = read('domains/finance/components/presupuesto/PillarCategoryList.tsx');
+    expect(src).toContain('rows.filter');
+    expect(src).toContain('pillar');
+    expect(src).toContain('onBack');
+    expect(src).toContain('onRowPress');
+  });
+
+  it('PresupuestoScreen wires the 3-way SubTabStrip', () => {
+    const src = read('domains/finance/screens/PresupuestoScreen.tsx');
+    expect(src).toContain('SubTabStrip');
+    expect(src).toContain("t('finance.tab_bubbles')");
+    expect(src).toContain("t('finance.tab_planning')");
+    expect(src).toContain("t('finance.tab_accounts')");
+    expect(src).toContain('PlanificacionTabContent');
+    expect(src).toContain('CuentasTabContent');
+  });
+
+  it('lib/navigation.ts dropped /finance/planificacion and /finance/cuentas', () => {
+    const src = read('lib/navigation.ts');
+    expect(src).not.toContain("/finance/planificacion");
+    expect(src).not.toContain("/finance/cuentas");
+    expect(src).toContain("/finance/presupuesto");
+  });
+
+  it('app/finance/ no longer has the standalone routes', () => {
+    expect(existsSync(resolve(ROOT, 'app/finance/planificacion.tsx'))).toBe(false);
+    expect(existsSync(resolve(ROOT, 'app/finance/cuentas.tsx'))).toBe(false);
+  });
+
+  it('i18n keys are present in both locales', () => {
+    for (const locale of ['es', 'en']) {
+      const src = read(`i18n/${locale}.ts`);
+      expect(src).toContain('tab_bubbles:');
+      expect(src).toContain('tab_planning:');
+      expect(src).toContain('tab_accounts:');
+      expect(src).toContain('list_view_view_more:');
+      expect(src).toContain('list_view_back_to_pillars:');
+      expect(src).toContain('list_view_categories_count:');
+      expect(src).toContain('list_view_no_categories_for_pillar:');
+      expect(src).toContain('goal_kind_label:');
+    }
+  });
+});

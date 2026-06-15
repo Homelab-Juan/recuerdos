@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import Svg, { Circle, Text as SvgText } from 'react-native-svg';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import type { ThemeColors } from '@/ui/theme/themes';
 import { formatFinanceAmount } from '../utils';
@@ -57,9 +57,6 @@ export function Bubble({
 }: BubbleProps) {
   const scale = useSharedValue(0);
   const tapScale = useSharedValue(1);
-  const floatOffsetX = useSharedValue(0);
-  const floatOffsetY = useSharedValue(0);
-  const breatheScale = useSharedValue(1);
 
   const fillColor = colorOverride ?? (isCenter ? colors.success : colors.primary);
   const softFillColor = isCenter ? fillColor : lightenColor(fillColor, 0.45);
@@ -73,37 +70,6 @@ export function Bubble({
     return () => clearTimeout(timer);
   }, [index, scale]);
 
-  const floatAmp = isCenter ? 1 : 2;
-  const floatDurX = 4000 + Math.random() * 2000;
-  const floatDurY = 5000 + Math.random() * 2000;
-  const phaseX = useMemo(() => Math.random() * Math.PI * 2, []);
-  const phaseY = useMemo(() => Math.random() * Math.PI * 2, []);
-
-  useEffect(() => {
-    const ampX = floatAmp * Math.cos(phaseX);
-    const ampY = floatAmp * Math.sin(phaseY);
-    floatOffsetX.value = withRepeat(
-      withSequence(withTiming(ampX, { duration: floatDurX / 2 }), withTiming(-ampX, { duration: floatDurX / 2 })),
-      -1,
-      true,
-    );
-    floatOffsetY.value = withRepeat(
-      withSequence(withTiming(ampY, { duration: floatDurY / 2 }), withTiming(-ampY, { duration: floatDurY / 2 })),
-      -1,
-      true,
-    );
-  }, [floatAmp, floatDurX, floatDurY, phaseX, phaseY, floatOffsetX, floatOffsetY]);
-
-  useEffect(() => {
-    if (isCenter) {
-      breatheScale.value = withRepeat(
-        withSequence(withTiming(1.015, { duration: 2500 }), withTiming(1.0, { duration: 2500 })),
-        -1,
-        true,
-      );
-    }
-  }, [isCenter, breatheScale]);
-
   const tapGesture = Gesture.Tap().onEnd(() => {
     tapScale.value = withSequence(withTiming(0.93, { duration: 60 }), withSpring(1, { damping: 18 }));
     runOnJS(onPress)(id);
@@ -111,9 +77,7 @@ export function Bubble({
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
-      { scale: scale.value * breatheScale.value * tapScale.value },
-      { translateX: floatOffsetX.value },
-      { translateY: floatOffsetY.value },
+      { scale: scale.value * tapScale.value },
     ],
     opacity: scale.value,
   }));

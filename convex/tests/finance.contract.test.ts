@@ -16,6 +16,8 @@ type FinanceTestGraph = {
   categories: Doc<"finance_categories">[];
   loans: Doc<"finance_loans">[];
   recurring: Doc<"finance_recurring">[];
+  budgetRules: Doc<"finance_budget_rules">[];
+  goals: Doc<"finance_goals">[];
 };
 
 function createAccount(
@@ -161,6 +163,12 @@ function createLookup(graph: FinanceTestGraph): FinanceShareTraversalLookup {
     listRecurringByAccountId: vi.fn(async (accountId, limit) =>
       graph.recurring.filter((r) => r.accountId === accountId).slice(0, limit),
     ),
+    listBudgetRulesByCategoryIds: vi.fn(async (categoryIds, limit) =>
+      graph.budgetRules.filter((r) => categoryIds.includes(r.categoryId) && !r.isDeleted).slice(0, limit),
+    ),
+    listGoalsByIds: vi.fn(async (goalIds, limit) =>
+      graph.goals.filter((g) => goalIds.includes(g._id) && !g.isDeleted).slice(0, limit),
+    ),
   };
 }
 
@@ -215,6 +223,8 @@ function createGraph(): FinanceTestGraph {
       createLoan({ _id: loanId, userId: ownerId }),
       createLoan({ _id: otherLoanId, userId: otherOwnerId }),
     ],
+    budgetRules: [],
+    goals: [],
   };
 }
 
@@ -288,6 +298,8 @@ describe("finance domain share contract", () => {
       categories: [createCategory({ _id: categoryId, userId: ownerId })],
       recurring: [createRecurring({ _id: "recurring-1" as Id<"finance_recurring">, userId: ownerId, accountId, categoryId })],
       loans: [createLoan({ _id: loanId, userId: ownerId })],
+      budgetRules: [],
+      goals: [],
     };
 
     const lookup = createLookup(graph);
