@@ -1,17 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-} from 'react-native-reanimated';
 
+import { t } from '@/i18n';
 import { Body } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import { t } from '@/i18n';
 
-import { Bubble } from '../Bubble';
-import { formatFinanceAmount } from '../../utils';
 import type { PillarView, PillarViewRow } from '../../hooks/usePillarBubbleView';
+import { formatFinanceAmount } from '../../utils';
+import { Bubble } from '../Bubble';
 import { SharedBadge } from './SharedBadge';
 
 export type PillarBubbleViewProps = {
@@ -105,10 +101,6 @@ export function PillarBubbleView({
   const { colors } = useTheme();
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
 
-  // Group non-container rows by pillar so we can render each pillar's
-  // own bubble cluster. For now we use a flat layout: center = total
-  // income, peripheral = expense categories + container bubbles for
-  // savings/investment.
   const center = useMemo(() => {
     return {
       id: '__income__',
@@ -126,9 +118,8 @@ export function PillarBubbleView({
       actualAmount: number;
       isContainer: boolean;
       pillar: 'income' | 'expense' | 'savings' | 'investment';
+      color?: string;
     }[] = [];
-    // Add container rows first (savings, investment) — they get bigger
-    // bubbles by virtue of having multiple goals
     for (const r of view.rows) {
       if (!r.isContainer) continue;
       out.push({
@@ -143,7 +134,6 @@ export function PillarBubbleView({
         pillar: r.pillar,
       });
     }
-    // Then expense categories (non-goal, non-container rows)
     for (const r of view.rows) {
       if (r.isContainer) continue;
       if (r.pillar !== 'expense') continue;
@@ -154,6 +144,7 @@ export function PillarBubbleView({
         actualAmount: r.realized,
         isContainer: false,
         pillar: r.pillar,
+        color: r.color,
       });
     }
     return out;
@@ -178,9 +169,6 @@ export function PillarBubbleView({
     [centerAmount, peripheralAmounts, containerSize.width, containerSize.height],
   );
 
-  const opacity = useSharedValue(1);
-  const layoutScale = useSharedValue(1);
-
   const handleBubblePress = useCallback(
     (id: string) => {
       const node = peripheral.find((p) => p.id === id);
@@ -195,30 +183,45 @@ export function PillarBubbleView({
     [peripheral, view.rows, onContainerPress, onRowPress],
   );
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ scale: layoutScale.value }],
-  }));
-
-  const handleLayout = useCallback((e: any) => {
+  const handleBubbleAreaLayout = useCallback((e: any) => {
     const { width, height } = e.nativeEvent.layout;
     if (width > 0 && height > 0) {
-      setContainerSize({ width, height: height - 50 });
+      setContainerSize((prev) => {
+        if (prev.width === width && prev.height === height) return prev;
+        return { width, height };
+      });
     }
   }, []);
 
-  if (containerSize.width < 10 || containerSize.height < 10) {
-    return (
-      <View style={styles.container} onLayout={handleLayout}>
-        <View style={styles.placeholder} />
-      </View>
-    );
-  }
+  const tabsContent = (
+    <View style={styles.tabs}>
+      <Body style={styles.tabsSummary}>
+        {(['income', 'expense', 'savings', 'investment'] as const).map((p, i) => {
+          const totals = view.totalsByPillar[p];
+          const label =
+            p === 'income'
+              ? t('finance.budget_income')
+              : p === 'expense'
+              ? t('finance.expense')
+              : p === 'savings'
+              ? t('finance.budget_savings')
+              : t('finance.budget_investments');
+          const dot = PILLAR_DOTS[p];
+          return (
+            <Body key={p} style={styles.tabsPillarItem}>
+              <Body style={styles.tabsPillarDot}>{dot}</Body> {label}{' '}
+              <Body color="subtext" style={styles.tabsPillarAmount}>
+                {formatFinanceAmount(totals.realized)} / {formatFinanceAmount(totals.planned)}
+              </Body>
+              {i < 3 ? <Body color="subtext" style={styles.tabsSeparator}> · </Body> : null}
+            </Body>
+          );
+        })}
+      </Body>
+    </View>
+  );
 
   if (peripheral.length === 0) {
-    // No expense/savings/investment rows yet (income-only setup):
-    // render the center income bubble alone so the user can see
-    // their planned income.
     return (
       <View style={[styles.container, styles.emptyHint]}>
         {layout.center.r > 0 && (
@@ -249,91 +252,64 @@ export function PillarBubbleView({
   }
 
   return (
-    <View style={styles.container} onLayout={handleLayout}>
-      <View style={styles.tabs}>
-        <Body style={styles.tabsSummary}>
-          {(['income', 'expense', 'savings', 'investment'] as const).map((p, i) => {
-            const totals = view.totalsByPillar[p];
-            const label =
-              p === 'income'
-                ? t('finance.budget_income')
-                : p === 'expense'
-                ? t('finance.expense')
-                : p === 'savings'
-                ? t('finance.budget_savings')
-                : t('finance.budget_investments');
-            const dot = PILLAR_DOTS[p];
-            return (
-              <Body
-                key={p}
-                style={styles.tabsPillarItem}
-              >
-                <Body style={styles.tabsPillarDot}>{dot}</Body> {label}{' '}
-                <Body color="subtext" style={styles.tabsPillarAmount}>
-                  {formatFinanceAmount(totals.realized)} / {formatFinanceAmount(totals.planned)}
-                </Body>
-                {i < 3 ? <Body color="subtext" style={styles.tabsSeparator}> · </Body> : null}
-              </Body>
-            );
-          })}
-        </Body>
-      </View>
-      {/* Shared marker: if any row in the view is shared, surface a
-          single badge in the corner so the grantee knows the totals
-          include the owner's data. */}
+    <View style={styles.container}>
+      {tabsContent}
       {view.rows.some((r) => r.isShared) ? (
         <View style={styles.sharedCorner}>
           <SharedBadge compact />
         </View>
       ) : null}
-      <Animated.View
-        style={[styles.bubbleArea, { height: containerSize.height }, animatedStyle]}
+      <View
+        style={styles.bubbleArea}
+        onLayout={handleBubbleAreaLayout}
       >
-        {layout.center.r > 0 && (
-          <Bubble
-            id={center.id}
-            name={center.name}
-            budgetAmount={center.budgetAmount}
-            actualAmount={center.actualAmount}
-            x={layout.center.x}
-            y={layout.center.y}
-            radius={layout.center.r}
-            isCenter
-            index={0}
-            onPress={() => {
-              /* tap on income — leave no-op for now */
-            }}
-            colors={colors}
-            colorOverride={colors.success}
-          />
+        {containerSize.width >= 10 && containerSize.height >= 10 && (
+          <>
+            {layout.center.r > 0 && (
+              <Bubble
+                id={center.id}
+                name={center.name}
+                budgetAmount={center.budgetAmount}
+                actualAmount={center.actualAmount}
+                x={layout.center.x}
+                y={layout.center.y}
+                radius={layout.center.r}
+                isCenter
+                index={0}
+                onPress={() => {}}
+                colors={colors}
+                colorOverride={colors.success}
+              />
+            )}
+            {peripheral.map((node, i) => {
+              const pos = layout.bubbles[i];
+              if (!pos) return null;
+              const colorOverride = node.isContainer
+                ? node.pillar === 'savings'
+                  ? '#3B82F6'
+                  : '#F59E0B'
+                : node.color;
+              return (
+                <Bubble
+                  key={node.id}
+                  id={node.id}
+                  name={node.name}
+                  budgetAmount={node.budgetAmount}
+                  actualAmount={node.actualAmount}
+                  x={pos.x}
+                  y={pos.y}
+                  radius={pos.r}
+                  isCenter={false}
+                  index={i + 1}
+                  onPress={handleBubblePress}
+                  colors={colors}
+                  colorOverride={colorOverride}
+                />
+              );
+            })}
+          </>
         )}
-        {peripheral.map((node, i) => {
-          const pos = layout.bubbles[i];
-          if (!pos) return null;
-          const colorOverride = node.isContainer
-            ? node.pillar === 'savings'
-              ? '#3B82F6'
-              : '#F59E0B'
-            : undefined;
-          return (
-            <Bubble
-              key={node.id}
-              id={node.id}
-              name={node.name}
-              budgetAmount={node.budgetAmount}
-              actualAmount={node.actualAmount}
-              x={pos.x}
-              y={pos.y}
-              radius={pos.r}
-              isCenter={false}
-              index={i + 1}
-              onPress={handleBubblePress}
-              colors={colors}
-              colorOverride={colorOverride}
-            />
-          );
-        })}
-      </Animated.View>
+      </View>
     </View>
   );
 }
@@ -357,12 +333,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: 24,
   },
-  placeholder: {
-    flex: 1,
-  },
   bubbleArea: {
+    flex: 1,              // ← THE FIX: fills remaining space after tabs, stable height, no feedback loop
     position: 'relative',
-    overflow: 'hidden',
   },
   tabs: {
     flexDirection: 'row',

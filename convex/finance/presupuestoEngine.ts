@@ -42,6 +42,7 @@ export type PillarRow = {
   id: string;
   name: string;
   pillar: FinancePillar;
+  color?: string;
   categoryId?: Id<"finance_categories">;
   goalId?: Id<"finance_goals">;
   ruleId?: Id<"finance_budget_rules">;
@@ -250,6 +251,7 @@ export const getPillarBubbleView = query({
         id: rule._id,
         name: catName,
         pillar: rule.pillar as FinancePillar,
+        ...(category?.color ? { color: category.color } : {}),
         categoryId: rule.categoryId,
         ruleId: rule._id,
         ...(rule.kind === "goal" && rule.goalId ? { goalId: rule.goalId } : {}),

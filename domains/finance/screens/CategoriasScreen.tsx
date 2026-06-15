@@ -40,7 +40,6 @@ export function CategoriasScreen() {
       name: category.name,
       color: category.color,
       parentIds: category.parentIds as Id<'finance_categories'>[] | undefined,
-      monthlyBudget: category.monthlyBudget,
       userId: category.userId as Id<'users'> | undefined,
     });
     setShowCategoryModal(true);

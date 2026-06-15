@@ -7,7 +7,6 @@ type CategoryFormData = {
   categoryId: Id<'finance_categories'>;
   name: string;
   parentIds?: Id<'finance_categories'>[];
-  monthlyBudget?: number;
   color?: string;
   userId?: Id<'users'>;
 };
@@ -17,8 +16,6 @@ export type UseCategoryFormReturn = {
   setName: (value: string) => void;
   parentIds: Id<'finance_categories'>[];
   setParentIds: (value: Id<'finance_categories'>[]) => void;
-  monthlyBudget: string;
-  setMonthlyBudget: (value: string) => void;
   color: string | undefined;
   setColor: (value: string | undefined) => void;
   error: string | null;
@@ -36,7 +33,6 @@ export type UseCategoryFormReturn = {
 const INITIAL_STATE = {
   name: '',
   parentIds: [] as Id<'finance_categories'>[],
-  monthlyBudget: '',
   color: undefined as string | undefined,
 };
 
@@ -46,7 +42,6 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
   const deleteCategoryMutation = useConvexMutation(api['finance/categories'].deleteCategory);
   const [name, setName] = useState(INITIAL_STATE.name);
   const [parentIds, setParentIds] = useState<Id<'finance_categories'>[]>(INITIAL_STATE.parentIds);
-  const [monthlyBudget, setMonthlyBudget] = useState(INITIAL_STATE.monthlyBudget);
   const [color, setColor] = useState<string | undefined>(INITIAL_STATE.color);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -57,7 +52,6 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
   const resetForm = useCallback(() => {
     setName(INITIAL_STATE.name);
     setParentIds(INITIAL_STATE.parentIds);
-    setMonthlyBudget(INITIAL_STATE.monthlyBudget);
     setColor(INITIAL_STATE.color);
     setEditingCategoryId(null);
     setEditingCategoryOwnerId(null);
@@ -67,7 +61,6 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
   const loadForEditing = useCallback((category: CategoryFormData) => {
     setName(category.name);
     setParentIds(category.parentIds ?? []);
-    setMonthlyBudget(category.monthlyBudget?.toString() ?? '');
     setColor(category.color);
     setEditingCategoryId(category.categoryId);
     setEditingCategoryOwnerId(category.userId ?? null);
@@ -87,14 +80,11 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
     setError(null);
 
     try {
-      const parsedBudget = monthlyBudget.trim() ? Number(monthlyBudget.trim()) : undefined;
-
       if (editingCategoryId) {
         await updateCategoryMutation({
           categoryId: editingCategoryId,
           name: name.trim(),
           parentIds: parentIds.length > 0 ? parentIds : null,
-          monthlyBudget: parsedBudget !== undefined ? parsedBudget : null,
           color: color ?? null,
         });
         resetForm();
@@ -104,7 +94,6 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
       await createCategoryMutation({
         name: name.trim(),
         ...(parentIds.length > 0 ? { parentIds } : {}),
-        ...(parsedBudget !== undefined ? { monthlyBudget: parsedBudget } : {}),
         ...(color ? { color } : {}),
       });
       resetForm();
@@ -115,7 +104,7 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
     } finally {
       setIsSubmitting(false);
     }
-  }, [createCategoryMutation, editingCategoryId, monthlyBudget, name, parentIds, color, resetForm, updateCategoryMutation]);
+  }, [createCategoryMutation, editingCategoryId, name, parentIds, color, resetForm, updateCategoryMutation]);
 
   const handleDelete = useCallback(async () => {
     if (!editingCategoryId) return false;
@@ -138,8 +127,6 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
     setName,
     parentIds,
     setParentIds,
-    monthlyBudget,
-    setMonthlyBudget,
     color,
     setColor,
     error,

@@ -180,7 +180,7 @@ export function PillarCategoryList({
 }: PillarCategoryListProps) {
   const { colors } = useTheme();
   const accent = PILLAR_COLORS[pillar];
-  const baseLeafRows = rows.filter((r) => !r.isContainer);
+  const baseLeafRows = rows.filter((r) => !r.isContainer && r.pillar === pillar);
   const leafRows = parentFilter
     ? baseLeafRows.filter((r) =>
         r.categoryId ? parentFilter.childCategoryIds.includes(r.categoryId) : false,

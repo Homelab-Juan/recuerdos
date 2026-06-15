@@ -252,8 +252,6 @@ const es = {
     kind_transfer: "Transferencia",
     kind_investment: "Inversión",
     kind_initial_balance: "Saldo inicial",
-    monthly_budget: "Presupuesto mensual",
-    budget_placeholder: "Ej. 844",
     to_account: "Cuenta destino",
     category: "Categoría",
     account_name: "Nombre de cuenta",

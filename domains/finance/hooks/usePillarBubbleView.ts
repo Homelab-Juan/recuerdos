@@ -8,6 +8,7 @@ export type PillarViewRow = {
   id: string;
   name: string;
   pillar: 'income' | 'expense' | 'savings' | 'investment';
+  color?: string;
   categoryId?: Id<'finance_categories'>;
   goalId?: Id<'finance_goals'>;
   ruleId?: Id<'finance_budget_rules'>;
