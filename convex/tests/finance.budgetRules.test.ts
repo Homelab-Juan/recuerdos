@@ -164,6 +164,163 @@ describe("finance_budget_rules CRUD (PR 5)", () => {
   });
 });
 
+describe("finance_budget_rules write delegation (grants)", () => {
+  async function setupGrant(
+    t: ReturnType<typeof convexTest>,
+  ): Promise<{
+    ownerId: Id<"users">;
+    granteeId: Id<"users">;
+    categoryId: Id<"finance_categories">;
+  }> {
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const categoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Shared cat",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId,
+        granterId: ownerId,
+        granteeId,
+        root: {
+          domainId: "finance",
+          entityType: "category",
+          entityId: categoryId,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+    return { ownerId, granteeId, categoryId };
+  }
+
+  it("a grantee of a category can createBudgetRule on it", async () => {
+    const t = convexTest({ schema, modules });
+    const { granteeId, categoryId } = await setupGrant(t);
+    const asGrantee = t.withIdentity({ subject: granteeId });
+
+    const { id } = await asGrantee.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 75,
+        frequency: "monthly",
+      },
+    );
+    const rules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").collect(),
+    );
+    expect(rules).toHaveLength(1);
+    expect(String(rules[0]._id)).toBe(id);
+    expect(rules[0].userId).toBe(granteeId);
+  });
+
+  it("a non-grantee cannot createBudgetRule on a category they do not own", async () => {
+    const t = convexTest({ schema, modules });
+    const { ownerId, granteeId: _granteeId, categoryId } = await setupGrant(t);
+    const otherUserId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    void ownerId;
+    const asOther = t.withIdentity({ subject: otherUserId });
+
+    await expect(
+      asOther.mutation(api.finance.budgetRules.createBudgetRule, {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 75,
+        frequency: "monthly",
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("a grantee can updateBudgetRule on a rule they do not own", async () => {
+    const t = convexTest({ schema, modules });
+    const { ownerId, granteeId, categoryId } = await setupGrant(t);
+    const asOwner = t.withIdentity({ subject: ownerId });
+    const asGrantee = t.withIdentity({ subject: granteeId });
+
+    const { id } = await asOwner.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 50,
+        frequency: "monthly",
+      },
+    );
+
+    await asGrantee.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId: id as Id<"finance_budget_rules">,
+      amount: 90,
+    });
+
+    const rule = await t.run(async (ctx) =>
+      ctx.db.get(id as Id<"finance_budget_rules">),
+    );
+    expect(rule?.amount).toBe(90);
+  });
+
+  it("a grantee can archiveBudgetRule on a rule they do not own", async () => {
+    const t = convexTest({ schema, modules });
+    const { ownerId, granteeId, categoryId } = await setupGrant(t);
+    const asOwner = t.withIdentity({ subject: ownerId });
+    const asGrantee = t.withIdentity({ subject: granteeId });
+
+    const { id } = await asOwner.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 50,
+        frequency: "monthly",
+      },
+    );
+
+    await asGrantee.mutation(api.finance.budgetRules.archiveBudgetRule, {
+      ruleId: id as Id<"finance_budget_rules">,
+    });
+    const rule = await t.run(async (ctx) =>
+      ctx.db.get(id as Id<"finance_budget_rules">),
+    );
+    expect(rule?.isDeleted).toBe(true);
+  });
+
+  it("listBudgetRules tags shared rules with isShared + ownerId", async () => {
+    const t = convexTest({ schema, modules });
+    const { ownerId, granteeId, categoryId } = await setupGrant(t);
+    const asOwner = t.withIdentity({ subject: ownerId });
+    const asGrantee = t.withIdentity({ subject: granteeId });
+
+    await asOwner.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId,
+      pillar: "expense",
+      kind: "fixed",
+      amount: 33,
+      frequency: "monthly",
+    });
+
+    const rows = await asGrantee.query(
+      api.finance.budgetRules.listBudgetRules,
+      { scope: "shared" },
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    const shared = rows.find((r: any) => r.isShared);
+    expect(shared).toBeTruthy();
+    expect(shared?.ownerId).toBe(ownerId);
+    expect(granteeId).toBeTruthy();
+  });
+});
+
 describe("finance_goals CRUD (PR 5)", () => {
   it("creates a savings goal", async () => {
     const t = convexTest({ schema, modules });

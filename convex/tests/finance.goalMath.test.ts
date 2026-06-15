@@ -20,11 +20,13 @@ const RULE_GOAL = "r_goal_1" as Id<"finance_budget_rules">;
 const RULE_FIXED = "r_fixed_1" as Id<"finance_budget_rules">;
 const GOAL_ID = "g_1" as Id<"finance_goals">;
 const GOAL_ID_2 = "g_2" as Id<"finance_goals">;
+const CATEGORY_ID = "c_1" as Id<"finance_categories">;
 
 function ruleSnapshot(overrides: Partial<RuleSnapshot> = {}): RuleSnapshot {
   return {
     _id: RULE_GOAL,
     userId: USER_A,
+    categoryId: CATEGORY_ID,
     pillar: "savings",
     kind: "goal",
     goalId: GOAL_ID,
@@ -237,12 +239,16 @@ describe("goalMath: validateGoalAllocations", () => {
     if (!r.ok) expect(r.error).toBe("rule_not_found");
   });
 
-  it("rejects a rule owned by a different user", () => {
+  it("does not reject a rule owned by a different user (access is enforced in the mutation)", () => {
+    // The pure validator no longer checks user identity: the calling
+    // mutation runs `assertUserCanWrite` on the rule's category
+    // before invoking the validator. This test asserts that the
+    // validator passes the math/sanity check when the rule is
+    // well-formed but owned by a different user.
     const args = baseArgs();
     args.rulesById.set(RULE_GOAL, ruleSnapshot({ userId: USER_B }));
     const r = validateGoalAllocations(args);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toBe("rule_unauthorized");
+    expect(r.ok).toBe(true);
   });
 
   it("rejects an inactive rule", () => {
@@ -346,6 +352,7 @@ describe("goalMath: validateGoalAllocations", () => {
     args.rulesById.set(GOAL_ID_2 as any, {
       _id: GOAL_ID_2 as any,
       userId: USER_A,
+      categoryId: CATEGORY_ID,
       pillar: "savings",
       kind: "goal",
       goalId: GOAL_ID_2,

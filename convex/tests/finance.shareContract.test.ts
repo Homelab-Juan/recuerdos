@@ -1,0 +1,218 @@
+/// <reference types="vite/client" />
+
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+
+import { api } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import schema from "../schema";
+
+const modules = import.meta.glob([
+  "../**/*.ts",
+  "!../**/*.test.ts",
+  "!../tests/**/*.ts",
+]);
+
+async function setupAccountGrantFixture(t: ReturnType<typeof convexTest>) {
+  const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+  const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+  const accountId = await t.run(async (ctx) =>
+    ctx.db.insert("finance_accounts", {
+      userId: ownerId,
+      name: "Test",
+      type: "checking",
+      currency: "EUR",
+      initialBalance: 0,
+      currentBalance: 0,
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+  const categoryId = await t.run(async (ctx) =>
+    ctx.db.insert("finance_categories", {
+      userId: ownerId,
+      name: "Cat",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+  await t.run(async (ctx) =>
+    ctx.db.insert("social_share_grants", {
+      ownerId,
+      granterId: ownerId,
+      granteeId,
+      root: {
+        domainId: "finance",
+        entityType: "account",
+        entityId: accountId,
+      },
+      isActive: true,
+      grantedAt: 0,
+    }),
+  );
+  return { ownerId, granteeId, accountId, categoryId };
+}
+
+async function setupCategoryGrantFixture(t: ReturnType<typeof convexTest>) {
+  const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+  const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+  const categoryId = await t.run(async (ctx) =>
+    ctx.db.insert("finance_categories", {
+      userId: ownerId,
+      name: "Cat",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+  await t.run(async (ctx) =>
+    ctx.db.insert("social_share_grants", {
+      ownerId,
+      granterId: ownerId,
+      granteeId,
+      root: {
+        domainId: "finance",
+        entityType: "category",
+        entityId: categoryId,
+      },
+      isActive: true,
+      grantedAt: 0,
+    }),
+  );
+  return { ownerId, granteeId, categoryId };
+}
+
+describe("finance share contract: budget_rule + goal extension", () => {
+  it("account-root grant exposes rules and goals through the engine", async () => {
+    const t = convexTest({ schema, modules });
+    const { ownerId, granteeId, accountId, categoryId } = await setupAccountGrantFixture(t);
+
+    // A budget rule owned by the grantor, attached to a category.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const goalId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_goals", {
+        userId: ownerId,
+        name: "Trip",
+        pillar: "savings",
+        targetAmount: 1000,
+        startDayKey: "2026-01-01",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    // A goal-kind rule pointing at the goal.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId,
+        pillar: "savings",
+        kind: "goal",
+        goalId,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const view = await asGrantee.query(
+      api.finance.presupuestoEngine.getPillarBubbleView,
+      { monthKey: "2026-01", scope: "shared" },
+    );
+    const sharedRows = view.rows.filter((r: any) => r.isShared);
+    expect(sharedRows.length).toBeGreaterThan(0);
+    expect(sharedRows[0]?.ownerId).toBe(ownerId);
+  });
+
+  it("category-root grant exposes rules for that category", async () => {
+    const t = convexTest({ schema, modules });
+    const { ownerId, granteeId, categoryId } = await setupCategoryGrantFixture(t);
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 50,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const rules = await asGrantee.query(
+      api.finance.budgetRules.listBudgetRules,
+      { scope: "shared" },
+    );
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules.some((r: any) => r.isShared === true && r.ownerId === ownerId)).toBe(true);
+  });
+
+  it("a grantee sees shared goals in listGoalsWithProgress with isShared: true", async () => {
+    const t = convexTest({ schema, modules });
+    const { ownerId, granteeId, categoryId } = await setupCategoryGrantFixture(t);
+
+    const goalId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_goals", {
+        userId: ownerId,
+        name: "Trip",
+        pillar: "savings",
+        categoryId,
+        targetAmount: 1000,
+        startDayKey: "2026-01-01",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // A rule that connects the goal to the category, so the
+    // category-root traversal surfaces the goal to the grantee.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId,
+        pillar: "savings",
+        kind: "goal",
+        goalId,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const goals = await asGrantee.query(
+      api.finance.financeGoals.listGoalsWithProgress,
+      { scope: "shared" },
+    );
+    const shared = goals.find((g: any) => g.isShared === true);
+    expect(shared).toBeTruthy();
+    expect(shared?.ownerId).toBe(ownerId);
+  });
+});

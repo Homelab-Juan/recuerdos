@@ -147,4 +147,121 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
     // savingId is mirrored to the first positive allocation's goal.
     expect(tx?.savingId).toBeDefined();
   });
+
+  it("a grantee of an account can createTransactionWithAllocations on the owner's rule", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const categoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Shared cat",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const checkingAccountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId: ownerId,
+        name: "Owner checking",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const savingsAccountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId: ownerId,
+        name: "Owner savings",
+        type: "savings",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const goalId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_goals", {
+        userId: ownerId,
+        name: "Trip",
+        pillar: "savings",
+        targetAmount: 1000,
+        startDayKey: "2026-01-01",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId,
+        pillar: "savings",
+        kind: "goal",
+        goalId,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // Grant the grantee both accounts (checking → savings is a transfer
+    // that requires access to both).
+    for (const id of [checkingAccountId, savingsAccountId]) {
+      await t.run(async (ctx) =>
+        ctx.db.insert("social_share_grants", {
+          ownerId,
+          granterId: ownerId,
+          granteeId,
+          root: {
+            domainId: "finance",
+            entityType: "account",
+            entityId: id,
+          },
+          isActive: true,
+          grantedAt: 0,
+        }),
+      );
+    }
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId,
+        granterId: ownerId,
+        granteeId,
+        root: {
+          domainId: "finance",
+          entityType: "category",
+          entityId: categoryId,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const { id } = await asGrantee.mutation(
+      api.finance.transactionEnhancements.createTransactionWithAllocations,
+      {
+        dayKey: "2026-06-10",
+        accountId: checkingAccountId,
+        toAccountId: savingsAccountId,
+        amount: 100,
+        kind: "transfer",
+        goalAllocations: [{ ruleId: ruleId as Id<"finance_budget_rules">, amount: 100, order: 0 }],
+      },
+    );
+    const tx = await t.run(async (ctx) => ctx.db.get(id));
+    expect(tx).toBeTruthy();
+    // The transaction is attributed to the owner (account.userId),
+    // not the grantee.
+    expect(tx?.userId).toBe(ownerId);
+  });
 });

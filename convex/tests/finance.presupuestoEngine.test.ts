@@ -222,4 +222,74 @@ describe("presupuesto engine (PR 3)", () => {
     const sum = goalRows.reduce((s, r) => s + r.realized, 0);
     expect(sum).toBe(70);
   });
+
+  it("surfaces a shared rule owned by another user with isShared + ownerId", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const categoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Shared cat",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId: ownerId,
+        name: "Owner account",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId,
+        granterId: ownerId,
+        granteeId,
+        root: {
+          domainId: "finance",
+          entityType: "account",
+          entityId: accountId,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 200,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: granteeId })
+      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+        monthKey: "2026-06",
+        scope: "shared",
+      });
+
+    const sharedRow = result.rows.find(
+      (r) => r.pillar === "expense" && !r.isContainer && r.isShared,
+    );
+    expect(sharedRow).toBeTruthy();
+    expect(sharedRow!.ownerId).toBe(ownerId);
+    expect(sharedRow!.planned).toBe(200);
+  });
 });
