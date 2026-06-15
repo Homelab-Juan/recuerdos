@@ -2,7 +2,10 @@
 export { createAccount, listAccounts, updateAccount } from "./accounts";
 export { createCategory, deleteCategory, listCategories, updateCategory } from "./categories";
 export { getAccountBalances, getCategoryBreakdown, getFinanceDashboard, getMonthlySummary } from "./dashboard";
-export { createGoal, deleteGoal, getGoal, getGoalProgress, hardDeleteGoal, listActiveGoals, listGoals, updateGoal } from "./goals";
+// Legacy trackerGoals-based goals (kept for backward compat with the
+// older health-tracker-based finance goal UI). The new canonical API
+// lives in financeGoals and is re-exported below as createGoal etc.
+export { deleteGoal, getGoalProgress, hardDeleteGoal, listActiveGoals } from "./goals";
 export { addMember, createGroup, listUserGroups, removeMember } from "./groups";
 export { createLoan, getLoanStatus, updateLoan, deleteLoan } from "./loans";
 export { createRecurring, listRecurring, updateRecurring, deleteRecurring } from "./recurring";
@@ -26,4 +29,22 @@ export {
   recurringFrequencyValidator,
 } from "./validators";
 export type { FinancePillar, RecurringFrequency } from "./validators";
+
+// PR 5: CRUD for budget rules and finance_goals.
+export {
+  createBudgetRule,
+  updateBudgetRule,
+  archiveBudgetRule,
+  listBudgetRules,
+  listGoalRulesForUser,
+  getRuleById,
+} from "./budgetRules";
+export {
+  createGoal,
+  updateGoal,
+  archiveGoal,
+  listGoals,
+  listGoalsWithProgress,
+  getGoal,
+} from "./financeGoals";
 
