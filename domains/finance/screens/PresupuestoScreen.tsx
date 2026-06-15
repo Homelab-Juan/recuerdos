@@ -233,7 +233,7 @@ export function PresupuestoScreen() {
 
   return (
     <>
-      <Screen scrollable={tab === 'bubbles'} safeAreaEdges={['left', 'right']}>
+      <Screen scrollable safeAreaEdges={['left', 'right']}>
         {tab === 'bubbles' ? (
           <>
             <View style={styles.header}>

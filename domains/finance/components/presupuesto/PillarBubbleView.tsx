@@ -207,9 +207,34 @@ export function PillarBubbleView({
   }
 
   if (peripheral.length === 0) {
+    // No expense/savings/investment rows yet (income-only setup):
+    // render the center income bubble alone so the user can see
+    // their planned income.
     return (
       <View style={[styles.container, styles.emptyHint]}>
-        <Body color="subtext">{t('finance.budget_no_data')}</Body>
+        {layout.center.r > 0 && (
+          <View style={styles.centerWrapper}>
+            <Bubble
+              id={center.id}
+              name={center.name}
+              budgetAmount={center.budgetAmount}
+              actualAmount={center.actualAmount}
+              x={layout.center.x}
+              y={layout.center.y}
+              radius={layout.center.r}
+              isCenter
+              index={0}
+              onPress={() => {
+                /* center tap is a no-op */
+              }}
+              colors={colors}
+              colorOverride={colors.success}
+            />
+            <Body color="subtext" style={styles.emptyHintText}>
+              {t('finance.budget_no_data')}
+            </Body>
+          </View>
+        )}
       </View>
     );
   }
@@ -300,12 +325,22 @@ export function PillarBubbleView({
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
+    minHeight: 360,
     position: 'relative',
   },
   emptyHint: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  centerWrapper: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  emptyHintText: {
+    textAlign: 'center',
+    paddingHorizontal: 24,
   },
   placeholder: {
     flex: 1,
