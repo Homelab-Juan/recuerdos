@@ -325,7 +325,8 @@ export function PillarBubbleView({
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
+    minHeight: 360,
     position: 'relative',
   },
   emptyHint: {
