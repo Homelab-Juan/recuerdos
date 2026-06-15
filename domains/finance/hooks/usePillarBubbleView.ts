@@ -45,16 +45,16 @@ export type UsePillarBubbleViewResult = {
 };
 
 /**
- * Hook that subscribes to the new pillar-aware merge engine.
+ * Hook that subscribes to the pillar-aware merge engine.
  *
- * Returns the same shape as `usePresupuestoData.rootLevel` for the
- * current month, but each row carries planned/realized/pending
+ * Returns the same shape as the legacy `usePresupuestoData.rootLevel`
+ * for the current month, but each row carries planned/realized/pending
  * numbers and (for goal rules) monthsUntilTarget + goalStatus. The
  * root rows include container rows for `savings` and `investment`.
  *
  * This is the read-side hook used by the new bubble/list view in
- * PresupuestoScreen. The existing `usePresupuestoData` hook is still
- * used when the feature flag is off; see `useBudgetFeatureFlag`.
+ * PresupuestoScreen. It is the only path: the engine feature flag
+ * has been removed and the legacy drill-down tree is gone.
  */
 export function usePillarBubbleView(
   monthKey?: string,

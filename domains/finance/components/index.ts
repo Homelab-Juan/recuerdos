@@ -13,7 +13,6 @@ export { FinanceTransactionRow } from './transactions/FinanceTransactionRow';
 export { TransferAllocator } from './transactions/TransferAllocator';
 export { CategoryList } from './CategoryList';
 export type { CategoryListRow } from './CategoryList';
-export { BubbleChart } from './BubbleChart';
 export { Bubble } from './Bubble';
 
 // Goal-oriented engine components (PR 4+).
