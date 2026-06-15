@@ -6,12 +6,25 @@ import { useViewer } from '@/hooks/useViewer';
 import { useCallback, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { LayoutGrid, List } from 'lucide-react-native';
+import { LayoutGrid, List, Sparkles, Sparkle } from 'lucide-react-native';
 
-import { BubbleChart, CategoryTransactionsModal } from '../components';
+import {
+  BubbleChart,
+  CategoryTransactionsModal,
+  PillarBubbleView,
+  PillarListView,
+} from '../components';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
-import { useCategoryForm, usePresupuestoData, INCOME_NODE_ID, SAVINGS_NODE_ID, INVESTMENTS_NODE_ID } from '../hooks';
+import {
+  useBudgetFeatureFlag,
+  useCategoryForm,
+  usePillarBubbleView,
+  usePresupuestoData,
+  INCOME_NODE_ID,
+  SAVINGS_NODE_ID,
+  INVESTMENTS_NODE_ID,
+} from '../hooks';
 import type { Id } from '@/lib/convex/queries';
 
 function toMonthKey(date: Date): string {
@@ -36,6 +49,8 @@ export function PresupuestoScreen() {
   const currentUserId = viewer?._id ?? null;
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
   const presupuesto = usePresupuestoData(selectedMonthKey);
+  const newEngine = usePillarBubbleView(selectedMonthKey);
+  const { enabled: engineEnabled, toggle: toggleEngine } = useBudgetFeatureFlag();
   const [viewMode, setViewMode] = useState<ViewMode>('bubble');
   const categoryForm = useCategoryForm(currentUserId);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -165,6 +180,29 @@ export function PresupuestoScreen() {
           </View>
           <View style={styles.headerRight}>
             <TouchableOpacity
+              onPress={toggleEngine}
+              style={[
+                styles.engineToggle,
+                {
+                  borderColor: engineEnabled ? colors.primary : colors.border,
+                  backgroundColor: engineEnabled
+                    ? (colors.primarySoft ?? colors.card)
+                    : colors.card,
+                },
+              ]}
+              accessibilityLabel={
+                engineEnabled
+                  ? 'Desactivar motor de metas'
+                  : 'Activar motor de metas'
+              }
+            >
+              {engineEnabled ? (
+                <Sparkles size={16} color={colors.primary} />
+              ) : (
+                <Sparkle size={16} color={colors.subtext} />
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
               onPress={() => setViewMode((m) => m === 'bubble' ? 'list' : 'bubble')}
               style={[styles.viewToggle, { borderColor: colors.border, backgroundColor: colors.card }]}
               accessibilityLabel={viewMode === 'bubble' ? t('finance.budget_view_list') : t('finance.budget_view_bubble')}
@@ -212,7 +250,35 @@ export function PresupuestoScreen() {
           </View>
         ) : null}
 
-        {viewMode === 'bubble' ? (
+        {engineEnabled && newEngine.view ? (
+          viewMode === 'bubble' ? (
+            <PillarBubbleView
+              view={newEngine.view}
+              onRowPress={(row) => {
+                if (row.categoryId) {
+                  setCategoryTxModal({
+                    categoryId: row.categoryId,
+                    categoryName: row.name,
+                    kind: row.pillar === 'income' ? 'income' : 'expense',
+                  });
+                }
+              }}
+            />
+          ) : (
+            <PillarListView
+              view={newEngine.view}
+              onRowPress={(row) => {
+                if (row.categoryId) {
+                  setCategoryTxModal({
+                    categoryId: row.categoryId,
+                    categoryName: row.name,
+                    kind: row.pillar === 'income' ? 'income' : 'expense',
+                  });
+                }
+              }}
+            />
+          )
+        ) : viewMode === 'bubble' ? (
           hasData ? (
             <BubbleChart
               level={currentLevel}
@@ -361,6 +427,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  engineToggle: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
   },
   emptyContainer: {
     flex: 1,

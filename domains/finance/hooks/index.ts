@@ -1,5 +1,6 @@
 export { useAccountForm } from './useAccountForm';
 export { useAccounts } from './useAccounts';
+export { useBudgetFeatureFlag } from './useBudgetFeatureFlag';
 export { useCategoryForm } from './useCategoryForm';
 export { useFinanceDashboard } from './useFinanceDashboard';
 export { useFinanceGoals, useFinanceGoalsProgress } from './useFinanceGoals';
@@ -12,6 +13,18 @@ export { useFinanceSetupStatus } from './useFinanceSetupStatus';
 export { useFinanceTransactions } from './useFinanceTransactions';
 export { useMonthlySummary } from './useMonthlySummary';
 export { usePaginatedTransactions } from './usePaginatedTransactions';
+export {
+  PILLARS,
+  groupRowsByPillar,
+  usePillarBubbleView,
+} from './usePillarBubbleView';
+export type {
+  Pillar,
+  PillarTotals,
+  PillarView,
+  PillarViewRow,
+  UsePillarBubbleViewResult,
+} from './usePillarBubbleView';
 export { useRecurringForm } from './useRecurringForm';
 export { useTransactions } from './useTransactions';
 export { usePresupuestoData } from './usePresupuestoData';
