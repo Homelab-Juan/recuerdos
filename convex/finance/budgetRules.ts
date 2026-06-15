@@ -25,6 +25,11 @@ import {
   financePillarValidator,
   recurringFrequencyValidator,
 } from "./validators";
+import {
+  collectSharedDocs,
+  loadSharedFinanceSnapshots,
+} from "./sharedVisibility";
+import { assertUserCanWrite } from "./transactionHelpers";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
 
@@ -137,9 +142,18 @@ export const createBudgetRule = mutation({
     }
     validateKindShape(args.kind, args.amount, args.frequency, args.goalId);
 
-    await requireOwnedCategory(ctx, userId, userGroupIds, args.categoryId);
+    // Accept bilateral grants on the category.
+    const category = await ctx.db.get(args.categoryId);
+    if (!category || category.isDeleted) {
+      throw new Error("Categoría no encontrada");
+    }
+    await assertUserCanWrite(ctx, category, userId, userGroupIds, "category", args.categoryId);
     if (args.kind === "goal" && args.goalId) {
-      const goal = await requireOwnedGoal(ctx, userId, userGroupIds, args.goalId);
+      const goal = await ctx.db.get(args.goalId);
+      if (!goal || goal.isDeleted) {
+        throw new Error("Meta no encontrada");
+      }
+      await assertUserCanWrite(ctx, goal, userId, userGroupIds, "category", args.categoryId);
       if (goal.pillar !== args.pillar) {
         throw new Error("La meta no coincide con el pilar");
       }
@@ -191,7 +205,11 @@ export const updateBudgetRule = mutation({
     if (!rule || rule.isDeleted) {
       throw new Error("Regla no encontrada");
     }
-    assertUserHasAccess(rule, userId, userGroupIds);
+    const category = await ctx.db.get(rule.categoryId);
+    if (!category || category.isDeleted) {
+      throw new Error("Categoría no encontrada");
+    }
+    await assertUserCanWrite(ctx, rule, userId, userGroupIds, "category", rule.categoryId);
 
     const nextAmount = args.amount ?? rule.amount;
     const nextFrequency = args.frequency ?? rule.frequency;
@@ -218,7 +236,7 @@ export const archiveBudgetRule = mutation({
     if (!rule || rule.isDeleted) {
       throw new Error("Regla no encontrada");
     }
-    assertUserHasAccess(rule, userId, userGroupIds);
+    await assertUserCanWrite(ctx, rule, userId, userGroupIds, "category", rule.categoryId);
     await ctx.db.patch(args.ruleId, {
       isDeleted: true,
       isActive: false,
@@ -247,7 +265,7 @@ export const listBudgetRules = query({
     if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const all = await ctx.db.query("finance_budget_rules").take(MAX_SCOPED_QUERY_ROWS);
-    return all
+    const owned = all
       .filter((r) => !r.isDeleted)
       .filter((r) => r.userId === userId || (r.groupId && userGroupIds.includes(r.groupId)))
       .filter((r) => (args.pillar ? r.pillar === args.pillar : true))
@@ -263,9 +281,42 @@ export const listBudgetRules = query({
         frequency: r.frequency,
         goalId: r.goalId,
         isActive: r.isActive,
+        isShared: false as const,
+        ownerId: r.userId,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       }));
+
+    const scope = { scope: args.scope, groupId: args.groupId };
+    const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, scope);
+    const sharedRules = collectSharedDocs(sharedSnapshots, (s) => s.budgetRules);
+    const shared = sharedRules
+      .filter((r) => !r.isDeleted)
+      .filter((r) => (args.pillar ? r.pillar === args.pillar : true))
+      .filter((r) => (args.categoryId ? r.categoryId === args.categoryId : true))
+      .map((r) => ({
+        ruleId: r._id,
+        userId: r.userId,
+        groupId: r.groupId,
+        categoryId: r.categoryId,
+        pillar: r.pillar,
+        kind: r.kind,
+        amount: r.amount,
+        frequency: r.frequency,
+        goalId: r.goalId,
+        isActive: r.isActive,
+        isShared: true as const,
+        ownerId: r.userId,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      }));
+
+    const seen = new Set<string>();
+    return [...owned, ...shared].filter((r) => {
+      if (seen.has(r.ruleId)) return false;
+      seen.add(r.ruleId);
+      return true;
+    });
   },
 });
 

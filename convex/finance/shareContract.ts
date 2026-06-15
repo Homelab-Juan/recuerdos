@@ -12,7 +12,7 @@ import {
 export const FINANCE_CONTRACT_BOUNDS = {
   maxDepth: FINANCE_SHARE_MAX_DEPTH,
   maxFanout: FINANCE_SHARE_MAX_FANOUT,
-  maxVisibleEntities: 1 + FINANCE_SHARE_MAX_FANOUT * 4,
+  maxVisibleEntities: 1 + FINANCE_SHARE_MAX_FANOUT * 6,
 } as const;
 
 export interface FinanceReadProjectionPartition {
@@ -22,6 +22,8 @@ export interface FinanceReadProjectionPartition {
   categories: EntityRef[];
   loans: EntityRef[];
   recurring: EntityRef[];
+  budgetRules: EntityRef[];
+  goals: EntityRef[];
 }
 
 export interface FinanceReadProjection {
@@ -41,6 +43,8 @@ function groupEntitiesByOwner(entities: readonly EntityRef[]): FinanceReadProjec
       categories: [],
       loans: [],
       recurring: [],
+      budgetRules: [],
+      goals: [],
     };
 
     if (entity.entityType === "account") {
@@ -53,6 +57,10 @@ function groupEntitiesByOwner(entities: readonly EntityRef[]): FinanceReadProjec
       current.loans.push(entity);
     } else if (entity.entityType === "recurring") {
       current.recurring.push(entity);
+    } else if (entity.entityType === "budget_rule") {
+      current.budgetRules.push(entity);
+    } else if (entity.entityType === "goal") {
+      current.goals.push(entity);
     }
 
     partitions.set(entity.ownerId, current);

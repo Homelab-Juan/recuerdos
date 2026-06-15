@@ -30,6 +30,10 @@ import {
   type GoalAllocation,
 } from "./goalMath";
 import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
+import {
+  collectSharedDocs,
+  loadSharedFinanceSnapshots,
+} from "./sharedVisibility";
 import type { Doc, Id } from "../_generated/dataModel";
 
 // ── Public types ───────────────────────────────────────────────────────────
@@ -48,6 +52,8 @@ export type PillarRow = {
   goalStatus?: "on_track" | "behind" | "ahead";
   isContainer?: boolean;
   ruleKind?: "fixed" | "goal";
+  isShared?: boolean;
+  ownerId?: Id<"users">;
 };
 
 export type PillarBubbleView = {
@@ -81,7 +87,7 @@ export const getPillarBubbleView = query({
     const today = new Date();
     const todayKey = today.toISOString().slice(0, 10);
 
-    const [rules, goals, transactions, accounts, categories, recurrings] =
+    const [rules, goals, transactions, accounts, categories, recurrings, sharedSnapshots] =
       await Promise.all([
         loadActiveRules(ctx, userId, userGroupIds, scope),
         loadActiveGoals(ctx, userId, userGroupIds, scope),
@@ -89,24 +95,45 @@ export const getPillarBubbleView = query({
         loadAccounts(ctx, userId, userGroupIds, scope),
         loadCategories(ctx, userId, userGroupIds, scope),
         loadRecurring(ctx, userId, userGroupIds, scope),
+        loadSharedFinanceSnapshots(ctx, userId, scope),
       ]);
+
+    const sharedRules = collectSharedDocs(sharedSnapshots, (s) => s.budgetRules);
+    const sharedGoals = collectSharedDocs(sharedSnapshots, (s) => s.goals);
+    const sharedCategories = collectSharedDocs(sharedSnapshots, (s) => s.categories);
+    const sharedTransactions = collectSharedDocs(sharedSnapshots, (s) => s.transactions);
+
+    // Merge owned + shared categories/goals/rules for lookups.
+    const categoryById = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
+    for (const c of categories) categoryById.set(c._id, c);
+    for (const c of sharedCategories) categoryById.set(c._id, c);
+
+    const goalById = new Map<Id<"finance_goals">, Doc<"finance_goals">>();
+    for (const g of goals) goalById.set(g._id, g);
+    for (const g of sharedGoals) goalById.set(g._id, g);
 
     const accountTypeMap = new Map<Id<"finance_accounts">, string>();
     for (const a of accounts) accountTypeMap.set(a._id, a.type);
 
-    const categoryById = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
-    for (const c of categories) categoryById.set(c._id, c);
-
-    const goalById = new Map<Id<"finance_goals">, Doc<"finance_goals">>();
-    for (const g of goals) goalById.set(g._id, g);
-
-    const monthTxs = transactions.filter(
+    // Filter shared transactions to this month.
+    const sharedMonthTxs = sharedTransactions.filter(
       (t) => t.dayKey.slice(0, 7) === args.monthKey,
     );
 
-    // Realized per rule (sum of signed goalAllocations)
+    const monthTxs = [
+      ...transactions.filter((t) => t.dayKey.slice(0, 7) === args.monthKey),
+      ...sharedMonthTxs,
+    ];
+
+    // Realized per rule (sum of signed goalAllocations), including
+    // both owned and shared rules against the merged transaction set.
     const realizedByRule = new Map<Id<"finance_budget_rules">, number>();
     for (const rule of rules) {
+      if (rule.kind !== "goal") continue;
+      realizedByRule.set(rule._id, realizedForRule(rule._id, monthTxs));
+    }
+    for (const rule of sharedRules) {
+      if (rule.isDeleted || !rule.isActive) continue;
       if (rule.kind !== "goal") continue;
       realizedByRule.set(rule._id, realizedForRule(rule._id, monthTxs));
     }
@@ -224,6 +251,77 @@ export const getPillarBubbleView = query({
         ...(monthsUntilTarget !== undefined ? { monthsUntilTarget } : {}),
         ...(goalStatus ? { goalStatus } : {}),
         ruleKind: rule.kind,
+      });
+
+      const t = totals[rule.pillar as FinancePillar];
+      t.planned += planned;
+      t.realized += realized;
+      t.pending += pending;
+    }
+
+    // Shared rules: render even if no activity so the grantee can see
+    // the owner's plan for the month.
+    for (const rule of sharedRules) {
+      if (rule.isDeleted || !rule.isActive) continue;
+      const category = categoryById.get(rule.categoryId);
+      const catName = category?.name ?? "Sin categoría";
+
+      let planned = 0;
+      let realized = 0;
+      let pending = 0;
+      let monthsUntilTarget: number | undefined;
+      let goalStatus: "on_track" | "behind" | "ahead" | undefined;
+
+      if (rule.kind === "fixed" && rule.amount != null && rule.frequency) {
+        const monthly = getMonthlyAmount({
+          frequency: rule.frequency as RecurringFrequency,
+          amount: rule.amount,
+          interval: undefined,
+        });
+        planned = monthly;
+        realized = realizedByCategory.get(`${rule.pillar}::${rule.categoryId}`) ?? 0;
+        pending = pendingByCategory.get(`${rule.pillar}::${rule.categoryId}`) ?? 0;
+      } else if (rule.kind === "goal" && rule.goalId) {
+        const goal = goalById.get(rule.goalId);
+        if (!goal) continue;
+        const saved = realizedByRule.get(rule._id) ?? 0;
+        const computation = planMonthlyContribution(
+          {
+            targetAmount: goal.targetAmount,
+            startDayKey: goal.startDayKey,
+            ...(goal.estimatedGoalDayKey
+              ? { estimatedGoalDayKey: goal.estimatedGoalDayKey }
+              : {}),
+            ...(goal.userMonthlyPace != null
+              ? { userMonthlyPace: goal.userMonthlyPace }
+              : {}),
+          },
+          saved,
+          today,
+        );
+        planned = computation.plannedMonthly;
+        realized = saved;
+        monthsUntilTarget = computation.monthsLeft;
+        goalStatus = computation.status;
+        pending = 0;
+      }
+
+      rows.push({
+        id: rule._id,
+        name: catName,
+        pillar: rule.pillar as FinancePillar,
+        categoryId: rule.categoryId,
+        ...(rule.kind === "goal" && rule.goalId
+          ? { goalId: rule.goalId, ruleId: rule._id }
+          : {}),
+        planned,
+        realized,
+        pending,
+        ...(monthsUntilTarget !== undefined ? { monthsUntilTarget } : {}),
+        ...(goalStatus ? { goalStatus } : {}),
+        ruleKind: rule.kind,
+        isShared: true,
+        ownerId: rule.userId,
       });
 
       const t = totals[rule.pillar as FinancePillar];

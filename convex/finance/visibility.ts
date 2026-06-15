@@ -194,6 +194,27 @@ function createFinanceTraversalLookup(
         )
         .take(limit);
     },
+    listBudgetRulesByCategoryIds: async (categoryIds, limit) => {
+      const uniqueIds = Array.from(new Set(categoryIds));
+      const result: Doc<"finance_budget_rules">[] = [];
+      for (const cid of uniqueIds) {
+        const rows = await ctx.db
+          .query("finance_budget_rules")
+          .withIndex("by_user_category", (q) =>
+            q.eq("userId", account.userId).eq("categoryId", cid),
+          )
+          .take(limit);
+        for (const r of rows) {
+          if (!r.isDeleted) result.push(r);
+          if (result.length >= limit) return result;
+        }
+      }
+      return result;
+    },
+    listGoalsByIds: async (goalIds, limit) =>
+      await Promise.all(goalIds.slice(0, limit).map((goalId) => ctx.db.get(goalId))).then((rows) =>
+        rows.filter((row): row is Doc<"finance_goals"> => row !== null),
+      ),
   };
 }
 

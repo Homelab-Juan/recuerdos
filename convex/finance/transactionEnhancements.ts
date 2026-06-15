@@ -229,6 +229,38 @@ export const createTransactionWithAllocations = mutation({
       );
       const goalsById = await loadGoalsByIds(ctx, goalIds);
 
+      // Write delegation: grantees of a category can allocate to rules
+      // on that category. The rule's own userId won't match the actor's
+      // userId, so we re-check access here.
+      for (const rule of rulesById.values()) {
+        const ruleCategory = await ctx.db.get(rule.categoryId);
+        if (!ruleCategory || ruleCategory.isDeleted) {
+          throw new Error("Asignación a regla inaccesible");
+        }
+        if (
+          rule.userId !== transactionUserId &&
+          !(rule.groupId && userGroupIds.includes(rule.groupId))
+        ) {
+          try {
+            const grant = await ctx.db
+              .query("social_share_grants")
+              .withIndex("by_grantee_entity", (q) =>
+                q.eq("granteeId", userId)
+                  .eq("root.domainId", "finance")
+                  .eq("root.entityType", "category")
+                  .eq("root.entityId", rule.categoryId),
+              )
+              .take(1);
+            if (!(grant.length > 0 && grant[0].isActive && !grant[0].revokedAt)) {
+              throw new Error("Asignación a regla inaccesible");
+            }
+          } catch (err) {
+            if (err instanceof Error && err.message === "Asignación a regla inaccesible") throw err;
+            throw new Error("Asignación a regla inaccesible");
+          }
+        }
+      }
+
       // Compute current realized per rule for the month.
       const monthKey = args.dayKey.slice(0, 7);
       const realizedByRule = new Map<string, number>();
@@ -357,6 +389,33 @@ export const updateTransactionWithAllocations = mutation({
         ),
       );
       const goalsById = await loadGoalsByIds(ctx, goalIds);
+
+      // Write delegation: the original author of the transaction may
+      // also be a grantee of the rule's category. Re-check that the
+      // current actor can write to each rule.
+      for (const rule of rulesById.values()) {
+        const ruleCategory = await ctx.db.get(rule.categoryId);
+        if (!ruleCategory || ruleCategory.isDeleted) {
+          throw new Error("Asignación a regla inaccesible");
+        }
+        if (
+          rule.userId !== userId &&
+          !(rule.groupId && userGroupIds.includes(rule.groupId))
+        ) {
+          const grant = await ctx.db
+            .query("social_share_grants")
+            .withIndex("by_grantee_entity", (q) =>
+              q.eq("granteeId", userId)
+                .eq("root.domainId", "finance")
+                .eq("root.entityType", "category")
+                .eq("root.entityId", rule.categoryId),
+            )
+            .take(1);
+          if (!(grant.length > 0 && grant[0].isActive && !grant[0].revokedAt)) {
+            throw new Error("Asignación a regla inaccesible");
+          }
+        }
+      }
       const monthKey = tx.dayKey.slice(0, 7);
       const realizedByRule = new Map<string, number>();
       for (const ruleId of ruleIds) {

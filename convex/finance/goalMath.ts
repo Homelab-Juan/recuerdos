@@ -207,6 +207,8 @@ export type AllocationValidationResult =
 export type RuleSnapshot = {
   _id: Id<"finance_budget_rules">;
   userId: Id<"users">;
+  groupId?: Id<"finance_groups">;
+  categoryId: Id<"finance_categories">;
   pillar: string;
   kind: "fixed" | "goal";
   goalId?: Id<"finance_goals">;
@@ -258,13 +260,11 @@ export function validateGoalAllocations(args: {
     if (!rule) {
       return { ok: false, error: "rule_not_found", message: "La regla no existe." };
     }
-    if (rule.userId !== transactionUserId) {
-      return {
-        ok: false,
-        error: "rule_unauthorized",
-        message: "No tienes acceso a esta regla.",
-      };
-    }
+    // Access control is enforced in the calling mutation
+    // (assertUserCanWrite on the rule's category). The pure validator
+    // is a math/sanity checker and does not need to re-check user
+    // identity: the rule's userId may be the grantee's userId or the
+    // grantor's; either is fine for the math.
     if (rule.isDeleted || !rule.isActive) {
       return {
         ok: false,

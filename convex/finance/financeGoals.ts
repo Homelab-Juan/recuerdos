@@ -22,6 +22,11 @@ import { requireAuth } from "../authHelpers";
 import { ensureDayKey } from "../shared/dateUtils";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { planMonthlyContribution, type GoalInputs } from "./goalMath";
+import {
+  collectSharedDocs,
+  loadSharedFinanceSnapshots,
+} from "./sharedVisibility";
+import { assertUserCanWrite } from "./transactionHelpers";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
 
@@ -104,6 +109,15 @@ export const createGoal = mutation({
       throw new Error("El ritmo mensual debe ser mayor que cero");
     }
 
+    // Accept bilateral grants on the linked category.
+    if (args.categoryId) {
+      const category = await ctx.db.get(args.categoryId);
+      if (!category || category.isDeleted) {
+        throw new Error("Categoría no encontrada");
+      }
+      await assertUserCanWrite(ctx, category, userId, userGroupIds, "category", args.categoryId);
+    }
+
     const now = Date.now();
     const id = await ctx.db.insert("finance_goals", {
       userId,
@@ -143,7 +157,15 @@ export const updateGoal = mutation({
     if (!goal || goal.isDeleted) {
       throw new Error("Meta no encontrada");
     }
-    assertUserHasAccess(goal, userId, userGroupIds);
+    if (goal.userId === userId) {
+      // owner
+    } else if (goal.groupId && userGroupIds.includes(goal.groupId)) {
+      // group member
+    } else if (goal.categoryId) {
+      await assertUserCanWrite(ctx, goal, userId, userGroupIds, "category", goal.categoryId);
+    } else {
+      throw new Error("Meta no encontrada");
+    }
 
     if (args.targetAmount !== undefined && !(args.targetAmount > 0)) {
       throw new Error("El objetivo debe ser mayor que cero");
@@ -190,7 +212,15 @@ export const archiveGoal = mutation({
     if (!goal || goal.isDeleted) {
       throw new Error("Meta no encontrada");
     }
-    assertUserHasAccess(goal, userId, userGroupIds);
+    if (goal.userId === userId) {
+      // owner
+    } else if (goal.groupId && userGroupIds.includes(goal.groupId)) {
+      // group member
+    } else if (goal.categoryId) {
+      await assertUserCanWrite(ctx, goal, userId, userGroupIds, "category", goal.categoryId);
+    } else {
+      throw new Error("Meta no encontrada");
+    }
     await ctx.db.patch(args.goalId, {
       isDeleted: true,
       isActive: false,
@@ -314,8 +344,28 @@ export const listGoalsWithProgress = query({
       }
     }
 
+    // Merge shared goals/rules/transactions so the grantee can see
+    // realized values for the owner's goals too.
+    const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, scope);
+    const sharedGoals = collectSharedDocs(sharedSnapshots, (s) => s.goals);
+    const sharedRules = collectSharedDocs(sharedSnapshots, (s) => s.budgetRules);
+    const sharedTransactions = collectSharedDocs(sharedSnapshots, (s) => s.transactions);
+    const sharedRuleIdToGoalId = new Map<Id<"finance_budget_rules">, Id<"finance_goals">>();
+    for (const r of sharedRules) {
+      if (r.isDeleted || !r.isActive || r.kind !== "goal" || !r.goalId) continue;
+      sharedRuleIdToGoalId.set(r._id, r.goalId);
+    }
+    for (const tx of sharedTransactions) {
+      if (tx.deletedAt || !tx.goalAllocations) continue;
+      for (const alloc of tx.goalAllocations) {
+        const goalId = sharedRuleIdToGoalId.get(alloc.ruleId);
+        if (!goalId) continue;
+        realizedByGoal.set(goalId, (realizedByGoal.get(goalId) ?? 0) + alloc.amount);
+      }
+    }
+
     const today = new Date();
-    return goals
+    const owned = goals
       .filter((g) => (args.pillar ? g.pillar === args.pillar : true))
       .map((goal) => {
         const saved = realizedByGoal.get(goal._id) ?? 0;
@@ -330,6 +380,7 @@ export const listGoalsWithProgress = query({
         const computation = planMonthlyContribution(inputs, saved, today);
         return {
           goalId: goal._id,
+          userId: goal.userId,
           name: goal.name,
           pillar: goal.pillar,
           categoryId: goal.categoryId,
@@ -344,8 +395,52 @@ export const listGoalsWithProgress = query({
           plannedMonthly: computation.plannedMonthly,
           monthsUntilTarget: computation.monthsLeft,
           goalStatus: computation.status,
+          isShared: false as const,
+          ownerId: goal.userId,
         };
       });
+
+    const shared = sharedGoals
+      .filter((g) => (args.pillar ? g.pillar === args.pillar : true))
+      .map((goal) => {
+        const saved = realizedByGoal.get(goal._id) ?? 0;
+        const inputs: GoalInputs = {
+          targetAmount: goal.targetAmount,
+          startDayKey: goal.startDayKey,
+          ...(goal.estimatedGoalDayKey
+            ? { estimatedGoalDayKey: goal.estimatedGoalDayKey }
+            : {}),
+          ...(goal.userMonthlyPace ? { userMonthlyPace: goal.userMonthlyPace } : {}),
+        };
+        const computation = planMonthlyContribution(inputs, saved, today);
+        return {
+          goalId: goal._id,
+          userId: goal.userId,
+          name: goal.name,
+          pillar: goal.pillar,
+          categoryId: goal.categoryId,
+          targetAmount: goal.targetAmount,
+          startDayKey: goal.startDayKey,
+          estimatedGoalDayKey: goal.estimatedGoalDayKey,
+          userMonthlyPace: goal.userMonthlyPace,
+          isActive: goal.isActive,
+          currentValue: saved,
+          remainingValue: computation.remaining,
+          percentComplete: computation.percentComplete,
+          plannedMonthly: computation.plannedMonthly,
+          monthsUntilTarget: computation.monthsLeft,
+          goalStatus: computation.status,
+          isShared: true as const,
+          ownerId: goal.userId,
+        };
+      });
+
+    const seen = new Set<string>();
+    return [...owned, ...shared].filter((g) => {
+      if (seen.has(g.goalId)) return false;
+      seen.add(g.goalId);
+      return true;
+    });
   },
 });
 
