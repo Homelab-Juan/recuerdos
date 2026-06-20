@@ -373,6 +373,7 @@ describe("split ETag (optimistic locking)", () => {
 
     // Second split with the stale ETag fails with a ConvexError
     // carrying the conflict code and the current state.
+    let conflictData: { code: string; currentUpdatedAt: number; currentItems: unknown } | undefined;
     try {
       await asUser.mutation(api.finance.transactions.updateSplitTransaction, {
         transactionId: txId,
@@ -385,11 +386,14 @@ describe("split ETag (optimistic locking)", () => {
       expect.fail("expected split_conflict ConvexError");
     } catch (e) {
       expect(e).toBeInstanceOf(ConvexError);
-      const data = (e as ConvexError<{ code: string; currentUpdatedAt: number; currentItems: unknown[] }>).data;
-      expect(data.code).toBe("split_conflict");
-      expect(typeof data.currentUpdatedAt).toBe("number");
-      expect(Array.isArray(data.currentItems)).toBe(true);
+      // ConvexError<T> constrains T to a Convex Value; the conflict
+      // data is structurally known to us, so we cast through unknown
+      // to read the conflict code without losing the runtime check.
+      conflictData = (e as unknown as { data: typeof conflictData }).data;
     }
+    expect(conflictData?.code).toBe("split_conflict");
+    expect(typeof conflictData?.currentUpdatedAt).toBe("number");
+    expect(Array.isArray(conflictData?.currentItems)).toBe(true);
   });
 });
 
