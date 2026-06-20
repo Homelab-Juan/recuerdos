@@ -38,6 +38,18 @@ type DataCardAmount = {
   valueNumberOfLines?: number;
 };
 
+/**
+ * Primary value rendered in the card header, right of the title.
+ * For wide screens it sits on the same row as the title; when the title
+ * is too long (e.g. under accessibility scale) it wraps to a new line
+ * just below, matching the title's left edge.
+ */
+type DataCardHeaderValue = {
+  value: string;
+  valueColor?: MetaColor;
+  valueNumberOfLines?: number;
+};
+
 type DataCardProgress = {
   ratio: number;
   color?: string;
@@ -68,6 +80,14 @@ type DataCardProps = {
    */
   metaColumns?: MetaColumns;
   divider?: boolean;
+  /**
+   * Primary value for the card. Renders in the header, right-aligned
+   * next to the title; wraps to a new line when the title is wide.
+   * Use this for the headline value (e.g. transaction amount, balance).
+   * For a "label + value" summary at the bottom of the card, use
+   * `amount` instead.
+   */
+  headerValue?: DataCardHeaderValue;
   amount?: DataCardAmount;
   progress?: DataCardProgress;
   hint?: string;
@@ -108,6 +128,7 @@ export function DataCard({
   meta,
   metaColumns = 'auto',
   divider = false,
+  headerValue,
   amount,
   progress,
   hint,
@@ -145,7 +166,7 @@ export function DataCard({
         gap: isCompact ? 8 : 12,
       }}
     >
-      <View className="flex-row items-start gap-3">
+      <View className="flex-row flex-wrap items-start gap-3">
         {leadingColor ? (
           <View
             style={{
@@ -160,7 +181,7 @@ export function DataCard({
           <View style={{ alignItems: 'center', justifyContent: 'center' }}>{leading}</View>
         ) : null}
 
-        <View style={{ minWidth: 0, flexGrow: 1, flexShrink: 1, gap: 2 }}>
+        <View style={{ minWidth: 180, flexGrow: 1, flexShrink: 1, gap: 2 }}>
           <View className="flex-row flex-wrap items-center gap-2">
             <TitleM style={{ flexShrink: 1 }}>
               {title}
@@ -199,24 +220,42 @@ export function DataCard({
           ) : null}
         </View>
 
-        {trailing ? (
-          <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-            {trailing}
-          </View>
-        ) : null}
-
-        {actions && actions.length > 0 ? (
-          <View className="flex-row gap-2" style={{ marginLeft: 'auto' }}>
-            {actions.map((action, idx) => (
-              <IconButton
-                key={`${action.accessibilityLabel}-${idx}`}
-                icon={action.icon}
-                tone={action.tone ?? 'neutral'}
-                accessibilityLabel={action.accessibilityLabel}
-                onPress={action.onPress}
-                style={{ width: 34, height: 34 }}
-              />
-            ))}
+        {(headerValue || trailing || (actions && actions.length > 0)) ? (
+          <View
+            className="flex-row items-center gap-2"
+            style={{ marginLeft: 'auto', rowGap: 6, columnGap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}
+          >
+            {headerValue ? (
+              <View style={{ flexShrink: 1, alignItems: 'flex-end' }}>
+                <Body
+                  style={[
+                    { fontWeight: '700', fontSize: 18, textAlign: 'right' },
+                    headerValue.valueColor ? { color: colors[headerValue.valueColor] } : null,
+                  ]}
+                  numberOfLines={headerValue.valueNumberOfLines ?? 1}
+                  adjustsFontSizeToFit={headerValue.valueNumberOfLines === 1}
+                >
+                  {headerValue.value}
+                </Body>
+              </View>
+            ) : null}
+            {trailing ? (
+              <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+                {trailing}
+              </View>
+            ) : null}
+            {actions && actions.length > 0 ? (
+              actions.map((action, idx) => (
+                <IconButton
+                  key={`${action.accessibilityLabel}-${idx}`}
+                  icon={action.icon}
+                  tone={action.tone ?? 'neutral'}
+                  accessibilityLabel={action.accessibilityLabel}
+                  onPress={action.onPress}
+                  style={{ width: 34, height: 34 }}
+                />
+              ))
+            ) : null}
           </View>
         ) : null}
       </View>

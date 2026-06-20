@@ -1,7 +1,8 @@
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
-import { Body, Caption, EmptyState, Micro, SharedEditorModal, ThemedCard } from '@/ui/components';
+import { Body, EmptyState, Micro, SharedEditorModal } from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -165,10 +166,11 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
         }
       }
       const name = categoryMap.get(tx.categoryId) ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+      const accountName = accountList.find((a) => a.id === tx.accountId)?.name ?? '';
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
         ...existing,
-        { tx, categoryName: name, detail: name },
+        { tx, categoryName: name, accountName, detail: name },
       ]);
     }
 
@@ -225,11 +227,11 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
                 <Micro color="subtext" style={styles.dayHeader}>
                   {t('finance.budget_pending').toUpperCase()}
                 </Micro>
-                <ThemedCard style={styles.txList}>
-                  {pendingRecurring.map((item) => (
-                    <PendingRecurringRow key={item.recurringId} item={item} />
-                  ))}
-                </ThemedCard>
+                {pendingRecurring.map((item) => (
+                  <View key={item.recurringId} style={styles.txRow}>
+                    <PendingRecurringRow item={item} />
+                  </View>
+                ))}
               </View>
             )}
             {groupedTransactions.map((group) => (
@@ -237,15 +239,14 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
                 <Micro color="subtext" style={styles.dayHeader}>
                   {group.label}
                 </Micro>
-                <ThemedCard style={styles.txList}>
-                  {group.items.map((transaction) => (
+                {group.items.map((transaction) => (
+                  <View key={transaction.tx.id} style={styles.txRow}>
                     <FinanceTransactionRow
-                      key={transaction.tx.id}
                       {...transaction}
                       onEdit={() => openTransactionForEdit(transaction)}
                     />
-                  ))}
-                </ThemedCard>
+                  </View>
+                ))}
               </View>
             ))}
           </ScrollView>
@@ -262,10 +263,8 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
 }
 
 function PendingRecurringRow({ item }: { item: { recurringId: string; name: string; amount: number; actualAmount: number; dayOfMonth: number; frequency?: string; dayOfWeek?: number; daysOfMonth?: number[]; interval?: number; monthOfYear?: number; kind: string } }) {
-  const { colors } = useTheme();
   const isIncome = item.kind === 'income';
   const pendingAmount = item.amount - item.actualAmount;
-  const amountColor = isIncome ? colors.success : colors.danger;
 
   const freq = item.frequency ?? 'monthly';
   let freqLabel = t('finance.frequency_monthly');
@@ -277,20 +276,17 @@ function PendingRecurringRow({ item }: { item: { recurringId: string; name: stri
   else if (freq === 'intervalYears') freqLabel = t('finance.every_n_years').replace('N', String(item.interval ?? 2));
 
   return (
-    <View style={[styles.row, { borderTopColor: colors.border, opacity: 0.6 }]}>
-      <View style={[styles.iconWrapper, { backgroundColor: colors.card }]}>
-        <Body style={styles.icon}>⏳</Body>
-      </View>
-      <View style={styles.info}>
-        <Body style={styles.name}>{item.name}</Body>
-        <Caption color="subtext" style={styles.meta}>
-          {`${t('finance.budget_pending')} · ${freqLabel}`}
-        </Caption>
-      </View>
-      <Body style={[styles.amount, { color: amountColor }]}>
-        {`${isIncome ? '+' : '-'}${formatFinanceAmount(pendingAmount)}`}
-      </Body>
-    </View>
+    <DataCard
+      density="compact"
+      title={item.name}
+      subtitle={freqLabel}
+      headerValue={{
+        value: `${isIncome ? '+' : '-'}${formatFinanceAmount(pendingAmount)}`,
+        valueColor: isIncome ? 'success' : 'danger',
+      }}
+      style={{ opacity: 0.7 }}
+      accessibilityLabel={item.name}
+    />
   );
 }
 
@@ -315,36 +311,7 @@ const styles = StyleSheet.create({
   txList: {
     overflow: 'hidden',
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    gap: 10,
-  },
-  iconWrapper: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  icon: {
-    fontSize: 18,
-  },
-  info: {
-    flex: 1,
-    gap: 2,
-  },
-  name: {
-    fontWeight: '600',
-  },
-  meta: {
-    fontSize: 12,
-  },
-  amount: {
-    fontWeight: '700',
-    fontSize: 14,
+  txRow: {
+    marginBottom: 8,
   },
 });

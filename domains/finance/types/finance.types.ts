@@ -86,6 +86,7 @@ export type FinanceTransaction = {
 export type FinanceTransactionRowItem = {
   tx: FinanceTransaction;
   categoryName: string;
+  accountName: string;
   detail: string;
 };
 

@@ -22,8 +22,9 @@ export type FinanceTransactionFilter = 'all' | 'expense' | 'income' | 'transfer'
 export function useFinanceOverviewData(monthKey: string) {
   const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard(monthKey);
   const { transactions, transactions: transactionsData } = useTransactions({ monthKey });
+  const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
 
-  const isLoading = dashboardLoading || transactionsData === undefined;
+  const isLoading = dashboardLoading || transactionsData === undefined || accountsLoading;
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -32,6 +33,14 @@ export function useFinanceOverviewData(monthKey: string) {
     }
     return map;
   }, [dashboard?.summary?.categories]);
+
+  const accountMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const account of accounts ?? []) {
+      map.set(String(account.id), account.name);
+    }
+    return map;
+  }, [accounts]);
 
   const todayKey = getTodayKey();
   const todayExpenses = useMemo(
@@ -47,13 +56,15 @@ export function useFinanceOverviewData(monthKey: string) {
     () =>
       recentTransactions.map((tx) => {
       const categoryName = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+        const accountName = accountMap.get(String(tx.accountId ?? '')) ?? '';
         return {
           tx,
           categoryName,
+          accountName,
           detail: `${categoryName} · ${formatFinanceRelativeDay(tx.dayKey)}`,
         };
       }),
-    [categoryMap, recentTransactions],
+    [categoryMap, accountMap, recentTransactions],
   );
 
   return {
@@ -91,6 +102,14 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
     return map;
   }, [categories]);
 
+  const accountMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const account of accounts ?? []) {
+      map.set(String(account.id), account.name);
+    }
+    return map;
+  }, [accounts]);
+
   const leafCategories = useMemo(() => (categories ?? []).filter((category) => category.isLeaf), [categories]);
   const rootCategories = useMemo(() => (categories ?? []).filter((category) => !category.parentIds || category.parentIds.length === 0), [categories]);
 
@@ -121,12 +140,14 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of filteredTransactions) {
       const categoryName = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+      const accountName = accountMap.get(String(tx.accountId ?? '')) ?? '';
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
         ...existing,
         {
           tx,
           categoryName,
+          accountName,
           detail: categoryName,
         },
       ]);
@@ -139,7 +160,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
         label: formatFinanceDayHeaderLabel(dayKey),
         items,
       }));
-  }, [categoryMap, filteredTransactions]);
+  }, [categoryMap, accountMap, filteredTransactions]);
 
   return {
     ...transactionState,
@@ -194,6 +215,14 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
     });
   }, [categories]);
 
+  const accountMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const account of accounts ?? []) {
+      map.set(String(account.id), account.name);
+    }
+    return map;
+  }, [accounts]);
+
   const filteredTransactions = useMemo(() => {
     const rows = paginatedState.transactions ?? [];
     if (filter === 'all') return rows;
@@ -204,12 +233,14 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of filteredTransactions) {
       const categoryName = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+      const accountName = accountMap.get(String(tx.accountId ?? '')) ?? '';
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
         ...existing,
         {
           tx,
           categoryName,
+          accountName,
           detail: categoryName,
         },
       ]);
@@ -222,7 +253,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
         label: formatFinanceDayHeaderLabel(dayKey),
         items,
       }));
-  }, [categoryMap, filteredTransactions]);
+  }, [categoryMap, accountMap, filteredTransactions]);
 
   return {
     isLoading,

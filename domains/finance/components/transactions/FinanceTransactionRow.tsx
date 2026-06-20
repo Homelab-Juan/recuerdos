@@ -1,6 +1,5 @@
 import { t } from '@/i18n';
-import { Body, Caption, IconButton } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { DataCard } from '@/ui/components/DataCard';
 import { Pencil } from 'lucide-react-native';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -12,67 +11,47 @@ type FinanceTransactionRowProps = FinanceTransactionRowItem & {
   onEdit?: () => void;
 };
 
-export function FinanceTransactionRow({ tx, categoryName, detail, style, onEdit }: FinanceTransactionRowProps) {
-  const { colors } = useTheme();
+export function FinanceTransactionRow({
+  tx,
+  categoryName,
+  accountName,
+  style,
+  onEdit,
+}: FinanceTransactionRowProps) {
+  const title = tx.name?.trim() ? tx.name : categoryName || t('finance.transaction_singular');
   const isIncome = tx.kind === 'income';
   const isExpense = tx.kind === 'expense';
-  const amountColor = isIncome ? colors.success : isExpense ? colors.danger : colors.text;
+  const valueColor = isIncome
+    ? ('success' as const)
+    : isExpense
+      ? ('danger' as const)
+      : ('text' as const);
 
   return (
-    <View style={[styles.row, { borderTopColor: colors.border }, style]}>
-      <View style={styles.info}>
-        <Body style={styles.name}>{tx.name || categoryName || t('finance.transaction_singular')}</Body>
-        <Caption color="subtext" style={styles.meta}>{tx.name ? categoryName : detail}</Caption>
-      </View>
-      <View style={styles.amountWrapper}>
-        <Body
-          numberOfLines={1}
-          adjustsFontSizeToFit={true}
-          style={[styles.amount, { color: amountColor }]}
-        >
-          {formatFinanceTransactionAmount(tx.amount, tx.kind)}
-        </Body>
-        {onEdit && (
-          <IconButton
-            icon={<Pencil size={16} />}
-            tone="edit"
-            onPress={onEdit}
-            accessibilityLabel={t('finance.edit_transaction')}
-          />
-        )}
-      </View>
-    </View>
+    <DataCard
+      density="compact"
+      title={title}
+      subtitle={tx.name?.trim() ? categoryName : undefined}
+      badge={accountName ? { label: accountName, tone: 'neutral' } : undefined}
+      headerValue={{
+        value: formatFinanceTransactionAmount(tx.amount, tx.kind),
+        valueColor,
+      }}
+      onPress={onEdit}
+      accessibilityLabel={title}
+      actions={
+        onEdit
+          ? [
+              {
+                icon: <Pencil size={16} />,
+                tone: 'edit',
+                onPress: onEdit,
+                accessibilityLabel: t('finance.edit_transaction'),
+              },
+            ]
+          : undefined
+      }
+      style={style}
+    />
   );
 }
-
-const styles = {
-  row: {
-    flexDirection: 'row' as const,
-    flexWrap: 'wrap' as const,
-    alignItems: 'center' as const,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: 0.5,
-    rowGap: 8,
-    columnGap: 8,
-  },
-  info: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minWidth: '50%' as const,
-  },
-  name: {
-    fontWeight: '700' as const,
-    marginBottom: 2,
-  },
-  meta: {},
-  amountWrapper: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 8,
-  },
-  amount: {
-    fontWeight: '700' as const,
-    maxWidth: 120,
-  },
-};

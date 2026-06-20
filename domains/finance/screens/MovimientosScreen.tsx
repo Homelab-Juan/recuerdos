@@ -1,19 +1,20 @@
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
-import { Body, Button, Chip, EmptyState, Micro, ThemedCard } from '@/ui/components';
+import { Body, Button, Chip, EmptyState, Micro } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, SectionList, StyleSheet, View } from 'react-native';
 import { FinanceTransactionEditorModal, FinanceTransactionRow } from '../components';
 import type { FinanceTransactionFilter } from '../hooks';
 import { useFinanceScope, useFinanceTransactions } from '../hooks';
-import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
+import type { FinanceTransactionRowItem } from '../types/finance.types';
 
 type FilterType = FinanceTransactionFilter;
+type FlatTransaction = FinanceTransactionRowItem & { dayKey: string; label: string };
 type FinanceTransactionSection = {
   title: string;
-  data: FinanceTransactionDayGroup[];
+  data: FlatTransaction[];
 };
 const FILTERS: readonly FilterType[] = ['all', 'expense', 'income', 'transfer'];
 function getFilterLabel(filter: FilterType): string {
@@ -53,7 +54,7 @@ export function MovimientosScreen() {
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
   const hasTransactions = useCachedQuery((api as any)['finance/dashboard'].hasAnyTransactions, scopeQueryParams);
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
-  const listRef = useRef<SectionList<FinanceTransactionDayGroup, FinanceTransactionSection>>(null);
+  const listRef = useRef<SectionList<FlatTransaction, FinanceTransactionSection>>(null);
 
   const openNewTransaction = useCallback(() => {
     form.resetForm();
@@ -77,7 +78,7 @@ export function MovimientosScreen() {
     () => {
       return groupedTransactions.map((group) => ({
         title: group.label,
-        data: [group],
+        data: group.items.map((item) => ({ ...item, dayKey: group.dayKey, label: group.label })),
       }));
     },
     [groupedTransactions],
@@ -155,17 +156,14 @@ export function MovimientosScreen() {
   );
 
   const renderItem = useCallback(
-    ({ item: group }: { item: FinanceTransactionDayGroup }) => {
+    ({ item }: { item: FlatTransaction }) => {
       return (
-        <ThemedCard style={styles.txList}>
-          {group.items.map((transaction) => (
-            <FinanceTransactionRow
-              key={transaction.tx.id}
-              {...transaction}
-              onEdit={() => openTransactionForEdit(transaction)}
-            />
-          ))}
-        </ThemedCard>
+        <View style={styles.txRow}>
+          <FinanceTransactionRow
+            {...item}
+            onEdit={() => openTransactionForEdit(item)}
+          />
+        </View>
       );
     },
     [openTransactionForEdit],
@@ -182,14 +180,15 @@ export function MovimientosScreen() {
   }
   return (
     <>
-      <Screen scrollable={false} padded={false} safeAreaEdges={['left', 'right']}>
+      <Screen scrollable={false} padded={false} safeAreaEdges={['left', 'right']} contentClassName="px-2">
           <SectionList
             ref={listRef}
             sections={sections}
             style={{ flex: 1 }}
-            keyExtractor={(item) => item.dayKey}
+            keyExtractor={(item) => String(item.tx.id)}
             renderSectionHeader={renderSectionHeader}
             renderItem={renderItem}
+            ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
             ListHeaderComponent={renderHeader}
             ListFooterComponent={renderFooter}
             ListEmptyComponent={renderEmpty}
@@ -216,7 +215,7 @@ const styles = StyleSheet.create({
   },
   filterRow: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     gap: 12,
     marginBottom: 16,
     flexWrap: 'wrap',
@@ -228,21 +227,24 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   actionsRow: {
-    marginHorizontal: 16,
+    marginHorizontal: 8,
     marginBottom: 12,
     alignItems: 'flex-start',
   },
   dayHeader: {
     letterSpacing: 0.8,
-    paddingHorizontal: 20,
+    paddingHorizontal: 8,
     paddingVertical: 10,
   },
   txList: {
-    marginHorizontal: 16,
+    marginHorizontal: 4,
     marginBottom: 4,
   },
+  txRow: {
+    marginHorizontal: 0,
+  },
   emptyContainer: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
     paddingVertical: 8,
   },
   loadingContainer: {
