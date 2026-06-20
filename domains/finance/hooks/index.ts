@@ -41,6 +41,13 @@ export type { PresupuestoActiveTab } from './usePresupuestoActiveTab';
 export { useRecurringForm } from './useRecurringForm';
 export { useLoanForm } from './useLoanForm';
 export { useTransactions } from './useTransactions';
+export {
+  SplitConflictError,
+  useSplitItems,
+  useSplitTransaction,
+  type SplitInputItem,
+  type SplitItemRow,
+} from './useSplitTransaction';
 export { useTransferAllocation } from './useTransferAllocation';
 export type { AllocationLine, UseTransferAllocationResult } from './useTransferAllocation';
 export {

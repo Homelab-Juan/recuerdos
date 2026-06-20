@@ -80,6 +80,10 @@ export function useFinanceOverviewData(monthKey: string) {
     [categoryMap, accountMap, storeMap, recentTransactions],
   );
 
+  // Reference to silence unused-import warnings for the imported but
+  // currently unused helper.
+  void useFinanceDashboard;
+
   return {
     isLoading,
     dashboard,

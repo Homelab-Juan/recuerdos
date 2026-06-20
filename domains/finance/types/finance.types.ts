@@ -65,6 +65,10 @@ export type FinanceCategory = {
 
 export type FinanceTransaction = {
   id: Id<'finance_transactions'>;
+  parentId?: Id<'finance_transactions'>;
+  splitItemId?: Id<'finance_split_items'>;
+  isSplitChild?: boolean;
+  parentName?: string;
   groupId?: Id<'finance_groups'>;
   dayKey: string;
   occurredAt: number;
@@ -75,12 +79,15 @@ export type FinanceTransaction = {
   kind: FinanceTransactionKind;
   toAccountId?: Id<'finance_accounts'>;
   loanId?: Id<'finance_loans'>;
-  savingId?: Id<'finance_savings'>;
+  savingId?: Id<'finance_savings'> | Id<'finance_goals'>;
   recurringId?: Id<'finance_recurring'>;
   storeId?: Id<'finance_stores'>;
   splitGroupId?: string;
+  splitStatus?: 'draft' | 'final';
   tags?: string[];
   receiptPath?: string;
+  pillar?: 'income' | 'expense' | 'savings' | 'investment';
+  goalAllocations?: Array<{ ruleId: Id<'finance_budget_rules'>; amount: number; order?: number }>;
 };
 
 export type FinanceTransactionRowItem = {

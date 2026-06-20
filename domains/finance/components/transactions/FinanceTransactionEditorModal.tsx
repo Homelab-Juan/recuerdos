@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Input } from '@/ui/components';
+import { Body, Button, Input } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
@@ -9,6 +9,7 @@ import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import React from 'react';
 
+import { useSplitItems } from '../../hooks/useSplitTransaction';
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
 import { devFinanceLog } from '../../devLog';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
@@ -37,10 +38,30 @@ type FinanceTransactionEditorModalProps = {
   onClose: () => void;
   form: UseTransactionFormReturn;
   allowInitialBalance?: boolean;
+  /**
+   * Called when the user taps "Edit split" from inside the editor. The
+   * caller is expected to open the SplitTransactionSheet. The editor
+   * stays mounted until the caller closes it.
+   */
+  onEditSplit?: () => void;
 };
 
-export function FinanceTransactionEditorModal({ visible, onClose, form, allowInitialBalance = false }: FinanceTransactionEditorModalProps) {
+export function FinanceTransactionEditorModal({
+  visible,
+  onClose,
+  form,
+  allowInitialBalance = false,
+  onEditSplit,
+}: FinanceTransactionEditorModalProps) {
   const { colors } = useTheme();
+  // The editor always edits the parent transaction. When the parent
+  // has split children, we switch the modal to a read-only mode that
+  // shows the parent info and an "Edit split" link to open the
+  // SplitTransactionSheet. The list path ensures the user can only
+  // tap into the editor through a child row, so `editingId` is the
+  // parent's id.
+  const items = useSplitItems(visible && form.editingId ? form.editingId : null);
+  const isSplitParent = !!form.editingId && (items?.length ?? 0) > 0;
 
   const title = form.editingId ? t('finance.edit_transaction') : t('finance.add_transaction');
   const submitLabel = form.editingId ? t('common.save') : t('finance.save_transaction');
@@ -83,6 +104,64 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
   const showStore = storeOptions.length > 0;
   const showToAccount = form.kind === 'transfer' && toAccountOptions.length > 0;
   const showDelete = !!form.editingId && form.kind !== 'initial_balance';
+
+  if (isSplitParent) {
+    return (
+      <Sheet
+        visible={visible}
+        onClose={onClose}
+        mode="edit"
+        title={title}
+        error={form.error ?? null}
+        footerActions={{
+          cancel: { onPress: onClose },
+          save: {
+            onPress: () => {
+              onEditSplit?.();
+            },
+            label: t('finance.edit_split'),
+            disabled: form.isSubmitting,
+          },
+          ...(showDelete
+            ? {
+                destructive: {
+                  onPress: () => void form.handleDelete(),
+                  label: t('common.delete'),
+                  disabled: form.isSubmitting,
+                },
+              }
+            : {}),
+        }}
+      >
+        <SheetSection label={t('finance.split_badge').toUpperCase()}>
+          <Body>
+            {t('finance.split_subtitle').replace(
+              '{category}',
+              `${items?.length ?? 0} ${t('finance.amount')}`,
+            )}
+          </Body>
+        </SheetSection>
+        <SheetSection label={t('finance.amount').toUpperCase()}>
+          <FinanceAmountField value={form.amountText} editable={false} onChangeText={form.setAmountText} />
+        </SheetSection>
+        <SheetSection label={t('finance.name').toUpperCase()}>
+          <Input
+            value={form.name}
+            editable={false}
+            onChangeText={form.setName}
+            placeholder={t('finance.name')}
+            placeholderTextColor={colors.subtext}
+          />
+        </SheetSection>
+        <Button
+          label={t('finance.edit_split')}
+          variant="primary"
+          fullWidth
+          onPress={() => onEditSplit?.()}
+        />
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet

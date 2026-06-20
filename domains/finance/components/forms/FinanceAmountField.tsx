@@ -7,12 +7,13 @@ type FinanceAmountFieldProps = {
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
+  editable?: boolean;
 };
 
-export function FinanceAmountField({ value, onChangeText, placeholder = '0,00' }: FinanceAmountFieldProps) {
+export function FinanceAmountField({ value, onChangeText, placeholder = '0,00', editable = true }: FinanceAmountFieldProps) {
   const { colors } = useTheme();
 
-  devFinanceLog('FinanceAmountField_render', { value, valueType: typeof value, valueLength: value?.length, placeholder });
+  devFinanceLog('FinanceAmountField_render', { value, valueType: typeof value, valueLength: value?.length, placeholder, editable });
 
   const handleChangeText = (text: string) => {
     devFinanceLog('FinanceAmountField_changeText', { from: value, to: text });
@@ -27,9 +28,10 @@ export function FinanceAmountField({ value, onChangeText, placeholder = '0,00' }
         onChangeText={handleChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.subtext}
+        editable={editable}
         keyboardType="numeric"
         inputMode="decimal"
-        style={[styles.input, { color: colors.text }]}
+        style={[styles.input, { color: colors.text, opacity: editable ? 1 : 0.6 }]}
       />
     </View>
   );

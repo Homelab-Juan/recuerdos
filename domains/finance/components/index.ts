@@ -10,6 +10,9 @@ export {
 export { CategoryTransactionsModal } from './transactions/CategoryTransactionsModal';
 export { FinanceTransactionEditorModal } from './transactions/FinanceTransactionEditorModal';
 export { FinanceTransactionRow } from './transactions/FinanceTransactionRow';
+export { SplitBadge } from './transactions/SplitBadge';
+export { SplitTransactionSheet, type SplitTransactionSheetProps } from './transactions/SplitTransactionSheet';
+export { SplitTransactionConflictModal } from './transactions/SplitTransactionConflictModal';
 export { TransferAllocator } from './transactions/TransferAllocator';
 export {
   EMPTY_FILTERS,
