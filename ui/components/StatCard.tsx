@@ -19,6 +19,7 @@ type StatCardProps = {
   leading?: React.ReactNode;
   valueColor?: string;
   labelNumberOfLines?: number;
+  valueNumberOfLines?: number;
 };
 
 export function StatCard({
@@ -36,6 +37,7 @@ export function StatCard({
   leading,
   valueColor,
   labelNumberOfLines = 1,
+  valueNumberOfLines = 1,
 }: StatCardProps) {
   const { colors } = useTheme();
   const safeProgress = progress === undefined ? undefined : Math.min(100, Math.max(0, progress));
@@ -61,12 +63,19 @@ export function StatCard({
       }
     >
       {leading ? <View style={{ marginBottom: 8 }}>{leading}</View> : null}
-      <Caption color="subtext" numberOfLines={labelNumberOfLines} ellipsizeMode="tail" style={[{ marginBottom: 4, fontWeight: '600', letterSpacing: 0.5 }, contentAlign === 'center' && { textAlign: 'center' }]}>
+      <Caption
+        color="subtext"
+        numberOfLines={labelNumberOfLines}
+        ellipsizeMode="tail"
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+        style={[{ marginBottom: 4 }, contentAlign === 'center' && { textAlign: 'center' }]}
+      >
         {label}
       </Caption>
       <TitleM
-        numberOfLines={1}
-        adjustsFontSizeToFit={true}
+        numberOfLines={valueNumberOfLines}
+        adjustsFontSizeToFit={valueNumberOfLines === 1}
         style={[
           { width: '100%' },
           valueColor ? { color: valueColor } : undefined,

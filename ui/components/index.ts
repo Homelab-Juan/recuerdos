@@ -11,6 +11,7 @@ export { ListItem, QuickActionCard } from '@/ui/components/ListItem';
 export { Modal } from '@/ui/components/Modal';
 export { PopupOverlay } from '@/ui/components/PopupOverlay';
 export { ScreenHeader } from '@/ui/components/ScreenHeader';
+export { ScrollableNav } from '@/ui/components/ScrollableNav';
 export { ScrollableNavContainer } from '@/ui/components/ScrollableNavContainer';
 export { Section } from '@/ui/components/Section';
 export { SharedEditorModal } from '@/ui/components/SharedEditorModal';

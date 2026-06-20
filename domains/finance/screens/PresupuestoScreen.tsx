@@ -1,11 +1,11 @@
-import { getLocale, t } from '@/i18n';
-import { Body } from '@/ui/components';
+import { t } from '@/i18n';
+import { Body, ScrollableNav } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useViewer } from '@/hooks/useViewer';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useCallback, useMemo, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { LayoutGrid, List } from 'lucide-react-native';
 
@@ -37,11 +37,9 @@ function toMonthKey(date: Date): string {
 function formatMonthLabel(monthKey: string): string {
   const [y, m] = monthKey.split('-').map(Number);
   if (!Number.isFinite(y) || !Number.isFinite(m)) return monthKey;
-  const locale = getLocale();
-  const date = new Date(y, m - 1, 1);
-  const monthName = new Intl.DateTimeFormat(locale, { month: 'long' }).format(date);
-  if (locale === 'es') return `${monthName} de ${y}`;
-  return `${monthName} ${y}`;
+  const mm = String(m).padStart(2, '0');
+  const yy = String(y).slice(-2);
+  return `${mm}/${yy}`;
 }
 
 type ViewMode = 'bubble' | 'list';
@@ -53,53 +51,61 @@ function SubTabStrip({
   active: 'bubbles' | 'planning' | 'accounts';
   onChange: (next: 'bubbles' | 'planning' | 'accounts') => void;
 }) {
-  const { colors } = useTheme();
-  const tabs: Array<{ key: 'bubbles' | 'planning' | 'accounts'; label: string }> = [
+  const { colors, themeName } = useTheme();
+  const isModern = themeName === 'modern';
+  const fadeColor = isModern ? colors.background : colors.card;
+
+  const tabs: { key: 'bubbles' | 'planning' | 'accounts'; label: string }[] = [
     { key: 'bubbles', label: t('finance.tab_bubbles') },
     { key: 'planning', label: t('finance.tab_planning') },
     { key: 'accounts', label: t('finance.tab_accounts') },
   ];
+
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.subTabStripScroll}
-      contentContainerStyle={styles.subTabStripContainer}
-    >
-      <View
-        style={[
-          styles.subTabStrip,
-          { borderColor: colors.border, backgroundColor: colors.card },
-        ]}
+    <View style={styles.subTabStripWrapper}>
+      <ScrollableNav
+        contentStyle={styles.subTabStripContainer}
+        fadeColor={fadeColor}
+        edgeOffset={16}
+        edgeWidth={56}
+        arrowSize={46}
       >
-        {tabs.map((tab) => {
-          const isActive = active === tab.key;
-          return (
-            <Pressable
-              key={tab.key}
-              onPress={() => onChange(tab.key)}
-              style={[
-                styles.subTab,
-                isActive
-                  ? { backgroundColor: colors.primary }
-                  : { backgroundColor: 'transparent' },
-              ]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isActive }}
-            >
-              <Body
+        <View
+          style={[
+            styles.subTabStrip,
+            { borderColor: colors.border, backgroundColor: colors.card },
+          ]}
+        >
+          {tabs.map((tab) => {
+            const isActive = active === tab.key;
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => onChange(tab.key)}
                 style={[
-                  styles.subTabLabel,
-                  { color: isActive ? '#fff' : colors.text },
+                  styles.subTab,
+                  isActive
+                    ? { backgroundColor: colors.primary }
+                    : { backgroundColor: 'transparent' },
                 ]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
               >
-                {tab.label}
-              </Body>
-            </Pressable>
-          );
-        })}
-      </View>
-    </ScrollView>
+                <Body
+                  numberOfLines={1}
+                  style={[
+                    styles.subTabLabel,
+                    { color: isActive ? '#fff' : colors.text },
+                  ]}
+                >
+                  {tab.label}
+                </Body>
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollableNav>
+    </View>
   );
 }
 
@@ -194,38 +200,32 @@ export function PresupuestoScreen() {
     <>
       <SubTabStrip active={tab} onChange={setTab} />
 
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Body style={styles.headerTitle}>{t('finance.budget_title')}</Body>
+      <View style={styles.toolbarRow}>
+        <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
+          <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
+            <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
+          </Pressable>
+          <Pressable onPress={() => setShowDatePicker(true)} style={styles.monthLabelContainer}>
+            <Body style={styles.monthLabel} numberOfLines={1}>{monthLabel}</Body>
+          </Pressable>
+          <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
+            <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
+          </Pressable>
         </View>
-        <View style={styles.headerRight}>
-          <TouchableOpacity
-            onPress={() => {
-              setBubbleDrill(null);
-              setViewMode((m) => (m === 'bubble' ? 'list' : 'bubble'));
-            }}
-            style={[styles.viewToggle, { borderColor: colors.border, backgroundColor: colors.card }]}
-            accessibilityLabel={viewMode === 'bubble' ? t('finance.budget_view_list') : t('finance.budget_view_bubble')}
-          >
-            {viewMode === 'bubble' ? (
-              <List size={20} color={colors.text} />
-            ) : (
-              <LayoutGrid size={20} color={colors.text} />
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
-        <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
-          <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
-        </Pressable>
-        <Pressable onPress={() => setShowDatePicker(true)} style={styles.monthLabelContainer}>
-          <Body style={styles.monthLabel} numberOfLines={1}>{monthLabel}</Body>
-        </Pressable>
-        <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
-          <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
-        </Pressable>
+        <TouchableOpacity
+          onPress={() => {
+            setBubbleDrill(null);
+            setViewMode((m) => (m === 'bubble' ? 'list' : 'bubble'));
+          }}
+          style={[styles.viewToggle, { borderColor: colors.border, backgroundColor: colors.card }]}
+          accessibilityLabel={viewMode === 'bubble' ? t('finance.budget_view_list') : t('finance.budget_view_bubble')}
+        >
+          {viewMode === 'bubble' ? (
+            <List size={20} color={colors.text} />
+          ) : (
+            <LayoutGrid size={20} color={colors.text} />
+          )}
+        </TouchableOpacity>
       </View>
 
       {showDatePicker ? (
@@ -441,23 +441,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  header: {
+  toolbarRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  headerLeft: {
-    flex: 1,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontWeight: '700',
-    fontSize: 18,
+    marginBottom: 12,
   },
   viewToggle: {
     width: 36,
@@ -468,14 +457,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   monthPicker: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,
     borderRadius: 20,
     borderWidth: 1,
-    marginHorizontal: 16,
-    marginBottom: 12,
   },
   arrowButton: {
     width: 40,
@@ -515,10 +503,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginVertical: 12,
   },
-  subTabStripScroll: {
+  subTabStripWrapper: {
     marginHorizontal: 16,
     marginBottom: 12,
-    maxHeight: 46,
   },
   subTabStripContainer: {
     flexGrow: 1,
@@ -531,9 +518,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   subTab: {
-    flex: 1,
-    minWidth: 100,
-    paddingHorizontal: 12,
+    minWidth: 110,
+    paddingHorizontal: 16,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',

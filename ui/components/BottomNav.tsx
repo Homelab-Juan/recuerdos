@@ -1,17 +1,15 @@
 import { t } from '@/i18n';
+import { ScrollableNav } from '@/ui/components/ScrollableNav';
 import { useTheme } from '@/ui/theme';
 import { V, VDepth, VFont } from '@/ui/theme/victorianTokens';
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
-  Animated,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 
 export type NavItem = {
   href: string;
@@ -37,112 +35,14 @@ type ScrollableProps = {
   fadeColor: string;
 };
 
-function Scrollable({
-  scrollable,
-  children,
-  contentStyle,
-  fadeColor,
-}: ScrollableProps) {
-  const scrollRef = useRef<ScrollView>(null);
-  const [showLeftArrow, setShowLeftArrow] = useState(false);
-  const [showRightArrow, setShowRightArrow] = useState(false);
-  const [containerWidth, setContainerWidth] = useState(0);
-  const [contentWidth, setContentWidth] = useState(0);
-  const leftOpacity = useRef(new Animated.Value(0)).current;
-  const rightOpacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(leftOpacity, {
-      toValue: showLeftArrow ? 1 : 0,
-      duration: 200,
-      useNativeDriver: true,
-    }).start();
-  }, [showLeftArrow, leftOpacity]);
-
-  useEffect(() => {
-    Animated.timing(rightOpacity, {
-      toValue: showRightArrow ? 1 : 0,
-      duration: 200,
-      useNativeDriver: true,
-    }).start();
-  }, [showRightArrow, rightOpacity]);
-
-  const handleScroll = (event: any) => {
-    const offsetX = event.nativeEvent.contentOffset.x;
-    setShowLeftArrow(offsetX > 5);
-    setShowRightArrow(offsetX < contentWidth - containerWidth - 5);
-  };
-
-  const handleContentSizeChange = (w: number) => {
-    setContentWidth(w);
-    setShowRightArrow(w > containerWidth + 5);
-  };
-
-  const scrollLeft = () => {
-    scrollRef.current?.scrollTo({
-      x: Math.max(0, (scrollRef.current as any)?.contentOffset?.x ?? 0) - containerWidth * 0.5,
-      animated: true,
-    });
-  };
-
-  const scrollRight = () => {
-    scrollRef.current?.scrollTo({
-      x: ((scrollRef.current as any)?.contentOffset?.x ?? 0) + containerWidth * 0.5,
-      animated: true,
-    });
-  };
-
+function Scrollable({ scrollable, children, contentStyle, fadeColor }: ScrollableProps) {
   if (!scrollable) {
     return <View style={contentStyle}>{children}</View>;
   }
-
   return (
-    <View
-      style={styles.scrollContainer}
-      onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
-    >
-      {showLeftArrow && (
-        <Animated.View style={[styles.arrowFadeContainer, { opacity: leftOpacity }]}>
-          <LinearGradient
-            colors={[`${fadeColor}CC`, `${fadeColor}66`, `${fadeColor}00`]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.arrowFadeGradient}
-            pointerEvents="none"
-          />
-          <TouchableOpacity style={styles.arrowButton} onPress={scrollLeft}>
-            <Text style={styles.arrowText}>‹</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      )}
-
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleScroll}
-        onContentSizeChange={handleContentSizeChange}
-        scrollEventThrottle={16}
-        contentContainerStyle={contentStyle}
-      >
-        {children}
-      </ScrollView>
-
-      {showRightArrow && (
-        <Animated.View style={[styles.arrowFadeContainer, styles.arrowFadeRight, { opacity: rightOpacity }]}>
-          <LinearGradient
-            colors={[`${fadeColor}00`, `${fadeColor}66`, `${fadeColor}CC`]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.arrowFadeGradient}
-            pointerEvents="none"
-          />
-          <TouchableOpacity style={styles.arrowButton} onPress={scrollRight}>
-            <Text style={styles.arrowText}>›</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      )}
-    </View>
+    <ScrollableNav contentStyle={contentStyle} fadeColor={fadeColor}>
+      {children}
+    </ScrollableNav>
   );
 }
 
@@ -264,48 +164,6 @@ export function BottomNav({ items, activePath, onPress }: BottomNavProps) {
     </View>
   );
 }
-
-/* ──────────────────────────────
-   Shared scrollable styles
-   ────────────────────────────── */
-const styles = StyleSheet.create({
-  scrollContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  arrowFadeContainer: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 56,
-    zIndex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  arrowFadeRight: {
-    left: undefined,
-    right: 0,
-  },
-  arrowFadeGradient: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    bottom: 0,
-    right: 0,
-  },
-  arrowButton: {
-    width: 32,
-    height: 52,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  arrowText: {
-    fontSize: 22,
-    fontWeight: '600',
-    opacity: 0.6,
-  },
-});
 
 /* ──────────────────────────────
    Modern styles

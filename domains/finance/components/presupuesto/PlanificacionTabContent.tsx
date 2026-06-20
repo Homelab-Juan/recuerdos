@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import { useResponsiveLayout } from '@/hooks';
-import { Body, Button, Caption, EmptyState, Micro, ThemedCard } from '@/ui/components';
+import { Badge, Body, Button, Caption, Divider, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useViewer } from '@/hooks/useViewer';
@@ -76,40 +76,64 @@ function LoanProgressRow({
   isShared: boolean;
   onEdit: () => void;
 }) {
-  const { colors } = useTheme();
+  const { singleColumn } = useResponsiveLayout();
+  const typeLabel = loan.type === 'internal' ? t('finance.loan_type_internal') : t('finance.loan_type_external');
+  const progressPercent = Math.round(Math.min(loan.progress, 1) * 100);
   return (
     <Pressable onPress={onEdit}>
       <ThemedCard style={styles.budgetRow}>
-        <View style={styles.budgetRowTop}>
-          <View style={styles.budgetRowLeft}>
-            <View style={styles.budgetNameRow}>
-              <Body style={styles.budgetName}>{loan.name}</Body>
-              {isShared ? <SharedBadge compact /> : null}
-            </View>
-            <Caption color="subtext" style={styles.budgetMeta}>
-              {t('finance.loan_monthly')} · {loan.interestRate}% · {loan.termMonths}m
-            </Caption>
+        <View style={styles.cardHeader}>
+          <View style={styles.cardHeaderLeft}>
+            <Body style={styles.cardTitle} numberOfLines={2}>{loan.name}</Body>
+            {isShared ? <SharedBadge /> : null}
           </View>
-          <View style={styles.budgetRowRight}>
-            <Body
-              numberOfLines={1}
-              adjustsFontSizeToFit={true}
-              style={[styles.budgetActual, { maxWidth: 120 }]}
-            >
-              {formatFinanceAmount(loan.remainingPrincipal)}
-            </Body>
-            <Caption color="subtext" style={styles.budgetPlanned}>
-              {t('finance.loan_singular')}
-            </Caption>
+          <View style={styles.cardBadgeWrap}>
+            <Badge label={typeLabel} tone="neutral" />
           </View>
         </View>
-        <View style={styles.loanMetaRow}>
-          <Caption color="subtext">{formatFinanceAmount(loan.totalPaid)} {t('finance.paid')}</Caption>
-          <Caption color="subtext" style={{ color: colors.subtext }}>
-            {loan.type === 'internal' ? t('finance.loan_type_internal') : t('finance.loan_type_external')}
-          </Caption>
+
+        <View style={styles.metaGrid}>
+          <View style={[styles.metaCell, singleColumn && styles.metaCellStacked]}>
+            <Micro color="subtext" style={styles.metaLabel}>{t('finance.loan_cuota')}</Micro>
+            <Body style={styles.metaValue}>
+              {loan.recurringId ? t('finance.frequency_monthly') : '—'}
+            </Body>
+          </View>
+          <View style={[styles.metaCell, singleColumn && styles.metaCellStacked]}>
+            <Micro color="subtext" style={styles.metaLabel}>{t('finance.loan_interes')}</Micro>
+            <Body style={styles.metaValue}>{loan.interestRate}%</Body>
+          </View>
+          <View style={[styles.metaCell, singleColumn && styles.metaCellStacked]}>
+            <Micro color="subtext" style={styles.metaLabel}>{t('finance.loan_plazo')}</Micro>
+            <Body style={styles.metaValue}>{loan.termMonths} {t('finance.months_short')}</Body>
+          </View>
+          <View style={[styles.metaCell, singleColumn && styles.metaCellStacked]}>
+            <Micro color="subtext" style={styles.metaLabel}>{t('finance.paid')}</Micro>
+            <Body style={styles.metaValue}>{formatFinanceAmount(loan.totalPaid)}</Body>
+          </View>
+        </View>
+
+        <View style={styles.divider}>
+          <Divider />
+        </View>
+
+        <View style={styles.principalRow}>
+          <View style={styles.principalLabel}>
+            <Caption color="subtext" numberOfLines={1}>{t('finance.loan_principal')}</Caption>
+          </View>
+          <Body
+            style={styles.principalAmount}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+          >
+            {formatFinanceAmount(loan.principal)}
+          </Body>
         </View>
         <ProgressBar ratio={loan.progress} over={false} />
+        <Caption color="subtext" style={styles.completedText}>
+          {progressPercent}% {t('finance.loan_completed')}
+        </Caption>
       </ThemedCard>
     </Pressable>
   );
@@ -166,38 +190,31 @@ function RecurringRowItem({
   onEdit: () => void;
 }) {
   const { colors } = useTheme();
+  const isIncome = recurring.kind === 'income';
+  const kindLabel = isIncome ? t('finance.kind_income') : t('finance.kind_expense');
   return (
     <Pressable onPress={onEdit}>
       <ThemedCard style={styles.budgetRow}>
-        <View style={styles.budgetRowTop}>
-          <View style={styles.budgetRowLeft}>
-            <View style={styles.budgetNameRow}>
-              <Body style={styles.budgetName}>{recurring.name}</Body>
-              {isShared ? <SharedBadge compact /> : null}
-            </View>
-            <Caption color="subtext" style={styles.budgetMeta}>
-              {getFrequencyLabel(recurring)}
-            </Caption>
+        <View style={styles.cardHeader}>
+          <View style={styles.cardHeaderLeft}>
+            <Body style={styles.cardTitle} numberOfLines={2}>{recurring.name}</Body>
+            {isShared ? <SharedBadge /> : null}
           </View>
-          <View style={styles.budgetRowRight}>
-            <Body
-              numberOfLines={1}
-              adjustsFontSizeToFit={true}
-              style={[
-                styles.budgetActual,
-                {
-                  maxWidth: 120,
-                  color: recurring.kind === 'income' ? colors.success : colors.text,
-                },
-              ]}
-            >
-              {recurring.kind === 'income' ? '+' : '-'}{formatFinanceAmount(recurring.amount)}
-            </Body>
-            <Caption color="subtext" style={styles.budgetPlanned}>
-              {recurring.kind === 'income' ? t('finance.kind_income') : t('finance.kind_expense')}
-            </Caption>
+          <View style={styles.cardBadgeWrap}>
+            <Badge label={kindLabel} tone="neutral" />
           </View>
         </View>
+        <Caption color="subtext" style={styles.recurringMeta}>
+          {getFrequencyLabel(recurring)}
+        </Caption>
+        <Body
+          style={[
+            styles.recurringAmount,
+            { color: isIncome ? colors.success : colors.text },
+          ]}
+        >
+          {isIncome ? '+' : '-'}{formatFinanceAmount(recurring.amount)}
+        </Body>
       </ThemedCard>
     </Pressable>
   );
@@ -400,53 +417,93 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 10,
   },
-  budgetRowTop: {
+  cardHeader: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
     alignItems: 'flex-start',
-    rowGap: 8,
-    columnGap: 10,
-    marginBottom: 12,
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+    rowGap: 6,
   },
-  budgetRowLeft: {
-    flexGrow: 1,
+  cardHeaderLeft: {
+    flex: 1,
     flexShrink: 1,
-    minWidth: '60%',
-  },
-  budgetRowRight: {
-    alignItems: 'flex-end',
-    marginLeft: 'auto',
-  },
-  budgetNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    minWidth: 120,
   },
-  budgetName: {
+  cardBadgeWrap: {
+    transform: [{ scale: 0.9 }],
+  },
+  cardTitle: {
     fontWeight: '700',
-    marginBottom: 3,
+    fontSize: 17,
+    flexShrink: 1,
   },
-  budgetMeta: {},
-  budgetActual: {
+  recurringMeta: {
+    marginTop: 6,
+  },
+  recurringAmount: {
+    fontSize: 22,
     fontWeight: '700',
+    marginTop: 8,
   },
-  budgetPlanned: {
+  metaGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 12,
+    rowGap: 10,
+  },
+  metaCell: {
+    width: '50%',
+    minWidth: 0,
+  },
+  metaCellStacked: {
+    width: '100%',
+  },
+  metaLabel: {
+    letterSpacing: 0.4,
+    fontSize: 10,
+  },
+  metaValue: {
     marginTop: 2,
+    fontWeight: '600',
+  },
+  divider: {
+    marginTop: 12,
+  },
+  principalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+    rowGap: 4,
+    marginTop: 10,
+  },
+  principalLabel: {
+    flexShrink: 0,
+  },
+  principalAmount: {
+    fontSize: 22,
+    fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'right',
   },
   progressTrack: {
     height: 6,
     borderRadius: 3,
     overflow: 'hidden',
+    marginTop: 8,
   },
   progressFill: {
     height: '100%',
     borderRadius: 3,
   },
-  loanMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
+  completedText: {
+    alignSelf: 'flex-end',
+    marginTop: 4,
   },
   emptyContainer: {
     paddingHorizontal: 16,
