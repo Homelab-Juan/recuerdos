@@ -18,6 +18,7 @@ type FinanceTestGraph = {
   recurring: Doc<"finance_recurring">[];
   budgetRules: Doc<"finance_budget_rules">[];
   goals: Doc<"finance_goals">[];
+  stores: Doc<"finance_stores">[];
 };
 
 function createAccount(
@@ -64,6 +65,7 @@ function createTransaction(
     toAccountId: undefined,
     loanId: undefined,
     savingId: undefined,
+    storeId: undefined,
     splitGroupId: undefined,
     splitStatus: undefined,
     externalRef: undefined,
@@ -141,10 +143,25 @@ function createLoan(
   } as Doc<"finance_loans">;
 }
 
+function createStore(
+  overrides: Partial<Doc<"finance_stores">> & { _id: Id<"finance_stores">; userId: Id<"users"> },
+): Doc<"finance_stores"> {
+  return {
+    groupId: undefined,
+    name: "Store",
+    isDeleted: false,
+    createdAt: 0,
+    updatedAt: 0,
+    ...overrides,
+    _creationTime: overrides._creationTime ?? 0,
+  } as Doc<"finance_stores">;
+}
+
 function createLookup(graph: FinanceTestGraph): FinanceShareTraversalLookup {
   return {
     getAccount: vi.fn(async (accountId) => graph.accounts.get(accountId) ?? null),
     getCategory: vi.fn(async (categoryId) => graph.categories.find((c) => c._id === categoryId) ?? null),
+    getStore: vi.fn(async (storeId) => graph.stores.find((s) => s._id === storeId) ?? null),
     listTransactionsByAccount: vi.fn(async (accountId, limit) =>
       graph.transactions.filter((transaction) => transaction.accountId === accountId).slice(0, limit),
     ),
@@ -169,6 +186,9 @@ function createLookup(graph: FinanceTestGraph): FinanceShareTraversalLookup {
     listGoalsByIds: vi.fn(async (goalIds, limit) =>
       graph.goals.filter((g) => goalIds.includes(g._id) && !g.isDeleted).slice(0, limit),
     ),
+    listStoresByIds: vi.fn(async (storeIds, limit) =>
+      graph.stores.filter((s) => storeIds.includes(s._id) && !s.isDeleted).slice(0, limit),
+    ),
   };
 }
 
@@ -183,6 +203,8 @@ function createGraph(): FinanceTestGraph {
   const otherRecurringId = "recurring-2" as Id<"finance_recurring">;
   const loanId = "loan-1" as Id<"finance_loans">;
   const otherLoanId = "loan-2" as Id<"finance_loans">;
+  const storeId = "store-1" as Id<"finance_stores">;
+  const otherStoreId = "store-2" as Id<"finance_stores">;
 
   return {
     accounts: new Map([
@@ -196,6 +218,7 @@ function createGraph(): FinanceTestGraph {
         accountId,
         categoryId,
         loanId,
+        storeId,
       }),
       createTransaction({
         _id: "tx-2" as Id<"finance_transactions">,
@@ -209,6 +232,7 @@ function createGraph(): FinanceTestGraph {
         accountId: otherAccountId,
         categoryId: otherCategoryId,
         loanId: otherLoanId,
+        storeId: otherStoreId,
       }),
     ],
     categories: [
@@ -225,6 +249,10 @@ function createGraph(): FinanceTestGraph {
     ],
     budgetRules: [],
     goals: [],
+    stores: [
+      createStore({ _id: storeId, userId: ownerId }),
+      createStore({ _id: otherStoreId, userId: otherOwnerId }),
+    ],
   };
 }
 
@@ -267,6 +295,7 @@ describe("finance domain share contract", () => {
         expect.objectContaining({ entityType: "category", entityId: "category-1", ownerId: "user-owner" }),
         expect.objectContaining({ entityType: "recurring", entityId: "recurring-1", ownerId: "user-owner" }),
         expect.objectContaining({ entityType: "loan", entityId: "loan-1", ownerId: "user-owner" }),
+        expect.objectContaining({ entityType: "store", entityId: "store-1", ownerId: "user-owner" }),
       ]),
     );
 
@@ -276,6 +305,7 @@ describe("finance domain share contract", () => {
     expect(visibleIds.includes("category-2")).toBe(false);
     expect(visibleIds.includes("recurring-2")).toBe(false);
     expect(visibleIds.includes("loan-2")).toBe(false);
+    expect(visibleIds.includes("store-2")).toBe(false);
   });
 
   it("honors traversal bounds for depth and fanout", async () => {
@@ -300,6 +330,7 @@ describe("finance domain share contract", () => {
       loans: [createLoan({ _id: loanId, userId: ownerId })],
       budgetRules: [],
       goals: [],
+      stores: [],
     };
 
     const lookup = createLookup(graph);
@@ -415,5 +446,28 @@ describe("finance domain share contract", () => {
 
     const visibleEntities = await contract.resolveVisibleEntities(grant, "user-requester" as Id<"users">);
     expect(visibleEntities.length).toBeGreaterThan(0);
+  });
+
+  it("exposes a store-root share path that returns only the shared store", async () => {
+    const graph = createGraph();
+    const lookup = createLookup(graph);
+    const contract = createFinanceDomainShareContract(lookup);
+    const grant = createBilateralResolvedGrant({
+      ownerId: "user-owner" as Id<"users">,
+      granterId: "user-owner" as Id<"users">,
+      granteeId: "user-requester" as Id<"users">,
+      root: {
+        domainId: FINANCE_SHARE_DOMAIN_ID,
+        entityType: "store",
+        entityId: "store-1",
+      },
+      isActive: true,
+    });
+
+    const visibleEntities = await contract.resolveVisibleEntities(grant, "user-requester" as Id<"users">);
+
+    expect(visibleEntities).toEqual([
+      expect.objectContaining({ entityType: "store", entityId: "store-1", ownerId: "user-owner" }),
+    ]);
   });
 });

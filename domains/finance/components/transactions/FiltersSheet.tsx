@@ -19,7 +19,7 @@ export type FiltersSheetState = {
   kind: FinanceTransactionFilter;
   categoryIds: Id<'finance_categories'>[];
   accountId?: Id<'finance_accounts'>;
-  storeQuery: string;
+  storeIds: Id<'finance_stores'>[];
   dateFrom?: string;
   dateTo?: string;
   amountMin?: string;
@@ -29,7 +29,7 @@ export type FiltersSheetState = {
 export const EMPTY_FILTERS: FiltersSheetState = {
   kind: 'all',
   categoryIds: [],
-  storeQuery: '',
+  storeIds: [],
   dateFrom: undefined,
   dateTo: undefined,
   amountMin: undefined,
@@ -104,7 +104,10 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
 
   const storeOptions = React.useMemo(
     () =>
-      stores.map((s: { id: string; name: string }) => ({ value: s.id, label: s.name })),
+      stores.map((s: { id: string; name: string }) => ({
+        value: s.id as Id<'finance_stores'>,
+        label: s.name,
+      })),
     [stores],
   );
 
@@ -145,7 +148,7 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
     if (local.kind && local.kind !== 'all') count += 1;
     if (local.categoryIds.length > 0) count += 1;
     if (local.accountId) count += 1;
-    if (local.storeQuery.trim().length > 0) count += 1;
+    if (local.storeIds.length > 0) count += 1;
     if (local.dateFrom || local.dateTo) count += 1;
     if (local.amountMin || local.amountMax) count += 1;
     return count;
@@ -225,21 +228,13 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
       </SheetSection>
 
       <SheetSection label={t('finance.filter_store')}>
-        <Input
-          value={local.storeQuery}
-          onChangeText={(text) => setLocal((prev) => ({ ...prev, storeQuery: text }))}
-          placeholder={t('finance.filter_store_placeholder')}
-          autoCorrect={false}
-          autoCapitalize="none"
+        <PickerField<Id<'finance_stores'>>
+          options={storeOptions}
+          multiValue={local.storeIds}
+          onMultiChange={(values) => setLocal((prev) => ({ ...prev, storeIds: values }))}
+          placeholder={t('finance.filter_all_stores')}
+          emptyLabel={t('finance.filter_no_stores')}
         />
-        {storeOptions.length > 0 ? (
-          <ChipGroup<string>
-            options={storeOptions}
-            value={undefined}
-            onChange={(value) => setLocal((prev) => ({ ...prev, storeQuery: prev.storeQuery ? `${prev.storeQuery}, ${value}` : String(value) }))}
-            emptyLabel={t('finance.filter_no_stores')}
-          />
-        ) : null}
       </SheetSection>
 
       <SheetSection label={t('finance.filter_date_range')}>

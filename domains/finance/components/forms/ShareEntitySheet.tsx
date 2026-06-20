@@ -2,11 +2,12 @@ import { getLocale, t } from '@/i18n';
 import { Body, EmptyState, Micro } from '@/ui/components';
 import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
-import { Circle, CircleCheck, Share2, Trash2, User } from 'lucide-react-native';
+import { Circle, CircleCheck, Trash2, User } from 'lucide-react-native';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 
 import { useShareAccountModal, type FriendRow, type UseShareAccountModalReturn } from '../../hooks/useShareAccountModal';
 import { useShareCategoryModal, type UseShareCategoryModalReturn } from '../../hooks/useShareCategoryModal';
+import { useShareStoreModal, type UseShareStoreModalReturn } from '../../hooks/useShareStoreModal';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
 
@@ -17,9 +18,9 @@ type ShareEntityTarget = {
   name: string;
 };
 
-type ShareEntityType = 'account' | 'category';
+type ShareEntityType = 'account' | 'category' | 'store';
 
-type ShareEntityState = UseShareAccountModalReturn | UseShareCategoryModalReturn;
+type ShareEntityState = UseShareAccountModalReturn | UseShareCategoryModalReturn | UseShareStoreModalReturn;
 
 type ShareEntitySheetProps = {
   visible: boolean;
@@ -162,10 +163,15 @@ export function ShareEntitySheet({ visible, onClose, entity, entityType }: Share
           accountId: (entity?.id ?? '0') as Id<'finance_accounts'>,
           visible: visible && entity !== null,
         })
-      : useShareCategoryModal({
-          categoryId: (entity?.id ?? '0') as Id<'finance_categories'>,
-          visible: visible && entity !== null,
-        });
+      : entityType === 'category'
+        ? useShareCategoryModal({
+            categoryId: (entity?.id ?? '0') as Id<'finance_categories'>,
+            visible: visible && entity !== null,
+          })
+        : useShareStoreModal({
+            storeId: (entity?.id ?? '0') as Id<'finance_stores'>,
+            visible: visible && entity !== null,
+          });
 
   const handleClose = () => {
     shareState.reset();
@@ -183,7 +189,12 @@ export function ShareEntitySheet({ visible, onClose, entity, entityType }: Share
     return null;
   }
 
-  const title = entityType === 'account' ? t('finance.share_account') : t('finance.share_category');
+  const title =
+    entityType === 'account'
+      ? t('finance.share_account')
+      : entityType === 'category'
+        ? t('finance.share_category')
+        : t('finance.share_store');
   const combinedError = shareState.validationError ?? shareState.actionError ?? null;
   const friendlyError = combinedError ? (combinedError.startsWith('Selecciona') ? combinedError : combinedError) : null;
 

@@ -15,6 +15,7 @@ import { useFinanceDashboard } from './useFinanceDashboard';
 import { useFinanceScope } from './useFinanceScope';
 import { useVisibleAccounts } from './useFinanceSharing';
 import { usePaginatedTransactions } from './usePaginatedTransactions';
+import { useStores } from './useStores';
 import { useTransactions } from './useTransactions';
 
 export type FinanceTransactionFilter = 'all' | 'expense' | 'income' | 'transfer';
@@ -23,6 +24,7 @@ export function useFinanceOverviewData(monthKey: string) {
   const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard(monthKey);
   const { transactions, transactions: transactionsData } = useTransactions({ monthKey });
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
+  const { stores } = useStores();
 
   const isLoading = dashboardLoading || transactionsData === undefined || accountsLoading;
 
@@ -42,6 +44,14 @@ export function useFinanceOverviewData(monthKey: string) {
     return map;
   }, [accounts]);
 
+  const storeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const store of stores) {
+      map.set(store.id, store.name);
+    }
+    return map;
+  }, [stores]);
+
   const todayKey = getTodayKey();
   const todayExpenses = useMemo(
     () =>
@@ -57,14 +67,16 @@ export function useFinanceOverviewData(monthKey: string) {
       recentTransactions.map((tx) => {
       const categoryName = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
         const accountName = accountMap.get(String(tx.accountId ?? '')) ?? '';
+        const storeName = tx.storeId ? storeMap.get(String(tx.storeId)) : undefined;
         return {
           tx,
           categoryName,
           accountName,
+          ...(storeName ? { storeName } : {}),
           detail: `${categoryName} · ${formatFinanceRelativeDay(tx.dayKey)}`,
         };
       }),
-    [categoryMap, accountMap, recentTransactions],
+    [categoryMap, accountMap, storeMap, recentTransactions],
   );
 
   return {
@@ -91,6 +103,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
   const transactionState = useTransactions({ monthKey });
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
   const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
+  const { stores } = useStores();
 
   const isLoading = transactionState.isLoading || accountsLoading || categories === undefined;
 
@@ -109,6 +122,14 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
     }
     return map;
   }, [accounts]);
+
+  const storeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const store of stores) {
+      map.set(store.id, store.name);
+    }
+    return map;
+  }, [stores]);
 
   const leafCategories = useMemo(() => (categories ?? []).filter((category) => category.isLeaf), [categories]);
   const rootCategories = useMemo(() => (categories ?? []).filter((category) => !category.parentIds || category.parentIds.length === 0), [categories]);
@@ -141,6 +162,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
     for (const tx of filteredTransactions) {
       const categoryName = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
       const accountName = accountMap.get(String(tx.accountId ?? '')) ?? '';
+      const storeName = tx.storeId ? storeMap.get(String(tx.storeId)) : undefined;
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
         ...existing,
@@ -148,6 +170,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
           tx,
           categoryName,
           accountName,
+          ...(storeName ? { storeName } : {}),
           detail: categoryName,
         },
       ]);
@@ -160,7 +183,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
         label: formatFinanceDayHeaderLabel(dayKey),
         items,
       }));
-  }, [categoryMap, accountMap, filteredTransactions]);
+  }, [categoryMap, accountMap, storeMap, filteredTransactions]);
 
   return {
     ...transactionState,
@@ -185,6 +208,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
   const paginatedState = usePaginatedTransactions();
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
   const categories = useCachedQuery(api['finance/categories'].listCategories, scopeQueryParams);
+  const { stores } = useStores();
 
   const isLoading = paginatedState.isLoadingFirst || accountsLoading || categories === undefined;
 
@@ -223,6 +247,14 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
     return map;
   }, [accounts]);
 
+  const storeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const store of stores) {
+      map.set(store.id, store.name);
+    }
+    return map;
+  }, [stores]);
+
   const filteredTransactions = useMemo(() => {
     const rows = paginatedState.transactions ?? [];
     if (filter === 'all') return rows;
@@ -234,6 +266,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
     for (const tx of filteredTransactions) {
       const categoryName = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
       const accountName = accountMap.get(String(tx.accountId ?? '')) ?? '';
+      const storeName = tx.storeId ? storeMap.get(String(tx.storeId)) : undefined;
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
         ...existing,
@@ -241,6 +274,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
           tx,
           categoryName,
           accountName,
+          ...(storeName ? { storeName } : {}),
           detail: categoryName,
         },
       ]);
@@ -253,7 +287,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
         label: formatFinanceDayHeaderLabel(dayKey),
         items,
       }));
-  }, [categoryMap, accountMap, filteredTransactions]);
+  }, [categoryMap, accountMap, storeMap, filteredTransactions]);
 
   return {
     isLoading,
@@ -265,6 +299,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
     leafCategories,
     parentCategoriesForSelector,
     categoryMap,
+    storeMap,
     filteredTransactions,
     groupedTransactions,
     transactions: paginatedState.transactions,

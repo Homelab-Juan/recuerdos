@@ -59,10 +59,12 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   }, [categories]);
 
   const groupId = scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined;
-  // Stores are loaded for future use (the transaction editor doesn't yet
-  // expose a store picker in this branch); harmless to keep the query warm.
-  useStores();
-  const form = useTransactionForm(accountList, parentCategoriesForSelector, groupId);
+  const { stores } = useStores();
+  const storeList = useMemo(
+    () => stores.map((s) => ({ id: s.id, name: s.name })),
+    [stores],
+  );
+  const form = useTransactionForm(accountList, parentCategoriesForSelector, storeList, groupId);
 
   const accountTypeMap = useMemo(() => {
     const map = new Map<string, string>();

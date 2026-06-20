@@ -78,6 +78,7 @@ export type FinanceTransaction = {
   loanId?: Id<'finance_loans'>;
   savingId?: Id<'finance_savings'>;
   recurringId?: Id<'finance_recurring'>;
+  storeId?: Id<'finance_stores'>;
   splitGroupId?: string;
   tags?: string[];
   receiptPath?: string;
@@ -87,6 +88,7 @@ export type FinanceTransactionRowItem = {
   tx: FinanceTransaction;
   categoryName: string;
   accountName: string;
+  storeName?: string;
   detail: string;
 };
 

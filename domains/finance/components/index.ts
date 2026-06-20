@@ -18,6 +18,8 @@ export {
 } from './transactions/FiltersSheet';
 export { CategoryList } from './CategoryList';
 export type { CategoryListRow } from './CategoryList';
+export { StoreList } from './StoreList';
+export type { StoreListRow } from './StoreList';
 export { Bubble } from './Bubble';
 
 // Goal-oriented engine components (PR 4+).
@@ -27,7 +29,6 @@ export { RealPlannedPendingBar } from './presupuesto/PillarRowItem';
 export { PillarCardsView } from './presupuesto/PillarCardsView';
 export { PillarCategoryList } from './presupuesto/PillarCategoryList';
 export { PlanificacionTabContent } from './presupuesto/PlanificacionTabContent';
-export { CuentasTabContent } from './presupuesto/CuentasTabContent';
 export { BudgetDetailModal } from './presupuesto/BudgetDetailModal';
 export { SharedBadge } from './presupuesto/SharedBadge';
 export { PillarPickerModal } from './create/PillarPickerModal';

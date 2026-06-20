@@ -15,6 +15,7 @@ export function FinanceTransactionRow({
   tx,
   categoryName,
   accountName,
+  storeName,
   style,
   onEdit,
 }: FinanceTransactionRowProps) {
@@ -27,11 +28,17 @@ export function FinanceTransactionRow({
       ? ('danger' as const)
       : ('text' as const);
 
+  const subtitle = tx.name?.trim()
+    ? storeName
+      ? `${categoryName} · ${storeName}`
+      : categoryName
+    : storeName;
+
   return (
     <DataCard
       density="compact"
       title={title}
-      subtitle={tx.name?.trim() ? categoryName : undefined}
+      subtitle={subtitle}
       badge={accountName ? { label: accountName, tone: 'neutral' } : undefined}
       headerValue={{
         value: formatFinanceTransactionAmount(tx.amount, tx.kind),

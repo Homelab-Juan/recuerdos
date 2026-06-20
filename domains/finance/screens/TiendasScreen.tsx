@@ -2,11 +2,12 @@ import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
 import { Body } from '@/ui/components';
 import { Screen } from '@/ui/layout';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import type { Id } from '@/lib/convex/queries';
-import { StoreList, StoreFormModal, type StoreListRow } from '../components';
+import { StoreList, type StoreListRow } from '../components';
+import { ShareEntitySheet, StoreFormModal } from '../components/forms';
 import { useStoreForm, useStores } from '../hooks';
 
 export function TiendasScreen() {
@@ -14,6 +15,7 @@ export function TiendasScreen() {
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
   const [showStoreModal, setShowStoreModal] = useState(false);
+  const [shareTarget, setShareTarget] = useState<StoreListRow | null>(null);
   const storeForm = useStoreForm(currentUserId);
 
   const storeRows: StoreListRow[] = stores.map((store: any) => ({
@@ -36,6 +38,14 @@ export function TiendasScreen() {
     setShowStoreModal(true);
   };
 
+  const openShareStoreModal = useCallback((store: StoreListRow) => {
+    setShareTarget(store);
+  }, []);
+
+  const closeShareStoreModal = useCallback(() => {
+    setShareTarget(null);
+  }, []);
+
   if (isLoading) {
     return (
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
@@ -53,6 +63,7 @@ export function TiendasScreen() {
           stores={storeRows}
           currentUserId={currentUserId}
           onEdit={openEditStoreModal}
+          onShare={openShareStoreModal}
           onAddStore={openStoreModal}
         />
 
@@ -63,6 +74,12 @@ export function TiendasScreen() {
         visible={showStoreModal}
         onClose={() => setShowStoreModal(false)}
         form={storeForm}
+      />
+      <ShareEntitySheet
+        visible={shareTarget !== null}
+        onClose={closeShareStoreModal}
+        entity={shareTarget}
+        entityType="store"
       />
     </>
   );

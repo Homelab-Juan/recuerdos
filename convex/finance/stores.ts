@@ -4,6 +4,12 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
+import {
+  FINANCE_SHARE_DOMAIN_ID,
+  FINANCE_SHARE_STORE_ENTITY_TYPE,
+} from "./shareTraversal";
+import { collectSharedDocs, loadSharedFinanceSnapshots, loadSharedStoreSnapshots } from "./sharedVisibility";
+import { requireAccessibleStore } from "./transactionHelpers";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -49,6 +55,11 @@ export function readStoreData(item: Doc<"finance_stores">): FinanceStoreData {
   };
 }
 
+/**
+ * Returns stores the user can see, mirroring the share model used by
+ * accounts and categories: owned rows + group rows + stores reachable
+ * through any active bilateral grant. Mirrors `getFinanceCategories`.
+ */
 export async function getFinanceStores(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
@@ -57,19 +68,36 @@ export async function getFinanceStores(
 ): Promise<Doc<"finance_stores">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
+  // Stores reachable via bilateral grants (account-root, category-root,
+  // and direct store-root grants). The first two reach stores only
+  // through transactions/budget rules; the third is the manual share
+  // path. We dedupe by id below.
+  const [financeSnapshots, storeSnapshots] = await Promise.all([
+    loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+    loadSharedStoreSnapshots(ctx, userId, normalizedScope),
+  ]);
+  const sharedViaAccount = collectSharedDocs(financeSnapshots, (snapshot) => snapshot.stores);
+  const sharedViaStore = storeSnapshots.map((snapshot) => snapshot.store);
+
   if (normalizedScope.scope === "personal") {
-    return await ctx.db
+    const owned = await ctx.db
       .query("finance_stores")
       .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
       .take(MAX_SCOPED_QUERY_ROWS);
+    return dedupeById([...owned, ...sharedViaAccount, ...sharedViaStore]);
   }
 
   if (normalizedScope.scope === "group") {
     await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-    return await ctx.db
+    const grouped = await ctx.db
       .query("finance_stores")
       .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
       .take(MAX_SCOPED_QUERY_ROWS);
+    return dedupeById([...grouped, ...sharedViaAccount, ...sharedViaStore]);
+  }
+
+  if (normalizedScope.scope === "shared") {
+    return dedupeById([...sharedViaAccount, ...sharedViaStore]);
   }
 
   const [personalRows, groupedRows] = await Promise.all([
@@ -87,12 +115,23 @@ export async function getFinanceStores(
     ),
   ]);
 
+  return dedupeById([
+    ...personalRows,
+    ...groupedRows.flat(),
+    ...sharedViaAccount,
+    ...sharedViaStore,
+  ]);
+}
+
+function dedupeById<T extends { _id: string }>(rows: T[]): T[] {
   const seen = new Set<string>();
-  return [...personalRows, ...groupedRows.flat()].filter((row) => {
-    if (seen.has(row._id)) return false;
+  const result: T[] = [];
+  for (const row of rows) {
+    if (seen.has(row._id)) continue;
     seen.add(row._id);
-    return true;
-  });
+    result.push(row);
+  }
+  return result;
 }
 
 export const createStore = mutation({

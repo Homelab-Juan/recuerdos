@@ -13,12 +13,11 @@ function read(rel: string): string {
 }
 
 describe('financeUnifiedPresupuesto: file-content contracts', () => {
-  it('usePresupuestoActiveTab exports a hook with MMKV persistence and Cuentas default', () => {
+  it('usePresupuestoActiveTab exports a hook with MMKV persistence', () => {
     const src = read('domains/finance/hooks/usePresupuestoActiveTab.ts');
     expect(src).toContain('getItem');
     expect(src).toContain('setItem');
     expect(src).toContain('finance:presupuesto:active-tab');
-    expect(src).toContain("return 'accounts'");
     expect(src).toContain("return 'bubbles'");
   });
 
@@ -61,14 +60,14 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).toContain('onRowPress');
   });
 
-  it('PresupuestoScreen wires the 3-way SubTabStrip', () => {
+  it('PresupuestoScreen wires the 2-way SubTabStrip (no accounts subtab)', () => {
     const src = read('domains/finance/screens/PresupuestoScreen.tsx');
     expect(src).toContain('SubTabStrip');
     expect(src).toContain("t('finance.tab_bubbles')");
     expect(src).toContain("t('finance.tab_planning')");
-    expect(src).toContain("t('finance.tab_accounts')");
+    expect(src).not.toContain("t('finance.tab_accounts')");
     expect(src).toContain('PlanificacionTabContent');
-    expect(src).toContain('CuentasTabContent');
+    expect(src).not.toContain('CuentasTabContent');
   });
 
   it('lib/navigation.ts dropped /finance/planificacion and /finance/cuentas', () => {
@@ -78,9 +77,14 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).toContain("/finance/presupuesto");
   });
 
-  it('app/finance/ no longer has the standalone routes', () => {
+  it('app/finance/ no longer has the standalone planificacion route (cuentas stays for Configuracion menu)', () => {
     expect(existsSync(resolve(ROOT, 'app/finance/planificacion.tsx'))).toBe(false);
-    expect(existsSync(resolve(ROOT, 'app/finance/cuentas.tsx'))).toBe(false);
+    // app/finance/cuentas.tsx remains: it is the destination of the
+    // "Cuentas" card inside ConfiguracionScreen, not a standalone navbar
+    // entry. The navbar exposes /finance/configuracion which links to it.
+    expect(existsSync(resolve(ROOT, 'app/finance/cuentas.tsx'))).toBe(true);
+    expect(existsSync(resolve(ROOT, 'app/finance/configuracion.tsx'))).toBe(true);
+    expect(existsSync(resolve(ROOT, 'app/finance/tiendas.tsx'))).toBe(true);
   });
 
   it('i18n keys are present in both locales', () => {
@@ -88,7 +92,6 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
       const src = read(`i18n/${locale}.ts`);
       expect(src).toContain('tab_bubbles:');
       expect(src).toContain('tab_planning:');
-      expect(src).toContain('tab_accounts:');
       expect(src).toContain('list_view_view_more:');
       expect(src).toContain('list_view_back_to_pillars:');
       expect(src).toContain('list_view_categories_count:');

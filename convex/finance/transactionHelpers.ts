@@ -32,6 +32,7 @@ export type FinanceTransactionData = {
   loanId?: Id<"finance_loans">;
   savingId?: Id<"finance_savings">;
   recurringId?: Id<"finance_recurring">;
+  storeId?: Id<"finance_stores">;
   splitGroupId?: string;
   splitStatus?: FinanceSplitStatus;
   externalRef?: string;
@@ -167,6 +168,42 @@ export async function requireAccessibleCategory(
 
   if (grant.length > 0 && grant[0].isActive && !grant[0].revokedAt) {
     return { category, isShared: true, ownerId: category.userId };
+  }
+
+  throw new Error("Elemento no encontrado");
+}
+
+export async function requireAccessibleStore(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  storeId: Id<"finance_stores">,
+): Promise<Doc<"finance_stores">> {
+  const store = await ctx.db.get(storeId);
+  if (!store || store.isDeleted) throw new Error("Elemento no encontrado");
+
+  if (store.userId === userId) {
+    return store;
+  }
+
+  if (store.groupId && userGroupIds.includes(store.groupId)) {
+    return store;
+  }
+
+  // Bilateral share: the owner of the store explicitly granted access
+  // to this user via the social share grants table.
+  const grant = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_entity", (q) =>
+      q.eq("granteeId", userId)
+        .eq("root.domainId", "finance")
+        .eq("root.entityType", "store")
+        .eq("root.entityId", storeId),
+    )
+    .take(1);
+
+  if (grant.length > 0 && grant[0].isActive && !grant[0].revokedAt) {
+    return store;
   }
 
   throw new Error("Elemento no encontrado");
@@ -340,6 +377,7 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
     ...(doc.loanId ? { loanId: doc.loanId } : {}),
     ...(doc.savingId ? { savingId: doc.savingId as Id<"finance_savings"> } : {}),
     ...(doc.recurringId ? { recurringId: doc.recurringId } : {}),
+    ...(doc.storeId ? { storeId: doc.storeId } : {}),
     ...(doc.splitGroupId ? { splitGroupId: doc.splitGroupId } : {}),
     ...(splitStatusValue ? { splitStatus: splitStatusValue } : {}),
     ...(typeof doc.externalRef === "string" ? { externalRef: doc.externalRef } : {}),

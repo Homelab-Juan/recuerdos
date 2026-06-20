@@ -12,6 +12,7 @@ import {
   normalizeParticipants,
   requireAccessibleAccount,
   requireAccessibleCategory,
+  requireAccessibleStore,
   requireOwnedLoan,
   requireOwnedSaving,
   sanitizeTags,
@@ -41,6 +42,7 @@ export const updateTransaction = mutation({
     toAccountId: v.optional(v.union(v.id("finance_accounts"), v.null())),
     loanId: v.optional(v.union(v.id("finance_loans"), v.null())),
     savingId: v.optional(v.union(v.id("finance_savings"), v.null())),
+    storeId: v.optional(v.union(v.id("finance_stores"), v.null())),
     splitGroupId: v.optional(v.union(v.string(), v.null())),
     participants: v.optional(v.union(v.array(v.object({ userId: v.id("users"), share: v.number() })), v.null())),
     externalRef: v.optional(v.union(v.string(), v.null())),
@@ -84,6 +86,7 @@ export const updateTransaction = mutation({
       ...(args.toAccountId === null ? {} : { toAccountId: args.toAccountId ?? tx.toAccountId }),
       ...(args.loanId === null ? {} : { loanId: args.loanId ?? tx.loanId }),
       ...(args.savingId === null ? {} : { savingId: args.savingId ?? tx.savingId }),
+      ...(args.storeId === null ? {} : { storeId: args.storeId ?? tx.storeId }),
       ...(nextSplitGroupId ? { splitGroupId: nextSplitGroupId } : {}),
       ...(nextSplitStatus ? { splitStatus: nextSplitStatus } : {}),
       ...(args.participants === null
@@ -135,6 +138,11 @@ export const updateTransaction = mutation({
       assertSameScope("La meta de ahorro", nextGroupId, saving.groupId);
     }
 
+    if (next.storeId) {
+      const store = await requireAccessibleStore(ctx, userId, userGroupIds, next.storeId);
+      assertSameScope("La tienda", nextGroupId, store.groupId);
+    }
+
     if (next.splitGroupId) {
       const groupedDocs = nextGroupId
         ? await ctx.db
@@ -177,6 +185,7 @@ export const updateTransaction = mutation({
       toAccountId: next.kind === "transfer" ? next.toAccountId : undefined,
       loanId: next.loanId,
       savingId: next.savingId,
+      storeId: next.storeId,
       kind: next.kind,
       amount: next.amount,
       splitGroupId: next.splitGroupId,

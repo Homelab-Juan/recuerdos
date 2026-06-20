@@ -2,6 +2,7 @@ import { t } from '@/i18n';
 import { Button, EmptyState, Micro } from '@/ui/components';
 import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
+import { Share2 } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 export type StoreListRow = {
@@ -14,6 +15,7 @@ type StoreListProps = {
   stores: StoreListRow[];
   currentUserId: string | null;
   onEdit: (store: StoreListRow) => void;
+  onShare?: (store: StoreListRow) => void;
   onAddStore: () => void;
 };
 
@@ -21,10 +23,12 @@ function StoreRowItem({
   store,
   isOwned,
   onEdit,
+  onShare,
 }: {
   store: StoreListRow;
   isOwned: boolean;
   onEdit: () => void;
+  onShare?: () => void;
 }) {
   const { colors } = useTheme();
 
@@ -34,6 +38,18 @@ function StoreRowItem({
       leadingColor={colors.primary}
       onPress={onEdit}
       accessibilityLabel={store.name}
+      actions={
+        isOwned && onShare
+          ? [
+              {
+                icon: <Share2 size={16} />,
+                tone: 'neutral',
+                onPress: onShare,
+                accessibilityLabel: t('finance.share_store'),
+              },
+            ]
+          : undefined
+      }
     />
   );
 }
@@ -42,6 +58,7 @@ export function StoreList({
   stores,
   currentUserId,
   onEdit,
+  onShare,
   onAddStore,
 }: StoreListProps) {
   return (
@@ -66,6 +83,7 @@ export function StoreList({
               store={store}
               isOwned={isOwned}
               onEdit={() => onEdit(store)}
+              {...(onShare ? { onShare: () => onShare(store) } : {})}
             />
           );
         })}

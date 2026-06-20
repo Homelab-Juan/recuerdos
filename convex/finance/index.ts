@@ -10,6 +10,7 @@ export { addMember, createGroup, listUserGroups, removeMember } from "./groups";
 export { createLoan, getLoanStatus, updateLoan, deleteLoan } from "./loans";
 export { createRecurring, listRecurring, updateRecurring, deleteRecurring } from "./recurring";
 export { createSavingGoal, listSavingsStatus } from "./savings";
+export { createStore, deleteStore, listStores, updateStore } from "./stores";
 export { createTransaction, listTransactions, softDeleteTransaction, updateTransaction } from "./transactions";
 export { listVisibleAccounts, listVisibleDashboardData, listVisibleTransactions } from "./visibility";
 

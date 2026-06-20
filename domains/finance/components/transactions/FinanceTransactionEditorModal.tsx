@@ -69,12 +69,14 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
 
   const accountOptions = form.accounts.map((a) => ({ value: a.id, label: a.name }));
   const categoryOptions = form.parentCategories.map((c) => ({ value: c.id, label: c.name }));
+  const storeOptions = form.stores.map((s) => ({ value: s.id, label: s.name }));
   const toAccountOptions = form.accounts
     .filter((a) => a.id !== form.accountId)
     .map((a) => ({ value: a.id, label: a.name }));
 
   const showAccount = accountOptions.length > 0;
   const showCategory = categoryOptions.length > 0 && form.kind !== 'initial_balance';
+  const showStore = storeOptions.length > 0;
   const showToAccount = form.kind === 'transfer' && toAccountOptions.length > 0;
   const showDelete = !!form.editingId && form.kind !== 'initial_balance';
 
@@ -146,6 +148,17 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
             options={categoryOptions}
             value={form.categoryId}
             onChange={(value) => form.setCategoryText(value as Id<'finance_categories'> | undefined)}
+          />
+        </SheetSection>
+      ) : null}
+
+      {showStore ? (
+        <SheetSection label={t('finance.store').toUpperCase()}>
+          <PickerField<Id<'finance_stores'>>
+            options={storeOptions}
+            value={form.storeId}
+            onChange={form.setStoreId}
+            placeholder={t('finance.no_store')}
           />
         </SheetSection>
       ) : null}

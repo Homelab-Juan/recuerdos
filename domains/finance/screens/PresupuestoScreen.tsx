@@ -18,13 +18,11 @@ import {
   PillarListView,
 } from '../components';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
-import { CuentasTabContent } from '../components/presupuesto/CuentasTabContent';
 import { PlanificacionTabContent } from '../components/presupuesto/PlanificacionTabContent';
 import {
   useEditBudgetRuleForm,
   usePillarBubbleView,
   usePresupuestoActiveTab,
-  useVisibleAccounts,
 } from '../hooks';
 import { useFinanceScope } from '../hooks/useFinanceScope';
 import { api, type Id } from '@/lib/convex/queries';
@@ -43,17 +41,16 @@ function SubTabStrip({
   active,
   onChange,
 }: {
-  active: 'bubbles' | 'planning' | 'accounts';
-  onChange: (next: 'bubbles' | 'planning' | 'accounts') => void;
+  active: 'bubbles' | 'planning';
+  onChange: (next: 'bubbles' | 'planning') => void;
 }) {
   const { colors, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const fadeColor = isModern ? colors.background : colors.card;
 
-  const tabs: { key: 'bubbles' | 'planning' | 'accounts'; label: string }[] = [
+  const tabs: { key: 'bubbles' | 'planning'; label: string }[] = [
     { key: 'bubbles', label: t('finance.tab_bubbles') },
     { key: 'planning', label: t('finance.tab_planning') },
-    { key: 'accounts', label: t('finance.tab_accounts') },
   ];
 
   return (
@@ -144,10 +141,7 @@ export function PresupuestoScreen() {
 
   const editForm = useEditBudgetRuleForm(editingRuleId);
 
-  // Account-driven default sub-tab (Cuentas when 0 accounts).
-  const { accounts: visibleAccounts, isLoading: accountsLoading } = useVisibleAccounts();
-  const hasAccounts = (visibleAccounts ?? []).filter((a: any) => !a.isDeleted).length > 0;
-  const { tab, setTab } = usePresupuestoActiveTab(hasAccounts);
+  const { tab, setTab } = usePresupuestoActiveTab();
 
   void currentUserId;
   void colors;
@@ -177,7 +171,7 @@ export function PresupuestoScreen() {
     }
   }, []);
 
-  if (accountsLoading) {
+  if (newEngine.isLoading) {
     return (
       <Screen safeAreaEdges={['left', 'right']}>
         <View style={styles.loadingContainer}>
@@ -356,13 +350,6 @@ export function PresupuestoScreen() {
     </>
   );
 
-  const accountsContent = (
-    <>
-      <SubTabStrip active={tab} onChange={setTab} />
-      <CuentasTabContent />
-    </>
-  );
-
   return (
     <>
       {tab === 'bubbles' ? (
@@ -375,7 +362,7 @@ export function PresupuestoScreen() {
         </Screen>
       ) : (
         <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
-          {tab === 'planning' ? planningContent : accountsContent}
+          {planningContent}
         </Screen>
       )}
 

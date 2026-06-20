@@ -87,12 +87,24 @@ export function MovimientosScreen() {
 
   const sections = useMemo<FinanceTransactionSection[]>(
     () => {
-      return groupedTransactions.map((group) => ({
+      // Filters sheet is UI-only at this stage. The storeIds filter is
+      // applied client-side (same pattern as the other advanced filters);
+      // wiring it into the Convex query is a follow-up.
+      const storeIds = filtersState.storeIds;
+      const filteredGroups = storeIds.length === 0
+        ? groupedTransactions
+        : groupedTransactions
+            .map((group) => ({
+              ...group,
+              items: group.items.filter((item) => item.tx.storeId && storeIds.includes(item.tx.storeId)),
+            }))
+            .filter((group) => group.items.length > 0);
+      return filteredGroups.map((group) => ({
         title: group.label,
         data: group.items.map((item) => ({ ...item, dayKey: group.dayKey, label: group.label })),
       }));
     },
-    [groupedTransactions],
+    [groupedTransactions, filtersState.storeIds],
   );
 
   useEffect(() => {
@@ -112,7 +124,7 @@ export function MovimientosScreen() {
     if (filtersState.kind !== 'all') count += 1;
     if (filtersState.categoryIds.length > 0) count += 1;
     if (filtersState.accountId) count += 1;
-    if (filtersState.storeQuery.trim().length > 0) count += 1;
+    if (filtersState.storeIds.length > 0) count += 1;
     if (filtersState.dateFrom || filtersState.dateTo) count += 1;
     if (filtersState.amountMin || filtersState.amountMax) count += 1;
     return count;

@@ -425,6 +425,7 @@ const schema = defineSchema({
       v.union(v.id("finance_savings"), v.id("finance_goals")),
     ),
     recurringId: v.optional(v.id("finance_recurring")),
+    storeId: v.optional(v.id("finance_stores")),
     splitGroupId: v.optional(v.string()),
     splitStatus: v.optional(v.union(v.literal("draft"), v.literal("final"))),
     // ── NEW: goal-oriented engine fields (PR 1, widen phase) ──────────
@@ -449,9 +450,11 @@ const schema = defineSchema({
     .index("by_user_time", ["userId", "occurredAt"])
     .index("by_user_account_time", ["userId", "accountId", "occurredAt"])
     .index("by_user_splitGroup", ["userId", "splitGroupId"])
+    .index("by_user_store", ["userId", "storeId"])
     .index("by_group_time", ["groupId", "occurredAt"])
     .index("by_group_account_time", ["groupId", "accountId", "occurredAt"])
     .index("by_group_splitGroup", ["groupId", "splitGroupId"])
+    .index("by_group_store", ["groupId", "storeId"])
     .index("by_recurringId", ["recurringId"])
     .index("by_recurringId_dayKey", ["recurringId", "dayKey"]),
 
@@ -582,6 +585,17 @@ const schema = defineSchema({
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_targetDate", ["userId", "targetDate"]),
+
+  finance_stores: defineTable({
+    userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
+    name: v.string(),
+    isDeleted: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_groupId_isDeleted", ["groupId", "isDeleted"]),
 
   // ── NEW (PR 1, widen phase) ────────────────────────────────────────
   // Dynamic goal records for the Savings / Investment pillars. The

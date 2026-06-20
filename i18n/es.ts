@@ -553,6 +553,26 @@ const es = {
     // Goal-kind pill rendered in the drill-down list.
     goal_kind_label: "🏆 Meta",
 
+    store: "Tienda",
+    no_store: "Sin tienda",
+    share_store: "Compartir tienda",
+    stores: "Tiendas",
+    add_store: "Añadir tienda",
+    store_name: "Nombre de la tienda",
+    edit_store: "Editar tienda",
+    shared_store: "Tienda compartida",
+    delete_store_title: "Eliminar tienda",
+    delete_store_confirm: "Esto eliminará la tienda. No se puede deshacer.",
+    delete_store_action: "Eliminar tienda",
+  },
+  configuration: {
+    title: "Configuración",
+    cuentas: "Cuentas",
+    cuentas_description: "Gestiona tus cuentas bancarias, tarjetas y saldos.",
+    categorias: "Categorías",
+    categorias_description: "Organiza tus movimientos por categoría.",
+    tiendas: "Tiendas",
+    tiendas_description: "Registra dónde gastas tu dinero.",
   },
   workouts: {
     title: "Entreno",

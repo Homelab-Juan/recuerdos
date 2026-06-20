@@ -28,6 +28,7 @@ import {
   TRANSACTION_KIND_SET,
   requireAccessibleAccount,
   requireAccessibleCategory,
+  requireAccessibleStore,
   requireOwnedLoan,
   sanitizeTags,
   normalizeExternalRef,
@@ -121,6 +122,7 @@ export const createTransactionWithAllocations = mutation({
     loanId: v.optional(v.id("finance_loans")),
     savingId: v.optional(v.id("finance_goals")),
     recurringId: v.optional(v.id("finance_recurring")),
+    storeId: v.optional(v.id("finance_stores")),
     pillar: v.optional(
       v.union(
         v.literal("income"),
@@ -195,6 +197,11 @@ export const createTransactionWithAllocations = mutation({
     if (args.loanId) {
       const loan = await requireOwnedLoan(ctx, transactionUserId, userGroupIds, args.loanId);
       assertSameScope("El préstamo", transactionGroupId, loan.groupId);
+    }
+
+    if (args.storeId) {
+      const store = await requireAccessibleStore(ctx, userId, userGroupIds, args.storeId);
+      assertSameScope("La tienda", transactionGroupId, store.groupId);
     }
 
     // Pillar inference: a transfer to a savings/investment account
@@ -316,6 +323,7 @@ export const createTransactionWithAllocations = mutation({
       ...(args.loanId ? { loanId: args.loanId } : {}),
       ...(savingId ? { savingId: savingId as unknown as Id<"finance_savings"> } : {}),
       ...(args.recurringId ? { recurringId: args.recurringId } : {}),
+      ...(args.storeId ? { storeId: args.storeId } : {}),
       ...(pillar ? { pillar } : {}),
       ...(args.goalAllocations && args.goalAllocations.length > 0
         ? { goalAllocations: args.goalAllocations }

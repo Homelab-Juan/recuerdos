@@ -4,6 +4,7 @@ import type { EntityRef, EntityRootRef, ResolvedGrant } from "../shared/social";
 export const FINANCE_SHARE_DOMAIN_ID = "finance";
 export const FINANCE_SHARE_ROOT_ENTITY_TYPE = "account";
 export const FINANCE_SHARE_CATEGORY_ENTITY_TYPE = "category";
+export const FINANCE_SHARE_STORE_ENTITY_TYPE = "store";
 export const FINANCE_SHARE_MAX_DEPTH = 3;
 export const FINANCE_SHARE_MAX_FANOUT = 100;
 
@@ -14,7 +15,8 @@ export type FinanceShareEntityType =
   | "loan"
   | "recurring"
   | "budget_rule"
-  | "goal";
+  | "goal"
+  | "store";
 
 export interface FinanceShareTraversalLookup {
   getAccount(
@@ -24,6 +26,10 @@ export interface FinanceShareTraversalLookup {
   getCategory(
     categoryId: Id<"finance_categories">,
   ): Promise<Doc<"finance_categories"> | null>;
+
+  getStore(
+    storeId: Id<"finance_stores">,
+  ): Promise<Doc<"finance_stores"> | null>;
 
   listTransactionsByAccount(
     accountId: Id<"finance_accounts">,
@@ -64,6 +70,11 @@ export interface FinanceShareTraversalLookup {
     goalIds: readonly Id<"finance_goals">[],
     limit: number,
   ): Promise<readonly Doc<"finance_goals">[]>;
+
+  listStoresByIds(
+    storeIds: readonly Id<"finance_stores">[],
+    limit: number,
+  ): Promise<readonly Doc<"finance_stores">[]>;
 }
 
 export interface FinanceShareTraversalOptions {
@@ -79,6 +90,7 @@ export interface FinanceShareTraversalResult {
   recurring: EntityRef[];
   budgetRules: EntityRef[];
   goals: EntityRef[];
+  stores: EntityRef[];
 }
 
 function createEntityRef(
@@ -100,6 +112,10 @@ function isFinanceAccountRoot(root: EntityRootRef): boolean {
 
 function isFinanceCategoryRoot(root: EntityRootRef): boolean {
   return root.domainId === FINANCE_SHARE_DOMAIN_ID && root.entityType === FINANCE_SHARE_CATEGORY_ENTITY_TYPE;
+}
+
+function isFinanceStoreRoot(root: EntityRootRef): boolean {
+  return root.domainId === FINANCE_SHARE_DOMAIN_ID && root.entityType === FINANCE_SHARE_STORE_ENTITY_TYPE;
 }
 
 function dedupeRefs(refs: readonly EntityRef[]): EntityRef[] {
@@ -149,6 +165,10 @@ function coerceGoalRef(goal: Doc<"finance_goals">): EntityRef {
   return createEntityRef(goal.userId, "goal", goal._id);
 }
 
+function coerceStoreRef(store: Doc<"finance_stores">): EntityRef {
+  return createEntityRef(store.userId, "store", store._id);
+}
+
 async function resolveCategoryVisibleEntities(
   grant: ResolvedGrant,
   lookup: FinanceShareTraversalLookup,
@@ -166,6 +186,7 @@ async function resolveCategoryVisibleEntities(
       recurring: [],
       budgetRules: [],
       goals: [],
+      stores: [],
     };
   }
 
@@ -212,6 +233,7 @@ async function resolveCategoryVisibleEntities(
       recurring: [],
       budgetRules: dedupeRefs(ruleRefs),
       goals: dedupeRefs(goalRefs),
+      stores: [],
     };
   }
 
@@ -223,6 +245,38 @@ async function resolveCategoryVisibleEntities(
     recurring: [],
     budgetRules: [],
     goals: [],
+    stores: [],
+  };
+}
+
+async function resolveStoreRootVisibleEntities(
+  grant: ResolvedGrant,
+  lookup: FinanceShareTraversalLookup,
+): Promise<FinanceShareTraversalResult> {
+  const storeId = grant.root.entityId as Id<"finance_stores">;
+  const store = await lookup.getStore(storeId);
+  if (!store || store.userId !== grant.ownerId || store.isDeleted) {
+    return {
+      account: null,
+      transactions: [],
+      categories: [],
+      loans: [],
+      recurring: [],
+      budgetRules: [],
+      goals: [],
+      stores: [],
+    };
+  }
+
+  return {
+    account: null,
+    transactions: [],
+    categories: [],
+    loans: [],
+    recurring: [],
+    budgetRules: [],
+    goals: [],
+    stores: [coerceStoreRef(store)],
   };
 }
 
@@ -244,11 +298,16 @@ export async function resolveFinanceVisibleEntities(
       recurring: [],
       budgetRules: [],
       goals: [],
+      stores: [],
     };
   }
 
   if (isFinanceCategoryRoot(grant.root)) {
     return resolveCategoryVisibleEntities(grant, lookup, maxDepth, maxFanout);
+  }
+
+  if (isFinanceStoreRoot(grant.root)) {
+    return resolveStoreRootVisibleEntities(grant, lookup);
   }
 
   if (!isFinanceAccountRoot(grant.root)) {
@@ -260,6 +319,7 @@ export async function resolveFinanceVisibleEntities(
       recurring: [],
       budgetRules: [],
       goals: [],
+      stores: [],
     };
   }
 
@@ -274,6 +334,7 @@ export async function resolveFinanceVisibleEntities(
       recurring: [],
       budgetRules: [],
       goals: [],
+      stores: [],
     };
   }
 
@@ -289,6 +350,7 @@ export async function resolveFinanceVisibleEntities(
       recurring: [],
       budgetRules: [],
       goals: [],
+      stores: [],
     };
   }
 
@@ -296,6 +358,7 @@ export async function resolveFinanceVisibleEntities(
   const transactionRefs: EntityRef[] = [];
   const categoryIds = new Set<Id<"finance_categories">>();
   const loanIds = new Set<Id<"finance_loans">>();
+  const storeIds = new Set<Id<"finance_stores">>();
 
   for (const transaction of transactionDocs) {
     if (
@@ -312,6 +375,9 @@ export async function resolveFinanceVisibleEntities(
     if (transaction.loanId) {
       loanIds.add(transaction.loanId);
     }
+    if (transaction.storeId) {
+      storeIds.add(transaction.storeId);
+    }
   }
 
   const accountLoanDocs = await lookup.listLoansByAccountId(account._id, maxFanout);
@@ -322,6 +388,14 @@ export async function resolveFinanceVisibleEntities(
   }
 
   if (maxDepth === 1) {
+    // Stores reachable at depth 1 (via transactions) are visible.
+    const storeDocs = storeIds.size > 0
+      ? await lookup.listStoresByIds(Array.from(storeIds), maxFanout)
+      : [];
+    const storeRefs = storeDocs
+      .filter((s) => storeIds.has(s._id) && !s.isDeleted)
+      .slice(0, maxFanout)
+      .map(coerceStoreRef);
     return {
       account: accountRef,
       transactions: dedupeRefs(transactionRefs),
@@ -330,6 +404,7 @@ export async function resolveFinanceVisibleEntities(
       recurring: [],
       budgetRules: [],
       goals: [],
+      stores: dedupeRefs(storeRefs),
     };
   }
 
@@ -343,6 +418,13 @@ export async function resolveFinanceVisibleEntities(
     .map(coerceCategoryRef);
 
   if (maxDepth === 2) {
+    const storeDocs = storeIds.size > 0
+      ? await lookup.listStoresByIds(Array.from(storeIds), maxFanout)
+      : [];
+    const storeRefs = storeDocs
+      .filter((s) => storeIds.has(s._id) && !s.isDeleted)
+      .slice(0, maxFanout)
+      .map(coerceStoreRef);
     return {
       account: accountRef,
       transactions: dedupeRefs(transactionRefs),
@@ -351,6 +433,7 @@ export async function resolveFinanceVisibleEntities(
       recurring: [],
       budgetRules: [],
       goals: [],
+      stores: dedupeRefs(storeRefs),
     };
   }
 
@@ -431,6 +514,16 @@ export async function resolveFinanceVisibleEntities(
     .slice(0, maxFanout)
     .map(coerceGoalRef);
 
+  // Stores reachable from the account's transactions. Includes the
+  // group-scope transactions as well (handled by the lookup).
+  const storeDocs = storeIds.size > 0
+    ? await lookup.listStoresByIds(Array.from(storeIds), maxFanout)
+    : [];
+  const storeRefs = storeDocs
+    .filter((s) => storeIds.has(s._id) && !s.isDeleted)
+    .slice(0, maxFanout)
+    .map(coerceStoreRef);
+
   return {
     account: accountRef,
     transactions: dedupeRefs(transactionRefs),
@@ -439,6 +532,7 @@ export async function resolveFinanceVisibleEntities(
     recurring: dedupeRefs(recurringRefs),
     budgetRules: dedupeRefs(ruleRefs),
     goals: dedupeRefs(goalRefs),
+    stores: dedupeRefs(storeRefs),
   };
 }
 
@@ -453,5 +547,6 @@ export function flattenFinanceVisibleEntities(
     ...result.recurring,
     ...result.budgetRules,
     ...result.goals,
+    ...result.stores,
   ]);
 }

@@ -8,6 +8,7 @@ import {
     FINANCE_SHARE_CATEGORY_ENTITY_TYPE,
     FINANCE_SHARE_DOMAIN_ID,
     FINANCE_SHARE_ROOT_ENTITY_TYPE,
+    FINANCE_SHARE_STORE_ENTITY_TYPE,
 } from "../finance/shareTraversal";
 import { entityRootValidator } from "../shared/social";
 
@@ -49,12 +50,23 @@ function isFinanceCategoryRoot(root: {
   );
 }
 
+function isFinanceStoreRoot(root: {
+  domainId: string;
+  entityType: string;
+  entityId: string;
+}): boolean {
+  return (
+    root.domainId === FINANCE_SHARE_DOMAIN_ID &&
+    root.entityType === FINANCE_SHARE_STORE_ENTITY_TYPE
+  );
+}
+
 function isFinanceGrantRoot(root: {
   domainId: string;
   entityType: string;
   entityId: string;
 }): boolean {
-  return isFinanceAccountRoot(root) || isFinanceCategoryRoot(root);
+  return isFinanceAccountRoot(root) || isFinanceCategoryRoot(root) || isFinanceStoreRoot(root);
 }
 
 async function requireCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Id<"users">> {
@@ -78,6 +90,13 @@ async function loadFinanceCategory(
   categoryId: Id<"finance_categories">,
 ): Promise<Doc<"finance_categories"> | null> {
   return await ctx.db.get(categoryId);
+}
+
+async function loadFinanceStore(
+  ctx: QueryCtx | MutationCtx,
+  storeId: Id<"finance_stores">,
+): Promise<Doc<"finance_stores"> | null> {
+  return await ctx.db.get(storeId);
 }
 
 async function loadMatchingGrantRows(
@@ -137,7 +156,7 @@ export const createFinanceGrant = mutation({
     const ownerId = await requireCurrentUser(ctx);
 
     if (!isFinanceGrantRoot(args.root)) {
-      throw new Error("Finance grants can only target account or category roots");
+      throw new Error("Finance grants can only target account, category, or store roots");
     }
 
     if (args.granteeId === ownerId) {
@@ -154,6 +173,12 @@ export const createFinanceGrant = mutation({
       const categoryId = args.root.entityId as Id<"finance_categories">;
       const category = await loadFinanceCategory(ctx, categoryId);
       if (!category || category.userId !== ownerId) {
+        throw new Error("Not authorized");
+      }
+    } else if (isFinanceStoreRoot(args.root)) {
+      const storeId = args.root.entityId as Id<"finance_stores">;
+      const store = await loadFinanceStore(ctx, storeId);
+      if (!store || store.userId !== ownerId) {
         throw new Error("Not authorized");
       }
     }
@@ -207,7 +232,7 @@ export const listGrantsForFinanceEntity = query({
     const ownerId = await requireCurrentUser(ctx);
 
     if (!isFinanceGrantRoot(args.root)) {
-      throw new Error("Finance grants can only target account or category roots");
+      throw new Error("Finance grants can only target account, category, or store roots");
     }
 
     if (isFinanceAccountRoot(args.root)) {
@@ -220,6 +245,12 @@ export const listGrantsForFinanceEntity = query({
       const categoryId = args.root.entityId as Id<"finance_categories">;
       const category = await loadFinanceCategory(ctx, categoryId);
       if (!category || category.userId !== ownerId) {
+        throw new Error("Not authorized");
+      }
+    } else if (isFinanceStoreRoot(args.root)) {
+      const storeId = args.root.entityId as Id<"finance_stores">;
+      const store = await loadFinanceStore(ctx, storeId);
+      if (!store || store.userId !== ownerId) {
         throw new Error("Not authorized");
       }
     }

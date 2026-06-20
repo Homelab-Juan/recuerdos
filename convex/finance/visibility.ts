@@ -20,6 +20,7 @@ import { createFinanceDomainShareContract } from "./shareContract";
 import {
     FINANCE_SHARE_DOMAIN_ID,
     FINANCE_SHARE_ROOT_ENTITY_TYPE,
+    FINANCE_SHARE_STORE_ENTITY_TYPE,
     type FinanceShareTraversalLookup,
 } from "./shareTraversal";
 import {
@@ -58,12 +59,20 @@ type SharedEntitySnapshot = {
   categories: Doc<"finance_categories">[];
   loans: Doc<"finance_loans">[];
   recurring: Doc<"finance_recurring">[];
+  stores: Doc<"finance_stores">[];
 };
 
 function isFinanceAccountRoot(root: AccessResolutionRequest["root"]): boolean {
   return (
     root.domainId === FINANCE_SHARE_DOMAIN_ID &&
     root.entityType === FINANCE_SHARE_ROOT_ENTITY_TYPE
+  );
+}
+
+function isFinanceStoreRoot(root: AccessResolutionRequest["root"]): boolean {
+  return (
+    root.domainId === FINANCE_SHARE_DOMAIN_ID &&
+    root.entityType === FINANCE_SHARE_STORE_ENTITY_TYPE
   );
 }
 
@@ -129,6 +138,7 @@ function createFinanceTraversalLookup(
   return {
     getAccount: async (accountId) => await ctx.db.get(accountId),
     getCategory: async (categoryId) => await ctx.db.get(categoryId),
+    getStore: async (storeId) => await ctx.db.get(storeId),
     listTransactionsByAccount: async (accountId, limit) => {
       if (accountId !== account._id) {
         return [];
@@ -215,6 +225,10 @@ function createFinanceTraversalLookup(
       await Promise.all(goalIds.slice(0, limit).map((goalId) => ctx.db.get(goalId))).then((rows) =>
         rows.filter((row): row is Doc<"finance_goals"> => row !== null),
       ),
+    listStoresByIds: async (storeIds, limit) =>
+      await Promise.all(storeIds.slice(0, limit).map((storeId) => ctx.db.get(storeId))).then((rows) =>
+        rows.filter((row): row is Doc<"finance_stores"> => row !== null),
+      ),
   };
 }
 
@@ -283,6 +297,7 @@ async function loadSharedSnapshots(
     const categoryIds = new Set<Id<"finance_categories">>();
     const loanIds = new Set<Id<"finance_loans">>();
     const recurringIds = new Set<Id<"finance_recurring">>();
+    const storeIds = new Set<Id<"finance_stores">>();
 
     for (const entity of visibleRefs) {
       if (entity.entityType === "transaction") {
@@ -293,14 +308,17 @@ async function loadSharedSnapshots(
         loanIds.add(entity.entityId as Id<"finance_loans">);
       } else if (entity.entityType === "recurring") {
         recurringIds.add(entity.entityId as Id<"finance_recurring">);
+      } else if (entity.entityType === "store") {
+        storeIds.add(entity.entityId as Id<"finance_stores">);
       }
     }
 
-    const [transactions, categories, loans, recurring] = await Promise.all([
+    const [transactions, categories, loans, recurring, stores] = await Promise.all([
       Promise.all(Array.from(transactionIds).map((transactionId) => ctx.db.get(transactionId))),
       Promise.all(Array.from(categoryIds).map((categoryId) => ctx.db.get(categoryId))),
       Promise.all(Array.from(loanIds).map((loanId) => ctx.db.get(loanId))),
       Promise.all(Array.from(recurringIds).map((recurringId) => ctx.db.get(recurringId))),
+      Promise.all(Array.from(storeIds).map((storeId) => ctx.db.get(storeId))),
     ]);
 
     snapshots.push({
@@ -311,6 +329,7 @@ async function loadSharedSnapshots(
       categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null),
       loans: loans.filter((row): row is Doc<"finance_loans"> => row !== null),
       recurring: recurring.filter((row): row is Doc<"finance_recurring"> => row !== null && !row.isDeleted),
+      stores: stores.filter((row): row is Doc<"finance_stores"> => row !== null && !row.isDeleted),
     });
   }
 

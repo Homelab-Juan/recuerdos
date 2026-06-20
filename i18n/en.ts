@@ -553,6 +553,26 @@ const en = {
     // Goal-kind pill rendered in the drill-down list.
     goal_kind_label: "🏆 Goal",
 
+    store: "Store",
+    no_store: "No store",
+    share_store: "Share store",
+    stores: "Stores",
+    add_store: "Add store",
+    store_name: "Store name",
+    edit_store: "Edit store",
+    shared_store: "Shared store",
+    delete_store_title: "Delete store",
+    delete_store_confirm: "This will delete the store. This cannot be undone.",
+    delete_store_action: "Delete store",
+  },
+  configuration: {
+    title: "Configuration",
+    cuentas: "Accounts",
+    cuentas_description: "Manage your bank accounts, cards and balances.",
+    categorias: "Categories",
+    categorias_description: "Organize your transactions by category.",
+    tiendas: "Stores",
+    tiendas_description: "Track where you spend your money.",
   },
   workouts: {
     title: "Workout",

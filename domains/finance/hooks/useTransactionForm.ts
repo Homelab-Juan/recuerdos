@@ -19,6 +19,7 @@ type TransactionFormState = {
   categoryId: Id<'finance_categories'> | undefined;
   amountText: string;
   toAccountId: Id<'finance_accounts'> | undefined;
+  storeId: Id<'finance_stores'> | undefined;
 };
 
 type TransactionFormSubmitArgs = {
@@ -29,6 +30,7 @@ type TransactionFormSubmitArgs = {
   categoryId?: Id<'finance_categories'>;
   kind: FinanceTransactionKind;
   toAccountId?: Id<'finance_accounts'>;
+  storeId?: Id<'finance_stores'>;
 };
 
 const initialFormState: TransactionFormState = {
@@ -41,6 +43,7 @@ const initialFormState: TransactionFormState = {
   categoryId: undefined,
   amountText: '',
   toAccountId: undefined,
+  storeId: undefined,
 };
 
 export type UseTransactionFormReturn = {
@@ -54,6 +57,7 @@ export type UseTransactionFormReturn = {
   categoryId: Id<'finance_categories'> | undefined;
   amountText: string;
   toAccountId: Id<'finance_accounts'> | undefined;
+  storeId: Id<'finance_stores'> | undefined;
   splitGroupId: string;
 
   // Derived values
@@ -61,6 +65,7 @@ export type UseTransactionFormReturn = {
   selectedCategory: { id: Id<'finance_categories'>; name: string } | undefined;
   parentCategories: { id: Id<'finance_categories'>; name: string }[];
   accounts: { id: Id<'finance_accounts'>; name: string }[];
+  stores: { id: Id<'finance_stores'>; name: string }[];
 
   // Setters
   setEditingId: (id: Id<'finance_transactions'> | null) => void;
@@ -72,6 +77,7 @@ export type UseTransactionFormReturn = {
   setCategoryId: (id: Id<'finance_categories'> | undefined) => void;
   setAmountText: (text: string) => void;
   setToAccountId: (id: Id<'finance_accounts'> | undefined) => void;
+  setStoreId: (id: Id<'finance_stores'> | undefined) => void;
 
   // Actions
   setEditingTransaction: (tx: FinanceTransactionRowItem) => void;
@@ -87,6 +93,7 @@ export type UseTransactionFormReturn = {
 export function useTransactionForm(
   accounts: { id: Id<'finance_accounts'>; name: string }[],
   parentCategories: { id: Id<'finance_categories'>; name: string }[],
+  stores: { id: Id<'finance_stores'>; name: string }[] = [],
   groupId?: Id<'finance_groups'>,
   onDelete?: (transactionId: Id<'finance_transactions'>) => Promise<void>,
 ): UseTransactionFormReturn {
@@ -129,6 +136,10 @@ export function useTransactionForm(
     setFormState((prev) => ({ ...prev, toAccountId: id }));
   }, []);
 
+  const setStoreId = useCallback((id: Id<'finance_stores'> | undefined) => {
+    setFormState((prev) => ({ ...prev, storeId: id }));
+  }, []);
+
   const resetForm = useCallback(() => {
     setFormState(initialFormState);
     setError(null);
@@ -168,6 +179,7 @@ export function useTransactionForm(
       categoryId: tx.tx.categoryId,
       amountText: String(tx.tx.amount),
       toAccountId: tx.tx.toAccountId,
+      storeId: tx.tx.storeId,
     });
   }, []);
 
@@ -207,6 +219,7 @@ export function useTransactionForm(
         kind: formState.kind,
         groupId,
         ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
+        ...(formState.storeId ? { storeId: formState.storeId } : {}),
       };
 
       if (formState.editingId) {
@@ -265,11 +278,13 @@ export function useTransactionForm(
     categoryId: formState.categoryId,
     amountText: formState.amountText,
     toAccountId: formState.toAccountId,
+    storeId: formState.storeId,
     splitGroupId: '',
     selectedAccount,
     selectedCategory,
     parentCategories,
     accounts,
+    stores,
     setEditingId,
     setDayKey,
     setKind,
@@ -279,6 +294,7 @@ export function useTransactionForm(
     setName,
     setAmountText,
     setToAccountId,
+    setStoreId,
     setEditingTransaction,
     resetForm,
     onSubmit,

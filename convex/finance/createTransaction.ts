@@ -13,6 +13,7 @@ import {
   normalizeParticipants,
   requireAccessibleAccount,
   requireAccessibleCategory,
+  requireAccessibleStore,
   requireOwnedLoan,
   requireOwnedSaving,
   sanitizeTags,
@@ -39,6 +40,7 @@ export const createTransaction = mutation({
     loanId: v.optional(v.id("finance_loans")),
     savingId: v.optional(v.id("finance_savings")),
     recurringId: v.optional(v.id("finance_recurring")),
+    storeId: v.optional(v.id("finance_stores")),
     splitGroupId: v.optional(v.string()),
     splitExpectedTotal: v.optional(v.number()),
     splitFinalize: v.optional(v.boolean()),
@@ -98,6 +100,11 @@ export const createTransaction = mutation({
       assertSameScope("La meta de ahorro", transactionGroupId, saving.groupId);
     }
 
+    if (args.storeId) {
+      const store = await requireAccessibleStore(ctx, userId, userGroupIds, args.storeId);
+      assertSameScope("La tienda", transactionGroupId, store.groupId);
+    }
+
     let splitStatus: FinanceSplitStatus | undefined;
 
     if (args.splitGroupId) {
@@ -152,6 +159,7 @@ export const createTransaction = mutation({
       ...(args.loanId ? { loanId: args.loanId } : {}),
       ...(args.savingId ? { savingId: args.savingId } : {}),
       ...(args.recurringId ? { recurringId: args.recurringId } : {}),
+      ...(args.storeId ? { storeId: args.storeId } : {}),
       ...(args.splitGroupId ? { splitGroupId: args.splitGroupId } : {}),
       ...(splitStatus ? { splitStatus } : {}),
       ...(normalizedParticipants ? { participants: normalizedParticipants } : {}),
