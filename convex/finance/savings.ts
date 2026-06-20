@@ -115,16 +115,17 @@ export const listSavingsStatus = query({
       listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs),
     ]);
 
-    const contributions = new Map<Id<"finance_savings">, number>();
+    const contributions = new Map<string, number>();
 
     for (const tx of transactions) {
       if (!(tx.kind === "expense" && tx.savingId)) continue;
-      contributions.set(tx.savingId, (contributions.get(tx.savingId) ?? 0) + tx.amount);
+      const key = tx.savingId as unknown as string;
+      contributions.set(key, (contributions.get(key) ?? 0) + tx.amount);
     }
 
     return savingItems.map((saving) => {
       const data = readSavingData(saving);
-      const totalSaved = contributions.get(saving._id) ?? 0;
+      const totalSaved = contributions.get(saving._id as unknown as string) ?? 0;
       const progress = data.targetAmount > 0 ? Math.min(totalSaved / data.targetAmount, 1) : 0;
 
       return {

@@ -59,6 +59,13 @@ export type ExpandedLine = {
   goalAllocations?: GoalAllocation[];
   isSplitChild: boolean;
   parentName?: string;
+  // ── Parent-only fields, copied to every child line so aggregators
+  // can iterate `ExpandedLine[]` without re-fetching the parent doc.
+  loanId?: Id<"finance_loans">;
+  recurringId?: Id<"finance_recurring">;
+  storeId?: Id<"finance_stores">;
+  splitGroupId?: string;
+  splitStatus?: "draft" | "final";
 };
 
 /**
@@ -104,6 +111,22 @@ export function expandSplits(
   const out: ExpandedLine[] = [];
   for (const p of parents) {
     const items = itemsByParent.get(p._id);
+    const commonFields = {
+      accountId: p.accountId,
+      ...(p.toAccountId ? { toAccountId: p.toAccountId } : {}),
+      kind: p.kind,
+      dayKey: p.dayKey,
+      occurredAt: p.occurredAt,
+      ...(p.pillar ? { pillar: p.pillar } : {}),
+      ...(p.goalAllocations && p.goalAllocations.length > 0
+        ? { goalAllocations: p.goalAllocations }
+        : {}),
+      ...(p.loanId ? { loanId: p.loanId } : {}),
+      ...(p.recurringId ? { recurringId: p.recurringId } : {}),
+      ...(p.storeId ? { storeId: p.storeId } : {}),
+      ...(p.splitGroupId ? { splitGroupId: p.splitGroupId } : {}),
+      ...(p.splitStatus ? { splitStatus: p.splitStatus } : {}),
+    };
     if (p.isSplit === true) {
       if (!items || items.length === 0) continue;
       for (const it of items) {
@@ -114,15 +137,7 @@ export function expandSplits(
           amount: it.amount,
           ...(it.categoryId ? { categoryId: it.categoryId } : {}),
           ...(it.savingId ? { savingId: it.savingId } : {}),
-          accountId: p.accountId,
-          ...(p.toAccountId ? { toAccountId: p.toAccountId } : {}),
-          kind: p.kind,
-          dayKey: p.dayKey,
-          occurredAt: p.occurredAt,
-          ...(p.pillar ? { pillar: p.pillar } : {}),
-          ...(p.goalAllocations && p.goalAllocations.length > 0
-            ? { goalAllocations: p.goalAllocations }
-            : {}),
+          ...commonFields,
           isSplitChild: true,
           ...(p.name ? { parentName: p.name } : {}),
         });
@@ -134,15 +149,7 @@ export function expandSplits(
         amount: p.amount,
         ...(p.categoryId ? { categoryId: p.categoryId } : {}),
         ...(p.savingId ? { savingId: p.savingId } : {}),
-        accountId: p.accountId,
-        ...(p.toAccountId ? { toAccountId: p.toAccountId } : {}),
-        kind: p.kind,
-        dayKey: p.dayKey,
-        occurredAt: p.occurredAt,
-        ...(p.pillar ? { pillar: p.pillar } : {}),
-        ...(p.goalAllocations && p.goalAllocations.length > 0
-          ? { goalAllocations: p.goalAllocations }
-          : {}),
+        ...commonFields,
         isSplitChild: false,
       });
     }

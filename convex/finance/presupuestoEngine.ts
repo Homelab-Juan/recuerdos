@@ -30,6 +30,7 @@ import {
   type GoalAllocation,
 } from "./goalMath";
 import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
+import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 import {
   collectSharedDocs,
   loadSharedFinanceSnapshots,
@@ -116,14 +117,44 @@ export const getPillarBubbleView = query({
     const accountTypeMap = new Map<Id<"finance_accounts">, string>();
     for (const a of accounts) accountTypeMap.set(a._id, a.type);
 
-    // Filter shared transactions to this month.
+    // Filter shared transactions to this month. `loadMonthTransactions`
+    // already filters the owned side, so the merged set is a union of
+    // the (already-expanded) owned lines and the (raw) shared docs
+    // within the month. Shared docs are still raw because the
+    // visibility layer does not run `expandSplits`; the engine
+    // iterates them with a deletedAt guard and treats the
+    // `goalAllocations` field, which is set on the parent doc, as the
+    // canonical allocation. A split parent's children ride along via
+    // the `expandSplits` pass inside `loadMonthTransactions`; if the
+    // shared snapshot happens to contain a split parent, we exclude
+    // the parent and let the owned-side expansion produce its lines.
     const sharedMonthTxs = sharedTransactions.filter(
-      (t) => t.dayKey.slice(0, 7) === args.monthKey,
+      (t) => t.dayKey.slice(0, 7) === args.monthKey && !t.deletedAt && t.isSplit !== true,
     );
 
-    const monthTxs = [
-      ...transactions.filter((t) => t.dayKey.slice(0, 7) === args.monthKey),
-      ...sharedMonthTxs,
+    const monthTxs: ExpandedLine[] = [
+      ...transactions,
+      ...sharedMonthTxs.map((doc) => ({
+        id: doc._id,
+        parentId: doc._id,
+        isSplitChild: false,
+        amount: doc.amount,
+        accountId: doc.accountId,
+        ...(doc.toAccountId ? { toAccountId: doc.toAccountId } : {}),
+        kind: doc.kind as ExpandedLine["kind"],
+        dayKey: doc.dayKey,
+        occurredAt: doc.occurredAt,
+        ...(doc.categoryId ? { categoryId: doc.categoryId } : {}),
+        ...(doc.savingId ? { savingId: doc.savingId as unknown as Id<"finance_goals"> } : {}),
+        ...(doc.pillar ? { pillar: doc.pillar as ExpandedLine["pillar"] } : {}),
+        ...(doc.goalAllocations && doc.goalAllocations.length > 0
+          ? { goalAllocations: doc.goalAllocations }
+          : {}),
+        ...(doc.loanId ? { loanId: doc.loanId } : {}),
+        ...(doc.recurringId ? { recurringId: doc.recurringId } : {}),
+        ...(doc.storeId ? { storeId: doc.storeId } : {}),
+        ...(doc.splitGroupId ? { splitGroupId: doc.splitGroupId } : {}),
+      })),
     ];
 
     // Realized per rule (sum of signed goalAllocations), including
@@ -143,7 +174,6 @@ export const getPillarBubbleView = query({
     const realizedByCategory = new Map<string, number>();
     for (const tx of monthTxs) {
       if (tx.kind !== "income" && tx.kind !== "expense") continue;
-      if (tx.deletedAt) continue;
       if (!tx.categoryId) continue;
       const signed = tx.kind === "income" ? tx.amount : -tx.amount;
       const key = `${tx.pillar ?? "expense"}::${tx.categoryId}`;
@@ -155,7 +185,6 @@ export const getPillarBubbleView = query({
     for (const tx of monthTxs) {
       if (tx.dayKey <= todayKey) continue;
       if (tx.kind !== "income" && tx.kind !== "expense") continue;
-      if (tx.deletedAt) continue;
       if (!tx.categoryId) continue;
       const signed = tx.kind === "income" ? tx.amount : -tx.amount;
       const key = `${tx.pillar ?? "expense"}::${tx.categoryId}`;
@@ -584,17 +613,20 @@ async function loadMonthTransactions(
   userGroupIds: Id<"finance_groups">[],
   scope: ScopeArgs,
   monthKey: string,
-): Promise<Doc<"finance_transactions">[]> {
+): Promise<ExpandedLine[]> {
   const [y, m] = monthKey.split("-");
   if (!y || !m) return [];
   const startKey = `${y}-${m}-01`;
   const nextMonth =
     m === "12" ? `${Number(y) + 1}-01-01` : `${y}-${String(Number(m) + 1).padStart(2, "0")}-01`;
   const all = await ctx.db.query("finance_transactions").take(MAX_SCAN);
-  return all.filter(
+  const parents = all.filter(
     (t: Doc<"finance_transactions">) =>
       t.dayKey >= startKey && t.dayKey < nextMonth,
   );
+  if (parents.length === 0) return [];
+  const itemsByParent = await batchLoadSplitItems(ctx, parents.map((r) => r._id));
+  return expandSplits(parents, itemsByParent);
 }
 
 async function loadAccounts(

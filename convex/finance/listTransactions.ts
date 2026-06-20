@@ -1,21 +1,101 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
-import type { Doc } from "../_generated/dataModel";
 import { query } from "../_generated/server";
 import {
-    getScopedRows,
     getUserGroupIds,
-    matchesScope,
     normalizeScopeArgs,
     requireGroupMembership,
     type FinanceScope
 } from "./scope";
 import {
-    coerceTransactionFromDoc,
-    getMonthRange, isDraftSplit, listSharedFinanceTransactions, MAX_LIST_TRANSACTIONS,
-    MAX_SCOPED_QUERY_ROWS
-} from "./transactionHelpers";
+    listFinanceTransactionsInMonth,
+    listAllFinanceTransactions,
+    listSharedFinanceTransactions,
+    type ExpandedLine,
+    type FinanceTransactionKind,
+} from "./transactions";
+import { batchLoadSplitItems, expandSplits } from "./splitExpansion";
+import { MAX_LIST_TRANSACTIONS } from "./transactionHelpers";
+import type { Id } from "../_generated/dataModel";
+
+// ── Public row shape returned to the client. ──────────────────────────────
+//
+// Each row is an `ExpandedLine` with a stable `id` (composite for child
+// rows, parent id for non-split parents) and a `parentId` (always the
+// parent's id). The client uses these to drive the MovementsScreen list
+// and the split editor.
+
+type TransactionListRow = {
+  id: string;
+  parentId: Id<"finance_transactions">;
+  splitItemId?: Id<"finance_split_items">;
+  isSplitChild: boolean;
+  occurredAt: number;
+  dayKey: string;
+  accountId: Id<"finance_accounts">;
+  toAccountId?: Id<"finance_accounts">;
+  amount: number;
+  categoryId?: Id<"finance_categories">;
+  kind: FinanceTransactionKind;
+  pillar?: "income" | "expense" | "savings" | "investment";
+  parentName?: string;
+  storeId?: Id<"finance_stores">;
+  loanId?: Id<"finance_loans">;
+  savingId?: Id<"finance_goals"> | Id<"finance_savings">;
+  recurringId?: Id<"finance_recurring">;
+  splitGroupId?: string;
+  splitStatus?: "draft" | "final";
+  goalAllocations?: Array<{ ruleId: Id<"finance_budget_rules">; amount: number; order?: number }>;
+};
+
+function lineToRow(line: ExpandedLine): TransactionListRow {
+  return {
+    id: line.id,
+    parentId: line.parentId,
+    ...(line.splitItemId ? { splitItemId: line.splitItemId } : {}),
+    isSplitChild: line.isSplitChild,
+    occurredAt: line.occurredAt,
+    dayKey: line.dayKey,
+    accountId: line.accountId,
+    ...(line.toAccountId ? { toAccountId: line.toAccountId } : {}),
+    amount: line.amount,
+    ...(line.categoryId ? { categoryId: line.categoryId } : {}),
+    kind: line.kind,
+    ...(line.pillar ? { pillar: line.pillar } : {}),
+    ...(line.parentName ? { parentName: line.parentName } : {}),
+    ...(line.storeId ? { storeId: line.storeId } : {}),
+    ...(line.loanId ? { loanId: line.loanId } : {}),
+    ...(line.savingId ? { savingId: line.savingId } : {}),
+    ...(line.recurringId ? { recurringId: line.recurringId } : {}),
+    ...(line.splitGroupId ? { splitGroupId: line.splitGroupId } : {}),
+    ...(line.splitStatus ? { splitStatus: line.splitStatus } : {}),
+    ...(line.goalAllocations ? { goalAllocations: line.goalAllocations } : {}),
+  };
+}
+
+function applyLineFilters(
+  lines: ExpandedLine[],
+  args: {
+    accountId?: Id<"finance_accounts">;
+    categoryId?: Id<"finance_categories">;
+    kind?: FinanceTransactionKind;
+  },
+): ExpandedLine[] {
+  let out = lines;
+  if (args.accountId) {
+    out = out.filter(
+      (line) => line.accountId === args.accountId || line.toAccountId === args.accountId,
+    );
+  }
+  if (args.categoryId) {
+    out = out.filter((line) => line.categoryId === args.categoryId);
+  }
+  if (args.kind) {
+    out = out.filter((line) => line.kind === args.kind);
+  }
+  return out;
+}
 
 export const listTransactions = query({
   args: {
@@ -39,146 +119,87 @@ export const listTransactions = query({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
     const isSharedScope = args.scope === "shared";
+
+    // `splitGroupId` filter is only meaningful for the legacy
+    // splitGroupId model. We pass it through to the shared helper; the
+    // owned path uses the same index. The new `isSplit` model has no
+    // `splitGroupId`, so this filter excludes it.
     if (isSharedScope) {
-      const rows = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
+      const lines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
         monthKey: args.monthKey,
         accountId: args.accountId,
         categoryId: args.categoryId,
         kind: args.kind,
         splitGroupId: args.splitGroupId,
       });
-
-      return rows.map(({ _id, occurredAt, dayKey, ...data }) => ({
-        id: _id,
-        occurredAt,
-        dayKey,
-        ...data,
-      }));
+      return lines.map(lineToRow);
     }
 
-    let docs: Doc<"finance_transactions">[] = [];
+    const monthLines = args.monthKey
+      ? await listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey)
+      : await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
 
-    const sharedRows = !isSharedScope
-      ? await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
-          monthKey: args.monthKey,
-          accountId: args.accountId,
-          categoryId: args.categoryId,
-          kind: args.kind,
-          splitGroupId: args.splitGroupId,
-        })
-      : [];
-
+    // For the splitGroupId case, the shared helper already returned
+    // matching lines; for the owned path we add the legacy
+    // splitGroupId filter to the owned lines.
+    let ownedLines = monthLines;
     if (args.splitGroupId) {
-      docs = await getScopedRows(
-        ctx, userId, userGroupIds, scopeArgs,
-        () =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_user_splitGroup", (q) => q.eq("userId", userId).eq("splitGroupId", args.splitGroupId))
-            .take(MAX_SCOPED_QUERY_ROWS),
-        (groupId) =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_group_splitGroup", (q) => q.eq("groupId", groupId).eq("splitGroupId", args.splitGroupId))
-            .take(MAX_SCOPED_QUERY_ROWS),
-      );
-    } else if (args.accountId && args.monthKey) {
-      const { startMs, endMsExclusive } = getMonthRange(args.monthKey);
-      const accountId = args.accountId;
-      docs = await getScopedRows(
-        ctx, userId, userGroupIds, scopeArgs,
-        () =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_user_account_time", (q) =>
-              q.eq("userId", userId).eq("accountId", accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-            .take(MAX_SCOPED_QUERY_ROWS),
-        (groupId) =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_group_account_time", (q) =>
-              q.eq("groupId", groupId).eq("accountId", accountId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-            .take(MAX_SCOPED_QUERY_ROWS),
-      );
-    } else if (args.monthKey) {
-      const { startMs, endMsExclusive } = getMonthRange(args.monthKey);
-      docs = await getScopedRows(
-        ctx, userId, userGroupIds, scopeArgs,
-        () =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_user_time", (q) =>
-              q.eq("userId", userId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-            .take(MAX_SCOPED_QUERY_ROWS),
-        (groupId) =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_group_time", (q) =>
-              q.eq("groupId", groupId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-            .take(MAX_SCOPED_QUERY_ROWS),
-      );
-    } else if (args.accountId) {
-      const accountId = args.accountId;
-      docs = await getScopedRows(
-        ctx, userId, userGroupIds, scopeArgs,
-        () =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_user_account_time", (q) => q.eq("userId", userId).eq("accountId", accountId))
-            .order("desc")
-            .take(300),
-        (groupId) =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_group_account_time", (q) => q.eq("groupId", groupId).eq("accountId", accountId))
-            .order("desc")
-            .take(300),
-      );
-    } else {
-      docs = await getScopedRows(
-        ctx, userId, userGroupIds, scopeArgs,
-        () =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_user_time", (q) => q.eq("userId", userId))
-            .order("desc")
-            .take(300),
-        (groupId) =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_group_time", (q) => q.eq("groupId", groupId))
-            .order("desc")
-            .take(300),
-      );
+      ownedLines = ownedLines.filter((line) => line.splitGroupId === args.splitGroupId);
     }
 
-    const ownedRows = docs
-      .map(coerceTransactionFromDoc)
-      .filter((row): row is NonNullable<typeof row> => row !== null)
-      .filter((row) => !row.deletedAt)
-      .filter((row) => matchesScope(row.groupId, scopeArgs))
-      .filter((row) => (args.categoryId ? row.categoryId === args.categoryId : true))
-      .filter((row) => (args.kind ? row.kind === args.kind : true))
-      .map(({ _id, ...data }) => ({ id: _id, ...data }));
-
-    const normalizedSharedRows = sharedRows.map(({ _id, ...data }) => ({ id: _id, ...data }));
-
-    const seen = new Set<string>();
-    const merged = [...ownedRows, ...normalizedSharedRows].filter((row) => {
-      if (seen.has(row.id)) return false;
-      seen.add(row.id);
-      return true;
+    const sharedLines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
+      monthKey: args.monthKey,
+      accountId: args.accountId,
+      categoryId: args.categoryId,
+      kind: args.kind,
+      splitGroupId: args.splitGroupId,
     });
 
-    const rows = merged
+    const merged = mergeLines(ownedLines, sharedLines);
+    const filtered = applyLineFilters(merged, {
+      accountId: args.accountId,
+      categoryId: args.categoryId,
+      kind: args.kind,
+    });
+
+    const rows = filtered
       .sort((a, b) => b.occurredAt - a.occurredAt)
       .slice(0, MAX_LIST_TRANSACTIONS);
 
-    console.log(`LOG  [finance] listTransactions_result ${JSON.stringify({ scope: args.scope, monthKey: args.monthKey, accountId: args.accountId, categoryId: args.categoryId, kind: args.kind, rowCount: rows.length, firstRows: rows.slice(0, 3).map(r => ({ id: r.id, dayKey: r.dayKey, kind: r.kind, amount: r.amount })) })}`);
+    console.log(
+      `LOG  [finance] listTransactions_result ${JSON.stringify({
+        scope: args.scope,
+        monthKey: args.monthKey,
+        accountId: args.accountId,
+        categoryId: args.categoryId,
+        kind: args.kind,
+        rowCount: rows.length,
+        firstRows: rows.slice(0, 3).map((r) => ({
+          id: r.id,
+          parentId: r.parentId,
+          dayKey: r.dayKey,
+          kind: r.kind,
+          amount: r.amount,
+        })),
+      })}`,
+    );
 
-    return rows;
+    return rows.map(lineToRow);
   },
 });
+
+function mergeLines(a: ExpandedLine[], b: ExpandedLine[]): ExpandedLine[] {
+  if (a.length === 0) return b;
+  if (b.length === 0) return a;
+  const seen = new Set<string>();
+  const out: ExpandedLine[] = [];
+  for (const line of [...a, ...b]) {
+    if (seen.has(line.id)) continue;
+    seen.add(line.id);
+    out.push(line);
+  }
+  return out;
+}
 
 export const paginatedListTransactions = query({
   args: {
@@ -197,41 +218,40 @@ export const paginatedListTransactions = query({
       return { page: [], isDone: true, continueCursor: "" };
     }
 
+    // For the group scope, paginate parents in the group and expand.
+    // The page size is on parents, not on lines.
     if (args.scope === "group") {
       await requireGroupMembership(ctx, userId, args.groupId!, userGroupIds);
-
       const result = await ctx.db
         .query("finance_transactions")
         .withIndex("by_group_time", (q) => q.eq("groupId", args.groupId!))
         .order("desc")
         .paginate(args.paginationOpts);
-
-      const page = result.page
-        .map(coerceTransactionFromDoc)
-        .filter((row): row is NonNullable<typeof row> => row !== null)
-        .filter((row) => !row.deletedAt)
-        .filter((row) => matchesScope(row.groupId, scopeArgs))
-        .filter((row) => !isDraftSplit(row))
-        .map(({ _id, ...data }) => ({ id: _id, ...data }));
-
-      return { page, isDone: result.isDone, continueCursor: result.continueCursor };
+      const parents = result.page.filter((row) => !row.deletedAt);
+      const itemsByParent = await batchLoadSplitItems(ctx, parents.map((r) => r._id));
+      const lines = expandSplits(parents, itemsByParent);
+      return {
+        page: lines.map(lineToRow),
+        isDone: result.isDone,
+        continueCursor: result.continueCursor,
+      };
     }
 
+    // Personal / all / shared → personal-only paginated read. (Shared
+    // scope is handled above; "all" is rare and we don't paginate it.)
     const result = await ctx.db
       .query("finance_transactions")
       .withIndex("by_user_time", (q) => q.eq("userId", userId))
       .order("desc")
       .paginate(args.paginationOpts);
-
-    const page = result.page
-      .map(coerceTransactionFromDoc)
-      .filter((row): row is NonNullable<typeof row> => row !== null)
-      .filter((row) => !row.deletedAt)
-      .filter((row) => matchesScope(row.groupId, scopeArgs))
-      .filter((row) => !isDraftSplit(row))
-      .map(({ _id, ...data }) => ({ id: _id, ...data }));
-
-    return { page, isDone: result.isDone, continueCursor: result.continueCursor };
+    const parents = result.page.filter((row) => !row.deletedAt);
+    const itemsByParent = await batchLoadSplitItems(ctx, parents.map((r) => r._id));
+    const lines = expandSplits(parents, itemsByParent);
+    return {
+      page: lines.map(lineToRow),
+      isDone: result.isDone,
+      continueCursor: result.continueCursor,
+    };
   },
 });
 
@@ -258,23 +278,20 @@ export const listGroupTransactions = query({
           .take(MAX_LIST_TRANSACTIONS),
       ),
     );
-
     const docs = allDocs.flat();
 
     const seen = new Set<string>();
-    return docs
-      .map(coerceTransactionFromDoc)
-      .filter((row): row is NonNullable<typeof row> => row !== null)
-      .filter((row) => !row.deletedAt)
-      .filter((row) => matchesScope(row.groupId, scopeArgs))
-      .filter((row) => !isDraftSplit(row))
-      .filter((row) => {
-        if (seen.has(row._id)) return false;
-        seen.add(row._id);
-        return true;
-      })
-      .sort((a, b) => b.occurredAt - a.occurredAt)
-      .map(({ _id, ...data }) => ({ id: _id, ...data }));
+    const parents = docs.filter((row) => {
+      if (seen.has(row._id)) return false;
+      seen.add(row._id);
+      return !row.deletedAt;
+    });
+    if (parents.length === 0) return [];
+
+    const itemsByParent = await batchLoadSplitItems(ctx, parents.map((r) => r._id));
+    const lines = expandSplits(parents, itemsByParent)
+      .sort((a, b) => b.occurredAt - a.occurredAt);
+    return lines.map(lineToRow);
   },
 });
 
@@ -288,13 +305,7 @@ export const listSharedTransactions = query({
     if (!userId) return [];
 
     const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
-    const rows = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
-
-    return rows.map(({ _id, occurredAt, dayKey, ...data }) => ({
-      id: _id,
-      occurredAt,
-      dayKey,
-      ...data,
-    }));
+    const lines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
+    return lines.map(lineToRow);
   },
 });

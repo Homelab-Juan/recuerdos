@@ -15,6 +15,7 @@ import {
     listFinanceTransactionsInMonth,
     listFinanceTransactionsInMonthUpTo,
     type FinanceTransactionData,
+    type FinanceTransactionKind,
 } from "./transactions";
 
 function parseMonthKey(monthKey: string): { year: number; month: number } {
@@ -106,7 +107,10 @@ function getDayRange(dayKey: string): { startMs: number; endMsExclusive: number 
   };
 }
 
-export function applyTransactionToAccountBalance(tx: FinanceTransactionData, accountId: Id<"finance_accounts">): number {
+export function applyTransactionToAccountBalance(
+  tx: { kind: FinanceTransactionKind; accountId: Id<"finance_accounts">; toAccountId?: Id<"finance_accounts">; amount: number },
+  accountId: Id<"finance_accounts">,
+): number {
   if (tx.kind === "transfer") {
     if (tx.accountId === accountId) return -tx.amount;
     if (tx.toAccountId === accountId) return tx.amount;
@@ -119,7 +123,7 @@ export function applyTransactionToAccountBalance(tx: FinanceTransactionData, acc
   }
 
   if (tx.accountId !== accountId) return 0;
-  
+
   if (tx.kind === "income") return tx.amount;
   return -tx.amount;
 }
@@ -478,16 +482,17 @@ export const getFinanceDashboard = query({
         }),
     };
 
-    const savingsByGoal = new Map<Id<"finance_savings">, number>();
+    const savingsByGoal = new Map<string, number>();
     for (const tx of allTransactions) {
       if (tx.kind !== "expense" || !tx.savingId) continue;
-      savingsByGoal.set(tx.savingId, (savingsByGoal.get(tx.savingId) ?? 0) + tx.amount);
+      const key = tx.savingId as unknown as string;
+      savingsByGoal.set(key, (savingsByGoal.get(key) ?? 0) + tx.amount);
     }
 
     const savings = savingDocs
       .filter((saving) => !saving.isDeleted)
       .map((saving) => {
-        const totalSaved = savingsByGoal.get(saving._id) ?? 0;
+        const totalSaved = savingsByGoal.get(saving._id as unknown as string) ?? 0;
         return {
           savingId: saving._id,
           name: saving.name,
@@ -737,16 +742,17 @@ export const getFinanceDashboardAsOf = query({
         }),
     };
 
-    const savingsByGoal = new Map<Id<"finance_savings">, number>();
+    const savingsByGoal = new Map<string, number>();
     for (const tx of allTransactions) {
       if (tx.kind !== "expense" || !tx.savingId) continue;
-      savingsByGoal.set(tx.savingId, (savingsByGoal.get(tx.savingId) ?? 0) + tx.amount);
+      const key = tx.savingId as unknown as string;
+      savingsByGoal.set(key, (savingsByGoal.get(key) ?? 0) + tx.amount);
     }
 
     const savings = savingDocs
       .filter((saving) => !saving.isDeleted)
       .map((saving) => {
-        const totalSaved = savingsByGoal.get(saving._id) ?? 0;
+        const totalSaved = savingsByGoal.get(saving._id as unknown as string) ?? 0;
         return {
           savingId: saving._id,
           name: saving.name,

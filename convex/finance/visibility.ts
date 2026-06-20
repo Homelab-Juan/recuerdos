@@ -24,13 +24,12 @@ import {
     type FinanceShareTraversalLookup,
 } from "./shareTraversal";
 import {
-    coerceTransactionFromDoc,
     getMonthRange,
     listAllFinanceTransactions,
     listFinanceTransactionsInMonth,
     listSharedFinanceTransactions,
-    type FinanceTransactionData,
 } from "./transactionHelpers";
+import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 
 const MAX_VISIBLE_ROWS = 300;
 const MAX_SCOPED_QUERY_ROWS = 300;
@@ -41,13 +40,7 @@ const VISIBLE_TRANSACTION_KINDS = new Set([
   "transfer",
 ]);
 
-type VisibleTransactionRow = FinanceTransactionData & {
-  _id: Id<"finance_transactions">;
-  occurredAt: number;
-  dayKey: string;
-  groupId?: Id<"finance_groups">;
-  deletedAt?: number;
-};
+type VisibleTransactionRow = ExpandedLine;
 
 type VisibleScopeArgs = ScopeArgs;
 
@@ -111,16 +104,37 @@ function dedupeById<T extends { _id: string }>(rows: readonly T[]): T[] {
 }
 
 function projectTransactionRow(doc: Doc<"finance_transactions">): VisibleTransactionRow | null {
-  const transaction = coerceTransactionFromDoc(doc);
-  if (!transaction) {
+  if (!VISIBLE_TRANSACTION_KINDS.has(doc.kind)) {
     return null;
   }
-
-  if (!VISIBLE_TRANSACTION_KINDS.has(transaction.kind)) {
+  if (doc.deletedAt) return null;
+  if (!(doc.amount > 0)) return null;
+  if (doc.isSplit === true) {
+    // Split parents are surfaced as their child lines.
     return null;
   }
-
-  return transaction;
+  return {
+    id: doc._id,
+    parentId: doc._id,
+    isSplitChild: false,
+    occurredAt: doc.occurredAt,
+    dayKey: doc.dayKey,
+    amount: doc.amount,
+    ...(doc.categoryId ? { categoryId: doc.categoryId } : {}),
+    ...(doc.toAccountId ? { toAccountId: doc.toAccountId } : {}),
+    ...(doc.loanId ? { loanId: doc.loanId } : {}),
+    ...(doc.recurringId ? { recurringId: doc.recurringId } : {}),
+    ...(doc.storeId ? { storeId: doc.storeId } : {}),
+    ...(doc.splitGroupId ? { splitGroupId: doc.splitGroupId } : {}),
+    ...(doc.splitStatus ? { splitStatus: doc.splitStatus } : {}),
+    ...(doc.savingId ? { savingId: doc.savingId as unknown as Id<"finance_goals"> } : {}),
+    accountId: doc.accountId,
+    kind: doc.kind,
+    ...(doc.pillar ? { pillar: doc.pillar as ExpandedLine["pillar"] } : {}),
+    ...(doc.goalAllocations && doc.goalAllocations.length > 0
+      ? { goalAllocations: doc.goalAllocations }
+      : {}),
+  };
 }
 
 function createAccessDependencies(ctx: QueryCtx) {
@@ -434,7 +448,7 @@ function filterVisibleTransactions(
     scope: ScopeArgs;
   },
 ): VisibleTransactionRow[] {
-  let rows = transactions.filter((row) => matchesScope(row.groupId, args.scope));
+  let rows = transactions;
 
   if (args.accountId) {
     rows = rows.filter((row) => row.accountId === args.accountId || row.toAccountId === args.accountId);
@@ -457,8 +471,7 @@ function filterVisibleTransactions(
     rows = rows.filter((row) => row.occurredAt >= startMs && row.occurredAt < endMsExclusive);
   }
 
-  rows = rows.filter((row) => !row.deletedAt);
-  rows.sort((a, b) => b.occurredAt - a.occurredAt);
+  rows = rows.slice().sort((a, b) => b.occurredAt - a.occurredAt);
   return rows.slice(0, MAX_VISIBLE_ROWS);
 }
 
@@ -529,35 +542,29 @@ export const listVisibleTransactions = query({
         splitGroupId: args.splitGroupId,
       });
 
-      return sharedTransactions.map(({ _id, occurredAt, dayKey, ...data }) => ({
-        id: _id,
-        occurredAt,
-        dayKey,
-        ...data,
-      }));
+      return sharedTransactions;
     }
 
     const ownedTransactions = args.monthKey
       ? await listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey)
       : await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
     const sharedSnapshots = await loadSharedSnapshots(ctx, userId, scopeArgs);
-    const sharedTransactions = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.transactions)
-      .map(projectTransactionRow)
-      .filter((row): row is VisibleTransactionRow => row !== null);
+    const sharedParentDocs = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.transactions)
+      .filter((row) => row.isSplit !== true && !row.deletedAt);
+    const sharedItemsByParent = await batchLoadSplitItems(
+      ctx,
+      sharedParentDocs.map((r) => r._id),
+    );
+    const sharedLines = expandSplits(sharedParentDocs, sharedItemsByParent);
 
-    const rows = filterVisibleTransactions([...ownedTransactions, ...sharedTransactions], {
+    const rows = filterVisibleTransactions([...ownedTransactions, ...sharedLines], {
       accountId: args.accountId,
       categoryId: args.categoryId,
       kind: args.kind,
       splitGroupId: args.splitGroupId,
       monthKey: args.monthKey,
       scope: scopeArgs,
-    }).map(({ _id, occurredAt, dayKey, deletedAt: _deletedAt, ...data }) => ({
-      id: _id,
-      occurredAt,
-      dayKey,
-      ...data,
-    }));
+    });
 
     return rows;
   },
@@ -840,19 +847,20 @@ export const listVisibleDashboardData = query({
         };
       });
 
-    const savingsByGoal = new Map<Id<"finance_savings">, number>();
+    const savingsByGoal = new Map<string, number>();
     for (const tx of allTransactions) {
       if (!(tx.kind === "expense" && tx.savingId)) {
         continue;
       }
 
-      savingsByGoal.set(tx.savingId, (savingsByGoal.get(tx.savingId) ?? 0) + tx.amount);
+      const key = tx.savingId as unknown as string;
+      savingsByGoal.set(key, (savingsByGoal.get(key) ?? 0) + tx.amount);
     }
 
     const savingsProjection = ownedSavings
       .filter((saving) => !saving.isDeleted)
       .map((saving) => {
-        const totalSaved = savingsByGoal.get(saving._id) ?? 0;
+        const totalSaved = savingsByGoal.get(saving._id as unknown as string) ?? 0;
         return {
           savingId: saving._id,
           name: saving.name,

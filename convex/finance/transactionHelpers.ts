@@ -7,6 +7,7 @@ import {
     type ScopeArgs
 } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 
 import {
     AMOUNT_TOLERANCE,
@@ -456,45 +457,18 @@ export async function listFinanceTransactionsInMonth(
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   monthKey: string,
-): Promise<FinanceTransactionRow[]> {
+): Promise<ExpandedLine[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
   if (normalizedScope.scope === "shared") {
     return await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
   }
 
-  const sharedTxs = await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
-
   const { startMs, endMsExclusive } = getMonthRange(monthKey);
-  const docs = await getScopedRows(
-    ctx, userId, userGroupIds, scopeArgs,
-    () =>
-      ctx.db
-        .query("finance_transactions")
-        .withIndex("by_user_time", (q) =>
-          q.eq("userId", userId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-        .take(MAX_SCOPED_QUERY_ROWS),
-    (groupId) =>
-      ctx.db
-        .query("finance_transactions")
-        .withIndex("by_group_time", (q) =>
-          q.eq("groupId", groupId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-        .take(MAX_SCOPED_QUERY_ROWS),
-  );
-
-  const ownedRows = docs
-    .map(coerceTransactionFromDoc)
-    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
-    .filter((doc) => !doc.deletedAt)
-    .filter((doc) => matchesScope(doc.groupId, normalizedScope))
-    .filter((doc) => !isDraftSplit(doc))
-    .map(({ deletedAt: _deletedAt, ...rest }) => rest);
-
-  const seen = new Set<string>();
-  return [...ownedRows, ...sharedTxs].filter((row) => {
-    if (seen.has(row._id)) return false;
-    seen.add(row._id);
-    return true;
-  });
+  const [ownedLines, sharedLines] = await Promise.all([
+    loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, startMs, endMsExclusive),
+    listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey }),
+  ]);
+  return mergeAndDedupeLines(ownedLines, sharedLines);
 }
 
 export async function listAllFinanceTransactions(
@@ -502,48 +476,22 @@ export async function listAllFinanceTransactions(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
-): Promise<FinanceTransactionRow[]> {
+): Promise<ExpandedLine[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
   if (normalizedScope.scope === "shared") {
     return await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
   }
 
-  const sharedTxs = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
-
   const now = new Date();
   const startYear = now.getUTCFullYear() - 5;
   const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
   const endMsExclusive = Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
-  const docs = await getScopedRows(
-    ctx, userId, userGroupIds, scopeArgs,
-    () =>
-      ctx.db
-        .query("finance_transactions")
-        .withIndex("by_user_time", (q) =>
-          q.eq("userId", userId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-        .take(MAX_SCOPED_QUERY_ROWS),
-    (groupId) =>
-      ctx.db
-        .query("finance_transactions")
-        .withIndex("by_group_time", (q) =>
-          q.eq("groupId", groupId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-        .take(MAX_SCOPED_QUERY_ROWS),
-  );
 
-  const ownedRows = docs
-    .map(coerceTransactionFromDoc)
-    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
-    .filter((doc) => !doc.deletedAt)
-    .filter((doc) => matchesScope(doc.groupId, normalizedScope))
-    .filter((doc) => !isDraftSplit(doc))
-    .map(({ deletedAt: _deletedAt, ...rest }) => rest);
-
-  const seen = new Set<string>();
-  return [...ownedRows, ...sharedTxs].filter((row) => {
-    if (seen.has(row._id)) return false;
-    seen.add(row._id);
-    return true;
-  });
+  const [ownedLines, sharedLines] = await Promise.all([
+    loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, startMs, endMsExclusive),
+    listSharedFinanceTransactions(ctx, userId, scopeArgs, {}),
+  ]);
+  return mergeAndDedupeLines(ownedLines, sharedLines);
 }
 
 export async function listFinanceTransactionsInMonthUpTo(
@@ -553,47 +501,20 @@ export async function listFinanceTransactionsInMonthUpTo(
   scopeArgs: ScopeArgs,
   monthKey: string,
   endMsExclusive: number,
-): Promise<FinanceTransactionRow[]> {
+): Promise<ExpandedLine[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
   if (normalizedScope.scope === "shared") {
     return await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
   }
 
-  const sharedTxs = await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
-
   const monthRange = getMonthRange(monthKey);
   const effectiveEnd = Math.min(monthRange.endMsExclusive, endMsExclusive);
 
-  const docs = await getScopedRows(
-    ctx, userId, userGroupIds, scopeArgs,
-    () =>
-      ctx.db
-        .query("finance_transactions")
-        .withIndex("by_user_time", (q) =>
-          q.eq("userId", userId).gte("occurredAt", monthRange.startMs).lt("occurredAt", effectiveEnd))
-        .take(MAX_SCOPED_QUERY_ROWS),
-    (groupId) =>
-      ctx.db
-        .query("finance_transactions")
-        .withIndex("by_group_time", (q) =>
-          q.eq("groupId", groupId).gte("occurredAt", monthRange.startMs).lt("occurredAt", effectiveEnd))
-        .take(MAX_SCOPED_QUERY_ROWS),
-  );
-
-  const ownedRows = docs
-    .map(coerceTransactionFromDoc)
-    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
-    .filter((doc) => !doc.deletedAt)
-    .filter((doc) => matchesScope(doc.groupId, normalizedScope))
-    .filter((doc) => !isDraftSplit(doc))
-    .map(({ deletedAt: _deletedAt, ...rest }) => rest);
-
-  const seen = new Set<string>();
-  return [...ownedRows, ...sharedTxs].filter((row) => {
-    if (seen.has(row._id)) return false;
-    seen.add(row._id);
-    return true;
-  });
+  const [ownedLines, sharedLines] = await Promise.all([
+    loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, monthRange.startMs, effectiveEnd),
+    listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey }),
+  ]);
+  return mergeAndDedupeLines(ownedLines, sharedLines);
 }
 
 export async function listAllFinanceTransactionsUpTo(
@@ -602,20 +523,33 @@ export async function listAllFinanceTransactionsUpTo(
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   endMsExclusive: number,
-): Promise<FinanceTransactionRow[]> {
+): Promise<ExpandedLine[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
   if (normalizedScope.scope === "shared") {
     return await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
   }
 
-  const sharedTxs = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
-
   const endDate = new Date(endMsExclusive);
   const startYear = endDate.getUTCFullYear() - 5;
   const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
 
+  const [ownedLines, sharedLines] = await Promise.all([
+    loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, startMs, endMsExclusive),
+    listSharedFinanceTransactions(ctx, userId, scopeArgs, {}),
+  ]);
+  return mergeAndDedupeLines(ownedLines, sharedLines);
+}
+
+async function loadOwnedExpandedLinesInRange(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  normalizedScope: ReturnType<typeof normalizeScopeArgs>,
+  startMs: number,
+  endMsExclusive: number,
+): Promise<ExpandedLine[]> {
   const docs = await getScopedRows(
-    ctx, userId, userGroupIds, scopeArgs,
+    ctx, userId, userGroupIds, normalizedScope,
     () =>
       ctx.db
         .query("finance_transactions")
@@ -635,15 +569,30 @@ export async function listAllFinanceTransactionsUpTo(
     .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
     .filter((doc) => !doc.deletedAt)
     .filter((doc) => matchesScope(doc.groupId, normalizedScope))
-    .filter((doc) => !isDraftSplit(doc))
-    .map(({ deletedAt: _deletedAt, ...rest }) => rest);
+    .filter((doc) => !isDraftSplit(doc));
 
+  if (ownedRows.length === 0) return [];
+  const itemsByParent = await batchLoadSplitItems(ctx, ownedRows.map((r) => r._id));
+  return expandSplits(
+    ownedRows as unknown as ReadonlyArray<Doc<"finance_transactions">>,
+    itemsByParent,
+  );
+}
+
+function mergeAndDedupeLines(
+  owned: ExpandedLine[],
+  shared: ExpandedLine[],
+): ExpandedLine[] {
+  if (owned.length === 0) return shared;
+  if (shared.length === 0) return owned;
   const seen = new Set<string>();
-  return [...ownedRows, ...sharedTxs].filter((row) => {
-    if (seen.has(row._id)) return false;
-    seen.add(row._id);
-    return true;
-  });
+  const merged: ExpandedLine[] = [];
+  for (const line of [...owned, ...shared]) {
+    if (seen.has(line.id)) continue;
+    seen.add(line.id);
+    merged.push(line);
+  }
+  return merged;
 }
 
 type SharedTransactionFilter = {
@@ -659,7 +608,7 @@ export async function listSharedFinanceTransactions(
   userId: Id<"users">,
   scopeArgs: ScopeArgs,
   filter: SharedTransactionFilter,
-): Promise<FinanceTransactionRow[]> {
+): Promise<ExpandedLine[]> {
   const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
   const rows = collectSharedDocs(snapshots, (snapshot) => snapshot.transactions)
     .map(coerceTransactionFromDoc)
@@ -667,29 +616,52 @@ export async function listSharedFinanceTransactions(
     .filter((doc) => !doc.deletedAt)
     .filter((doc) => !isDraftSplit(doc));
 
-  let filtered = rows;
+  // Filter `accountId` / `splitGroupId` on the parent rows before
+  // expansion; a parent that doesn't match is dropped. `categoryId` and
+  // `kind` are checked after expansion so a split parent whose children
+  // match the filter still appears.
+  let prefiltered = rows;
 
   if (filter.accountId) {
-    filtered = filtered.filter((row) => row.accountId === filter.accountId || row.toAccountId === filter.accountId);
-  }
-
-  if (filter.categoryId) {
-    filtered = filtered.filter((row) => row.categoryId === filter.categoryId);
-  }
-
-  if (filter.kind) {
-    filtered = filtered.filter((row) => row.kind === filter.kind);
+    prefiltered = prefiltered.filter(
+      (row) => row.accountId === filter.accountId || row.toAccountId === filter.accountId,
+    );
   }
 
   if (filter.splitGroupId) {
-    filtered = filtered.filter((row) => row.splitGroupId === filter.splitGroupId);
+    prefiltered = prefiltered.filter((row) => row.splitGroupId === filter.splitGroupId);
   }
 
   if (filter.monthKey) {
     const { startMs, endMsExclusive } = getMonthRange(filter.monthKey);
-    filtered = filtered.filter((row) => row.occurredAt >= startMs && row.occurredAt < endMsExclusive);
+    prefiltered = prefiltered.filter(
+      (row) => row.occurredAt >= startMs && row.occurredAt < endMsExclusive,
+    );
   }
 
-  filtered.sort((a, b) => b.occurredAt - a.occurredAt);
-  return filtered.slice(0, MAX_LIST_TRANSACTIONS).map(({ deletedAt: _deletedAt, ...rest }) => rest);
+  // Dedupe by parentId and expand.
+  const seen = new Set<string>();
+  const deduped: FinanceTransactionRow[] = [];
+  for (const row of prefiltered) {
+    if (seen.has(row._id)) continue;
+    seen.add(row._id);
+    deduped.push(row);
+  }
+  if (deduped.length === 0) return [];
+
+  const itemsByParent = await batchLoadSplitItems(ctx, deduped.map((r) => r._id));
+  let lines = expandSplits(
+    deduped as unknown as ReadonlyArray<Doc<"finance_transactions">>,
+    itemsByParent,
+  );
+
+  if (filter.categoryId) {
+    lines = lines.filter((line) => line.categoryId === filter.categoryId);
+  }
+  if (filter.kind) {
+    lines = lines.filter((line) => line.kind === filter.kind);
+  }
+
+  lines.sort((a, b) => b.occurredAt - a.occurredAt);
+  return lines.slice(0, MAX_LIST_TRANSACTIONS);
 }

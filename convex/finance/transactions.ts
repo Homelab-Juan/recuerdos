@@ -13,4 +13,12 @@ export {
 } from "./splits";
 export type { ExpandedLine, SplitConflictData } from "./splits";
 export type { FinanceTransactionData, FinanceTransactionKind, FinanceSplitStatus } from "./transactionHelpers";
-export { TRANSACTION_KINDS, coerceTransactionFromDoc, listFinanceTransactionsInMonth, listFinanceTransactionsInMonthUpTo, listAllFinanceTransactions, listAllFinanceTransactionsUpTo } from "./transactionHelpers";
+export {
+  TRANSACTION_KINDS,
+  coerceTransactionFromDoc,
+  listFinanceTransactionsInMonth,
+  listFinanceTransactionsInMonthUpTo,
+  listAllFinanceTransactions,
+  listAllFinanceTransactionsUpTo,
+  listSharedFinanceTransactions,
+} from "./transactionHelpers";
