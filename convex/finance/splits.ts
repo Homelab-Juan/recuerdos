@@ -117,7 +117,7 @@ async function assertParentSplittable(parent: Doc<"finance_transactions">): Prom
     throw new Error("Solo se pueden dividir gastos e ingresos");
   }
   if (parent.recurringId) {
-    throw new Error("split_blocked_recurring");
+    throw new Error("No se pueden dividir movimientos recurrentes");
   }
   if (parent.splitGroupId) {
     throw new Error(
