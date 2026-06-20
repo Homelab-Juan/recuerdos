@@ -373,7 +373,7 @@ export function PresupuestoScreen() {
       {tab === 'bubbles' ? (
         <Screen
           safeAreaEdges={['left', 'right']}
-          scrollable={viewMode === 'list'}
+          scrollable
         >
           {bubblesContent}
         </Screen>

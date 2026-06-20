@@ -1,7 +1,7 @@
+import { Users } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { Caption } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 
 export type SharedBadgeProps = {
@@ -10,42 +10,20 @@ export type SharedBadgeProps = {
 
 export function SharedBadge({ compact = false }: SharedBadgeProps) {
   const { colors } = useTheme();
+  const size = compact ? 18 : 22;
   return (
     <View
-      style={[
-        styles.badge,
-        compact ? styles.badgeCompact : styles.badgeRegular,
-        {
-          backgroundColor: colors.primarySoft ?? colors.card,
-          borderColor: colors.primary,
-        },
-      ]}
+      style={styles.badge}
+      accessibilityRole="image"
+      accessibilityLabel={t('finance.shared_badge')}
     >
-      <Caption color="primary" style={styles.label}>
-        {t('finance.shared_badge')}
-      </Caption>
+      <Users size={size} color={colors.subtext} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   badge: {
-    alignSelf: 'flex-start',
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  badgeRegular: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    marginLeft: 6,
-  },
-  badgeCompact: {
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-  },
-  label: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.4,
+    alignSelf: 'center',
   },
 });

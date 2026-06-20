@@ -1,6 +1,7 @@
 import { useHomeData } from './hooks/useHomeData';
+import { useResponsiveLayout } from '@/hooks';
 import { ProtectedRoute } from '@/lib/auth/authClient';
-import { Body, Caption, Card, ScreenHeader, TitleM } from '@/ui/components';
+import { Body, Caption, Card, TitleM } from '@/ui/components';
 import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useRouter } from 'expo-router';
@@ -12,6 +13,8 @@ function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { domainCards } = useHomeData();
+  const { singleColumn } = useResponsiveLayout();
+  const cardWidth = singleColumn ? '100%' : '48%';
 
   const openDomain = (card: { href?: string; title: string }) => {
     if (card.href) {
@@ -25,11 +28,9 @@ function HomeScreen() {
   return (
     <Screen scrollable>
       <Stack space={16}>
-        <ScreenHeader title={t('home.title')} subtitle={t('home.subtitle')} />
-
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 }}>
           {domainCards.map((card) => (
-            <View key={card.id} style={{ width: '48.2%' }}>
+            <View key={card.id} style={{ width: cardWidth as `${number}%` | '100%' }}>
               <Card>
                 <Pressable onPress={() => openDomain(card)} accessibilityRole="button">
                   <Card.Content>

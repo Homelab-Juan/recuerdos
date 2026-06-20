@@ -50,7 +50,14 @@ export function OverviewScreen() {
         <ThemedCard style={styles.totalCard}>
           <View style={styles.totalHeader}>
             <Body style={[styles.totalLabel, { color: colors.subtext }]}>{t('finance.total').toUpperCase()}</Body>
-            <Text style={[styles.totalAmount, { color: colors.text }]}>{formatFinanceAmount(netWorth)}</Text>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              style={[styles.totalAmount, { color: colors.text }]}
+            >
+              {formatFinanceAmount(netWorth)}
+            </Text>
           </View>
           <View style={styles.balanceGrid}>
             <StatCard
@@ -201,8 +208,11 @@ const styles = StyleSheet.create({
   },
   totalHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'baseline',
+    rowGap: 4,
+    columnGap: 8,
     paddingHorizontal: 16,
     paddingTop: 2,
     paddingBottom: 12,
@@ -214,6 +224,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     letterSpacing: -0.5,
+    flexShrink: 1,
   },
   balanceGrid: {
     flexDirection: 'row',

@@ -1,4 +1,5 @@
 import { t } from '@/i18n';
+import { useResponsiveLayout } from '@/hooks';
 import { Body, Button, Caption, EmptyState, Micro, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
@@ -207,6 +208,7 @@ export function PlanificacionTabContent() {
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
   const router = useRouter();
+  const { singleColumn } = useResponsiveLayout();
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
   const loanForm = useLoanForm();
@@ -279,12 +281,12 @@ export function PlanificacionTabContent() {
 
   return (
     <>
-      <View style={[styles.sectionHeader, { marginTop: 16 }]}>
+      <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 16 }]}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
         <Button label={t('finance.manage_categories')} variant="secondary" fullWidth={false} onPress={() => router.push('/finance/categorias')} />
       </View>
 
-      <View style={[styles.sectionHeader, { marginTop: 24 }]}>
+      <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring').toUpperCase()}</Micro>
         <Button label={`+ ${t('finance.add_recurring')}`} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
       </View>
@@ -307,7 +309,7 @@ export function PlanificacionTabContent() {
         );
       })}
 
-      <View style={[styles.sectionHeader, { marginTop: 24 }]}>
+      <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.loans').toUpperCase()}</Micro>
         <Button label={`+ ${t('finance.add_loan')}`} variant="secondary" fullWidth={false} onPress={openLoanModal} />
       </View>
@@ -336,7 +338,7 @@ export function PlanificacionTabContent() {
             })}
             {archivedLoans.length > 0 && (
               <>
-                <View style={[styles.sectionHeader, { marginTop: 24 }]}>
+                <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>
                   <Micro color="subtext" style={styles.sectionTitle}>{t('common.archived').toUpperCase()}</Micro>
                 </View>
                 {archivedLoans.map((loan: LoanRow) => {
@@ -379,10 +381,17 @@ export function PlanificacionTabContent() {
 const styles = StyleSheet.create({
   sectionHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
     marginBottom: 10,
+    rowGap: 8,
+    columnGap: 8,
+  },
+  sectionHeaderStacked: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
   },
   sectionTitle: {
     letterSpacing: 1,

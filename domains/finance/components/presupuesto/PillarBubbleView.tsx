@@ -6,7 +6,6 @@ import { Body } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 
 import type { PillarView, PillarViewRow } from '../../hooks/usePillarBubbleView';
-import { formatFinanceAmount } from '../../utils';
 import { Bubble } from '../Bubble';
 import { SharedBadge } from './SharedBadge';
 
@@ -18,13 +17,6 @@ export type PillarBubbleViewProps = {
 };
 
 type BubbleLayout = { x: number; y: number; r: number };
-
-const PILLAR_DOTS: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
-  income: '🟢',
-  expense: '🔴',
-  savings: '🔵',
-  investment: '🟠',
-};
 
 function computeLayout(
   centerAmount: number,
@@ -193,34 +185,6 @@ export function PillarBubbleView({
     }
   }, []);
 
-  const tabsContent = (
-    <View style={styles.tabs}>
-      <Body style={styles.tabsSummary}>
-        {(['income', 'expense', 'savings', 'investment'] as const).map((p, i) => {
-          const totals = view.totalsByPillar[p];
-          const label =
-            p === 'income'
-              ? t('finance.budget_income')
-              : p === 'expense'
-              ? t('finance.expense')
-              : p === 'savings'
-              ? t('finance.budget_savings')
-              : t('finance.budget_investments');
-          const dot = PILLAR_DOTS[p];
-          return (
-            <Body key={p} style={styles.tabsPillarItem}>
-              <Body style={styles.tabsPillarDot}>{dot}</Body> {label}{' '}
-              <Body color="subtext" style={styles.tabsPillarAmount}>
-                {formatFinanceAmount(totals.realized)} / {formatFinanceAmount(totals.planned)}
-              </Body>
-              {i < 3 ? <Body color="subtext" style={styles.tabsSeparator}> · </Body> : null}
-            </Body>
-          );
-        })}
-      </Body>
-    </View>
-  );
-
   if (peripheral.length === 0) {
     return (
       <View style={[styles.container, styles.emptyHint]}>
@@ -253,7 +217,6 @@ export function PillarBubbleView({
 
   return (
     <View style={styles.container}>
-      {tabsContent}
       {view.rows.some((r) => r.isShared) ? (
         <View style={styles.sharedCorner}>
           <SharedBadge compact />
@@ -334,36 +297,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   bubbleArea: {
-    flex: 1,              // ← THE FIX: fills remaining space after tabs, stable height, no feedback loop
+    flex: 1,              // ← THE FIX: fills remaining space, stable height, no feedback loop
     position: 'relative',
-  },
-  tabs: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 12,
-    paddingBottom: 8,
-  },
-  tabsSummary: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    fontSize: 11,
-  },
-  tabsPillarItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  tabsPillarDot: {
-    fontSize: 8,
-  },
-  tabsPillarAmount: {
-    fontSize: 11,
-    opacity: 0.6,
-  },
-  tabsSeparator: {
-    fontSize: 11,
-    marginHorizontal: 4,
   },
   sharedCorner: {
     position: 'absolute',
