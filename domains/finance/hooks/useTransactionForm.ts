@@ -87,8 +87,8 @@ export type UseTransactionFormReturn = {
   // Actions
   setEditingTransaction: (tx: FinanceTransactionRowItem) => void;
   resetForm: () => void;
-  onSubmit: () => Promise<boolean>;
-  handleDelete: () => Promise<boolean>;
+  onSubmit: () => Promise<Id<'finance_transactions'> | null>;
+  handleDelete: () => Promise<Id<'finance_transactions'> | null>;
 
   // State
   isSubmitting: boolean;
@@ -166,8 +166,17 @@ export function useTransactionForm(
   );
 
   const setEditingTransaction = useCallback((tx: FinanceTransactionRowItem) => {
+    // For a split child row, the editor should target the parent
+    // (children don't have their own editable transaction — the
+    // parent is the row the user "tapped"). The composite `tx.tx.id`
+    // is `${parentId}::${itemId}`; we resolve it back to the parent
+    // id here so downstream code (form.editingId, useSplitItems,
+    // updateTransaction) sees a real transaction id.
+    const targetId = (tx.tx.isSplitChild && tx.tx.parentId ? tx.tx.parentId : tx.tx.id) as Id<'finance_transactions'>;
     devFinanceLog('setEditingTransaction_called', {
       txId: tx.tx.id,
+      parentId: tx.tx.parentId,
+      targetId,
       amount: tx.tx.amount,
       amountType: typeof tx.tx.amount,
       amountString: String(tx.tx.amount),
@@ -175,7 +184,7 @@ export function useTransactionForm(
       dayKey: tx.tx.dayKey,
     });
     setFormState({
-      editingId: tx.tx.id,
+      editingId: targetId,
       dayKey: tx.tx.dayKey,
       kind: tx.tx.kind,
       accountId: tx.tx.accountId,
@@ -192,11 +201,11 @@ export function useTransactionForm(
     const amount = Number.parseFloat(formState.amountText.replace(',', '.'));
     if (!formState.accountId || !Number.isFinite(amount) || amount <= 0) {
       setError('Selecciona una cuenta y un importe válido.');
-      return false;
+      return null;
     }
     if (formState.kind === 'transfer' && (!formState.toAccountId || formState.accountId === formState.toAccountId)) {
       setError('Selecciona una cuenta de destino diferente.');
-      return false;
+      return null;
     }
 
     setIsSubmitting(true);
@@ -227,17 +236,21 @@ export function useTransactionForm(
         ...(formState.storeId ? { storeId: formState.storeId } : {}),
       };
 
+      let result: { id: Id<'finance_transactions'> } | null = null;
       if (formState.editingId) {
-        const result = await updateTransactionMutation({ transactionId: formState.editingId, ...payload });
-        devFinanceLog('form_update_ok', { ms: Date.now() - t0, result });
+        const updateResult = await updateTransactionMutation({ transactionId: formState.editingId, ...payload });
+        devFinanceLog('form_update_ok', { ms: Date.now() - t0, result: updateResult });
+        result = { id: formState.editingId };
       } else {
-        const result = await createTransactionMutation(payload);
-        devFinanceLog('form_create_ok', { ms: Date.now() - t0, result });
+        const createResult = await createTransactionMutation(payload);
+        devFinanceLog('form_create_ok', { ms: Date.now() - t0, result: createResult });
+        // createTransaction returns { id: eventId }.
+        result = createResult as { id: Id<'finance_transactions'> };
       }
 
       setFormState(initialFormState);
       devFinanceLog('form_submit_done', { ms: Date.now() - t0 });
-      return true;
+      return result?.id ?? null;
     } catch (e) {
       devFinanceLog('form_submit_fail', { ms: Date.now() - t0, error: String(e) });
       const errorMessage = e instanceof Error ? e.message : (typeof e === 'object' && e !== null && 'message' in e ? String(e.message) : 'Failed to save transaction');
@@ -249,25 +262,25 @@ export function useTransactionForm(
             ? 'El saldo inicial no se puede eliminar, solo modificar'
             : errorMessage;
       setError(userFriendlyMessage);
-      return false;
+      return null;
     } finally {
       setIsSubmitting(false);
     }
   }, [formState, createTransactionMutation, updateTransactionMutation, groupId]);
 
   const handleDelete = useCallback(async () => {
-    if (!formState.editingId || !onDelete) return false;
+    if (!formState.editingId || !onDelete) return null;
     setIsSubmitting(true);
     setError(null);
     try {
       await onDelete(formState.editingId);
       setFormState(initialFormState);
-      return true;
+      return formState.editingId;
     } catch (e) {
       devFinanceLog('form_delete_fail', { error: String(e) });
       const errorMessage = e instanceof Error ? e.message : 'Failed to delete transaction';
       setError(errorMessage);
-      return false;
+      return null;
     } finally {
       setIsSubmitting(false);
     }

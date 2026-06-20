@@ -3,7 +3,6 @@ import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
 import { Body, Button, Chip, EmptyState, Micro, ScrollableNav } from '@/ui/components';
 import { FilterActiveBadge } from '@/ui/components/sheets/FilterActiveBadge';
-import { Sheet } from '@/ui/components/sheets/Sheet';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -59,6 +58,19 @@ function FilterChip({
   );
 }
 
+// Snapshot of the parent transaction that the split editor opens
+// against. Built from the form values at the moment the user opens
+// the split flow (either from the editor body button for an existing
+// transaction, or from the editor's "Save and split" for a new one).
+type SplitParentSnapshot = {
+  id: Id<'finance_transactions'>;
+  name?: string;
+  amount: number;
+  accountName: string;
+  dayKey: string;
+  kind: 'expense' | 'income';
+};
+
 export function MovimientosScreen() {
   const { colors, themeName } = useTheme();
   const isModern = themeName === 'modern';
@@ -81,17 +93,13 @@ export function MovimientosScreen() {
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [isFiltersSheetOpen, setIsFiltersSheetOpen] = useState(false);
   const [filtersState, setFiltersState] = useState<FiltersSheetState>(EMPTY_FILTERS);
-  // Split state. The long-press menu sheet is shown when the user
-  // long-presses a row; the split editor is shown after they pick
-  // "Split" / "Edit split" from that menu. The conflict modal is
-  // shown when the server rejects a save with a stale ETag.
-  const [longPressed, setLongPressed] = useState<FlatTransaction | null>(null);
-  const [splittingFor, setSplittingFor] = useState<{
-    parentId: Id<'finance_transactions'>;
-    parentUpdatedAt?: number;
-  } | null>(null);
+
+  // The split editor's parent snapshot. Non-null while the split
+  // sheet is open. The editor's onSplit callback builds this from
+  // the form values and the freshly-saved (or existing) transaction
+  // id.
+  const [splitParent, setSplitParent] = useState<SplitParentSnapshot | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
-  const [editingExistingSplit, setEditingExistingSplit] = useState(false);
   const listRef = useRef<SectionList<FlatTransaction, FinanceTransactionSection>>(null);
 
   const openNewTransaction = useCallback(() => {
@@ -111,6 +119,43 @@ export function MovimientosScreen() {
     form.resetForm();
     setIsTransactionModalOpen(false);
   }, [form]);
+
+  // Build a SplitParentSnapshot from the editor's snapshot. The
+  // editor passes us the just-confirmed form values via the second
+  // arg of `onSplit`. For existing transactions these come from the
+  // row the user tapped; for new ones they come from the form the
+  // user just submitted.
+  const handleOpenSplit = useCallback(
+    (
+      id: Id<'finance_transactions'>,
+      snapshot: {
+        name: string;
+        amountText: string;
+        accountId: Id<'finance_accounts'> | undefined;
+        dayKey: string;
+        kind: 'income' | 'expense' | 'transfer' | 'initial_balance';
+      },
+    ) => {
+      const amount = Number.parseFloat(snapshot.amountText.replace(',', '.')) || 0;
+      const accountName = accountMap.get(String(snapshot.accountId)) ?? '';
+      const kind: 'expense' | 'income' = snapshot.kind === 'income' ? 'income' : 'expense';
+      setSplitParent({
+        id,
+        ...(snapshot.name.trim() ? { name: snapshot.name } : {}),
+        amount,
+        accountName,
+        dayKey: snapshot.dayKey,
+        kind,
+      });
+      setIsTransactionModalOpen(false);
+    },
+    [accountMap],
+  );
+
+  const closeSplitSheet = useCallback(() => {
+    setSplitParent(null);
+    setConflictOpen(false);
+  }, []);
 
   const sections = useMemo<FinanceTransactionSection[]>(
     () => {
@@ -234,87 +279,12 @@ export function MovimientosScreen() {
           <FinanceTransactionRow
             {...item}
             onEdit={() => openTransactionForEdit(item)}
-            onLongPress={() => setLongPressed(item)}
           />
         </View>
       );
     },
     [openTransactionForEdit],
   );
-
-  // ── Split menu / sheet wiring ────────────────────────────────────────
-  //
-  // The "long-press menu" is a small Sheet with `mode="detail"`. The
-  // user can pick "Split" / "Edit split" / "Un-split" depending on the
-  // row's type. Picking an option closes the menu and opens the
-  // SplitTransactionSheet (or, for un-split, the sheet itself is
-  // skipped and the mutation runs directly from the menu).
-
-  const longPressedTx = longPressed?.tx;
-  const canSplitThisRow = !!longPressedTx && !longPressedTx.recurringId && !longPressedTx.isSplitChild &&
-    (longPressedTx.kind === 'expense' || longPressedTx.kind === 'income');
-  const isLongPressedSplitChild = !!longPressedTx?.isSplitChild;
-  const isLongPressedParent = !!longPressedTx && !longPressedTx.isSplitChild && longPressedTx.amount > 0;
-
-  const menuActions = useMemo(() => {
-    const actions: Array<{ label: string; onPress: () => void; variant?: 'primary' | 'secondary' }> = [];
-    if (canSplitThisRow) {
-      actions.push({
-        label: t('finance.split_transaction'),
-        onPress: () => {
-          if (!longPressedTx) return;
-          setSplittingFor({ parentId: longPressedTx.id });
-          setEditingExistingSplit(false);
-        },
-        variant: 'primary',
-      });
-    }
-    if (isLongPressedParent) {
-      actions.push({
-        label: t('finance.edit_split'),
-        onPress: () => {
-          if (!longPressedTx) return;
-          setSplittingFor({ parentId: longPressedTx.id });
-          setEditingExistingSplit(true);
-        },
-      });
-      actions.push({
-        label: t('finance.un_split'),
-        onPress: () => {
-          if (!longPressedTx) return;
-          setSplittingFor({ parentId: longPressedTx.id });
-          setEditingExistingSplit(true);
-        },
-      });
-    }
-    if (isLongPressedSplitChild && longPressedTx?.parentId) {
-      actions.push({
-        label: t('finance.edit_split'),
-        onPress: () => {
-          if (!longPressedTx?.parentId) return;
-          setSplittingFor({ parentId: longPressedTx.parentId });
-          setEditingExistingSplit(true);
-        },
-      });
-    }
-    actions.push({ label: t('common.cancel'), onPress: () => setLongPressed(null) });
-    return actions;
-  }, [canSplitThisRow, isLongPressedParent, isLongPressedSplitChild, longPressedTx]);
-
-  const splitSheetParent = useMemo(() => {
-    if (!splittingFor || !longPressed) return null;
-    const id = splittingFor.parentId;
-    const accountId = longPressed.tx.accountId;
-    const accountName = accountMap.get(String(accountId)) ?? '';
-    return {
-      id,
-      name: longPressed.tx.name,
-      amount: longPressed.tx.amount,
-      accountName,
-      dayKey: longPressed.tx.dayKey,
-      kind: (longPressed.tx.kind === 'income' ? 'income' : 'expense') as 'income' | 'expense',
-    };
-  }, [splittingFor, longPressed, accountMap]);
 
   if (isLoading) {
     return (
@@ -351,12 +321,7 @@ export function MovimientosScreen() {
         onClose={closeTransactionModal}
         form={form}
         allowInitialBalance={!hasTransactions}
-        onEditSplit={() => {
-          if (!form.editingId) return;
-          setSplittingFor({ parentId: form.editingId });
-          setEditingExistingSplit(true);
-          setIsTransactionModalOpen(false);
-        }}
+        onSplit={handleOpenSplit}
       />
 
       <FiltersSheet
@@ -367,45 +332,20 @@ export function MovimientosScreen() {
         onClear={() => setFiltersState(EMPTY_FILTERS)}
       />
 
-      <Sheet
-        visible={!!longPressed}
-        onClose={() => setLongPressed(null)}
-        mode="detail"
-        title={longPressedTx?.name ?? longPressed?.categoryName ?? t('finance.transaction_singular')}
-        footerActions={{ actions: menuActions }}
-      >
-        <Body>
-          {longPressedTx?.isSplitChild
-            ? t('finance.split_subtitle').replace('{category}', longPressed?.categoryName ?? '')
-            : longPressedTx?.name ?? longPressed?.categoryName ?? ''}
-        </Body>
-      </Sheet>
-
-      {splitSheetParent ? (
+      {splitParent ? (
         <SplitTransactionSheet
           visible={true}
-          onClose={() => {
-            setSplittingFor(null);
-            setLongPressed(null);
-          }}
-          parent={splitSheetParent}
+          onClose={closeSplitSheet}
+          parent={splitParent}
           parentCategories={categoryTreeForSelector}
-          onConflict={() => {
-            setConflictOpen(true);
-          }}
-          onSaved={() => {
-            setSplittingFor(null);
-            setLongPressed(null);
-            setEditingExistingSplit(false);
-          }}
+          onConflict={() => setConflictOpen(true)}
+          onSaved={closeSplitSheet}
         />
       ) : null}
 
       <SplitTransactionConflictModal
         visible={conflictOpen}
-        onReload={() => {
-          setConflictOpen(false);
-        }}
+        onReload={() => setConflictOpen(false)}
         onKeepEditing={() => setConflictOpen(false)}
       />
     </>

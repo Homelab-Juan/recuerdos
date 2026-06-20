@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
 import { DataCard } from '@/ui/components/DataCard';
 import { Pencil } from 'lucide-react-native';
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { FinanceTransactionRowItem } from '../../types/finance.types';
 import { formatFinanceTransactionAmount } from '../../utils';
@@ -10,7 +10,6 @@ import { SplitBadge } from './SplitBadge';
 type FinanceTransactionRowProps = FinanceTransactionRowItem & {
   style?: StyleProp<ViewStyle>;
   onEdit?: () => void;
-  onLongPress?: () => void;
   splitCount?: number;
 };
 
@@ -21,7 +20,6 @@ export function FinanceTransactionRow({
   storeName,
   style,
   onEdit,
-  onLongPress,
   splitCount,
 }: FinanceTransactionRowProps) {
   const title = tx.isSplitChild
@@ -46,11 +44,7 @@ export function FinanceTransactionRow({
       : storeName;
 
   return (
-    <Pressable
-      style={style}
-      onLongPress={onLongPress}
-      delayLongPress={350}
-    >
+    <View style={style}>
       <DataCard
         density="compact"
         title={title}
@@ -80,6 +74,6 @@ export function FinanceTransactionRow({
           <SplitBadge count={splitCount} />
         </View>
       ) : null}
-    </Pressable>
+    </View>
   );
 }

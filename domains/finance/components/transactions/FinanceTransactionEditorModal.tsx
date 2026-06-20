@@ -33,17 +33,34 @@ function getKindLabel(kind: FinanceKindFull): string {
   }
 }
 
+type SplitSnapshot = {
+  name: string;
+  amountText: string;
+  accountId: Id<'finance_accounts'> | undefined;
+  dayKey: string;
+  kind: FinanceKindFull;
+};
+
 type FinanceTransactionEditorModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseTransactionFormReturn;
   allowInitialBalance?: boolean;
   /**
-   * Called when the user taps "Edit split" from inside the editor. The
-   * caller is expected to open the SplitTransactionSheet. The editor
-   * stays mounted until the caller closes it.
+   * Called when the user wants to open the split editor for a
+   * transaction. The first argument is the transaction id to split:
+   * for existing transactions it's `form.editingId`; for a brand-new
+   * transaction the editor saves the form first and then passes the
+   * freshly created id. The second argument is a snapshot of the
+   * form values the user just confirmed — the caller needs it to
+   * build the split sheet's parent header (the form is reset right
+   * after the save, so reading it from the form afterwards would
+   * return the empty initial state).
+   *
+   * The caller is expected to open the `SplitTransactionSheet`. The
+   * editor closes itself once the save succeeds.
    */
-  onEditSplit?: () => void;
+  onSplit?: (transactionId: Id<'finance_transactions'>, snapshot: SplitSnapshot) => void;
 };
 
 export function FinanceTransactionEditorModal({
@@ -51,7 +68,7 @@ export function FinanceTransactionEditorModal({
   onClose,
   form,
   allowInitialBalance = false,
-  onEditSplit,
+  onSplit,
 }: FinanceTransactionEditorModalProps) {
   const { colors } = useTheme();
   // The editor always edits the parent transaction. When the parent
@@ -68,13 +85,38 @@ export function FinanceTransactionEditorModal({
 
   const handleSubmit = React.useCallback(async () => {
     devFinanceLog('modal_submit_clicked', { editingId: form.editingId, kind: form.kind, amountText: form.amountText });
-    const success = await form.onSubmit();
-    devFinanceLog('modal_submit_result', { success, editingId: form.editingId });
-    if (success) {
+    const transactionId = await form.onSubmit();
+    devFinanceLog('modal_submit_result', { transactionId, editingId: form.editingId });
+    if (transactionId) {
       devFinanceLog('modal_closing', { reason: 'submit_success' });
       onClose();
     }
   }, [form, onClose]);
+
+  // "Save and split" — used when the user is creating a brand-new
+  // transaction and wants to split it in the same flow. Validates +
+  // saves the form via `form.onSubmit`; if the save succeeds, the
+  // hook returns the new transaction id and we hand it (plus a
+  // snapshot of the form values) to the caller to open the split
+  // sheet. If the save fails, the editor stays open with the form's
+  // error message.
+  const captureSnapshot = React.useCallback((): SplitSnapshot => ({
+    name: form.name,
+    amountText: form.amountText,
+    accountId: form.accountId,
+    dayKey: form.dayKey,
+    kind: form.kind,
+  }), [form.name, form.amountText, form.accountId, form.dayKey, form.kind]);
+
+  const handleSaveAndSplit = React.useCallback(async () => {
+    if (!onSplit) return;
+    const snapshot = captureSnapshot();
+    const newId = await form.onSubmit();
+    if (newId) {
+      onSplit(newId, snapshot);
+      onClose();
+    }
+  }, [form, onSplit, onClose, captureSnapshot]);
 
   React.useEffect(() => {
     if (visible) {
@@ -105,6 +147,17 @@ export function FinanceTransactionEditorModal({
   const showToAccount = form.kind === 'transfer' && toAccountOptions.length > 0;
   const showDelete = !!form.editingId && form.kind !== 'initial_balance';
 
+  // The split entry point is contextual:
+  //  - editing an existing non-split, non-recurring, expense/income:
+  //    "Split this transaction" button in the body.
+  //  - creating a new expense/income transaction: "Save and split"
+  //    button in the body.
+  //  - split parent: read-only mode with "Edit split" in the footer.
+  const canSplit = !!onSplit && (form.kind === 'expense' || form.kind === 'income');
+  const showSplitBodyButton = canSplit && !isSplitParent;
+  const showSaveAndSplit = canSplit && !form.editingId;
+  const showSplitExisting = canSplit && !!form.editingId && !isSplitParent;
+
   if (isSplitParent) {
     return (
       <Sheet
@@ -117,7 +170,7 @@ export function FinanceTransactionEditorModal({
           cancel: { onPress: onClose },
           save: {
             onPress: () => {
-              onEditSplit?.();
+              if (form.editingId) onSplit?.(form.editingId, captureSnapshot());
             },
             label: t('finance.edit_split'),
             disabled: form.isSubmitting,
@@ -157,7 +210,9 @@ export function FinanceTransactionEditorModal({
           label={t('finance.edit_split')}
           variant="primary"
           fullWidth
-          onPress={() => onEditSplit?.()}
+          onPress={() => {
+            if (form.editingId) onSplit?.(form.editingId, captureSnapshot());
+          }}
         />
       </Sheet>
     );
@@ -255,6 +310,42 @@ export function FinanceTransactionEditorModal({
           />
         </SheetSection>
       ) : null}
+
+      {showSplitBodyButton ? (
+        <SheetSection label={t('finance.split_transaction').toUpperCase()}>
+          <Body color="subtext" style={styles.splitHint}>
+            {form.editingId
+              ? t('finance.split_existing_hint')
+              : t('finance.split_new_hint')}
+          </Body>
+          <Button
+            label={
+              showSaveAndSplit
+                ? t('finance.save_and_split')
+                : t('finance.split_this_transaction')
+            }
+            variant="standard"
+            fullWidth
+            disabled={form.isSubmitting}
+            onPress={() => {
+              if (showSaveAndSplit) {
+                void handleSaveAndSplit();
+              } else if (form.editingId) {
+                onSplit?.(form.editingId, captureSnapshot());
+                onClose();
+              }
+            }}
+          />
+        </SheetSection>
+      ) : null}
     </Sheet>
   );
 }
+
+const styles = {
+  splitHint: {
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 4,
+  },
+} as const;
