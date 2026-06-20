@@ -29,18 +29,13 @@ import {
 import { useFinanceScope } from '../hooks/useFinanceScope';
 import { api, type Id } from '@/lib/convex/queries';
 import type { PillarViewRow } from '../hooks/usePillarBubbleView';
+import { formatFinanceMonthLabel } from '../utils';
 
 function toMonthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function formatMonthLabel(monthKey: string): string {
-  const [y, m] = monthKey.split('-').map(Number);
-  if (!Number.isFinite(y) || !Number.isFinite(m)) return monthKey;
-  const mm = String(m).padStart(2, '0');
-  const yy = String(y).slice(-2);
-  return `${mm}/${yy}`;
-}
+const formatMonthLabel = (monthKey: string) => formatFinanceMonthLabel(monthKey, 'picker');
 
 type ViewMode = 'bubble' | 'list';
 

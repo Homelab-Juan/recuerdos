@@ -51,14 +51,24 @@ export function formatFinanceTransactionAmount(amount: number, kind: FinanceTran
   return `${abs} €`;
 }
 
-export function formatFinanceMonthLabel(monthKey: string, format: 'short' | 'long' = 'long'): string {
+export function formatFinanceMonthLabel(monthKey: string, format: 'short' | 'long' | 'picker' = 'long'): string {
   const [year, monthNumber] = monthKey.split('-').map((part) => Number.parseInt(part, 10));
   if (!Number.isFinite(year) || !Number.isFinite(monthNumber)) return monthKey;
 
   const date = new Date(year, monthNumber - 1, 1);
   const locale = getLocale();
-  const monthName = new Intl.DateTimeFormat(locale, { month: format }).format(date);
   const yearStr = new Intl.DateTimeFormat(locale, { year: 'numeric' }).format(date);
+  const yearShort = String(year).slice(-2);
+
+  if (format === 'picker') {
+    // Compact picker format: "junio/26" — lowercase month name + 2-digit year.
+    const monthName = new Intl.DateTimeFormat(locale, { month: 'long' })
+      .format(date)
+      .toLowerCase();
+    return `${monthName}/${yearShort}`;
+  }
+
+  const monthName = new Intl.DateTimeFormat(locale, { month: format }).format(date);
 
   return locale === 'es' && format === 'long'
     ? `${monthName} de ${yearStr}`
