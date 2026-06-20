@@ -5,6 +5,12 @@ import { Keyboard, Platform, Modal as RNModal, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { getModalSurfaceStyle, MODAL_BODY_CONTENT_STYLE } from './modalStyles';
 
+/**
+ * @deprecated Use `Sheet` from `@/ui/components/sheets` instead. This
+ * minimal Modal is kept for backward compatibility; new code should use the
+ * Sheet primitive (see docs/implementation/finance-sheet-redesign.md).
+ */
+
 type ModalProps = {
   visible: boolean;
   onClose: () => void;

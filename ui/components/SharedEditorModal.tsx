@@ -17,6 +17,13 @@ import {
     getModalSurfaceStyle,
 } from './modalStyles';
 
+/**
+ * @deprecated Use `Sheet` from `@/ui/components/sheets` instead. This
+ * shared base is kept as the implementation of Sheet and for any
+ * backward-compat callers; new code should use the Sheet primitive (see
+ * docs/implementation/finance-sheet-redesign.md).
+ */
+
 type SharedEditorModalProps = {
   visible: boolean;
   title: string;
