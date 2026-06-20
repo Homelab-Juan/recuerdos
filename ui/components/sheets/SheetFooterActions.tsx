@@ -5,7 +5,7 @@ import { View, type ViewStyle } from 'react-native';
 type EditFooter = {
   layout: 'edit';
   cancel: { onPress: () => void; label?: string };
-  save: { onPress: () => void; label: string; disabled?: boolean; loading?: boolean; variant?: 'primary' | 'standard' };
+  save?: { onPress: () => void; label: string; disabled?: boolean; loading?: boolean; variant?: 'primary' | 'standard' };
   destructive?: { onPress: () => void; label: string; disabled?: boolean; loading?: boolean };
 };
 
@@ -56,15 +56,17 @@ export function SheetFooterActions(props: SheetFooterActionsProps) {
             fullWidth
           />
         </View>
-        <View style={{ ...FOOTER_BUTTON_BASE, flexGrow: hasDestructive ? 1 : 1.5 }}>
-          <Button
-            label={props.save.label}
-            variant={props.save.variant ?? 'primary'}
-            onPress={props.save.onPress}
-            disabled={props.save.disabled}
-            fullWidth
-          />
-        </View>
+        {props.save ? (
+          <View style={{ ...FOOTER_BUTTON_BASE, flexGrow: hasDestructive ? 1 : 1.5 }}>
+            <Button
+              label={props.save.label}
+              variant={props.save.variant ?? 'primary'}
+              onPress={props.save.onPress}
+              disabled={props.save.disabled}
+              fullWidth
+            />
+          </View>
+        ) : null}
       </View>
     );
   }

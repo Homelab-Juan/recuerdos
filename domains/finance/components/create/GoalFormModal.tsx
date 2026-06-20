@@ -1,11 +1,13 @@
 import { t } from "@/i18n";
-import { Body, Button, Input, SharedEditorModal } from "@/ui/components";
+import { Input } from "@/ui/components";
 import { useTheme } from "@/ui/theme";
-import { useMemo } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { ChipGroup } from "@/ui/components/sheets/ChipGroup";
+import { FieldRow } from "@/ui/components/sheets/FieldRow";
+import { Sheet } from "@/ui/components/sheets/Sheet";
+import { SheetSection } from "@/ui/components/sheets/SheetSection";
+import React from "react";
 
 import type { UseGoalFormReturn } from "../../hooks/useGoalForm";
-import { OptionChipGroup } from "../forms/OptionChipGroup";
 
 export type GoalFormModalProps = {
   visible: boolean;
@@ -27,98 +29,74 @@ export function GoalFormModal({
   form,
 }: GoalFormModalProps) {
   const { colors } = useTheme();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
-  const sheetWidth = Math.min(560, Math.max(320, windowWidth - horizontalPadding * 2));
-  const sheetMaxHeight = Math.max(380, windowHeight - 24);
-
-  const headerTitle = useMemo(
-    () => t("finance.goals_add"),
-    [],
-  );
 
   return (
-    <SharedEditorModal
+    <Sheet
       visible={visible}
-      title={headerTitle}
-      onClose={() => {
-        form.resetForm();
-        onClose();
-      }}
-      width={sheetWidth}
-      maxHeight={sheetMaxHeight}
-      bodyContentContainerStyle={{ gap: 16 }}
-      footer={(
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Button
-              label={t("common.cancel")}
-              variant="secondary"
-              onPress={onClose}
-              fullWidth
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button
-              label={t("common.create")}
-              variant="primary"
-              onPress={() =>
-                void form.handleSubmit().then((ok) => {
-                  if (ok) {
-                    if (onSuccess) onSuccess();
-                    onClose();
-                  }
-                })
+      onClose={onClose}
+      mode="edit"
+      title={t("finance.goals_add")}
+      error={form.error ?? null}
+      footerActions={{
+        cancel: { onPress: onClose },
+        save: {
+          onPress: () =>
+            void form.handleSubmit().then((ok) => {
+              if (ok) {
+                onSuccess?.();
+                onClose();
               }
-              disabled={form.isSubmitting}
-              fullWidth
-            />
-          </View>
-        </View>
-      )}
+            }),
+          label: t("common.create"),
+          disabled: form.isSubmitting,
+        },
+      }}
     >
-      <Input
-        label={t("finance.recurring_name")}
-        value={form.name}
-        onChangeText={form.setName}
-        placeholder={t("finance.goals_title")}
-      />
+      <SheetSection label={t("finance.recurring_name")}>
+        <Input
+          value={form.name}
+          onChangeText={form.setName}
+          placeholder={t("finance.goals_title")}
+          placeholderTextColor={colors.subtext}
+        />
+      </SheetSection>
 
-      <OptionChipGroup
-        label={t("finance.pillar")}
-        value={form.pillar}
-        onChange={(value) => form.setPillar(value as "savings" | "investment")}
-        options={PILLAR_OPTIONS as unknown as { value: string; label: string }[]}
-        selectedTint={colors.primary}
-      />
+      <SheetSection label={t("finance.pillar")}>
+        <ChipGroup<"savings" | "investment">
+          options={PILLAR_OPTIONS as unknown as { value: "savings" | "investment"; label: string }[]}
+          value={form.pillar}
+          onChange={(value) => form.setPillar(value)}
+        />
+      </SheetSection>
 
-      <Input
-        label={t("finance.goals_target_amount")}
-        value={form.targetAmount}
-        onChangeText={form.setTargetAmount}
-        placeholder="1500"
-        keyboardType="decimal-pad"
-      />
+      <SheetSection label={t("finance.goals_target_amount")}>
+        <Input
+          value={form.targetAmount}
+          onChangeText={form.setTargetAmount}
+          placeholder="1500"
+          keyboardType="decimal-pad"
+        />
+      </SheetSection>
 
-      <Input
-        label={t("finance.goals_deadline")}
-        value={form.deadline}
-        onChangeText={form.setDeadline}
-        placeholder="2026-12-01"
-        keyboardType="numbers-and-punctuation"
-        hint={t("finance.start_date")}
-      />
+      <SheetSection label={t("finance.goals_deadline")}>
+        <Input
+          value={form.deadline}
+          onChangeText={form.setDeadline}
+          placeholder="2026-12-01"
+          keyboardType="numbers-and-punctuation"
+          hint={t("finance.start_date")}
+        />
+      </SheetSection>
 
-      <Input
-        label={t("finance.goals_pace")}
-        value={form.pace}
-        onChangeText={form.setPace}
-        placeholder="100"
-        keyboardType="decimal-pad"
-        hint={t("finance.goals_pace_hint")}
-      />
-
-      {form.error ? <Body color="danger">{form.error}</Body> : null}
-    </SharedEditorModal>
+      <SheetSection label={t("finance.goals_pace")}>
+        <Input
+          value={form.pace}
+          onChangeText={form.setPace}
+          placeholder="100"
+          keyboardType="decimal-pad"
+          hint={t("finance.goals_pace_hint")}
+        />
+      </SheetSection>
+    </Sheet>
   );
 }

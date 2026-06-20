@@ -14,7 +14,7 @@ import {
 
 type EditFooter = {
   cancel: { onPress: () => void; label?: string };
-  save: { onPress: () => void; label: string; disabled?: boolean; loading?: boolean; variant?: 'primary' | 'standard' };
+  save?: { onPress: () => void; label: string; disabled?: boolean; loading?: boolean; variant?: 'primary' | 'standard' };
   destructive?: { onPress: () => void; label: string; disabled?: boolean; loading?: boolean };
 };
 
@@ -93,7 +93,7 @@ export function Sheet(props: SheetProps) {
           <SheetFooterActions
             layout="edit"
             cancel={fa.cancel}
-            save={fa.save}
+            {...(fa.save ? { save: fa.save } : {})}
             {...(fa.destructive ? { destructive: fa.destructive } : {})}
           />
         );

@@ -39,6 +39,13 @@ export type UseAccountFormReturn = {
   setInstallmentMonths: (value: string) => void;
   interestRate: string;
   setInterestRate: (value: string) => void;
+  /**
+   * Normalized display name for the account. Falls back to `name` for new
+   * accounts. Includes the temporary inline normalization for legacy
+   * data ("credito" → "Crédito"). This is consumed by the picker UI; the
+   * underlying mutation still receives the raw name.
+   */
+  displayName: string;
   error: string | null;
   isSubmitting: boolean;
   isDeleting: boolean;
@@ -245,6 +252,10 @@ export function useAccountForm(): UseAccountFormReturn {
     setInstallmentMonths,
     interestRate,
     setInterestRate,
+    // TODO(data-model): remove the inline normalization once the seed/
+    // migration cleans up legacy values like "credito" → "Crédito". The
+    // raw name is still sent to the mutation; only the UI is normalized.
+    displayName: name.trim().toLowerCase() === 'credito' ? 'Crédito' : name,
     error,
     isSubmitting,
     isDeleting,

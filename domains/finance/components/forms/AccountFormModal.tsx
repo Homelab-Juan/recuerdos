@@ -1,13 +1,20 @@
 import { t } from '@/i18n';
-import { Body, Button, Input, SharedEditorModal } from '@/ui/components';
+import type { Id } from '@/lib/convex/queries';
+import { Body, Input } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import { Alert, useWindowDimensions, View } from 'react-native';
+import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
+import { FieldRow } from '@/ui/components/sheets/FieldRow';
+import { PickerField } from '@/ui/components/sheets/PickerField';
+import { Sheet } from '@/ui/components/sheets/Sheet';
+import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { Trash2 } from 'lucide-react-native';
+import React from 'react';
+import { Pressable, View } from 'react-native';
 
 import type { UseAccountFormReturn } from '../../hooks/useAccountForm';
 import { FinanceAmountField } from './FinanceAmountField';
-import { OptionChipGroup } from './OptionChipGroup';
 
-type AccountOption = { id: string; name: string; type: string };
+type AccountOption = { id: Id<'finance_accounts'>; name: string; type: string };
 
 type AccountFormModalProps = {
   visible: boolean;
@@ -16,186 +23,192 @@ type AccountFormModalProps = {
   availableAccounts?: AccountOption[];
 };
 
+const ACCOUNT_TYPE_OPTIONS = [
+  { value: 'checking' as const, label: t('finance.account_type_checking') },
+  { value: 'savings' as const, label: t('finance.account_type_savings') },
+  { value: 'investment' as const, label: t('finance.account_type_investment') },
+  { value: 'credit' as const, label: t('finance.account_type_credit') },
+];
+
 export function AccountFormModal({ visible, onClose, form, availableAccounts = [] }: AccountFormModalProps) {
   const { colors } = useTheme();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
-  const verticalPadding = 12;
-  const sheetWidth = Math.min(560, Math.max(320, windowWidth - horizontalPadding * 2));
-  const sheetMaxHeight = Math.max(420, windowHeight - 24);
 
   const isReadOnly = form.isEditing && !form.isOwned;
   const isCredit = form.type === 'credit';
   const showInitialBalance = !form.isEditing && !isCredit;
+  const showDelete = form.isEditing && form.isOwned;
 
   const nonCreditAccounts = availableAccounts.filter((a) => a.type !== 'credit');
 
+  const title = !form.isEditing
+    ? t('finance.add_account')
+    : isReadOnly
+      ? t('finance.shared_account')
+      : t('finance.edit_account');
+
   const handleDeletePress = () => {
-    Alert.alert(
-      t('finance.delete_account_title'),
-      t('finance.delete_account_confirm'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('finance.delete_account_action'),
-          style: 'destructive',
-          onPress: async () => {
-            const ok = await form.handleDelete();
-            if (ok) onClose();
-          },
-        },
-      ],
-    );
+    if (form.handleDelete) {
+      void form.handleDelete().then((ok) => {
+        if (ok) onClose();
+      });
+    }
   };
 
-  const getTitle = () => {
-    if (!form.isEditing) return t('finance.add_account');
-    if (isReadOnly) return t('finance.shared_account');
-    return t('finance.edit_account');
-  };
+  const footerActions = React.useMemo(() => {
+    const base = { cancel: { onPress: onClose } };
+    const destructiveAction = showDelete
+      ? {
+          onPress: handleDeletePress,
+          label: form.isDeleting ? t('common.loading') : t('finance.delete_account_action'),
+          disabled: form.isDeleting,
+        }
+      : undefined;
+    if (isReadOnly) {
+      return { ...base, ...(destructiveAction ? { destructive: destructiveAction } : {}) };
+    }
+    return {
+      ...base,
+      save: {
+        onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
+        label: form.isEditing ? t('common.save') : t('common.create'),
+        disabled: form.isSubmitting,
+      },
+      ...(destructiveAction ? { destructive: destructiveAction } : {}),
+    };
+  }, [isReadOnly, showDelete, form.isDeleting, form.isSubmitting, form.isEditing, onClose, form, handleDeletePress]);
 
   return (
-    <SharedEditorModal
+    <Sheet
       visible={visible}
-      title={getTitle()}
       onClose={() => {
         form.resetForm();
         onClose();
       }}
-      width={sheetWidth}
-      maxHeight={sheetMaxHeight}
-      horizontalPadding={horizontalPadding}
-      verticalPadding={verticalPadding}
-      bodyContentContainerStyle={{ gap: 14 }}
-      footer={(
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Button label={t('common.cancel')} variant="secondary" onPress={onClose} fullWidth />
-          </View>
-          {!isReadOnly && (
-            <View style={{ flex: 1 }}>
-              <Button
-                label={form.isEditing ? t('common.save') : t('common.create')}
-                variant="primary"
-                onPress={() => void form.handleSubmit().then((ok) => ok && onClose())}
-                disabled={form.isSubmitting}
-                fullWidth
-              />
-            </View>
-          )}
-        </View>
-      )}
+      mode="edit"
+      title={title}
+      error={form.error ?? null}
+      footerActions={footerActions}
     >
-      <Input label={t('finance.account_name')} value={form.name} onChangeText={form.setName} placeholder="Banco principal" editable={!isReadOnly} />
+      <SheetSection label={t('finance.account_name')}>
+        <Input
+          value={form.name}
+          onChangeText={form.setName}
+          placeholder="Banco principal"
+          editable={!isReadOnly}
+        />
+      </SheetSection>
 
-      <OptionChipGroup
-        label={t('finance.account_type')}
-        value={form.type}
-        onChange={(value) => form.setType(value as UseAccountFormReturn['type'])}
-        options={[
-          { value: 'checking', label: t('finance.account_type_checking') },
-          { value: 'savings', label: t('finance.account_type_savings') },
-          { value: 'investment', label: t('finance.account_type_investment') },
-          { value: 'credit', label: t('finance.account_type_credit') },
-        ]}
-      />
+      <SheetSection label={t('finance.account_type')}>
+        <ChipGroup<UseAccountFormReturn['type']>
+          options={ACCOUNT_TYPE_OPTIONS}
+          value={form.type}
+          onChange={(value) => form.setType(value)}
+        />
+      </SheetSection>
 
-      {isCredit && (
+      {isCredit ? (
         <>
-          <OptionChipGroup
-            label={t('finance.credit_parent_account')}
-            value={form.parentAccountId ?? ''}
-            onChange={(value) => form.setParentAccountId(value as any)}
-            options={nonCreditAccounts.map((a) => ({ value: a.id, label: a.name }))}
-          />
+          {nonCreditAccounts.length > 0 ? (
+            <SheetSection label={t('finance.credit_parent_account')}>
+              <PickerField<Id<'finance_accounts'>>
+                label={t('finance.credit_parent_account')}
+                options={nonCreditAccounts.map((a) => ({ value: a.id, label: a.name }))}
+                value={form.parentAccountId}
+                onChange={(value) => form.setParentAccountId(value)}
+              />
+            </SheetSection>
+          ) : null}
 
-          <View style={{ gap: 6 }}>
-            <Body color="subtext" style={{ letterSpacing: 1, fontSize: 12 }}>{t('finance.credit_limit').toUpperCase()}</Body>
-            <FinanceAmountField
-              value={form.creditLimit}
-              onChangeText={form.setCreditLimit}
+          <SheetSection label={t('finance.credit_limit')}>
+            <FinanceAmountField value={form.creditLimit} onChangeText={form.setCreditLimit} />
+          </SheetSection>
+
+          <SheetSection label={t('finance.payment_day')}>
+            <FieldRow>
+              <Input
+                value={form.paymentDay}
+                onChangeText={form.setPaymentDay}
+                placeholder="1-31"
+                keyboardType="number-pad"
+                editable={!isReadOnly}
+              />
+              <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable
+                  onPress={() => form.setPaymentDay(form.paymentDay === '0' ? '' : '0')}
+                  style={{
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                    borderRadius: 20,
+                    borderWidth: 1.5,
+                    borderColor: form.paymentDay === '0' ? colors.primary : colors.border,
+                    backgroundColor: form.paymentDay === '0' ? colors.primarySoft : colors.card,
+                  }}
+                >
+                  <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.payment_day_last')}</Body>
+                </Pressable>
+              </View>
+            </FieldRow>
+          </SheetSection>
+
+          <SheetSection label={t('finance.reset_day')}>
+            <FieldRow>
+              <Input
+                value={form.resetDay}
+                onChangeText={form.setResetDay}
+                placeholder="1-31"
+                keyboardType="number-pad"
+                editable={!isReadOnly}
+              />
+              <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable
+                  onPress={() => form.setResetDay(form.resetDay === '0' ? '' : '0')}
+                  style={{
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                    borderRadius: 20,
+                    borderWidth: 1.5,
+                    borderColor: form.resetDay === '0' ? colors.primary : colors.border,
+                    backgroundColor: form.resetDay === '0' ? colors.primarySoft : colors.card,
+                  }}
+                >
+                  <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.reset_day_last')}</Body>
+                </Pressable>
+              </View>
+            </FieldRow>
+          </SheetSection>
+
+          <SheetSection label={t('finance.installment_months')}>
+            <Input
+              value={form.installmentMonths}
+              onChangeText={form.setInstallmentMonths}
+              placeholder="1"
+              keyboardType="number-pad"
+              editable={!isReadOnly}
             />
-          </View>
+          </SheetSection>
 
-          <View style={{ gap: 6 }}>
-            <Body color="subtext" style={{ letterSpacing: 1, fontSize: 12 }}>{t('finance.payment_day').toUpperCase()}</Body>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  value={form.paymentDay}
-                  onChangeText={form.setPaymentDay}
-                  placeholder="1-31"
-                  keyboardType="number-pad"
-                  editable={!isReadOnly}
-                />
-              </View>
-              <Button
-                label={t('finance.payment_day_last')}
-                variant={form.paymentDay === '0' ? 'primary' : 'secondary'}
-                onPress={() => form.setPaymentDay(form.paymentDay === '0' ? '' : '0')}
-                fullWidth={false}
-              />
-            </View>
-          </View>
-
-          <View style={{ gap: 6 }}>
-            <Body color="subtext" style={{ letterSpacing: 1, fontSize: 12 }}>{t('finance.reset_day').toUpperCase()}</Body>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  value={form.resetDay}
-                  onChangeText={form.setResetDay}
-                  placeholder="1-31"
-                  keyboardType="number-pad"
-                  editable={!isReadOnly}
-                />
-              </View>
-              <Button
-                label={t('finance.reset_day_last')}
-                variant={form.resetDay === '0' ? 'primary' : 'secondary'}
-                onPress={() => form.setResetDay(form.resetDay === '0' ? '' : '0')}
-                fullWidth={false}
-              />
-            </View>
-          </View>
-
-          <Input
-            label={t('finance.installment_months')}
-            value={form.installmentMonths}
-            onChangeText={form.setInstallmentMonths}
-            placeholder="1"
-            keyboardType="number-pad"
-            editable={!isReadOnly}
-          />
-
-          <Input
-            label={t('finance.interest_rate')}
-            value={form.interestRate}
-            onChangeText={form.setInterestRate}
-            placeholder="0"
-            keyboardType="decimal-pad"
-            editable={!isReadOnly}
-          />
+          <SheetSection label={t('finance.interest_rate')}>
+            <Input
+              value={form.interestRate}
+              onChangeText={form.setInterestRate}
+              placeholder="0"
+              keyboardType="decimal-pad"
+              editable={!isReadOnly}
+              rightAddon="%"
+            />
+          </SheetSection>
         </>
-      )}
+      ) : null}
 
-      {showInitialBalance && <FinanceAmountField value={form.initialBalance} onChangeText={form.setInitialBalance} />}
+      {showInitialBalance ? (
+        <SheetSection label={t('finance.initial_balance')}>
+          <FinanceAmountField value={form.initialBalance} onChangeText={form.setInitialBalance} />
+        </SheetSection>
+      ) : null}
 
-      <Input label={t('finance.currency')} value={form.currency} editable={false} style={{ color: colors.subtext }} />
-
-      {form.isEditing && form.isOwned && (
-        <View style={{ marginTop: 8 }}>
-          <Button
-            label={form.isDeleting ? t('common.loading') : t('finance.delete_account_action')}
-            variant="danger"
-            onPress={handleDeletePress}
-            disabled={form.isDeleting}
-            fullWidth
-          />
-        </View>
-      )}
-
-      {form.error ? <Body color="danger">{form.error}</Body> : null}
-    </SharedEditorModal>
+      <SheetSection label={t('finance.currency')}>
+        <Input value={form.currency} editable={false} />
+      </SheetSection>
+    </Sheet>
   );
 }
