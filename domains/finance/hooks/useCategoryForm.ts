@@ -3,6 +3,28 @@ import { useCallback, useState } from 'react';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 
+// TODO(data-model): migrate parentIds: Id[] → parentId?: Id<"finance_categories">.
+// See follow-up ticket (full call-site list in
+// docs/implementation/finance-sheet-redesign.md §5). The business rule is
+// "one parent per category"; the array is incidental. Until the migration
+// lands, the editor constrains parentIds to length ≤ 1 via the UI, and the
+// CategoryFormModal binds a single-select ChipGroup to parentIds[0].
+//
+// Call sites that need to change in the migration:
+// - convex/schema.ts (finance_categories table)
+// - convex/finance/categories.ts (mutations + readCategoryData + wouldCreateCycle)
+// - convex/finance/visibility.ts (defensive parentIds iteration)
+// - convex/finance/sharedVisibility.ts (listCategoriesByParentId filter)
+// - convex/finance/shareTraversal.ts (listCategoriesByParentId filter)
+// - convex/finance/transactionHelpers.ts (isLeafCategory)
+// - convex/finance/dashboard.ts (defensive parentIds iteration)
+// - convex/finance/presupuestoEngine.ts (already collapses to [0])
+// - convex/finance/migrateToGoals.ts (seed path)
+// - convex/finance/migrations.ts (historical context; was parentId → parentIds[])
+// - domains/finance/hooks/useCategoryForm.ts (this file; remove TODO + array type)
+// - domains/finance/components/forms/CategoryFormModal.tsx (drop the [0] shim)
+// - domains/finance/components/transactions/CategoryTransactionsModal.tsx (descendant BFS)
+
 type CategoryFormData = {
   categoryId: Id<'finance_categories'>;
   name: string;

@@ -1,23 +1,22 @@
 import { t } from '@/i18n';
-import { Body, Button, Caption, Input, Micro, SharedEditorModal, ThemedCard } from '@/ui/components';
+import { Body, Button, Input, Micro, ThemedCard } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import { Alert, Pressable, useWindowDimensions, View } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
+import React from 'react';
+import { Pressable, View } from 'react-native';
 
 import type { Id } from '@/lib/convex/queries';
 import type { UseCategoryFormReturn } from '../../hooks/useCategoryForm';
+import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
+import { ColorPickerField } from '@/ui/components/sheets/ColorPickerField';
+import { Sheet } from '@/ui/components/sheets/Sheet';
+import { SheetSection } from '@/ui/components/sheets/SheetSection';
 
 type CategoryOption = {
   id: Id<'finance_categories'>;
   name: string;
   parentIds?: Id<'finance_categories'>[];
 };
-
-const PRESET_COLORS = [
-  '#EF4444', '#F97316', '#F59E0B', '#84CC16',
-  '#22C55E', '#14B8A6', '#06B6D4', '#3B82F6',
-  '#6366F1', '#8B5CF6', '#A855F7', '#EC4899',
-  '#78716C', '#6B7280', '#0EA5E9', '#10B981',
-];
 
 type CategoryFormModalProps = {
   visible: boolean;
@@ -28,89 +27,18 @@ type CategoryFormModalProps = {
   onAddSubcategory?: () => void;
 };
 
-function ColorPicker({ selected, onSelect }: { selected: string | undefined; onSelect: (color: string | undefined) => void }) {
-  const { colors } = useTheme();
-
-  return (
-    <View style={{ gap: 8 }}>
-      <Body color="subtext">{t('finance.category_color')}</Body>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        <Pressable
-          onPress={() => onSelect(undefined)}
-          style={({ pressed }) => ({
-            width: 36,
-            height: 36,
-            borderRadius: 18,
-            borderWidth: 2,
-            borderColor: selected === undefined ? colors.primary : colors.border,
-            backgroundColor: colors.card,
-            alignItems: 'center',
-            justifyContent: 'center',
-            opacity: pressed ? 0.7 : 1,
-          })}
-        >
-          <Caption style={{ fontSize: 10 }}>Auto</Caption>
-        </Pressable>
-        {PRESET_COLORS.map((presetColor) => {
-          const isSelected = selected === presetColor;
-          return (
-            <Pressable
-              key={presetColor}
-              onPress={() => onSelect(presetColor)}
-              style={({ pressed }) => ({
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                backgroundColor: presetColor,
-                borderWidth: isSelected ? 3 : 0,
-                borderColor: colors.text,
-                opacity: pressed ? 0.7 : 1,
-              })}
-            />
-          );
-        })}
-      </View>
-    </View>
-  );
-}
-
 export function CategoryFormModal({ visible, onClose, form, parentOptions, onEditSubcategory, onAddSubcategory }: CategoryFormModalProps) {
   const { colors } = useTheme();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
-  const verticalPadding = 12;
-  const sheetWidth = Math.min(560, Math.max(320, windowWidth - horizontalPadding * 2));
-  const sheetMaxHeight = Math.max(360, windowHeight - 24);
-
   const isReadOnly = form.isEditing && !form.isOwned;
+  const showDelete = form.isEditing && form.isOwned;
 
   const filteredParentOptions = parentOptions.filter(
     (opt) => opt.id !== (form as any).editingCategoryId,
   );
 
-  const hasParentOptions = parentOptions.length > 0;
-
   const subcategories = form.isEditing
     ? parentOptions.filter((opt) => opt.parentIds && opt.parentIds.includes((form as any).editingCategoryId))
     : [];
-
-  const handleDeletePress = () => {
-    Alert.alert(
-      t('finance.delete_category_title'),
-      t('finance.delete_category_confirm'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('finance.delete_category_action'),
-          style: 'destructive',
-          onPress: async () => {
-            const ok = await form.handleDelete();
-            if (ok) onClose();
-          },
-        },
-      ],
-    );
-  };
 
   const getTitle = () => {
     if (!form.isEditing) return t('finance.add_category');
@@ -118,118 +46,98 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
     return t('finance.edit_category');
   };
 
-  const toggleParent = (parentId: Id<'finance_categories'>) => {
-    if (isReadOnly) return;
-    const current = form.parentIds;
-    if (current.includes(parentId)) {
-      form.setParentIds(current.filter((id) => id !== parentId));
-    } else {
-      form.setParentIds([...current, parentId]);
-    }
+  // TODO(data-model): the parent-picker here is single-select (one parent
+  // per category — the business rule). The underlying form state is still
+  // an array for now; we bind ChipGroup.value to parentIds[0] and write
+  // back as a length-0-or-1 array. This is intentionally DIFFERENT from
+  // FiltersSheet's multi-select category field ("filter by any of these
+  // categories"). Do not merge them.
+  const selectedParentId = form.parentIds[0] ?? null;
+  const handleParentChange = (id: Id<'finance_categories'> | null) => {
+    form.setParentIds(id ? [id] : []);
   };
 
   return (
-    <SharedEditorModal
+    <Sheet
       visible={visible}
-      title={getTitle()}
       onClose={() => {
         form.resetForm();
         onClose();
       }}
-      width={sheetWidth}
-      maxHeight={sheetMaxHeight}
-      horizontalPadding={horizontalPadding}
-      verticalPadding={verticalPadding}
-      bodyContentContainerStyle={{ gap: 14 }}
-      footer={(
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Button label={t('common.cancel')} variant="secondary" onPress={onClose} fullWidth />
-          </View>
-          {!isReadOnly && (
-            <View style={{ flex: 1 }}>
-              <Button
-                label={form.isEditing ? t('common.save') : t('common.create')}
-                variant="primary"
-                onPress={() => void form.handleSubmit().then((ok) => ok && onClose())}
-                disabled={form.isSubmitting}
-                fullWidth
-              />
-            </View>
-          )}
-        </View>
-      )}
+      mode="edit"
+      title={getTitle()}
+      error={form.error ?? null}
+      footerActions={{
+        cancel: { onPress: onClose },
+        ...(isReadOnly
+          ? {}
+          : {
+              save: {
+                onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
+                label: form.isEditing ? t('common.save') : t('common.create'),
+                disabled: form.isSubmitting,
+              },
+            }),
+        ...(showDelete
+          ? {
+              destructive: {
+                onPress: () => void form.handleDelete().then((ok) => ok && onClose()),
+                label: form.isDeleting ? t('common.loading') : t('finance.delete_category_action'),
+                disabled: form.isDeleting,
+              },
+            }
+          : {}),
+      }}
     >
-      <Input
-        label={t('finance.category_name')}
-        value={form.name}
-        onChangeText={form.setName}
-        placeholder="Comida"
-        editable={!isReadOnly}
-      />
+      <SheetSection label={t('finance.category_name')}>
+        <Input
+          value={form.name}
+          onChangeText={form.setName}
+          placeholder="Comida"
+          editable={!isReadOnly}
+        />
+      </SheetSection>
 
-      <ColorPicker
+      <ColorPickerField
+        label={t('finance.category_color')}
         selected={form.color}
         onSelect={form.setColor}
       />
 
-      {hasParentOptions && (
-        <View style={{ gap: 8 }}>
-          <Body color="subtext">{t('finance.parent_categories')}</Body>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {parentOptions.map((category) => {
-              const isSelf = category.id === (form as any).editingCategoryId;
-              const isSelected = !isSelf && form.parentIds.includes(category.id);
-              return (
-                <Pressable
-                  key={category.id}
-                  onPress={() => !isSelf && toggleParent(category.id)}
-                  style={({ pressed }) => ({
-                    paddingHorizontal: 14,
-                    paddingVertical: 8,
-                    borderRadius: 20,
-                    borderWidth: 1,
-                    borderColor: isSelf ? colors.border : isSelected ? colors.primary : colors.border,
-                    backgroundColor: isSelf ? colors.card : isSelected ? colors.primarySoft ?? colors.card : colors.card,
-                    opacity: (isSelf || pressed) ? 0.5 : 1,
-                  })}
-                >
-                  <Caption style={{ color: isSelf ? colors.subtext : isSelected ? colors.primary : colors.text, fontWeight: isSelected ? '700' : '500' }}>
-                    {category.name}{isSelf ? ' (ésta)' : ''}
-                  </Caption>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      )}
+      {filteredParentOptions.length > 0 ? (
+        <SheetSection label={t('finance.parent_categories')}>
+          <ChipGroup<Id<'finance_categories'>>
+            options={filteredParentOptions.map((category) => ({
+              value: category.id,
+              label: category.id === (form as any).editingCategoryId ? `${category.name} (ésta)` : category.name,
+            }))}
+            value={selectedParentId}
+            onChange={(id) => handleParentChange(id)}
+          />
+        </SheetSection>
+      ) : null}
 
-      {form.isEditing && subcategories.length > 0 && (
-        <View style={{ marginTop: 4 }}>
-          <Micro color="subtext" style={{ letterSpacing: 1, marginBottom: 8 }}>
-            {t('finance.subcategories').toUpperCase()}
-          </Micro>
+      {form.isEditing && subcategories.length > 0 ? (
+        <SheetSection label={t('finance.subcategories')}>
           <View style={{ gap: 8 }}>
             {subcategories.map((sub) => (
               <Pressable
                 key={sub.id}
                 onPress={() => onEditSubcategory?.(sub.id)}
-                style={({ pressed }) => ({
-                  opacity: pressed ? 0.7 : 1,
-                })}
+                style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
               >
                 <ThemedCard style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 10 }}>
-                  <Caption>{sub.name}</Caption>
-                  <Caption color="subtext">›</Caption>
+                  <Body>{sub.name}</Body>
+                  <ChevronRight size={16} color={colors.subtext} />
                 </ThemedCard>
               </Pressable>
             ))}
           </View>
-        </View>
-      )}
+        </SheetSection>
+      ) : null}
 
-      {form.isEditing && form.isOwned && onAddSubcategory && (
-        <View style={{ marginTop: 4 }}>
+      {form.isEditing && form.isOwned && onAddSubcategory ? (
+        <View>
           <Button
             label={`+ ${t('finance.add_subcategory')}`}
             variant="secondary"
@@ -237,21 +145,7 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
             fullWidth
           />
         </View>
-      )}
-
-      {form.isEditing && form.isOwned && (
-        <View style={{ marginTop: 8 }}>
-          <Button
-            label={form.isDeleting ? t('common.loading') : t('finance.delete_category_action')}
-            variant="danger"
-            onPress={handleDeletePress}
-            disabled={form.isDeleting}
-            fullWidth
-          />
-        </View>
-      )}
-
-      {form.error ? <Body color="danger">{form.error}</Body> : null}
-    </SharedEditorModal>
+      ) : null}
+    </Sheet>
   );
 }
