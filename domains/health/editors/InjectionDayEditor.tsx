@@ -84,6 +84,8 @@ export function InjectionDayEditor({
     backgroundColor: colors.background,
     color: colors.text,
     fontSize: 14,
+    flexGrow: 1,
+    minWidth: 120,
   } as const;
 
   const toggleEffect = (effect: string) => {
@@ -203,11 +205,14 @@ const styles = StyleSheet.create({
   severityRow: {
     marginTop: 8,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    rowGap: 8,
+    columnGap: 8,
   },
   severityLabel: {
-    width: 140,
+    minWidth: 140,
+    flex: 1,
     fontWeight: '600',
     fontSize: 13,
   },

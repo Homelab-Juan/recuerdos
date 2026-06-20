@@ -1,6 +1,7 @@
 import type { Exercise, Routine } from '@/domains/routines/types/routine.types';
 import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/domains/workouts/components/ExerciseForm';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useFontScale } from '@/hooks';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
@@ -19,6 +20,7 @@ import { SortableList } from '@/ui/components/SortableList';
 const EXERCISE_HEIGHT = 76;
 
 export function RoutinesScreen() {
+  const fontScale = useFontScale();
   const [selectedId, setSelectedId] = useState<Id<'fitness_routines'> | null>(null);
   const [editingId, setEditingId] = useState<Id<'fitness_exercises'> | null>(null);
   const [createModalVisible, setCreateModalVisible] = useState(false);
@@ -182,7 +184,7 @@ export function RoutinesScreen() {
           <ThemedFrame contentStyle={{ paddingHorizontal: 8, paddingVertical: 4 }}>
             <SortableList
               data={exercises}
-              itemHeight={EXERCISE_HEIGHT}
+              itemHeight={Math.round(EXERCISE_HEIGHT * fontScale)}
               keyExtractor={(exercise) => exercise._id}
               onReorder={handleReorder}
               renderItem={(exercise, isDragging, index, count) => (

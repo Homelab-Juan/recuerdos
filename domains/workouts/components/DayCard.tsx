@@ -1,3 +1,4 @@
+import { useResponsiveLayout } from '@/hooks';
 import { useTheme } from '@/ui/theme';
 import { V } from '@/ui/theme/victorianTokens';
 import { toDayKey } from '@/utils/dateUtils';
@@ -25,7 +26,10 @@ export type DayCardProps = {
 
 const CARD_WIDTH = 54;
 const CARD_GAP = 7;
-const CARD_HEIGHT = 58;
+// Base card height — stepped up only under extreme accessibility scale.
+// Width MUST remain fixed at CARD_WIDTH to keep FlatList snap stride stable.
+const CARD_HEIGHT_DEFAULT = 58;
+const CARD_HEIGHT_ACCESSIBILITY = 68;
 const BORDER_RADIUS = 8;
 
 export const DayCard = React.memo(function DayCard({
@@ -39,9 +43,11 @@ export const DayCard = React.memo(function DayCard({
   onLongPress,
 }: DayCardProps) {
   const { colors, themeName } = useTheme();
+  const { accessibilityMode } = useResponsiveLayout();
   const isModern = themeName === 'modern';
   const dayKey = toDayKey(date);
   const tier = getAchievementTier(stepsReached, workoutDone);
+  const cardHeight = accessibilityMode ? CARD_HEIGHT_ACCESSIBILITY : CARD_HEIGHT_DEFAULT;
 
   const isPast = !isFuture && !isToday;
   const opacity = isPast && !isSelected ? 0.62 : 1;
@@ -138,7 +144,7 @@ export const DayCard = React.memo(function DayCard({
       onLongPress={onLongPress}
       style={{
         width: CARD_WIDTH,
-        height: CARD_HEIGHT,
+        height: cardHeight,
         marginRight: CARD_GAP,
         borderRadius: BORDER_RADIUS,
         borderWidth:
@@ -157,10 +163,18 @@ export const DayCard = React.memo(function DayCard({
       }}
     >
       {rings}
-      <Text style={{ color: textColor, fontSize: 12, fontFamily: 'Georgia' }}>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={{ color: textColor, fontSize: 12, fontFamily: 'Georgia', width: '100%', textAlign: 'center' }}
+      >
         {date.toLocaleDateString('es-ES', { weekday: 'short' })}
       </Text>
-      <Text style={{ fontWeight: '700', fontSize: 16, color: textColor, fontFamily: 'Georgia' }}>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={{ fontWeight: '700', fontSize: 16, color: textColor, fontFamily: 'Georgia', width: '100%', textAlign: 'center' }}
+      >
         {date.getDate()}
       </Text>
     </Pressable>

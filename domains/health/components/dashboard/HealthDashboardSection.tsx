@@ -243,8 +243,8 @@ export function HealthDashboardSection({
     <Stack space={16}>
       <Card style={{ backgroundColor: colors.card, borderColor: colors.border }}>
         <Stack space={12}>
-          <View className="flex-row items-start justify-between gap-2">
-            <View className="flex-1 gap-1">
+          <View className="flex-row flex-wrap items-start justify-between gap-3">
+            <View className="flex-1 gap-1" style={{ minWidth: '60%' }}>
               <View className="flex-row items-center gap-2">
                 <Caption color="subtext">{t('common.day_today')}</Caption>
                 {weightDeltaLabel ? (
@@ -253,12 +253,16 @@ export function HealthDashboardSection({
                   </Caption>
                 ) : null}
               </View>
-              <TitleL>
+              <TitleL
+                numberOfLines={1}
+                adjustsFontSizeToFit={true}
+                style={{ width: '100%' }}
+              >
                 {dashboard.currentWeight?.toFixed(1) ?? t('common.value_not_available')}
                 {t('common.unit_kg')}
               </TitleL>
             </View>
-            <Stack space={4} className="ml-auto items-end">
+            <Stack space={4} className="ml-auto items-end" style={{ marginLeft: 'auto' }}>
               <Button
                 variant="edit"
                 fullWidth={false}
@@ -303,30 +307,48 @@ export function HealthDashboardSection({
       {dashboard.dailyGoalCalories !== undefined ? (
         <ThemedCard>
           <Stack space={12}>
-            <View className="flex-row items-center justify-between">
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                <TitleM style={{ fontSize: 30, lineHeight: 36 }}>{formatInt(dashboard.todayCalories)}</TitleM>
+            <View className="flex-row flex-wrap items-center justify-between gap-3">
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, minWidth: '60%', flex: 1 }}>
+                <TitleM
+                  numberOfLines={1}
+                  adjustsFontSizeToFit={true}
+                  style={{ fontSize: 30, lineHeight: 36, maxWidth: 120 }}
+                >
+                  {formatInt(dashboard.todayCalories)}
+                </TitleM>
                 <Caption color="subtext" style={{ fontSize: 17, lineHeight: 22 }}>
                   {t('health.calories_unit_label')}
                 </Caption>
               </View>
               {dashboard.remainingWeekDays !== undefined ? (
-                <Badge label={`▽ ${formatInt(dashboard.remainingWeekDays)}`} tone="neutral" />
+                <Badge label={`▽ ${formatInt(dashboard.remainingWeekDays)}`} tone="neutral" style={{ marginLeft: 'auto' }} />
               ) : null}
             </View>
 
             <View className="flex-col gap-2">
               <Card style={wsStyles.statsCardContent}>
-                <View className="flex-row items-center justify-between">
-                  <Caption color="subtext">{t('health.remaining_calories_today')}</Caption>
-                  <TitleM>{formatInt(dashboard.remainingCaloriesToday)}</TitleM>
+                <View className="flex-row flex-wrap items-center justify-between gap-2">
+                  <Caption color="subtext" style={{ flexShrink: 1, minWidth: '60%' }}>{t('health.remaining_calories_today')}</Caption>
+                  <TitleM
+                    numberOfLines={1}
+                    adjustsFontSizeToFit={true}
+                    style={{ marginLeft: 'auto', maxWidth: 120 }}
+                  >
+                    {formatInt(dashboard.remainingCaloriesToday)}
+                  </TitleM>
                 </View>
               </Card>
 
               <Card style={wsStyles.statsCardContent}>
-                <View className="flex-row items-center justify-between">
-                  <Caption color="subtext">{t('health.remaining_calories_week')}</Caption>
-                  <TitleM>{formatInt(dashboard.remainingCaloriesWeek)}</TitleM>
+                <View className="flex-row flex-wrap items-center justify-between gap-2">
+                  <Caption color="subtext" style={{ flexShrink: 1, minWidth: '60%' }}>{t('health.remaining_calories_week')}</Caption>
+                  <TitleM
+                    numberOfLines={1}
+                    adjustsFontSizeToFit={true}
+                    style={{ marginLeft: 'auto', maxWidth: 120 }}
+                  >
+                    {formatInt(dashboard.remainingCaloriesWeek)}
+                  </TitleM>
                 </View>
               </Card>
             </View>

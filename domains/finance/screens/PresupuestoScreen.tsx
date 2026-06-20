@@ -5,7 +5,7 @@ import { useTheme } from '@/ui/theme';
 import { useViewer } from '@/hooks/useViewer';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useCallback, useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { LayoutGrid, List } from 'lucide-react-native';
 
@@ -60,39 +60,46 @@ function SubTabStrip({
     { key: 'accounts', label: t('finance.tab_accounts') },
   ];
   return (
-    <View
-      style={[
-        styles.subTabStrip,
-        { borderColor: colors.border, backgroundColor: colors.card },
-      ]}
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.subTabStripScroll}
+      contentContainerStyle={styles.subTabStripContainer}
     >
-      {tabs.map((tab) => {
-        const isActive = active === tab.key;
-        return (
-          <Pressable
-            key={tab.key}
-            onPress={() => onChange(tab.key)}
-            style={[
-              styles.subTab,
-              isActive
-                ? { backgroundColor: colors.primary }
-                : { backgroundColor: 'transparent' },
-            ]}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: isActive }}
-          >
-            <Body
+      <View
+        style={[
+          styles.subTabStrip,
+          { borderColor: colors.border, backgroundColor: colors.card },
+        ]}
+      >
+        {tabs.map((tab) => {
+          const isActive = active === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => onChange(tab.key)}
               style={[
-                styles.subTabLabel,
-                { color: isActive ? '#fff' : colors.text },
+                styles.subTab,
+                isActive
+                  ? { backgroundColor: colors.primary }
+                  : { backgroundColor: 'transparent' },
               ]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isActive }}
             >
-              {tab.label}
-            </Body>
-          </Pressable>
-        );
-      })}
-    </View>
+              <Body
+                style={[
+                  styles.subTabLabel,
+                  { color: isActive ? '#fff' : colors.text },
+                ]}
+              >
+                {tab.label}
+              </Body>
+            </Pressable>
+          );
+        })}
+      </View>
+    </ScrollView>
   );
 }
 
@@ -508,16 +515,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginVertical: 12,
   },
-  subTabStrip: {
-    flexDirection: 'row',
+  subTabStripScroll: {
     marginHorizontal: 16,
     marginBottom: 12,
+    maxHeight: 46,
+  },
+  subTabStripContainer: {
+    flexGrow: 1,
+  },
+  subTabStrip: {
+    flexDirection: 'row',
     borderRadius: 12,
     borderWidth: 1,
     overflow: 'hidden',
+    flex: 1,
   },
   subTab: {
     flex: 1,
+    minWidth: 100,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',

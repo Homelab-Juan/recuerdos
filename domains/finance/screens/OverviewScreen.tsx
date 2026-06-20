@@ -1,3 +1,4 @@
+import { useResponsiveLayout } from '@/hooks';
 import { t } from '@/i18n';
 import { Body, StatCard, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
@@ -11,6 +12,8 @@ import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
 
 export function OverviewScreen() {
   const { colors } = useTheme();
+  const { singleColumn } = useResponsiveLayout();
+  const statCardStyle = [styles.statCard, { width: singleColumn ? '100%' : '48%' }];
 
   useEffect(() => {
     if (!__DEV__) return;
@@ -54,7 +57,7 @@ export function OverviewScreen() {
               label={`🏦 ${t('finance.balance_checking').toUpperCase()}`}
               value={formatFinanceAmount(checkingBalance)}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
             <StatCard
@@ -62,21 +65,21 @@ export function OverviewScreen() {
               value={formatFinanceAmount(availableAfterObligations)}
               valueColor={availableAfterObligations < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
             <StatCard
               label={`🐷 ${t('finance.balance_savings').toUpperCase()}`}
               value={formatFinanceAmount(savingsBalance)}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
             <StatCard
               label={`📈 ${t('finance.balance_investments').toUpperCase()}`}
               value={formatFinanceAmount(investmentBalance)}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
           </View>
@@ -91,7 +94,7 @@ export function OverviewScreen() {
               label={`📥 ${t('finance.income').toUpperCase()}`}
               value={formatFinanceAmount(summary?.effectiveIncome ?? summary?.income ?? 0)}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
             <StatCard
@@ -99,7 +102,7 @@ export function OverviewScreen() {
               value={formatFinanceAmount(summary?.effectiveExpense ?? summary?.expense ?? 0)}
               valueColor={colors.danger}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
             <StatCard
@@ -107,7 +110,7 @@ export function OverviewScreen() {
               value={formatFinanceAmount(summary?.creditExpense ?? 0)}
               valueColor={colors.primary}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
             {overview.isToday ? (
@@ -116,7 +119,7 @@ export function OverviewScreen() {
                 value={formatFinanceAmount(overview.todayExpenses)}
                 valueColor={overview.todayExpenses > 0 ? colors.danger : undefined}
                 labelNumberOfLines={2}
-                cardStyle={styles.statCard}
+                cardStyle={statCardStyle}
                 contentAlign="center"
               />
             ) : overview.selectedDayExpenses > 0 ? (
@@ -125,7 +128,7 @@ export function OverviewScreen() {
                 value={formatFinanceAmount(overview.selectedDayExpenses)}
                 valueColor={overview.selectedDayExpenses > 0 ? colors.danger : undefined}
                 labelNumberOfLines={2}
-                cardStyle={styles.statCard}
+                cardStyle={statCardStyle}
                 contentAlign="center"
               />
             ) : null}
@@ -133,7 +136,7 @@ export function OverviewScreen() {
               label={`🔥 ${t('finance.fixed_costs').toUpperCase()}`}
               value={formatFinanceAmount(summary?.effectiveFijos ?? 0)}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
           </View>
@@ -148,14 +151,14 @@ export function OverviewScreen() {
               label={`💰 ${t('finance.loans_total').toUpperCase()}`}
               value={formatFinanceAmount(loansTotalRemaining)}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
             <StatCard
               label={`📅 ${t('finance.loans_monthly').toUpperCase()}`}
               value={formatFinanceAmount(loansMonthlyPayment)}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
           </View>
@@ -170,14 +173,14 @@ export function OverviewScreen() {
               label={`📋 ${t('finance.recurring_budget').toUpperCase()}`}
               value={formatFinanceAmount(recurringBudget)}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
             <StatCard
               label={`✅ ${t('finance.recurring_actual').toUpperCase()}`}
               value={formatFinanceAmount(recurringActual)}
               labelNumberOfLines={2}
-              cardStyle={styles.statCard}
+              cardStyle={statCardStyle}
               contentAlign="center"
             />
           </View>

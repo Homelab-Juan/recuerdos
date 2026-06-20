@@ -241,23 +241,28 @@ function PillarRowItem({
     >
       <ThemedCard style={styles.rowCard} contentStyle={styles.rowContent}>
         <View style={styles.rowTop}>
-          <View style={[styles.rowColorBar, { backgroundColor: accentColor }]} />
-          <View style={styles.rowTextBlock}>
-            <View style={styles.rowNameRow}>
-              <Body style={styles.rowName}>{row.name}</Body>
-              {row.isShared ? <SharedBadge compact /> : null}
+          <View style={styles.rowLeftContent}>
+            <View style={[styles.rowColorBar, { backgroundColor: accentColor }]} />
+            <View style={styles.rowTextBlock}>
+              <View style={styles.rowNameRow}>
+                <Body style={styles.rowName}>{row.name}</Body>
+                {row.isShared ? <SharedBadge compact /> : null}
+              </View>
+              {hasGoal ? (
+                <Caption color="subtext" style={styles.rowSubtitle}>
+                  {goalPaceLabel} {statusLabel ? `· ${statusLabel}` : ''}
+                </Caption>
+              ) : null}
             </View>
-            {hasGoal ? (
-              <Caption color="subtext" style={styles.rowSubtitle}>
-                {goalPaceLabel} {statusLabel ? `· ${statusLabel}` : ''}
-              </Caption>
-            ) : null}
           </View>
           <View style={styles.rowAmounts}>
             <Body
+              numberOfLines={1}
+              adjustsFontSizeToFit={true}
               style={[
                 styles.rowRealized,
                 {
+                  maxWidth: 140,
                   color:
                     row.realized < 0
                       ? colors.danger
@@ -379,7 +384,15 @@ const styles = StyleSheet.create({
   },
   rowTop: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-start',
+    rowGap: 8,
+    columnGap: 10,
+  },
+  rowLeftContent: {
+    flexDirection: 'row',
+    flex: 1,
+    minWidth: '55%',
     gap: 10,
   },
   rowColorBar: {

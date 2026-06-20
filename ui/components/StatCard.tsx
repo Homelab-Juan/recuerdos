@@ -64,7 +64,17 @@ export function StatCard({
       <Caption color="subtext" numberOfLines={labelNumberOfLines} ellipsizeMode="tail" style={[{ marginBottom: 4, fontWeight: '600', letterSpacing: 0.5 }, contentAlign === 'center' && { textAlign: 'center' }]}>
         {label}
       </Caption>
-      <TitleM style={[valueColor ? { color: valueColor } : undefined, contentAlign === 'center' && { textAlign: 'center' }]}>{value}</TitleM>
+      <TitleM
+        numberOfLines={1}
+        adjustsFontSizeToFit={true}
+        style={[
+          { width: '100%' },
+          valueColor ? { color: valueColor } : undefined,
+          contentAlign === 'center' && { textAlign: 'center' }
+        ]}
+      >
+        {value}
+      </TitleM>
       {hint ? <Body color="subtext">{hint}</Body> : null}
       {safeProgress !== undefined ? (
         <View

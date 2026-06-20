@@ -40,14 +40,14 @@ export function HistoryList({
       {items.map((item) => (
         <ThemedCard key={item.id}>
           <Stack space={8}>
-            <View className="flex-row items-start justify-between gap-3">
-              <Pressable className="flex-1" onPress={() => onPressItem(item.id)}>
+            <View className="flex-row flex-wrap items-start justify-between gap-3">
+              <Pressable style={{ minWidth: '60%', flexGrow: 1, flexShrink: 1 }} onPress={() => onPressItem(item.id)}>
                 <View>
                   <TitleM>{item.title}</TitleM>
                   {item.subtitle ? <Caption color="subtext">{item.subtitle}</Caption> : null}
                 </View>
               </Pressable>
-              <View className="flex-row gap-2">
+              <View className="flex-row gap-2" style={{ marginLeft: 'auto' }}>
                   <IconButton
                     icon={<Pencil size={16} />}
                     tone="edit"

@@ -85,13 +85,13 @@ export function ExerciseForm({
       </View>
 
       <View
-        className="min-h-12 flex-row items-center justify-between rounded-xl border px-3 py-3"
-        style={{ borderColor: colors.border, backgroundColor: colors.card }}
+        className="min-h-12 flex-row flex-wrap items-center justify-between rounded-xl border px-3 py-3"
+        style={{ borderColor: colors.border, backgroundColor: colors.card, rowGap: 8, columnGap: 12 }}
       >
-        <View style={{ flex: 1, minWidth: 0, paddingRight: tokens.spacing[12] }}>
+        <View style={{ minWidth: '60%', flexGrow: 1, flexShrink: 1, paddingRight: tokens.spacing[12] }}>
           <Body>{t('exercise_form.track_sides')}</Body>
         </View>
-        <View style={{ marginLeft: tokens.spacing[8] }}>
+        <View style={{ marginLeft: 'auto' }}>
           <Switch
             value={trackSides}
             onValueChange={setTrackSides}

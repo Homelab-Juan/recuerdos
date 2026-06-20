@@ -28,15 +28,23 @@ export function FinanceTransactionRow({ tx, categoryName, detail, style, onEdit 
         <Body style={styles.name}>{tx.name || categoryName || t('finance.transaction_singular')}</Body>
         <Caption color="subtext" style={styles.meta}>{tx.name ? categoryName : detail}</Caption>
       </View>
-      <Body style={[styles.amount, { color: amountColor }]}>{formatFinanceTransactionAmount(tx.amount, tx.kind)}</Body>
-      {onEdit && (
-        <IconButton
-          icon={<Pencil size={16} />}
-          tone="edit"
-          onPress={onEdit}
-          accessibilityLabel={t('finance.edit_transaction')}
-        />
-      )}
+      <View style={styles.amountWrapper}>
+        <Body
+          numberOfLines={1}
+          adjustsFontSizeToFit={true}
+          style={[styles.amount, { color: amountColor }]}
+        >
+          {formatFinanceTransactionAmount(tx.amount, tx.kind)}
+        </Body>
+        {onEdit && (
+          <IconButton
+            icon={<Pencil size={16} />}
+            tone="edit"
+            onPress={onEdit}
+            accessibilityLabel={t('finance.edit_transaction')}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -44,10 +52,13 @@ export function FinanceTransactionRow({ tx, categoryName, detail, style, onEdit 
 const styles = {
   row: {
     flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
     alignItems: 'center' as const,
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 12,
     borderTopWidth: 0.5,
+    rowGap: 8,
+    columnGap: 8,
   },
   iconWrapper: {
     width: 44,
@@ -55,21 +66,28 @@ const styles = {
     borderRadius: 14,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    marginRight: 12,
   },
   icon: {
     fontSize: 20,
   },
   info: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: '55%' as const,
   },
   name: {
     fontWeight: '700' as const,
     marginBottom: 2,
   },
   meta: {},
+  amountWrapper: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    marginLeft: 'auto' as const,
+  },
   amount: {
     fontWeight: '700' as const,
-    marginRight: 8,
+    maxWidth: 120,
   },
 };

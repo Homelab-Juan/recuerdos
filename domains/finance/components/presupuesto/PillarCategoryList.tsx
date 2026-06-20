@@ -80,30 +80,36 @@ function CategoryRowItem({
     >
       <ThemedCard style={styles.rowCard}>
         <View style={styles.rowTop}>
-          <View style={[styles.colorBar, { backgroundColor: accentColor }]} />
-          <View style={styles.rowTextBlock}>
-            <View style={styles.rowNameRow}>
-              <Body style={styles.rowName}>{row.name}</Body>
+          <View style={styles.rowLeftContent}>
+            <View style={[styles.colorBar, { backgroundColor: accentColor }]} />
+            <View style={styles.rowTextBlock}>
+              <View style={styles.rowNameRow}>
+                <Body style={styles.rowName}>{row.name}</Body>
+                {isGoal ? (
+                  <Caption color="primary" style={styles.goalPill}>
+                    {t('finance.goal_kind_label')}
+                  </Caption>
+                ) : null}
+                {isShared ? <SharedBadge compact /> : null}
+              </View>
               {isGoal ? (
-                <Caption color="primary" style={styles.goalPill}>
-                  {t('finance.goal_kind_label')}
+                <Caption color="subtext" style={styles.rowSubtitle}>
+                  {row.monthsUntilTarget !== undefined
+                    ? `${row.monthsUntilTarget}m`
+                    : ''}
+                  {status ? ` · ${status}` : ''}
                 </Caption>
               ) : null}
-              {isShared ? <SharedBadge compact /> : null}
             </View>
-            {isGoal ? (
-              <Caption color="subtext" style={styles.rowSubtitle}>
-                {row.monthsUntilTarget !== undefined
-                  ? `${row.monthsUntilTarget}m`
-                  : ''}
-                {status ? ` · ${status}` : ''}
-              </Caption>
-            ) : null}
           </View>
           <View style={styles.rowAmounts}>
             {isGoal ? (
               <>
-                <Body style={styles.rowRealized}>
+                <Body
+                  numberOfLines={1}
+                  adjustsFontSizeToFit={true}
+                  style={[styles.rowRealized, { maxWidth: 140 }]}
+                >
                   {formatFinanceAmount(row.realized)}{' '}
                   <Caption color="subtext">/ {formatFinanceAmount(row.planned)}</Caption>
                 </Body>
@@ -114,9 +120,12 @@ function CategoryRowItem({
             ) : (
               <>
                 <Body
+                  numberOfLines={1}
+                  adjustsFontSizeToFit={true}
                   style={[
                     styles.rowRealized,
                     {
+                      maxWidth: 140,
                       color:
                         row.realized < 0
                           ? colors.danger
@@ -274,7 +283,15 @@ const styles = StyleSheet.create({
   },
   rowTop: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-start',
+    rowGap: 8,
+    columnGap: 10,
+  },
+  rowLeftContent: {
+    flexDirection: 'row',
+    flex: 1,
+    minWidth: '55%',
     gap: 10,
   },
   colorBar: {

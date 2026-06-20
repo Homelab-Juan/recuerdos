@@ -37,23 +37,23 @@ export function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelet
           paddingHorizontal: 8,
         }}
       >
-        <View className="flex-row items-center gap-3">
+        <View className="flex-row flex-wrap items-center gap-3" style={{ rowGap: 8, columnGap: 12 }}>
           <GripVertical size={18} color={colors.subtext} />
-          <View className="flex-1 gap-1">
-            <View className="flex-row items-center gap-2">
-              <TitleM numberOfLines={1}>{exercise.name}</TitleM>
+          <View style={{ minWidth: '55%', flexGrow: 1, flexShrink: 1, gap: 4 }}>
+            <View className="flex-row flex-wrap items-center gap-2">
+              <TitleM>{exercise.name}</TitleM>
               {exercise.trackSides ? (
                 <View style={styles.sidesBadge}>
                   <Text style={styles.sidesBadgeText}>{t('routines.sides_badge')}</Text>
                 </View>
               ) : null}
             </View>
-            <Body color="subtext" numberOfLines={1}>
+            <Body color="subtext">
               {exercise.sets} {t('routines.sets_x_reps')} {exercise.reps}
               {exercise.notes ? ` • ${exercise.notes}` : ''}
             </Body>
           </View>
-          <View className="flex-row gap-2">
+          <View className="flex-row gap-2" style={{ marginLeft: 'auto' }}>
             <IconButton icon={<Pencil size={16} />} onPress={onEdit} tone="edit" />
             <IconButton icon={<Trash2 size={16} />} onPress={onDelete} tone="danger" />
           </View>

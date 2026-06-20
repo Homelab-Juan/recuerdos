@@ -1,4 +1,5 @@
 import type { Exercise, Log } from '@/domains/workouts/types/workout.types';
+import { useFontScale } from '@/hooks';
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
 import { Body, Caption, Card, Divider, Input, TitleM } from '@/ui/components';
@@ -45,8 +46,9 @@ export const ExerciseCard = React.memo(function ExerciseCard({
     openProgress.value = withTiming(next ? 1 : 0, { duration: 240 });
   };
 
+  const fontScale = useFontScale();
   const rowCount = exercise.trackSides ? exercise.sets * 2 : exercise.sets;
-  const expandedHeight = rowCount * 76 + 180;
+  const expandedHeight = (rowCount * 76 + 180) * fontScale;
   const bodyStyle = useAnimatedStyle(() => ({
     opacity: openProgress.value,
     maxHeight: openProgress.value * expandedHeight,

@@ -90,7 +90,13 @@ function LoanProgressRow({
             </Caption>
           </View>
           <View style={styles.budgetRowRight}>
-            <Body style={styles.budgetActual}>{formatFinanceAmount(loan.remainingPrincipal)}</Body>
+            <Body
+              numberOfLines={1}
+              adjustsFontSizeToFit={true}
+              style={[styles.budgetActual, { maxWidth: 120 }]}
+            >
+              {formatFinanceAmount(loan.remainingPrincipal)}
+            </Body>
             <Caption color="subtext" style={styles.budgetPlanned}>
               {t('finance.loan_singular')}
             </Caption>
@@ -173,7 +179,17 @@ function RecurringRowItem({
             </Caption>
           </View>
           <View style={styles.budgetRowRight}>
-            <Body style={[styles.budgetActual, { color: recurring.kind === 'income' ? colors.success : colors.text }]}>
+            <Body
+              numberOfLines={1}
+              adjustsFontSizeToFit={true}
+              style={[
+                styles.budgetActual,
+                {
+                  maxWidth: 120,
+                  color: recurring.kind === 'income' ? colors.success : colors.text,
+                },
+              ]}
+            >
               {recurring.kind === 'income' ? '+' : '-'}{formatFinanceAmount(recurring.amount)}
             </Body>
             <Caption color="subtext" style={styles.budgetPlanned}>
@@ -377,12 +393,22 @@ const styles = StyleSheet.create({
   },
   budgetRowTop: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    rowGap: 8,
+    columnGap: 10,
     marginBottom: 12,
   },
-  budgetRowLeft: { flex: 1 },
-  budgetRowRight: { alignItems: 'flex-end' },
+  budgetRowLeft: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: '60%',
+  },
+  budgetRowRight: {
+    alignItems: 'flex-end',
+    marginLeft: 'auto',
+  },
   budgetNameRow: {
     flexDirection: 'row',
     alignItems: 'center',

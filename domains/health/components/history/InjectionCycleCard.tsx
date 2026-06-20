@@ -46,12 +46,12 @@ export function InjectionCycleCard({
     <ThemedCard>
       <View className="gap-4">
         <View className="gap-2">
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="flex-1 gap-1">
+          <View className="flex-row flex-wrap items-start justify-between gap-3">
+            <View style={{ minWidth: '60%', flexGrow: 1, flexShrink: 1, gap: 4 }}>
               <TitleM>{dateText}</TitleM>
               <Caption>{optionLabel("medication", cycle.injection.medication)}</Caption>
             </View>
-            <View className="flex-row gap-2">
+            <View className="flex-row gap-2" style={{ marginLeft: 'auto' }}>
               <IconButton
                 icon={<Pencil size={16} />}
                 tone="edit"
