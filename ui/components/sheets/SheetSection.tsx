@@ -14,12 +14,19 @@ type SheetSectionProps = {
    * need a bit more breathing room pass a larger value.
    */
   gap?: number;
+  /**
+   * Extra space ABOVE the section (added as marginTop on the root
+   * View). Use this when you want more space between this section's
+   * label and the previous section's last element without increasing
+   * the gap between the label and its children.
+   */
+  topGap?: number;
   style?: ViewStyle;
 };
 
-export function SheetSection({ label, hint, children, gap, style }: SheetSectionProps) {
+export function SheetSection({ label, hint, children, gap, topGap, style }: SheetSectionProps) {
   return (
-    <View style={[{ gap: gap ?? SHEET_FIELD_GAP }, style]}>
+    <View style={[{ gap: gap ?? SHEET_FIELD_GAP, marginTop: topGap ?? 0 }, style]}>
       {label ? (
         <Micro
           style={{

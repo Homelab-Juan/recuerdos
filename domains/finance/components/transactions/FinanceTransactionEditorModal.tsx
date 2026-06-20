@@ -7,7 +7,9 @@ import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
 import { PickerField } from '@/ui/components/sheets/PickerField';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { Split } from 'lucide-react-native';
 import React from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useSplitItems } from '../../hooks/useSplitTransaction';
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
@@ -186,7 +188,7 @@ export function FinanceTransactionEditorModal({
             : {}),
         }}
       >
-        <SheetSection label={t('finance.split_badge').toUpperCase()} gap={EDITOR_SECTION_GAP}>
+        <SheetSection label={t('finance.split_badge').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
           <Body>
             {t('finance.split_subtitle').replace(
               '{category}',
@@ -194,10 +196,10 @@ export function FinanceTransactionEditorModal({
             )}
           </Body>
         </SheetSection>
-        <SheetSection label={t('finance.amount').toUpperCase()} gap={EDITOR_SECTION_GAP}>
+        <SheetSection label={t('finance.amount').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
           <FinanceAmountField value={form.amountText} editable={false} onChangeText={form.setAmountText} />
         </SheetSection>
-        <SheetSection label={t('finance.name').toUpperCase()} gap={EDITOR_SECTION_GAP}>
+        <SheetSection label={t('finance.name').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
           <Input
             value={form.name}
             editable={false}
@@ -239,11 +241,39 @@ export function FinanceTransactionEditorModal({
           : {}),
       }}
     >
-      <SheetSection label={t('finance.amount').toUpperCase()} gap={EDITOR_SECTION_GAP}>
-        <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
+      <SheetSection label={t('finance.amount').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+        <View style={styles.amountRow}>
+          <View style={styles.amountField}>
+            <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
+          </View>
+          {showSplitBodyButton ? (
+            <Pressable
+              onPress={() => {
+                if (showSaveAndSplit) {
+                  void handleSaveAndSplit();
+                } else if (form.editingId) {
+                  onSplit?.(form.editingId, captureSnapshot());
+                  onClose();
+                }
+              }}
+              disabled={form.isSubmitting}
+              accessibilityLabel={
+                showSaveAndSplit
+                  ? t('finance.save_and_split')
+                  : t('finance.split_this_transaction')
+              }
+              style={({ pressed }) => [
+                styles.splitButton,
+                { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <Split size={20} color={colors.primary ?? colors.text} />
+            </Pressable>
+          ) : null}
+        </View>
       </SheetSection>
 
-      <SheetSection label={t('finance.name').toUpperCase()} gap={EDITOR_SECTION_GAP}>
+      <SheetSection label={t('finance.name').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
         <Input
           value={form.name}
           onChangeText={form.setName}
@@ -252,7 +282,7 @@ export function FinanceTransactionEditorModal({
         />
       </SheetSection>
 
-      <SheetSection label={t('finance.kind').toUpperCase()} gap={EDITOR_SECTION_GAP}>
+      <SheetSection label={t('finance.kind').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
         <ChipGroup<FinanceKindFull>
           options={ALL_KINDS.filter((kind) => kind !== 'initial_balance' || allowInitialBalance).map((kind) => ({
             value: kind,
@@ -263,7 +293,7 @@ export function FinanceTransactionEditorModal({
         />
       </SheetSection>
 
-      <SheetSection label={t('finance.day_key').toUpperCase()} gap={EDITOR_SECTION_GAP}>
+      <SheetSection label={t('finance.day_key').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
         <DatePickerField
           value={form.dayKey}
           onChange={form.setDayKey}
@@ -271,7 +301,7 @@ export function FinanceTransactionEditorModal({
       </SheetSection>
 
       {showAccount ? (
-        <SheetSection label={t('finance.account').toUpperCase()} gap={EDITOR_SECTION_GAP}>
+        <SheetSection label={t('finance.account').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
           <PickerField<Id<'finance_accounts'>>
             options={accountOptions}
             value={form.accountId}
@@ -281,7 +311,7 @@ export function FinanceTransactionEditorModal({
       ) : null}
 
       {showCategory ? (
-        <SheetSection label={t('finance.category').toUpperCase()} gap={EDITOR_SECTION_GAP}>
+        <SheetSection label={t('finance.category').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
           <PickerField<Id<'finance_categories'>>
             options={categoryOptions}
             value={form.categoryId}
@@ -291,7 +321,7 @@ export function FinanceTransactionEditorModal({
       ) : null}
 
       {showStore ? (
-        <SheetSection label={t('finance.store').toUpperCase()} gap={EDITOR_SECTION_GAP}>
+        <SheetSection label={t('finance.store').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
           <PickerField<Id<'finance_stores'>>
             options={storeOptions}
             value={form.storeId}
@@ -302,34 +332,11 @@ export function FinanceTransactionEditorModal({
       ) : null}
 
       {showToAccount ? (
-        <SheetSection label={t('finance.to_account').toUpperCase()} gap={EDITOR_SECTION_GAP}>
+        <SheetSection label={t('finance.to_account').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
           <PickerField<Id<'finance_accounts'>>
             options={toAccountOptions}
             value={form.toAccountId}
             onChange={(value) => form.setToAccountId(value as Id<'finance_accounts'> | undefined)}
-          />
-        </SheetSection>
-      ) : null}
-
-      {showSplitBodyButton ? (
-        <SheetSection label={t('finance.split_transaction').toUpperCase()} gap={EDITOR_SECTION_GAP}>
-          <Button
-            label={
-              showSaveAndSplit
-                ? t('finance.save_and_split')
-                : t('finance.split_this_transaction')
-            }
-            variant="standard"
-            fullWidth
-            disabled={form.isSubmitting}
-            onPress={() => {
-              if (showSaveAndSplit) {
-                void handleSaveAndSplit();
-              } else if (form.editingId) {
-                onSplit?.(form.editingId, captureSnapshot());
-                onClose();
-              }
-            }}
           />
         </SheetSection>
       ) : null}
@@ -338,3 +345,22 @@ export function FinanceTransactionEditorModal({
 }
 
 const EDITOR_SECTION_GAP = 14;
+
+const styles = StyleSheet.create({
+  amountRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  amountField: {
+    flex: 1,
+  },
+  splitButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
