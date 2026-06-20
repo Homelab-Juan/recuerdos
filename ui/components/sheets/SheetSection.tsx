@@ -1,6 +1,6 @@
 import { Micro } from '@/ui/components/Typography';
 import React from 'react';
-import { View } from 'react-native';
+import { View, type ViewStyle } from 'react-native';
 
 import { SHEET_FIELD_GAP, SHEET_LABEL_LETTER_SPACING } from './tokens';
 
@@ -8,11 +8,18 @@ type SheetSectionProps = {
   label?: string;
   hint?: string;
   children: React.ReactNode;
+  /**
+   * Gap between the label, the children, and the optional hint.
+   * Defaults to SHEET_FIELD_GAP (8px). Editors and detail forms that
+   * need a bit more breathing room pass a larger value.
+   */
+  gap?: number;
+  style?: ViewStyle;
 };
 
-export function SheetSection({ label, hint, children }: SheetSectionProps) {
+export function SheetSection({ label, hint, children, gap, style }: SheetSectionProps) {
   return (
-    <View style={{ gap: SHEET_FIELD_GAP }}>
+    <View style={[{ gap: gap ?? SHEET_FIELD_GAP }, style]}>
       {label ? (
         <Micro
           style={{

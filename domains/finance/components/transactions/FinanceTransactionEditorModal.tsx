@@ -186,7 +186,7 @@ export function FinanceTransactionEditorModal({
             : {}),
         }}
       >
-        <SheetSection label={t('finance.split_badge').toUpperCase()}>
+        <SheetSection label={t('finance.split_badge').toUpperCase()} gap={EDITOR_SECTION_GAP}>
           <Body>
             {t('finance.split_subtitle').replace(
               '{category}',
@@ -194,10 +194,10 @@ export function FinanceTransactionEditorModal({
             )}
           </Body>
         </SheetSection>
-        <SheetSection label={t('finance.amount').toUpperCase()}>
+        <SheetSection label={t('finance.amount').toUpperCase()} gap={EDITOR_SECTION_GAP}>
           <FinanceAmountField value={form.amountText} editable={false} onChangeText={form.setAmountText} />
         </SheetSection>
-        <SheetSection label={t('finance.name').toUpperCase()}>
+        <SheetSection label={t('finance.name').toUpperCase()} gap={EDITOR_SECTION_GAP}>
           <Input
             value={form.name}
             editable={false}
@@ -239,11 +239,11 @@ export function FinanceTransactionEditorModal({
           : {}),
       }}
     >
-      <SheetSection label={t('finance.amount').toUpperCase()}>
+      <SheetSection label={t('finance.amount').toUpperCase()} gap={EDITOR_SECTION_GAP}>
         <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
       </SheetSection>
 
-      <SheetSection label={t('finance.name').toUpperCase()}>
+      <SheetSection label={t('finance.name').toUpperCase()} gap={EDITOR_SECTION_GAP}>
         <Input
           value={form.name}
           onChangeText={form.setName}
@@ -252,7 +252,7 @@ export function FinanceTransactionEditorModal({
         />
       </SheetSection>
 
-      <SheetSection label={t('finance.kind').toUpperCase()}>
+      <SheetSection label={t('finance.kind').toUpperCase()} gap={EDITOR_SECTION_GAP}>
         <ChipGroup<FinanceKindFull>
           options={ALL_KINDS.filter((kind) => kind !== 'initial_balance' || allowInitialBalance).map((kind) => ({
             value: kind,
@@ -263,7 +263,7 @@ export function FinanceTransactionEditorModal({
         />
       </SheetSection>
 
-      <SheetSection label={t('finance.day_key').toUpperCase()}>
+      <SheetSection label={t('finance.day_key').toUpperCase()} gap={EDITOR_SECTION_GAP}>
         <DatePickerField
           value={form.dayKey}
           onChange={form.setDayKey}
@@ -271,7 +271,7 @@ export function FinanceTransactionEditorModal({
       </SheetSection>
 
       {showAccount ? (
-        <SheetSection label={t('finance.account').toUpperCase()}>
+        <SheetSection label={t('finance.account').toUpperCase()} gap={EDITOR_SECTION_GAP}>
           <PickerField<Id<'finance_accounts'>>
             options={accountOptions}
             value={form.accountId}
@@ -281,7 +281,7 @@ export function FinanceTransactionEditorModal({
       ) : null}
 
       {showCategory ? (
-        <SheetSection label={t('finance.category').toUpperCase()}>
+        <SheetSection label={t('finance.category').toUpperCase()} gap={EDITOR_SECTION_GAP}>
           <PickerField<Id<'finance_categories'>>
             options={categoryOptions}
             value={form.categoryId}
@@ -291,7 +291,7 @@ export function FinanceTransactionEditorModal({
       ) : null}
 
       {showStore ? (
-        <SheetSection label={t('finance.store').toUpperCase()}>
+        <SheetSection label={t('finance.store').toUpperCase()} gap={EDITOR_SECTION_GAP}>
           <PickerField<Id<'finance_stores'>>
             options={storeOptions}
             value={form.storeId}
@@ -302,7 +302,7 @@ export function FinanceTransactionEditorModal({
       ) : null}
 
       {showToAccount ? (
-        <SheetSection label={t('finance.to_account').toUpperCase()}>
+        <SheetSection label={t('finance.to_account').toUpperCase()} gap={EDITOR_SECTION_GAP}>
           <PickerField<Id<'finance_accounts'>>
             options={toAccountOptions}
             value={form.toAccountId}
@@ -312,12 +312,7 @@ export function FinanceTransactionEditorModal({
       ) : null}
 
       {showSplitBodyButton ? (
-        <SheetSection label={t('finance.split_transaction').toUpperCase()}>
-          <Body color="subtext" style={styles.splitHint}>
-            {form.editingId
-              ? t('finance.split_existing_hint')
-              : t('finance.split_new_hint')}
-          </Body>
+        <SheetSection label={t('finance.split_transaction').toUpperCase()} gap={EDITOR_SECTION_GAP}>
           <Button
             label={
               showSaveAndSplit
@@ -342,10 +337,4 @@ export function FinanceTransactionEditorModal({
   );
 }
 
-const styles = {
-  splitHint: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginBottom: 4,
-  },
-} as const;
+const EDITOR_SECTION_GAP = 14;
