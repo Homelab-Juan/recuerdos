@@ -1,16 +1,17 @@
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
-import { Body, EmptyState, Micro, SharedEditorModal } from '@/ui/components';
+import { Body, EmptyState, Micro } from '@/ui/components';
 import { DataCard } from '@/ui/components/DataCard';
-import { useTheme } from '@/ui/theme';
 import React, { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { SectionList, View } from 'react-native';
 
-import { useFinanceScope, useTransactions, useVisibleAccounts } from '../../hooks';
+import { useFinanceScope, useStores, useTransactions, useVisibleAccounts } from '../../hooks';
 import { useTransactionForm } from '../../hooks/useTransactionForm';
 import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../../types/finance.types';
 import { formatFinanceAmount, formatFinanceDayHeaderLabel } from '../../utils';
+import { Sheet } from '@/ui/components/sheets/Sheet';
+import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import { FinanceTransactionEditorModal } from './FinanceTransactionEditorModal';
 import { FinanceTransactionRow } from './FinanceTransactionRow';
 
@@ -25,7 +26,6 @@ type CategoryTransactionsModalProps = {
 };
 
 export function CategoryTransactionsModal({ visible, onClose, categoryId, categoryName, monthKey, kind, accountType }: CategoryTransactionsModalProps) {
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
@@ -46,7 +46,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
     const parentIds = new Set<string>();
     for (const c of cats) {
       if (c.parentIds) {
-        for (const pid of c.parentIds) parentIds.add(pid);
+        for (const pid of parentIds) parentIds.add(pid);
       }
     }
     const parents = cats.filter((c: any) => parentIds.has(c.id) || !c.parentIds || c.parentIds.length === 0);
@@ -59,6 +59,9 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   }, [categories]);
 
   const groupId = scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined;
+  // Stores are loaded for future use (the transaction editor doesn't yet
+  // expose a store picker in this branch); harmless to keep the query warm.
+  useStores();
   const form = useTransactionForm(accountList, parentCategoriesForSelector, groupId);
 
   const accountTypeMap = useMemo(() => {
@@ -165,7 +168,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
           if (txAccountType !== accountType) continue;
         }
       }
-      const name = categoryMap.get(tx.categoryId) ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+      const name = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
       const accountName = accountList.find((a) => a.id === tx.accountId)?.name ?? '';
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
@@ -196,62 +199,58 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
     setIsEditorOpen(false);
   }, [form]);
 
-  const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
-  const sheetWidth = Math.min(620, Math.max(340, windowWidth - horizontalPadding * 2));
-  const sheetMaxHeight = Math.max(420, windowHeight - 24);
-
   return (
     <>
-      <SharedEditorModal
+      <Sheet
         visible={visible}
-        title={categoryName}
         onClose={onClose}
-        width={sheetWidth}
-        maxHeight={sheetMaxHeight}
-        horizontalPadding={horizontalPadding}
+        mode="list"
+        title={categoryName}
+        // The body is a SectionList, so the internal ScrollView is disabled
+        // to avoid the double-scroll + keyboard issue. The body container
+        // uses flex: 1 so the list fills the available sheet space.
+        scrollable={false}
+        maxBodyHeight={480}
       >
         {isLoading ? (
-          <View style={styles.centered}>
+          <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 32 }}>
             <Body>{t('common.loading')}</Body>
           </View>
         ) : pendingRecurring.length === 0 && groupedTransactions.length === 0 ? (
           <EmptyState title={t('finance.no_transactions')} />
         ) : (
-          <ScrollView
-            style={styles.scrollView}
-            contentContainerStyle={styles.scrollContent}
+          <SectionList
+            sections={groupedTransactions.map((g) => ({
+              title: g.label,
+              data: g.items,
+            }))}
+            keyExtractor={(item) => String(item.tx.id)}
+            style={{ flex: 1 }}
+            contentContainerStyle={{ paddingBottom: 12 }}
             showsVerticalScrollIndicator={false}
-          >
-            {pendingRecurring.length > 0 && (
-              <View>
-                <Micro color="subtext" style={styles.dayHeader}>
-                  {t('finance.budget_pending').toUpperCase()}
-                </Micro>
-                {pendingRecurring.map((item) => (
-                  <View key={item.recurringId} style={styles.txRow}>
-                    <PendingRecurringRow item={item} />
-                  </View>
-                ))}
-              </View>
+            renderSectionHeader={({ section }) => (
+              <Micro color="subtext" style={{ letterSpacing: 1, paddingHorizontal: 4, paddingVertical: 8 }}>
+                {section.title}
+              </Micro>
             )}
-            {groupedTransactions.map((group) => (
-              <View key={group.dayKey}>
-                <Micro color="subtext" style={styles.dayHeader}>
-                  {group.label}
-                </Micro>
-                {group.items.map((transaction) => (
-                  <View key={transaction.tx.id} style={styles.txRow}>
-                    <FinanceTransactionRow
-                      {...transaction}
-                      onEdit={() => openTransactionForEdit(transaction)}
-                    />
-                  </View>
-                ))}
-              </View>
-            ))}
-          </ScrollView>
+            renderItem={({ item }) => (
+              <FinanceTransactionRow
+                {...item}
+                onEdit={() => openTransactionForEdit(item)}
+              />
+            )}
+            ListHeaderComponent={
+              pendingRecurring.length > 0 ? (
+                <SheetSection label={t('finance.budget_pending')}>
+                  {pendingRecurring.map((item) => (
+                    <PendingRecurringRow key={item.recurringId} item={item} />
+                  ))}
+                </SheetSection>
+              ) : null
+            }
+          />
         )}
-      </SharedEditorModal>
+      </Sheet>
 
       <FinanceTransactionEditorModal
         visible={isEditorOpen}
@@ -289,29 +288,3 @@ function PendingRecurringRow({ item }: { item: { recurringId: string; name: stri
     />
   );
 }
-
-const styles = StyleSheet.create({
-  centered: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 32,
-  },
-  scrollView: {
-    maxHeight: 480,
-  },
-  scrollContent: {
-    gap: 8,
-    paddingBottom: 16,
-  },
-  dayHeader: {
-    letterSpacing: 1,
-    paddingHorizontal: 4,
-    paddingVertical: 4,
-  },
-  txList: {
-    overflow: 'hidden',
-  },
-  txRow: {
-    marginBottom: 8,
-  },
-});
