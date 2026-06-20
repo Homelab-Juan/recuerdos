@@ -217,6 +217,20 @@ export const softDeleteTransaction = mutation({
       throw new Error("Movimiento no encontrada");
     }
 
+    // If the parent is a split (`isSplit: true`), hard-delete the
+    // children in the same transaction. The parent is then
+    // soft-deleted so it does not show up in any list. The combined
+    // effect is "the transaction and its split lines are gone".
+    if (tx.isSplit === true) {
+      const children = await ctx.db
+        .query("finance_split_items")
+        .withIndex("by_transaction_order", (q) => q.eq("transactionId", tx._id))
+        .take(MAX_SCOPED_QUERY_ROWS + 1);
+      for (const child of children) {
+        await ctx.db.delete(child._id);
+      }
+    }
+
     await ctx.db.patch(tx._id, { deletedAt: Date.now(), updatedAt: Date.now() });
     return { ok: true };
   },
