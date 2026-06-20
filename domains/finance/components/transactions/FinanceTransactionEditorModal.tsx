@@ -1,17 +1,17 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Button, SharedEditorModal } from '@/ui/components';
+import { Input } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { Trash2 } from 'lucide-react-native';
+import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
+import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
+import { PickerField } from '@/ui/components/sheets/PickerField';
+import { Sheet } from '@/ui/components/sheets/Sheet';
+import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import React from 'react';
-import { Alert, Platform, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
 import { devFinanceLog } from '../../devLog';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
-import { OptionChipGroup } from '../forms/OptionChipGroup';
 
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
 
@@ -41,17 +41,11 @@ type FinanceTransactionEditorModalProps = {
 
 export function FinanceTransactionEditorModal({ visible, onClose, form, allowInitialBalance = false }: FinanceTransactionEditorModalProps) {
   const { colors } = useTheme();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const [showDatePicker, setShowDatePicker] = React.useState(false);
 
-  const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
-  const verticalPadding = 12;
-  const sheetWidth = Math.min(560, Math.max(320, windowWidth - horizontalPadding * 2));
-  const sheetMaxHeight = Math.max(320, windowHeight - 24);
   const title = form.editingId ? t('finance.edit_transaction') : t('finance.add_transaction');
   const submitLabel = form.editingId ? t('common.save') : t('finance.save_transaction');
 
-  const handleSubmit = async () => {
+  const handleSubmit = React.useCallback(async () => {
     devFinanceLog('modal_submit_clicked', { editingId: form.editingId, kind: form.kind, amountText: form.amountText });
     const success = await form.onSubmit();
     devFinanceLog('modal_submit_result', { success, editingId: form.editingId });
@@ -59,25 +53,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       devFinanceLog('modal_closing', { reason: 'submit_success' });
       onClose();
     }
-  };
-
-  const handleDeletePress = () => {
-    Alert.alert(
-      t('finance.delete_transaction_title'),
-      t('finance.delete_transaction_confirm'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('finance.delete_transaction_action'),
-          style: 'destructive',
-          onPress: async () => {
-            const ok = await form.handleDelete();
-            if (ok) onClose();
-          },
-        },
-      ],
-    );
-  };
+  }, [form, onClose]);
 
   React.useEffect(() => {
     if (visible) {
@@ -89,13 +65,7 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
         dayKey: form.dayKey,
       });
     }
-  }, [visible]);
-
-  React.useEffect(() => {
-    if (!visible) {
-      setShowDatePicker(false);
-    }
-  }, [visible]);
+  }, [visible, form.editingId, form.amountText, form.kind, form.dayKey]);
 
   const accountOptions = form.accounts.map((a) => ({ value: a.id, label: a.name }));
   const categoryOptions = form.parentCategories.map((c) => ({ value: c.id, label: c.name }));
@@ -103,222 +73,96 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
     .filter((a) => a.id !== form.accountId)
     .map((a) => ({ value: a.id, label: a.name }));
 
-  return (
-    <SharedEditorModal
-      visible={visible}
-      title={title}
-      onClose={onClose}
-      width={sheetWidth}
-      maxHeight={sheetMaxHeight}
-      horizontalPadding={horizontalPadding}
-      verticalPadding={verticalPadding}
-      bodyContentContainerStyle={{ gap: 16, paddingTop: 16, paddingBottom: 16 }}
-      footer={(
-        <View style={styles.footer}>
-          <View style={styles.footerButton}>
-            <Button label={t('common.cancel')} variant="secondary" onPress={onClose} fullWidth />
-          </View>
-          <View style={styles.footerButton}>
-            <Button label={submitLabel} variant="primary" onPress={() => void handleSubmit()} disabled={form.isSubmitting} fullWidth />
-          </View>
-        </View>
-      )}
-    >
-      <View style={[styles.section, styles.amountSection]}>
-        <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
-      </View>
+  const showAccount = accountOptions.length > 0;
+  const showCategory = categoryOptions.length > 0 && form.kind !== 'initial_balance';
+  const showToAccount = form.kind === 'transfer' && toAccountOptions.length > 0;
+  const showDelete = !!form.editingId && form.kind !== 'initial_balance';
 
-      <View style={styles.section}>
-        <Body color="subtext" style={styles.fieldLabel}>{t('finance.name').toUpperCase()}</Body>
-        <TextInput
-          style={[styles.fieldInput, { borderColor: colors.border, backgroundColor: colors.card, color: colors.text, fontWeight: '600', paddingVertical: 0, textAlignVertical: 'center' }]}
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      mode="edit"
+      title={title}
+      error={form.error ?? null}
+      footerActions={{
+        cancel: { onPress: onClose },
+        save: { onPress: () => void handleSubmit(), label: submitLabel, disabled: form.isSubmitting },
+        ...(showDelete
+          ? {
+              destructive: {
+                onPress: () => void form.handleDelete(),
+                label: t('common.delete'),
+                disabled: form.isSubmitting,
+              },
+            }
+          : {}),
+      }}
+    >
+      <SheetSection label={t('finance.amount').toUpperCase()}>
+        <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
+      </SheetSection>
+
+      <SheetSection label={t('finance.name').toUpperCase()}>
+        <Input
           value={form.name}
           onChangeText={form.setName}
-          placeholder="Descripción"
+          placeholder={t('finance.name')}
           placeholderTextColor={colors.subtext}
         />
-      </View>
+      </SheetSection>
 
-      <View style={styles.section}>
-        <OptionChipGroup
-          label={t('finance.kind').toUpperCase()}
-          value={form.kind}
-          onChange={(value) => form.setKind(value as FinanceKindFull)}
+      <SheetSection label={t('finance.kind').toUpperCase()}>
+        <ChipGroup<FinanceKindFull>
           options={ALL_KINDS.filter((kind) => kind !== 'initial_balance' || allowInitialBalance).map((kind) => ({
             value: kind,
             label: getKindLabel(kind),
           }))}
-          chipMinHeight={32}
-          chipPaddingHorizontal={10}
-          chipPaddingVertical={6}
+          value={form.kind}
+          onChange={(value) => form.setKind(value)}
         />
-      </View>
+      </SheetSection>
 
-      <View style={styles.section}>
-        <Body color="subtext" style={styles.fieldLabel}>{t('finance.day_key').toUpperCase()}</Body>
-        <TouchableOpacity
-          style={[
-            styles.fieldInput,
-            {
-              borderColor: colors.border,
-              backgroundColor: colors.card,
-              justifyContent: 'center',
-            },
-          ]}
-          onPress={() => setShowDatePicker((v) => !v)}
-          activeOpacity={0.75}
-        >
-          <Text style={[styles.fieldInputText, { color: form.dayKey ? colors.text : colors.subtext }]}>
-            {form.dayKey ? formatDisplayDate(form.dayKey) : t('health.select_date')}
-          </Text>
-        </TouchableOpacity>
+      <SheetSection label={t('finance.day_key').toUpperCase()}>
+        <DatePickerField
+          label={t('finance.day_key')}
+          value={form.dayKey}
+          onChange={form.setDayKey}
+        />
+      </SheetSection>
 
-        {showDatePicker ? (
-          <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-            <DateTimePicker
-              value={form.dayKey ? dayKeyToDate(form.dayKey) : new Date()}
-              mode="date"
-              display={Platform.OS === 'ios' ? 'inline' : 'default'}
-              themeVariant="light"
-              accentColor={colors.primary}
-              style={styles.calendarPicker}
-              onChange={(event, selected) => {
-                if (Platform.OS !== 'ios') setShowDatePicker(false);
-                if (selected && event.type !== 'dismissed') {
-                  form.setDayKey(toDayKey(selected));
-                }
-              }}
-            />
-            {Platform.OS === 'ios' ? (
-              <TouchableOpacity
-                style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
-                onPress={() => setShowDatePicker(false)}
-              >
-                <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>{t('keyboard.done')}</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-
-      {accountOptions.length > 0 && (
-        <View style={styles.section}>
-          <OptionChipGroup
-            label={t('finance.account').toUpperCase()}
-            value={form.accountId ?? ''}
-            onChange={(value) => form.setAccountId(value as Id<'finance_accounts'>)}
+      {showAccount ? (
+        <SheetSection label={t('finance.account').toUpperCase()}>
+          <PickerField<Id<'finance_accounts'>>
+            label={t('finance.account')}
             options={accountOptions}
-            chipMinHeight={32}
-            chipPaddingHorizontal={10}
-            chipPaddingVertical={6}
+            value={form.accountId}
+            onChange={(value) => form.setAccountId(value as Id<'finance_accounts'> | undefined)}
           />
-        </View>
-      )}
-
-      {categoryOptions.length > 0 && form.kind !== 'initial_balance' && (
-        <View style={styles.section}>
-          <OptionChipGroup
-            label={t('finance.category').toUpperCase()}
-            value={form.categoryId ?? ''}
-            onChange={(value) => form.setCategoryText(value as Id<'finance_categories'>)}
-            options={categoryOptions}
-            chipMinHeight={32}
-            chipPaddingHorizontal={10}
-            chipPaddingVertical={6}
-          />
-        </View>
-      )}
-
-      {form.kind === 'transfer' && toAccountOptions.length > 0 ? (
-        <View style={styles.section}>
-          <OptionChipGroup
-            label={t('finance.to_account').toUpperCase()}
-            value={form.toAccountId ?? ''}
-            onChange={(value) => form.setToAccountId(value as Id<'finance_accounts'>)}
-            options={toAccountOptions}
-            chipMinHeight={32}
-            chipPaddingHorizontal={10}
-            chipPaddingVertical={6}
-          />
-        </View>
+        </SheetSection>
       ) : null}
 
-      {form.editingId && form.kind !== 'initial_balance' && (
-        <View style={styles.deleteSection}>
-          <Button
-            leftIcon={<Trash2 size={16} />}
-            label={t('common.delete')}
-            variant="danger"
-            onPress={handleDeletePress}
-            disabled={form.isSubmitting}
-            fullWidth
+      {showCategory ? (
+        <SheetSection label={t('finance.category').toUpperCase()}>
+          <PickerField<Id<'finance_categories'>>
+            label={t('finance.category')}
+            options={categoryOptions}
+            value={form.categoryId}
+            onChange={(value) => form.setCategoryText(value as Id<'finance_categories'> | undefined)}
           />
-        </View>
-      )}
+        </SheetSection>
+      ) : null}
 
-      {form.error ? <Body style={[styles.errorText, { color: colors.danger }]}>{form.error}</Body> : null}
-    </SharedEditorModal>
+      {showToAccount ? (
+        <SheetSection label={t('finance.to_account').toUpperCase()}>
+          <PickerField<Id<'finance_accounts'>>
+            label={t('finance.to_account')}
+            options={toAccountOptions}
+            value={form.toAccountId}
+            onChange={(value) => form.setToAccountId(value as Id<'finance_accounts'> | undefined)}
+          />
+        </SheetSection>
+      ) : null}
+    </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  section: {
-    gap: 8,
-    borderRadius: 12,
-    padding: 6,
-    marginBottom: 4,
-  },
-  amountSection: {
-    paddingVertical: 0,
-    marginBottom: 0,
-  },
-  deleteSection: {
-    marginTop: 12,
-  },
-  fieldLabel: {
-    letterSpacing: 1,
-    fontWeight: '700',
-    fontSize: 13,
-    marginBottom: 2,
-  },
-  fieldInput: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    minHeight: 44,
-  },
-  fieldInputText: {
-    fontWeight: '600',
-  },
-  footer: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  footerButton: {
-    flex: 1,
-  },
-  errorText: {
-    marginTop: 2,
-    fontWeight: '600',
-  },
-  pickerContainer: {
-    borderRadius: 14,
-    borderWidth: 1.5,
-    overflow: 'hidden',
-    paddingBottom: 8,
-    alignItems: 'center',
-  },
-  calendarPicker: {
-    width: '100%',
-  },
-  donePill: {
-    alignSelf: 'flex-end',
-    borderWidth: 1.5,
-    borderRadius: 20,
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    marginTop: 4,
-    marginRight: 12,
-  },
-});
