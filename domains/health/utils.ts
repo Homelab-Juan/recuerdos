@@ -19,12 +19,14 @@ export function formatDateTime(timestamp: number): string {
 }
 
 export function measurementCountLabel(count: number): string {
-  return `${count} ${count === 1 ? 'measurement' : 'measurements'}`;
+  const key = count === 1 ? 'health.history_measurement_count_one' : 'health.history_measurement_count_other';
+  return `${count} ${t(key)}`;
 }
 
 export function healthMeasurementTypeLabel(type: 'blood_pressure' | 'glucose'): string {
-  // This would use t() in actual usage, but keeping it here for type safety
-  return type === 'blood_pressure' ? 'Blood Pressure' : 'Blood Glucose';
+  return type === 'blood_pressure'
+    ? t('health.measurement_type_blood_pressure')
+    : t('health.measurement_type_glucose');
 }
 
 export function formatHealthMeasurementValue(entry: {

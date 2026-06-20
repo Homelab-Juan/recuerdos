@@ -1,5 +1,6 @@
 import { t } from '@/i18n';
-import { Body, Button, Caption, ThemedCard } from '@/ui/components';
+import { Body, Button, Caption } from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
 import { Pencil, X } from 'lucide-react-native';
 import { useMemo } from 'react';
@@ -66,6 +67,40 @@ export function BudgetDetailModal({
   const isGoal = !!row.goalId;
   const isFixed = row.ruleKind === 'fixed' || row.ruleKind === 'one_month' || !row.ruleKind;
 
+  const rulesLabel = isGoal
+    ? t('finance.goal_kind_label')
+    : row.ruleKind === 'one_month'
+      ? t('finance.budget_kind_one_month')
+      : row.ruleKind === 'fixed' && row.frequency
+        ? `${t('finance.budget_kind_recurring')} · ${t(FREQUENCY_LABEL[row.frequency] ?? 'finance.frequency_monthly')}`
+        : t('finance.budget_kind_recurring');
+
+  const goalStatusText = isGoal
+    ? `${row.monthsUntilTarget !== undefined ? `${row.monthsUntilTarget}m` : '—'}${row.goalStatus ? ` · ${t(STATUS_LABEL[row.goalStatus])}` : ''}`
+    : null;
+
+  const meta: { label: string; value: string; valueColor?: 'text' | 'subtext' | 'primary' | 'danger' | 'success' }[] = [
+    { label: t('finance.budget_rules_title').toUpperCase(), value: rulesLabel },
+    ...(isGoal && goalStatusText
+      ? [{ label: t('finance.goals_remaining').toUpperCase(), value: goalStatusText }]
+      : []),
+    { label: t('finance.budget_view_planned').toUpperCase(), value: formatFinanceAmount(row.planned) },
+    {
+      label: t('finance.budget_view_realized').toUpperCase(),
+      value: formatFinanceAmount(row.realized),
+      valueColor:
+        row.realized < 0
+          ? 'danger'
+          : row.realized > 0
+            ? 'success'
+            : 'text',
+    },
+    ...(row.pending !== 0
+      ? [{ label: t('finance.budget_view_pending').toUpperCase(), value: formatFinanceAmount(row.pending) }]
+      : []),
+    { label: t('finance.budget_view_remaining').toUpperCase(), value: formatFinanceAmount(remaining) },
+  ];
+
   return (
     <View
       style={[
@@ -104,67 +139,12 @@ export function BudgetDetailModal({
         </View>
 
         <View style={styles.body}>
-          <ThemedCard style={styles.block}>
-            <Caption color="subtext">{t('finance.budget_rules_title')}</Caption>
-            <Body style={styles.blockValue}>
-              {isGoal
-                ? t('finance.goal_kind_label')
-                : row.ruleKind === 'one_month'
-                ? t('finance.budget_kind_one_month')
-                : row.ruleKind === 'fixed' && row.frequency
-                ? `${t('finance.budget_kind_recurring')} · ${t(FREQUENCY_LABEL[row.frequency] ?? 'finance.frequency_monthly')}`
-                : t('finance.budget_kind_recurring')}
-            </Body>
-          </ThemedCard>
-
-          {isGoal ? (
-            <ThemedCard style={styles.block}>
-              <Caption color="subtext">{t('finance.goals_remaining')}</Caption>
-              <Body style={styles.blockValue}>
-                {row.monthsUntilTarget !== undefined
-                  ? `${row.monthsUntilTarget}m`
-                  : '—'}
-                {row.goalStatus ? ` · ${t(STATUS_LABEL[row.goalStatus])}` : ''}
-              </Body>
-            </ThemedCard>
-          ) : null}
-
-          <ThemedCard style={styles.block}>
-            <Caption color="subtext">{t('finance.budget_view_planned')}</Caption>
-            <Body style={styles.blockValue}>{formatFinanceAmount(row.planned)}</Body>
-          </ThemedCard>
-
-          <ThemedCard style={styles.block}>
-            <Caption color="subtext">{t('finance.budget_view_realized')}</Caption>
-            <Body
-              style={[
-                styles.blockValue,
-                {
-                  color:
-                    row.realized < 0
-                      ? colors.danger
-                      : row.realized > 0
-                      ? colors.success
-                      : colors.text,
-                },
-              ]}
-            >
-              {formatFinanceAmount(row.realized)}
-            </Body>
-          </ThemedCard>
-
-          {row.pending !== 0 ? (
-            <ThemedCard style={styles.block}>
-              <Caption color="subtext">{t('finance.budget_view_pending')}</Caption>
-              <Body style={styles.blockValue}>{formatFinanceAmount(row.pending)}</Body>
-            </ThemedCard>
-          ) : null}
-
-          <ThemedCard style={styles.block}>
-            <Caption color="subtext">{t('finance.budget_view_remaining')}</Caption>
-            <Body style={styles.blockValue}>{formatFinanceAmount(remaining)}</Body>
-          </ThemedCard>
-
+          <DataCard
+            title={row.name}
+            shared={row.isShared}
+            meta={meta}
+            style={{ borderColor: colors.border, backgroundColor: colors.card }}
+          />
           {row.categoryId ? (
             <Caption color="subtext" style={styles.monthHint}>
               {monthKey}
@@ -245,16 +225,6 @@ const styles = StyleSheet.create({
   },
   body: {
     gap: 10,
-  },
-  block: {
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    gap: 4,
-  },
-  blockValue: {
-    fontWeight: '700',
-    fontSize: 15,
   },
   monthHint: {
     textAlign: 'right',

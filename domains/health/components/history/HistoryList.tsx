@@ -1,15 +1,24 @@
-import { Body, Caption, EmptyState, IconButton, ThemedCard, TitleM } from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
+import { EmptyState } from '@/ui/components/EmptyState';
+import { t } from '@/i18n';
 import { Stack } from '@/ui/layout';
 import { Pencil, Trash2 } from 'lucide-react-native';
-import React from "react";
-import { Pressable, View } from 'react-native';
+import React from 'react';
+
+import {
+  formatDate,
+  formatDateTime,
+  healthMeasurementTypeLabel,
+  formatHealthMeasurementValue,
+  optionLabel,
+} from '../../utils';
 
 type HistoryListItem = {
   id: string;
   title: string;
   subtitle?: string;
-  valueText: string;
-  detailsText?: string;
+  meta: { label: string; value: string }[];
+  hint?: string;
 };
 
 type HistoryListProps = {
@@ -38,43 +47,111 @@ export function HistoryList({
   return (
     <Stack space={12}>
       {items.map((item) => (
-        <ThemedCard key={item.id}>
-          <Stack space={8}>
-            <View className="flex-row flex-wrap items-start justify-between gap-3">
-              <Pressable style={{ minWidth: '60%', flexGrow: 1, flexShrink: 1 }} onPress={() => onPressItem(item.id)}>
-                <View>
-                  <TitleM>{item.title}</TitleM>
-                  {item.subtitle ? <Caption color="subtext">{item.subtitle}</Caption> : null}
-                </View>
-              </Pressable>
-              <View className="flex-row gap-2" style={{ marginLeft: 'auto' }}>
-                  <IconButton
-                    icon={<Pencil size={16} />}
-                    tone="edit"
-                    accessibilityLabel={editLabel}
-                    onPress={() => onPressEdit(item.id)}
-                    style={{ width: 36, height: 36 }}
-                  />
-                  <IconButton
-                    icon={<Trash2 size={16} />}
-                    tone="danger"
-                    accessibilityLabel={deleteLabel}
-                    onPress={() => onPressDelete(item.id)}
-                    style={{ width: 36, height: 36 }}
-                  />
-              </View>
-            </View>
-            <Pressable onPress={() => onPressItem(item.id)}>
-              <View className="gap-2">
-                <Body style={{ fontWeight: '600' }}>{item.valueText}</Body>
-                {item.detailsText ? <Body style={{ fontWeight: '600' }}>{item.detailsText}</Body> : null}
-              </View>
-            </Pressable>
-          </Stack>
-        </ThemedCard>
+        <DataCard
+          key={item.id}
+          title={item.title}
+          subtitle={item.subtitle}
+          meta={item.meta}
+          hint={item.hint}
+          onPress={() => onPressItem(item.id)}
+          accessibilityLabel={item.title}
+          actions={[
+            {
+              icon: <Pencil size={16} />,
+              tone: 'edit',
+              onPress: () => onPressEdit(item.id),
+              accessibilityLabel: editLabel,
+            },
+            {
+              icon: <Trash2 size={16} />,
+              tone: 'danger',
+              onPress: () => onPressDelete(item.id),
+              accessibilityLabel: deleteLabel,
+            },
+          ]}
+        />
       ))}
     </Stack>
   );
 }
 
-// local edit/delete button styles replaced by shared `IconButton`
+export function buildWeightHistoryItems(
+  rows: Array<{
+    eventId: string;
+    dayKey: string;
+    weight: number;
+    note?: string | null;
+  }> | undefined,
+  weightUnit: string,
+): HistoryListItem[] {
+  if (!rows) return [];
+  return rows.map((entry) => ({
+    id: String(entry.eventId),
+    title: formatDate(entry.dayKey),
+    subtitle: entry.note ?? undefined,
+    meta: [
+      { label: t('health.weight_value').toUpperCase(), value: `${entry.weight} ${weightUnit}` },
+    ],
+  }));
+}
+
+export function buildMeasurementHistoryItems(
+  rows: Array<{
+    eventId: string;
+    dayKey: string;
+    values: Record<string, number | string>;
+    note?: string | null;
+  }> | undefined,
+  countLabel: (count: number) => string,
+): HistoryListItem[] {
+  if (!rows) return [];
+  return rows.map((entry) => {
+    const entries = Object.entries(entry.values);
+    const visible = entries.slice(0, 4);
+    const overflow = entries.length - visible.length;
+    const meta = visible.map(([field, value]) => ({
+      label: optionLabel('measurements', field).toUpperCase(),
+      value: String(value),
+    }));
+    if (overflow > 0) {
+      meta.push({ label: '+', value: String(overflow) });
+    }
+    return {
+      id: String(entry.eventId),
+      title: formatDate(entry.dayKey),
+      subtitle: countLabel(entries.length),
+      meta,
+      hint: entry.note ?? undefined,
+    };
+  });
+}
+
+export function buildHealthMeasurementHistoryItems(
+  rows: Array<{
+    eventId: string;
+    type: 'blood_pressure' | 'glucose';
+    occurredAt: number;
+    values: Record<string, number | undefined>;
+    unit: string;
+    note?: string | null;
+  }> | undefined,
+): HistoryListItem[] {
+  if (!rows) return [];
+  return rows.map((entry) => {
+    const subtitleParts = [healthMeasurementTypeLabel(entry.type)];
+    if (entry.note) subtitleParts.push(entry.note);
+    return {
+      id: String(entry.eventId),
+      title: formatDateTime(entry.occurredAt),
+      subtitle: subtitleParts.join(' · '),
+      meta: [
+        {
+          label: entry.type === 'blood_pressure'
+            ? t('health.history_tab_blood_pressure').toUpperCase()
+            : t('health.history_tab_blood_glucose').toUpperCase(),
+          value: formatHealthMeasurementValue(entry),
+        },
+      ],
+    };
+  });
+}

@@ -1,20 +1,17 @@
 import { useHomeData } from './hooks/useHomeData';
 import { useResponsiveLayout } from '@/hooks';
 import { ProtectedRoute } from '@/lib/auth/authClient';
-import { Body, Caption, Card, TitleM } from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
 import { Screen, Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
 import { useRouter } from 'expo-router';
-import { Alert, Pressable, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { t } from '@/i18n';
 import '../../global.css';
 
 function HomeScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
   const { domainCards } = useHomeData();
   const { singleColumn } = useResponsiveLayout();
-  const cardWidth = singleColumn ? '100%' : '48%';
 
   const openDomain = (card: { href?: string; title: string }) => {
     if (card.href) {
@@ -27,35 +24,30 @@ function HomeScreen() {
 
   return (
     <Screen scrollable>
-      <Stack space={16}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 }}>
-          {domainCards.map((card) => (
-            <View key={card.id} style={{ width: cardWidth as `${number}%` | '100%' }}>
-              <Card>
-                <Pressable onPress={() => openDomain(card)} accessibilityRole="button">
-                  <Card.Content>
-                    <Caption color="subtext">{card.subtitle}</Caption>
-                    <TitleM style={{ marginBottom: 10 }}>{card.title}</TitleM>
-
-                    {card.metrics.map((metric) => (
-                      <View
-                        key={`${card.id}-${metric.label}`}
-                        style={{
-                          marginTop: 6,
-                          paddingTop: 6,
-                          borderTopWidth: 1,
-                          borderTopColor: colors.outlineVariant ?? colors.border,
-                        }}
-                      >
-                        <Caption color="subtext">{metric.label}</Caption>
-                        <Body>{metric.value}</Body>
-                      </View>
-                    ))}
-                  </Card.Content>
-                </Pressable>
-              </Card>
-            </View>
-          ))}
+      <Stack space={12}>
+        <View
+          style={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            gap: 12,
+            paddingHorizontal: 12,
+          }}
+        >
+          {domainCards.map((card) => {
+            const cellWidth = singleColumn ? '100%' : '48%';
+            return (
+              <View key={card.id} style={{ width: cellWidth as `${number}%` }}>
+                <DataCard
+                  title={card.title}
+                  subtitle={card.subtitle}
+                  meta={card.metrics.map((m) => ({ label: m.label, value: m.value }))}
+                  metaColumns={1}
+                  onPress={() => openDomain(card)}
+                  accessibilityLabel={card.title}
+                />
+              </View>
+            );
+          })}
         </View>
       </Stack>
     </Screen>

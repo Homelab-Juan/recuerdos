@@ -1,6 +1,7 @@
 import { useResponsiveLayout } from '@/hooks';
 import { t } from '@/i18n';
-import { Body, StatCard, StatIcon, ThemedCard } from '@/ui/components';
+import { Body, StatCard, StatIcon } from '@/ui/components';
+import { DataCardSection } from '@/ui/components/DataCard';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useEffect } from 'react';
@@ -13,7 +14,7 @@ import { formatFinanceAmount } from '../utils';
 export function OverviewScreen() {
   const { colors } = useTheme();
   const { singleColumn } = useResponsiveLayout();
-  const statCardStyle = [styles.statCard, { width: singleColumn ? '100%' : '48%' }];
+  const statCardStyle = [styles.statCard, singleColumn ? { width: '100%' as const } : { width: '48%' as const }];
 
   useEffect(() => {
     if (!__DEV__) return;
@@ -47,7 +48,7 @@ export function OverviewScreen() {
           onGoToToday={overview.goToToday}
         />
       </View>
-        <ThemedCard style={styles.totalCard}>
+        <DataCardSection style={styles.totalCard}>
           <View style={styles.totalHeader}>
             <Body style={[styles.totalLabel, { color: colors.subtext }]}>{t('finance.total').toUpperCase()}</Body>
             <Text
@@ -98,9 +99,9 @@ export function OverviewScreen() {
               contentAlign="center"
             />
           </View>
-        </ThemedCard>
+        </DataCardSection>
 
-        <ThemedCard style={styles.monthCard}>
+        <DataCardSection style={styles.monthCard}>
           <View style={styles.sectionHeader}>
             <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.month').toUpperCase()}</Body>
           </View>
@@ -167,9 +168,9 @@ export function OverviewScreen() {
               contentAlign="center"
             />
           </View>
-        </ThemedCard>
+        </DataCardSection>
 
-        <ThemedCard style={styles.monthCard}>
+        <DataCardSection style={styles.monthCard}>
           <View style={styles.sectionHeader}>
             <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.loans_total_label').toUpperCase()}</Body>
           </View>
@@ -193,9 +194,9 @@ export function OverviewScreen() {
               contentAlign="center"
             />
           </View>
-        </ThemedCard>
+        </DataCardSection>
 
-        <ThemedCard style={styles.monthCard}>
+        <DataCardSection style={styles.monthCard}>
           <View style={styles.sectionHeader}>
             <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.recurring_title').toUpperCase()}</Body>
           </View>
@@ -219,7 +220,7 @@ export function OverviewScreen() {
               contentAlign="center"
             />
           </View>
-        </ThemedCard>
+        </DataCardSection>
     </Screen>
   );
 }

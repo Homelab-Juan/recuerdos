@@ -1,8 +1,8 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Button, Caption, EmptyState, ThemedCard, TitleM } from '@/ui/components';
+import { Body, Button, EmptyState, ThemedCard, TitleM } from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
 import { Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
 import { View } from 'react-native';
 
 type PendingRow = {
@@ -31,8 +31,6 @@ export function PendingRequestsCard({
   onAccept,
   onReject,
 }: PendingRequestsCardProps) {
-  const { colors, tokens } = useTheme();
-
   return (
     <ThemedCard>
       <Stack space={16}>
@@ -55,21 +53,14 @@ export function PendingRequestsCard({
           {incomingRows.map((request) => {
             const isActing = activeRequestActionId === request.requestId;
             return (
-              <View
+              <DataCard
                 key={request.requestId}
-                style={{
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  borderRadius: tokens.radius.md,
-                  paddingHorizontal: 12,
-                  paddingVertical: 12,
-                  backgroundColor: colors.card,
-                  gap: 8,
-                }}
+                density="compact"
+                title={t('social.request_from').replace('{userId}', request.userId)}
+                subtitle={t('social.request_created_on').replace('{date}', request.createdAtLabel)}
+                hint={t('social.request_expires_on').replace('{date}', request.expiresAtLabel)}
+                accessibilityLabel={t('social.request_from').replace('{userId}', request.userId)}
               >
-                <Body>{t('social.request_from').replace('{userId}', request.userId)}</Body>
-                <Caption color="subtext">{t('social.request_created_on').replace('{date}', request.createdAtLabel)}</Caption>
-                <Caption color="subtext">{t('social.request_expires_on').replace('{date}', request.expiresAtLabel)}</Caption>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   <Button
                     label={isActing ? t('social.processing_request') : t('social.accept_request')}
@@ -86,7 +77,7 @@ export function PendingRequestsCard({
                     disabled={isActing}
                   />
                 </View>
-              </View>
+              </DataCard>
             );
           })}
         </Stack>
@@ -104,22 +95,14 @@ export function PendingRequestsCard({
           ) : null}
 
           {outgoingRows.map((request) => (
-            <View
+            <DataCard
               key={request.requestId}
-              style={{
-                borderWidth: 1,
-                borderColor: colors.border,
-                borderRadius: tokens.radius.md,
-                paddingHorizontal: 12,
-                paddingVertical: 12,
-                backgroundColor: colors.card,
-                gap: 6,
-              }}
-            >
-              <Body>{t('social.request_to').replace('{userId}', request.userId)}</Body>
-              <Caption color="subtext">{t('social.request_created_on').replace('{date}', request.createdAtLabel)}</Caption>
-              <Caption color="subtext">{t('social.request_expires_on').replace('{date}', request.expiresAtLabel)}</Caption>
-            </View>
+              density="compact"
+              title={t('social.request_to').replace('{userId}', request.userId)}
+              subtitle={t('social.request_created_on').replace('{date}', request.createdAtLabel)}
+              hint={t('social.request_expires_on').replace('{date}', request.expiresAtLabel)}
+              accessibilityLabel={t('social.request_to').replace('{userId}', request.userId)}
+            />
           ))}
         </Stack>
       </Stack>

@@ -9,7 +9,8 @@ import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
-import { Body, Button, Caption, EmptyState, Micro, ThemedCard } from '@/ui/components';
+import { Body, Button, EmptyState, Micro } from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
 
 import { AccountFormModal, ShareAccountModal } from '../forms';
@@ -20,7 +21,7 @@ import { SharedBadge } from './SharedBadge';
 type FinanceAccountsData = ReturnType<typeof useFinanceAccountsData>;
 type DashboardAccountRow = FinanceAccountsData['accounts'][number];
 
-const ACCOUNT_ROW_ESTIMATE = 80;
+const ACCOUNT_ROW_ESTIMATE = 110;
 
 function getAccountTypeLabel(type: string) {
   switch (type) {
@@ -79,63 +80,42 @@ function AccountRow({
 
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
-  const metaText = typeLabel;
+  const meta: { label: string; value: string; valueColor?: 'text' | 'subtext' | 'primary' | 'danger' | 'success' }[] = [
+    { label: t('finance.account_type').toUpperCase(), value: typeLabel },
+  ];
+  if (isCredit && creditLimit !== undefined) {
+    meta.push({ label: t('finance.credit_limit').toUpperCase(), value: formatFinanceAmount(creditLimit) });
+    meta.push({ label: t('finance.spent').toUpperCase(), value: formatFinanceAmount(spent), valueColor: 'danger' });
+    if (availableCredit !== null) {
+      meta.push({ label: t('finance.available_credit').toUpperCase(), value: formatFinanceAmount(availableCredit), valueColor: 'primary' });
+    }
+  } else if (!isCredit && remainingAfterCredit !== null) {
+    meta.push({
+      label: t('finance.available_after_credit').toUpperCase(),
+      value: formatFinanceAmount(remainingAfterCredit),
+      valueColor: remainingAfterCredit >= 0 ? 'subtext' : 'danger',
+    });
+  }
 
   return (
     <Animated.View style={animatedStyle}>
-      <ThemedCard style={styles.accountCard}>
-        <View style={styles.accountRow}>
-          <GripVertical size={18} color={colors.subtext} style={styles.grip} />
-          <View style={styles.accountBody}>
-            <View style={styles.accountTopRow}>
-              <View style={styles.accountNameBlock}>
-                <Body style={styles.accountName}>{account.name}</Body>
-                <Caption color="subtext" style={styles.accountMeta}>{metaText}</Caption>
-                {isCredit && creditLimit !== undefined && (
-                  <>
-                    <Caption color="subtext" style={styles.creditInfo}>
-                      {t('finance.credit_limit')}: {formatFinanceAmount(creditLimit)}
-                    </Caption>
-                    <Caption color="danger" style={styles.creditInfo}>
-                      {t('finance.spent')}: {formatFinanceAmount(spent)}
-                    </Caption>
-                    {availableCredit !== null && (
-                      <Caption color="primary" style={styles.availableCredit}>
-                        {t('finance.available_credit')}: {formatFinanceAmount(availableCredit)}
-                      </Caption>
-                    )}
-                  </>
-                )}
-                {!isCredit && remainingAfterCredit !== null && (
-                  <Caption color={remainingAfterCredit >= 0 ? 'subtext' : 'danger'} style={styles.creditInfo}>
-                    {t('finance.available_after_credit')}: {formatFinanceAmount(remainingAfterCredit)}
-                  </Caption>
-                )}
-              </View>
-              {isShared ? <SharedBadge /> : null}
-            </View>
-            <View style={styles.accountBottomRow}>
-              <Pressable
-                onPress={onPress}
-                style={styles.accountBalancePressable}
-                disabled={!onPress}
-                accessibilityRole={onPress ? 'button' : undefined}
-              >
-                <Body style={styles.accountBalance}>{formatFinanceAmount(account.balance)}</Body>
-              </Pressable>
-              <Pressable
-                onPress={onShare}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel={t('finance.share_account')}
-                style={styles.shareButton}
-              >
-                <Share2 size={20} color={colors.subtext} />
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </ThemedCard>
+      <DataCard
+        title={account.name}
+        shared={isShared}
+        meta={meta}
+        amount={{ label: t('finance.current_balance'), value: formatFinanceAmount(account.balance) }}
+        onPress={onPress}
+        leading={<GripVertical size={18} color={colors.subtext} />}
+        actions={[
+          {
+            icon: <Share2 size={16} />,
+            tone: 'neutral',
+            onPress: onShare,
+            accessibilityLabel: t('finance.share_account'),
+          },
+        ]}
+        accessibilityLabel={account.name}
+      />
     </Animated.View>
   );
 }
@@ -265,66 +245,6 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     letterSpacing: 1,
-  },
-  accountCard: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-  },
-  accountRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  grip: {
-    marginTop: 2,
-    marginRight: 8,
-  },
-  accountBody: {
-    flex: 1,
-    minWidth: 0,
-  },
-  accountTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  accountNameBlock: {
-    flex: 1,
-    minWidth: 0,
-  },
-  accountName: {
-    fontWeight: '700',
-    fontSize: 17,
-  },
-  accountMeta: {
-    marginTop: 2,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    fontSize: 11,
-  },
-  creditInfo: {
-    marginTop: 2,
-  },
-  availableCredit: {
-    marginTop: 2,
-    fontWeight: '600',
-  },
-  accountBottomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 10,
-  },
-  accountBalancePressable: {
-    flex: 1,
-    minWidth: 0,
-  },
-  accountBalance: {
-    fontWeight: '700',
-    fontSize: 22,
-  },
-  shareButton: {
-    padding: 4,
   },
   emptyContainer: {
     paddingHorizontal: 16,

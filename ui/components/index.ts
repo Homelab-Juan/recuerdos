@@ -1,5 +1,6 @@
 export { Badge } from '@/ui/components/Badge';
 export { Button } from '@/ui/components/Button';
+export { DataCard, DataCardSection } from '@/ui/components/DataCard';
 export { Card } from '@/ui/components/Card';
 export { ChartCard } from '@/ui/components/ChartCard';
 export { Chip } from '@/ui/components/Chip';

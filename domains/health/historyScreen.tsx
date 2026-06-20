@@ -9,7 +9,12 @@ import { Alert, ScrollView, View } from 'react-native';
 import { Body, Card, EmptyState, ScreenHeader, ThemedCard } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
-import { HistoryList } from './components/history/HistoryList';
+import {
+  HistoryList,
+  buildHealthMeasurementHistoryItems,
+  buildMeasurementHistoryItems,
+  buildWeightHistoryItems,
+} from './components/history/HistoryList';
 import { InjectionCycleCard } from './components/history/InjectionCycleCard';
 import { devHealthLog } from './devLog';
 import { EntryEditModal } from './editors/EntryEditModal';
@@ -18,7 +23,7 @@ import { useHealthTimeline } from './hooks/useHealthTimeline';
 import { useInjectionCycle } from './hooks/useInjectionCycle';
 import type { HealthHistoryTab } from './types/health.types';
 import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants';
-import { formatDate, formatDateTime, measurementCountLabel, healthMeasurementTypeLabel, formatHealthMeasurementValue } from './utils';
+import { measurementCountLabel } from './utils';
 
 export function HealthHistoryScreen() {
   const router = useRouter();
@@ -141,20 +146,9 @@ export function HealthHistoryScreen() {
     );
   }
 
-  const weightRows = (weightHistory ?? []).map((entry) => ({ id: String(entry.eventId), title: formatDate(entry.dayKey), subtitle: entry.note, valueText: `${entry.weight} ${t('common.unit_kg')}` }));
-  const measurementRows = (measurementHistory ?? []).map((entry) => ({
-    id: String(entry.eventId),
-    title: formatDate(entry.dayKey),
-    subtitle: entry.note,
-    valueText: measurementCountLabel(Object.keys(entry.values).length),
-    detailsText: Object.entries(entry.values).map(([field, value]) => `${optionLabel('measurements', field)}: ${value}`).join(' · '),
-  }));
-  const healthMeasurementRows = (healthMeasurementHistory ?? []).map((entry) => ({
-    id: String(entry.eventId),
-    title: formatDateTime(entry.occurredAt),
-    subtitle: [healthMeasurementTypeLabel(entry.type), entry.note].filter(Boolean).join(' · '),
-    valueText: formatHealthMeasurementValue(entry),
-  }));
+  const weightRows = buildWeightHistoryItems(weightHistory as any, t('common.unit_kg'));
+  const measurementRows = buildMeasurementHistoryItems(measurementHistory as any, (n) => measurementCountLabel(n));
+  const healthMeasurementRows = buildHealthMeasurementHistoryItems(healthMeasurementHistory as any);
 
   const renderTabContent = () => {
     const isLoadingWeights = activeTab === 'weights' && weightHistory === undefined;

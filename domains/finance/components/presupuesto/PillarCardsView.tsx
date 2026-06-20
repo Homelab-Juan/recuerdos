@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { Body, Caption, ThemedCard } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { DataCard } from '@/ui/components/DataCard';
 
 import { formatFinanceAmount } from '../../utils';
 import type { PillarView, PillarViewRow } from '../../hooks/usePillarBubbleView';
@@ -47,133 +46,6 @@ function pillarLabel(pillar: 'income' | 'expense' | 'savings' | 'investment'): s
   }
 }
 
-function PillarCard({
-  pillar,
-  rowCount,
-  realized,
-  planned,
-  savedValue,
-  targetValue,
-  statusSummary,
-  onPress,
-}: {
-  pillar: 'income' | 'expense' | 'savings' | 'investment';
-  rowCount: number;
-  realized: number;
-  planned: number;
-  savedValue: number;
-  targetValue: number;
-  statusSummary: string | null;
-  onPress: () => void;
-}) {
-  const { colors } = useTheme();
-  const accent = PILLAR_COLORS[pillar];
-  const isGoal = pillar === 'savings' || pillar === 'investment';
-  const isEmpty = rowCount === 0;
-
-  const totalForBar = isGoal
-    ? Math.max(targetValue, 1)
-    : Math.max(Math.abs(planned), 1);
-  const filledForBar = isGoal
-    ? Math.min(savedValue, totalForBar)
-    : Math.min(Math.abs(realized), totalForBar);
-
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [pressed && styles.cardPressed]}
-      accessibilityRole="button"
-      accessibilityLabel={pillarLabel(pillar)}
-    >
-      <ThemedCard
-        style={[
-          styles.card,
-          isEmpty ? { backgroundColor: colors.card, opacity: 0.6 } : null,
-        ]}
-      >
-        <View style={styles.row}>
-          <View style={[styles.colorBand, { backgroundColor: accent }]} />
-          <View style={styles.body}>
-            <View style={styles.headerRow}>
-              <View style={styles.headerLeft}>
-                <Body style={styles.emoji}>{PILLAR_EMOJI[pillar]}</Body>
-                <Body style={styles.title}>{pillarLabel(pillar)}</Body>
-              </View>
-              <Body style={[styles.viewMore, { color: colors.primary }]}>
-                {t('finance.list_view_view_more')}
-              </Body>
-            </View>
-
-            <View style={styles.totalsRow}>
-              {isGoal ? (
-                <>
-                  <Body style={styles.amount}>
-                    {formatFinanceAmount(savedValue)}{' '}
-                    <Caption color="subtext">/ {formatFinanceAmount(targetValue)}</Caption>
-                  </Body>
-                  <Caption color="subtext" style={styles.amountCaption}>
-                    {t('finance.list_view_saved')} / {t('finance.list_view_target')}
-                  </Caption>
-                </>
-              ) : (
-                <>
-                  <Body
-                    style={[
-                      styles.amount,
-                      {
-                        color:
-                          realized < 0
-                            ? colors.danger
-                            : realized > 0
-                            ? colors.success
-                            : colors.text,
-                      },
-                    ]}
-                  >
-                    {formatFinanceAmount(realized)}{' '}
-                    <Caption color="subtext">/ {formatFinanceAmount(planned)}</Caption>
-                  </Body>
-                  <Caption color="subtext" style={styles.amountCaption}>
-                    {t('finance.list_view_realized')} / {t('finance.list_view_planned')}
-                  </Caption>
-                </>
-              )}
-            </View>
-
-            <View
-              style={[
-                styles.barTrack,
-                { backgroundColor: colors.border },
-              ]}
-            >
-              <View
-                style={[
-                  styles.barFill,
-                  {
-                    width: `${Math.round((filledForBar / totalForBar) * 100)}%`,
-                    backgroundColor: accent,
-                  },
-                ]}
-              />
-            </View>
-
-            <View style={styles.footerRow}>
-              <Caption color="subtext">
-                {t('finance.list_view_categories_count').replace('{n}', String(rowCount))}
-              </Caption>
-              {statusSummary ? (
-                <Caption color="subtext" style={styles.statusPill}>
-                  {statusSummary}
-                </Caption>
-              ) : null}
-            </View>
-          </View>
-        </View>
-      </ThemedCard>
-    </Pressable>
-  );
-}
-
 function buildStatusSummary(
   rows: PillarViewRow[],
   pillar: 'savings' | 'investment',
@@ -193,6 +65,77 @@ function buildStatusSummary(
   if (counts.behind > 0) parts.push(`${counts.behind} ${t('finance.goal_status_behind').toLowerCase()}`);
   if (counts.ahead > 0) parts.push(`${counts.ahead} ${t('finance.goal_status_ahead').toLowerCase()}`);
   return parts.length > 0 ? parts.join(', ') : null;
+}
+
+function PillarCard({
+  pillar,
+  rowCount,
+  realized,
+  planned,
+  savedValue,
+  targetValue,
+  statusSummary,
+  onPress,
+}: {
+  pillar: 'income' | 'expense' | 'savings' | 'investment';
+  rowCount: number;
+  realized: number;
+  planned: number;
+  savedValue: number;
+  targetValue: number;
+  statusSummary: string | null;
+  onPress: () => void;
+}) {
+  const accent = PILLAR_COLORS[pillar];
+  const isGoal = pillar === 'savings' || pillar === 'investment';
+  const isEmpty = rowCount === 0;
+
+  const totalForBar = isGoal
+    ? Math.max(targetValue, 1)
+    : Math.max(Math.abs(planned), 1);
+  const filledForBar = isGoal
+    ? Math.min(savedValue, totalForBar)
+    : Math.min(Math.abs(realized), totalForBar);
+
+  const amountColor =
+    !isGoal && realized < 0
+      ? ('danger' as const)
+      : !isGoal && realized > 0
+        ? ('success' as const)
+        : ('text' as const);
+
+  const amount = isGoal
+    ? {
+        label: `${t('finance.list_view_saved')} / ${t('finance.list_view_target')}`,
+        value: `${formatFinanceAmount(savedValue)} / ${formatFinanceAmount(targetValue)}`,
+      }
+    : {
+        label: `${t('finance.list_view_realized')} / ${t('finance.list_view_planned')}`,
+        value: `${formatFinanceAmount(realized)} / ${formatFinanceAmount(planned)}`,
+        valueColor: amountColor,
+      };
+
+  return (
+    <DataCard
+      leadingColor={accent}
+      title={`${PILLAR_EMOJI[pillar]} ${pillarLabel(pillar)}`}
+      meta={[
+        {
+          label: t('finance.list_view_categories_count').replace('{n}', String(rowCount)),
+          value: statusSummary ?? '—',
+        },
+      ]}
+      amount={amount}
+      progress={{
+        ratio: filledForBar / totalForBar,
+        color: accent,
+      }}
+      hint={t('finance.list_view_view_more')}
+      onPress={onPress}
+      accessibilityLabel={pillarLabel(pillar)}
+      style={isEmpty ? { opacity: 0.6 } : undefined}
+    />
+  );
 }
 
 export function PillarCardsView({ view, onPillarPress }: PillarCardsViewProps) {
@@ -242,75 +185,5 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 12,
     paddingBottom: 24,
-  },
-  card: {
-    borderRadius: 14,
-    marginVertical: 6,
-  },
-  cardPressed: {
-    opacity: 0.85,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-  },
-  colorBand: {
-    width: 4,
-    borderTopLeftRadius: 14,
-    borderBottomLeftRadius: 14,
-  },
-  body: {
-    flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 8,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  emoji: {
-    fontSize: 18,
-  },
-  title: {
-    fontWeight: '700',
-    fontSize: 16,
-  },
-  viewMore: {
-    fontWeight: '600',
-    fontSize: 13,
-  },
-  totalsRow: {
-    gap: 2,
-  },
-  amount: {
-    fontWeight: '700',
-    fontSize: 18,
-  },
-  amountCaption: {
-    fontSize: 11,
-  },
-  barTrack: {
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  barFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  statusPill: {
-    fontSize: 10,
   },
 });

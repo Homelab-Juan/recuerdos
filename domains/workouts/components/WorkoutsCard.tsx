@@ -2,8 +2,9 @@ import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
 import { formatDuration } from '@/utils/numberUtils';
-import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
-import { Body, Caption, EmptyState, ThemedCard, TitleM } from '@/ui/components';
+import { ActivityIndicator, FlatList, View } from 'react-native';
+import { Body, EmptyState, ThemedCard, TitleM } from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
 
 type WorkoutsCardProps = {
@@ -60,36 +61,19 @@ export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: 
         scrollEnabled={false}
         contentContainerStyle={{ gap: 8, marginTop: 12 }}
         renderItem={({ item }) => (
-          <Pressable
-            onPress={() => onWorkoutPress?.(item.id)}
-            style={({ pressed }) => [
+          <DataCard
+            density="compact"
+            title={item.name}
+            meta={[
               {
-                paddingVertical: 12,
-                paddingHorizontal: 12,
-                borderRadius: 8,
-                backgroundColor: pressed ? colors.background : colors.card,
-                borderWidth: 1,
-                borderColor: colors.border,
+                label: t('healthWorkouts.duration'),
+                value: formatDuration(item.durationSeconds),
               },
             ]}
-          >
-            <View className="gap-1">
-              <Body style={{ fontWeight: '600' }}>
-                {item.name}
-              </Body>
-              <View className="flex-row gap-2">
-                <Caption color="subtext">
-                  {new Date(item.startedAt).toLocaleDateString()}
-                </Caption>
-                <Caption color="subtext">
-                  •
-                </Caption>
-                <Caption color="subtext">
-                  {formatDuration(item.durationSeconds)}
-                </Caption>
-              </View>
-            </View>
-          </Pressable>
+            subtitle={new Date(item.startedAt).toLocaleDateString()}
+            onPress={() => onWorkoutPress?.(item.id)}
+            accessibilityLabel={item.name}
+          />
         )}
       />
     </ThemedCard>

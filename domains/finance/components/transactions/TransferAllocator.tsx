@@ -1,6 +1,7 @@
 import { t } from "@/i18n";
 import type { Id } from "@/lib/convex/queries";
-import { Body, Caption, ThemedCard } from "@/ui/components";
+import { Body, Caption } from "@/ui/components";
+import { DataCard } from "@/ui/components/DataCard";
 import { useTheme } from "@/ui/theme";
 import { useCallback, useMemo } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -120,88 +121,74 @@ function AllocatorRow({
     : value;
 
   return (
-    <ThemedCard style={styles.row} contentStyle={styles.rowContent}>
-      <View style={styles.rowTop}>
-        <View style={styles.rowTextBlock}>
-          <Body style={styles.rowName}>{line.name}</Body>
-          <Caption color="subtext" style={styles.rowSubtitle}>
-            {formatFinanceAmount(line.currentValue)} / {formatFinanceAmount(line.targetAmount)}
-          </Caption>
-        </View>
-        <View style={styles.rowAmounts}>
-          <Body
-            style={[
-              styles.rowValue,
-              {
-                color: isWithdraw
-                  ? colors.danger
-                  : value > 0
-                  ? colors.success
-                  : colors.text,
-              },
-            ]}
-          >
-            {isWithdraw ? "−" : "+"}
-            {formatFinanceAmount(cappedValue)}
-          </Body>
-          <Pressable
-            onPress={onToggleSign}
-            style={({ pressed }) => [
-              styles.signToggle,
-              {
-                borderColor: isWithdraw ? colors.danger : colors.success,
-                backgroundColor: isWithdraw
-                  ? colors.danger + "20"
-                  : colors.success + "20",
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <Caption
-              style={[
-                styles.signLabel,
-                { color: isWithdraw ? colors.danger : colors.success },
-              ]}
-            >
-              {isWithdraw ? "Retirar" : "Aportar"}
-            </Caption>
-          </Pressable>
-        </View>
-      </View>
-
-      <View style={styles.percentRow}>
-        <View style={styles.sliderTrack}>
-          <View
-            style={[
-              styles.sliderFill,
-              {
-                width: `${line.percentage}%`,
-                backgroundColor: isWithdraw ? colors.danger : colors.success,
-              },
-            ]}
-          />
-        </View>
-        <View
-          style={[
-            styles.percentInputWrapper,
-            { borderColor: colors.border, backgroundColor: colors.background },
+    <DataCard
+      density="compact"
+      title={line.name}
+      subtitle={`${formatFinanceAmount(line.currentValue)} / ${formatFinanceAmount(line.targetAmount)}`}
+      amount={{
+        label: isWithdraw ? "RETIRAR" : "APORTAR",
+        value: `${isWithdraw ? "−" : "+"}${formatFinanceAmount(cappedValue)}`,
+        valueColor: isWithdraw ? 'danger' : value > 0 ? 'success' : 'text',
+      }}
+      accessibilityLabel={line.name}
+    >
+      <View style={styles.signAndPercentRow}>
+        <Pressable
+          onPress={onToggleSign}
+          style={({ pressed }) => [
+            styles.signToggle,
+            {
+              borderColor: isWithdraw ? colors.danger : colors.success,
+              backgroundColor: isWithdraw
+                ? colors.danger + "20"
+                : colors.success + "20",
+              opacity: pressed ? 0.7 : 1,
+            },
           ]}
         >
-          <TextInput
-            value={String(line.percentage)}
-            onChangeText={(text) => {
-              const parsed = Number.parseFloat(text.replace(",", "."));
-              onSetPercentage(Number.isFinite(parsed) ? parsed : 0);
-            }}
-            keyboardType="decimal-pad"
-            style={[styles.percentInput, { color: colors.text }]}
-          />
-          <Caption color="subtext" style={styles.percentSign}>
-            %
+          <Caption
+            style={[
+              styles.signLabel,
+              { color: isWithdraw ? colors.danger : colors.success },
+            ]}
+          >
+            {isWithdraw ? "Retirar" : "Aportar"}
           </Caption>
+        </Pressable>
+        <View style={styles.percentRow}>
+          <View style={styles.sliderTrack}>
+            <View
+              style={[
+                styles.sliderFill,
+                {
+                  width: `${line.percentage}%`,
+                  backgroundColor: isWithdraw ? colors.danger : colors.success,
+                },
+              ]}
+            />
+          </View>
+          <View
+            style={[
+              styles.percentInputWrapper,
+              { borderColor: colors.border, backgroundColor: colors.background },
+            ]}
+          >
+            <TextInput
+              value={String(line.percentage)}
+              onChangeText={(text) => {
+                const parsed = Number.parseFloat(text.replace(",", "."));
+                onSetPercentage(Number.isFinite(parsed) ? parsed : 0);
+              }}
+              keyboardType="decimal-pad"
+              style={[styles.percentInput, { color: colors.text }]}
+            />
+            <Caption color="subtext" style={styles.percentSign}>
+              %
+            </Caption>
+          </View>
         </View>
       </View>
-    </ThemedCard>
+    </DataCard>
   );
 }
 
@@ -324,7 +311,13 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontSize: 10,
   },
+  signAndPercentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   percentRow: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,

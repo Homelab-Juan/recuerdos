@@ -1,5 +1,6 @@
 import { t } from '@/i18n';
-import { Button, Caption, EmptyState, IconButton, Micro, ThemedCard, TitleM } from '@/ui/components';
+import { Button, EmptyState, Micro, TitleM } from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
 import { Share2 } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -40,53 +41,37 @@ function CategoryRowItem({
 }) {
   const { colors } = useTheme();
   const categoryTint = category.color?.trim() || colors.primary;
-  const softTint = categoryTint + '20';
+
+  const meta: { label: string; value: string; valueColor?: 'text' | 'subtext' | 'primary' | 'danger' | 'success' }[] = [];
+  if (category.monthlyBudget != null && category.monthlyBudget > 0) {
+    meta.push({ label: t('finance.budget_view_planned').toUpperCase(), value: `${formatFinanceAmount(category.monthlyBudget)}/mes` });
+  } else {
+    meta.push({ label: t('finance.category_leaf').toUpperCase(), value: '—' });
+  }
+  if (childCount > 0) {
+    meta.push({
+      label: t('finance.subcategories').toUpperCase(),
+      value: String(childCount),
+      valueColor: 'primary',
+    });
+  }
 
   return (
-    <Pressable
+    <DataCard
+      title={category.name}
+      leadingColor={categoryTint}
+      meta={meta}
       onPress={onEdit}
-      style={({ pressed }) => [styles.categoryPressable, pressed && styles.categoryPressablePressed]}
-    >
-      <ThemedCard style={[styles.categoryCard, { borderColor: categoryTint }]} contentStyle={styles.categoryCardContent}>
-        <View style={styles.categoryTopRow}>
-          <View style={styles.categoryTitleBlock}>
-            <TitleM numberOfLines={2} style={styles.categoryName}>{category.name}</TitleM>
-          </View>
-
-          {isOwned ? (
-            <IconButton
-              icon={<Share2 size={16} />}
-              tone="primary"
-              onPress={(e: any) => {
-                e?.stopPropagation?.();
-                onShare();
-              }}
-              accessibilityLabel={t('finance.share_category')}
-            />
-          ) : (
-            <View style={styles.categoryHeaderSpacer} />
-          )}
-        </View>
-
-        <View style={styles.categoryFooter}>
-          {category.monthlyBudget != null && category.monthlyBudget > 0 ? (
-            <Caption color="subtext" numberOfLines={1}>
-              {formatFinanceAmount(category.monthlyBudget)}/mes
-            </Caption>
-          ) : (
-            <Caption color="subtext" style={styles.categoryLeafHint}>{t('finance.category_leaf')}</Caption>
-          )}
-
-          {childCount > 0 ? (
-            <View style={[styles.categorySubcategoryPill, { backgroundColor: softTint }]}>
-              <Caption style={[styles.categorySubcategoryCount, { color: categoryTint }]}>
-                {childCount} {childCount === 1 ? t('finance.subcategory_singular') : t('finance.subcategories')}
-              </Caption>
-            </View>
-          ) : null}
-        </View>
-      </ThemedCard>
-    </Pressable>
+      accessibilityLabel={category.name}
+      actions={isOwned ? [
+        {
+          icon: <Share2 size={16} />,
+          tone: 'neutral',
+          onPress: () => onShare(),
+          accessibilityLabel: t('finance.share_category'),
+        },
+      ] : []}
+    />
   );
 }
 
@@ -152,61 +137,5 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     paddingHorizontal: 12,
     gap: 8,
-  },
-  categoryPressable: {
-    flexBasis: '49%',
-    flex: 1,
-    minWidth: 145,
-  },
-  categoryPressablePressed: {
-    opacity: 0.92,
-    transform: [{ scale: 0.99 }],
-  },
-  categoryCard: {
-    minHeight: 112,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  categoryCardContent: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 10,
-  },
-  categoryTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  categoryTitleBlock: {
-    flex: 1,
-  },
-  categoryHeaderSpacer: {
-    width: 36,
-    height: 36,
-  },
-  categoryName: {
-    lineHeight: 22,
-  },
-  categoryFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  categorySubcategoryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  categorySubcategoryCount: {
-    marginBottom: 0,
-    fontWeight: '700',
-    fontSize: 11,
-    lineHeight: 13,
-  },
-  categoryLeafHint: {
-    flex: 1,
   },
 });

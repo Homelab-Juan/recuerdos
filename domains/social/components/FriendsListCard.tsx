@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Button, EmptyState, ThemedCard, TitleM } from '@/ui/components';
+import { Body, EmptyState, ThemedCard, TitleM } from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { Trash2, User } from 'lucide-react-native';
@@ -27,9 +28,36 @@ function getFriendDisplayName(friend: FriendRow): string {
   return friend.friendUserId;
 }
 
-export function FriendsListCard({ friendRows, isLoading, onRemoveFriend, activeActionId }: FriendsListCardProps) {
-  const { colors, tokens } = useTheme();
+function FriendAvatar({ friend }: { friend: FriendRow }) {
+  const { colors } = useTheme();
+  if (friend.image) {
+    return (
+      <Image
+        source={{ uri: friend.image }}
+        style={{ width: 36, height: 36, borderRadius: 18 }}
+        resizeMode="cover"
+      />
+    );
+  }
+  return (
+    <View
+      style={{
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        backgroundColor: colors.primarySoft,
+        borderWidth: 1,
+        borderColor: colors.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <User size={18} color={colors.primary} />
+    </View>
+  );
+}
 
+export function FriendsListCard({ friendRows, isLoading, onRemoveFriend, activeActionId }: FriendsListCardProps) {
   return (
     <ThemedCard>
       <Stack space={12}>
@@ -49,57 +77,22 @@ export function FriendsListCard({ friendRows, isLoading, onRemoveFriend, activeA
           const displayName = getFriendDisplayName(friend);
 
           return (
-            <View
+            <DataCard
               key={friend.friendUserId}
-              style={{
-                borderWidth: 1,
-                borderColor: colors.border,
-                borderRadius: tokens.radius.md,
-                paddingHorizontal: 12,
-                paddingVertical: 12,
-                backgroundColor: colors.card,
-                gap: 5,
-              }}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                {friend.image ? (
-                  <Image
-                    source={{ uri: friend.image }}
-                    style={{ width: 40, height: 40, borderRadius: 20 }}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <View
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 20,
-                      backgroundColor: colors.primarySoft,
-                      borderWidth: 1,
-                      borderColor: colors.primary,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <User size={20} color={colors.primary} />
-                  </View>
-                )}
-                <View style={{ flex: 1 }}>
-                  <Body numberOfLines={1} style={{ fontWeight: '600' }}>
-                    {displayName}
-                  </Body>
-                  <Body color="subtext">{t('social.friend_since').replace('{date}', friend.friendSinceLabel)}</Body>
-                </View>
-                <Button
-                  label={isRemoving ? t('common.loading') : t('social.remove_friend_short')}
-                  variant="danger"
-                  fullWidth={false}
-                  onPress={() => onRemoveFriend(friend.friendUserId)}
-                  disabled={isRemoving}
-                  leftIcon={<Trash2 size={16} color={colors.danger} />}
-                />
-              </View>
-            </View>
+              density="compact"
+              title={displayName}
+              subtitle={t('social.friend_since').replace('{date}', friend.friendSinceLabel)}
+              leading={<FriendAvatar friend={friend} />}
+              actions={[
+                {
+                  icon: <Trash2 size={16} />,
+                  tone: 'danger',
+                  onPress: () => onRemoveFriend(friend.friendUserId),
+                  accessibilityLabel: isRemoving ? t('common.loading') : t('social.remove_friend_short'),
+                },
+              ]}
+              accessibilityLabel={displayName}
+            />
           );
         })}
       </Stack>

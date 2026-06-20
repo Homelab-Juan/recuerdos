@@ -1,8 +1,9 @@
 import { getLocale, t } from '@/i18n';
 import { Id } from '@/lib/convex/queries';
-import { Body, Button, EmptyState, Micro, SharedEditorModal, ThemedCard } from '@/ui/components';
+import { Body, Button, EmptyState, Micro, SharedEditorModal } from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
-import { Circle, CircleCheck, Share2, User } from 'lucide-react-native';
+import { Circle, CircleCheck, Share2, Trash2, User } from 'lucide-react-native';
 import { Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { useShareCategoryModal, type FriendRow, type UseShareCategoryModalReturn } from '../../hooks/useShareCategoryModal';
@@ -112,26 +113,21 @@ function GrantRow({
   isRevoking: boolean;
   onRevoke: () => void;
 }) {
-  const { colors } = useTheme();
-
   return (
-    <ThemedCard style={styles.grantRow}>
-      <View style={styles.grantInfo}>
-        <Body numberOfLines={1} style={styles.granteeName}>
-          {getGranteeDisplayName(grant.granteeId, granteeNames)}
-        </Body>
-        <Micro color="subtext" style={{ color: colors.subtext }}>
-          {formatGrantDate(grant.grantedAt)}
-        </Micro>
-      </View>
-      <Button
-        label={isRevoking ? t('common.loading') : t('finance.revoke_grant')}
-        variant="danger"
-        fullWidth={false}
-        onPress={onRevoke}
-        disabled={isRevoking}
-      />
-    </ThemedCard>
+    <DataCard
+      density="compact"
+      title={getGranteeDisplayName(grant.granteeId, granteeNames)}
+      subtitle={formatGrantDate(grant.grantedAt)}
+      actions={[
+        {
+          icon: <Trash2 size={16} />,
+          tone: 'danger',
+          onPress: onRevoke,
+          accessibilityLabel: t('finance.revoke_grant'),
+        },
+      ]}
+      accessibilityLabel={getGranteeDisplayName(grant.granteeId, granteeNames)}
+    />
   );
 }
 
@@ -335,19 +331,6 @@ const styles = StyleSheet.create({
   },
   grantsList: {
     gap: 10,
-  },
-  grantRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  grantInfo: {
-    flex: 1,
-    gap: 4,
-  },
-  granteeName: {
-    fontWeight: '700',
   },
   loadingState: {
     paddingVertical: 10,
