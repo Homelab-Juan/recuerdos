@@ -1,0 +1,314 @@
+import { Caption, Micro } from '@/ui/components/Typography';
+import { useTheme } from '@/ui/theme';
+import { Check, ChevronDown, ChevronUp, Search, X } from 'lucide-react-native';
+import React from 'react';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
+
+import { FieldLabel } from './FieldLabel';
+import {
+  SHEET_CHIP_ROW_GAP,
+  SHEET_FIELD_GAP,
+  SHEET_PICKER_LIST_MAX_HEIGHT,
+} from './tokens';
+
+type ChipOption<T> = {
+  value: T;
+  label: string;
+  leadingDotColor?: string;
+};
+
+type PickerFieldSingleProps<T> = {
+  label: string;
+  value?: T;
+  onChange: (value: T | undefined) => void;
+  options: ChipOption<T>[];
+  placeholder?: string;
+  searchable?: boolean;
+  maxListHeight?: number;
+  emptyLabel?: string;
+  multiValue?: undefined;
+  onMultiChange?: undefined;
+  includeDescendantIds?: undefined;
+  noResultsLabel?: string;
+};
+
+type PickerFieldMultiProps<T> = {
+  label: string;
+  value?: undefined;
+  onChange?: undefined;
+  options: ChipOption<T>[];
+  placeholder?: string;
+  searchable?: boolean;
+  maxListHeight?: number;
+  emptyLabel?: string;
+  multiValue: T[];
+  onMultiChange: (values: T[]) => void;
+  includeDescendantIds?: (selectedIds: T[]) => T[];
+  noResultsLabel?: string;
+};
+
+export type PickerFieldProps<T> = PickerFieldSingleProps<T> | PickerFieldMultiProps<T>;
+
+function compareValues<T>(a: T, b: T): boolean {
+  return a === b;
+}
+
+export function PickerField<T>(props: PickerFieldProps<T>) {
+  const { colors, tokens, themeName } = useTheme();
+  const isModern = themeName === 'modern';
+  const isMulti = (props as PickerFieldMultiProps<T>).multiValue !== undefined;
+
+  const maxListHeight =
+    props.maxListHeight ?? SHEET_PICKER_LIST_MAX_HEIGHT;
+  const searchable = props.searchable ?? true;
+
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState('');
+
+  React.useEffect(() => {
+    if (!open) setQuery('');
+  }, [open]);
+
+  const selectedSet = React.useMemo(() => {
+    if (!isMulti) {
+      const { value } = props as PickerFieldSingleProps<T>;
+      return value === undefined ? new Set<T>() : new Set([value]);
+    }
+    const { multiValue, includeDescendantIds } = props as PickerFieldMultiProps<T>;
+    const baseIds = includeDescendantIds ? includeDescendantIds(multiValue) : multiValue;
+    return new Set(baseIds);
+  }, [isMulti, props]);
+
+  const selectedLabel = React.useMemo(() => {
+    if (!isMulti) {
+      const { value } = props as PickerFieldSingleProps<T>;
+      if (value === undefined) return null;
+      const found = props.options.find((o) => compareValues(o.value, value));
+      return found?.label ?? null;
+    }
+    const { multiValue } = props as PickerFieldMultiProps<T>;
+    if (multiValue.length === 0) return null;
+    if (multiValue.length === 1) {
+      const found = props.options.find((o) => compareValues(o.value, multiValue[0]));
+      return found?.label ?? null;
+    }
+    return `${multiValue.length} seleccionados`;
+  }, [isMulti, props]);
+
+  const filteredOptions = React.useMemo(() => {
+    if (!searchable || query.trim() === '') return props.options;
+    const lower = query.toLowerCase();
+    return props.options.filter((o) => o.label.toLowerCase().includes(lower));
+  }, [props.options, query, searchable]);
+
+  const handleSelect = (value: T) => {
+    if (isMulti) {
+      const { multiValue, onMultiChange } = props as PickerFieldMultiProps<T>;
+      if (multiValue.includes(value)) {
+        onMultiChange(multiValue.filter((v) => !compareValues(v, value)));
+      } else {
+        onMultiChange([...multiValue, value]);
+      }
+    } else {
+      const { onChange } = props as PickerFieldSingleProps<T>;
+      onChange(value);
+      setOpen(false);
+    }
+  };
+
+  const handleClear = () => {
+    if (isMulti) {
+      (props as PickerFieldMultiProps<T>).onMultiChange([]);
+    } else {
+      (props as PickerFieldSingleProps<T>).onChange(undefined);
+    }
+  };
+
+  const showValue = selectedLabel !== null;
+  const noResultsLabel = props.noResultsLabel ?? 'Sin resultados';
+
+  return (
+    <View style={{ gap: 6 }}>
+      <FieldLabel>{props.label}</FieldLabel>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          borderWidth: isModern ? 1 : 1.5,
+          borderColor: colors.border,
+          borderRadius: tokens.radius.md,
+          backgroundColor: colors.card,
+          paddingHorizontal: 12,
+          paddingVertical: 11,
+          minHeight: 44,
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+      >
+        <Caption
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            color: showValue ? colors.text : colors.subtext,
+            fontWeight: showValue ? '600' : '500',
+          }}
+        >
+          {selectedLabel ?? (props.placeholder ?? 'Seleccionar')}
+        </Caption>
+        {showValue ? (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              handleClear();
+            }}
+            hitSlop={8}
+            style={{ padding: 4 }}
+            accessibilityLabel="Limpiar selección"
+          >
+            <X size={14} color={colors.subtext} />
+          </Pressable>
+        ) : null}
+        {open ? (
+          <ChevronUp size={18} color={colors.subtext} />
+        ) : (
+          <ChevronDown size={18} color={colors.subtext} />
+        )}
+      </Pressable>
+
+      {open ? (
+        <View
+          style={{
+            borderWidth: 1,
+            borderColor: colors.border,
+            borderRadius: tokens.radius.md,
+            backgroundColor: colors.card,
+            overflow: 'hidden',
+          }}
+        >
+          {searchable ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderBottomWidth: 1,
+                borderColor: colors.border,
+                gap: 8,
+              }}
+            >
+              <Search size={14} color={colors.subtext} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Buscar..."
+                placeholderTextColor={colors.subtext}
+                style={{ flex: 1, color: colors.text, fontSize: 14, paddingVertical: 4 }}
+                autoCorrect={false}
+                autoCapitalize="none"
+              />
+            </View>
+          ) : null}
+          <ScrollView
+            style={{ maxHeight: maxListHeight }}
+            keyboardShouldPersistTaps="always"
+            showsVerticalScrollIndicator={false}
+          >
+            {filteredOptions.length === 0 ? (
+              <View style={{ padding: 12 }}>
+                <Micro style={{ opacity: 0.7 }}>{noResultsLabel}</Micro>
+              </View>
+            ) : (
+              <View style={{ padding: 4, gap: 2 }}>
+                {filteredOptions.map((option) => {
+                  const selected = selectedSet.has(option.value);
+                  return (
+                    <Pressable
+                      key={String(option.value)}
+                      onPress={() => handleSelect(option.value)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: SHEET_FIELD_GAP,
+                        paddingHorizontal: 8,
+                        paddingVertical: 10,
+                        borderRadius: tokens.radius.sm,
+                        backgroundColor: selected ? colors.primarySoft : 'transparent',
+                      }}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                    >
+                      {option.leadingDotColor ? (
+                        <View
+                          style={{
+                            width: 10,
+                            height: 10,
+                            borderRadius: 5,
+                            backgroundColor: option.leadingDotColor,
+                          }}
+                        />
+                      ) : null}
+                      <Caption
+                        numberOfLines={1}
+                        style={{
+                          flex: 1,
+                          fontWeight: selected ? '700' : '500',
+                          color: selected ? colors.primary : colors.text,
+                        }}
+                      >
+                        {option.label}
+                      </Caption>
+                      {selected ? <Check size={14} color={colors.primary} /> : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            <View style={{ height: SHEET_CHIP_ROW_GAP }} />
+          </ScrollView>
+          {isMulti ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                borderTopWidth: 1,
+                borderColor: colors.border,
+                padding: 8,
+                gap: SHEET_FIELD_GAP,
+              }}
+            >
+              <Pressable
+                onPress={handleClear}
+                style={{
+                  flex: 1,
+                  paddingVertical: 10,
+                  alignItems: 'center',
+                  borderRadius: tokens.radius.md,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.background,
+                }}
+              >
+                <Caption style={{ fontWeight: '600' }}>Limpiar</Caption>
+              </Pressable>
+              <Pressable
+                onPress={() => setOpen(false)}
+                style={{
+                  flex: 1,
+                  paddingVertical: 10,
+                  alignItems: 'center',
+                  borderRadius: tokens.radius.md,
+                  borderWidth: 1,
+                  borderColor: colors.primary,
+                  backgroundColor: colors.primarySoft,
+                }}
+              >
+                <Caption style={{ fontWeight: '700' }}>Listo</Caption>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}

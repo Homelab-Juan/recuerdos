@@ -31,6 +31,25 @@ type SharedEditorModalProps = {
   onSheetLayout?: (height: number) => void;
   animatedStyle?: StyleProp<ViewStyle>;
   bodyContentContainerStyle?: StyleProp<ViewStyle>;
+  /**
+   * Title line limit. Defaults to 1 so the title doesn't wrap at large text
+   * sizes; pass 2 to allow a second line for long titles.
+   */
+  titleNumberOfLines?: number;
+  /**
+   * Custom node rendered in the header's right side. When provided, the
+   * default close IconButton is replaced by this node.
+   */
+  headerRight?: React.ReactNode;
+  /**
+   * Preset for the overlay positioning. 'center' (default) renders a centered
+   * modal; 'bottom' renders a bottom-anchored sheet (used for list pickers).
+   */
+  sheetPosition?: 'center' | 'bottom';
+  /**
+   * Disable the internal scroll view (used when the body itself is a list).
+   */
+  bodyScrollable?: boolean;
 };
 
 export function SharedEditorModal({
@@ -47,6 +66,10 @@ export function SharedEditorModal({
   onSheetLayout,
   animatedStyle,
   bodyContentContainerStyle,
+  titleNumberOfLines = 1,
+  headerRight,
+  sheetPosition = 'center',
+  bodyScrollable = true,
 }: SharedEditorModalProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -108,6 +131,8 @@ export function SharedEditorModal({
     transform: [{ translateY: keyboardTranslateY.value }],
   }));
 
+  const isBottom = sheetPosition === 'bottom';
+
   return (
     <Modal
       visible={visible}
@@ -119,9 +144,10 @@ export function SharedEditorModal({
     >
       <PopupOverlay
         onClose={onClose}
-        preset="center"
-        horizontalPadding={horizontalPadding}
-        verticalPadding={verticalPadding}
+        preset={isBottom ? 'bottom-sheet' : 'center'}
+        align={isBottom ? 'bottom' : 'center'}
+        horizontalPadding={isBottom ? 0 : horizontalPadding}
+        verticalPadding={isBottom ? 0 : verticalPadding}
       >
         <Animated.View
           onLayout={(event) => {
@@ -134,7 +160,9 @@ export function SharedEditorModal({
           }}
           style={[
             getModalSurfaceStyle(colors),
-            { width: effectiveSheetWidth, maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight) },
+            isBottom
+              ? { width: '100%', maxWidth: undefined, borderRadius: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight) }
+              : { width: effectiveSheetWidth, maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight) },
             animatedKeyboardStyle,
             animatedStyle,
           ]}
@@ -153,7 +181,7 @@ export function SharedEditorModal({
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text
                 style={[MODAL_TITLE_STYLE, { color: colors.text }]}
-                numberOfLines={2}
+                numberOfLines={titleNumberOfLines}
               >
                 {title}
               </Text>
@@ -166,19 +194,27 @@ export function SharedEditorModal({
                 </Text>
               ) : null}
             </View>
-            <IconButton icon={<X size={18} color={colors.subtext} />} tone="neutral" onPress={onClose} />
+            {headerRight ?? (
+              <IconButton icon={<X size={18} color={colors.subtext} />} tone="neutral" onPress={onClose} />
+            )}
           </View>
 
-          <ScrollView
-            keyboardShouldPersistTaps="always"
-            keyboardDismissMode="none"
-            bounces={false}
-            style={{ flexShrink: 1 }}
-            contentContainerStyle={[MODAL_BODY_CONTENT_STYLE, bodyContentContainerStyle]}
-            showsVerticalScrollIndicator={false}
-          >
-            <View>{children}</View>
-          </ScrollView>
+          {bodyScrollable ? (
+            <ScrollView
+              keyboardShouldPersistTaps="always"
+              keyboardDismissMode="none"
+              bounces={false}
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={[MODAL_BODY_CONTENT_STYLE, bodyContentContainerStyle]}
+              showsVerticalScrollIndicator={false}
+            >
+              <View>{children}</View>
+            </ScrollView>
+          ) : (
+            <View style={[{ flexShrink: 1 }, bodyContentContainerStyle]}>
+              {children}
+            </View>
+          )}
 
           {footer ? (
             <View
