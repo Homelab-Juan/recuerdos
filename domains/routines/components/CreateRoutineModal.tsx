@@ -1,8 +1,10 @@
 import { t } from '@/i18n';
-import { Button, Input, Modal, TitleM } from '@/ui/components';
-import { Stack } from '@/ui/layout';
+import { Input } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import React, { useState } from 'react';
+
+import { Sheet } from '@/ui/components/sheets/Sheet';
+import { SheetSection } from '@/ui/components/sheets/SheetSection';
 
 type CreateRoutineModalProps = {
   visible: boolean;
@@ -23,9 +25,21 @@ export function CreateRoutineModal({ visible, onCreate, onClose }: CreateRoutine
   };
 
   return (
-    <Modal visible={visible} onClose={onClose}>
-      <Stack space={12}>
-        <TitleM>{t('routines.new_routine')}</TitleM>
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      mode="single"
+      title={t('routines.new_routine')}
+      footerActions={{
+        action: {
+          label: t('routines.create_routine'),
+          onPress: commit,
+          variant: 'primary',
+          disabled: !name.trim(),
+        },
+      }}
+    >
+      <SheetSection>
         <Input
           value={name}
           onChangeText={setName}
@@ -33,10 +47,9 @@ export function CreateRoutineModal({ visible, onCreate, onClose }: CreateRoutine
           autoFocus
           returnKeyType="done"
           onSubmitEditing={commit}
-          style={{ borderColor: colors.border, backgroundColor: colors.card }}
+          placeholderTextColor={colors.subtext}
         />
-        <Button label={t('routines.create_routine')} onPress={commit} disabled={!name.trim()} variant="edit" />
-      </Stack>
-    </Modal>
+      </SheetSection>
+    </Sheet>
   );
 }

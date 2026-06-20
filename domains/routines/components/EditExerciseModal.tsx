@@ -2,8 +2,7 @@ import type { Exercise } from '@/domains/routines/types/routine.types';
 import type { ExerciseFormValues } from '@/domains/workouts/components/ExerciseForm';
 import { ExerciseForm } from '@/domains/workouts/components/ExerciseForm';
 import { t } from '@/i18n';
-import { Modal, TitleM } from '@/ui/components';
-import { Stack } from '@/ui/layout';
+import { Sheet } from '@/ui/components/sheets/Sheet';
 import React from 'react';
 
 type EditExerciseModalProps = {
@@ -17,24 +16,38 @@ export function EditExerciseModal({ visible, exercise, onSave, onClose }: EditEx
   if (!exercise) return null;
 
   return (
-    <Modal visible={visible} onClose={onClose}>
-      <Stack space={12}>
-        <TitleM>{t('common.edit')}</TitleM>
-        <ExerciseForm
-          key={exercise._id}
-          initialValues={{
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      mode="edit"
+      title={t('common.edit')}
+      footerActions={{
+        cancel: { onPress: onClose },
+        save: {
+          onPress: () => onSave({
             name: exercise.name,
             sets: String(exercise.sets),
             reps: String(exercise.reps),
             trackSides: exercise.trackSides ?? false,
             notes: exercise.notes ?? '',
-          }}
-          submitLabel={t('common.save')}
-          onSubmit={onSave}
-          onCancel={onClose}
-          autoFocusName
-        />
-      </Stack>
-    </Modal>
+          }),
+          label: t('common.save'),
+        },
+      }}
+    >
+      <ExerciseForm
+        key={exercise._id}
+        initialValues={{
+          name: exercise.name,
+          sets: String(exercise.sets),
+          reps: String(exercise.reps),
+          trackSides: exercise.trackSides ?? false,
+          notes: exercise.notes ?? '',
+        }}
+        onSubmit={onSave}
+        autoFocusName
+        renderFooter={false}
+      />
+    </Sheet>
   );
 }

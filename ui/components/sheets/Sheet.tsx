@@ -28,7 +28,7 @@ type DetailFooter = {
 };
 
 type SingleFooter = {
-  action: { label: string; onPress: () => void; variant?: 'primary' | 'secondary'; disabled?: boolean; loading?: boolean };
+  action: { label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger'; disabled?: boolean; loading?: boolean };
 };
 
 export type SheetProps = {

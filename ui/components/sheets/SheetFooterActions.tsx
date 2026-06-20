@@ -22,7 +22,7 @@ type DetailFooter = {
 
 type SingleFooter = {
   layout: 'single';
-  action: { label: string; onPress: () => void; variant?: 'primary' | 'secondary'; disabled?: boolean; loading?: boolean };
+  action: { label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger'; disabled?: boolean; loading?: boolean };
 };
 
 export type SheetFooterActionsProps = EditFooter | FilterFooter | DetailFooter | SingleFooter;

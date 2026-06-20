@@ -24,9 +24,23 @@ export const DEFAULT_EXERCISE_VALUES: ExerciseFormValues = {
 
 type ExerciseFormProps = {
   initialValues?: ExerciseFormValues;
-  submitLabel: string;
+  /**
+   * Optional submit label. When renderFooter is true the form does NOT
+   * render its own submit/cancel buttons (the parent Sheet supplies them).
+   */
+  submitLabel?: string;
   onSubmit: (values: ExerciseFormValues) => void;
+  /**
+   * @deprecated The cancel button is now rendered by the parent Sheet
+   * footer. This prop is ignored; kept for backward-compat with old
+   * call sites that passed a cancel handler.
+   */
   onCancel?: () => void;
+  /**
+   * When true, the form does NOT render its own footer buttons. The parent
+   * Sheet supplies them via SheetFooterActions.
+   */
+  renderFooter?: boolean;
   autoFocusName?: boolean;
 };
 
@@ -34,7 +48,8 @@ export function ExerciseForm({
   initialValues = DEFAULT_EXERCISE_VALUES,
   submitLabel,
   onSubmit,
-  onCancel,
+  onCancel: _onCancel,
+  renderFooter = true,
   autoFocusName = false,
 }: ExerciseFormProps) {
   const { tokens, colors } = useTheme();
@@ -110,29 +125,31 @@ export function ExerciseForm({
         style={{ minHeight: 88, textAlignVertical: 'top', paddingTop: 12, borderColor: colors.border, backgroundColor: colors.card }}
       />
 
-      <View className="flex-row gap-3">
-        {onCancel ? (
-          <>
-            <Button
-              label={submitLabel}
-              onPress={submit}
-              disabled={!name.trim()}
-              fullWidth={false}
-              className="flex-1"
-              variant="edit"
-            />
-            <Button
-              label={t('common.cancel')}
-              onPress={onCancel}
-              fullWidth={false}
-              className="flex-1"
-              variant="secondary"
-            />
-          </>
-        ) : (
-          <Button label={submitLabel} onPress={submit} disabled={!name.trim()} variant="edit" />
-        )}
-      </View>
+      {renderFooter ? (
+        <View className="flex-row gap-3">
+          {_onCancel ? (
+            <>
+              <Button
+                label={submitLabel ?? t('common.save')}
+                onPress={submit}
+                disabled={!name.trim()}
+                fullWidth={false}
+                className="flex-1"
+                variant="edit"
+              />
+              <Button
+                label={t('common.cancel')}
+                onPress={_onCancel}
+                fullWidth={false}
+                className="flex-1"
+                variant="secondary"
+              />
+            </>
+          ) : (
+            <Button label={submitLabel ?? t('common.save')} onPress={submit} disabled={!name.trim()} variant="edit" />
+          )}
+        </View>
+      ) : null}
     </Stack>
   );
 }
