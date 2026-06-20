@@ -461,7 +461,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   arrowButton: {
-    width: 40,
+    width: 32,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
@@ -478,6 +478,7 @@ const styles = StyleSheet.create({
   },
   monthLabel: {
     fontWeight: '700',
+    fontSize: 15,
   },
   pickerContainer: {
     marginHorizontal: 16,

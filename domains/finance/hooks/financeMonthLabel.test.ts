@@ -25,18 +25,25 @@ describe('formatFinanceMonthLabel (picker format)', () => {
     expect(formatFinanceMonthLabel('2026-06', 'picker')).toBe('Junio');
   });
 
-  it('appends /YY for past years', async () => {
+  it('uses 3-letter month name + /YY for past years', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
     const formatFinanceMonthLabel = await loadFormatter();
-    expect(formatFinanceMonthLabel('2025-03', 'picker')).toBe('Marzo/25');
+    expect(formatFinanceMonthLabel('2025-03', 'picker')).toBe('Mar/25');
   });
 
-  it('appends /YY for future years', async () => {
+  it('uses 3-letter month name + /YY for future years', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
     const formatFinanceMonthLabel = await loadFormatter();
-    expect(formatFinanceMonthLabel('2027-01', 'picker')).toBe('Enero/27');
+    expect(formatFinanceMonthLabel('2027-01', 'picker')).toBe('Ene/27');
+  });
+
+  it('uses 3-letter name for December in a past year', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
+    const formatFinanceMonthLabel = await loadFormatter();
+    expect(formatFinanceMonthLabel('2025-12', 'picker')).toBe('Dic/25');
   });
 
   it('falls back to the raw key when the month key is malformed', async () => {
