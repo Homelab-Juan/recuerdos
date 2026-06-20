@@ -1,0 +1,554 @@
+// ── Budget tree engine ──────────────────────────────────────────────────────
+//
+// Read-side surface for the redesigned budget bubble view. Returns a
+// category tree with computed `planned` (P) and `realized` (R) per
+// node for a given month. Sibling to `presupuestoEngine.ts` — that
+// file is rule-centric and is consumed by the existing list view
+// (`PillarListView` / `PillarCardsView`); this file is category-tree-
+// centric and is consumed by the new `BubbleCanvas`.
+//
+// Computation per node:
+//   planned  = Σ active rules targeting this category or any descendant:
+//                - fixed: getMonthlyAmount(rule.amount)
+//                - goal:  planMonthlyContribution(goal).plannedMonthly
+//                - one_month: rule.amount (only when monthKey matches)
+//   realized = Σ income/expense transactions this month with categoryId
+//              in this category's descendant set, with sign (+ income, −
+//              expense)
+//            + Σ pending-recurring occurrences expected this month that
+//              have NOT yet been materialized (counted as if already
+//              realized per the bubble redesign spec — when the actual
+//              transaction posts, the wave fill's level does not jump
+//              because the expected amount was already in R)
+//
+// The query is read-only and self-contained. It does not write to any
+// table; callers (UI hooks) subscribe via useQuery.
+
+import { v } from "convex/values";
+import { query } from "../_generated/server";
+import { requireAuth } from "../authHelpers";
+import { getUserGroupIds, type ScopeArgs } from "./scope";
+import type { FinancePillar } from "./validators";
+import { planMonthlyContribution, realizedForRule } from "./goalMath";
+import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
+import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
+import {
+  collectSharedDocs,
+  loadSharedFinanceSnapshots,
+} from "./sharedVisibility";
+import { expectedOccurrencesInMonth } from "./presupuestoEngine";
+import type { Doc, Id } from "../_generated/dataModel";
+
+// ── Public types ───────────────────────────────────────────────────────────
+
+export type BudgetTreeNode = {
+  categoryId: Id<"finance_categories">;
+  parentId: Id<"finance_categories"> | undefined;
+  name: string;
+  color: string | undefined;
+  icon: string | undefined;
+  isLeaf: boolean;
+  /** Pillar derived from the rules that target this category. */
+  pillar: FinancePillar | undefined;
+  planned: number;
+  realized: number;
+  childIds: Id<"finance_categories">[];
+  /**
+   * True for nodes that have no rules of their own and no realized
+   * transactions (an empty container — surfaced as a peer for the
+   * tree but not as a drillable bubble in the canvas). Otherwise false.
+   */
+  isContainer: boolean;
+};
+
+export type BudgetTree = {
+  monthKey: string;
+  today: string;
+  nodes: BudgetTreeNode[];
+  byCategoryId: Record<string, BudgetTreeNode>;
+  /**
+   * Set of category IDs that have at least one income item
+   * (posted transaction or pending recurring) for the queried
+   * month. The root-center "Ingresos" popup uses this to list
+   * every income movement across all categories — even
+   * categories that are classified as `expense` for the bubble
+   * view (because their most-recent item is an expense) still
+   * contribute their income items here. Without this, a user
+   * who has e.g. an old income entry and a new expense entry
+   * on the same category would never see the income entry in
+   * the Ingresos aggregate.
+   */
+  incomeCategoryIds: string[];
+   /**
+    * Set of category IDs that have at least one expense item
+    * (posted transaction or pending recurring) for the queried
+    * month. Mirror of `incomeCategoryIds` for the expense side.
+    */
+  expenseCategoryIds: string[];
+};
+
+// ── Tunables ───────────────────────────────────────────────────────────────
+
+const MAX_SCAN = 500;
+
+// ── Public query ───────────────────────────────────────────────────────────
+
+export const getBudgetTree = query({
+  args: {
+    monthKey: v.string(),
+    scope: v.union(
+      v.literal("personal"),
+      v.literal("group"),
+      v.literal("all"),
+      v.literal("shared"),
+    ),
+    groupId: v.optional(v.id("finance_groups")),
+  },
+  handler: async (ctx, args): Promise<BudgetTree> => {
+    const userId = await requireAuth(ctx);
+    if (!userId) return emptyTree(args.monthKey);
+
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const scope: ScopeArgs = { scope: args.scope, groupId: args.groupId };
+    const today = new Date();
+    const todayKey = today.toISOString().slice(0, 10);
+
+    const [rules, goals, transactions, accounts, categories, recurrings, sharedSnapshots] =
+      await Promise.all([
+        loadActiveRules(ctx, userId, userGroupIds, scope),
+        loadActiveGoals(ctx, userId, userGroupIds, scope),
+        loadMonthTransactions(ctx, userId, userGroupIds, scope, args.monthKey),
+        loadAccounts(ctx, userId, userGroupIds, scope),
+        loadCategories(ctx, userId, userGroupIds, scope),
+        loadRecurring(ctx, userId, userGroupIds, scope),
+        loadSharedFinanceSnapshots(ctx, userId, scope),
+      ]);
+
+    const sharedRules = collectSharedDocs(sharedSnapshots, (s) => s.budgetRules);
+    const sharedGoals = collectSharedDocs(sharedSnapshots, (s) => s.goals);
+    const sharedCategories = collectSharedDocs(sharedSnapshots, (s) => s.categories);
+
+    // Merge owned + shared categories for lookups.
+    const categoryById = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
+    for (const c of categories) categoryById.set(c._id, c);
+    for (const c of sharedCategories) categoryById.set(c._id, c);
+
+    const goalById = new Map<Id<"finance_goals">, Doc<"finance_goals">>();
+    for (const g of goals) goalById.set(g._id, g);
+    for (const g of sharedGoals) goalById.set(g._id, g);
+
+    // Realized per rule (sum of signed goalAllocations) for both owned
+    // and shared rules. Computed once over the merged transaction set.
+    const realizedByRule = new Map<Id<"finance_budget_rules">, number>();
+    for (const rule of rules) {
+      if (rule.kind !== "goal") continue;
+      realizedByRule.set(rule._id, realizedForRule(rule._id, transactions));
+    }
+    for (const rule of sharedRules) {
+      if (rule.isDeleted || !rule.isActive) continue;
+      if (rule.kind !== "goal") continue;
+      realizedByRule.set(rule._id, realizedForRule(rule._id, transactions));
+    }
+
+    // Realized per category for non-goal transactions, with sign
+    // convention matching the existing engine (+ income, − expense).
+    // We use `Math.abs(tx.amount)` for the magnitude to be robust
+    // to a data-convention mismatch in the existing corpus:
+    // some transactions are stored with the amount already signed
+    // (e.g. `-50` for an expense) and others with the amount
+    // unsigned (e.g. `50` + `kind: "expense"`). Negating the
+    // raw amount would double-negate the signed ones, producing
+    // the wrong sign in `R`. Taking `Math.abs` normalizes both
+    // formats.
+    const realizedByCategory = new Map<Id<"finance_categories">, number>();
+    for (const tx of transactions) {
+      if (tx.kind !== "income" && tx.kind !== "expense") continue;
+      if (!tx.categoryId) continue;
+      const magnitude = Math.abs(tx.amount);
+      const signed = tx.kind === "income" ? magnitude : -magnitude;
+      realizedByCategory.set(
+        tx.categoryId,
+        (realizedByCategory.get(tx.categoryId) ?? 0) + signed,
+      );
+    }
+
+    // Pillar per category: rules are the primary source. When a
+    // category has no rule, we classify it from the most recent
+    // transaction (by `dayKey`). Using the most recent — not the
+    // first iterated — matters when a category has both income
+    // and expense transactions: the user expects the category to
+    // reflect what they're doing *now*, not what they did first.
+    // (The earlier "first transaction wins" logic produced
+    // surprising results for users who have e.g. an old income
+    // entry and a recent expense entry on the same category.)
+    const pillarByCategory = new Map<Id<"finance_categories">, FinancePillar>();
+    for (const r of [...rules, ...sharedRules]) {
+      if (r.isDeleted || !r.isActive) continue;
+      if (pillarByCategory.has(r.categoryId)) continue;
+      pillarByCategory.set(r.categoryId, r.pillar as FinancePillar);
+    }
+    // For categories without a rule, pick the kind of the most
+    // recent transaction. Ties on dayKey fall back to the
+    // iteration order (effectively a stable sort by Convex's
+    // default — the second-pass keeps the first one seen).
+    const mostRecentTxByCategory = new Map<
+      Id<"finance_categories">,
+      { dayKey: string; kind: FinancePillar }
+    >();
+    for (const tx of transactions) {
+      if (tx.kind !== "income" && tx.kind !== "expense") continue;
+      if (!tx.categoryId) continue;
+      if (pillarByCategory.has(tx.categoryId)) continue;
+      const existing = mostRecentTxByCategory.get(tx.categoryId);
+      if (!existing || tx.dayKey > existing.dayKey) {
+        mostRecentTxByCategory.set(tx.categoryId, {
+          dayKey: tx.dayKey,
+          kind: tx.kind as FinancePillar,
+        });
+      }
+    }
+    for (const [catId, { kind }] of mostRecentTxByCategory) {
+      if (!pillarByCategory.has(catId)) {
+        pillarByCategory.set(catId, kind);
+      }
+    }
+
+    // Planned per category (own rules only — descendant aggregation
+    // is done in the next pass via the descendant set).
+    const plannedByCategory = new Map<Id<"finance_categories">, number>();
+    for (const r of [...rules, ...sharedRules]) {
+      if (r.isDeleted || !r.isActive) continue;
+      const planned = computePlannedForRule(r, goalById, today, args.monthKey);
+      if (planned > 0) {
+        plannedByCategory.set(
+          r.categoryId,
+          (plannedByCategory.get(r.categoryId) ?? 0) + planned,
+        );
+      }
+    }
+
+    // Pending-recurring per category. The "as if already realized"
+    // semantic: a recurring that hasn't posted yet is added to R, so
+    // when the real transaction arrives the wave fill doesn't jump
+    // (the expected amount was already in R). The check is: if the
+    // recurring has at least one materialized transaction this
+    // month, skip the pending contribution entirely — the
+    // materialized amount is the canonical R for that rule, and we
+    // don't add the expected amount on top of it.
+    const accountTypeMap = new Map<Id<"finance_accounts">, string>();
+    for (const a of accounts) accountTypeMap.set(a._id, a.type);
+    const monthKeyPrefix = args.monthKey;
+    const materializedByRecurring = new Set<Id<"finance_recurring">>();
+    for (const tx of transactions) {
+      if (tx.recurringId && tx.dayKey.slice(0, 7) === monthKeyPrefix) {
+        materializedByRecurring.add(tx.recurringId);
+      }
+    }
+    const pendingByCategory = new Map<Id<"finance_categories">, number>();
+    for (const r of recurrings) {
+      if (r.isDeleted || !r.isActive) continue;
+      if (r.loanId) continue;
+      if (!accountTypeMap.has(r.accountId)) continue;
+      if (materializedByRecurring.has(r._id)) continue;
+      const occurrences = expectedOccurrencesInMonth(r, args.monthKey, today);
+      if (occurrences === 0) continue;
+      const amount = r.kind === "income" ? r.amount * occurrences : -r.amount * occurrences;
+      pendingByCategory.set(
+        r.categoryId,
+        (pendingByCategory.get(r.categoryId) ?? 0) + amount,
+      );
+    }
+
+    // Build the descendant-set for every category so we can sum P and
+    // R from a category and all of its children. Computed once via a
+    // parent → children adjacency, then walked by DFS.
+    const childIdByParent = new Map<Id<"finance_categories">, Id<"finance_categories">[]>();
+    for (const c of categoryById.values()) {
+      const parentId = (c.parentIds?.[0] ?? c.parentId) as
+        | Id<"finance_categories">
+        | undefined;
+      if (!parentId) continue;
+      const list = childIdByParent.get(parentId) ?? [];
+      list.push(c._id);
+      childIdByParent.set(parentId, list);
+    }
+    const descendantsByCategory = new Map<Id<"finance_categories">, Set<Id<"finance_categories">>>();
+    for (const c of categoryById.values()) {
+      const set = new Set<Id<"finance_categories">>();
+      const stack = [c._id];
+      while (stack.length > 0) {
+        const id = stack.pop()!;
+        set.add(id);
+        const kids = childIdByParent.get(id);
+        if (kids) for (const k of kids) if (!set.has(k)) stack.push(k);
+      }
+      descendantsByCategory.set(c._id, set);
+    }
+
+    // Per-category aggregate. planned = sum of plannedByCategory over
+    // the descendant set; realized = sum of realizedByCategory +
+    // pendingByCategory over the descendant set.
+    const nodes: BudgetTreeNode[] = [];
+    for (const c of categoryById.values()) {
+      const descendants = descendantsByCategory.get(c._id) ?? new Set([c._id]);
+      let planned = 0;
+      let realized = 0;
+      let pillar: FinancePillar | undefined;
+      for (const d of descendants) {
+        planned += plannedByCategory.get(d) ?? 0;
+        realized += realizedByCategory.get(d) ?? 0;
+        realized += pendingByCategory.get(d) ?? 0;
+        if (!pillar) pillar = pillarByCategory.get(d);
+      }
+      const childIds = childIdByParent.get(c._id) ?? [];
+      // `isContainer` means "this category has no DIRECT data" (no
+      // rules targeting it, no realized transactions, no pending
+      // recurring) — i.e. it's an organizational parent only
+      // (e.g. "Gastos", "Ingresos", "Ahorros"). This is the
+      // structural property the bubble view's filter depends on
+      // to surface the leaf categories that live under these
+      // containers. We compute it from the *node's own* data,
+      // not the aggregate over descendants — otherwise a
+      // container with a single data-leaves child would be
+      // marked as a non-container.
+      const ownPlanned = plannedByCategory.get(c._id) ?? 0;
+      const ownRealized =
+        (realizedByCategory.get(c._id) ?? 0) +
+        (pendingByCategory.get(c._id) ?? 0);
+      nodes.push({
+        categoryId: c._id,
+        parentId: (c.parentIds?.[0] ?? c.parentId) as
+          | Id<"finance_categories">
+          | undefined,
+        name: c.name,
+        ...(c.color ? { color: c.color } : { color: undefined }),
+        ...(c.icon ? { icon: c.icon } : { icon: undefined }),
+        isLeaf: childIds.length === 0,
+        pillar,
+        planned,
+        realized,
+        childIds,
+        isContainer: ownPlanned === 0 && ownRealized === 0,
+      });
+    }
+
+    const byCategoryId: Record<string, BudgetTreeNode> = {};
+    for (const n of nodes) byCategoryId[n.categoryId] = n;
+
+    // Compute the set of category IDs that have at least one
+    // income (or expense) item for the queried month. The
+    // root-center popup uses this to list every income
+    // movement across all categories — including categories
+    // whose most-recent item is the other pillar (e.g. the
+    // alquilers category has a +50 income on 06-13 and a -5
+    // expense on 06-20; the most-recent fix makes it an
+    // `expense` bubble, but the Ingresos popup still needs the
+    // +50 listed).
+    const incomeCategoryIds = new Set<string>();
+    const expenseCategoryIds = new Set<string>();
+    for (const tx of transactions) {
+      if (tx.kind !== "income" && tx.kind !== "expense") continue;
+      if (!tx.categoryId) continue;
+      if (tx.kind === "income") {
+        incomeCategoryIds.add(tx.categoryId);
+      } else {
+        expenseCategoryIds.add(tx.categoryId);
+      }
+    }
+    for (const r of recurrings) {
+      if (r.isDeleted || !r.isActive) continue;
+      if (r.loanId) continue;
+      if (!accountTypeMap.has(r.accountId)) continue;
+      if (materializedByRecurring.has(r._id)) continue;
+      const occurrences = expectedOccurrencesInMonth(r, args.monthKey, today);
+      if (occurrences === 0) continue;
+      if (r.kind === "income") {
+        incomeCategoryIds.add(r.categoryId);
+      } else {
+        expenseCategoryIds.add(r.categoryId);
+      }
+    }
+
+    return {
+      monthKey: args.monthKey,
+      today: todayKey,
+      nodes,
+      byCategoryId,
+      incomeCategoryIds: Array.from(incomeCategoryIds),
+      expenseCategoryIds: Array.from(expenseCategoryIds),
+    };
+  },
+});
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+function computePlannedForRule(
+  r: Doc<"finance_budget_rules">,
+  goalById: Map<Id<"finance_goals">, Doc<"finance_goals">>,
+  today: Date,
+  monthKey: string,
+): number {
+  if (r.kind === "fixed" && r.amount != null && r.frequency) {
+    const freq = r.frequency as RecurringFrequency;
+    // Yearly rules apply the full amount in the month the rule
+    // was created (e.g. "set in August → 30 only in August each
+    // year") rather than spreading it across 12 months. We use
+    // `r.createdAt` as the source of truth for the target month
+    // because the `finance_budget_rules` schema doesn't carry a
+    // dedicated `monthOfYear` field. For `intervalYears`, the
+    // same rule applies but the year must also match the
+    // interval cadence — for now we only honour the month
+    // match (intervalYears is rare in practice).
+    if (freq === "yearly" || freq === "intervalYears") {
+      const ruleMonth = new Date(r.createdAt).getUTCMonth() + 1; // 1-12
+      const currentMonth = Number(monthKey.slice(5, 7));
+      if (ruleMonth !== currentMonth) return 0;
+      return r.amount;
+    }
+    return getMonthlyAmount({
+      frequency: freq,
+      amount: r.amount,
+      interval: undefined,
+    });
+  }
+  if (r.kind === "goal" && r.goalId) {
+    const goal = goalById.get(r.goalId);
+    if (!goal) return 0;
+    const computation = planMonthlyContribution(
+      {
+        targetAmount: goal.targetAmount,
+        startDayKey: goal.startDayKey,
+        ...(goal.estimatedGoalDayKey
+          ? { estimatedGoalDayKey: goal.estimatedGoalDayKey }
+          : {}),
+        ...(goal.userMonthlyPace != null
+          ? { userMonthlyPace: goal.userMonthlyPace }
+          : {}),
+      },
+      0, // saved is not used here — `plannedMonthly` is plan-only
+      today,
+    );
+    return computation.plannedMonthly;
+  }
+  if (r.kind === "one_month" && r.amount != null) {
+    if (r.monthKey === monthKey) return r.amount;
+  }
+  return 0;
+}
+
+// ── Loaders ────────────────────────────────────────────────────────────────
+
+async function loadActiveRules(
+  ctx: any,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  _scope: ScopeArgs,
+): Promise<Doc<"finance_budget_rules">[]> {
+  const q = ctx.db.query("finance_budget_rules");
+  const all = await q.take(MAX_SCAN);
+  return all.filter(
+    (r: Doc<"finance_budget_rules">) =>
+      !r.isDeleted &&
+      r.isActive &&
+      (r.userId === userId ||
+        (r.groupId && userGroupIds.includes(r.groupId))),
+  );
+}
+
+async function loadActiveGoals(
+  ctx: any,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  _scope: ScopeArgs,
+): Promise<Doc<"finance_goals">[]> {
+  const all = await ctx.db.query("finance_goals").take(MAX_SCAN);
+  return all.filter(
+    (g: Doc<"finance_goals">) =>
+      !g.isDeleted &&
+      g.isActive &&
+      (g.userId === userId ||
+        (g.groupId && userGroupIds.includes(g.groupId))),
+  );
+}
+
+async function loadMonthTransactions(
+  ctx: any,
+  _userId: Id<"users">,
+  _userGroupIds: Id<"finance_groups">[],
+  _scope: ScopeArgs,
+  monthKey: string,
+): Promise<ExpandedLine[]> {
+  const [y, m] = monthKey.split("-");
+  if (!y || !m) return [];
+  const startKey = `${y}-${m}-01`;
+  const nextMonth =
+    m === "12" ? `${Number(y) + 1}-01-01` : `${y}-${String(Number(m) + 1).padStart(2, "0")}-01`;
+  const all = await ctx.db.query("finance_transactions").take(MAX_SCAN);
+  const parents = all.filter(
+    (t: Doc<"finance_transactions">) =>
+      t.dayKey >= startKey && t.dayKey < nextMonth,
+  );
+  if (parents.length === 0) return [];
+  const itemsByParent = await batchLoadSplitItems(
+    ctx,
+    parents.map((r: Doc<"finance_transactions">) => r._id),
+  );
+  return expandSplits(parents, itemsByParent);
+}
+
+async function loadAccounts(
+  ctx: any,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  _scope: ScopeArgs,
+): Promise<Doc<"finance_accounts">[]> {
+  const all = await ctx.db.query("finance_accounts").take(MAX_SCAN);
+  return all.filter(
+    (a: Doc<"finance_accounts">) =>
+      !a.isDeleted &&
+      (a.userId === userId ||
+        (a.groupId && userGroupIds.includes(a.groupId))),
+  );
+}
+
+async function loadCategories(
+  ctx: any,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  _scope: ScopeArgs,
+): Promise<Doc<"finance_categories">[]> {
+  const all = await ctx.db.query("finance_categories").take(MAX_SCAN);
+  return all.filter(
+    (c: Doc<"finance_categories">) =>
+      !c.isDeleted &&
+      (c.userId === userId ||
+        (c.groupId && userGroupIds.includes(c.groupId))),
+  );
+}
+
+async function loadRecurring(
+  ctx: any,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  _scope: ScopeArgs,
+): Promise<Doc<"finance_recurring">[]> {
+  const all = await ctx.db.query("finance_recurring").take(MAX_SCAN);
+  return all.filter(
+    (r: Doc<"finance_recurring">) =>
+      !r.isDeleted &&
+      r.isActive &&
+      (r.userId === userId ||
+        (r.groupId && userGroupIds.includes(r.groupId))),
+  );
+}
+
+function emptyTree(monthKey: string): BudgetTree {
+  return {
+    monthKey,
+    today: new Date().toISOString().slice(0, 10),
+    nodes: [],
+    byCategoryId: {},
+    incomeCategoryIds: [],
+    expenseCategoryIds: [],
+  };
+}

@@ -1,0 +1,862 @@
+/// <reference types="vite/client" />
+
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+
+import { api } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import schema from "../schema";
+
+const modules = import.meta.glob([
+  "../**/*.ts",
+  "!../**/*.test.ts",
+  "!../tests/**/*.ts",
+]);
+
+async function setup(
+  t: ReturnType<typeof convexTest>,
+): Promise<{
+  userId: Id<"users">;
+  accountId: Id<"finance_accounts">;
+}> {
+  const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+  const accountId = await t.run(async (ctx) =>
+    ctx.db.insert("finance_accounts", {
+      userId,
+      name: "Checking",
+      type: "checking",
+      currency: "EUR",
+      initialBalance: 0,
+      currentBalance: 0,
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+  return { userId, accountId };
+}
+
+async function insertCategory(
+  t: ReturnType<typeof convexTest>,
+  args: {
+    userId: Id<"users">;
+    name: string;
+    parentId?: Id<"finance_categories">;
+    color?: string;
+  },
+): Promise<Id<"finance_categories">> {
+  return t.run(async (ctx) =>
+    ctx.db.insert("finance_categories", {
+      userId: args.userId,
+      name: args.name,
+      ...(args.parentId ? { parentIds: [args.parentId], parentId: args.parentId } : {}),
+      ...(args.color ? { color: args.color } : {}),
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+}
+
+describe("getBudgetTree (bubble redesign)", () => {
+  it("returns an empty tree when no categories exist", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    expect(result.nodes).toEqual([]);
+    expect(Object.keys(result.byCategoryId)).toHaveLength(0);
+  });
+
+  it("computes planned/realized for a leaf category with one rule", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    const catId = await insertCategory(t, { userId, name: "Gasolina" });
+
+    // Fixed expense rule of 100/month on Gasolina.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: catId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // Realized transaction of -40.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: catId,
+        amount: 40,
+        kind: "expense",
+        pillar: "expense",
+        dayKey: "2026-06-05",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    const node = result.byCategoryId[catId];
+    expect(node).toBeTruthy();
+    expect(node!.name).toBe("Gasolina");
+    expect(node!.planned).toBe(100);
+    expect(node!.realized).toBe(-40);
+    expect(node!.isLeaf).toBe(true);
+    expect(node!.pillar).toBe("expense");
+  });
+
+  it("aggregates planned/realized over descendants of a parent", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    const casaId = await insertCategory(t, { userId, name: "Casa" });
+    const suministrosId = await insertCategory(t, {
+      userId,
+      name: "Suministros",
+      parentId: casaId,
+    });
+    const mantenimientoId = await insertCategory(t, {
+      userId,
+      name: "Mantenimiento",
+      parentId: casaId,
+    });
+
+    // Two fixed expense rules, one per child.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: suministrosId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 60,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: mantenimientoId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // One realized transaction on Suministros.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: suministrosId,
+        amount: 50,
+        kind: "expense",
+        pillar: "expense",
+        dayKey: "2026-06-08",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    const parent = result.byCategoryId[casaId];
+    expect(parent).toBeTruthy();
+    expect(parent!.planned).toBe(90);
+    expect(parent!.realized).toBe(-50);
+    expect(parent!.isLeaf).toBe(false);
+    expect(parent!.childIds).toEqual(
+      expect.arrayContaining([suministrosId, mantenimientoId]),
+    );
+
+    const child = result.byCategoryId[suministrosId];
+    expect(child!.planned).toBe(60);
+    expect(child!.realized).toBe(-50);
+    expect(child!.isLeaf).toBe(true);
+  });
+
+  it("does NOT double-count when a pending recurring materializes", async () => {
+    // The spec's intentional behavior: pending-recurring occurrences
+    // are folded into R as if already realized. When the actual
+    // transaction posts, the amount in R must match the materialized
+    // amount exactly (no extra count for the pending, no missing
+    // count for the materialized). The wave fill's level should not
+    // jump on the materialization event.
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    const nominaId = await insertCategory(t, { userId, name: "Nomina" });
+
+    // Active fixed recurring rule: 3200 monthly, day 30.
+    const recurringId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId,
+        accountId,
+        categoryId: nominaId,
+        name: "Nómina",
+        amount: 3200,
+        kind: "income",
+        frequency: "monthly",
+        dayOfMonth: 30,
+        hour: 9,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    // Before materialization: pending-recurring contributes +3200 to R.
+    const before = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+    const beforeNode = before.byCategoryId[nominaId];
+    expect(beforeNode!.realized).toBe(3200);
+
+    // Materialize the transaction with the recurringId link so the
+    // engine can detect the swap. The engine should not see this as
+    // a "second" +3200 (no double-count) — it just replaces the
+    // pending contribution with the materialized one.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: nominaId,
+        recurringId,
+        amount: 3200,
+        kind: "income",
+        pillar: "income",
+        dayKey: "2026-06-30",
+        occurredAt: 0,
+        source: "auto",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const after = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+    const afterNode = after.byCategoryId[nominaId];
+    expect(afterNode!.realized).toBe(3200);
+  });
+
+  it("handles a multi-pillar tree (income + expense + savings + investment)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+
+    const nominaId = await insertCategory(t, { userId, name: "Nomina" });
+    const gasolinaId = await insertCategory(t, { userId, name: "Gasolina" });
+    const ahorroId = await insertCategory(t, { userId, name: "Ahorro" });
+    const inversionId = await insertCategory(t, { userId, name: "Indexado" });
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: nominaId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3200,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: gasolinaId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: ahorroId,
+        pillar: "savings",
+        kind: "fixed",
+        amount: 200,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: inversionId,
+        pillar: "investment",
+        kind: "fixed",
+        amount: 50,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // Realized transactions for two of the four.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: nominaId,
+        amount: 3200,
+        kind: "income",
+        pillar: "income",
+        dayKey: "2026-06-30",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: gasolinaId,
+        amount: 75,
+        kind: "expense",
+        pillar: "expense",
+        dayKey: "2026-06-10",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    expect(result.byCategoryId[nominaId]!.realized).toBe(3200);
+    expect(result.byCategoryId[gasolinaId]!.realized).toBe(-75);
+    expect(result.byCategoryId[ahorroId]!.realized).toBe(0);
+    expect(result.byCategoryId[inversionId]!.realized).toBe(0);
+  });
+
+  it("marks a category with no rules and no transactions as isContainer", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+    const emptyId = await insertCategory(t, { userId, name: "Vacío" });
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    expect(result.byCategoryId[emptyId]!.isContainer).toBe(true);
+    expect(result.byCategoryId[emptyId]!.planned).toBe(0);
+    expect(result.byCategoryId[emptyId]!.realized).toBe(0);
+  });
+
+  it("over-budget: parent aggregates absolute overage across descendants", async () => {
+    // The wave fill's overflow layer (darker shade) is the
+    // over-budget signal. P=100, R=-150 → ratio=1.5 → overflow.
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    const catId = await insertCategory(t, { userId, name: "Casa" });
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: catId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: catId,
+        amount: 150,
+        kind: "expense",
+        pillar: "expense",
+        dayKey: "2026-06-15",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+    const node = result.byCategoryId[catId];
+    expect(node!.planned).toBe(100);
+    expect(node!.realized).toBe(-150);
+    expect(Math.abs(node!.realized) / node!.planned).toBe(1.5);
+  });
+
+  // Regression: the bubble view's "first non-container going up"
+  // filter depends on the engine correctly marking the pillar
+  // groups (Gastos, Ingresos, etc.) as containers and the leaf
+  // categories as non-containers. This test pins the contract.
+  it("marks pillar-group containers (no rules, no realized) as isContainer=true", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+    // A category with no rules and no transactions — should be
+    // flagged as a container.
+    const ingresosId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId,
+        name: "Ingresos",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // A child of that container with an income rule — should NOT
+    // be a container.
+    const nominaId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId,
+        name: "Nómina",
+        parentIds: [ingresosId],
+        parentId: ingresosId,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: nominaId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3200,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    // The "Ingresos" group has no rules and no realized OF ITS
+    // OWN — it's a container. (The aggregate `planned`/`realized`
+    // are non-zero because the engine walks descendants, but
+    // `isContainer` is computed from the node's own data only,
+    // which is the structural property the bubble view's
+    // filter depends on.)
+    expect(result.byCategoryId[ingresosId]!.isContainer).toBe(true);
+    expect(result.byCategoryId[ingresosId]!.planned).toBe(3200); // aggregate
+    // The pillar on the parent is inherited from the first
+    // descendant with a rule — useful info for the bubble view
+    // but not the structural property the filter keys on.
+    expect(result.byCategoryId[ingresosId]!.pillar).toBe("income");
+
+    // The "Nómina" leaf has a rule — it's NOT a container.
+    expect(result.byCategoryId[nominaId]!.isContainer).toBe(false);
+    expect(result.byCategoryId[nominaId]!.planned).toBe(3200);
+    expect(result.byCategoryId[nominaId]!.pillar).toBe("income");
+
+    // "Nómina"'s parent is "Ingresos" (the container) — this is
+    // the structural property the bubble view's filter depends
+    // on to surface Nómina at the root level.
+    expect(result.byCategoryId[nominaId]!.parentId).toBe(ingresosId);
+    expect(result.byCategoryId[ingresosId]!.isContainer).toBe(true);
+  });
+
+  // Regression: a category with transactions but no budget rule
+  // must still be classified with the right pillar so the
+  // bubble view surfaces it. (Without this, a user spending
+  // on an unbudgeted category like "alquiler" would never see
+  // the bubble.)
+  it("classifies a category with only transactions (no rule) by its transaction pillar", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    const alquilerId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId,
+        name: "alquiler",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // No rule — only a posted transaction.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: alquilerId,
+        amount: 5,
+        kind: "expense",
+        pillar: "expense",
+        dayKey: "2026-06-20",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    // The category must be classified as `expense` (from the
+    // transaction) even though it has no rule, so the bubble
+    // view's `dataNodesInPillar(tree, 'expense')` filter
+    // includes it.
+    expect(result.byCategoryId[alquilerId]!.pillar).toBe("expense");
+    expect(result.byCategoryId[alquilerId]!.planned).toBe(0);
+    expect(result.byCategoryId[alquilerId]!.realized).toBe(-5);
+    expect(result.byCategoryId[alquilerId]!.isContainer).toBe(false);
+  });
+
+  // Regression: the engine must produce the right sign in `R`
+  // regardless of whether the stored transaction amount is
+  // already signed (e.g. `-50` for an expense) or unsigned
+  // (`50` + `kind: "expense"`). The existing corpus has both
+  // formats; without `Math.abs` the engine would double-negate
+  // the signed ones and surface a positive `R` for an expense,
+  // which is the wrong direction.
+  it("produces the right sign in R for both signed and unsigned expense amounts", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    const catA = await insertCategory(t, { userId, name: "A" });
+    const catB = await insertCategory(t, { userId, name: "B" });
+    // Cat A: unsigned expense (the current form's format).
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: catA,
+        amount: 50,
+        kind: "expense",
+        pillar: "expense",
+        dayKey: "2026-06-10",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // Cat B: already-signed expense (legacy format in the
+    // existing corpus). The engine must NOT double-negate.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: catB,
+        amount: -50,
+        kind: "expense",
+        pillar: "expense",
+        dayKey: "2026-06-10",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+    expect(result.byCategoryId[catA]!.realized).toBe(-50);
+    expect(result.byCategoryId[catB]!.realized).toBe(-50);
+  });
+
+  // Regression: when a category has both income and expense
+  // transactions and no rule, the engine classifies it by the
+  // MOST RECENT transaction, not the first iterated. The user's
+  // expectation: if they just made an expense entry on
+  // "alquiler", the bubble shows as an expense even if there's
+  // an older income entry on the same category.
+  it("classifies a rule-less category by its most recent transaction's kind", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    const catId = await insertCategory(t, { userId, name: "alquiler" });
+    // Older income entry.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: catId,
+        amount: 50,
+        kind: "income",
+        pillar: "income",
+        dayKey: "2026-06-10",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // Newer expense entry — this should win the pillar
+    // classification.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: catId,
+        amount: 5,
+        kind: "expense",
+        pillar: "expense",
+        dayKey: "2026-06-20",
+        occurredAt: 0,
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+    expect(result.byCategoryId[catId]!.pillar).toBe("expense");
+    // The realized is the signed sum of both transactions
+    // (Math.abs normalizes the sign convention): the income
+    // entry contributes +50, the expense entry contributes -5,
+    // so the net is +45.
+    expect(result.byCategoryId[catId]!.realized).toBe(45);
+  });
+
+  // Regression: a yearly budget applies the full amount in the
+  // month the rule was created, not spread across 12 months.
+  // This matches the user expectation "set in August → 30 only
+  // in August each year".
+  it("applies a yearly budget only in the rule's creation month", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+    // Rule created in August 2026 (month 8).
+    const AUGUST_CREATED_AT = Date.UTC(2026, 7, 15); // Aug 15
+    const catId = await insertCategory(t, { userId, name: "Impuesto coche" });
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: catId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "yearly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: AUGUST_CREATED_AT,
+        updatedAt: AUGUST_CREATED_AT,
+      }),
+    );
+
+    // August → planned = 30 (the full annual amount).
+    const august = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-08",
+        scope: "personal",
+      });
+    expect(august.byCategoryId[catId]!.planned).toBe(30);
+
+    // August of a different year → still 30 (the rule recurs
+    // every year).
+    const augustNextYear = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2027-08",
+        scope: "personal",
+      });
+    expect(augustNextYear.byCategoryId[catId]!.planned).toBe(30);
+
+    // Any other month → planned = 0 (not the 2.5/month
+    // spread that the old getMonthlyAmount formula would give).
+    const june = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+    expect(june.byCategoryId[catId]!.planned).toBe(0);
+  });
+
+  it(
+    "incomeCategoryIds/expenseCategoryIds aggregate all categories " +
+      "with items of that pillar (including mixed categories)",
+    async () => {
+      const t = convexTest({ schema, modules });
+      const { userId, accountId } = await setup(t);
+      const nominaId = await insertCategory(t, { userId, name: "Nomina" });
+      const gasolinaId = await insertCategory(t, {
+        userId,
+        name: "Gasolina",
+      });
+      const alquilerId = await insertCategory(t, {
+        userId,
+        name: "alquiler",
+      });
+
+      // Nomina: income only.
+      await t.run(async (ctx) =>
+        ctx.db.insert("finance_transactions", {
+          userId,
+          accountId,
+          categoryId: nominaId,
+          amount: 30,
+          kind: "income",
+          pillar: "income",
+          dayKey: "2026-06-13",
+          occurredAt: 0,
+          source: "manual",
+          createdAt: 0,
+          updatedAt: 0,
+        }),
+      );
+      // Gasolina: expense only.
+      await t.run(async (ctx) =>
+        ctx.db.insert("finance_transactions", {
+          userId,
+          accountId,
+          categoryId: gasolinaId,
+          amount: 50,
+          kind: "expense",
+          pillar: "expense",
+          dayKey: "2026-06-16",
+          occurredAt: 0,
+          source: "manual",
+          createdAt: 0,
+          updatedAt: 0,
+        }),
+      );
+      // alquiler: BOTH a +50 income and a -5 expense (the mixed
+      // case the user hit on device). The income side must
+      // surface in `incomeCategoryIds` even though the
+      // category is classified as `expense` (its most-recent
+      // tx is the -5 expense).
+      await t.run(async (ctx) =>
+        ctx.db.insert("finance_transactions", {
+          userId,
+          accountId,
+          categoryId: alquilerId,
+          amount: 50,
+          kind: "income",
+          pillar: "income",
+          dayKey: "2026-06-13",
+          occurredAt: 0,
+          source: "manual",
+          createdAt: 0,
+          updatedAt: 0,
+        }),
+      );
+      await t.run(async (ctx) =>
+        ctx.db.insert("finance_transactions", {
+          userId,
+          accountId,
+          categoryId: alquilerId,
+          amount: 5,
+          kind: "expense",
+          pillar: "expense",
+          dayKey: "2026-06-20",
+          occurredAt: 0,
+          source: "manual",
+          createdAt: 0,
+          updatedAt: 0,
+        }),
+      );
+
+      const result = await t
+        .withIdentity({ subject: userId })
+        .query(api.finance.budgetTree.getBudgetTree, {
+          monthKey: "2026-06",
+          scope: "personal",
+        });
+
+      // The Ingresos aggregate must include Nomina AND alquiler
+      // (the mixed category whose most-recent item is expense).
+      expect(result.incomeCategoryIds).toContain(nominaId);
+      expect(result.incomeCategoryIds).toContain(alquilerId);
+      expect(result.incomeCategoryIds).not.toContain(gasolinaId);
+
+      // The expense aggregate must include Gasolina AND alquiler.
+      expect(result.expenseCategoryIds).toContain(gasolinaId);
+      expect(result.expenseCategoryIds).toContain(alquilerId);
+      expect(result.expenseCategoryIds).not.toContain(nominaId);
+
+      // alquiler is classified as expense (most-recent tx is -5).
+      const alquilerNode = result.byCategoryId[alquilerId];
+      expect(alquilerNode).toBeTruthy();
+      expect(alquilerNode!.pillar).toBe("expense");
+    },
+  );
+});

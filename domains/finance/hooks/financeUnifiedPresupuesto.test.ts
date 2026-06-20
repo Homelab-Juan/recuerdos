@@ -52,9 +52,9 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(investmentIdx).toBeGreaterThan(savingsIdx);
   });
 
-  it('PillarCategoryList filters rows by pillar', () => {
+  it('PillarCategoryList filters nodes by pillar', () => {
     const src = read('domains/finance/components/presupuesto/PillarCategoryList.tsx');
-    expect(src).toContain('rows.filter');
+    expect(src).toContain('tree.nodes.filter');
     expect(src).toContain('pillar');
     expect(src).toContain('onBack');
     expect(src).toContain('onRowPress');

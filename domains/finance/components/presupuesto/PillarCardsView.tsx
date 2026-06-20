@@ -4,15 +4,26 @@ import { StyleSheet, View } from 'react-native';
 import { t } from '@/i18n';
 import { DataCard } from '@/ui/components/DataCard';
 
+import type { BudgetTree } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
-import type { PillarView, PillarViewRow } from '../../hooks/usePillarBubbleView';
 
 export type PillarCardsViewProps = {
-  view: PillarView;
+  tree: BudgetTree;
+  /**
+   * Pillar-scoped R totals, computed by the parent via
+   * `computeRealizedForPillar` — the SAME function the bubble
+   * view uses. One function, one way.
+   */
+  pillarTotals: {
+    income: number;
+    expense: number;
+    savings: number;
+    investment: number;
+  };
   onPillarPress: (pillar: 'income' | 'expense' | 'savings' | 'investment') => void;
 };
 
-const PILLAR_ORDER: Array<'income' | 'expense' | 'savings' | 'investment'> = [
+const PILLAR_ORDER: ('income' | 'expense' | 'savings' | 'investment')[] = [
   'income',
   'expense',
   'savings',
@@ -24,13 +35,6 @@ const PILLAR_COLORS: Record<'income' | 'expense' | 'savings' | 'investment', str
   expense: '#EF4444',
   savings: '#3B82F6',
   investment: '#F59E0B',
-};
-
-const PILLAR_EMOJI: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
-  income: '',
-  expense: '',
-  savings: '',
-  investment: '',
 };
 
 function pillarLabel(pillar: 'income' | 'expense' | 'savings' | 'investment'): string {
@@ -46,44 +50,17 @@ function pillarLabel(pillar: 'income' | 'expense' | 'savings' | 'investment'): s
   }
 }
 
-function buildStatusSummary(
-  rows: PillarViewRow[],
-  pillar: 'savings' | 'investment',
-): string | null {
-  const goalRows = rows.filter((r) => r.goalId);
-  if (goalRows.length === 0) return null;
-  const counts: Record<'on_track' | 'behind' | 'ahead', number> = {
-    on_track: 0,
-    behind: 0,
-    ahead: 0,
-  };
-  for (const r of goalRows) {
-    if (r.goalStatus) counts[r.goalStatus] += 1;
-  }
-  const parts: string[] = [];
-  if (counts.on_track > 0) parts.push(`${counts.on_track} ${t('finance.goal_status_on_track').toLowerCase()}`);
-  if (counts.behind > 0) parts.push(`${counts.behind} ${t('finance.goal_status_behind').toLowerCase()}`);
-  if (counts.ahead > 0) parts.push(`${counts.ahead} ${t('finance.goal_status_ahead').toLowerCase()}`);
-  return parts.length > 0 ? parts.join(', ') : null;
-}
-
 function PillarCard({
   pillar,
   rowCount,
   realized,
   planned,
-  savedValue,
-  targetValue,
-  statusSummary,
   onPress,
 }: {
   pillar: 'income' | 'expense' | 'savings' | 'investment';
   rowCount: number;
   realized: number;
   planned: number;
-  savedValue: number;
-  targetValue: number;
-  statusSummary: string | null;
   onPress: () => void;
 }) {
   const accent = PILLAR_COLORS[pillar];
@@ -91,11 +68,9 @@ function PillarCard({
   const isEmpty = rowCount === 0;
 
   const totalForBar = isGoal
-    ? Math.max(targetValue, 1)
+    ? Math.max(Math.abs(planned), 1)
     : Math.max(Math.abs(planned), 1);
-  const filledForBar = isGoal
-    ? Math.min(savedValue, totalForBar)
-    : Math.min(Math.abs(realized), totalForBar);
+  const filledForBar = Math.min(Math.abs(realized), totalForBar);
 
   const amountColor =
     !isGoal && realized < 0
@@ -104,25 +79,20 @@ function PillarCard({
         ? ('success' as const)
         : ('text' as const);
 
-  const amount = isGoal
-    ? {
-        label: `${t('finance.list_view_saved')} / ${t('finance.list_view_target')}`,
-        value: `${formatFinanceAmount(savedValue)} / ${formatFinanceAmount(targetValue)}`,
-      }
-    : {
-        label: `${t('finance.list_view_realized')} / ${t('finance.list_view_planned')}`,
-        value: `${formatFinanceAmount(realized)} / ${formatFinanceAmount(planned)}`,
-        valueColor: amountColor,
-      };
+  const amount = {
+    label: `${t('finance.list_view_realized')} / ${t('finance.list_view_planned')}`,
+    value: `${formatFinanceAmount(realized)} / ${formatFinanceAmount(planned)}`,
+    valueColor: amountColor as 'danger' | 'success' | 'text',
+  };
 
   return (
     <DataCard
       leadingColor={accent}
-      title={`${PILLAR_EMOJI[pillar]} ${pillarLabel(pillar)}`}
+      title={pillarLabel(pillar)}
       meta={[
         {
           label: t('finance.list_view_categories_count').replace('{n}', String(rowCount)),
-          value: statusSummary ?? '—',
+          value: '—',
         },
       ]}
       amount={amount}
@@ -138,41 +108,60 @@ function PillarCard({
   );
 }
 
-export function PillarCardsView({ view, onPillarPress }: PillarCardsViewProps) {
+export function PillarCardsView({ tree, pillarTotals, onPillarPress }: PillarCardsViewProps) {
   const grouped = useMemo(() => {
     const byPillar: Record<
       'income' | 'expense' | 'savings' | 'investment',
-      PillarViewRow[]
-    > = { income: [], expense: [], savings: [], investment: [] };
-    for (const r of view.rows) {
-      byPillar[r.pillar].push(r);
+      { planned: number; realized: number; count: number }
+    > = {
+      income: { planned: 0, realized: 0, count: 0 },
+      expense: { planned: 0, realized: 0, count: 0 },
+      savings: { planned: 0, realized: 0, count: 0 },
+      investment: { planned: 0, realized: 0, count: 0 },
+    };
+    const incomeCatIds = new Set(tree.incomeCategoryIds);
+    const expenseCatIds = new Set(tree.expenseCategoryIds);
+    for (const n of tree.nodes) {
+      if (n.isContainer) continue;
+      if (n.pillar === 'savings') {
+        byPillar.savings.planned += n.planned;
+        byPillar.savings.count += 1;
+      } else if (n.pillar === 'investment') {
+        byPillar.investment.planned += n.planned;
+        byPillar.investment.count += 1;
+      } else {
+        // Income/expense: add planned for each category that
+        // has items of that pillar (via the engine's category
+        // ID sets). A mixed-pillar category like alquiler
+        // contributes to BOTH income and expense planned.
+        if (incomeCatIds.has(n.categoryId)) {
+          byPillar.income.planned += n.planned;
+        }
+        if (expenseCatIds.has(n.categoryId)) {
+          byPillar.expense.planned += n.planned;
+        }
+      }
     }
+    byPillar.income.count = tree.incomeCategoryIds.length;
+    byPillar.expense.count = tree.expenseCategoryIds.length;
     return byPillar;
-  }, [view.rows]);
+  }, [tree.nodes, tree.incomeCategoryIds, tree.expenseCategoryIds]);
 
   return (
     <View style={styles.container}>
       {PILLAR_ORDER.map((pillar) => {
-        const rows = grouped[pillar] ?? [];
-        const totals = view.totalsByPillar[pillar];
-        const isGoal = pillar === 'savings' || pillar === 'investment';
-        const savedValue = isGoal
-          ? rows.reduce((sum, r) => sum + Math.max(0, r.realized), 0)
-          : 0;
-        const targetValue = isGoal
-          ? rows.reduce((sum, r) => sum + Math.max(0, r.planned * 1), 0)
-          : 0;
-        const statusSummary = isGoal ? buildStatusSummary(rows, pillar) : null;
+        const stats = grouped[pillar];
+        // Use the pillar-scoped R from `computeRealizedForPillar`
+        // (same as the bubble view) so the card matches the
+        // bubble view's anchor / peer R.
+        const realized = pillarTotals[pillar];
         return (
           <PillarCard
             key={pillar}
             pillar={pillar}
-            rowCount={rows.filter((r) => !r.isContainer).length}
-            realized={totals.realized}
-            planned={totals.planned}
-            savedValue={savedValue}
-            targetValue={Math.max(targetValue, savedValue)}
-            statusSummary={statusSummary}
+            rowCount={stats.count}
+            realized={realized}
+            planned={stats.planned}
             onPress={() => onPillarPress(pillar)}
           />
         );

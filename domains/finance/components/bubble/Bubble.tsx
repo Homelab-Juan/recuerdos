@@ -1,0 +1,380 @@
+// ── Bubble primitive (new, bubble redesign) ────────────────────────────────
+//
+// Replaces the existing `domains/finance/components/Bubble.tsx:43`.
+// Renders a single bubble in the redesigned budget view. M3 wires in
+// the WaveFill so the bubble's interior shows a liquid-level fill
+// at R/P.
+
+import { useEffect } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Text as SvgText } from 'react-native-svg';
+import Animated, {
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+
+import { t } from '@/i18n';
+import { formatFinanceAmount } from '../../utils';
+import type { BubbleNode } from './layout';
+import { WaveFill } from './WaveFill';
+
+export type BubbleSlot =
+  | 'center'
+  | 'peer'
+  | 'overflow'
+  | 'collapse'
+  | 'pinned-savings'
+  | 'pinned-investment';
+
+export type BubbleProps = {
+  id: string;
+  node: BubbleNode;
+  /** Center of the bubble's bounding box (in canvas coordinates). */
+  x: number;
+  y: number;
+  r: number;
+  slot: BubbleSlot;
+  /** Index for the entrance stagger (M4+). Currently unused in M2. */
+  index: number;
+  onPress: (id: string) => void;
+  /** i18n label for the P: line, e.g. "P". */
+  pLabel: string;
+  /** i18n label for the R: line, e.g. "R". */
+  rLabel: string;
+  /**
+   * M4: the canvas's shared transition value, 0 = before tap,
+   * 1 = settled. When undefined, the bubble uses a static
+   * per-index entrance spring (M2 behavior).
+   */
+  transition?: SharedValue<number>;
+  /**
+   * M4: the role this bubble plays in the current transition.
+   * Drives which interpolation curve is applied.
+   */
+  transitionRole?:
+    | 'static'
+    | 'fading-out'
+    | 'old-center'
+    | 'tapped'
+    | 'new-center'
+    | 'fading-in';
+  /** M4: the captured peer-slot rect of the tapped bubble (only
+   *  set when `transitionRole === 'tapped'`). */
+  startRect?: { x: number; y: number; r: number };
+  /** M4: the new center rect of the tapped bubble (only set when
+   *  `transitionRole === 'tapped'`). */
+  endRect?: { x: number; y: number; r: number };
+};
+
+function isColorLight(hex: string): boolean {
+  if (!hex || hex[0] !== '#' || hex.length !== 7) return true;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 160;
+}
+
+function lightenColor(hex: string, factor: number): string {
+  if (!hex || hex[0] !== '#' || hex.length !== 7) return hex;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const nr = Math.min(255, Math.round(r + (255 - r) * factor));
+  const ng = Math.min(255, Math.round(g + (255 - g) * factor));
+  const nb = Math.min(255, Math.round(b + (255 - b) * factor));
+  return `#${nr.toString(16).padStart(2, '0')}${ng.toString(16).padStart(2, '0')}${nb.toString(16).padStart(2, '0')}`;
+}
+
+function darkenColor(hex: string, factor: number): string {
+  if (!hex || hex[0] !== '#' || hex.length !== 7) return hex;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const nr = Math.max(0, Math.round(r * (1 - factor)));
+  const ng = Math.max(0, Math.round(g * (1 - factor)));
+  const nb = Math.max(0, Math.round(b * (1 - factor)));
+  return `#${nr.toString(16).padStart(2, '0')}${ng.toString(16).padStart(2, '0')}${nb.toString(16).padStart(2, '0')}`;
+}
+
+export function Bubble({
+  id,
+  node,
+  x,
+  y,
+  r,
+  slot,
+  index,
+  onPress,
+  pLabel,
+  rLabel,
+  transition,
+  transitionRole,
+  startRect,
+  endRect,
+}: BubbleProps) {
+  const scale = useSharedValue(0);
+  const tapScale = useSharedValue(1);
+
+  // Overflow / collapse / pinned bubbles use a flat fill (no wave
+  // yet). For regular bubbles, the base fill is the category's
+  // own color, slightly softened for the bubble's interior.
+  const isFlat = slot === 'overflow' || slot === 'collapse';
+
+  const baseColor = node.color;
+  const softFillColor = isFlat
+    ? baseColor
+    : lightenColor(baseColor, 0.45);
+  const strokeColor = darkenColor(baseColor, 0.2);
+  const textColor = isColorLight(softFillColor) ? '#3a3631' : '#FFFFFF';
+
+  useEffect(() => {
+    if (transition) {
+      // The canvas drives entrance/exit via the shared `transition`
+      // value; this bubble's `animatedStyle` reads from it.
+      return;
+    }
+    // Static (M2) entrance: spring + per-index stagger.
+    const timer = setTimeout(() => {
+      scale.value = withSpring(1, { damping: 22, stiffness: 300 });
+    }, Math.min(index, 7) * 30);
+    return () => clearTimeout(timer);
+  }, [index, scale, transition]);
+
+  const tapGesture = Gesture.Tap()
+    .onEnd(() => {
+      tapScale.value = withSequence(
+        withTiming(0.93, { duration: 60 }),
+        withSpring(1, { damping: 18 }),
+      );
+      runOnJS(onPress)(id);
+    });
+
+  // The animated style reads from the canvas's `transition` shared
+  // value when present, and applies a per-role interpolation. The
+  // math matches §3.2 of the plan.
+  const animatedStyle = useAnimatedStyle(() => {
+    'worklet';
+    if (transition && transitionRole) {
+      // Settled state (no drill in progress): the bubble is fully
+      // visible at its layout position. The M2 useEffect above
+      // returns early when `transition` is set, so we MUST handle
+      // the static case here — otherwise the bubble stays at the
+      // initial `scale.value = 0` and is invisible.
+      if (transitionRole === 'static') {
+        return {
+          opacity: 1,
+          transform: [{ scale: tapScale.value }],
+        };
+      }
+      const t = transition.value;
+      if (transitionRole === 'fading-out' || transitionRole === 'old-center') {
+        // Fade out: opacity 1→0, scale 1→0.7 (or 0.55 for old center).
+        const outScale =
+          transitionRole === 'old-center' ? 0.55 : 0.7;
+        const range = transitionRole === 'old-center' ? [0, 0.65] : [0, 0.6];
+        return {
+          opacity: interpolate(t, range, [1, 0], 'clamp'),
+          transform: [
+            { scale: interpolate(t, range, [1, outScale], 'clamp') },
+          ],
+        };
+      }
+      if (transitionRole === 'fading-in' || transitionRole === 'new-center') {
+        // Fade in: opacity 0→1, scale 0.6→1. Stagger for peers.
+        const stagger = transitionRole === 'new-center' ? 0 : index * 0.05;
+        const start = 0.55 + stagger;
+        const end = Math.min(1, start + 0.35);
+        return {
+          opacity: interpolate(t, [start, end], [0, 1], 'clamp'),
+          transform: [
+            { scale: interpolate(t, [start, end], [0.6, 1], 'clamp') },
+          ],
+        };
+      }
+      if (transitionRole === 'tapped' && startRect && endRect) {
+        // Move from peer-slot rect to the new center rect. The
+        // bubble's `x/y/r` props hold the *current* rect; we
+        // interpolate from startRect to endRect.
+        const tx = interpolate(t, [0, 1], [startRect.x, endRect.x], 'clamp');
+        const ty = interpolate(t, [0, 1], [startRect.y, endRect.y], 'clamp');
+        const tr = interpolate(t, [0, 1], [startRect.r, endRect.r], 'clamp');
+        // We render at the interpolated position by adjusting the
+        // outer container's left/top with a translateX/translateY
+        // (in addition to whatever the layout pass set). The
+        // bubble's radius is interpolated via scale (relative to
+        // the current r).
+        const scaleFromR = tr / r;
+        return {
+          opacity: 1,
+          transform: [
+            { translateX: tx - x },
+            { translateY: ty - y },
+            { scale: scaleFromR },
+          ],
+        };
+      }
+    }
+    // No `transition` shared value: this is the static-only code
+    // path (used in tests / when the canvas drives layout but
+    // not transitions). The M2 useEffect runs the spring
+    // entrance.
+    return {
+      transform: [{ scale: scale.value * tapScale.value }],
+      opacity: scale.value,
+    };
+  });
+
+  const isCenter = slot === 'center';
+  const showLabels = !isFlat;
+  const nameFontSize = isCenter ? 13 : r > 50 ? 12 : r > 38 ? 10 : 9;
+  const subFontSize = isCenter ? 11 : r > 50 ? 10 : r > 38 ? 9 : 8;
+  const labelColor = isFlat ? '#fff' : textColor;
+
+  const displayName = (() => {
+    const raw = node.name;
+    if (raw.startsWith('finance.')) return t(raw as any);
+    return raw;
+  })();
+
+  // The wave fill is mounted for every non-flat bubble (center,
+  // peer, pinned). The overflow / collapse / "‹ menos" bubbles
+  // skip the wave (they're informational, not a budget bucket).
+  const showWave = !isFlat;
+
+  // The wave fill level: ratio = |R| / P. Clamp to 0 when P=0 to
+  // avoid division by zero; the wave will simply not render in that
+  // case (the level stays at the bottom).
+  const ratio = node.P > 0 ? Math.abs(node.R) / node.P : 0;
+
+  return (
+    <Animated.View
+      style={[
+        styles.bubbleContainer,
+        { left: x - r, top: y - r, width: r * 2, height: r * 2 },
+        animatedStyle,
+      ]}
+    >
+      <GestureDetector gesture={tapGesture}>
+        <Pressable
+          style={styles.bubbleInner}
+          accessibilityLabel={`${displayName}: P ${formatFinanceAmount(node.P)}, R ${formatFinanceAmount(node.R)}`}
+        >
+          {/* Wave fill sits below the SVG labels so the labels stay
+              legible above the water. */}
+          {showWave ? (
+            <View style={[StyleSheet.absoluteFill, styles.waveWrap]}>
+              <WaveFill
+                size={r * 2}
+                ratio={ratio}
+                color={node.color}
+                colorDeep={darkenColor(node.color, 0.35)}
+              />
+            </View>
+          ) : null}
+          <Svg width={r * 2} height={r * 2}>
+            <Circle
+              cx={r}
+              cy={r}
+              r={r - 1}
+              fill={showWave ? 'transparent' : softFillColor}
+              stroke={strokeColor}
+              strokeWidth={isCenter ? 2.5 : 1}
+            />
+            <SvgText
+              x={r}
+              y={showLabels ? r - 12 : r}
+              textAnchor="middle"
+              alignmentBaseline="central"
+              fontSize={nameFontSize}
+              fontWeight="700"
+              fill={labelColor}
+            >
+              {displayName.length > 12
+                ? displayName.slice(0, 11) + '…'
+                : displayName}
+            </SvgText>
+            {showLabels && !isCenter ? (
+              <>
+                <SvgText
+                  x={r}
+                  y={r + 1}
+                  textAnchor="middle"
+                  alignmentBaseline="central"
+                  fontSize={subFontSize}
+                  fontWeight="700"
+                  fill={labelColor}
+                  opacity={0.9}
+                >
+                  {`${pLabel}: ${formatFinanceAmount(node.P)}`}
+                </SvgText>
+                <SvgText
+                  x={r}
+                  y={r + 13}
+                  textAnchor="middle"
+                  alignmentBaseline="central"
+                  fontSize={subFontSize}
+                  fontWeight="700"
+                  fill={labelColor}
+                  opacity={0.9}
+                >
+                  {`${rLabel}: ${formatFinanceAmount(node.R)}`}
+                </SvgText>
+              </>
+            ) : null}
+            {showLabels && isCenter ? (
+              <>
+                <SvgText
+                  x={r}
+                  y={r + 1}
+                  textAnchor="middle"
+                  alignmentBaseline="central"
+                  fontSize={subFontSize}
+                  fontWeight="700"
+                  fill={labelColor}
+                  opacity={0.9}
+                >
+                  {`${pLabel}: ${formatFinanceAmount(node.P)}`}
+                </SvgText>
+                <SvgText
+                  x={r}
+                  y={r + 14}
+                  textAnchor="middle"
+                  alignmentBaseline="central"
+                  fontSize={subFontSize}
+                  fontWeight="700"
+                  fill={labelColor}
+                  opacity={0.9}
+                >
+                  {`${rLabel}: ${formatFinanceAmount(node.R)}`}
+                </SvgText>
+              </>
+            ) : null}
+          </Svg>
+        </Pressable>
+      </GestureDetector>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bubbleContainer: {
+    position: 'absolute',
+  },
+  bubbleInner: {
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  waveWrap: {
+    overflow: 'hidden',
+    borderRadius: 9999,
+  },
+});

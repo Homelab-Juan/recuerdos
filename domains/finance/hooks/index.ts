@@ -2,6 +2,8 @@ export { useAccountForm } from './useAccountForm';
 export { useAccounts } from './useAccounts';
 export { useBudgetRuleForm } from './useBudgetRuleForm';
 export type { BudgetRuleFormKind } from './useBudgetRuleForm';
+export { useBudgetTree } from './useBudgetTree';
+export type { BudgetTree, BudgetTreeNode, UseBudgetTreeResult } from './useBudgetTree';
 export { useEditBudgetRuleForm } from './useEditBudgetRuleForm';
 export type { EditableRule, UseEditBudgetRuleFormReturn } from './useEditBudgetRuleForm';
 export { useCategoryForm } from './useCategoryForm';

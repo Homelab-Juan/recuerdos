@@ -1,0 +1,534 @@
+// ── Transactions sheet (bubble redesign) ───────────────────────────────────
+//
+// Center-modal sheet for the redesigned budget bubble view. Reached
+// via leaf-tap (single category) or center-tap (aggregate over the
+// full subtree, with rows tagged by source subcategory).
+//
+// Matches `CategoryTransactionsModal`'s positioning and sizing
+// conventions (`Sheet` with `mode="list"`, `scrollable={false}`,
+// `maxBodyHeight={480}`) per Q6. The body adds a small progress bar
+// and a swatch in the header slot, both new visual elements
+// compared to `CategoryTransactionsModal`; the rest of the body
+// (SectionList + SheetSection for pending) is shared.
+//
+// The popup is the SAME component for both cases (leaf and
+// aggregate) per the spec. The aggregate case widens the category
+// filter to all descendants and tags each row with the source
+// subcategory name in the subtitle.
+
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { t } from '@/i18n';
+import { api, type Id } from '@/lib/convex/queries';
+import {
+  Body,
+  EmptyState,
+  Micro,
+} from '@/ui/components';
+import { DataCard } from '@/ui/components/DataCard';
+import { Sheet } from '@/ui/components/sheets/Sheet';
+import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { useTheme } from '@/ui/theme';
+import { useCallback, useMemo, useState } from 'react';
+import { Pencil } from 'lucide-react-native';
+import { Pressable } from 'react-native';
+import { SectionList, StyleSheet, View } from 'react-native';
+
+import {
+  useFinanceScope,
+  useStores,
+  useTransactions,
+  useVisibleAccounts,
+} from '../../hooks';
+import { useTransactionForm } from '../../hooks/useTransactionForm';
+import { sumFilteredRealized } from './filteredRealized';
+import type {
+  FinanceTransactionDayGroup,
+  FinanceTransactionRowItem,
+} from '../../types/finance.types';
+import {
+  formatFinanceAmount,
+  formatFinanceDayHeaderLabel,
+  flattenCategoryTree,
+} from '../../utils';
+import { FinanceTransactionEditorModal } from '../transactions/FinanceTransactionEditorModal';
+import { FinanceTransactionRow } from '../transactions/FinanceTransactionRow';
+
+export type TransactionsSheetProps = {
+  visible: boolean;
+  onClose: () => void;
+  /**
+   * The category to show transactions for. When `aggregate` is true,
+   * the sheet includes the descendants of this category as well.
+   */
+  categoryId: Id<'finance_categories'>;
+  categoryName: string;
+  color: string;
+  monthKey: string;
+  realized: number;
+  planned: number;
+  /** When true, include descendants. Default false (leaf case). */
+  aggregate?: boolean;
+  /**
+   * The pillar to filter the popup by. When set, the popup only
+   * lists transactions and pending recurrings whose `kind` matches
+   * this pillar — so a leaf-tapped category that has both income
+   * and expense items (e.g. "alquiler" with a +50 income on
+   * 06-13 and a -5 expense on 06-20) only shows items of the
+   * matching pillar. The root center uses this to scope the
+   * aggregate to a single pillar.
+   */
+  pillar?: 'income' | 'expense' | 'savings' | 'investment';
+  /**
+   * Explicit category-id set to list transactions for. When set,
+   * overrides the per-`categoryId` descendant walk — used at the
+   * root center where the "Ingresos" anchor is synthetic and the
+   * popup should list every leaf of the active pillar (Nomina,
+   * Alquiler, freelance, etc.) rather than the anchor's
+   * (empty) descendants. The pending-recurring filter is also
+   * widened to this set.
+   */
+  targetCategoryIds?: string[];
+  /**
+   * Called when the user taps the pencil icon in the header.
+   * The parent is responsible for finding the budget rule for
+   * this category and opening the edit modal. When not provided,
+   * the pencil icon is not shown (e.g. for the synthetic
+   * Ingresos aggregate).
+   */
+  onEditBudget?: () => void;
+};
+
+export function TransactionsSheet({
+  visible,
+  onClose,
+  categoryId,
+  categoryName,
+  color,
+  monthKey,
+  realized,
+  planned,
+  aggregate,
+  pillar,
+  targetCategoryIds: effectiveTargetCategoryIds,
+  onEditBudget,
+}: TransactionsSheetProps) {
+  const { colors } = useTheme();
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+
+  const { transactions, isLoading: txLoading } = useTransactions({ monthKey });
+  const { accounts } = useVisibleAccounts();
+  const categories: any[] = useCachedQuery(
+    (api as any)['finance/categories'].listCategories,
+    scopeQueryParams,
+  );
+  const recurringStatus: any = useCachedQuery(api['finance/recurring'].listRecurring, {
+    ...scopeQueryParams,
+    monthKey,
+  });
+  const isLoading =
+    txLoading || categories === undefined || recurringStatus === undefined;
+
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const accountList = useMemo(
+    () => accounts.map((a) => ({ id: a.id, name: a.name })),
+    [accounts],
+  );
+
+  const parentCategoriesForSelector = useMemo(
+    () => flattenCategoryTree((categories ?? []) as any[]),
+    [categories],
+  );
+
+  const groupId = scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined;
+  const { stores } = useStores();
+  const storeList = useMemo(
+    () => stores.map((s) => ({ id: s.id, name: s.name })),
+    [stores],
+  );
+  const form = useTransactionForm(accountList, parentCategoriesForSelector, storeList, groupId);
+
+  const accountTypeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const acc of accounts) {
+      map.set(acc.id, acc.type);
+    }
+    return map;
+  }, [accounts]);
+  void accountTypeMap;
+
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const cat of (categories as any[] ?? [])) {
+      map.set(cat.id, cat.name);
+    }
+    return map;
+  }, [categories]);
+
+  const categoryMapFull = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const cat of (categories as any[] ?? [])) {
+      map.set(cat.id, cat);
+    }
+    return map;
+  }, [categories]);
+  void categoryMapFull;
+
+  // Compute the category-id set to list transactions for. Three
+  // modes, in order of precedence:
+  //   1. Explicit `targetCategoryIds` prop — used at the root
+  //      center where the "Ingresos" anchor is synthetic and the
+  //      popup should list every leaf of the active pillar.
+  //   2. Aggregate walk: descendants of `categoryId`. Used when
+  //      a real category is the anchor (e.g. drilled into Casa,
+  //      list Suministros + Mantenimiento).
+  //   3. Single category (the leaf case).
+  //
+  // The result is stored in `targetCategoryIds` (a local
+  // shadowing the optional prop), which is what the
+  // `pendingRecurring` and `groupedTransactions` `useMemo`s
+  // below consume.
+  const targetCategoryIds = useMemo(() => {
+    if (effectiveTargetCategoryIds && effectiveTargetCategoryIds.length > 0) {
+      return new Set<string>(effectiveTargetCategoryIds);
+    }
+    const ids = new Set<string>([categoryId]);
+    if (!aggregate) return ids;
+    const cats: any[] = categories ?? [];
+    const stack = [categoryId];
+    while (stack.length > 0) {
+      const parentId = stack.pop()!;
+      for (const c of cats) {
+        if (c.parentIds && c.parentIds.includes(parentId) && !ids.has(c.id)) {
+          ids.add(c.id);
+          stack.push(c.id);
+        }
+      }
+    }
+    return ids;
+  }, [categoryId, aggregate, categories, effectiveTargetCategoryIds, pillar]);
+
+  const pendingRecurring = useMemo(() => {
+    if (!recurringStatus?.recurring) return [];
+    const rows = recurringStatus.recurring as any[];
+    return rows.filter((r: any) => {
+      if (r.loanId) return false;
+      // For aggregate mode, any recurring targeting any descendant
+      // category is included. For leaf mode, the recurring must
+      // target the leaf category directly.
+      if (aggregate) {
+        if (!r.categoryId || !targetCategoryIds.has(r.categoryId)) return false;
+      } else {
+        if (r.categoryId !== categoryId) return false;
+      }
+      // Pillar filter: when set, only list recurrings whose
+      // `kind` matches the requested pillar. (Used at the root
+      // center to scope the aggregate to a single pillar, and
+      // on leaf-tapped categories that have both income and
+      // expense items to show only the matching side.)
+      if (pillar && r.kind !== pillar) return false;
+      const actual = r.actualAmount ?? 0;
+      const expected = r.amount;
+      return expected > actual;
+    }).map((r: any) => ({
+      recurringId: r.recurringId,
+      name: r.name,
+      amount: r.amount,
+      actualAmount: r.actualAmount ?? 0,
+      dayOfMonth: r.dayOfMonth,
+      frequency: r.frequency,
+      dayOfWeek: r.dayOfWeek,
+      daysOfMonth: r.daysOfMonth,
+      interval: r.interval,
+      monthOfYear: r.monthOfYear,
+      kind: r.kind,
+    }));
+  }, [categoryId, aggregate, targetCategoryIds, recurringStatus, pillar]);
+
+  const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
+    const groups = new Map<string, FinanceTransactionRowItem[]>();
+    for (const tx of (transactions as any[] ?? [])) {
+      if (!tx.categoryId) continue;
+      if (!targetCategoryIds.has(tx.categoryId)) continue;
+      // Pillar filter: when set, only list transactions whose
+      // `kind` matches the requested pillar.
+      if (pillar && tx.kind !== pillar && tx.kind !== 'initial_balance') {
+        continue;
+      }
+      const name =
+        categoryMap.get(tx.categoryId ?? '') ??
+        (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+      const accountName = accountList.find((a) => a.id === tx.accountId)?.name ?? '';
+      const existing = groups.get(tx.dayKey) ?? [];
+      groups.set(tx.dayKey, [
+        ...existing,
+        { tx, categoryName: name, accountName, detail: name },
+      ]);
+    }
+
+    return Array.from(groups.entries())
+      .sort(([left], [right]) => right.localeCompare(left))
+      .map(([dayKey, items]) => ({
+        dayKey,
+        label: formatFinanceDayHeaderLabel(dayKey),
+        items,
+      }));
+  }, [categoryMap, transactions, targetCategoryIds, accountList, pillar]);
+
+  // Header R must match the LIST contents. The engine's node R
+  // is the SIGNED sum across ALL pillars for that node — fine
+  // for the bubble's wave fill (where the magnitude is what
+  // matters), but wrong for the popup header when the list is
+  // pillar-scoped (e.g. the Alquiler leaf has +50 income and
+  // -5 expense in the engine, but the popup filters to
+  // expenses only and shows -10). Re-derive R from the
+  // already-filtered rows, using the same `Math.abs(amount)`
+  // + sign-from-`kind` convention as the engine so the
+  // mixed-signed-corpus case (some txs stored with the amount
+  // already negated) is handled consistently.
+  const filteredRealized = useMemo(
+    () => sumFilteredRealized(pendingRecurring, groupedTransactions),
+    [pendingRecurring, groupedTransactions],
+  );
+
+  const openTransactionForEdit = useCallback(
+    (transaction: FinanceTransactionRowItem) => {
+      form.setEditingTransaction(transaction);
+      setIsEditorOpen(true);
+    },
+    [form],
+  );
+
+  const closeEditor = useCallback(() => {
+    form.resetForm();
+    setIsEditorOpen(false);
+  }, [form]);
+
+  // Ratio: |R| / P. When P=0, ratio is 0 (no wave, no overflow).
+  // Use the FILTERED R so the wave fill matches the list (and
+  // a mixed-pillar leaf shows the wave for its bubble's pillar
+  // side only).
+  const ratio = planned > 0 ? Math.min(Math.abs(filteredRealized) / planned, 1) : 0;
+  const isOver = planned > 0 && Math.abs(filteredRealized) > planned;
+  const progressColor = isOver
+    ? '#8a3a34'
+    : colors.success;
+
+  return (
+    <>
+      <Sheet
+        visible={visible}
+        onClose={onClose}
+        mode="list"
+        title={categoryName}
+        subtitle={`${t('finance.budget_view_realized')} / ${t('finance.budget_view_planned')}`}
+        headerRight={
+          <View style={styles.headerRight}>
+            {onEditBudget ? (
+              <Pressable
+                onPress={onEditBudget}
+                hitSlop={8}
+                accessibilityLabel={t('common.edit')}
+              >
+                <Pencil size={18} color={colors.subtext} />
+              </Pressable>
+            ) : null}
+            <View style={[styles.swatch, { backgroundColor: color }]} />
+          </View>
+        }
+        scrollable={false}
+        maxBodyHeight={480}
+      >
+        {isLoading ? (
+          <View style={styles.loading}>
+            <Body>{t('common.loading')}</Body>
+          </View>
+        ) : (
+          <>
+            {/* Progress bar — red-shifted if over 100%. */}
+            <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${Math.round(ratio * 100)}%`,
+                    backgroundColor: progressColor,
+                  },
+                ]}
+              />
+            </View>
+            {/* Subtitle with the realized/planned amounts. Uses
+                the FILTERED R so the totals match the list (and
+                a mixed-pillar leaf like Alquiler shows R=10
+                for the expense side, not the engine's R=40
+                which is the net of +50/-5). */}
+            <Body color="subtext" style={styles.amountLine}>
+              {`${formatFinanceAmount(filteredRealized)} / ${formatFinanceAmount(planned)}`}
+            </Body>
+            {pendingRecurring.length === 0 && groupedTransactions.length === 0 ? (
+              // The empty state is shown when there's nothing to
+              // list. We render it directly (no `flex: 1` wrapper)
+              // because the Sheet body has no fixed height — a
+              // `flex: 1` inside would collapse to 0 and the
+              // empty state would be invisible. The body is
+              // sized to its content; the Sheet's `maxBodyHeight`
+              // caps it from above.
+              <View style={styles.emptyState}>
+                <EmptyState title={t('finance.no_transactions')} />
+              </View>
+            ) : (
+              // The SectionList needs a definite height to render
+              // its rows. The `minHeight` here ensures the list is
+              // at least the full body height even when it has
+              // few rows; the body's `maxBodyHeight` caps the
+              // upper bound.
+              <SectionList
+                sections={groupedTransactions.map((g) => ({
+                  title: g.label,
+                  data: g.items,
+                }))}
+                keyExtractor={(item) => String(item.tx.id)}
+                style={styles.list}
+                contentContainerStyle={styles.listContent}
+                showsVerticalScrollIndicator={false}
+                renderSectionHeader={({ section }) => (
+                  <Micro
+                    color="subtext"
+                    style={styles.sectionHeader}
+                  >
+                    {section.title}
+                  </Micro>
+                )}
+                renderItem={({ item }) => (
+                  <FinanceTransactionRow
+                    {...item}
+                    onEdit={() => openTransactionForEdit(item)}
+                  />
+                )}
+                ListHeaderComponent={
+                  pendingRecurring.length > 0 ? (
+                    <SheetSection label={t('finance.budget_pending')}>
+                      {pendingRecurring.map((item) => (
+                        <PendingRecurringRow
+                          key={item.recurringId}
+                          item={item}
+                        />
+                      ))}
+                    </SheetSection>
+                  ) : null
+                }
+              />
+            )}
+          </>
+        )}
+      </Sheet>
+
+      <FinanceTransactionEditorModal
+        visible={isEditorOpen}
+        onClose={closeEditor}
+        form={form}
+      />
+    </>
+  );
+}
+
+function PendingRecurringRow({
+  item,
+}: {
+  item: {
+    recurringId: string;
+    name: string;
+    amount: number;
+    actualAmount: number;
+    dayOfMonth: number;
+    frequency?: string;
+    dayOfWeek?: number;
+    daysOfMonth?: number[];
+    interval?: number;
+    monthOfYear?: number;
+    kind: string;
+  };
+}) {
+  const isIncome = item.kind === 'income';
+  const pendingAmount = item.amount - item.actualAmount;
+
+  const freq = item.frequency ?? 'monthly';
+  let freqLabel = t('finance.frequency_monthly');
+  if (freq === 'daily') freqLabel = t('finance.frequency_daily');
+  else if (freq === 'weekly') freqLabel = t('finance.frequency_weekly');
+  else if (freq === 'semiMonthly') freqLabel = t('finance.frequency_semiMonthly');
+  else if (freq === 'intervalMonths')
+    freqLabel = t('finance.every_n_months').replace('N', String(item.interval ?? 2));
+  else if (freq === 'yearly') freqLabel = t('finance.frequency_yearly');
+  else if (freq === 'intervalYears')
+    freqLabel = t('finance.every_n_years').replace('N', String(item.interval ?? 2));
+
+  return (
+    <DataCard
+      density="compact"
+      title={item.name}
+      subtitle={freqLabel}
+      headerValue={{
+        value: `${isIncome ? '+' : '-'}${formatFinanceAmount(pendingAmount)}`,
+        valueColor: isIncome ? 'success' : 'danger',
+      }}
+      style={{ opacity: 0.7 }}
+      accessibilityLabel={item.name}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  loading: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+  },
+  swatch: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  amountLine: {
+    fontSize: 12,
+    marginBottom: 12,
+  },
+  sectionHeader: {
+    letterSpacing: 1,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+  },
+  // The Sheet body has no fixed height, so a `flex: 1` wrapper
+  // around the empty state would collapse to 0 and the empty
+  // state would be invisible. We give the empty state a
+  // minimum height that gives it room to render its icon and
+  // message, and the body's `maxBodyHeight` caps the upper bound.
+  emptyState: {
+    minHeight: 180,
+    justifyContent: 'center',
+  },
+  // Same reason for the SectionList: it needs a definite height
+  // to render its rows. The `minHeight` keeps the list usable
+  // when it has few rows.
+  list: {
+    minHeight: 180,
+  },
+  listContent: {
+    paddingBottom: 12,
+  },
+});

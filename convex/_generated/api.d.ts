@@ -14,6 +14,7 @@ import type * as crons from "../crons.js";
 import type * as finance_accounts from "../finance/accounts.js";
 import type * as finance_autoRecurring from "../finance/autoRecurring.js";
 import type * as finance_budgetRules from "../finance/budgetRules.js";
+import type * as finance_budgetTree from "../finance/budgetTree.js";
 import type * as finance_categories from "../finance/categories.js";
 import type * as finance_createTransaction from "../finance/createTransaction.js";
 import type * as finance_dashboard from "../finance/dashboard.js";
@@ -98,6 +99,7 @@ declare const fullApi: ApiFromModules<{
   "finance/accounts": typeof finance_accounts;
   "finance/autoRecurring": typeof finance_autoRecurring;
   "finance/budgetRules": typeof finance_budgetRules;
+  "finance/budgetTree": typeof finance_budgetTree;
   "finance/categories": typeof finance_categories;
   "finance/createTransaction": typeof finance_createTransaction;
   "finance/dashboard": typeof finance_dashboard;

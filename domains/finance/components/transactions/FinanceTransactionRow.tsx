@@ -1,5 +1,6 @@
 import { t } from '@/i18n';
 import { DataCard } from '@/ui/components/DataCard';
+import { Body } from '@/ui/components/Typography';
 import { Pencil } from 'lucide-react-native';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -11,6 +12,14 @@ type FinanceTransactionRowProps = FinanceTransactionRowItem & {
   style?: StyleProp<ViewStyle>;
   onEdit?: () => void;
   splitCount?: number;
+  /**
+   * Set to `true` for rows that represent an expected-but-not-yet-
+   * posted recurring transaction. The row renders a small
+   * "pendiente" tag next to the amount; otherwise the styling is
+   * identical to a posted row (per the bubble redesign spec: the
+   * "pendiente" label is metadata, not styling).
+   */
+  pending?: boolean;
 };
 
 export function FinanceTransactionRow({
@@ -21,6 +30,7 @@ export function FinanceTransactionRow({
   style,
   onEdit,
   splitCount,
+  pending,
 }: FinanceTransactionRowProps) {
   const title = tx.isSplitChild
     ? tx.parentName?.trim() || categoryName || t('finance.transaction_singular')
@@ -68,6 +78,15 @@ export function FinanceTransactionRow({
               ]
             : undefined
         }
+        trailing={
+          pending ? (
+            <View style={pendingStyles.tag}>
+              <Body style={pendingStyles.tagText}>
+                {t('finance.budget_pending')}
+              </Body>
+            </View>
+          ) : null
+        }
       />
       {tx.isSplitChild || splitCount ? (
         <View style={{ position: 'absolute', top: 8, right: 8 }}>
@@ -77,3 +96,18 @@ export function FinanceTransactionRow({
     </View>
   );
 }
+
+const pendingStyles = {
+  tag: {
+    backgroundColor: '#ece6d6',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginLeft: 6,
+  },
+  tagText: {
+    fontSize: 10,
+    color: '#8a8273',
+    fontWeight: '600' as const,
+  },
+};

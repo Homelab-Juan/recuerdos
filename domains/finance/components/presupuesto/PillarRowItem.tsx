@@ -1,10 +1,12 @@
+import { StyleSheet, View } from 'react-native';
+
 import { t } from '@/i18n';
 import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
-import { View } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
 
 import { formatFinanceAmount } from '../../utils';
-import type { PillarViewRow } from '../../hooks/usePillarBubbleView';
+import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 
 const PILLAR_COLORS: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
   income: '#22C55E',
@@ -13,25 +15,20 @@ const PILLAR_COLORS: Record<'income' | 'expense' | 'savings' | 'investment', str
   investment: '#F59E0B',
 };
 
-export function RealPlannedPendingBar({
+export function RealPlannedBar({
   realized,
   planned,
-  pending,
   accent,
 }: {
   realized: number;
   planned: number;
-  pending: number;
   accent: string;
 }) {
   const { colors } = useTheme();
   const plannedAbs = Math.abs(planned);
   const realizedAbs = Math.min(Math.abs(realized), plannedAbs);
-  const pendingAbs = Math.abs(pending);
-  const total = plannedAbs + pendingAbs;
-  if (total <= 0) return null;
-  const realizedRatio = plannedAbs > 0 ? realizedAbs / total : 0;
-  const pendingRatio = pendingAbs / total;
+  if (plannedAbs <= 0 && realizedAbs <= 0) return null;
+  const ratio = plannedAbs > 0 ? realizedAbs / plannedAbs : 0;
 
   return (
     <View
@@ -44,17 +41,8 @@ export function RealPlannedPendingBar({
         style={[
           styles.barSegment,
           {
-            width: `${Math.round(realizedRatio * 100)}%`,
+            width: `${Math.round(ratio * 100)}%`,
             backgroundColor: accent,
-          },
-        ]}
-      />
-      <View
-        style={[
-          styles.barSegment,
-          {
-            width: `${Math.round(pendingRatio * 100)}%`,
-            backgroundColor: accent + '60',
           },
         ]}
       />
@@ -63,82 +51,57 @@ export function RealPlannedPendingBar({
 }
 
 export function PillarRowItem({
-  row,
+  node,
   accentColor,
   onPress,
 }: {
-  row: PillarViewRow;
+  node: BudgetTreeNode;
   accentColor: string;
-  onPress?: (row: PillarViewRow) => void;
+  onPress?: (node: BudgetTreeNode) => void;
 }) {
   const { colors } = useTheme();
-  const isGoal = !!row.goalId;
-  const isShared = row.isShared === true;
+  const isGoal = node.pillar === 'savings' || node.pillar === 'investment';
 
-  const subtitle = isGoal && row.monthsUntilTarget !== undefined
-    ? `${row.monthsUntilTarget}m`
-    : undefined;
-
+  // The new engine folds pending recurring occurrences into
+  // `realized` (the "as if already realized" semantic), so the
+  // list view's "Realizado" is just `node.realized` — no separate
+  // pending field to merge. Same data, same engine, same number
+  // as the bubble view.
   const amountColor =
-    !isGoal && row.realized < 0
+    !isGoal && node.realized < 0
       ? ('danger' as const)
-      : !isGoal && row.realized > 0
+      : !isGoal && node.realized > 0
         ? ('success' as const)
         : ('text' as const);
 
   return (
     <DataCard
-      title={row.name}
-      shared={isShared ? { compact: true } : false}
-      subtitle={subtitle}
+      title={node.name}
       leadingColor={accentColor}
       meta={[
         {
           label: t('finance.budget_p').toUpperCase(),
-          value: formatFinanceAmount(row.planned),
-        },
-        {
-          label: t('finance.budget_pending').toUpperCase(),
-          value: row.pending !== 0 ? formatFinanceAmount(Math.abs(row.pending)) : '—',
+          value: formatFinanceAmount(node.planned),
         },
       ]}
       amount={{
         label: t('finance.budget_view_realized'),
-        value: formatFinanceAmount(row.realized),
+        value: formatFinanceAmount(node.realized),
         valueColor: amountColor,
       }}
-      onPress={onPress ? () => onPress(row) : undefined}
-      accessibilityLabel={row.name}
-    >
-      {isGoal ? (
-        <View
-          style={[
-            styles.barTrack,
-            { backgroundColor: colors.border, marginTop: 4 },
-          ]}
-        >
-          <View
-            style={[
-              styles.barSegment,
-              {
-                width: `${
-                  row.planned > 0
-                    ? Math.min(100, Math.round((row.realized / row.planned) * 100))
-                    : 0
-                }%`,
-                backgroundColor: accentColor,
-              },
-            ]}
-          />
+      onPress={onPress ? () => onPress(node) : undefined}
+      accessibilityLabel={node.name}
+      trailing={node.childIds.length > 0 ? (
+        <View style={styles.chevronWrap}>
+          <ChevronRight size={18} color={colors.subtext} />
         </View>
-      ) : (
-        <RealPlannedPendingBar
-          realized={row.realized}
-          planned={row.planned}
-          pending={row.pending}
-          accent={accentColor}
-        />
-      )}
+      ) : undefined}
+    >
+      <RealPlannedBar
+        realized={node.realized}
+        planned={node.planned}
+        accent={accentColor}
+      />
     </DataCard>
   );
 }
@@ -154,5 +117,9 @@ const styles = {
   },
   barSegment: {
     height: '100%' as const,
+  },
+  chevronWrap: {
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   },
 };

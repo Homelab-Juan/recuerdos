@@ -28,7 +28,7 @@ export { Bubble } from './Bubble';
 // Goal-oriented engine components (PR 4+).
 export { PillarBubbleView } from './presupuesto/PillarBubbleView';
 export { PillarListView } from './presupuesto/PillarListView';
-export { RealPlannedPendingBar } from './presupuesto/PillarRowItem';
+export { RealPlannedBar } from './presupuesto/PillarRowItem';
 export { PillarCardsView } from './presupuesto/PillarCardsView';
 export { PillarCategoryList } from './presupuesto/PillarCategoryList';
 export { PlanificacionTabContent } from './presupuesto/PlanificacionTabContent';

@@ -625,7 +625,10 @@ async function loadMonthTransactions(
       t.dayKey >= startKey && t.dayKey < nextMonth,
   );
   if (parents.length === 0) return [];
-  const itemsByParent = await batchLoadSplitItems(ctx, parents.map((r) => r._id));
+  const itemsByParent = await batchLoadSplitItems(
+    ctx,
+    parents.map((r: Doc<"finance_transactions">) => r._id),
+  );
   return expandSplits(parents, itemsByParent);
 }
 
@@ -681,7 +684,12 @@ async function loadRecurring(
 // the given month from today onwards. Today is the cutoff: occurrences
 // already in the past are assumed to have been materialized by the
 // autoRecurring cron and are counted in "realized".
-function expectedOccurrencesInMonth(
+//
+// Exported for reuse by `convex/finance/budgetTree.ts`, which applies
+// the same projection but folds the result into `R` (the "as if
+// already realized" semantic per the bubble redesign spec) rather
+// than into a separate `pending` field.
+export function expectedOccurrencesInMonth(
   r: Doc<"finance_recurring">,
   monthKey: string,
   today: Date,
