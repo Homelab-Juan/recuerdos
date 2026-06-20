@@ -1,7 +1,9 @@
 import { useHealthDashboard } from '@/domains/health/hooks/useHealthDashboard';
 import { useKeyboardAction } from '@/ui/components/KeyboardToolbar';
 import { t } from '@/i18n';
-import { Body, Button, EmptyState, Modal, ScreenHeader, ThemedCard, ThemedFrame } from '@/ui/components';
+import { Body, Button, EmptyState, ScreenHeader, ThemedCard, ThemedFrame } from '@/ui/components';
+import { Sheet } from '@/ui/components/sheets/Sheet';
+import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { devHealthLog } from './devLog';
@@ -123,13 +125,23 @@ export function HealthDashboardScreen() {
         </Stack>
       </Screen>
 
-      <Modal visible={showEffectsNoCycle} onClose={closeAction}>
-        <Stack space={12}>
-          <Body>{t('health.log_side_effects')}</Body>
+      <Sheet
+        visible={showEffectsNoCycle}
+        onClose={closeAction}
+        mode="single"
+        title={t('health.log_side_effects')}
+        footerActions={{
+          action: {
+            label: t('health.log_injection'),
+            onPress: () => setActiveAction('injection'),
+            variant: 'primary',
+          },
+        }}
+      >
+        <SheetSection>
           <Body color="subtext">{t('health.no_active_cycle')}</Body>
-          <Button label={t('health.log_injection')} onPress={() => setActiveAction('injection')} variant="edit" />
-        </Stack>
-      </Modal>
+        </SheetSection>
+      </Sheet>
 
       <EntryEditModal
         visible={!showSetup && activeAction === 'weight'}

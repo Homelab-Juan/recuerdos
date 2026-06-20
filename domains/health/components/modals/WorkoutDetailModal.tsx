@@ -6,7 +6,9 @@ import { api } from '@/lib/convex/queries';
 import { convertKJToKcal, formatDuration } from '@/utils/numberUtils';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, useWindowDimensions, View } from 'react-native';
-import { Body, Button, Input, SharedEditorModal } from '../../../../ui/components';
+import { Body, Button, Input } from '../../../../ui/components';
+import { Sheet } from '../../../../ui/components/sheets/Sheet';
+import { SheetSection } from '../../../../ui/components/sheets/SheetSection';
 import { useTheme } from '../../../../ui/theme';
 
 interface WorkoutDetailModalProps {
@@ -156,32 +158,57 @@ export function WorkoutDetailModal({
 
   if (!visible) return null;
 
-  return (
-    <SharedEditorModal
-      visible={visible}
-      title={workout?.name ?? t('healthWorkouts.workout_detail')}
-      subtitle={workout ? formatHeaderDate(workout.startedAt) : undefined}
-      onClose={onClose}
-      width={sheetWidth}
-      maxHeight={maxAvailableHeight}
-      horizontalPadding={horizontalPadding}
-      verticalPadding={verticalPadding}
-      footer={
-        <Button
-          label={t('common.close')}
-          onPress={onClose}
-          variant="edit"
-        />
-      }
-      bodyContentContainerStyle={{ gap: 16, paddingBottom: 24 }}
-    >
-      {!workout ? (
-        <View className="items-center justify-center min-h-40 gap-3">
+  if (!workout) {
+    return (
+      <Sheet
+        visible={visible}
+        onClose={onClose}
+        mode="single"
+        title={t('healthWorkouts.workout_detail')}
+        footerActions={{
+          action: { label: t('common.close'), onPress: onClose, variant: 'secondary' },
+        }}
+      >
+        <View style={{ alignItems: 'center', justifyContent: 'center', minHeight: 160, gap: 12 }}>
           <ActivityIndicator color={colors.primary} />
           <Body color="subtext">{t('common.loading')}</Body>
         </View>
-      ) : (
-        <>
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      mode={isEditing ? 'edit' : 'detail'}
+      title={workout.name}
+      subtitle={formatHeaderDate(workout.startedAt)}
+      footerActions={
+        isEditing
+          ? {
+              cancel: {
+                onPress: () => {
+                  setIsEditing(false);
+                  setEditingUrl(workout.userMetaUrl ?? '');
+                  setEditingLugar(workout.userMetaLugar ?? '');
+                },
+              },
+              save: {
+                onPress: () => void handleSave(),
+                label: t('common.save'),
+                disabled: isSaving,
+              },
+            }
+          : {
+              actions: [
+                { label: t('common.edit'), onPress: () => setIsEditing(true), variant: 'primary' },
+                { label: t('common.delete'), onPress: () => void handleDelete(), variant: 'secondary' },
+              ],
+            }
+      }
+    >
+      <>
           {/* HealthKit Data */}
           <View className="gap-3 p-3 border border-gray-200 rounded-lg">
             {/* Duration */}
@@ -233,57 +260,29 @@ export function WorkoutDetailModal({
 
           {/* User Metadata - Editable */}
           {isEditing ? (
-            <View className="mt-2 gap-3 p-3 border border-gray-200 rounded-lg">
-              <Body style={{ fontWeight: '600' }}>{t('common.edit')}</Body>
-
-                    <View className="gap-1">
-                      <Body color="subtext">{t('healthWorkouts.video_url')}</Body>
-                      <Input
-                        placeholder={t('healthWorkouts.video_url')}
-                        value={editingUrl}
-                        onChangeText={setEditingUrl}
-                        editable={!isSaving}
-                      />
-                    </View>
-
-                    <View className="gap-1">
-                      <Body color="subtext">{t('healthWorkouts.location')}</Body>
-                      <Input
-                        placeholder={t('healthWorkouts.location')}
-                        value={editingLugar}
-                        onChangeText={setEditingLugar}
-                        editable={!isSaving}
-                      />
-                    </View>
-
-                    <View className="flex-row gap-2 mt-2">
-                      <View className="flex-1">
-                        <Button
-                          label={t('common.cancel')}
-                          onPress={() => {
-                            setIsEditing(false);
-                            setEditingUrl(workout.userMetaUrl ?? '');
-                            setEditingLugar(workout.userMetaLugar ?? '');
-                          }}
-                          variant="secondary"
-                          disabled={isSaving}
-                        />
-                      </View>
-                      <View className="flex-1">
-                        <Button
-                          label={t('common.save')}
-                          onPress={() => void handleSave()}
-                          variant="secondary"
-                          disabled={isSaving}
-                        />
-                      </View>
-                    </View>
-            </View>
+            <>
+              <SheetSection label={t('common.edit')}>
+                <Input
+                  label={t('healthWorkouts.video_url')}
+                  placeholder={t('healthWorkouts.video_url')}
+                  value={editingUrl}
+                  onChangeText={setEditingUrl}
+                  editable={!isSaving}
+                />
+                <Input
+                  label={t('healthWorkouts.location')}
+                  placeholder={t('healthWorkouts.location')}
+                  value={editingLugar}
+                  onChangeText={setEditingLugar}
+                  editable={!isSaving}
+                />
+              </SheetSection>
+            </>
           ) : (
             <>
-              {(workout.userMetaUrl || workout.userMetaLugar) && (
-                <View className="mt-2 gap-2 p-3 border border-gray-200 rounded-lg">
-                  {workout.userMetaUrl && (
+              {(workout.userMetaUrl || workout.userMetaLugar) ? (
+                <SheetSection>
+                  {workout.userMetaUrl ? (
                     <View>
                       <Body color="subtext">{t('healthWorkouts.video_url')}</Body>
                       {(() => {
@@ -333,36 +332,18 @@ export function WorkoutDetailModal({
                         );
                       })()}
                     </View>
-                  )}
-                  {workout.userMetaLugar && (
+                  ) : null}
+                  {workout.userMetaLugar ? (
                     <View>
                       <Body color="subtext">{t('healthWorkouts.location')}</Body>
                       <Body>{workout.userMetaLugar}</Body>
                     </View>
-                  )}
-                </View>
-              )}
-
-              <View className="mt-3 flex-row gap-2">
-                <View className="flex-1">
-                  <Button
-                    label={t('common.edit')}
-                    onPress={() => setIsEditing(true)}
-                    variant="edit"
-                  />
-                </View>
-                <View className="flex-1">
-                  <Button
-                    label={t('common.delete')}
-                    onPress={() => void handleDelete()}
-                    variant="danger"
-                  />
-                </View>
-              </View>
+                  ) : null}
+                </SheetSection>
+              ) : null}
             </>
           )}
         </>
-      )}
-    </SharedEditorModal>
+    </Sheet>
   );
 }

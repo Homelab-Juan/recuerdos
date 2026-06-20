@@ -1,13 +1,14 @@
 import { KeyboardToolbar } from '@/ui/components/KeyboardToolbar';
 import { makeHealthSharedStyles } from '@/domains/health/styles/health.styles';
 import { t } from '@/i18n';
-import { Button, Chip, SharedEditorModal } from '@/ui/components';
+import { Chip } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
 import { parseLocalizedDecimal } from '@/utils/numberUtils';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import React from 'react';
 import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Sheet } from '@/ui/components/sheets/Sheet';
 
 type SideEffectEntry = {
   effect: string;
@@ -356,15 +357,18 @@ export function EntryEditModal({
 
   return (
     <>
-      <SharedEditorModal
+      <Sheet
         visible={visible}
-        title={title}
         onClose={onClose}
-        width={sheetWidth}
-        maxHeight={maxAvailableHeight}
-        horizontalPadding={horizontalPadding}
-        verticalPadding={verticalPadding}
-        footer={<Button label={t('common.save')} onPress={handleSave} variant="edit" />}
+        mode="single"
+        title={title}
+        footerActions={{
+          action: {
+            label: t('common.save'),
+            onPress: handleSave,
+            variant: 'primary',
+          },
+        }}
       >
             {usesDateTimeField ? (
               <>
@@ -642,7 +646,7 @@ export function EntryEditModal({
                 <TextInput style={shared.input} value={note} onChangeText={setNote} placeholderTextColor={colors.subtext} placeholder={t('common.optional_note')} />
               </>
             ) : null}
-      </SharedEditorModal>
+      </Sheet>
       {visible ? <KeyboardToolbar /> : null}
     </>
   );
