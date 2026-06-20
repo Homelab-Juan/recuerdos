@@ -515,6 +515,12 @@ const schema = defineSchema({
     parentId: v.optional(v.id("finance_categories")),
     color: v.optional(v.string()),
     icon: v.optional(v.string()),
+    // DEPRECATED: planned budget per category now lives in
+    // finance_budget_rules (the dedicated presupuestos view). This
+    // field is no longer written; run
+    // `npx convex run finance/migrations:clearCategoryMonthlyBudget`
+    // to clear existing rows, then drop this field in a follow-up
+    // deploy.
     monthlyBudget: v.optional(v.number()),
     isDeleted: v.boolean(),
     createdAt: v.number(),

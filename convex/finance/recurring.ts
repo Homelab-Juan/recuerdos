@@ -262,16 +262,6 @@ export const createRecurring = mutation({
       updatedAt: now,
     });
 
-    if (args.kind === "expense") {
-      const category = await ctx.db.get(args.categoryId);
-      if (category && !category.isDeleted) {
-        await ctx.db.patch(args.categoryId, {
-          monthlyBudget: getMonthlyAmount({ frequency: args.frequency, amount: args.amount, interval: args.interval }),
-          updatedAt: now,
-        });
-      }
-    }
-
     return { id };
   },
 });
@@ -351,25 +341,6 @@ export const updateRecurring = mutation({
       updatedAt: now,
     });
 
-    const finalCategoryId = args.categoryId ?? recurring.categoryId;
-    if (recurring.kind === "expense" && nextKind !== "expense") {
-      const category = await ctx.db.get(finalCategoryId);
-      if (category && !category.isDeleted) {
-        await ctx.db.patch(finalCategoryId, {
-          monthlyBudget: undefined,
-          updatedAt: now,
-        });
-      }
-    } else if (nextKind === "expense") {
-      const category = await ctx.db.get(finalCategoryId);
-      if (category && !category.isDeleted) {
-        await ctx.db.patch(finalCategoryId, {
-          monthlyBudget: getMonthlyAmount({ frequency: nextFrequency, amount: nextAmount, interval: nextInterval }),
-          updatedAt: now,
-        });
-      }
-    }
-
     return { ok: true };
   },
 });
@@ -388,16 +359,6 @@ export const deleteRecurring = mutation({
     }
 
     const now = Date.now();
-
-    if (recurring.kind === "expense") {
-      const category = await ctx.db.get(recurring.categoryId);
-      if (category && !category.isDeleted) {
-        await ctx.db.patch(recurring.categoryId, {
-          monthlyBudget: undefined,
-          updatedAt: now,
-        });
-      }
-    }
 
     await ctx.db.patch(recurring._id, {
       isDeleted: true,

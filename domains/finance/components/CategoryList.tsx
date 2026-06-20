@@ -1,11 +1,9 @@
 import { t } from '@/i18n';
-import { Button, EmptyState, Micro, TitleM } from '@/ui/components';
+import { Button, EmptyState, Micro } from '@/ui/components';
 import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
 import { Share2 } from 'lucide-react-native';
-import { Pressable, StyleSheet, View } from 'react-native';
-
-import { formatFinanceAmount } from '../utils';
+import { StyleSheet, View } from 'react-native';
 
 export type CategoryListRow = {
   id: string;
@@ -14,7 +12,6 @@ export type CategoryListRow = {
   color?: string;
   icon?: string;
   isLeaf: boolean;
-  monthlyBudget?: number;
   userId?: string;
 };
 
@@ -41,26 +38,15 @@ function CategoryRowItem({
 }) {
   const { colors } = useTheme();
   const categoryTint = category.color?.trim() || colors.primary;
-
-  const meta: { label: string; value: string; valueColor?: 'text' | 'subtext' | 'primary' | 'danger' | 'success' }[] = [];
-  if (category.monthlyBudget != null && category.monthlyBudget > 0) {
-    meta.push({ label: t('finance.budget_view_planned').toUpperCase(), value: `${formatFinanceAmount(category.monthlyBudget)}/mes` });
-  } else {
-    meta.push({ label: t('finance.category_leaf').toUpperCase(), value: '—' });
-  }
-  if (childCount > 0) {
-    meta.push({
-      label: t('finance.subcategories').toUpperCase(),
-      value: String(childCount),
-      valueColor: 'primary',
-    });
-  }
+  const subtitle = childCount > 0
+    ? `${childCount} ${t('finance.subcategories')}`
+    : undefined;
 
   return (
     <DataCard
       title={category.name}
+      subtitle={subtitle}
       leadingColor={categoryTint}
-      meta={meta}
       onPress={onEdit}
       accessibilityLabel={category.name}
       actions={isOwned ? [

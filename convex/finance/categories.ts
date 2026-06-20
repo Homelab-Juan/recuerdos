@@ -19,7 +19,6 @@ export type FinanceCategoryData = {
   parentIds?: Id<"finance_categories">[];
   color?: string;
   icon?: string;
-  monthlyBudget?: number;
 };
 
 const MAX_SCOPED_QUERY_ROWS = 300;
@@ -88,7 +87,6 @@ export function readCategoryData(item: Doc<"finance_categories">): FinanceCatego
     ...(item.parentIds ? { parentIds: item.parentIds } : {}),
     ...(item.color ? { color: item.color } : {}),
     ...(item.icon ? { icon: item.icon } : {}),
-    ...(item.monthlyBudget !== undefined ? { monthlyBudget: item.monthlyBudget } : {}),
   };
 }
 
@@ -163,7 +161,6 @@ export const createCategory = mutation({
     parentIds: v.optional(v.array(v.id("finance_categories"))),
     color: v.optional(v.string()),
     icon: v.optional(v.string()),
-    monthlyBudget: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -188,7 +185,6 @@ export const createCategory = mutation({
       ...(args.parentIds && args.parentIds.length > 0 ? { parentIds: args.parentIds } : {}),
       ...(args.color?.trim() ? { color: args.color.trim() } : {}),
       ...(args.icon?.trim() ? { icon: args.icon.trim() } : {}),
-      ...(args.monthlyBudget !== undefined ? { monthlyBudget: args.monthlyBudget } : {}),
       isDeleted: false,
       createdAt: now,
       updatedAt: now,
@@ -206,7 +202,6 @@ export const updateCategory = mutation({
     parentIds: v.optional(v.union(v.array(v.id("finance_categories")), v.null())),
     color: v.optional(v.union(v.string(), v.null())),
     icon: v.optional(v.union(v.string(), v.null())),
-    monthlyBudget: v.optional(v.union(v.number(), v.null())),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -242,7 +237,6 @@ export const updateCategory = mutation({
       parentIds: nextParentIds,
       ...(args.color === undefined ? {} : args.color ? { color: args.color } : { color: undefined }),
       ...(args.icon === undefined ? {} : args.icon ? { icon: args.icon } : { icon: undefined }),
-      ...(args.monthlyBudget !== undefined ? { monthlyBudget: args.monthlyBudget ?? undefined } : {}),
       updatedAt: Date.now(),
     });
 
@@ -310,27 +304,9 @@ export const listCategories = query({
         parentIds: category.parentIds,
         color: category.color,
         icon: category.icon,
-        monthlyBudget: category.monthlyBudget,
         userId: category.userId,
         isLeaf: (childrenCountByParent.get(category._id) ?? 0) === 0,
       };
     });
-  },
-});
-
-export const setCategoryBudget = mutation({
-  args: {
-    categoryId: v.id("finance_categories"),
-    monthlyBudget: v.number(),
-  },
-  handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    await requireOwnedCategory(ctx, userId, userGroupIds, args.categoryId);
-    await ctx.db.patch(args.categoryId, {
-      monthlyBudget: args.monthlyBudget,
-      updatedAt: Date.now(),
-    });
-    return { id: args.categoryId };
   },
 });

@@ -61,7 +61,6 @@ export type FinanceCategory = {
   color?: string;
   icon?: string;
   isLeaf: boolean;
-  monthlyBudget?: number;
 };
 
 export type FinanceTransaction = {

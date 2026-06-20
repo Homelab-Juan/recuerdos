@@ -1,4 +1,40 @@
 import { internalMutation } from "../_generated/server";
+import { internal } from "../_generated/api";
+
+const MONTHLY_BUDGET_CLEAR_BATCH = 200;
+
+// One-off migration: planned budget per category is moving to the
+// dedicated presupuestos view (finance_budget_rules). Clear the
+// `monthlyBudget` field on every finance_categories row so the
+// schema can drop the column afterwards.
+//
+// Run with:
+//   npx convex run finance/migrations:clearCategoryMonthlyBudget
+//
+// Re-runnable: it only patches rows where the field is still set,
+// and it re-schedules itself until the table is exhausted.
+export const clearCategoryMonthlyBudget = internalMutation({
+  handler: async (ctx) => {
+    const docs = await ctx.db
+      .query("finance_categories")
+      .take(MONTHLY_BUDGET_CLEAR_BATCH);
+
+    let cleared = 0;
+    for (const doc of docs) {
+      if (doc.monthlyBudget !== undefined) {
+        await ctx.db.patch(doc._id, { monthlyBudget: undefined });
+        cleared += 1;
+      }
+    }
+
+    const isDone = docs.length < MONTHLY_BUDGET_CLEAR_BATCH;
+    if (!isDone) {
+      await ctx.scheduler.runAfter(0, internal.finance.migrations.clearCategoryMonthlyBudget);
+    }
+
+    return { cleared, scanned: docs.length, isDone };
+  },
+});
 
 export const stripOldCategoryFields = internalMutation({
   handler: async (ctx) => {

@@ -26,7 +26,6 @@ export function CategoriasScreen() {
     icon: cat.icon,
     isLeaf: cat.isLeaf,
     userId: cat.userId,
-    monthlyBudget: cat.monthlyBudget,
   }));
 
   const openCategoryModal = () => {

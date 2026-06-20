@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { ensureDayKey } from "../shared/dateUtils";
-import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
+import { type RecurringFrequency } from "./recurring";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
 import { listAllFinanceTransactions } from "./transactions";
@@ -231,14 +231,6 @@ export const createLoan = mutation({
 
     await ctx.db.patch(loanId, { recurringId });
 
-    const category = await ctx.db.get(args.categoryId);
-    if (category && !category.isDeleted) {
-      await ctx.db.patch(args.categoryId, {
-        monthlyBudget: getMonthlyAmount({ frequency: loanFrequency, amount: monthlyPayment, interval: args.interval }),
-        updatedAt: now,
-      });
-    }
-
     return { id: loanId, recurringId };
   },
 });
@@ -323,26 +315,6 @@ export const updateLoan = mutation({
       if (args.interval !== undefined) patches.interval = args.interval;
       if (args.monthOfYear !== undefined) patches.monthOfYear = args.monthOfYear;
       await ctx.db.patch(loan.recurringId, patches);
-
-      if (oldCategoryId && args.categoryId !== undefined && oldCategoryId !== args.categoryId) {
-        const oldCat = await ctx.db.get(oldCategoryId);
-        if (oldCat && !oldCat.isDeleted) {
-          await ctx.db.patch(oldCategoryId, {
-            monthlyBudget: undefined,
-            updatedAt: now,
-          });
-        }
-      }
-
-      if (finalCategoryId) {
-        const finalCat = await ctx.db.get(finalCategoryId);
-        if (finalCat && !finalCat.isDeleted) {
-          await ctx.db.patch(finalCategoryId, {
-            monthlyBudget: getMonthlyAmount({ frequency: nextFrequency, amount: monthlyPayment, interval: nextInterval }),
-            updatedAt: now,
-          });
-        }
-      }
     } else if (args.dayOfMonth !== undefined && args.categoryId !== undefined) {
       const loanFrequency: RecurringFrequency = args.frequency ?? "monthly";
       const recurringId = await ctx.db.insert("finance_recurring", {
@@ -367,14 +339,6 @@ export const updateLoan = mutation({
         updatedAt: now,
       });
       await ctx.db.patch(loan._id, { recurringId });
-
-      const category = await ctx.db.get(args.categoryId);
-      if (category && !category.isDeleted) {
-        await ctx.db.patch(args.categoryId, {
-          monthlyBudget: getMonthlyAmount({ frequency: loanFrequency, amount: monthlyPayment, interval: args.interval }),
-          updatedAt: now,
-        });
-      }
     }
 
     return { ok: true };
@@ -397,17 +361,6 @@ export const deleteLoan = mutation({
     });
 
     if (loan.recurringId) {
-      const recurring = await ctx.db.get(loan.recurringId);
-      if (recurring) {
-        const category = await ctx.db.get(recurring.categoryId);
-        if (category && !category.isDeleted) {
-          await ctx.db.patch(recurring.categoryId, {
-            monthlyBudget: undefined,
-            updatedAt: now,
-          });
-        }
-      }
-
       await ctx.db.patch(loan.recurringId, {
         isDeleted: true,
         updatedAt: now,
