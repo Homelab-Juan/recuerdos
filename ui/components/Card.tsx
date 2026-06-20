@@ -2,21 +2,33 @@ import { useTheme } from '@/ui/theme';
 import React from 'react';
 import { View, type ViewProps } from 'react-native';
 
-type CardComposition = React.FC<ViewProps> & {
+type CardDensity = 'normal' | 'compact';
+
+type CardProps = ViewProps & {
+  /**
+   * Visual density. `'compact'` reduces the default inner padding so
+   * the content sits closer to the card's border. Use it on dense
+   * dashboards (e.g. resumen) where the default feels too airy.
+   */
+  density?: CardDensity;
+};
+
+type CardComposition = React.FC<CardProps> & {
   Header: React.FC<ViewProps>;
   Content: React.FC<ViewProps>;
   Actions: React.FC<ViewProps>;
 };
 
-const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props }) => {
+const BaseCard: React.FC<CardProps> = ({ children, className, style, density = 'normal', ...props }) => {
   const { tokens, themeName, colors } = useTheme();
   const isModern = themeName === 'modern';
   const innerBorder = colors.outlineVariant ?? colors.border;
+  const padClass = density === 'compact' ? 'p-3' : 'p-4';
 
   if (isModern) {
     return (
       <View
-        className={`rounded-xl p-4 ${className ?? ''}`}
+        className={`rounded-xl ${padClass} ${className ?? ''}`}
         style={[
           {
             backgroundColor: colors.card,
@@ -35,7 +47,7 @@ const BaseCard: React.FC<ViewProps> = ({ children, className, style, ...props })
 
   return (
     <View
-      className={`rounded-xl border p-4 ${className ?? ''}`}
+      className={`rounded-xl border ${padClass} ${className ?? ''}`}
       style={[
         {
           backgroundColor: colors.card,

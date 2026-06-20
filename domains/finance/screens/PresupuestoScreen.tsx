@@ -28,6 +28,7 @@ import { useFinanceScope } from '../hooks/useFinanceScope';
 import { api, type Id } from '@/lib/convex/queries';
 import type { PillarViewRow } from '../hooks/usePillarBubbleView';
 import { formatFinanceMonthLabel } from '../utils';
+import { flattenCategoryTree } from '../utils';
 
 function toMonthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
@@ -408,9 +409,9 @@ export function PresupuestoScreen() {
           visible
           mode="edit"
           form={editForm}
-          categories={(categories ?? [])
-            .filter((c) => c.isLeaf)
-            .map((c) => ({ id: c.id, name: c.name }))}
+          categories={flattenCategoryTree(
+            (categories ?? []) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[] }[],
+          ).map((c) => ({ id: c.id, name: c.name, depth: c.depth }))}
           onClose={() => setEditingRuleId(null)}
         />
       ) : null}

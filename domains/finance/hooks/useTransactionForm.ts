@@ -63,7 +63,12 @@ export type UseTransactionFormReturn = {
   // Derived values
   selectedAccount: { id: Id<'finance_accounts'>; name: string } | undefined;
   selectedCategory: { id: Id<'finance_categories'>; name: string } | undefined;
-  parentCategories: { id: Id<'finance_categories'>; name: string }[];
+  /**
+   * Flattened category tree, depth-first. Each entry has a `depth`
+   * field (0 = root) so the picker can indent subcategories. Includes
+   * leaves as well as parents, so the user can pick either.
+   */
+  parentCategories: ({ id: Id<'finance_categories'>; name: string } & { depth: number })[];
   accounts: { id: Id<'finance_accounts'>; name: string }[];
   stores: { id: Id<'finance_stores'>; name: string }[];
 
@@ -92,7 +97,7 @@ export type UseTransactionFormReturn = {
 
 export function useTransactionForm(
   accounts: { id: Id<'finance_accounts'>; name: string }[],
-  parentCategories: { id: Id<'finance_categories'>; name: string }[],
+  parentCategories: ({ id: Id<'finance_categories'>; name: string } & { depth: number })[],
   stores: { id: Id<'finance_stores'>; name: string }[] = [],
   groupId?: Id<'finance_groups'>,
   onDelete?: (transactionId: Id<'finance_transactions'>) => Promise<void>,

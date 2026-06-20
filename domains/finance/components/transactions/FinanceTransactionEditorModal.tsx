@@ -68,7 +68,11 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
   }, [visible, form.editingId, form.amountText, form.kind, form.dayKey]);
 
   const accountOptions = form.accounts.map((a) => ({ value: a.id, label: a.name }));
-  const categoryOptions = form.parentCategories.map((c) => ({ value: c.id, label: c.name }));
+  const categoryOptions = form.parentCategories.map((c) => ({
+    value: c.id,
+    label: c.name,
+    depth: c.depth,
+  }));
   const storeOptions = form.stores.map((s) => ({ value: s.id, label: s.name }));
   const toAccountOptions = form.accounts
     .filter((a) => a.id !== form.accountId)

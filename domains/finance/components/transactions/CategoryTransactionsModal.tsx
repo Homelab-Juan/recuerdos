@@ -9,7 +9,7 @@ import { SectionList, View } from 'react-native';
 import { useFinanceScope, useStores, useTransactions, useVisibleAccounts } from '../../hooks';
 import { useTransactionForm } from '../../hooks/useTransactionForm';
 import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../../types/finance.types';
-import { formatFinanceAmount, formatFinanceDayHeaderLabel } from '../../utils';
+import { formatFinanceAmount, formatFinanceDayHeaderLabel, flattenCategoryTree } from '../../utils';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import { FinanceTransactionEditorModal } from './FinanceTransactionEditorModal';
@@ -41,22 +41,10 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const accountList = useMemo(() => accounts.map((a) => ({ id: a.id, name: a.name })), [accounts]);
 
-  const parentCategoriesForSelector = useMemo(() => {
-    const cats: any[] = categories ?? [];
-    const parentIds = new Set<string>();
-    for (const c of cats) {
-      if (c.parentIds) {
-        for (const pid of parentIds) parentIds.add(pid);
-      }
-    }
-    const parents = cats.filter((c: any) => parentIds.has(c.id) || !c.parentIds || c.parentIds.length === 0);
-    const seen = new Set<string>();
-    return parents.filter((p: any) => {
-      if (seen.has(p.id)) return false;
-      seen.add(p.id);
-      return true;
-    });
-  }, [categories]);
+  const parentCategoriesForSelector = useMemo(
+    () => flattenCategoryTree((categories ?? []) as any[]),
+    [categories],
+  );
 
   const groupId = scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined;
   const { stores } = useStores();

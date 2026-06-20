@@ -16,6 +16,20 @@ type FinanceDatePickerProps = {
   onGoToToday: () => void;
 };
 
+// "D de MMM" for the current year, "D de MMM/YY" for any other year.
+// Example: "20 de junio" today, "20 de junio/25" last year.
+function formatPillDate(date: Date, locale: string, currentYear: number): string {
+  const formatted = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+  }).format(date);
+  if (date.getFullYear() === currentYear) {
+    return formatted;
+  }
+  const yy = String(date.getFullYear()).slice(-2);
+  return `${formatted}/${yy}`;
+}
+
 export function FinanceDatePicker({
   selectedDate,
   onDateChange,
@@ -30,35 +44,58 @@ export function FinanceDatePicker({
 
   const locale = getLocale();
 
-  const formattedDate = useMemo(() => {
-    return new Intl.DateTimeFormat(locale, {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    }).format(selectedDate);
-  }, [selectedDate, locale]);
+  const formattedDate = useMemo(
+    () => formatPillDate(selectedDate, locale, new Date().getFullYear()),
+    [selectedDate, locale],
+  );
 
   return (
     <>
-      <View style={[styles.container, { borderColor: colors.border, backgroundColor: colors.card }]}>
-        <Pressable onPress={onPrevMonth} style={styles.arrowButton}>
-          <Body color="subtext" style={styles.arrowText}>{'\u00AB'}</Body>
+      <View style={[styles.pill, { borderColor: colors.border, backgroundColor: colors.card }]}>
+        <Pressable
+          onPress={onPrevMonth}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Mes anterior"
+          style={styles.arrowButton}
+        >
+          <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u00AB'}</Text>
         </Pressable>
-        <Pressable onPress={onPrevDay} style={styles.arrowButton}>
-          <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
+        <Pressable
+          onPress={onPrevDay}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Día anterior"
+          style={styles.arrowButton}
+        >
+          <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u2039'}</Text>
         </Pressable>
         <Pressable
           onPress={() => setShowDatePicker(true)}
           onLongPress={onGoToToday}
           style={styles.labelButton}
+          accessibilityRole="button"
+          accessibilityLabel="Elegir fecha"
         >
           <Body style={styles.dateLabel}>{formattedDate}</Body>
         </Pressable>
-        <Pressable onPress={onNextDay} style={styles.arrowButton}>
-          <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
+        <Pressable
+          onPress={onNextDay}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Día siguiente"
+          style={styles.arrowButton}
+        >
+          <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u203A'}</Text>
         </Pressable>
-        <Pressable onPress={onNextMonth} style={styles.arrowButton}>
-          <Body color="subtext" style={styles.arrowText}>{'\u00BB'}</Body>
+        <Pressable
+          onPress={onNextMonth}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Mes siguiente"
+          style={styles.arrowButton}
+        >
+          <Text style={[styles.arrowText, { color: colors.subtext }]}>{'\u00BB'}</Text>
         </Pressable>
       </View>
 
@@ -95,27 +132,33 @@ export function FinanceDatePicker({
 }
 
 const styles = StyleSheet.create({
-  container: {
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-    paddingVertical: 6,
-    paddingHorizontal: 4,
-    borderRadius: 20,
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 999,
     borderWidth: 1,
     marginHorizontal: 16,
     marginBottom: 12,
   },
   arrowButton: {
-    padding: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    minWidth: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   arrowText: {
     fontWeight: '700',
+    fontSize: 14,
+    lineHeight: 18,
   },
   labelButton: {
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   dateLabel: {
     fontWeight: '700',

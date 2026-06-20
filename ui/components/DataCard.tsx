@@ -370,6 +370,11 @@ type DataCardSectionProps = {
   headerRight?: React.ReactNode;
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  /**
+   * Tighter inner padding. Use on dense dashboards where the
+   * default 14px feels too airy.
+   */
+  density?: 'normal' | 'compact';
 };
 
 export function DataCardSection({
@@ -377,10 +382,12 @@ export function DataCardSection({
   headerRight,
   children,
   style,
+  density = 'normal',
 }: DataCardSectionProps) {
+  const innerPadding = density === 'compact' ? 4 : 14;
   return (
-    <Card style={style}>
-      <View style={{ padding: 14, gap: 12 }}>
+    <Card style={style} density={density}>
+      <View style={{ padding: innerPadding, gap: density === 'compact' ? 8 : 12 }}>
         {title || headerRight ? (
           <View
             className="flex-row items-center justify-between"

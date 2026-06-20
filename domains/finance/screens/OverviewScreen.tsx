@@ -48,7 +48,7 @@ export function OverviewScreen() {
           onGoToToday={overview.goToToday}
         />
       </View>
-        <DataCardSection style={styles.totalCard}>
+        <DataCardSection style={styles.totalCard} density="compact">
           <View style={styles.totalHeader}>
             <Body style={[styles.totalLabel, { color: colors.subtext }]}>{t('finance.total').toUpperCase()}</Body>
             <Text
@@ -62,6 +62,7 @@ export function OverviewScreen() {
           </View>
           <View style={styles.balanceGrid}>
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="🏦" />}
               label={t('finance.balance_checking').toUpperCase()}
               value={formatFinanceAmount(checkingBalance)}
@@ -71,6 +72,7 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="💵" />}
               label={t('finance.balance_checking_net').toUpperCase()}
               value={formatFinanceAmount(availableAfterObligations)}
@@ -81,6 +83,7 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="🐷" />}
               label={t('finance.balance_savings').toUpperCase()}
               value={formatFinanceAmount(savingsBalance)}
@@ -90,6 +93,7 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="📈" />}
               label={t('finance.balance_investments').toUpperCase()}
               value={formatFinanceAmount(investmentBalance)}
@@ -101,12 +105,13 @@ export function OverviewScreen() {
           </View>
         </DataCardSection>
 
-        <DataCardSection style={styles.monthCard}>
+        <DataCardSection style={styles.monthCard} density="compact">
           <View style={styles.sectionHeader}>
             <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.month').toUpperCase()}</Body>
           </View>
           <View style={styles.statGrid}>
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="📥" />}
               label={t('finance.income').toUpperCase()}
               value={formatFinanceAmount(summary?.effectiveIncome ?? summary?.income ?? 0)}
@@ -116,6 +121,7 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="📤" />}
               label={t('finance.expense').toUpperCase()}
               value={formatFinanceAmount(summary?.effectiveExpense ?? summary?.expense ?? 0)}
@@ -126,6 +132,7 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="💳" />}
               label={t('finance.credit_expense').toUpperCase()}
               value={formatFinanceAmount(summary?.creditExpense ?? 0)}
@@ -137,6 +144,7 @@ export function OverviewScreen() {
             />
             {overview.isToday ? (
               <StatCard
+                density="compact"
                 leading={<StatIcon emoji="☕" />}
                 label={t('finance.today_expenses').toUpperCase()}
                 value={formatFinanceAmount(overview.todayExpenses)}
@@ -148,6 +156,7 @@ export function OverviewScreen() {
               />
             ) : overview.selectedDayExpenses > 0 ? (
               <StatCard
+                density="compact"
                 leading={<StatIcon emoji="☕" />}
                 label="GASTOS DEL DÍA"
                 value={formatFinanceAmount(overview.selectedDayExpenses)}
@@ -159,6 +168,7 @@ export function OverviewScreen() {
               />
             ) : null}
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="🔥" />}
               label={t('finance.fixed_costs').toUpperCase()}
               value={formatFinanceAmount(summary?.effectiveFijos ?? 0)}
@@ -170,12 +180,13 @@ export function OverviewScreen() {
           </View>
         </DataCardSection>
 
-        <DataCardSection style={styles.monthCard}>
+        <DataCardSection style={styles.monthCard} density="compact">
           <View style={styles.sectionHeader}>
             <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.loans_total_label').toUpperCase()}</Body>
           </View>
           <View style={styles.statGrid}>
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="💰" />}
               label={t('finance.loans_total').toUpperCase()}
               value={formatFinanceAmount(loansTotalRemaining)}
@@ -185,6 +196,7 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="📅" />}
               label={t('finance.loans_monthly').toUpperCase()}
               value={formatFinanceAmount(loansMonthlyPayment)}
@@ -196,12 +208,13 @@ export function OverviewScreen() {
           </View>
         </DataCardSection>
 
-        <DataCardSection style={styles.monthCard}>
+        <DataCardSection style={styles.monthCard} density="compact">
           <View style={styles.sectionHeader}>
             <Body style={[styles.sectionLabel, { color: colors.subtext }]}>{t('finance.recurring_title').toUpperCase()}</Body>
           </View>
           <View style={styles.statGrid}>
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="📋" />}
               label={t('finance.recurring_budget').toUpperCase()}
               value={formatFinanceAmount(recurringBudget)}
@@ -211,6 +224,7 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
+              density="compact"
               leading={<StatIcon emoji="✅" />}
               label={t('finance.recurring_actual').toUpperCase()}
               value={formatFinanceAmount(recurringActual)}
@@ -242,9 +256,9 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
     rowGap: 4,
     columnGap: 8,
-    paddingHorizontal: 16,
-    paddingTop: 2,
-    paddingBottom: 12,
+    paddingHorizontal: 8,
+    paddingTop: 0,
+    paddingBottom: 6,
   },
   totalLabel: {
     letterSpacing: 1,
@@ -258,19 +272,19 @@ const styles = StyleSheet.create({
   balanceGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingHorizontal: 8,
-    paddingBottom: 10,
+    paddingHorizontal: 4,
+    paddingBottom: 4,
     gap: 6,
   },
   monthCard: {
     marginHorizontal: 12,
-    marginBottom: 16,
+    marginBottom: 12,
     borderRadius: 16,
   },
   sectionHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 2,
-    paddingBottom: 12,
+    paddingHorizontal: 8,
+    paddingTop: 0,
+    paddingBottom: 6,
   },
   sectionLabel: {
     letterSpacing: 1,
@@ -278,8 +292,8 @@ const styles = StyleSheet.create({
   statGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingHorizontal: 8,
-    paddingBottom: 10,
+    paddingHorizontal: 4,
+    paddingBottom: 4,
     gap: 6,
   },
   statCard: {

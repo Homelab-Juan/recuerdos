@@ -211,6 +211,7 @@ export function SharedEditorModal({
               keyboardShouldPersistTaps="always"
               keyboardDismissMode="none"
               bounces={false}
+              nestedScrollEnabled
               style={{ flexShrink: 1 }}
               contentContainerStyle={[MODAL_BODY_CONTENT_STYLE, bodyContentContainerStyle]}
               showsVerticalScrollIndicator={false}

@@ -15,6 +15,13 @@ type ChipOption<T> = {
   value: T;
   label: string;
   leadingDotColor?: string;
+  /**
+   * Visual indent level (0 = root, 1 = first-level child, etc.). When
+   * set, the option row gets a left padding proportional to `depth` so
+   * a flat array of hierarchical items can render as a tree. Search
+   * still matches by `label` across all depths.
+   */
+  depth?: number;
 };
 
 type PickerFieldSingleProps<T> = {
@@ -221,6 +228,7 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
           <ScrollView
             style={{ maxHeight: maxListHeight }}
             keyboardShouldPersistTaps="always"
+            nestedScrollEnabled
             showsVerticalScrollIndicator={false}
           >
             {filteredOptions.length === 0 ? (
@@ -231,6 +239,7 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
               <View style={{ padding: 4, gap: 2 }}>
                 {filteredOptions.map((option) => {
                   const selected = selectedSet.has(option.value);
+                  const depth = option.depth ?? 0;
                   return (
                     <Pressable
                       key={String(option.value)}
@@ -239,7 +248,8 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
                         flexDirection: 'row',
                         alignItems: 'center',
                         gap: SHEET_FIELD_GAP,
-                        paddingHorizontal: 8,
+                        paddingLeft: 8 + depth * 18,
+                        paddingRight: 8,
                         paddingVertical: 10,
                         borderRadius: tokens.radius.sm,
                         backgroundColor: selected ? colors.primarySoft : 'transparent',

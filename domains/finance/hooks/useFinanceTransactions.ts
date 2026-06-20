@@ -17,7 +17,7 @@ export function useFinanceTransactions() {
   const { stores } = useStores();
   const accountList = data.accounts.map((a) => ({ id: a.id, name: a.name }));
   const storeList = stores.map((s) => ({ id: s.id, name: s.name }));
-  const form = useTransactionForm(accountList, data.parentCategoriesForSelector, storeList, groupId, txOps.softDeleteTransaction);
+  const form = useTransactionForm(accountList, data.categoryTreeForSelector, storeList, groupId, txOps.softDeleteTransaction);
 
   return {
     isLoading: data.isLoading,

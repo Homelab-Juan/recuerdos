@@ -5,8 +5,9 @@ import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
 import { getTodayKey } from '@/utils/dateUtils';
 
-import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
+import type { FinanceCategory, FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
 import {
+    flattenCategoryTree,
     formatFinanceDayHeaderLabel,
     formatFinanceMonthLabel,
     formatFinanceRelativeDay,
@@ -102,7 +103,9 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
 
   const transactionState = useTransactions({ monthKey });
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
-  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
+  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams) as
+    | FinanceCategory[]
+    | undefined;
   const { stores } = useStores();
 
   const isLoading = transactionState.isLoading || accountsLoading || categories === undefined;
@@ -151,6 +154,11 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
     });
   }, [categories]);
 
+  const categoryTreeForSelector = useMemo(
+    () => flattenCategoryTree(categories ?? []),
+    [categories],
+  );
+
   const filteredTransactions = useMemo(() => {
     const rows = transactionState.transactions ?? [];
     if (filter === 'all') return rows;
@@ -193,6 +201,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
     leafCategories,
     rootCategories,
     parentCategoriesForSelector,
+    categoryTreeForSelector,
     categoryMap,
     filteredTransactions,
     groupedTransactions,
@@ -207,7 +216,9 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
 
   const paginatedState = usePaginatedTransactions();
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
-  const categories = useCachedQuery(api['finance/categories'].listCategories, scopeQueryParams);
+  const categories = useCachedQuery(api['finance/categories'].listCategories, scopeQueryParams) as
+    | FinanceCategory[]
+    | undefined;
   const { stores } = useStores();
 
   const isLoading = paginatedState.isLoadingFirst || accountsLoading || categories === undefined;
@@ -238,6 +249,11 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
       return true;
     });
   }, [categories]);
+
+  const categoryTreeForSelector = useMemo(
+    () => flattenCategoryTree(categories ?? []),
+    [categories],
+  );
 
   const accountMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -298,6 +314,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
     categories: categories ?? [],
     leafCategories,
     parentCategoriesForSelector,
+    categoryTreeForSelector,
     categoryMap,
     storeMap,
     filteredTransactions,
@@ -311,7 +328,9 @@ export function useFinanceAccountsData() {
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
-  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
+  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams) as
+    | FinanceCategory[]
+    | undefined;
   const isLoading = dashboardLoading || categories === undefined;
 
   const rootCategories = useMemo(
@@ -332,7 +351,9 @@ export function useFinancePlanningData() {
   const { monthKey, isLoading: dashboardLoading } = useFinanceDashboard();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams);
+  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams) as
+    | FinanceCategory[]
+    | undefined;
   const loanStatus = useCachedQuery(api["finance/loans"].getLoanStatus, scopeQueryParams);
   const recurringStatus = useCachedQuery(api["finance/recurring"].listRecurring, scopeQueryParams);
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
@@ -346,6 +367,7 @@ export function useFinancePlanningData() {
     loanRows: loanStatus?.loans ?? [],
     recurringRows: recurringStatus?.recurring ?? [],
     categories: categories ?? [],
+    categoryTreeForSelector: flattenCategoryTree(categories ?? []),
     leafCategories: (categories ?? []).filter((category) => category.isLeaf),
     accounts: accounts ?? [],
   };

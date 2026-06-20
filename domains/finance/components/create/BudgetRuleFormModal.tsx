@@ -20,7 +20,12 @@ export type BudgetRuleFormModalProps = {
   onClose: () => void;
   onSuccess?: () => void;
   form: UseBudgetRuleFormReturn | UseEditBudgetRuleFormReturn;
-  categories: { id: Id<"finance_categories">; name: string }[];
+  /**
+   * Flattened category tree (depth-first). Each row may carry an
+   * optional `depth` (0 = root) so the picker can indent
+   * subcategories.
+   */
+  categories: { id: Id<"finance_categories">; name: string; depth?: number }[];
   mode?: "create" | "edit";
   onArchive?: () => Promise<boolean> | boolean;
 };
@@ -51,7 +56,7 @@ export function BudgetRuleFormModal({
   const editForm = isEditForm(form) ? form : null;
 
   const categoryOptions = React.useMemo(
-    () => categories.map((c) => ({ value: c.id, label: c.name })),
+    () => categories.map((c) => ({ value: c.id, label: c.name, depth: c.depth ?? 0 })),
     [categories],
   );
 

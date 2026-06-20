@@ -12,6 +12,7 @@ import {
   useGlobalCreate,
   useGoalForm,
 } from "../../hooks";
+import { flattenCategoryTree } from "../../utils";
 import { BudgetRuleFormModal } from "./BudgetRuleFormModal";
 import { GoalFormModal } from "./GoalFormModal";
 import { PillarPickerModal } from "./PillarPickerModal";
@@ -49,20 +50,26 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
     scopeQueryParams,
   ) as { id: Id<"finance_categories">; name: string; isLeaf: boolean }[] | undefined;
 
-  const leafCategories = useMemo(
+  const categoryTree = useMemo(
     () =>
-      (categories ?? [])
-        .filter((c) => c.isLeaf)
-        .map((c) => ({ id: c.id, name: c.name })),
+      flattenCategoryTree(
+        (categories ?? []) as { id: Id<"finance_categories">; name: string; parentIds?: Id<"finance_categories">[] }[],
+      ),
+    [categories],
+  );
+
+  // First leaf is used as the default category for new budget rules.
+  const firstLeafId = useMemo(
+    () => (categories ?? []).find((c) => c.isLeaf)?.id,
     [categories],
   );
 
   // All form hooks are constructed unconditionally so React's hook
   // order is stable. The unused ones are simply not rendered.
-  const incomeForm = useBudgetRuleForm("income", leafCategories[0]?.id);
-  const expenseForm = useBudgetRuleForm("expense", leafCategories[0]?.id);
-  const savingsForm = useBudgetRuleForm("savings", leafCategories[0]?.id);
-  const investmentForm = useBudgetRuleForm("investment", leafCategories[0]?.id);
+  const incomeForm = useBudgetRuleForm("income", firstLeafId);
+  const expenseForm = useBudgetRuleForm("expense", firstLeafId);
+  const savingsForm = useBudgetRuleForm("savings", firstLeafId);
+  const investmentForm = useBudgetRuleForm("investment", firstLeafId);
   const goalSavingsForm = useGoalForm("savings");
   const goalInvestmentForm = useGoalForm("investment");
 
@@ -155,7 +162,7 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
           onClose={create.close}
           onSuccess={() => handleCreated("fixed")}
           form={activeForm}
-          categories={leafCategories}
+          categories={categoryTree.map((c) => ({ id: c.id, name: c.name, depth: c.depth }))}
         />
       ) : null}
 

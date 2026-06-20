@@ -20,6 +20,11 @@ type StatCardProps = {
   valueColor?: string;
   labelNumberOfLines?: number;
   valueNumberOfLines?: number;
+  /**
+   * Visual density passed through to the wrapping Card. `'compact'`
+   * tightens the inner padding so dense stat grids feel less airy.
+   */
+  density?: 'normal' | 'compact';
 };
 
 export function StatCard({
@@ -38,6 +43,7 @@ export function StatCard({
   valueColor,
   labelNumberOfLines = 1,
   valueNumberOfLines = 1,
+  density = 'normal',
 }: StatCardProps) {
   const { colors } = useTheme();
   const safeProgress = progress === undefined ? undefined : Math.min(100, Math.max(0, progress));
@@ -97,7 +103,7 @@ export function StatCard({
   );
 
   return (
-    <Card style={cardStyle}>
+    <Card style={cardStyle} density={density}>
       {onPress ? (
         <Pressable onPress={onPress} accessibilityRole="button">
           {content}

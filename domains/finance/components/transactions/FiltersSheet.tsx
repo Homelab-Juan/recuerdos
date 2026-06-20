@@ -14,6 +14,7 @@ import { useFinanceScope } from '../../hooks/useFinanceScope';
 import { useStores } from '../../hooks/useStores';
 import type { FinanceTransactionFilter } from '../../hooks/useFinanceScreenData';
 import type { FinanceCategory } from '../../types/finance.types';
+import { flattenCategoryTree } from '../../utils';
 
 export type FiltersSheetState = {
   kind: FinanceTransactionFilter;
@@ -98,7 +99,11 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
 
   const categoryOptions = React.useMemo(
     () =>
-      (categories ?? []).map((c: FinanceCategory) => ({ value: c.id, label: c.name })),
+      flattenCategoryTree((categories ?? []) as FinanceCategory[]).map((c) => ({
+        value: c.id,
+        label: c.name,
+        depth: c.depth,
+      })),
     [categories],
   );
 
