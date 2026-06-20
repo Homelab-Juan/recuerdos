@@ -240,7 +240,6 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
       {accounts && accounts.length > 0 ? (
         <SheetSection label={t('finance.account')}>
           <PickerField<string>
-            label={t('finance.account')}
             options={accounts.map((acc) => ({ value: acc.id, label: acc.name }))}
             value={form.accountId}
             onChange={(value) => form.setAccountId(value as any)}
@@ -251,7 +250,6 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
       {categories && categories.length > 0 ? (
         <SheetSection label={t('finance.category')}>
           <PickerField<string>
-            label={t('finance.category')}
             options={categories.map((cat) => ({ value: cat.id, label: cat.name }))}
             value={form.categoryId}
             onChange={(value) => form.setCategoryId(value as any)}

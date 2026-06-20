@@ -125,7 +125,6 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
 
       <SheetSection label={t('finance.day_key').toUpperCase()}>
         <DatePickerField
-          label={t('finance.day_key')}
           value={form.dayKey}
           onChange={form.setDayKey}
         />
@@ -134,7 +133,6 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       {showAccount ? (
         <SheetSection label={t('finance.account').toUpperCase()}>
           <PickerField<Id<'finance_accounts'>>
-            label={t('finance.account')}
             options={accountOptions}
             value={form.accountId}
             onChange={(value) => form.setAccountId(value as Id<'finance_accounts'> | undefined)}
@@ -145,7 +143,6 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       {showCategory ? (
         <SheetSection label={t('finance.category').toUpperCase()}>
           <PickerField<Id<'finance_categories'>>
-            label={t('finance.category')}
             options={categoryOptions}
             value={form.categoryId}
             onChange={(value) => form.setCategoryText(value as Id<'finance_categories'> | undefined)}
@@ -156,7 +153,6 @@ export function FinanceTransactionEditorModal({ visible, onClose, form, allowIni
       {showToAccount ? (
         <SheetSection label={t('finance.to_account').toUpperCase()}>
           <PickerField<Id<'finance_accounts'>>
-            label={t('finance.to_account')}
             options={toAccountOptions}
             value={form.toAccountId}
             onChange={(value) => form.setToAccountId(value as Id<'finance_accounts'> | undefined)}

@@ -106,7 +106,6 @@ export function InjectionDayEditor({
       {hasExistingEntry ? (
         <SheetSection label={t('health.history_date_label')}>
           <DatePickerField
-            label={t('health.history_date_label')}
             value={dayKey}
             onChange={setDayKey}
           />

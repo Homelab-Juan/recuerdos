@@ -11,7 +11,11 @@ import { FieldLabel } from './FieldLabel';
 import { SHEET_FIELD_GAP } from './tokens';
 
 type DatePickerFieldProps = {
-  label: string;
+  /**
+   * Optional label rendered above the input. Omit when the field is
+   * already wrapped in a SheetSection that supplies the label.
+   */
+  label?: string;
   value: string | undefined | null;
   onChange: (dayKey: string) => void;
   disabled?: boolean;
@@ -38,7 +42,7 @@ export function DatePickerField({
 
   return (
     <View style={{ gap: SHEET_FIELD_GAP }}>
-      <FieldLabel>{label}</FieldLabel>
+      {label ? <FieldLabel>{label}</FieldLabel> : null}
       <Pressable
         onPress={() => !disabled && setOpen((v) => !v)}
         disabled={disabled}

@@ -205,7 +205,6 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
       */}
       <SheetSection label={t('finance.filter_category')}>
         <PickerField<Id<'finance_categories'>>
-          label={t('finance.filter_category')}
           options={categoryOptions}
           multiValue={local.categoryIds}
           onMultiChange={(values) => setLocal((prev) => ({ ...prev, categoryIds: values }))}
@@ -217,7 +216,6 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
 
       <SheetSection label={t('finance.filter_account')}>
         <PickerField<Id<'finance_accounts'>>
-          label={t('finance.filter_account')}
           options={accountOptions}
           value={local.accountId}
           onChange={(value) => setLocal((prev) => ({ ...prev, accountId: value as Id<'finance_accounts'> | undefined }))}

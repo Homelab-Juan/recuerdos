@@ -111,7 +111,6 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
           {nonCreditAccounts.length > 0 ? (
             <SheetSection label={t('finance.credit_parent_account')}>
               <PickerField<Id<'finance_accounts'>>
-                label={t('finance.credit_parent_account')}
                 options={nonCreditAccounts.map((a) => ({ value: a.id, label: a.name }))}
                 value={form.parentAccountId}
                 onChange={(value) => form.setParentAccountId(value)}

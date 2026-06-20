@@ -112,7 +112,6 @@ export function BudgetRuleFormModal({
       ) : (
         <SheetSection label={t("finance.budget_rules_choose_category")}>
           <PickerField<Id<"finance_categories">>
-            label={t("finance.budget_rules_choose_category")}
             options={categoryOptions}
             value={currentCategoryId}
             onChange={(value) => {

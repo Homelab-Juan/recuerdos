@@ -208,7 +208,6 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
 
       <SheetSection label={t('finance.start_date')}>
         <DatePickerField
-          label={t('finance.start_date')}
           value={form.startDate}
           onChange={form.setStartDate}
           disabled={isReadOnly}
@@ -231,7 +230,6 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
       {normalizedAccounts.length > 0 ? (
         <SheetSection label={t('finance.account')}>
           <PickerField<string>
-            label={t('finance.account')}
             options={normalizedAccounts.map((acc) => ({ value: acc.id, label: acc.name }))}
             value={form.accountId}
             onChange={(value) => form.setAccountId(value as any)}
@@ -341,7 +339,6 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
       {categories && categories.length > 0 ? (
         <SheetSection label={t('finance.category')}>
           <PickerField<string>
-            label={t('finance.category')}
             options={categories.map((cat) => ({ value: cat.id, label: cat.name }))}
             value={form.categoryId}
             onChange={(value) => form.setCategoryId(value as any)}

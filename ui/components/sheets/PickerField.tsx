@@ -18,7 +18,11 @@ type ChipOption<T> = {
 };
 
 type PickerFieldSingleProps<T> = {
-  label: string;
+  /**
+   * Optional label rendered above the input. Omit when the field is
+   * already wrapped in a SheetSection that supplies the label.
+   */
+  label?: string;
   value?: T;
   onChange: (value: T | undefined) => void;
   options: ChipOption<T>[];
@@ -33,7 +37,11 @@ type PickerFieldSingleProps<T> = {
 };
 
 type PickerFieldMultiProps<T> = {
-  label: string;
+  /**
+   * Optional label rendered above the input. Omit when the field is
+   * already wrapped in a SheetSection that supplies the label.
+   */
+  label?: string;
   value?: undefined;
   onChange?: undefined;
   options: ChipOption<T>[];
@@ -129,7 +137,7 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
 
   return (
     <View style={{ gap: 6 }}>
-      <FieldLabel>{props.label}</FieldLabel>
+      {props.label ? <FieldLabel>{props.label}</FieldLabel> : null}
       <Pressable
         onPress={() => setOpen((v) => !v)}
         style={{
