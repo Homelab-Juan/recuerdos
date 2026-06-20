@@ -11,6 +11,11 @@ export { CategoryTransactionsModal } from './transactions/CategoryTransactionsMo
 export { FinanceTransactionEditorModal } from './transactions/FinanceTransactionEditorModal';
 export { FinanceTransactionRow } from './transactions/FinanceTransactionRow';
 export { TransferAllocator } from './transactions/TransferAllocator';
+export {
+  EMPTY_FILTERS,
+  FiltersSheet,
+  type FiltersSheetState,
+} from './transactions/FiltersSheet';
 export { CategoryList } from './CategoryList';
 export type { CategoryListRow } from './CategoryList';
 export { Bubble } from './Bubble';

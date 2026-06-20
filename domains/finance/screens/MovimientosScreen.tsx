@@ -2,10 +2,17 @@ import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
 import { Body, Button, Chip, EmptyState, Micro } from '@/ui/components';
+import { FilterActiveBadge } from '@/ui/components/sheets/FilterActiveBadge';
 import { Screen } from '@/ui/layout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, SectionList, StyleSheet, View } from 'react-native';
-import { FinanceTransactionEditorModal, FinanceTransactionRow } from '../components';
+import {
+  EMPTY_FILTERS,
+  FiltersSheet,
+  FinanceTransactionEditorModal,
+  FinanceTransactionRow,
+  type FiltersSheetState,
+} from '../components';
 import type { FinanceTransactionFilter } from '../hooks';
 import { useFinanceScope, useFinanceTransactions } from '../hooks';
 import type { FinanceTransactionRowItem } from '../types/finance.types';
@@ -54,6 +61,10 @@ export function MovimientosScreen() {
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
   const hasTransactions = useCachedQuery((api as any)['finance/dashboard'].hasAnyTransactions, scopeQueryParams);
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
+  const [isFiltersSheetOpen, setIsFiltersSheetOpen] = useState(false);
+  // Filters sheet is UI-only at this stage; the active filter object is
+  // held in state but the query wiring is a follow-up PR.
+  const [filtersState, setFiltersState] = useState<FiltersSheetState>(EMPTY_FILTERS);
   const listRef = useRef<SectionList<FlatTransaction, FinanceTransactionSection>>(null);
 
   const openNewTransaction = useCallback(() => {
@@ -96,6 +107,17 @@ export function MovimientosScreen() {
     }
   }, [hasMore, isLoadingMore, loadMore]);
 
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (filtersState.kind !== 'all') count += 1;
+    if (filtersState.categoryIds.length > 0) count += 1;
+    if (filtersState.accountId) count += 1;
+    if (filtersState.storeQuery.trim().length > 0) count += 1;
+    if (filtersState.dateFrom || filtersState.dateTo) count += 1;
+    if (filtersState.amountMin || filtersState.amountMax) count += 1;
+    return count;
+  }, [filtersState]);
+
   const renderHeader = useCallback(
     () => {
       return (
@@ -109,6 +131,13 @@ export function MovimientosScreen() {
                 onPress={() => setFilter(f)}
               />
             ))}
+            <Chip
+              selected={activeFilterCount > 0}
+              onPress={() => setIsFiltersSheetOpen(true)}
+              style={styles.filterChip}
+            >
+              <FilterActiveBadge count={activeFilterCount} />
+            </Chip>
           </View>
           <View style={styles.actionsRow}>
             <Button
@@ -121,7 +150,7 @@ export function MovimientosScreen() {
         </View>
       );
     },
-    [filter, setFilter, openNewTransaction],
+    [filter, setFilter, openNewTransaction, activeFilterCount],
   );
 
   const renderFooter = useCallback(() => {
@@ -204,6 +233,14 @@ export function MovimientosScreen() {
         onClose={closeTransactionModal}
         form={form}
         allowInitialBalance={!hasTransactions}
+      />
+
+      <FiltersSheet
+        visible={isFiltersSheetOpen}
+        onClose={() => setIsFiltersSheetOpen(false)}
+        filters={filtersState}
+        onApply={setFiltersState}
+        onClear={() => setFiltersState(EMPTY_FILTERS)}
       />
     </>
   );
