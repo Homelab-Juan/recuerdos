@@ -1,14 +1,18 @@
 import { getLocale, t } from '@/i18n';
-import { Body, Button, Caption, Chip, Input, SharedEditorModal } from '@/ui/components';
+import { Body, Button, Chip, Input } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import { Calendar, Trash2 } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, useWindowDimensions, View } from 'react-native';
+import { Body as Text } from '@/ui/components/Typography';
+import React, { useMemo, useState } from 'react';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import type { UseLoanFormReturn } from '../../hooks/useLoanForm';
 import type { RecurringFrequency } from '../../hooks/useRecurringForm';
-import { OptionChipGroup } from './OptionChipGroup';
+import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
+import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
+import { FieldRow } from '@/ui/components/sheets/FieldRow';
+import { PickerField } from '@/ui/components/sheets/PickerField';
+import { Sheet } from '@/ui/components/sheets/Sheet';
+import { SheetSection } from '@/ui/components/sheets/SheetSection';
 
 const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
   { value: 'daily', label: t('finance.frequency_daily') },
@@ -67,11 +71,6 @@ function formatNumberInput(value: string): string {
   return decPart !== undefined ? `${formattedInt}${decimalSep}${decPart}` : formattedInt;
 }
 
-function parseDateKey(dayKey: string): Date {
-  const [year, month, day] = dayKey.split('-').map(Number);
-  return new Date(year, month - 1, day);
-}
-
 function calculateMonthlyPayment(principal: number, annualRate: number, months: number): number | null {
   if (principal <= 0 || months <= 0) return null;
   if (annualRate === 0) return principal / months;
@@ -82,16 +81,8 @@ function calculateMonthlyPayment(principal: number, annualRate: number, months: 
 }
 
 export function LoanFormModal({ visible, onClose, form, accounts, categories }: LoanFormModalProps) {
-  const { colors, tokens, themeName } = useTheme();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
-  const verticalPadding = 12;
-  const sheetWidth = Math.min(600, Math.max(340, windowWidth - horizontalPadding * 2));
-  const sheetMaxHeight = Math.max(380, windowHeight - 24);
-  const isModern = themeName === 'modern';
-
+  const { colors, tokens } = useTheme();
   const isReadOnly = form.isEditing && !form.isOwned;
-  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const displayPrincipal = formatNumberInput(form.principal);
 
@@ -104,44 +95,15 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
     form.setPrincipal(normalized);
   };
 
-  const datePickerDate = useMemo(() => {
-    const d = parseDateKey(form.startDate);
-    return Number.isNaN(d.getTime()) ? new Date() : d;
-  }, [form.startDate]);
+  const accentColor = form.type === 'internal' ? colors.successSoft : colors.actionEdit;
 
-  const startDateDisplay = useMemo(() => {
-    const date = parseDateKey(form.startDate);
-    if (Number.isNaN(date.getTime())) return form.startDate;
-    return new Intl.DateTimeFormat(getLocale(), {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    }).format(date);
-  }, [form.startDate]);
-
-  const handleDateChange = (_event: unknown, date?: Date) => {
-    setShowDatePicker(Platform.OS === 'ios');
-    if (date) {
-      const yyyy = date.getFullYear();
-      const mm = String(date.getMonth() + 1).padStart(2, '0');
-      const dd = String(date.getDate()).padStart(2, '0');
-      form.setStartDate(`${yyyy}-${mm}-${dd}`);
-    }
-  };
-
-  const accentColor = useMemo(
-    () => (form.type === 'internal' ? colors.successSoft : colors.actionEdit),
-    [form.type, colors.successSoft, colors.actionEdit],
-  );
-
-  const paymentCardBackground = form.type === 'internal' ? colors.successSoft : colors.primarySoft;
-  const paymentCardBorder = form.type === 'internal' ? colors.success : colors.border;
   const normalizedAccounts = useMemo(
-    () => (accounts ?? []).map((acc) => ({
-      ...acc,
-      name: acc.name.trim().toLowerCase() === 'credito' ? 'Crédito' : acc.name,
-    })),
-    [accounts],
+    () =>
+      (accounts ?? []).map((acc) => ({
+        ...acc,
+        name: form.displayAccountName(acc.name),
+      })),
+    [accounts, form],
   );
 
   const monthlyPayment = useMemo(() => {
@@ -163,195 +125,175 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
     }).format(monthlyPayment);
   }, [monthlyPayment]);
 
-  const handleDeletePress = () => {
-    Alert.alert(
-      t('finance.delete_loan_title'),
-      t('finance.delete_loan_confirm'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('finance.delete_loan_action'),
-          style: 'destructive',
-          onPress: async () => {
-            const ok = await form.handleDelete();
-            if (ok) onClose();
-          },
-        },
-      ],
-    );
-  };
-
   const getTitle = () => {
     if (!form.isEditing) return t('finance.add_loan');
     if (isReadOnly) return t('finance.shared_loan');
     return t('finance.edit_loan');
   };
 
+  const showDelete = form.isEditing && form.isOwned;
+
   return (
-    <SharedEditorModal
+    <Sheet
       visible={visible}
-      title={getTitle()}
       onClose={() => {
         form.resetForm();
         onClose();
       }}
-      width={sheetWidth}
-      maxHeight={sheetMaxHeight}
-      horizontalPadding={horizontalPadding}
-      verticalPadding={verticalPadding}
-      bodyContentContainerStyle={{ gap: 16, paddingBottom: 20 }}
-      footer={(
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Button label={t('common.cancel')} variant="secondary" onPress={onClose} fullWidth />
-          </View>
-          {!isReadOnly && (
-            <View style={{ flex: 1 }}>
-              <Button
-                label={form.isEditing ? t('common.save') : t('common.create')}
-                variant="primary"
-                tint={accentColor}
-                onPress={() => void form.handleSubmit().then((ok) => ok && onClose())}
-                disabled={form.isSubmitting}
-                fullWidth
-              />
-            </View>
-          )}
-        </View>
-      )}
+      mode="edit"
+      title={getTitle()}
+      error={form.error ?? null}
+      footerActions={{
+        cancel: { onPress: onClose },
+        ...(isReadOnly
+          ? {}
+          : {
+              save: {
+                onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
+                label: form.isEditing ? t('common.save') : t('common.create'),
+                disabled: form.isSubmitting,
+              },
+            }),
+        ...(showDelete
+          ? {
+              destructive: {
+                onPress: () => void form.handleDelete().then((ok) => ok && onClose()),
+                label: form.isDeleting ? t('common.loading') : t('finance.delete_loan_action'),
+                disabled: form.isDeleting,
+              },
+            }
+          : {}),
+      }}
     >
-      <View style={{ gap: 12 }}>
-        <Input label={t('finance.loan_name')} value={form.name} onChangeText={form.setName} placeholder="Préstamo coche" editable={!isReadOnly} />
-        <Input label={t('finance.principal')} value={displayPrincipal} onChangeText={handlePrincipalChange} placeholder="10000" keyboardType="decimal-pad" editable={!isReadOnly} rightAddon="€" />
-        <Input label={`${t('finance.loan_interest_rate')}`} value={form.interestRate} onChangeText={form.setInterestRate} placeholder="5" keyboardType="decimal-pad" editable={!isReadOnly} rightAddon="%" />
-        <Input label={t('finance.term_months')} value={form.termMonths} onChangeText={form.setTermMonths} placeholder="60" keyboardType="number-pad" editable={!isReadOnly} />
-      </View>
+      <SheetSection label={t('finance.loan_name')}>
+        <Input
+          value={form.name}
+          onChangeText={form.setName}
+          placeholder="Préstamo coche"
+          editable={!isReadOnly}
+        />
+      </SheetSection>
 
-      <View style={{ gap: 6 }}>
-        <Body color="subtext" style={{ letterSpacing: 1 }}>{t('finance.start_date')}</Body>
-        <Pressable
-          onPress={() => !isReadOnly && setShowDatePicker(true)}
+      <SheetSection label={t('finance.principal')}>
+        <Input
+          value={displayPrincipal}
+          onChangeText={handlePrincipalChange}
+          placeholder="10000"
+          keyboardType="decimal-pad"
+          editable={!isReadOnly}
+          rightAddon="€"
+        />
+      </SheetSection>
+
+      <SheetSection label={t('finance.loan_interest_rate')}>
+        <Input
+          value={form.interestRate}
+          onChangeText={form.setInterestRate}
+          placeholder="5"
+          keyboardType="decimal-pad"
+          editable={!isReadOnly}
+          rightAddon="%"
+        />
+      </SheetSection>
+
+      <SheetSection label={t('finance.term_months')}>
+        <Input
+          value={form.termMonths}
+          onChangeText={form.setTermMonths}
+          placeholder="60"
+          keyboardType="number-pad"
+          editable={!isReadOnly}
+        />
+      </SheetSection>
+
+      <SheetSection label={t('finance.start_date')}>
+        <DatePickerField
+          label={t('finance.start_date')}
+          value={form.startDate}
+          onChange={form.setStartDate}
           disabled={isReadOnly}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            borderWidth: isModern ? 1 : 2,
-            borderColor: isModern ? colors.primary : colors.border,
-            borderRadius: tokens.radius.md,
-            backgroundColor: colors.card,
-            paddingHorizontal: 12,
-            paddingVertical: 11,
-            minHeight: 44,
-            opacity: isReadOnly ? 0.6 : 1,
-          }}
-        >
-          <Body style={{ flex: 1, color: colors.text, fontWeight: '600' }}>{startDateDisplay}</Body>
-          <Calendar size={18} color={colors.subtext} />
-        </Pressable>
-        {showDatePicker && (
-          <DateTimePicker
-            mode="date"
-            value={datePickerDate}
-            onChange={handleDateChange}
-            accentColor={colors.primary}
+        />
+      </SheetSection>
+
+      <SheetSection label={t('finance.loan_type')}>
+        <ChipGroup<UseLoanFormReturn['type']>
+          options={[
+            { value: 'external', label: t('finance.loan_type_external') },
+            { value: 'internal', label: t('finance.loan_type_internal') },
+          ]}
+          value={form.type}
+          onChange={(value) => form.setType(value)}
+          selectedTint={accentColor}
+          selectedBorderColor={accentColor}
+        />
+      </SheetSection>
+
+      {normalizedAccounts.length > 0 ? (
+        <SheetSection label={t('finance.account')}>
+          <PickerField<string>
+            label={t('finance.account')}
+            options={normalizedAccounts.map((acc) => ({ value: acc.id, label: acc.name }))}
+            value={form.accountId}
+            onChange={(value) => form.setAccountId(value as any)}
           />
-        )}
-      </View>
+        </SheetSection>
+      ) : null}
 
-      <OptionChipGroup
-        label={t('finance.loan_type')}
-        value={form.type}
-        onChange={(value) => form.setType(value as UseLoanFormReturn['type'])}
-        options={[
-          { value: 'external', label: t('finance.loan_type_external') },
-          { value: 'internal', label: t('finance.loan_type_internal') },
-        ]}
-        selectedTint={accentColor}
-        selectedBorderColor={accentColor}
-        chipMinHeight={44}
-        chipPaddingHorizontal={14}
-        chipPaddingVertical={8}
-      />
-
-      {normalizedAccounts.length > 0 && (
-        <OptionChipGroup
-          label={t('finance.account')}
-          value={form.accountId ?? ''}
-          onChange={(value) => form.setAccountId(value as any)}
-          options={normalizedAccounts.map((acc) => ({ value: acc.id, label: acc.name }))}
-          showChevron
-          selectedTint={accentColor}
-          chipMinHeight={44}
-          chipPaddingHorizontal={14}
-          chipPaddingVertical={8}
-        />
-      )}
-
-      <OptionChipGroup
-        label={t('finance.frequency')}
-        value={form.frequency}
-        onChange={(value) => form.setFrequency(value as RecurringFrequency)}
-        options={FREQUENCY_OPTIONS}
-        selectedTint={accentColor}
-      />
-
-      {form.frequency === 'weekly' && (
-        <OptionChipGroup
-          label={t('finance.day_of_week')}
-          value={form.dayOfWeek}
-          onChange={form.setDayOfWeek}
-          options={DAY_OF_WEEK_OPTIONS}
+      <SheetSection label={t('finance.frequency')}>
+        <ChipGroup<RecurringFrequency>
+          options={FREQUENCY_OPTIONS}
+          value={form.frequency}
+          onChange={(value) => form.setFrequency(value)}
           selectedTint={accentColor}
         />
-      )}
+      </SheetSection>
 
-      {form.frequency === 'semiMonthly' && (
-        <View style={{ gap: 6 }}>
-          <Body color="subtext" style={{ letterSpacing: 1 }}>{t('finance.days_of_month')}</Body>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Input
-                label=""
-                value={form.daysOfMonth[0]}
-                onChangeText={(v) => form.setDaysOfMonth([v, form.daysOfMonth[1]])}
-                placeholder="1-31"
-                keyboardType="number-pad"
-                editable={!isReadOnly}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Input
-                label=""
-                value={form.daysOfMonth[1]}
-                onChangeText={(v) => form.setDaysOfMonth([form.daysOfMonth[0], v])}
-                placeholder="1-31"
-                keyboardType="number-pad"
-                editable={!isReadOnly}
-              />
-            </View>
-          </View>
-        </View>
-      )}
+      {form.frequency === 'weekly' ? (
+        <SheetSection label={t('finance.day_of_week')}>
+          <ChipGroup<string>
+            options={DAY_OF_WEEK_OPTIONS}
+            value={form.dayOfWeek}
+            onChange={(value) => form.setDayOfWeek(value)}
+            selectedTint={accentColor}
+          />
+        </SheetSection>
+      ) : null}
 
-      {['monthly', 'intervalMonths', 'yearly', 'intervalYears'].includes(form.frequency) && (
-        <View style={{ gap: 6 }}>
-          <Body color="subtext" style={{ letterSpacing: 1 }}>{t('finance.day_of_month')}</Body>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Input
-                label=""
-                value={form.isLastDay ? '' : form.dayOfMonth === '0' ? '' : form.dayOfMonth}
-                onChangeText={(v) => {
-                  form.setIsLastDay(false);
-                  form.setDayOfMonth(v);
-                }}
-                placeholder="1-31"
-                keyboardType="number-pad"
-                editable={!isReadOnly && !form.isLastDay}
-                style={form.isLastDay ? { opacity: 0.4 } : undefined}
-              />
-            </View>
-            <View style={{ flex: 1, justifyContent: 'center' }}>
+      {form.frequency === 'semiMonthly' ? (
+        <SheetSection label={t('finance.days_of_month')}>
+          <FieldRow>
+            <Input
+              value={form.daysOfMonth[0]}
+              onChangeText={(v) => form.setDaysOfMonth([v, form.daysOfMonth[1]])}
+              placeholder="1-31"
+              keyboardType="number-pad"
+              editable={!isReadOnly}
+            />
+            <Input
+              value={form.daysOfMonth[1]}
+              onChangeText={(v) => form.setDaysOfMonth([form.daysOfMonth[0], v])}
+              placeholder="1-31"
+              keyboardType="number-pad"
+              editable={!isReadOnly}
+            />
+          </FieldRow>
+        </SheetSection>
+      ) : null}
+
+      {['monthly', 'intervalMonths', 'yearly', 'intervalYears'].includes(form.frequency) ? (
+        <SheetSection label={t('finance.day_of_month')}>
+          <FieldRow>
+            <Input
+              value={form.isLastDay ? '' : form.dayOfMonth === '0' ? '' : form.dayOfMonth}
+              onChangeText={(v) => {
+                form.setIsLastDay(false);
+                form.setDayOfMonth(v);
+              }}
+              placeholder="1-31"
+              keyboardType="number-pad"
+              editable={!isReadOnly && !form.isLastDay}
+            />
+            <View style={{ justifyContent: 'center' }}>
               <Chip
                 selected={form.isLastDay}
                 selectedBackgroundColor={accentColor}
@@ -366,95 +308,68 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
                   }
                 }}
               >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.last_day')}</Body>
-                </View>
+                <Text style={{ color: colors.text, fontWeight: '600' }}>{t('finance.last_day')}</Text>
               </Chip>
             </View>
-          </View>
-        </View>
-      )}
+          </FieldRow>
+        </SheetSection>
+      ) : null}
 
-      {['intervalMonths', 'intervalYears'].includes(form.frequency) && (
-        <Input
-          label={t('finance.interval')}
-          value={form.interval}
-          onChangeText={form.setInterval}
-          placeholder="2"
-          keyboardType="number-pad"
-          editable={!isReadOnly}
-        />
-      )}
+      {['intervalMonths', 'intervalYears'].includes(form.frequency) ? (
+        <SheetSection label={t('finance.interval')}>
+          <Input
+            value={form.interval}
+            onChangeText={form.setInterval}
+            placeholder="2"
+            keyboardType="number-pad"
+            editable={!isReadOnly}
+          />
+        </SheetSection>
+      ) : null}
 
-      {['yearly', 'intervalYears'].includes(form.frequency) && (
-        <OptionChipGroup
-          label={t('finance.month_of_year')}
-          value={form.monthOfYear}
-          onChange={form.setMonthOfYear}
-          options={MONTH_OPTIONS}
-          selectedTint={accentColor}
-        />
-      )}
+      {['yearly', 'intervalYears'].includes(form.frequency) ? (
+        <SheetSection label={t('finance.month_of_year')}>
+          <ChipGroup<string>
+            options={MONTH_OPTIONS}
+            value={form.monthOfYear}
+            onChange={(value) => form.setMonthOfYear(value)}
+            selectedTint={accentColor}
+          />
+        </SheetSection>
+      ) : null}
 
-      {categories && categories.length > 0 && (
-        <OptionChipGroup
-          label={t('finance.category')}
-          value={form.categoryId ?? ''}
-          onChange={(value) => form.setCategoryId(value as any)}
-          options={categories.map((cat) => ({ value: cat.id, label: cat.name }))}
-          showChevron
-          selectedTint={accentColor}
-          chipMinHeight={44}
-          chipPaddingHorizontal={14}
-          chipPaddingVertical={8}
-        />
-      )}
+      {categories && categories.length > 0 ? (
+        <SheetSection label={t('finance.category')}>
+          <PickerField<string>
+            label={t('finance.category')}
+            options={categories.map((cat) => ({ value: cat.id, label: cat.name }))}
+            value={form.categoryId}
+            onChange={(value) => form.setCategoryId(value as any)}
+          />
+        </SheetSection>
+      ) : null}
 
-      {monthlyPayment !== null && paymentDisplay !== null && (
+      {monthlyPayment !== null && paymentDisplay !== null ? (
         <View
           style={{
-            backgroundColor: paymentCardBackground,
+            backgroundColor: form.type === 'internal' ? colors.successSoft : colors.primarySoft,
             borderRadius: tokens.radius.md,
             paddingHorizontal: 12,
             paddingVertical: 8,
             borderWidth: 1,
-            borderColor: paymentCardBorder,
+            borderColor: form.type === 'internal' ? colors.success : colors.border,
             alignItems: 'center',
             gap: 2,
             marginTop: 8,
             marginBottom: 10,
           }}
         >
-          <Caption color="text" style={{ fontWeight: '600', opacity: 0.9 }}>
+          <Body style={{ fontWeight: '600', opacity: 0.9 }}>
             {t('finance.loan_monthly_estimated')}
-          </Caption>
+          </Body>
           <Body style={{ fontWeight: '700', fontSize: 18, color: colors.text }}>{paymentDisplay}</Body>
         </View>
-      )}
-
-      {form.isEditing && form.isOwned && (
-        <Pressable
-          onPress={handleDeletePress}
-          disabled={form.isDeleting}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
-            paddingVertical: 10,
-            borderRadius: tokens.radius.md,
-            backgroundColor: colors.dangerSoft,
-            borderWidth: 1,
-            borderColor: colors.danger,
-            marginBottom: 8,
-          }}
-        >
-          <Trash2 size={16} color={colors.danger} />
-          <Body color="danger">{form.isDeleting ? t('common.loading') : t('finance.delete_loan_action')}</Body>
-        </Pressable>
-      )}
-
-      {form.error ? <Body color="danger">{form.error}</Body> : null}
-    </SharedEditorModal>
+      ) : null}
+    </Sheet>
   );
 }

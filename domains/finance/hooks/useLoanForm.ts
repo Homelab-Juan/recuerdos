@@ -58,6 +58,12 @@ export type UseLoanFormReturn = {
   setMonthOfYear: (value: string) => void;
   categoryId: Id<'finance_categories'> | undefined;
   setCategoryId: (value: Id<'finance_categories'> | undefined) => void;
+  /**
+   * Normalize a raw account name for display in the picker. The raw value
+   * is still sent to the mutation; this is purely a UI helper for the
+   * legacy 'credito' → 'Crédito' case until the data is migrated.
+   */
+  displayAccountName: (name: string) => string;
   error: string | null;
   isSubmitting: boolean;
   isDeleting: boolean;
@@ -335,6 +341,11 @@ export function useLoanForm(): UseLoanFormReturn {
     setMonthOfYear,
     categoryId,
     setCategoryId,
+    // TODO(data-model): remove once the seed/migration cleans up legacy
+    // values like 'credito' → 'Crédito'. The raw name is still sent to
+    // the mutation; only the picker UI is normalized.
+    displayAccountName: (name: string): string =>
+      name.trim().toLowerCase() === 'credito' ? 'Crédito' : name,
     error,
     isSubmitting,
     isDeleting,
