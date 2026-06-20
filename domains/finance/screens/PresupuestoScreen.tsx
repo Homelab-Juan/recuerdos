@@ -61,9 +61,9 @@ function SubTabStrip({
       <ScrollableNav
         contentStyle={styles.subTabStripContainer}
         fadeColor={fadeColor}
-        edgeOffset={16}
-        edgeWidth={56}
-        arrowSize={46}
+        edgeOffset={4}
+        edgeWidth={40}
+        arrowSize={36}
       >
         <View
           style={[
@@ -369,11 +369,12 @@ export function PresupuestoScreen() {
         <Screen
           safeAreaEdges={['left', 'right']}
           scrollable
+          contentClassName="px-2"
         >
           {bubblesContent}
         </Screen>
       ) : (
-        <Screen scrollable safeAreaEdges={['left', 'right']}>
+        <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
           {tab === 'planning' ? planningContent : accountsContent}
         </Screen>
       )}
@@ -440,7 +441,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: 4,
     marginBottom: 12,
   },
   viewToggle: {
@@ -500,7 +501,7 @@ const styles = StyleSheet.create({
     marginVertical: 12,
   },
   subTabStripWrapper: {
-    marginHorizontal: 16,
+    marginHorizontal: 4,
     marginBottom: 12,
   },
   subTabStripContainer: {
