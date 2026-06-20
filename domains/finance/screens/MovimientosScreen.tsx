@@ -1,9 +1,10 @@
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
-import { Body, Button, Chip, EmptyState, Micro } from '@/ui/components';
+import { Body, Button, Chip, EmptyState, Micro, ScrollableNav } from '@/ui/components';
 import { FilterActiveBadge } from '@/ui/components/sheets/FilterActiveBadge';
 import { Screen } from '@/ui/layout';
+import { useTheme } from '@/ui/theme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, SectionList, StyleSheet, View } from 'react-native';
 import {
@@ -56,6 +57,9 @@ function FilterChip({
 }
 
 export function MovimientosScreen() {
+  const { colors, themeName } = useTheme();
+  const isModern = themeName === 'modern';
+  const filterFadeColor = isModern ? colors.background : colors.card;
   const { isLoading, isLoadingMore, filter, setFilter, groupedTransactions, loadMore, hasMore, form } = useFinanceTransactions();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
@@ -134,7 +138,14 @@ export function MovimientosScreen() {
     () => {
       return (
         <View>
-          <View style={styles.filterRow}>
+          <ScrollableNav
+            contentStyle={styles.filterScrollContent}
+            fadeColor={filterFadeColor}
+            edgeOffset={0}
+            edgeWidth={40}
+            arrowSize={32}
+            arrowOpacity={0.7}
+          >
             {FILTERS.map((f) => (
               <FilterChip
                 key={f}
@@ -150,7 +161,7 @@ export function MovimientosScreen() {
             >
               <FilterActiveBadge count={activeFilterCount} />
             </Chip>
-          </View>
+          </ScrollableNav>
           <View style={styles.actionsRow}>
             <Button
               label={t('finance.add_transaction')}
@@ -162,7 +173,7 @@ export function MovimientosScreen() {
         </View>
       );
     },
-    [filter, setFilter, openNewTransaction, activeFilterCount],
+    [filter, setFilter, openNewTransaction, activeFilterCount, filterFadeColor],
   );
 
   const renderFooter = useCallback(() => {
@@ -262,12 +273,12 @@ const styles = StyleSheet.create({
   contentContainer: {
     paddingBottom: 16,
   },
-  filterRow: {
+  filterScrollContent: {
     flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 8,
-    gap: 12,
+    gap: 10,
     marginBottom: 16,
-    flexWrap: 'wrap',
   },
   filterChip: {
     paddingHorizontal: 8,
