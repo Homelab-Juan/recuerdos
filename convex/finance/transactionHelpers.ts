@@ -35,6 +35,7 @@ export type FinanceTransactionData = {
   storeId?: Id<"finance_stores">;
   splitGroupId?: string;
   splitStatus?: FinanceSplitStatus;
+  isSplit?: boolean;
   externalRef?: string;
   participants?: {
     userId: Id<"users">;
@@ -380,6 +381,7 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
     ...(doc.storeId ? { storeId: doc.storeId } : {}),
     ...(doc.splitGroupId ? { splitGroupId: doc.splitGroupId } : {}),
     ...(splitStatusValue ? { splitStatus: splitStatusValue } : {}),
+    ...(doc.isSplit === true ? { isSplit: true as const } : {}),
     ...(typeof doc.externalRef === "string" ? { externalRef: doc.externalRef } : {}),
     ...(doc.tags ? { tags: doc.tags } : {}),
     ...(doc.participants ? { participants: doc.participants } : {}),
