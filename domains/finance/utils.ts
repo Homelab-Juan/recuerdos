@@ -61,11 +61,14 @@ export function formatFinanceMonthLabel(monthKey: string, format: 'short' | 'lon
   const yearShort = String(year).slice(-2);
 
   if (format === 'picker') {
-    // Compact picker format: "junio/26" — lowercase month name + 2-digit year.
-    const monthName = new Intl.DateTimeFormat(locale, { month: 'long' })
-      .format(date)
-      .toLowerCase();
-    return `${monthName}/${yearShort}`;
+    // Compact picker format: "Junio" for the current year, "Junio/25" for
+    // any other year. Month name uses a capitalised first letter.
+    const rawMonthName = new Intl.DateTimeFormat(locale, { month: 'long' }).format(date);
+    const monthName = rawMonthName.charAt(0).toLocaleUpperCase(locale) + rawMonthName.slice(1);
+    const currentYear = new Date().getFullYear();
+    return year === currentYear
+      ? monthName
+      : `${monthName}/${yearShort}`;
   }
 
   const monthName = new Intl.DateTimeFormat(locale, { month: format }).format(date);
