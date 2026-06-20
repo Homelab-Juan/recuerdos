@@ -1,6 +1,6 @@
 import { useResponsiveLayout } from '@/hooks';
 import { t } from '@/i18n';
-import { Body, StatCard, ThemedCard } from '@/ui/components';
+import { Body, StatCard, StatIcon, ThemedCard } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { useEffect } from 'react';
@@ -8,7 +8,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
 import { useFinanceOverview } from '../hooks';
-import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
+import { formatFinanceAmount } from '../utils';
 
 export function OverviewScreen() {
   const { colors } = useTheme();
@@ -61,7 +61,8 @@ export function OverviewScreen() {
           </View>
           <View style={styles.balanceGrid}>
             <StatCard
-              label={`🏦 ${t('finance.balance_checking').toUpperCase()}`}
+              leading={<StatIcon emoji="🏦" />}
+              label={t('finance.balance_checking').toUpperCase()}
               value={formatFinanceAmount(checkingBalance)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -69,7 +70,8 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
-              label={`💵 ${t('finance.balance_checking_net').toUpperCase()}`}
+              leading={<StatIcon emoji="💵" />}
+              label={t('finance.balance_checking_net').toUpperCase()}
               value={formatFinanceAmount(availableAfterObligations)}
               valueColor={availableAfterObligations < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
@@ -78,7 +80,8 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
-              label={`🐷 ${t('finance.balance_savings').toUpperCase()}`}
+              leading={<StatIcon emoji="🐷" />}
+              label={t('finance.balance_savings').toUpperCase()}
               value={formatFinanceAmount(savingsBalance)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -86,7 +89,8 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
-              label={`📈 ${t('finance.balance_investments').toUpperCase()}`}
+              leading={<StatIcon emoji="📈" />}
+              label={t('finance.balance_investments').toUpperCase()}
               value={formatFinanceAmount(investmentBalance)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -102,7 +106,8 @@ export function OverviewScreen() {
           </View>
           <View style={styles.statGrid}>
             <StatCard
-              label={`📥 ${t('finance.income').toUpperCase()}`}
+              leading={<StatIcon emoji="📥" />}
+              label={t('finance.income').toUpperCase()}
               value={formatFinanceAmount(summary?.effectiveIncome ?? summary?.income ?? 0)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -110,7 +115,8 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
-              label={`📤 ${t('finance.expense').toUpperCase()}`}
+              leading={<StatIcon emoji="📤" />}
+              label={t('finance.expense').toUpperCase()}
               value={formatFinanceAmount(summary?.effectiveExpense ?? summary?.expense ?? 0)}
               valueColor={colors.danger}
               labelNumberOfLines={2}
@@ -119,7 +125,8 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
-              label={`💳 ${t('finance.credit_expense').toUpperCase()}`}
+              leading={<StatIcon emoji="💳" />}
+              label={t('finance.credit_expense').toUpperCase()}
               value={formatFinanceAmount(summary?.creditExpense ?? 0)}
               valueColor={colors.primary}
               labelNumberOfLines={2}
@@ -129,7 +136,8 @@ export function OverviewScreen() {
             />
             {overview.isToday ? (
               <StatCard
-                label={`☕ ${t('finance.today_expenses').toUpperCase()}`}
+                leading={<StatIcon emoji="☕" />}
+                label={t('finance.today_expenses').toUpperCase()}
                 value={formatFinanceAmount(overview.todayExpenses)}
                 valueColor={overview.todayExpenses > 0 ? colors.danger : undefined}
                 labelNumberOfLines={2}
@@ -139,7 +147,8 @@ export function OverviewScreen() {
               />
             ) : overview.selectedDayExpenses > 0 ? (
               <StatCard
-                label={`☕ GASTOS DEL DÍA`}
+                leading={<StatIcon emoji="☕" />}
+                label="GASTOS DEL DÍA"
                 value={formatFinanceAmount(overview.selectedDayExpenses)}
                 valueColor={overview.selectedDayExpenses > 0 ? colors.danger : undefined}
                 labelNumberOfLines={2}
@@ -149,7 +158,8 @@ export function OverviewScreen() {
               />
             ) : null}
             <StatCard
-              label={`🔥 ${t('finance.fixed_costs').toUpperCase()}`}
+              leading={<StatIcon emoji="🔥" />}
+              label={t('finance.fixed_costs').toUpperCase()}
               value={formatFinanceAmount(summary?.effectiveFijos ?? 0)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -165,7 +175,8 @@ export function OverviewScreen() {
           </View>
           <View style={styles.statGrid}>
             <StatCard
-              label={`💰 ${t('finance.loans_total').toUpperCase()}`}
+              leading={<StatIcon emoji="💰" />}
+              label={t('finance.loans_total').toUpperCase()}
               value={formatFinanceAmount(loansTotalRemaining)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -173,7 +184,8 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
-              label={`📅 ${t('finance.loans_monthly').toUpperCase()}`}
+              leading={<StatIcon emoji="📅" />}
+              label={t('finance.loans_monthly').toUpperCase()}
               value={formatFinanceAmount(loansMonthlyPayment)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -189,7 +201,8 @@ export function OverviewScreen() {
           </View>
           <View style={styles.statGrid}>
             <StatCard
-              label={`📋 ${t('finance.recurring_budget').toUpperCase()}`}
+              leading={<StatIcon emoji="📋" />}
+              label={t('finance.recurring_budget').toUpperCase()}
               value={formatFinanceAmount(recurringBudget)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -197,7 +210,8 @@ export function OverviewScreen() {
               contentAlign="center"
             />
             <StatCard
-              label={`✅ ${t('finance.recurring_actual').toUpperCase()}`}
+              leading={<StatIcon emoji="✅" />}
+              label={t('finance.recurring_actual').toUpperCase()}
               value={formatFinanceAmount(recurringActual)}
               labelNumberOfLines={2}
               valueNumberOfLines={2}

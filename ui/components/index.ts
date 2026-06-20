@@ -16,6 +16,7 @@ export { ScrollableNavContainer } from '@/ui/components/ScrollableNavContainer';
 export { Section } from '@/ui/components/Section';
 export { SharedEditorModal } from '@/ui/components/SharedEditorModal';
 export { StatCard } from '@/ui/components/StatCard';
+export { StatIcon } from '@/ui/components/StatIcon';
 export { ThemedCard } from '@/ui/components/ThemedCard';
 export { ThemedFrame } from '@/ui/components/ThemedFrame';
 export { Body, Caption, Micro, TitleL, TitleM, TitleXL } from '@/ui/components/Typography';
