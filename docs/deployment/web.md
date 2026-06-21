@@ -31,10 +31,12 @@ The image:
 
 | Arg | Required | Source | Purpose |
 |---|---|---|---|
-| `EXPO_PUBLIC_CONVEX_URL` | yes | `secrets.EXPO_PUBLIC_CONVEX_URL` | The Convex deployment the app talks to. |
-| `EXPO_PUBLIC_CONVEX_SITE_URL` | yes | `secrets.EXPO_PUBLIC_CONVEX_SITE_URL` | The Convex site URL used by `@convex-dev/auth`. |
+| `EXPO_PUBLIC_CONVEX_URL` | yes | `secrets.EXPO_PUBLIC_CONVEX_URL_<ENV>` | The Convex deployment the app talks to. |
+| `EXPO_PUBLIC_CONVEX_SITE_URL` | yes | `secrets.EXPO_PUBLIC_CONVEX_SITE_URL_<ENV>` | The Convex site URL used by `@convex-dev/auth`. |
 
-Both must be set in **GitHub repository secrets** (Settings → Secrets and variables → Actions) before the workflow can build a working image.
+`<ENV>` is one of `DEV` or `PROD`, selected by the `env` input on the workflow (or `--env=dev|prod` for the local script). See [§2.5 — Env profiles](#25-env-profiles) for the full setup.
+
+For local builds without the workflow, the values come from `.env.local`, `.env.dev`, or `.env.prod` (see [§2.3](#23-local-build--push-skip-the-ci-runner)).
 
 > **Note on `NODE_ENV`:** The Dockerfile deliberately does **not** set `NODE_ENV=production`. With it set, Metro skips the `tsconfig.json` `paths` resolver and `@/...` imports fail. `CI=1` is set instead — it has the same effect for `npm` without breaking Metro.
 
@@ -153,6 +155,73 @@ The owner defaults to your `gh auth status` login, falling back to `moto999999`.
 - Reproducible across machines.
 - Free GHA cache and multi-arch without QEMU.
 - Audit trail in PR checks.
+
+### 2.5 Env profiles (dev vs prod Convex)
+
+The image bakes its Convex deployment URL at build time, so dev and prod images are **different artifacts**. Profiles are passed via a single string (`dev` or `prod`) and select which secret group is used and which tag suffix the image gets.
+
+**Local (committed env templates):**
+
+```
+.env.example     - template, placeholders only, committed
+.env.dev         - dev Convex URLs (committed, placeholders)
+.env.prod        - prod Convex URLs (committed, placeholders)
+.env.local       - your local overrides (gitignored, not committed)
+```
+
+To work locally with the dev Convex:
+
+```sh
+cp .env.dev .env.local
+# edit .env.local and fill in the real EXPO_PUBLIC_CONVEX_URL / _SITE_URL
+```
+
+To build a prod image locally:
+
+```sh
+cp .env.prod .env.local
+# edit .env.local with your prod URLs
+npm run local:build:prod:push
+```
+
+**Local script flags:**
+
+```sh
+./scripts/local-build.sh --env=dev          # uses .env.dev
+./scripts/local-build.sh --env=prod         # uses .env.prod (also tags :prod)
+./scripts/local-build.sh                    # uses .env.local (default)
+./scripts/local-build.sh --env=file:/path/to/.env.anything
+```
+
+The script refuses to push a placeholder URL (anything containing `YOUR_` or `REPLACE_ME`), so a copy-paste mistake can't ship a broken image.
+
+**CI (per-env secret groups):**
+
+| Profile | Secret group | Auto-tags |
+|---|---|---|
+| `dev`  | `EXPO_PUBLIC_CONVEX_URL_DEV` / `..._SITE_URL_DEV` | `sha-<sha>`, `sha-<sha>`, `dev` |
+| `prod` | `EXPO_PUBLIC_CONVEX_URL_PROD` / `..._SITE_URL_PROD` | `sha-<sha>-prod`, `prod` |
+
+The `env` input on `Web Build` selects the group. The `:dev` / `:prod` tag is a stable alias that always points at the most recent image for that profile — the deploy workflow uses it by default.
+
+**Required GH secrets (Settings → Secrets and variables → Actions):**
+
+```
+EXPO_PUBLIC_CONVEX_URL_DEV         https://<dev>.convex.cloud
+EXPO_PUBLIC_CONVEX_SITE_URL_DEV    https://<dev>.convex.site
+EXPO_PUBLIC_CONVEX_URL_PROD        https://<prod>.convex.cloud
+EXPO_PUBLIC_CONVEX_SITE_URL_PROD   https://<prod>.convex.site
+KUBECONFIG_DEV                     base64-encoded kubeconfig for dev cluster
+KUBECONFIG_PROD                    base64-encoded kubeconfig for prod cluster
+```
+
+(`KUBECONFIG_DEV/PROD` are read by the `Web Deploy` workflow; without them the deploy job fails fast with a clear error.)
+
+**Why profiles as env, not as separate images per env**
+
+- One Dockerfile, one chart, one set of GH Actions jobs. Less to maintain.
+- The Convex URL is the only env-specific thing in the image; everything else is identical.
+- The deploy workflow is the only place that knows which cluster you're targeting; the build doesn't care.
 
 ### 2.4 Local deploy (skip the deploy workflow)
 
@@ -408,11 +477,15 @@ To have this chart create the Gateway itself (single-app clusters), set `gateway
 
 ### Upgrade to a new image
 
+The simplest path: re-run the **Web Deploy** workflow with no `image_tag` — it uses the `:dev` / `:prod` alias, which always points at the most recent image for that profile.
+
+To pin a specific image:
+
 ```sh
 helm upgrade recuerdos-web ./helm/recuerdos-web \
   -n recuerdos \
   -f my-prod.yaml \
-  --set image.tag=<new-sha>
+  --set image.tag=sha-<new-sha>-prod
 ```
 
 The chart's `Deployment` uses a `checksum/config` annotation over the rendered `secret.yaml` template, so any change to the Convex Secret (or fallback) also triggers a rolling restart.

@@ -13,6 +13,14 @@ name: Web Deploy
 on:
   workflow_dispatch:
     inputs:
+      env:
+        description: "Target environment (selects kubeconfig secret and image tag suffix)"
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - prod
       cluster_context:
         description: "kubeconfig context to use (informational; set in KUBECONFIG secret)"
         required: false
@@ -34,9 +42,10 @@ on:
         type: string
         default: "0.1.0"
       image_tag:
-        description: "Container image tag (e.g. a1b2c3d or sha-a1b2c3d)"
-        required: true
+        description: "Container image tag (e.g. a1b2c3d or sha-a1b2c3d). Leave empty to use the :<env> alias."
+        required: false
         type: string
+        default: ""
       host:
         description: "Public hostname for the HTTPRoute"
         required: true
@@ -78,9 +87,12 @@ permissions:
 
 jobs:
   deploy:
-    name: Helm ${{ inputs.action }}
+    name: Helm ${{ inputs.action }} (${{ inputs.env }})
     runs-on: ubuntu-latest
-    environment: production
+    environment: ${{ inputs.env }}
+    env:
+      ENV: ${{ inputs.env }}
+      KUBECONFIG_B64: ${{ secrets[format('KUBECONFIG_{0}', inputs.env)] }}
     steps:
       - name: Set up Helm
         uses: azure/setup-helm@v4
@@ -93,13 +105,25 @@ jobs:
           version: v1.30.0
 
       - name: Configure kubeconfig
-        env:
-          KUBECONFIG_B64: ${{ secrets.KUBECONFIG }}
         run: |
+          if [ -z "${KUBECONFIG_B64:-}" ]; then
+            echo "KUBECONFIG_${ENV^^} secret is not set" >&2
+            exit 1
+          fi
           mkdir -p "$HOME/.kube"
           echo "$KUBECONFIG_B64" | base64 -d > "$HOME/.kube/config"
           chmod 600 "$HOME/.kube/config"
           kubectl version --client=true
+
+      - name: Resolve image tag
+        id: tag
+        run: |
+          if [ -n "${{ inputs.image_tag }}" ]; then
+            TAG="${{ inputs.image_tag }}"
+          else
+            TAG="${ENV}"
+          fi
+          echo "value=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Helm login to OCI registry
         env:
@@ -125,7 +149,7 @@ jobs:
         if: inputs.dry_run && inputs.action != 'uninstall'
         env:
           HOST: ${{ inputs.host }}
-          IMAGE_TAG: ${{ inputs.image_tag }}
+          IMAGE_TAG: ${{ steps.tag.outputs.value }}
           GATEWAY: ${{ inputs.gateway_name }}
           ISSUER: ${{ inputs.cert_manager_issuer }}
         run: |
@@ -143,7 +167,7 @@ jobs:
         if: inputs.action == 'install'
         env:
           HOST: ${{ inputs.host }}
-          IMAGE_TAG: ${{ inputs.image_tag }}
+          IMAGE_TAG: ${{ steps.tag.outputs.value }}
           GATEWAY: ${{ inputs.gateway_name }}
           GATEWAY_NS: ${{ inputs.gateway_namespace }}
           ISSUER: ${{ inputs.cert_manager_issuer }}
@@ -168,7 +192,7 @@ jobs:
         if: inputs.action == 'upgrade'
         env:
           HOST: ${{ inputs.host }}
-          IMAGE_TAG: ${{ inputs.image_tag }}
+          IMAGE_TAG: ${{ steps.tag.outputs.value }}
           GATEWAY: ${{ inputs.gateway_name }}
           GATEWAY_NS: ${{ inputs.gateway_namespace }}
           ISSUER: ${{ inputs.cert_manager_issuer }}

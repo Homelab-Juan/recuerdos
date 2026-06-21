@@ -14,7 +14,11 @@
     "check": "npm run lint && npm run test",
     "check-domains": "node scripts/check-domain-boundaries.js",
     "local:build": "bash scripts/local-build.sh",
+    "local:build:dev": "bash scripts/local-build.sh --env=dev",
+    "local:build:prod": "bash scripts/local-build.sh --env=prod",
     "local:build:push": "bash scripts/local-build.sh --push",
+    "local:build:dev:push": "bash scripts/local-build.sh --env=dev --push",
+    "local:build:prod:push": "bash scripts/local-build.sh --env=prod --push",
     "local:smoke": "docker run --rm -p 8080:8080 ghcr.io/moto999999/recuerdos-web:dev"
   },
   "dependencies": {
