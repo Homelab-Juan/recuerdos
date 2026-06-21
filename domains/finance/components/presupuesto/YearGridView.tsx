@@ -34,9 +34,11 @@ import { useTheme } from '@/ui/theme';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { useBudgetYearGrid } from '../../hooks/useBudgetYearGrid';
+import { useFinanceLoansSummary } from '../../hooks/useFinanceLoansSummary';
 import { useRecurringYearGrid } from '../../hooks/useRecurringYearGrid';
 import { formatCellAmount, formatFinanceMonthLabel } from '../../utils';
 import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
+import { SummaryBlock } from './SummaryBlock';
 
 const CELL_WIDTH = 86;
 const NAME_COLUMN_WIDTH = 200;
@@ -80,6 +82,7 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
   const { colors } = useTheme();
   const { grid, isLoading } = useBudgetYearGrid(yearArg);
   const { recurring } = useRecurringYearGrid(yearArg);
+  const { loans } = useFinanceLoansSummary(yearArg);
 
   const [collapsed, setCollapsed] = useState<Set<Pillar>>(new Set());
   const togglePillar = useCallback((pillar: Pillar) => {
@@ -142,6 +145,7 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
 
   return (
     <View style={styles.container}>
+      <SummaryBlock grid={grid} loans={loans} />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator
@@ -331,10 +335,12 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
 function CategoryRow({
   node,
   grid,
+  recurring,
   currentMonthKey,
 }: {
   node: BudgetTreeNode;
   grid: NonNullable<ReturnType<typeof useBudgetYearGrid>['grid']>;
+  recurring: NonNullable<ReturnType<typeof useRecurringYearGrid>['recurring']> | undefined;
   currentMonthKey: string;
 }) {
   const { colors } = useTheme();

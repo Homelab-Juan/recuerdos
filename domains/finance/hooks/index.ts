@@ -14,6 +14,8 @@ export { useCategoryForm } from './useCategoryForm';
 export { useFinanceDashboard } from './useFinanceDashboard';
 export { useFinanceGoals, useFinanceGoalsProgress } from './useFinanceGoals';
 export { useFinanceOverview } from './useFinanceOverview';
+export { useFinanceLoansSummary } from './useFinanceLoansSummary';
+export type { UseFinanceLoansSummaryResult, YearlyLoansSummary } from './useFinanceLoansSummary';
 export { useFinanceScope } from './useFinanceScope';
 export { useFinanceScreen } from './useFinanceScreen';
 export { useFinanceAccountsData, useFinancePlanningData, usePaginatedTransactionsData } from './useFinanceScreenData';
