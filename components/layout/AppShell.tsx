@@ -14,6 +14,7 @@ import { useTheme } from '@/ui/theme';
 import { themes } from '@/ui/theme/themes';
 import { V, VFont } from '@/ui/theme/victorianTokens';
 import { WallpaperBackground } from '@/ui/victorian';
+import { DefaultTheme, ThemeProvider as NavThemeProvider } from '@react-navigation/native';
 import { Authenticated } from 'convex/react';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -46,7 +47,7 @@ function BottomNavigation() {
 }
 
 function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
-  const { themeName } = useTheme();
+  const { themeName, colors } = useTheme();
   const isModern = themeName === 'modern';
   const headerTintColor = isModern ? (themes[themeName].colors.onSurface ?? themes[themeName].colors.text) : V.text;
   const headerFont = isModern ? {} : VFont.heading;
@@ -57,33 +58,52 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
     headerRight: HeaderRightActions,
   };
 
+  const navTheme = useMemo(
+    () => ({
+      ...DefaultTheme,
+      dark: isModern,
+      colors: {
+        ...DefaultTheme.colors,
+        primary: colors.primary,
+        background: 'transparent',
+        card: colors.card,
+        text: colors.text,
+        border: colors.border,
+      },
+      fonts: DefaultTheme.fonts,
+    }),
+    [isModern, colors],
+  );
+
   return (
-    <Stack
-      screenOptions={{
-        headerShadowVisible: false,
-        headerStyle: { backgroundColor: 'transparent' },
-        contentStyle: { backgroundColor: 'transparent' },
-        animation: 'none',
-        headerTintColor,
-        headerTitleAlign: 'center',
-        headerTitleStyle: { color: headerTintColor, fontSize: 16, ...headerFont },
-      }}
-    >
-      <Stack.Screen name="index" options={sharedHeaderOptions} />
-      <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
-      <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
-      <Stack.Screen name="workouts" options={sharedHeaderOptions} />
-      <Stack.Screen name="routines" options={sharedHeaderOptions} />
-      <Stack.Screen name="health" options={sharedHeaderOptions} />
-      <Stack.Screen name="finance" options={sharedHeaderOptions} />
-      <Stack.Screen name="social" options={sharedHeaderOptions} />
-      <Stack.Screen
-        name="settings/user"
-        options={{
-          ...sharedHeaderOptions,
+    <NavThemeProvider value={navTheme}>
+      <Stack
+        screenOptions={{
+          headerShadowVisible: false,
+          headerStyle: { backgroundColor: 'transparent' },
+          contentStyle: { backgroundColor: 'transparent' },
+          animation: 'none',
+          headerTintColor,
+          headerTitleAlign: 'center',
+          headerTitleStyle: { color: headerTintColor, fontSize: 16, ...headerFont },
         }}
-      />
-    </Stack>
+      >
+        <Stack.Screen name="index" options={sharedHeaderOptions} />
+        <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
+        <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
+        <Stack.Screen name="workouts" options={sharedHeaderOptions} />
+        <Stack.Screen name="routines" options={sharedHeaderOptions} />
+        <Stack.Screen name="health" options={sharedHeaderOptions} />
+        <Stack.Screen name="finance" options={sharedHeaderOptions} />
+        <Stack.Screen name="social" options={sharedHeaderOptions} />
+        <Stack.Screen
+          name="settings/user"
+          options={{
+            ...sharedHeaderOptions,
+          }}
+        />
+      </Stack>
+    </NavThemeProvider>
   );
 }
 
