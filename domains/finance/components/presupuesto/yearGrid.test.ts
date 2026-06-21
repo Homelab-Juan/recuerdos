@@ -2,8 +2,11 @@
 
 import { describe, expect, it } from 'vitest';
 
+import type { Id } from '@/lib/convex/queries';
+
 import { formatCellAmount } from '../../utils';
 import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
+import { buildRowLayout } from './yearGridLayout';
 
 describe('formatCellAmount (year-grid cell renderer)', () => {
   it("renders 0 as the em-dash sentinel, not '0,00 €'", () => {
@@ -49,5 +52,202 @@ describe('PILLAR_COLORS (shared visual identity)', () => {
 
   it('uses distinct colors for income vs expense (visual contrast)', () => {
     expect(PILLAR_COLORS.income).not.toBe(PILLAR_COLORS.expense);
+  });
+});
+
+// Mirrors the engine's `BudgetTreeNode` shape (the same
+// mirror the component uses). The string-only `categoryId` is
+// the only type mismatch with the rest of the codebase — the
+// helper takes a `Record<string, ...>` so the tests can pass
+// the same shape the component hands to it.
+type TestNode = {
+  categoryId: string;
+  parentId: string | undefined;
+  name: string;
+  color: string | undefined;
+  icon: string | undefined;
+  isLeaf: boolean;
+  pillar: Pillar | undefined;
+  planned: number;
+  realized: number;
+  childIds: string[];
+  isContainer: boolean;
+};
+
+const mkNode = (overrides: Partial<TestNode> & { categoryId: string }): TestNode => ({
+  parentId: undefined,
+  name: overrides.categoryId,
+  color: undefined,
+  icon: undefined,
+  isLeaf: true,
+  pillar: 'expense',
+  planned: 0,
+  realized: 0,
+  childIds: [],
+  isContainer: true,
+  ...overrides,
+});
+
+describe('buildRowLayout (year-grid hierarchical traversal)', () => {
+  it('renders a parent before its child with the right depth', () => {
+    const coche = mkNode({
+      categoryId: 'coche',
+      isLeaf: false,
+      childIds: ['gasolina'],
+      pillar: 'expense',
+      planned: 40,
+    });
+    const gasolina = mkNode({
+      categoryId: 'gasolina',
+      parentId: 'coche',
+      childIds: [],
+      pillar: 'expense',
+      planned: 40,
+    });
+    const byId: Record<string, TestNode> = { coche, gasolina };
+    const result = buildRowLayout([coche, gasolina], byId, new Set());
+    expect(result.map((r) => r.node.categoryId)).toEqual(['coche', 'gasolina']);
+    expect(result[0]?.depth).toBe(0);
+    expect(result[1]?.depth).toBe(1);
+  });
+
+  it('skips a child whose parent is not in the shape (orphan-as-root)', () => {
+    // A leaf whose parent didn't qualify for the shape
+    // month (parent had no own data and no children with
+    // data) is rendered as a root — the orphan doesn't
+    // disappear, it just renders at depth 0.
+    const orphan = mkNode({
+      categoryId: 'orphan',
+      parentId: 'missing-parent',
+      pillar: 'expense',
+      planned: 10,
+    });
+    const byId: Record<string, TestNode> = { orphan };
+    const result = buildRowLayout([orphan], byId, new Set());
+    expect(result).toHaveLength(1);
+    expect(result[0]?.depth).toBe(0);
+  });
+
+  it('hides children of a collapsed parent', () => {
+    const coche = mkNode({
+      categoryId: 'coche',
+      isLeaf: false,
+      childIds: ['gasolina', 'itv'],
+      pillar: 'expense',
+      planned: 90,
+    });
+    const gasolina = mkNode({
+      categoryId: 'gasolina',
+      parentId: 'coche',
+      pillar: 'expense',
+      planned: 40,
+    });
+    const itv = mkNode({
+      categoryId: 'itv',
+      parentId: 'coche',
+      pillar: 'expense',
+      planned: 50,
+    });
+    const byId: Record<string, TestNode> = { coche, gasolina, itv };
+    const result = buildRowLayout(
+      [coche, gasolina, itv],
+      byId,
+      new Set<Id<'finance_categories'>>(['coche' as Id<'finance_categories'>]),
+    );
+    expect(result.map((r) => r.node.categoryId)).toEqual(['coche']);
+    expect(result[0]?.depth).toBe(0);
+  });
+
+  it('restores children when the parent is uncollapsed', () => {
+    const coche = mkNode({
+      categoryId: 'coche',
+      isLeaf: false,
+      childIds: ['gasolina'],
+      pillar: 'expense',
+      planned: 40,
+    });
+    const gasolina = mkNode({
+      categoryId: 'gasolina',
+      parentId: 'coche',
+      pillar: 'expense',
+      planned: 40,
+    });
+    const byId: Record<string, TestNode> = { coche, gasolina };
+    // Toggling a fresh state back to empty set: same shape
+    // as the initial render — children visible.
+    const result = buildRowLayout([coche, gasolina], byId, new Set());
+    expect(result.map((r) => r.node.categoryId)).toEqual(['coche', 'gasolina']);
+  });
+
+  it('walks deeper than one level', () => {
+    const a = mkNode({
+      categoryId: 'a',
+      isLeaf: false,
+      childIds: ['b'],
+      pillar: 'expense',
+      planned: 100,
+    });
+    const b = mkNode({
+      categoryId: 'b',
+      parentId: 'a',
+      isLeaf: false,
+      childIds: ['c'],
+      pillar: 'expense',
+      planned: 100,
+    });
+    const c = mkNode({
+      categoryId: 'c',
+      parentId: 'b',
+      pillar: 'expense',
+      planned: 100,
+    });
+    const byId: Record<string, TestNode> = { a, b, c };
+    const result = buildRowLayout([a, b, c], byId, new Set());
+    expect(result.map((r) => r.depth)).toEqual([0, 1, 2]);
+  });
+
+  it('preserves the iteration order of children within a parent', () => {
+    // The component relies on the engine's iteration order
+    // for `categoryById` (insertion order = user's category
+    // creation order). The helper must not sort.
+    const parent = mkNode({
+      categoryId: 'p',
+      isLeaf: false,
+      childIds: ['c1', 'c2', 'c3'],
+      pillar: 'expense',
+    });
+    const c1 = mkNode({ categoryId: 'c1', parentId: 'p', pillar: 'expense' });
+    const c2 = mkNode({ categoryId: 'c2', parentId: 'p', pillar: 'expense' });
+    const c3 = mkNode({ categoryId: 'c3', parentId: 'p', pillar: 'expense' });
+    const byId = { p: parent, c1, c2, c3 };
+    const result = buildRowLayout([parent, c1, c2, c3], byId, new Set());
+    expect(result.map((r) => r.node.categoryId)).toEqual(['p', 'c1', 'c2', 'c3']);
+  });
+});
+
+describe('hasOneMonth detection (per-cell one_month heuristic)', () => {
+  // The detection lives in CategoryRow but the formula is
+  // simple enough to test as a pure function: `planned > 0
+  // && planned !== recurringAmount`. The three corner
+  // cases are below; the helper itself is inlined in
+  // CategoryRow and is exercised end-to-end by the convex
+  // budget tree tests.
+  const detect = (planned: number, recurringAmount: number) =>
+    planned > 0 && planned !== recurringAmount;
+
+  it('flags pure recurring cells (planned === recurringAmount)', () => {
+    expect(detect(40, 40)).toBe(false);
+  });
+
+  it('flags pure one_month cells (recurring === 0, planned > 0)', () => {
+    expect(detect(50, 0)).toBe(true);
+  });
+
+  it('flags cells with both (planned > recurringAmount)', () => {
+    expect(detect(90, 40)).toBe(true);
+  });
+
+  it('does not flag empty cells (planned === recurring === 0)', () => {
+    expect(detect(0, 0)).toBe(false);
   });
 });

@@ -23,7 +23,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-
+import { Pencil } from 'lucide-react-native';
 import { t } from '@/i18n';
 import { useOptimisticConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
@@ -46,6 +46,17 @@ export type EditableBudgetCellProps = {
   isCurrent?: boolean;
   /** Whether this cell is the focused cell in the year grid. */
   isFocused?: boolean;
+  /**
+   * True when the cell's planned value comes from (or is augmented
+   * by) a `one_month` budget rule — i.e. a per-month override on
+   * top of (or instead of) the recurring rule. Detected by the
+   * year grid as `liveAmount > 0 && liveAmount !== recurringAmount`.
+   * Renders a small Pencil icon in the cell's top-right corner
+   * so the user can see at a glance which months are overrides
+   * (and therefore where to click to open the per-month editor).
+   * Categories with only a recurring rule show no icon.
+   */
+  hasOneMonth?: boolean;
   /** Arrow-key handler (Phase 4b). The cell invokes this for
    *  ←/→/↑/↓ when it has focus. */
   onMove?: (direction: 'left' | 'right' | 'up' | 'down') => void;
@@ -63,6 +74,7 @@ export function EditableBudgetCell({
   recurringAmount = 0,
   isCurrent = false,
   isFocused = false,
+  hasOneMonth = false,
   onMove,
   onEnter,
 }: EditableBudgetCellProps) {
@@ -340,6 +352,14 @@ export function EditableBudgetCell({
           ) : null}
         </View>
       </Pressable>
+      {hasOneMonth ? (
+        <Pencil
+          size={11}
+          color={colors.subtext}
+          style={styles.cellOneMonthIcon}
+          pointerEvents="none"
+        />
+      ) : null}
     </View>
   );
 }
@@ -375,6 +395,11 @@ const styles = StyleSheet.create({
   },
   cellText: {
     fontVariant: ['tabular-nums'],
+  },
+  cellOneMonthIcon: {
+    position: 'absolute',
+    top: 2,
+    right: 3,
   },
   input: {
     minHeight: 32,

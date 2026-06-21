@@ -27,7 +27,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { ChevronRight, Plus } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react-native';
 
 import { t } from '@/i18n';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
@@ -50,6 +50,7 @@ import { RuleTypePickerModal } from '../create/RuleTypePickerModal';
 import { EditableBudgetCell } from './EditableBudgetCell';
 import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
 import { SummaryBlock } from './SummaryBlock';
+import { buildRowLayout } from './yearGridLayout';
 
 const CELL_WIDTH = 86;
 const NAME_COLUMN_WIDTH = 200;
@@ -81,7 +82,14 @@ function chevronIcon(expanded: boolean): string {
 
 type SectionRows = {
   pillar: Pillar;
-  nodes: BudgetTreeNode[];
+  // Depth-first-ordered rows for this pillar. Each row carries
+  // the node plus its visual depth (0 = pillar-root, 1+ =
+  // nested under a parent). Parents and leaves are interleaved
+  // so the table reads as a tree, with children indented under
+  // their parent. Collapsed parents appear with no descendants
+  // — the parent row itself stays in the list and shows the
+  // aggregated value.
+  nodes: Array<{ node: BudgetTreeNode; depth: number }>;
 };
 
 export type YearGridViewProps = {
@@ -147,6 +155,27 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
       return next;
     });
   }, []);
+
+  // Per-parent disclosure state for the hierarchical view. A
+  // parent whose id is in this set has its children hidden
+  // (the parent itself stays visible — its row shows the
+  // aggregated value across all descendants). Default is
+  // empty (everything expanded). Local to the view, not
+  // persisted — the user re-expands on each visit.
+  const [collapsedParents, setCollapsedParents] = useState<
+    Set<Id<'finance_categories'>>
+  >(new Set());
+  const toggleParent = useCallback(
+    (categoryId: Id<'finance_categories'>) => {
+      setCollapsedParents((prev) => {
+        const next = new Set(prev);
+        if (next.has(categoryId)) next.delete(categoryId);
+        else next.add(categoryId);
+        return next;
+      });
+    },
+    [],
+  );
 
   // Pillar-scoped `+` create flow. Phase 7a: the `+`
   // icons in the section headers call
@@ -244,24 +273,48 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
   }, []);
 
   // Visible row order across all expanded sections. Used by
-  // the up/down handlers to walk the (row, col) grid.
+  // the up/down handlers to walk the (row, col) grid. The
+  // order matches the rendered depth-first layout: pillars
+  // in canonical order, then per-pillar depth-first with
+  // children of collapsed parents skipped. Tied to the same
+  // shape month the row layout uses so the keyboard order
+  // stays in sync with what the user sees on screen.
   const visibleRowOrder = useMemo(() => {
-    // We only build this after grid loads. If the grid is
-    // still loading, return [] and the handlers are no-ops.
     if (!grid) return [];
     const months = grid.months;
     const firstMonthWithData = months.find((m) => {
       const t = grid.byMonth[m];
-      return t && t.nodes.filter((n) => !n.isContainer).length > 0;
+      return t && t.nodes.filter((n) => n.planned > 0 || n.realized !== 0).length > 0;
     });
     if (!firstMonthWithData) return [];
-    const visible = grid.byMonth[firstMonthWithData].nodes.filter(
-      (n) => !n.isContainer,
+    const shapeNodes = grid.byMonth[firstMonthWithData].nodes.filter(
+      (n) => n.planned > 0 || n.realized !== 0,
     );
-    return PILLAR_ORDER
-      .map((pillar) => visible.filter((n) => n.pillar === pillar).map((n) => n.categoryId))
-      .flat();
-  }, [grid]);
+    const shapeByCategoryId: Record<string, BudgetTreeNode> = {};
+    for (const n of shapeNodes) shapeByCategoryId[n.categoryId] = n;
+    const order: string[] = [];
+    const visit = (node: BudgetTreeNode) => {
+      order.push(node.categoryId);
+      if (collapsedParents.has(node.categoryId as Id<'finance_categories'>)) {
+        return;
+      }
+      for (const childId of node.childIds) {
+        const child = shapeByCategoryId[childId];
+        if (child) visit(child);
+      }
+    };
+    for (const pillar of PILLAR_ORDER) {
+      const pillarNodes = shapeNodes.filter((n) => n.pillar === pillar);
+      for (const node of pillarNodes) {
+        const parentId = node.parentId;
+        const parentInShape =
+          parentId !== undefined && shapeByCategoryId[parentId] !== undefined;
+        if (parentInShape) continue;
+        visit(node);
+      }
+    }
+    return order;
+  }, [grid, collapsedParents]);
 
   const onMove = useCallback(
     (
@@ -307,13 +360,22 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
   // we'll use to build the row layout. We walk all 12 months
   // and pick the one with the most non-container categories.
   // If the user has no data at all, fall back to a "—"
-  // empty state.
+  // Shape month: the month with the most data-having categories.
+  // We include all categories (containers + non-containers) so
+  // parent categories (e.g. "coche") make it into the row
+  // layout. The engine's `planned` and `realized` on a parent
+  // already aggregate over descendants, so filtering by
+  // `planned > 0 || realized !== 0` picks up every category
+  // that contributes to any month — a parent is included as
+  // soon as one of its children has data.
   let shapeMonthKey: string | null = null;
   let shapeNodes: BudgetTreeNode[] = [];
   for (const m of grid.months) {
     const tree = grid.byMonth[m];
     if (!tree) continue;
-    const visible = tree.nodes.filter((n) => !n.isContainer);
+    const visible = tree.nodes.filter(
+      (n) => n.planned > 0 || n.realized !== 0,
+    );
     if (visible.length > shapeNodes.length) {
       shapeNodes = visible;
       shapeMonthKey = m;
@@ -328,15 +390,22 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
     );
   }
 
-  // Group the shape nodes by pillar. The pillar is on the
-  // node (engine-derived). The section order is the canonical
-  // pillar order; we skip empty sections.
-  const sections: SectionRows[] = PILLAR_ORDER
-    .map((pillar) => ({
+  // Group the shape nodes by pillar AND depth-first-order them
+  // for the hierarchical view. The pillar is on the node
+  // (engine-derived). The section order is the canonical pillar
+  // order; we skip empty sections.
+  const shapeByCategoryId: Record<string, BudgetTreeNode> = {};
+  for (const n of shapeNodes) shapeByCategoryId[n.categoryId] = n;
+  const sections: SectionRows[] = PILLAR_ORDER.map((pillar) => {
+    const pillarNodes = shapeNodes.filter((n) => n.pillar === pillar);
+    return {
       pillar,
-      nodes: shapeNodes.filter((n) => n.pillar === pillar),
-    }))
-    .filter((s) => s.nodes.length > 0);
+      // Depth-first traversal (parent before children).
+      // Children of a collapsed parent are skipped — the
+      // parent row stays visible with its aggregated value.
+      nodes: buildRowLayout(pillarNodes, shapeByCategoryId, collapsedParents),
+    };
+  }).filter((s) => s.nodes.length > 0);
 
   return (
     <View style={styles.container}>
@@ -460,7 +529,7 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
                     </Pressable>
                   </Pressable>
                   {expanded
-                    ? section.nodes.map((node) => {
+                    ? section.nodes.map(({ node, depth }) => {
                         // The frontend mirror of BudgetTreeNode
                         // types `categoryId` as `string`; the
                         // Set expects the branded Id. Cast at the
@@ -469,32 +538,81 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
                         const hasRule = categoriesWithRules.has(
                           node.categoryId as Id<'finance_categories'>,
                         );
-                        // Only render the click affordance
-                        // (chevron + Pressable) when there's a
-                        // rule to edit. Categories with no rule
-                        // stay as a plain name cell — there's
-                        // nothing to open, and the `+` icon in
-                        // the section header is the entry
-                        // point for creating one.
-                        const editable = hasRule && onEditCategory !== undefined;
-                        const handlePress = editable
-                          ? () =>
-                              onEditCategory!(
-                                node.categoryId as Id<'finance_categories'>,
+                        const isParent = node.childIds.length > 0;
+                        const isCollapsed = collapsedParents.has(
+                          node.categoryId as Id<'finance_categories'>,
+                        );
+
+                        // Three click modes:
+                        //   1. Parent (any node with children) →
+                        //      toggle disclosure. The container
+                        //      may or may not have its own rule;
+                        //      either way, the meaningful action
+                        //      on a parent row is to reveal/hide
+                        //      its children, not to open the
+                        //      form for the (possibly missing)
+                        //      parent's own rule.
+                        //   2. Leaf with rule → open the edit
+                        //      modal via `onEditCategory`.
+                        //   3. Leaf without rule → no chevron,
+                        //      no pressable. The `+` icon in the
+                        //      section header is the create entry
+                        //      point.
+                        let chevron: React.ReactNode = null;
+                        let handlePress: (() => void) | undefined;
+                        let a11yLabel: string | undefined;
+                        if (isParent) {
+                          chevron = isCollapsed ? (
+                            <ChevronRight
+                              size={16}
+                              color={colors.subtext}
+                              style={styles.nameCellChevron}
+                            />
+                          ) : (
+                            <ChevronDown
+                              size={16}
+                              color={colors.subtext}
+                              style={styles.nameCellChevron}
+                            />
+                          );
+                          handlePress = () =>
+                            toggleParent(
+                              node.categoryId as Id<'finance_categories'>,
+                            );
+                          a11yLabel = isCollapsed
+                            ? t('finance.year_grid_disclose_expand_a11y').replace(
+                                '{category}',
+                                node.name,
                               )
-                          : undefined;
+                            : t('finance.year_grid_disclose_collapse_a11y').replace(
+                                '{category}',
+                                node.name,
+                              );
+                        } else if (hasRule && onEditCategory !== undefined) {
+                          chevron = (
+                            <ChevronRight
+                              size={16}
+                              color={colors.subtext}
+                              style={styles.nameCellChevron}
+                            />
+                          );
+                          handlePress = () =>
+                            onEditCategory(
+                              node.categoryId as Id<'finance_categories'>,
+                            );
+                          a11yLabel = t(
+                            'finance.year_grid_edit_rule_a11y',
+                          ).replace('{category}', node.name);
+                        }
+
+                        const interactive = handlePress !== undefined;
                         return (
                           <Pressable
                             key={node.categoryId}
                             onPress={handlePress}
-                            disabled={!editable}
-                            accessibilityRole={editable ? 'button' : undefined}
-                            accessibilityLabel={
-                              editable
-                                ? t('finance.year_grid_edit_rule_a11y')
-                                    .replace('{category}', node.name)
-                                : undefined
-                            }
+                            disabled={!interactive}
+                            accessibilityRole={interactive ? 'button' : undefined}
+                            accessibilityLabel={a11yLabel}
                             style={[
                               styles.nameCell,
                               {
@@ -503,7 +621,7 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
                                 borderColor: colors.border,
                                 backgroundColor: colors.card,
                               },
-                              editable ? styles.nameCellClickable : null,
+                              interactive ? styles.nameCellClickable : null,
                             ]}
                           >
                             <View
@@ -512,19 +630,27 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
                                 { backgroundColor: node.color ?? PILLAR_COLORS[section.pillar] },
                               ]}
                             />
+                            {/* Depth-based indent. The color
+                                bar stays at a fixed left margin
+                                so the indentation comes from the
+                                row's name text + chevron, not
+                                from shifting the bar. */}
+                            <View
+                              style={{
+                                width: depth * 16,
+                                flexShrink: 0,
+                              }}
+                            />
                             <Body
                               numberOfLines={1}
-                              style={styles.nameCellText}
+                              style={[
+                                styles.nameCellText,
+                                isParent ? styles.nameCellTextParent : null,
+                              ]}
                             >
                               {node.name}
                             </Body>
-                            {editable ? (
-                              <ChevronRight
-                                size={16}
-                                color={colors.subtext}
-                                style={styles.nameCellChevron}
-                              />
-                            ) : null}
+                            {chevron}
                           </Pressable>
                         );
                       })
@@ -610,7 +736,7 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
                     </Caption>
                   </View>
                   {expanded
-                    ? section.nodes.map((node) => (
+                    ? section.nodes.map(({ node }) => (
                         <CategoryRow
                           key={node.categoryId}
                           node={node}
@@ -624,7 +750,11 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
                       ))
                     : null}
                   {expanded ? (
-                    <SubtotalCells pillar={section.pillar} grid={grid} />
+                    <SubtotalCells
+                      pillar={section.pillar}
+                      grid={grid}
+                      collapsedParents={collapsedParents}
+                    />
                   ) : null}
                 </View>
               );
@@ -710,6 +840,16 @@ function CategoryRow({
         const isCurrent = m === currentMonthKey;
         const recurringAmount =
           recurring?.byCategoryMonth[node.categoryId]?.[m] ?? 0;
+        // one_month detection: a cell carries a per-month
+        // override (with or without a recurring underneath)
+        // iff the planned value differs from the recurring
+        // value. Pure-recurring cells have planned ===
+        // recurringAmount; pure-one_month cells have
+        // recurringAmount === 0 and planned > 0; a cell
+        // with both has planned > recurringAmount. All three
+        // cases collapse to `planned > 0 && planned !==
+        // recurringAmount`.
+        const hasOneMonth = planned > 0 && planned !== recurringAmount;
         const pillar = (node.pillar ?? 'expense') as Pillar;
         const cellKey = { row: node.categoryId, col: m };
         return (
@@ -720,6 +860,7 @@ function CategoryRow({
             pillar={pillar}
             liveAmount={planned}
             recurringAmount={recurringAmount}
+            hasOneMonth={hasOneMonth}
             isCurrent={isCurrent}
             isFocused={
               focusedCell?.row === cellKey.row && focusedCell?.col === cellKey.col
@@ -778,29 +919,72 @@ function SubtotalRow({
 function SubtotalCells({
   pillar,
   grid,
+  collapsedParents,
 }: {
   pillar: Pillar;
   grid: NonNullable<ReturnType<typeof useBudgetYearGrid>['grid']>;
+  /**
+   * Disclosure state from `YearGridView`. The subtotal must
+   * NOT double-count a parent's own data when its children are
+   * visible (and conversely must include the parent's aggregate
+   * when its children are hidden). We compute the "visible
+   * leaves" set on the fly from the tree — for each month,
+   * the subtotal sums `planned` over nodes that are either a
+   * leaf (`childIds.length === 0`) or a parent whose id is in
+   * `collapsedParents`.
+   */
+  collapsedParents: ReadonlySet<Id<'finance_categories'>>;
 }) {
   const { colors } = useTheme();
-  // Sum the section's planned across all categories in each
-  // month. We use the same `byCategoryId` lookup as the
-  // section, so the subtotal matches the row totals by
-  // construction. Read the year tree per-month; for each
-  // month, sum `planned` over the visible non-container
-  // nodes whose pillar matches.
+  // Sum the section's planned across "visible leaves" in each
+  // month. The engine's `planned` on a parent is the aggregate
+  // over descendants; counting the parent AND its children
+  // would double-count, so we walk the same per-section
+  // hierarchy used for rendering and accumulate only the rows
+  // that are "leaves in the visible tree" (real leaves or
+  // collapsed parents). The result is invariant under
+  // disclosure state — a collapsed parent's row contributes
+  // its own aggregate, an expanded parent's row is excluded
+  // and its children contribute their own values, and the sum
+  // is the same either way.
   const monthSums = useMemo(() => {
     return grid.months.map((m) => {
       const tree = grid.byMonth[m];
       if (!tree) return 0;
       let sum = 0;
+      const visit = (node: BudgetTreeNode) => {
+        const isParent = node.childIds.length > 0;
+        if (isParent) {
+          if (collapsedParents.has(node.categoryId as Id<'finance_categories'>)) {
+            // Collapsed parent: count its aggregate, skip
+            // children (they would double-count).
+            sum += node.planned;
+            return;
+          }
+          // Expanded parent: skip the parent (its children
+          // will be summed), recurse into children.
+          for (const childId of node.childIds) {
+            const child = tree.byCategoryId[childId];
+            if (child) visit(child);
+          }
+          return;
+        }
+        // Leaf: count it.
+        sum += node.planned;
+      };
+      // Roots = pillar nodes whose parent is not in the tree
+      // (or who have no parent). Same rule as the row layout.
       for (const n of tree.nodes) {
-        if (n.isContainer) continue;
-        if (n.pillar === pillar) sum += n.planned;
+        if (n.pillar !== pillar) continue;
+        const parentId = n.parentId;
+        const parentInTree =
+          parentId !== undefined && tree.byCategoryId[parentId] !== undefined;
+        if (parentInTree) continue;
+        visit(n);
       }
       return sum;
     });
-  }, [grid, pillar]);
+  }, [grid, pillar, collapsedParents]);
   const yearTotal = useMemo(
     () => monthSums.reduce((acc, v) => acc + v, 0),
     [monthSums],
@@ -964,6 +1148,13 @@ const styles = StyleSheet.create({
   },
   nameCellText: {
     flex: 1,
+  },
+  // Subtle visual hint that a row is a parent (has children).
+  // The chevron is the primary affordance, but a slightly
+  // heavier font weight helps the table read as a tree when
+  // many rows are expanded.
+  nameCellTextParent: {
+    fontWeight: '600',
   },
   nameCellChevron: {
     marginLeft: 6,
