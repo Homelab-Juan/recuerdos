@@ -975,4 +975,115 @@ describe("getBudgetTree (bubble redesign)", () => {
     expect(june.byCategoryId[christmasId]!.isContainer).toBe(true);
     expect(june.expenseCategoryIds).not.toContain(christmasId);
   });
+
+  // Regression: the engine must prefer the explicit
+  // `monthOfYear` field over `createdAt` for yearly rules. The
+  // previous behavior was to derive the target month from
+  // `createdAt`, which made the month an implicit
+  // side-effect of when the user happened to create the rule.
+  // The form now sends `monthOfYear` explicitly so the user
+  // can pick the target month (e.g. August for "Impuesto
+  // coche") regardless of when they tap Create. Set
+  // `createdAt` to a date in a DIFFERENT month (January) to
+  // prove the new field wins.
+  it("prefers monthOfYear over createdAt for yearly rules", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+    const JANUARY_CREATED_AT = Date.UTC(2026, 0, 15); // Jan 15
+    const catId = await insertCategory(t, { userId, name: "Impuesto coche" });
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: catId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 50,
+        frequency: "yearly",
+        monthOfYear: 8, // explicit August — should win over January
+        isActive: true,
+        isDeleted: false,
+        createdAt: JANUARY_CREATED_AT,
+        updatedAt: JANUARY_CREATED_AT,
+      }),
+    );
+
+    // August — the explicit month — applies the full amount.
+    const august = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-08",
+        scope: "personal",
+      });
+    expect(august.byCategoryId[catId]!.planned).toBe(50);
+
+    // January — the createdAt month — does NOT apply, even
+    // though the rule was created in January. The
+    // monthOfYear field overrides the implicit behaviour.
+    const january = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-01",
+        scope: "personal",
+      });
+    expect(january.byCategoryId[catId]!.planned).toBe(0);
+
+    // And the rule recurs every year, just like before.
+    const augustNextYear = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2027-08",
+        scope: "personal",
+      });
+    expect(augustNextYear.byCategoryId[catId]!.planned).toBe(50);
+  });
+
+  it("re-targets a yearly rule when monthOfYear is updated", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+    const catId = await insertCategory(t, { userId, name: "Seguro" });
+    const asUser = t.withIdentity({ subject: userId });
+
+    // Create a yearly rule anchored to March.
+    const createResult = await asUser.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId: catId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "yearly",
+        monthOfYear: 3,
+      },
+    );
+    const ruleId = createResult.id;
+
+    // March applies the full amount; June doesn't.
+    const march = await asUser.query(api.finance.budgetTree.getBudgetTree, {
+      monthKey: "2026-03",
+      scope: "personal",
+    });
+    expect(march.byCategoryId[catId]!.planned).toBe(100);
+    const june = await asUser.query(api.finance.budgetTree.getBudgetTree, {
+      monthKey: "2026-06",
+      scope: "personal",
+    });
+    expect(june.byCategoryId[catId]!.planned).toBe(0);
+
+    // Re-target to June.
+    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId,
+      monthOfYear: 6,
+    });
+
+    const juneAfter = await asUser.query(api.finance.budgetTree.getBudgetTree, {
+      monthKey: "2026-06",
+      scope: "personal",
+    });
+    expect(juneAfter.byCategoryId[catId]!.planned).toBe(100);
+    const marchAfter = await asUser.query(api.finance.budgetTree.getBudgetTree, {
+      monthKey: "2026-03",
+      scope: "personal",
+    });
+    expect(marchAfter.byCategoryId[catId]!.planned).toBe(0);
+  });
 });

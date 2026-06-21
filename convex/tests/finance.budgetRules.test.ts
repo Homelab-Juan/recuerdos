@@ -481,3 +481,185 @@ describe("finance_goals CRUD (PR 5)", () => {
     expect(after?.isActive).toBe(false);
   });
 });
+
+describe("finance_budget_rules monthOfYear (yearly rules)", () => {
+  // Regression: the form's datepicker sends an explicit
+  // `monthOfYear` for yearly rules so the user can target any
+  // month (e.g. August for "Impuesto coche") regardless of
+  // when they tap Create. The mutation must accept and store
+  // the field, and the engine reads it back. The earlier
+  // behavior derived the month implicitly from `createdAt`,
+  // which made the form's datepicker impossible to wire up.
+  it("stores monthOfYear on create when frequency is yearly", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const result = await asUser.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "yearly",
+        monthOfYear: 8,
+      },
+    );
+
+    const row = await t.run(async (ctx) => ctx.db.get(result.id));
+    expect(row?.monthOfYear).toBe(8);
+    expect(row?.frequency).toBe("yearly");
+  });
+
+  it("rejects monthOfYear out of range for a yearly rule", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.createBudgetRule, {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "yearly",
+        monthOfYear: 13,
+      }),
+    ).rejects.toThrow(/Mes inválido/i);
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.createBudgetRule, {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "yearly",
+        monthOfYear: 0,
+      }),
+    ).rejects.toThrow(/Mes inválido/i);
+  });
+
+  it("does not require monthOfYear for non-yearly frequencies", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const result = await asUser.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "monthly",
+      },
+    );
+
+    const row = await t.run(async (ctx) => ctx.db.get(result.id));
+    expect(row?.monthOfYear).toBeUndefined();
+  });
+
+  it("updates monthOfYear on an existing yearly rule", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const created = await asUser.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "yearly",
+        monthOfYear: 3,
+      },
+    );
+    expect(
+      (await t.run(async (ctx) => ctx.db.get(created.id)))?.monthOfYear,
+    ).toBe(3);
+
+    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId: created.id,
+      monthOfYear: 10,
+    });
+
+    expect(
+      (await t.run(async (ctx) => ctx.db.get(created.id)))?.monthOfYear,
+    ).toBe(10);
+  });
+
+  // Regression: a yearly rule anchored to August must NOT
+  // block a new yearly rule anchored to March on the same
+  // category — they're different budgets. The earlier
+  // idempotency keyed on (user, category, pillar, kind) only,
+  // which would have made the second create return the
+  // existing August rule's id instead of inserting a new row.
+  it("allows two yearly rules on the same category for different months", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const august = await asUser.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "yearly",
+        monthOfYear: 8,
+      },
+    );
+    const march = await asUser.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 50,
+        frequency: "yearly",
+        monthOfYear: 3,
+      },
+    );
+
+    expect(august.id).not.toBe(march.id);
+
+    const augustRow = await t.run(async (ctx) => ctx.db.get(august.id));
+    const marchRow = await t.run(async (ctx) => ctx.db.get(march.id));
+    expect(augustRow?.monthOfYear).toBe(8);
+    expect(marchRow?.monthOfYear).toBe(3);
+  });
+
+  // The earlier idempotency still holds for non-yearly
+  // kinds: a second monthly rule on the same category
+  // returns the existing one (no duplicate row inserted).
+  it("still dedupes non-yearly rules on the same (user, category, pillar, kind)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const first = await asUser.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "monthly",
+      },
+    );
+    const second = await asUser.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "monthly",
+      },
+    );
+    expect(first.id).toBe(second.id);
+  });
+});

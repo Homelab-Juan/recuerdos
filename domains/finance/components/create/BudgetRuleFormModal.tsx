@@ -3,6 +3,7 @@ import type { Id } from "@/lib/convex/queries";
 import { Body, Input } from "@/ui/components";
 import { useTheme } from "@/ui/theme";
 import { ChipGroup } from "@/ui/components/sheets/ChipGroup";
+import { DatePickerField } from "@/ui/components/sheets/DatePickerField";
 import { PickerField } from "@/ui/components/sheets/PickerField";
 import { Sheet } from "@/ui/components/sheets/Sheet";
 import { SheetSection } from "@/ui/components/sheets/SheetSection";
@@ -30,9 +31,18 @@ export type BudgetRuleFormModalProps = {
   onArchive?: () => Promise<boolean> | boolean;
 };
 
+// The global + flow only offers two recurring options for
+// budget rules: monthly (default) and yearly. Weekly is
+// intentionally not offered here — it was removed because
+// weekly budgets are noisy in the bubble view (4 bubbles per
+// category per month) and not a real-world budget rhythm
+// (people plan in months or years, not weeks). The engine
+// still accepts weekly (legacy rules keep working) and the
+// recurrence form (`useRecurringForm`) still offers it, so
+// the option isn't gone from the data model — just from
+// this particular entry point.
 const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
   { value: "monthly", label: t("finance.frequency_monthly") },
-  { value: "weekly", label: t("finance.frequency_weekly") },
   { value: "yearly", label: t("finance.frequency_yearly") },
 ];
 
@@ -153,6 +163,16 @@ export function BudgetRuleFormModal({
             value={form.frequency}
             onChange={(value) => form.setFrequency(value)}
             selectedTint={colors.primary}
+          />
+        </SheetSection>
+      ) : null}
+
+      {currentKind === "fixed" && form.frequency === "yearly" && "monthOfYearDayKey" in form ? (
+        <SheetSection label={t("finance.month_of_year")}>
+          <DatePickerField
+            value={form.monthOfYearDayKey}
+            onChange={(dayKey) => form.setMonthOfYearDayKey(dayKey)}
+            placeholder={t("finance.select_month")}
           />
         </SheetSection>
       ) : null}

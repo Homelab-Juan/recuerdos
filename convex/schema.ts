@@ -652,6 +652,11 @@ const schema = defineSchema({
     // for fixed/goal rules. The engine treats one_month rules with a
     // non-matching monthKey as zero-planned for the queried month.
     monthKey: v.optional(v.string()),
+    // Target month (1-12) for yearly / intervalYears fixed rules.
+    // Optional: legacy rules predating this field fall back to
+    // `createdAt`. The engine applies the rule's full amount in
+    // that month of every year, and zero in other months.
+    monthOfYear: v.optional(v.number()),
     isActive: v.boolean(),
     isDeleted: v.boolean(),
     createdAt: v.number(),

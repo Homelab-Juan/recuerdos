@@ -418,17 +418,18 @@ function computePlannedForRule(
 ): number {
   if (r.kind === "fixed" && r.amount != null && r.frequency) {
     const freq = r.frequency as RecurringFrequency;
-    // Yearly rules apply the full amount in the month the rule
-    // was created (e.g. "set in August → 30 only in August each
-    // year") rather than spreading it across 12 months. We use
-    // `r.createdAt` as the source of truth for the target month
-    // because the `finance_budget_rules` schema doesn't carry a
-    // dedicated `monthOfYear` field. For `intervalYears`, the
-    // same rule applies but the year must also match the
-    // interval cadence — for now we only honour the month
-    // match (intervalYears is rare in practice).
+    // Yearly rules apply the full amount in the rule's target
+    // month every year (e.g. "30 in August each year") rather
+    // than spreading it across 12 months. The target month
+    // comes from the explicit `monthOfYear` field when set
+    // (the form-driven path); for legacy rules that predate
+    // the field we fall back to the month the rule was
+    // created in. For `intervalYears`, the year must also
+    // match the interval cadence — for now we only honour the
+    // month match (intervalYears is rare in practice).
     if (freq === "yearly" || freq === "intervalYears") {
-      const ruleMonth = new Date(r.createdAt).getUTCMonth() + 1; // 1-12
+      const ruleMonth =
+        r.monthOfYear ?? new Date(r.createdAt).getUTCMonth() + 1; // 1-12
       const currentMonth = Number(monthKey.slice(5, 7));
       if (ruleMonth !== currentMonth) return 0;
       return r.amount;

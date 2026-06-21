@@ -18,6 +18,17 @@ export type UseBudgetRuleFormReturn = {
   setKind: (kind: BudgetRuleFormKind) => void;
   frequency: RecurringFrequency;
   setFrequency: (value: RecurringFrequency) => void;
+  /**
+   * The dayKey (e.g. "2026-08-15") of the picked date for a
+   * yearly rule. The form extracts the month number from
+   * this and sends it as `monthOfYear` to the mutation. The
+   * day itself is irrelevant — the engine uses just the
+   * month — but keeping a full dayKey lets us use the same
+   * `DatePickerField` as the rest of the app and gives the
+   * user familiar visual feedback (a real date).
+   */
+  monthOfYearDayKey: string | undefined;
+  setMonthOfYearDayKey: (value: string | undefined) => void;
   error: string | null;
   isSubmitting: boolean;
   handleSubmit: () => Promise<boolean>;
@@ -29,7 +40,20 @@ const INITIAL_STATE = {
   amount: "",
   kind: "fixed" as BudgetRuleFormKind,
   frequency: "monthly" as RecurringFrequency,
+  monthOfYearDayKey: undefined as string | undefined,
 };
+
+/**
+ * Extracts the month number (1-12) from a dayKey
+ * ("YYYY-MM-DD"). Returns undefined if the input is not a
+ * valid dayKey.
+ */
+function dayKeyToMonth(dayKey: string | undefined): number | undefined {
+  if (!dayKey) return undefined;
+  const month = Number(dayKey.slice(5, 7));
+  if (!Number.isInteger(month) || month < 1 || month > 12) return undefined;
+  return month;
+}
 
 export function useBudgetRuleForm(
   pillar: FinancePillar,
@@ -45,6 +69,9 @@ export function useBudgetRuleForm(
   const [frequency, setFrequency] = useState<RecurringFrequency>(
     INITIAL_STATE.frequency,
   );
+  const [monthOfYearDayKey, setMonthOfYearDayKey] = useState<
+    string | undefined
+  >(INITIAL_STATE.monthOfYearDayKey);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -53,6 +80,7 @@ export function useBudgetRuleForm(
     setAmount(INITIAL_STATE.amount);
     setKind(INITIAL_STATE.kind);
     setFrequency(INITIAL_STATE.frequency);
+    setMonthOfYearDayKey(INITIAL_STATE.monthOfYearDayKey);
     setError(null);
   }, [preselectedCategoryId]);
 
@@ -66,6 +94,13 @@ export function useBudgetRuleForm(
       setError("Importe inválido");
       return false;
     }
+    if (kind === "fixed" && frequency === "yearly") {
+      const month = dayKeyToMonth(monthOfYearDayKey);
+      if (month === undefined) {
+        setError("Selecciona el mes del año");
+        return false;
+      }
+    }
     setIsSubmitting(true);
     setError(null);
     try {
@@ -77,12 +112,15 @@ export function useBudgetRuleForm(
           amount: parsed,
         });
       } else {
+        const monthOfYear =
+          frequency === "yearly" ? dayKeyToMonth(monthOfYearDayKey) : undefined;
         await createRule({
           categoryId,
           pillar,
           kind: "fixed",
           amount: parsed,
           frequency,
+          ...(monthOfYear !== undefined ? { monthOfYear } : {}),
         });
       }
       resetForm();
@@ -94,7 +132,7 @@ export function useBudgetRuleForm(
     } finally {
       setIsSubmitting(false);
     }
-  }, [amount, categoryId, createRule, frequency, kind, pillar, resetForm]);
+  }, [amount, categoryId, createRule, frequency, kind, monthOfYearDayKey, pillar, resetForm]);
 
   return {
     pillar,
@@ -106,6 +144,8 @@ export function useBudgetRuleForm(
     setKind,
     frequency,
     setFrequency,
+    monthOfYearDayKey,
+    setMonthOfYearDayKey,
     error,
     isSubmitting,
     handleSubmit,

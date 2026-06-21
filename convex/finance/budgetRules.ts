@@ -155,6 +155,11 @@ export const createBudgetRule = mutation({
     frequency: v.optional(recurringFrequencyValidator),
     goalId: v.optional(v.id("finance_goals")),
     monthKey: v.optional(v.string()),
+    // Target month (1-12) for yearly / intervalYears rules. The
+    // engine applies the rule's full amount in that month of every
+    // year, and zero in other months. Required when frequency is
+    // 'yearly'; ignored otherwise.
+    monthOfYear: v.optional(v.number()),
     groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
@@ -167,6 +172,21 @@ export const createBudgetRule = mutation({
       throw new Error(`Combinación pilar/tipo inválida: ${args.pillar}/${args.kind}`);
     }
     validateKindShape(args.kind, args.amount, args.frequency, args.goalId);
+    // When the form sends an explicit `monthOfYear` for a
+    // yearly rule, validate it. Leaving it undefined is
+    // allowed: the engine falls back to the rule's
+    // `createdAt`, which is the legacy behaviour and is
+    // exercised by existing tests and by rules imported from
+    // other code paths. The form's own local validation
+    // (useBudgetRuleForm) is the user-facing contract — a
+    // yearly rule from the form is never created without a
+    // `monthOfYear`.
+    if (
+      args.monthOfYear !== undefined &&
+      (args.monthOfYear < 1 || args.monthOfYear > 12)
+    ) {
+      throw new Error("Mes inválido (1-12) para una regla anual");
+    }
 
     // Accept bilateral grants on the category.
     const category = await ctx.db.get(args.categoryId);
@@ -192,13 +212,20 @@ export const createBudgetRule = mutation({
       : undefined;
 
     // Idempotency: if there's already an active rule for this
-    // (user, category, pillar, kind), return it.
+    // (user, category, pillar, kind), return it. For yearly
+    // rules, treat a row with the same `monthOfYear` as the
+    // same rule — a yearly rule anchored to August is a
+    // different budget from one anchored to March, so an
+    // existing August rule must NOT block a new March rule.
     const existing = await findActiveRule(
       ctx,
       userId,
       args.categoryId,
       args.pillar,
       args.kind,
+      args.kind === "fixed" && args.frequency === "yearly"
+        ? args.monthOfYear
+        : undefined,
     );
     if (existing) return { id: existing._id };
 
@@ -213,6 +240,7 @@ export const createBudgetRule = mutation({
       ...(args.frequency !== undefined ? { frequency: args.frequency } : {}),
       ...(args.goalId !== undefined ? { goalId: args.goalId } : {}),
       ...(monthKey !== undefined ? { monthKey } : {}),
+      ...(args.monthOfYear !== undefined ? { monthOfYear: args.monthOfYear } : {}),
       isActive: true,
       isDeleted: false,
       createdAt: now,
@@ -229,6 +257,12 @@ export const updateBudgetRule = mutation({
     ruleId: v.id("finance_budget_rules"),
     amount: v.optional(v.number()),
     frequency: v.optional(recurringFrequencyValidator),
+    /**
+     * Target month (1-12) for yearly / intervalYears rules.
+     * When supplied for a yearly rule it replaces the rule's
+     * `monthOfYear`; for non-yearly rules it is ignored.
+     */
+    monthOfYear: v.optional(v.number()),
     isActive: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
@@ -247,10 +281,20 @@ export const updateBudgetRule = mutation({
     const nextAmount = args.amount ?? rule.amount;
     const nextFrequency = args.frequency ?? rule.frequency;
     validateKindShape(rule.kind, nextAmount, nextFrequency, rule.goalId);
+    // Same lenient validation as the create path: an explicit
+    // `monthOfYear` is validated; leaving it undefined is
+    // allowed and the engine falls back to `createdAt`.
+    if (
+      args.monthOfYear !== undefined &&
+      (args.monthOfYear < 1 || args.monthOfYear > 12)
+    ) {
+      throw new Error("Mes inválido (1-12) para una regla anual");
+    }
 
     await ctx.db.patch(args.ruleId, {
       ...(args.amount !== undefined ? { amount: args.amount } : {}),
       ...(args.frequency !== undefined ? { frequency: args.frequency } : {}),
+      ...(args.monthOfYear !== undefined ? { monthOfYear: args.monthOfYear } : {}),
       ...(args.isActive !== undefined ? { isActive: args.isActive } : {}),
       updatedAt: Date.now(),
     });
@@ -395,7 +439,9 @@ export const getRuleById = query({
       frequency: rule.frequency,
       goalId: rule.goalId,
       monthKey: rule.monthKey,
+      monthOfYear: rule.monthOfYear,
       isActive: rule.isActive,
+      createdAt: rule.createdAt,
     };
   },
 });
@@ -408,6 +454,16 @@ async function findActiveRule(
   categoryId: Id<"finance_categories">,
   pillar: string,
   kind: "fixed" | "goal" | "one_month",
+  /**
+   * For yearly rules, scope the idempotency check to the
+   * rule's `monthOfYear` so a yearly rule anchored to August
+   * does not block a new yearly rule anchored to March on
+   * the same category. Pass `undefined` for non-yearly
+   * rules (or for yearly rules when you want the legacy
+   * "one rule per (user, category, pillar, kind)"
+   * semantics).
+   */
+  monthOfYear?: number,
 ): Promise<Doc<"finance_budget_rules"> | null> {
   const all = await ctx.db
     .query("finance_budget_rules")
@@ -418,7 +474,9 @@ async function findActiveRule(
   return (
     all.find(
       (r: Doc<"finance_budget_rules">) =>
-        r.categoryId === categoryId && r.kind === kind,
+        r.categoryId === categoryId &&
+        r.kind === kind &&
+        (monthOfYear === undefined || r.monthOfYear === monthOfYear),
     ) ?? null
   );
 }
