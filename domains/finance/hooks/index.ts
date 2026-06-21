@@ -6,6 +6,8 @@ export { useBudgetTree } from './useBudgetTree';
 export type { BudgetTree, BudgetTreeNode, UseBudgetTreeResult } from './useBudgetTree';
 export { useBudgetYearGrid } from './useBudgetYearGrid';
 export type { BudgetYearGrid, UseBudgetYearGridResult } from './useBudgetYearGrid';
+export { useRecurringYearGrid } from './useRecurringYearGrid';
+export type { RecurringYearGrid, UseRecurringYearGridResult } from './useRecurringYearGrid';
 export { useEditBudgetRuleForm } from './useEditBudgetRuleForm';
 export type { EditableRule, UseEditBudgetRuleFormReturn } from './useEditBudgetRuleForm';
 export { useCategoryForm } from './useCategoryForm';

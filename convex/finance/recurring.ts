@@ -6,6 +6,8 @@ import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
 import { listFinanceTransactionsInMonth } from "./transactionHelpers";
+import { expectedOccurrencesInMonth } from "./presupuestoEngine";
+import { monthsInYear } from "./monthKeys";
 
 const RECURRING_KINDS = ["income", "expense"] as const;
 const RECURRING_KIND_SET = new Set<string>(RECURRING_KINDS);
@@ -418,5 +420,74 @@ export const listRecurring = query({
       });
 
     return { recurring: rows };
+  },
+});
+
+/**
+ * Year-shaped projection of the recurring rows. For each
+ * active recurring, computes the projected amount for each
+ * month of `year` using the same `expectedOccurrencesInMonth`
+ * kernel the engine uses for the per-month "pending"
+ * contribution. Aggregates by `(categoryId, monthKey)`.
+ *
+ * The output is what the Year Budget Grid View renders as
+ * the muted sub-line under each budgeted cell — "what's
+ * scheduled to recur" for that category and month.
+ *
+ * The amounts are always non-negative (the engine treats
+ * income as positive and expense as positive here, and the
+ * sign convention is applied at the call site — same as
+ * the engine's per-month projection in `budgetTree.ts`).
+ */
+export const getRecurringYearProjection = query({
+  args: {
+    year: v.number(),
+    scope: v.union(
+      v.literal("personal"),
+      v.literal("group"),
+      v.literal("all"),
+      v.literal("shared"),
+    ),
+    groupId: v.optional(v.id("finance_groups")),
+  },
+  handler: async (ctx, args): Promise<{
+    byCategoryMonth: Record<string, Record<string, number>>;
+    yearTotalByCategory: Record<string, number>;
+  }> => {
+    const userId = await requireAuth(ctx);
+    if (!userId) {
+      return { byCategoryMonth: {}, yearTotalByCategory: {} };
+    }
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const scopeArgs = { scope: args.scope, groupId: args.groupId };
+    const recurrings = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs);
+
+    const today = new Date();
+    const months = monthsInYear(args.year);
+
+    const byCategoryMonth: Record<string, Record<string, number>> = {};
+    const yearTotalByCategory: Record<string, number> = {};
+
+    for (const r of recurrings) {
+      if (r.isDeleted || !r.isActive) continue;
+      // Loan-attached recurrings are excluded from the
+      // engine's "pending" projection (see `budgetTree.ts`).
+      // Mirror the same exclusion here.
+      if (r.loanId) continue;
+      for (const monthKey of months) {
+        const occurrences = expectedOccurrencesInMonth(r, monthKey, today);
+        if (occurrences === 0) continue;
+        const amount = r.amount * occurrences;
+        if (!byCategoryMonth[r.categoryId]) {
+          byCategoryMonth[r.categoryId] = {};
+        }
+        const cell = byCategoryMonth[r.categoryId];
+        cell[monthKey] = (cell[monthKey] ?? 0) + amount;
+        yearTotalByCategory[r.categoryId] =
+          (yearTotalByCategory[r.categoryId] ?? 0) + amount;
+      }
+    }
+
+    return { byCategoryMonth, yearTotalByCategory };
   },
 });

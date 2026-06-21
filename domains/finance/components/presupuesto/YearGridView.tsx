@@ -34,6 +34,7 @@ import { useTheme } from '@/ui/theme';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { useBudgetYearGrid } from '../../hooks/useBudgetYearGrid';
+import { useRecurringYearGrid } from '../../hooks/useRecurringYearGrid';
 import { formatCellAmount, formatFinanceMonthLabel } from '../../utils';
 import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
 
@@ -78,6 +79,7 @@ export type YearGridViewProps = {
 export function YearGridView({ year: yearArg }: YearGridViewProps) {
   const { colors } = useTheme();
   const { grid, isLoading } = useBudgetYearGrid(yearArg);
+  const { recurring } = useRecurringYearGrid(yearArg);
 
   const [collapsed, setCollapsed] = useState<Set<Pillar>>(new Set());
   const togglePillar = useCallback((pillar: Pillar) => {
@@ -308,6 +310,7 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
                           key={node.categoryId}
                           node={node}
                           grid={grid}
+                          recurring={recurring}
                           currentMonthKey={grid.today.slice(0, 7)}
                         />
                       ))
