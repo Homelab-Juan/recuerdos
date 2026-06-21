@@ -79,10 +79,13 @@ export function Sheet(props: SheetProps) {
   const sheetWidth = props.width ?? defaultWidth;
   const sheetMaxHeight = props.maxHeight ?? Math.max(props.maxBodyHeight ?? 320, windowHeight - 24);
 
-  const bodyContentContainerStyle = {
-    gap: 16,
-    padding: props.bodyPadding ?? 16,
-  };
+  const bodyContentContainerStyle = React.useMemo(
+    () => ({
+      gap: 16,
+      padding: props.bodyPadding ?? 16,
+    }),
+    [props.bodyPadding],
+  );
 
   const defaultFooter = React.useMemo<React.ReactNode>(() => {
     if (props.footer) return props.footer;

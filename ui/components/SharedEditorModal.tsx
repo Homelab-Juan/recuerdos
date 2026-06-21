@@ -167,6 +167,10 @@ export function SharedEditorModal({
           }}
           style={[
             getModalSurfaceStyle(colors),
+            // flexDirection: 'column' is the React Native default, but
+            // explicit here so the layout doesn't depend on the
+            // react-native-web CSS-flex default (which is 'row').
+            { flexDirection: 'column' },
             isBottom
               ? { width: '100%', maxWidth: undefined, borderRadius: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight) }
               : { width: effectiveSheetWidth, maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight) },
@@ -212,14 +216,22 @@ export function SharedEditorModal({
               keyboardDismissMode="none"
               bounces={false}
               nestedScrollEnabled
-              style={{ flexShrink: 1 }}
+              // flex: 1 absorbs all remaining height after the header
+              // and footer; minHeight: 0 overrides the CSS-flex default
+              // `min-height: auto` (which prevents shrinking below the
+              // content's natural height on react-native-web). Without
+              // this, tall body content pushes the footer below the
+              // surface's maxHeight and the surface's overflow:hidden
+              // clips it. Yoga's native default is minHeight: 0, so
+              // this is a no-op on iOS/Android.
+              style={{ flex: 1, minHeight: 0 }}
               contentContainerStyle={[MODAL_BODY_CONTENT_STYLE, bodyContentContainerStyle]}
               showsVerticalScrollIndicator={false}
             >
               <View>{children}</View>
             </ScrollView>
           ) : (
-            <View style={[{ flexShrink: 1 }, bodyContentContainerStyle]}>
+            <View style={[{ flex: 1, minHeight: 0 }, bodyContentContainerStyle]}>
               {children}
             </View>
           )}
