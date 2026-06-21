@@ -1,0 +1,26 @@
+{{- if .Values.gateway.createGateway -}}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Values.gateway.gateway.name }}
+  labels:
+    {{- include "recuerdos-web.labels" . | nindent 4 }}
+spec:
+  gatewayClassName: {{ .Values.gateway.httproute.gatewayClassName }}
+  listeners:
+    {{- range .Values.gateway.gateway.listeners }}
+    - name: {{ .name }}
+      port: {{ .port }}
+      protocol: {{ .protocol }}
+      {{- with .tls.certManager }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: {{ .secretName }}
+        options:
+          cert-manager.io/issuer-kind: {{ .issuerKind | quote }}
+          cert-manager.io/issuer-name: {{ .issuerName | quote }}
+      {{- end }}
+    {{- end }}
+{{- end }}

@@ -1,0 +1,19 @@
+apiVersion: v2
+name: recuerdos-web
+description: Static SPA build of the recuerdos Expo Router app, served by nginx.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+kubeVersion: ">=1.28.0-0"
+home: https://github.com/moto999999/recuerdos
+sources:
+  - https://github.com/moto999999/recuerdos
+keywords:
+  - recuerdos
+  - expo
+  - react-native
+  - web
+  - spa
+maintainers:
+  - name: juan-ramirez
+    email: dev@recuerdos.local

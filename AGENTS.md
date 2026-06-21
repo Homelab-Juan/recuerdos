@@ -40,6 +40,20 @@ domains/* → utils/
 domains/* → domains/*
 ```
 
+## Web & Deployment
+
+- The web build is a static SPA (`app.json` has `"web": { "output": "static" }`) shipped via `nginx` in a container.
+- Container: `Dockerfile` (multi-stage, non-root, port 8080, `/healthz` for probes).
+- Helm chart: `helm/recuerdos-web/`. Uses **Gateway API** (`gateway.networking.k8s.io/v1` HTTPRoute). No deprecated `Ingress` resources.
+- CI: `.github/workflows/web-build.yml` builds multi-arch images and pushes to `ghcr.io/<org>/recuerdos-web` on push to `main`.
+- Full deploy runbook: [`docs/deployment/web.md`](docs/deployment/web.md).
+
+Common scripts:
+
+- `npm run web` — start the dev server for web.
+- `npx expo export --platform web` — produce a local static build in `dist/`.
+- `docker build -t recuerdos-web:dev .` — build the production image locally.
+
 ### Component Ownership
 
 - UI primitives: `ui/components/` - visual only, no business logic

@@ -1,0 +1,163 @@
+# Default values for recuerdos-web.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# -- Number of web pod replicas.
+replicaCount: 2
+
+image:
+  # -- Container image repository.
+  repository: ghcr.io/moto999999/recuerdos-web
+  # -- Image pull policy. Use "Always" for rolling tags (latest, sha), "IfNotPresent" for pinned.
+  pullPolicy: IfNotPresent
+  # -- Image tag. Override at install/upgrade time: --set image.tag=<sha>
+  tag: ""
+
+# -- Override the chart name used in resource naming.
+nameOverride: ""
+# -- Override the fully-qualified app name.
+fullnameOverride: ""
+
+serviceAccount:
+  # -- Whether to create a ServiceAccount.
+  create: true
+  # -- ServiceAccount annotations.
+  annotations: {}
+  # -- ServiceAccount name. If empty, a name is generated.
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  runAsGroup: 101
+  fsGroup: 101
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  # -- Kubernetes service type.
+  type: ClusterIP
+  # -- Service port exposed by the Service object.
+  port: 80
+  # -- Container port the Service routes to.
+  targetPort: 8080
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+# -- Pod-level probes. /healthz is served by nginx on port 8080.
+probes:
+  liveness:
+    enabled: true
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readiness:
+    enabled: true
+    path: /healthz
+    initialDelaySeconds: 0
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+# -- Convex runtime configuration.
+# The image is built with EXPO_PUBLIC_CONVEX_URL baked in. The Deployment also
+# exposes the same value at runtime from a Kubernetes Secret so that it can be
+# referenced by sidecars, debug containers, or future runtime config needs.
+# Create the Secret out-of-band, e.g.:
+#   kubectl create secret generic recuerdos-convex \
+#     -n recuerdos --from-literal=EXPO_PUBLIC_CONVEX_URL=https://...convex.cloud
+convex:
+  # -- Name of an existing Secret to source env vars from.
+  existingSecretName: ""
+  # -- Key inside the existing Secret whose value is the Convex deployment URL.
+  existingSecretKey: EXPO_PUBLIC_CONVEX_URL
+  # -- Optional fallback env literal. Use only if existingSecretName is empty.
+  url: ""
+
+# -- Horizontal Pod Autoscaler.
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80
+
+# -- PodDisruptionBudget.
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+# -- Gateway API routing configuration.
+# This chart does NOT create the deprecated networking.k8s.io/v1 Ingress.
+gateway:
+  # -- HTTPRoute configuration.
+  httproute:
+    # -- Whether to render the HTTPRoute.
+    enabled: true
+    # -- The fully-qualified host the SPA is served from.
+    host: recuerdos.example.com
+    # -- GatewayClassName to reference (e.g. nginx for NGINX Gateway Fabric).
+    gatewayClassName: nginx
+    # -- Reference to an existing Gateway that will host this HTTPRoute.
+    # If you do not want this chart to manage the Gateway itself, set
+    # gateway.createGateway=false and provide a gatewayRef.
+    gatewayRef:
+      # -- Name of the Gateway resource to attach to.
+      name: external
+      # -- Optional namespace of the Gateway. If empty, the same namespace is used.
+      namespace: ""
+      # -- Optional listener section name on the Gateway.
+      sectionName: https
+    # -- TLS configuration for the HTTPRoute.
+    tls:
+      enabled: true
+      # -- Secret name holding the TLS cert (typically managed by cert-manager).
+      secretName: recuerdos-web-tls
+      # -- cert-manager issuer configuration. If issuerName is empty, no
+      # cert-manager annotation is added; you must create the TLS Secret yourself.
+      certManager:
+        # -- cert-manager issuer kind, e.g. ClusterIssuer or Issuer.
+        issuerKind: ClusterIssuer
+        # -- cert-manager issuer name.
+        issuerName: letsencrypt-prod
+  # -- Optional: have this chart create a Gateway resource.
+  # Most clusters share a single Gateway across many apps, so this is off by
+  # default. Turn it on only if you want the chart to manage its own Gateway.
+  createGateway: false
+  # -- Gateway configuration. Only rendered when createGateway is true.
+  gateway:
+    # -- Gateway name.
+    name: recuerdos-web
+    # -- Listener configuration.
+    listeners:
+      # -- HTTPS listener on port 443.
+      - name: https
+        port: 443
+        protocol: HTTPS
+        tls:
+          # -- cert-manager annotations applied to the listener.
+          certManager:
+            issuerKind: ClusterIssuer
+            issuerName: letsencrypt-prod
+            # -- TLS secret name for this listener.
+            secretName: recuerdos-web-tls
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
