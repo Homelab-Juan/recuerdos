@@ -64,7 +64,8 @@ export type BubbleProps = {
     | 'old-center'
     | 'tapped'
     | 'new-center'
-    | 'fading-in';
+    | 'fading-in'
+    | 'center-unchanged';
   /** M4: the captured peer-slot rect of the tapped bubble (only
    *  set when `transitionRole === 'tapped'`). */
   startRect?: { x: number; y: number; r: number };
@@ -168,6 +169,18 @@ export function Bubble({
       // the static case here — otherwise the bubble stays at the
       // initial `scale.value = 0` and is invisible.
       if (transitionRole === 'static') {
+        return {
+          opacity: 1,
+          transform: [{ scale: tapScale.value }],
+        };
+      }
+      if (transitionRole === 'center-unchanged') {
+        // The center has the same id in both the previous and
+        // next levels (e.g. the Ingresos center, which stays
+        // put when drilling from the root into the income
+        // level). No fade, no scale change — the bubble just
+        // stays at full opacity throughout the transition
+        // while the peers fade out / in around it.
         return {
           opacity: 1,
           transform: [{ scale: tapScale.value }],
