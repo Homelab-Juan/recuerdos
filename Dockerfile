@@ -10,27 +10,11 @@ ENV CI=1 \
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
-# Copy the rest of the source. Only files that exist are listed; missing
-# entries below are intentional and skipped at runtime by Metro.
-COPY app.json ./
-COPY tsconfig.json ./
-COPY metro.config.js ./
-COPY global.css ./
-COPY postcss.config.mjs ./
-COPY nativewind-env.d.ts ./
-COPY expo-env.d.ts ./
-COPY .npmrc* ./
-
-COPY assets assets
-COPY components components
-COPY convex convex
-COPY domains domains
-COPY hooks hooks
-COPY i18n i18n
-COPY lib lib
-COPY ui ui
-COPY utils utils
-COPY app app
+# Copy the entire source tree in one layer. .dockerignore filters out
+# everything that isn't needed (node_modules, dist, .git, .expo, etc.).
+# This avoids BuildKit per-file cache-key failures for optional config
+# files that may not always be present in every CI context.
+COPY . .
 
 ARG EXPO_PUBLIC_CONVEX_URL
 ARG EXPO_PUBLIC_CONVEX_SITE_URL
@@ -43,7 +27,7 @@ FROM nginxinc/nginx-unprivileged:1.29-alpine AS runtime
 
 RUN rm -f /etc/nginx/conf.d/default.conf
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /build/nginx.conf /etc/nginx/conf.d/default.conf
 
 COPY --from=build /build/dist /usr/share/nginx/html
 
