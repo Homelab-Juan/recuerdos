@@ -1,12 +1,11 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { t } from '@/i18n';
 import { DataCard } from '@/ui/components/DataCard';
 import { useTheme } from '@/ui/theme';
-import { ChevronRight } from 'lucide-react-native';
 
-import { formatFinanceAmount } from '../../utils';
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
+import { formatFinanceAmount } from '../../utils';
 
 const PILLAR_COLORS: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
   income: '#22C55E',
@@ -59,7 +58,6 @@ export function PillarRowItem({
   accentColor: string;
   onPress?: (node: BudgetTreeNode) => void;
 }) {
-  const { colors } = useTheme();
   const isGoal = node.pillar === 'savings' || node.pillar === 'investment';
 
   // The new engine folds pending recurring occurrences into
@@ -80,7 +78,7 @@ export function PillarRowItem({
       leadingColor={accentColor}
       meta={[
         {
-          label: t('finance.budget_p').toUpperCase(),
+          label: t('finance.budget_pending').toUpperCase(),
           value: formatFinanceAmount(node.planned),
         },
       ]}
@@ -91,11 +89,6 @@ export function PillarRowItem({
       }}
       onPress={onPress ? () => onPress(node) : undefined}
       accessibilityLabel={node.name}
-      trailing={node.childIds.length > 0 ? (
-        <View style={styles.chevronWrap}>
-          <ChevronRight size={18} color={colors.subtext} />
-        </View>
-      ) : undefined}
     >
       <RealPlannedBar
         realized={node.realized}
@@ -117,9 +110,5 @@ const styles = {
   },
   barSegment: {
     height: '100%' as const,
-  },
-  chevronWrap: {
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
   },
 };

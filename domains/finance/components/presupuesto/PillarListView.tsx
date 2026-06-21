@@ -16,6 +16,7 @@ import {
   computeRealizedForPillar,
 } from '../bubble/filteredRealized';
 import { TransactionsSheet } from '../bubble/TransactionsSheet';
+import { getRowPopupState, type RowPopupState } from './pillarListLogic';
 import { PillarCardsView } from './PillarCardsView';
 import { PillarCategoryList } from './PillarCategoryList';
 import { PillarRowItem, PILLAR_COLORS } from './PillarRowItem';
@@ -28,14 +29,7 @@ export type PillarListViewProps = {
 
 type ListMode =
   | { kind: 'pillars' }
-  | { kind: 'category-list'; pillar: 'income' | 'expense' | 'savings' | 'investment' }
-  | {
-      kind: 'parent-list';
-      pillar: 'income' | 'expense' | 'savings' | 'investment';
-      parentId: string;
-      parentName: string;
-      childCategoryIds: string[];
-    };
+  | { kind: 'category-list'; pillar: 'income' | 'expense' | 'savings' | 'investment' };
 
 function pillarLabel(pillar: 'income' | 'expense' | 'savings' | 'investment'): string {
   switch (pillar) {
@@ -111,15 +105,7 @@ export function PillarListView({ monthKey, onEditBudget }: PillarListViewProps) 
   }, [tree, transactions, recurringStatus]);
 
   const [mode, setMode] = useState<ListMode>({ kind: 'pillars' });
-  const [popup, setPopup] = useState<{
-    categoryId: string;
-    categoryName: string;
-    color: string;
-    realized: number;
-    planned: number;
-    aggregate: boolean;
-    pillar?: 'income' | 'expense' | 'savings' | 'investment';
-  } | null>(null);
+  const [popup, setPopup] = useState<RowPopupState | null>(null);
 
   const opacity = useSharedValue(1);
 
@@ -130,7 +116,6 @@ export function PillarListView({ monthKey, onEditBudget }: PillarListViewProps) 
   }, [
     mode.kind,
     mode.kind === 'category-list' ? mode.pillar : null,
-    mode.kind === 'parent-list' ? mode.parentId : null,
   ]);
 
   const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
@@ -143,41 +128,21 @@ export function PillarListView({ monthKey, onEditBudget }: PillarListViewProps) 
   );
 
   const handleBack = useCallback(() => {
-    if (mode.kind === 'parent-list') {
-      setMode({ kind: 'category-list', pillar: mode.pillar });
-    } else {
-      setMode({ kind: 'pillars' });
-    }
-  }, [mode]);
+    setMode({ kind: 'pillars' });
+  }, []);
 
-  // When a row is tapped: if the category has children, drill
-  // into them (set parent-list mode). If it's a leaf, open the
-  // transactions popup. Same navigation model as the bubble
-  // view's drill-in.
+  // When a row is tapped: open the TransactionsSheet directly,
+  // the SAME component the bubble view uses (`BubbleCanvas.tsx`).
+  // Self-aggregated leaves (nodes with children, e.g. "coche"
+  // with Gasolina/Impuesto coche) open the aggregated popup;
+  // real leaves open the single-category popup. The actual
+  // popup state is computed by `getRowPopupState` in
+  // `pillarListLogic.ts` — kept here as a single call site so
+  // the rule lives in one place and is unit-tested.
   const handleRowPress = useCallback(
     (node: BudgetTreeNode, listPillar: 'income' | 'expense' | 'savings' | 'investment') => {
-      if (node.childIds.length > 0) {
-        // Drill into this parent's children.
-        setMode({
-          kind: 'parent-list',
-          pillar: listPillar,
-          parentId: node.categoryId,
-          parentName: node.name,
-          childCategoryIds: node.childIds,
-        });
-        return;
-      }
-      // Leaf: open the popup.
       const overrides = leafRByPillar[listPillar] ?? {};
-      setPopup({
-        categoryId: node.categoryId,
-        categoryName: node.name,
-        color: node.color ?? '#7c9070',
-        realized: overrides[node.categoryId] ?? node.realized,
-        planned: node.planned,
-        aggregate: false,
-        pillar: listPillar,
-      });
+      setPopup(getRowPopupState(node, listPillar, overrides));
     },
     [leafRByPillar],
   );
@@ -208,7 +173,7 @@ export function PillarListView({ monthKey, onEditBudget }: PillarListViewProps) 
     />
   ) : null;
 
-  if (mode.kind === 'category-list' || mode.kind === 'parent-list') {
+  if (mode.kind === 'category-list') {
     return (
       <>
         <Animated.View style={animatedStyle}>
@@ -219,12 +184,6 @@ export function PillarListView({ monthKey, onEditBudget }: PillarListViewProps) 
             leafROverrides={leafRByPillar[mode.pillar] ?? {}}
             onBack={handleBack}
             onRowPress={handleRowPress}
-            parentFilter={
-              mode.kind === 'parent-list'
-                ? { parentId: mode.parentId, childCategoryIds: mode.childCategoryIds }
-                : undefined
-            }
-            parentFilterName={mode.kind === 'parent-list' ? mode.parentName : undefined}
           />
         </Animated.View>
         {popupElement}

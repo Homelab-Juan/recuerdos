@@ -6,6 +6,7 @@ import { DataCard } from '@/ui/components/DataCard';
 
 import type { BudgetTree } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
+import { countVisibleRows } from './pillarListLogic';
 
 export type PillarCardsViewProps = {
   tree: BudgetTree;
@@ -119,8 +120,7 @@ export function PillarCardsView({ tree, pillarTotals, onPillarPress }: PillarCar
       savings: { planned: 0, realized: 0, count: 0 },
       investment: { planned: 0, realized: 0, count: 0 },
     };
-    const incomeCatIds = new Set(tree.incomeCategoryIds);
-    const expenseCatIds = new Set(tree.expenseCategoryIds);
+    const counts = countVisibleRows(tree);
     for (const n of tree.nodes) {
       if (n.isContainer) continue;
       if (n.pillar === 'savings') {
@@ -134,18 +134,20 @@ export function PillarCardsView({ tree, pillarTotals, onPillarPress }: PillarCar
         // has items of that pillar (via the engine's category
         // ID sets). A mixed-pillar category like alquiler
         // contributes to BOTH income and expense planned.
-        if (incomeCatIds.has(n.categoryId)) {
+        if (tree.incomeCategoryIds.includes(n.categoryId)) {
           byPillar.income.planned += n.planned;
         }
-        if (expenseCatIds.has(n.categoryId)) {
+        if (tree.expenseCategoryIds.includes(n.categoryId)) {
           byPillar.expense.planned += n.planned;
         }
       }
     }
-    byPillar.income.count = tree.incomeCategoryIds.length;
-    byPillar.expense.count = tree.expenseCategoryIds.length;
+    byPillar.income.count = counts.income;
+    byPillar.expense.count = counts.expense;
+    byPillar.savings.count = counts.savings;
+    byPillar.investment.count = counts.investment;
     return byPillar;
-  }, [tree.nodes, tree.incomeCategoryIds, tree.expenseCategoryIds]);
+  }, [tree]);
 
   return (
     <View style={styles.container}>

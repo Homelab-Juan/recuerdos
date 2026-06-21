@@ -54,10 +54,16 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
 
   it('PillarCategoryList filters nodes by pillar', () => {
     const src = read('domains/finance/components/presupuesto/PillarCategoryList.tsx');
-    expect(src).toContain('tree.nodes.filter');
-    expect(src).toContain('pillar');
+    // The filter itself lives in `pillarListLogic.ts` (tested
+    // separately in `pillarListLogic.test.ts`); the component
+    // just wires the pillar + the engine's pillar category IDs
+    // to the helper. The contract here is that the file still
+    // owns the per-pillar filter wiring and the row callbacks.
+    expect(src).toContain('getVisibleLeafNodes');
+    expect(src).toContain('pillarCategoryIds');
     expect(src).toContain('onBack');
     expect(src).toContain('onRowPress');
+    expect(src).toContain('applyPillarListR');
   });
 
   it('PresupuestoScreen wires the 2-way SubTabStrip (no accounts subtab)', () => {

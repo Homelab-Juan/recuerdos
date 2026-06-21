@@ -6,6 +6,7 @@ import { useTheme } from '@/ui/theme';
 
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
+import { applyPillarListR, getVisibleLeafNodes } from './pillarListLogic';
 import { PillarRowItem, PILLAR_COLORS } from './PillarRowItem';
 
 export type PillarCategoryListProps = {
@@ -20,8 +21,13 @@ export type PillarCategoryListProps = {
   /**
    * Per-leaf R overrides, computed by the parent via
    * `computeRealizedForCategoryPillar` — the SAME function the
-   * bubble view uses. Applied to each row so the flat view's
-   * row R matches the bubble view's bubble R.
+   * bubble view uses. Applied only to REAL leaves (nodes without
+   * children); self-aggregated leaves (own data + subcategories,
+   * e.g. "coche" with Gasolina/Impuesto coche) use the engine's
+   * `node.realized` directly because their engine R is already
+   * the aggregate over descendants. Mirrors the bubble view's
+   * `applyLeafROverride` (`BubbleCanvas.tsx`), which also skips
+   * the override for nodes with children.
    */
   leafROverrides: Record<string, number>;
   onBack: () => void;
@@ -35,11 +41,6 @@ export type PillarCategoryListProps = {
     node: BudgetTreeNode,
     listPillar: 'income' | 'expense' | 'savings' | 'investment',
   ) => void;
-  parentFilter?: {
-    parentId: string;
-    childCategoryIds: string[];
-  };
-  parentFilterName?: string;
 };
 
 function pillarLabel(pillar: 'income' | 'expense' | 'savings' | 'investment'): string {
@@ -62,8 +63,6 @@ export function PillarCategoryList({
   leafROverrides,
   onBack,
   onRowPress,
-  parentFilter,
-  parentFilterName,
 }: PillarCategoryListProps) {
   const { colors } = useTheme();
   const accent = PILLAR_COLORS[pillar];
@@ -85,29 +84,7 @@ export function PillarCategoryList({
       : pillar === 'expense'
         ? new Set(tree.expenseCategoryIds)
         : null;
-  const leafNodes = tree.nodes.filter((n) => {
-    if (n.isContainer) return false;
-    if (parentFilter) {
-      // Drilled into a parent: show only its direct children.
-      if (!parentFilter.childCategoryIds.includes(n.categoryId)) return false;
-    } else {
-      // Root level: only show top-level categories (parent is
-      // a container or no parent) — same as the bubble view's
-      // `dataNodesInPillar` logic. Children of non-container
-      // nodes are NOT shown at the root; they're reached by
-      // drilling into their parent.
-      if (pillarCategoryIds) {
-        if (!pillarCategoryIds.has(n.categoryId)) return false;
-      } else {
-        if (n.pillar !== pillar) return false;
-      }
-      if (n.parentId) {
-        const parent = tree.byCategoryId[n.parentId];
-        if (parent && !parent.isContainer) return false;
-      }
-    }
-    return true;
-  });
+  const leafNodes = getVisibleLeafNodes(tree, pillar, pillarCategoryIds ?? undefined);
 
   // Totals: planned is the sum of the filtered leaf nodes'
   // planned. R is the pillar-scoped total passed by the parent
@@ -118,7 +95,7 @@ export function PillarCategoryList({
   const totalPlanned = leafNodes.reduce((s, n) => s + n.planned, 0);
   const totalRealized = pillarR;
 
-  const title = parentFilterName ?? pillarLabel(pillar);
+  const title = pillarLabel(pillar);
 
   return (
     <View style={styles.container}>
@@ -153,9 +130,12 @@ export function PillarCategoryList({
             // as the bubble view's `applyLeafROverride`) so the
             // row R matches the pillar-scoped R. E.g. alquiler
             // in the Ingresos list shows its income R (+50),
-            // not its expense R (-10).
-            const r = leafROverrides[node.categoryId];
-            const displayNode = r !== undefined ? { ...node, realized: r } : node;
+            // not its expense R (-10). Self-aggregated leaves
+            // (nodes with children) skip the override — the
+            // engine's per-node R is already the aggregate
+            // over descendants. See `applyPillarListR` in
+            // `pillarListLogic.ts` for the full rule.
+            const displayNode = applyPillarListR(node, leafROverrides);
             return (
               <PillarRowItem
                 key={node.categoryId}
