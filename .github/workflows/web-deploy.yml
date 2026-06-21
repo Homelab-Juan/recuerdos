@@ -50,22 +50,17 @@ on:
         description: "Public hostname for the HTTPRoute"
         required: true
         type: string
-        default: "recuerdos.example.com"
+        default: "recuerdos.juancasa.party"
       gateway_name:
         description: "Existing Gateway to attach the HTTPRoute to"
         required: true
         type: string
-        default: "external"
+        default: "juancasa-gateway"
       gateway_namespace:
         description: "Namespace of the Gateway (empty = same as release)"
         required: false
         type: string
         default: ""
-      cert_manager_issuer:
-        description: "cert-manager ClusterIssuer/Issuer name"
-        required: true
-        type: string
-        default: "letsencrypt-prod"
       action:
         description: "install / upgrade / uninstall"
         required: true
@@ -151,7 +146,6 @@ jobs:
           HOST: ${{ inputs.host }}
           IMAGE_TAG: ${{ steps.tag.outputs.value }}
           GATEWAY: ${{ inputs.gateway_name }}
-          ISSUER: ${{ inputs.cert_manager_issuer }}
         run: |
           helm template "${{ inputs.release_name }}" \
             "oci://ghcr.io/${{ github.repository_owner }}/${{ env.CHART_NAME }}" \
@@ -160,7 +154,6 @@ jobs:
             --set "image.tag=${IMAGE_TAG}" \
             --set "gateway.httproute.host=${HOST}" \
             --set "gateway.httproute.gatewayRef.name=${GATEWAY}" \
-            --set "gateway.httproute.tls.certManager.issuerName=${ISSUER}}" \
             --set "imagePullSecrets[0].name=ghcr-secret"
 
       - name: Install
@@ -170,7 +163,6 @@ jobs:
           IMAGE_TAG: ${{ steps.tag.outputs.value }}
           GATEWAY: ${{ inputs.gateway_name }}
           GATEWAY_NS: ${{ inputs.gateway_namespace }}
-          ISSUER: ${{ inputs.cert_manager_issuer }}
         run: |
           EXTRA=()
           if [ -n "${{ inputs.gateway_namespace }}" ]; then
@@ -184,7 +176,6 @@ jobs:
             --set "image.tag=${IMAGE_TAG}" \
             --set "gateway.httproute.host=${HOST}" \
             --set "gateway.httproute.gatewayRef.name=${GATEWAY}" \
-            --set "gateway.httproute.tls.certManager.issuerName=${ISSUER}}" \
             --set "imagePullSecrets[0].name=ghcr-secret" \
             "${EXTRA[@]}"
 
@@ -195,7 +186,6 @@ jobs:
           IMAGE_TAG: ${{ steps.tag.outputs.value }}
           GATEWAY: ${{ inputs.gateway_name }}
           GATEWAY_NS: ${{ inputs.gateway_namespace }}
-          ISSUER: ${{ inputs.cert_manager_issuer }}
         run: |
           EXTRA=()
           if [ -n "${{ inputs.gateway_namespace }}" ]; then
@@ -208,7 +198,6 @@ jobs:
             --set "image.tag=${IMAGE_TAG}" \
             --set "gateway.httproute.host=${HOST}" \
             --set "gateway.httproute.gatewayRef.name=${GATEWAY}" \
-            --set "gateway.httproute.tls.certManager.issuerName=${ISSUER}}" \
             --set "imagePullSecrets[0].name=ghcr-secret" \
             "${EXTRA[@]}"
 

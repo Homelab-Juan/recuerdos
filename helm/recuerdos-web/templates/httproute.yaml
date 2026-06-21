@@ -7,9 +7,7 @@ metadata:
     {{- include "recuerdos-web.labels" . | nindent 4 }}
 spec:
   parentRefs:
-    - group: gateway.networking.k8s.io
-      kind: Gateway
-      name: {{ .Values.gateway.httproute.gatewayRef.name }}
+    - name: {{ .Values.gateway.httproute.gatewayRef.name }}
       {{- if .Values.gateway.httproute.gatewayRef.namespace }}
       namespace: {{ .Values.gateway.httproute.gatewayRef.namespace }}
       {{- end }}
@@ -24,22 +22,6 @@ spec:
             type: PathPrefix
             value: /
       backendRefs:
-        - group: ""
-          kind: Service
-          name: {{ include "recuerdos-web.fullname" . }}
+        - name: {{ include "recuerdos-web.fullname" . }}
           port: {{ .Values.service.port }}
-          weight: 1
-  {{- if .Values.gateway.httproute.tls.enabled }}
-  tls:
-    - hosts:
-        - {{ .Values.gateway.httproute.host | quote }}
-      {{- if .Values.gateway.httproute.tls.certManager.issuerName }}
-      options:
-        cert-manager.io/issuer-kind: {{ .Values.gateway.httproute.tls.certManager.issuerKind | quote }}
-        cert-manager.io/issuer-name: {{ .Values.gateway.httproute.tls.certManager.issuerName | quote }}
-      {{- end }}
-      {{- if .Values.gateway.httproute.tls.secretName }}
-      secretName: {{ .Values.gateway.httproute.tls.secretName }}
-      {{- end }}
-  {{- end }}
 {{- end }}

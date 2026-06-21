@@ -187,8 +187,7 @@ jobs:
       - name: Template (default values)
         run: |
           helm template ${{ env.CHART_NAME }} helm/${{ env.CHART_NAME }} \
-            --set image.tag=ci-test \
-            --set gateway.httproute.host=recuerdos.example.com
+            --set image.tag=ci-test
 
   # ---------------------------------------------------------------------------
   # Chart publish: packages and pushes the chart as an OCI artifact to

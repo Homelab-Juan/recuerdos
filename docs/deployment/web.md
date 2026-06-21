@@ -86,10 +86,9 @@ Inputs:
 | `image_tag` | yes | — | The image tag the chart will deploy (e.g. `sha-a1b2c3d`) |
 | `namespace` | yes | `recuerdos` | Kubernetes namespace |
 | `release_name` | yes | `recuerdos-web` | Helm release name |
-| `host` | yes | `recuerdos.example.com` | Public hostname for the HTTPRoute |
-| `gateway_name` | yes | `external` | Existing Gateway to attach to |
+| `host` | yes | `recuerdos.juancasa.party` | Public hostname for the HTTPRoute |
+| `gateway_name` | yes | `juancasa-gateway` | Existing Gateway to attach to |
 | `gateway_namespace` | no | _empty_ | Namespace of the Gateway |
-| `cert_manager_issuer` | yes | `letsencrypt-prod` | cert-manager issuer for the TLS cert |
 | `dry_run` | no | `false` | Render manifests only, no cluster changes |
 
 Setup before first use:
@@ -244,9 +243,8 @@ helm upgrade recuerdos-web \
   --version 0.1.0 \
   -n recuerdos \
   --set image.tag=sha-a1b2c3d \
-  --set gateway.httproute.host=app.recuerdos.example.com \
-  --set gateway.httproute.gatewayRef.name=external \
-  --set gateway.httproute.tls.certManager.issuerName=letsencrypt-prod \
+  --set gateway.httproute.host=recuerdos.juancasa.party \
+  --set gateway.httproute.gatewayRef.name=juancasa-gateway \
   --set imagePullSecrets[0].name=ghcr-secret
 ```
 
@@ -301,29 +299,32 @@ This chart does **not** create a Gateway by default — most clusters have a sin
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
-  name: external
+  name: juancasa-gateway
   namespace: recuerdos
+  annotations:
+    cert-manager.io/cluster-issuer: juancasa-party-prod-issuer
 spec:
-  gatewayClassName: nginx
+  gatewayClassName: cilium
   listeners:
-    - name: https
+    - protocol: HTTPS
       port: 443
-      protocol: HTTPS
+      name: web-gw
+      hostname: recuerdos.juancasa.party
+      allowedRoutes:
+        namespaces:
+          from: Same
       tls:
         mode: Terminate
         certificateRefs:
           - kind: Secret
-            name: recuerdos-web-tls
-        options:
-          cert-manager.io/issuer-kind: ClusterIssuer
-          cert-manager.io/issuer-name: letsencrypt-prod
+            name: recuerdos-web-cert
 ```
 
 ```sh
 kubectl apply -f gateway.yaml
 ```
 
-Make sure `cert-manager` is installed and a `ClusterIssuer` named `letsencrypt-prod` exists.
+Make sure `cert-manager` is installed and a `ClusterIssuer` named `juancasa-party-prod-issuer` exists.
 
 **3.4. Install the chart**
 
@@ -336,14 +337,10 @@ image:
 
 gateway:
   httproute:
-    host: app.recuerdos.example.com
+    host: recuerdos.juancasa.party
     gatewayRef:
-      name: external
-      sectionName: https
-    tls:
-      enabled: true
-      certManager:
-        issuerName: letsencrypt-prod
+      name: juancasa-gateway
+      sectionName: web-gw
 
 convex:
   existingSecretName: recuerdos-convex
@@ -370,7 +367,7 @@ kubectl -n recuerdos get httproute recuerdos-web
 kubectl -n recuerdos get svc recuerdos-web
 
 # Smoke test
-curl -i https://app.recuerdos.example.com/healthz
+curl -i https://recuerdos.juancasa.party/healthz
 ```
 
 ---
@@ -473,12 +470,15 @@ Common values to override at install time:
 
 | Value | Default | Notes |
 |---|---|---|
-| `gateway.httproute.host` | `recuerdos.example.com` | Public hostname. |
-| `gateway.httproute.gatewayClassName` | `nginx` | Switch to your GatewayClass (`istio`, `gke-l7-gxlb`, …). |
-| `gateway.httproute.gatewayRef.name` | `external` | Name of an existing Gateway in the cluster. |
+| `gateway.httproute.host` | `recuerdos.juancasa.party` | Public hostname. |
+| `gateway.httproute.gatewayClassName` | `cilium` | Switch to your GatewayClass (`nginx`, `istio`, `gke-l7-gxlb`, …). |
+| `gateway.httproute.gatewayRef.name` | `juancasa-gateway` | Name of an existing Gateway in the cluster. |
 | `gateway.httproute.gatewayRef.namespace` | _empty_ | Leave empty to attach to a same-namespace Gateway. |
-| `gateway.httproute.tls.secretName` | `recuerdos-web-tls` | Must match the `certificateRefs` on the Gateway listener. |
-| `gateway.httproute.tls.certManager.issuerName` | `letsencrypt-prod` | Empty disables the cert-manager annotation. |
+| `gateway.httproute.gatewayRef.sectionName` | `web-gw` | Listener name on the Gateway. |
+| `gateway.httproute.tls.secretName` | `recuerdos-web-cert` | Must match the `certificateRefs` on the Gateway listener. |
+| `gateway.httproute.tls.certManager.issuerName` | `juancasa-party-prod-issuer` | cert-manager ClusterIssuer that signs the TLS cert. |
+| `gateway.gateway.listeners[].hostname` | `recuerdos.juancasa.party` | Hostname on the listener (only used when `gateway.createGateway: true`). |
+| `gateway.gateway.annotations` | `cert-manager.io/cluster-issuer: juancasa-party-prod-issuer` | Only used when `gateway.createGateway: true`. |
 
 To have this chart create the Gateway itself (single-app clusters), set `gateway.createGateway: true` and provide a `gateway.gateway.listeners` list. Off by default.
 
