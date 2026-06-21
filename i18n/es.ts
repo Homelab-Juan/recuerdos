@@ -560,10 +560,10 @@ const es = {
     tab_accounts: "Cuentas",
 
     // Pillar list view (drill-down).
-    list_view_realized: "Realizado",
+    list_view_realized: "Real",
     list_view_planned: "Planificado",
     list_view_pending: "Pendiente",
-    budget_view_realized: "Realizado",
+    budget_view_realized: "Real",
     budget_view_planned: "Planificado",
     budget_view_pending: "Pendiente",
     budget_view_remaining: "Restante",
