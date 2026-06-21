@@ -1175,4 +1175,124 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
     expect(recurring?.kind).toBe("fixed");
     expect(recurring?.isActive).toBe(true);
   });
+
+  it("lets a grantee with a category-root share grant save a cell edit (the year-grid 'click save and nothing happens' fix)", async () => {
+    // Regression: when the owner shares a category with the grantee,
+    // the grantee could see the owner's budget in the year grid
+    // and open the inline cell editor, but clicking save threw
+    // "Sin permisos sobre la categoria" inside the mutation
+    // (which only allowed the category owner or a group member).
+    // The cell's optimistic catch handler swallowed the error
+    // and only logged to console, so the UI did "nothing". The
+    // mutation now uses `assertUserCanWrite`, which also allows
+    // active bilateral grants on the category — the same check
+    // `createBudgetRule` / `updateBudgetRule` already use.
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const ownerCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Nómina J",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId,
+        granterId: ownerId,
+        granteeId,
+        root: {
+          domainId: "finance",
+          entityType: "category",
+          entityId: ownerCategoryId,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const { ruleId, created } = await asGrantee.mutation(
+      api.finance.budgetRules.setBudgetForMonth,
+      {
+        categoryId: ownerCategoryId,
+        monthKey: "2026-06",
+        pillar: "income",
+        amount: 3200,
+      },
+    );
+    expect(created).toBe(true);
+
+    // The new rule is owned by the grantee (not the owner) — the
+    // grantee is expressing their own one_month override on a
+    // shared category, and the engine renders it via the share
+    // contract in the owner's view.
+    const rule = await t.run(async (ctx) => ctx.db.get(ruleId));
+    expect(rule?.userId).toBe(granteeId);
+    expect(rule?.categoryId).toBe(ownerCategoryId);
+    expect(rule?.amount).toBe(3200);
+  });
+
+  it("rejects a grantee with no share grant (permission failure is the security boundary)", async () => {
+    // Sanity check: a grantee who can SEE the owner's category
+    // (e.g. via an account-root grant) but has no direct
+    // category-root grant still cannot mutate it. The
+    // `assertUserCanWrite` check passes the root entity type
+    // (category) and id, so an account-root grant is not
+    // enough — the grantee must hold a grant on the category
+    // itself (or the owner must also be in their group).
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const ownerAccountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId: ownerId,
+        name: "Owner checking",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const ownerCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Private cat",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // Account-root grant only — no direct category grant.
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId,
+        granterId: ownerId,
+        granteeId,
+        root: {
+          domainId: "finance",
+          entityType: "account",
+          entityId: ownerAccountId,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    await expect(
+      asGrantee.mutation(api.finance.budgetRules.setBudgetForMonth, {
+        categoryId: ownerCategoryId,
+        monthKey: "2026-06",
+        pillar: "income",
+        amount: 100,
+      }),
+    ).rejects.toThrow();
+  });
 });

@@ -369,18 +369,29 @@ export const setBudgetForMonth = mutation({
       throw new Error("one_month solo aplica a income/expense");
     }
 
-    // Ownership check on the category.
+    // Ownership check on the category. Reuse the share-aware
+    // helper that the other write paths (`createBudgetRule`,
+    // `updateBudgetRule`, `archiveBudgetRule`, `archiveBudgetRuleFromMonth`)
+    // use: the writer is allowed if they own the category, are in
+    // a group that owns it, or hold an active bilateral grant on
+    // the category itself. Without the grant check, a grantee
+    // viewing a shared category through the year grid would
+    // open the inline cell editor, type a new amount, and hit
+    // save — only for the mutation to throw "Sin permisos sobre
+    // la categoria" and have the cell silently revert (the
+    // optimistic catch handler only logs to console).
     const category = await ctx.db.get(args.categoryId);
     if (!category || category.isDeleted) {
       throw new Error("Categoria no encontrada");
     }
-    if (category.userId !== userId) {
-      const categoryIsInUserGroup =
-        category.groupId && userGroupIds.includes(category.groupId);
-      if (!categoryIsInUserGroup) {
-        throw new Error("Sin permisos sobre la categoria");
-      }
-    }
+    await assertUserCanWrite(
+      ctx,
+      category,
+      userId,
+      userGroupIds,
+      "category",
+      args.categoryId,
+    );
 
     // Find an existing active one_month rule for this
     // (user, category, pillar, monthKey). The list scan
