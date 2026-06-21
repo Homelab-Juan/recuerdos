@@ -475,10 +475,9 @@ Common values to override at install time:
 | `gateway.httproute.gatewayRef.name` | `juancasa-gateway` | Name of an existing Gateway in the cluster. |
 | `gateway.httproute.gatewayRef.namespace` | _empty_ | Leave empty to attach to a same-namespace Gateway. |
 | `gateway.httproute.gatewayRef.sectionName` | `web-gw` | Listener name on the Gateway. |
-| `gateway.httproute.tls.secretName` | `recuerdos-web-cert` | Must match the `certificateRefs` on the Gateway listener. |
-| `gateway.httproute.tls.certManager.issuerName` | `juancasa-party-prod-issuer` | cert-manager ClusterIssuer that signs the TLS cert. |
 | `gateway.gateway.listeners[].hostname` | `recuerdos.juancasa.party` | Hostname on the listener (only used when `gateway.createGateway: true`). |
-| `gateway.gateway.annotations` | `cert-manager.io/cluster-issuer: juancasa-party-prod-issuer` | Only used when `gateway.createGateway: true`. |
+| `gateway.gateway.listeners[].tls.certificateRefs[].name` | `recuerdos-web-cert` | TLS cert name. Must match the cert-manager-managed Secret on the Gateway. |
+| `gateway.gateway.annotations` | `cert-manager.io/cluster-issuer: juancasa-party-prod-issuer` | Applied to the Gateway when `gateway.createGateway: true`. For an externally-managed Gateway, the annotation lives on that Gateway. |
 
 To have this chart create the Gateway itself (single-app clusters), set `gateway.createGateway: true` and provide a `gateway.gateway.listeners` list. Off by default.
 

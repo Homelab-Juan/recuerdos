@@ -130,10 +130,10 @@ gateway:
     # -- The fully-qualified host the SPA is served from.
     host: recuerdos.juancasa.party
     # -- GatewayClassName to reference (cilium / nginx / istio / ...).
+    # Only used when gateway.createGateway is true. The HTTPRoute itself
+    # only references the Gateway by name, not by class.
     gatewayClassName: cilium
     # -- Reference to an existing Gateway that will host this HTTPRoute.
-    # If you do not want this chart to manage the Gateway itself, set
-    # gateway.createGateway=false and provide a gatewayRef.
     gatewayRef:
       # -- Name of the Gateway resource to attach to.
       name: juancasa-gateway
@@ -141,19 +141,10 @@ gateway:
       namespace: ""
       # -- Optional listener section name on the Gateway.
       sectionName: web-gw
-    # -- TLS configuration for the HTTPRoute. cert-manager annotations are
-    # applied to the route as `routeOption` extensions. If issuerName is
-    # empty, no annotation is added; you must create the TLS Secret yourself.
-    tls:
-      enabled: true
-      # -- Secret name holding the TLS cert (typically managed by cert-manager).
-      secretName: recuerdos-web-cert
-      # -- cert-manager issuer configuration.
-      certManager:
-        # -- cert-manager issuer kind, e.g. ClusterIssuer or Issuer.
-        issuerKind: ClusterIssuer
-        # -- cert-manager issuer name.
-        issuerName: juancasa-party-prod-issuer
+    # -- TLS for this route is configured on the Gateway listener, not on
+    # the route. See gateway.gateway.listeners[].tls below (only used
+    # when gateway.createGateway is true). For an externally-managed
+    # Gateway, set the cert on the listener out-of-band.
   # -- Optional: have this chart create a Gateway resource.
   # Most clusters share a single Gateway across many apps, so this is off by
   # default. Turn it on only if you want the chart to manage its own Gateway.
