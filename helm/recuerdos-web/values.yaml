@@ -13,6 +13,23 @@ image:
   # -- Image tag. Override at install/upgrade time: --set image.tag=<sha>
   tag: ""
 
+# -- Image pull secrets for private registries. Each entry is referenced by
+# name in the Pod spec via `imagePullSecrets`. The Secret must exist in
+# the same namespace as the Pod. Use a `docker-registry` Secret created via:
+#   kubectl create secret docker-registry <name> \
+#     --docker-server=<registry> \
+#     --docker-username=<user> \
+#     --docker-password=<token> \
+#     --docker-email=<email> \
+#     -n <namespace>
+# Example: pull from a private ghcr.io image.
+#   kubectl create secret docker-registry ghcr-secret \
+#     --docker-server=ghcr.io --docker-username=<user> \
+#     --docker-password=<token> --docker-email=<email> \
+#     -n recuerdos
+imagePullSecrets:
+  - name: ghcr-secret
+
 # -- Override the chart name used in resource naming.
 nameOverride: ""
 # -- Override the fully-qualified app name.

@@ -82,6 +82,22 @@ kubectl create secret generic recuerdos-convex \
 
 > The image is already built with the same value baked in. The Secret is exposed at runtime for the SPA's runtime env (e.g. for future runtime-config features or debug containers).
 
+**3.2b. Create the image pull Secret (private registry)**
+
+If the container image is in a private registry (ghcr.io packages are private by default), create a `docker-registry` Secret in the same namespace as the Deployment. The chart's default `imagePullSecrets` references `ghcr-secret`; override it via `--set imagePullSecrets` if you use a different name.
+
+```sh
+# Personal Access Token (classic) with `read:packages` scope
+kubectl create secret docker-registry ghcr-secret \
+  --docker-server=ghcr.io \
+  --docker-username=moto999999 \
+  --docker-password='<github-pat>' \
+  --docker-email=<your-email> \
+  -n recuerdos
+```
+
+For automated deployments, prefer a GitHub App installation token or a machine user; never use a personal password. The Secret can also be synced from an external secrets operator (e.g. External Secrets Operator pulling from AWS Secrets Manager or HashiCorp Vault).
+
 **3.3. Create your shared Gateway**
 
 This chart does **not** create a Gateway by default — most clusters have a single shared Gateway per cluster/namespace. If you don't already have one, create it (NGINX Gateway Fabric example):
@@ -220,7 +236,7 @@ kubectl -n recuerdos logs -l app.kubernetes.io/name=recuerdos-web -f
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Pods `CrashLoopBackOff`, logs: `nginx: [emerg]` | `nginx.conf` change broke the config | Run `docker run --rm -i IMAGE nginx -t` to validate; fix and rebuild. |
-| Pods `ImagePullBackOff` | ghcr package is private and no pull secret | Either make the package public or add an `imagePullSecrets` value. |
+| Pods `ImagePullBackOff` | ghcr package is private and no pull secret | Either make the package public, or create a `docker-registry` Secret in the namespace and reference it via `imagePullSecrets` (the chart defaults to `ghcr-secret`). See [§3.2b](#32b-create-the-image-pull-secret-private-registry). |
 | `404 Not Found` on deep links | Edge proxy not honouring SPA fallback | Make sure the Gateway strips path prefixes before forwarding. NGINX Gateway Fabric does this by default. |
 | Auth callback fails on web | `EXPO_PUBLIC_CONVEX_SITE_URL` mismatch | Rebuild the image with the correct site URL. |
 
