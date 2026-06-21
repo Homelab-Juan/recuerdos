@@ -42,19 +42,76 @@ Both must be set in **GitHub repository secrets** (Settings → Secrets and vari
 
 ## 2. CI
 
-`.github/workflows/web-build.yml` runs on:
+The web pipeline is split into two workflows that publish **independent artifacts** (the container image and the Helm chart) and a third workflow that deploys them. They are not chained — each can be triggered, versioned, and rolled back on its own.
+
+### 2.1 `web-build.yml` — build & publish
+
+Runs on:
 
 - push to `main` (filtered to source-affecting paths)
 - pull request to `main` (build only, no push)
-- manual `workflow_dispatch`
+- manual `workflow_dispatch` with `target: image | chart | all`
 
-It builds multi-arch images (`linux/amd64`, `linux/arm64`) and pushes to `ghcr.io/<github-org>/recuerdos-web` with tags:
+It has three independent jobs:
 
-- `<short-sha>` (e.g. `a1b2c3d`)
-- `latest` (only on push to `main`)
-- `pr-<n>` on pull requests (build-only, no push)
+| Job | Trigger | Output |
+|---|---|---|
+| `image` | always (push/PR/dispatch) | multi-arch image pushed to `ghcr.io/<owner>/recuerdos-web:<sha>` and `:sha-<sha>` |
+| `chart-lint` | always | `helm lint` + `helm template` smoke test |
+| `chart-publish` | push to main or dispatch | OCI chart pushed to `oci://ghcr.io/<owner>/recuerdos-web:<chart-version>` |
+
+**Versioning:**
+
+- **Image tag** = `sha-<short-sha>` (e.g. `sha-a1b2c3d`). The short SHA is also pushed as a redundant alias so tools that don't support `:` in tags still work. There is no `latest` — every image is pinned to a commit.
+- **Chart version** = whatever is in `helm/recuerdos-web/Chart.yaml`'s `version:` field. Override per-run with `chart_version` input. Bump the version in a release commit when you want a new chart artifact.
 
 After the first successful build, **make the package public** (or grant your cluster pull access via a `imagePullSecret`) at `https://github.com/orgs/<org>/packages/container/recuerdos-web`.
+
+### 2.2 `web-deploy.yml` — manual deploy
+
+A separate workflow (`.github/workflows/web-deploy.yml`) consumes the published artifacts. It is **manual only** (`workflow_dispatch`) and **decoupled**: the `chart_version` and `image_tag` inputs are independent, so you can:
+
+- Roll forward the image without releasing a new chart (e.g. hotfix).
+- Roll back the chart to a previous revision without rebuilding the image.
+- Update only the chart (e.g. ingress change) and point at the same image.
+
+Inputs:
+
+| Input | Required | Default | Notes |
+|---|---|---|---|
+| `action` | yes | `upgrade` | `install` / `upgrade` / `uninstall` |
+| `chart_version` | yes | `0.1.0` | The OCI chart revision to install |
+| `image_tag` | yes | — | The image tag the chart will deploy (e.g. `sha-a1b2c3d`) |
+| `namespace` | yes | `recuerdos` | Kubernetes namespace |
+| `release_name` | yes | `recuerdos-web` | Helm release name |
+| `host` | yes | `recuerdos.example.com` | Public hostname for the HTTPRoute |
+| `gateway_name` | yes | `external` | Existing Gateway to attach to |
+| `gateway_namespace` | no | _empty_ | Namespace of the Gateway |
+| `cert_manager_issuer` | yes | `letsencrypt-prod` | cert-manager issuer for the TLS cert |
+| `dry_run` | no | `false` | Render manifests only, no cluster changes |
+
+Setup before first use:
+
+1. Add a `KUBECONFIG` repo secret containing the base64-encoded kubeconfig of a service account with `deploy` rights in the target cluster.
+2. Optionally add a `production` GitHub Environment to gate the deploy job.
+
+The job runs `helm upgrade` (or `install` / `uninstall`) against the OCI chart, sets `image.tag` and `gateway.httproute.*` from inputs, and waits for the rollout to settle.
+
+### 2.3 Local CLI alternative
+
+If you prefer running the deploy from your laptop instead of via GitHub Actions:
+
+```sh
+helm upgrade recuerdos-web \
+  oci://ghcr.io/<owner>/recuerdos-web \
+  --version 0.1.0 \
+  -n recuerdos \
+  --set image.tag=sha-a1b2c3d \
+  --set gateway.httproute.host=app.recuerdos.example.com \
+  --set gateway.httproute.gatewayRef.name=external \
+  --set gateway.httproute.tls.certManager.issuerName=letsencrypt-prod \
+  --set imagePullSecrets[0].name=ghcr-secret
+```
 
 ---
 
@@ -181,7 +238,92 @@ curl -i https://app.recuerdos.example.com/healthz
 
 ---
 
-## 4. Gateway API routing
+## 4. Release flow
+
+The image and chart are versioned **independently**. A "release" is whatever you make of it — there is no global version number. Pick the level of change you want to ship.
+
+### 4.1 Default: every push to `main` is a deployable image
+
+Pushes to `main` automatically produce an image tagged `sha-<short-sha>` (e.g. `sha-a1b2c3d`) and a chart artifact at the version pinned in `helm/recuerdos-web/Chart.yaml` (default `0.1.0`). No human action is required to build or publish.
+
+### 4.2 Shipping a code change
+
+Code-only changes (no chart edits, no value changes) do **not** need a chart bump. Just merge to `main`, then deploy the new image against the same chart version:
+
+1. Merge PR to `main`.
+2. CI builds image `ghcr.io/<owner>/recuerdos-web:sha-<sha>`.
+3. Trigger **Web Deploy** workflow with:
+   - `action: upgrade`
+   - `chart_version: 0.1.0` (unchanged)
+   - `image_tag: sha-<sha>` (the new one)
+4. Done. Rollout completes in ~1 min.
+
+### 4.3 Shipping a chart change (e.g. new env var, resource limit, ingress tweak)
+
+Chart changes need a **bumped chart version** so the OCI artifact is re-published:
+
+1. Edit `helm/recuerdos-web/Chart.yaml` and bump `version:` (e.g. `0.1.0` → `0.2.0`). Bump `appVersion:` to the same short SHA if you want the chart's reported app version to match.
+2. Commit and push to `main`.
+3. CI publishes `oci://ghcr.io/<owner>/recuerdos-web:0.2.0`.
+4. Trigger **Web Deploy** with `chart_version: 0.2.0` and the desired `image_tag`.
+
+### 4.4 Hotfix: roll forward the image only
+
+You don't need a new commit. The `web-build` workflow accepts an `image_tag` override, so you can re-tag an existing image or build from a specific commit/branch. But the normal path is:
+
+1. Push a hotfix branch.
+2. Manually run **Web Build** with `target: image` from that branch's SHA.
+3. Deploy with that new `image_tag` against the existing chart.
+
+### 4.5 Roll back
+
+Roll back either the image, the chart, or both. Decoupling means they're independent.
+
+**Roll back the image only** (chart stays at the same revision):
+
+```sh
+helm upgrade recuerdos-web \
+  oci://ghcr.io/<owner>/recuerdos-web \
+  --version 0.1.0 \
+  -n recuerdos \
+  --reuse-values \
+  --set image.tag=sha-<previous-sha>
+```
+
+**Roll back the chart only** (image stays the same):
+
+```sh
+helm upgrade recuerdos-web \
+  oci://ghcr.io/<owner>/recuerdos-web \
+  --version <previous-chart-version> \
+  -n recuerdos
+```
+
+**Roll back both**: `helm rollback recuerdos-web <revision> -n recuerdos` reverts to the last `helm` revision in the cluster's release history. Always available as the panic button.
+
+### 4.6 Versioning conventions
+
+| Artifact | Tag format | Bumped by | Frequency |
+|---|---|---|---|
+| Image | `sha-<short-sha>` | every push to `main` | every merge |
+| Chart | SemVer in `Chart.yaml` (`0.1.0`) | manual PR | per chart change |
+| Helm release (cluster) | auto-incremented by Helm | `helm` itself | per deploy |
+
+**Why SemVer for the chart:**
+
+- `MAJOR` — breaking chart changes (removed values, incompatible k8s API versions).
+- `MINOR` — additive (new optional values, new templates).
+- `PATCH` — bug fixes / non-functional edits (typos, doc comments).
+
+The chart's `appVersion` is informational — it tracks the most recent image SHA baked in by CI but is not used for selection. Selection is by `image.tag`, set at deploy time.
+
+### 4.7 Pre-release chart versions
+
+For testing in a non-prod cluster, publish a `0.2.0-rc1` chart by overriding `chart_version` in **Web Build** (`target: chart`). The hyphen suffix is valid SemVer and Helm sorts pre-releases before the corresponding release. Deploy with that version, e.g. `--version 0.2.0-rc1`.
+
+---
+
+## 5. Gateway API routing
 
 `templates/httproute.yaml` renders a `gateway.networking.k8s.io/v1` `HTTPRoute` that:
 
@@ -205,7 +347,7 @@ To have this chart create the Gateway itself (single-app clusters), set `gateway
 
 ---
 
-## 5. Runbook
+## 6. Runbook
 
 ### Upgrade to a new image
 

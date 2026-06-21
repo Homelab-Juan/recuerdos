@@ -1,0 +1,199 @@
+name: Web Deploy
+
+# Manual only. Decouples chart version and image tag so you can roll
+# forward or roll back each independently:
+#   - chart_version: which OCI chart revision to install
+#   - image_tag: which container image tag the chart will deploy
+#
+# Requires:
+#   secrets.KUBECONFIG   - base64-encoded kubeconfig with access to the
+#                          target cluster (or a service account with
+#                          deploy rights; see below)
+
+on:
+  workflow_dispatch:
+    inputs:
+      cluster_context:
+        description: "kubeconfig context to use (informational; set in KUBECONFIG secret)"
+        required: false
+        type: string
+        default: ""
+      namespace:
+        description: "Kubernetes namespace"
+        required: true
+        type: string
+        default: "recuerdos"
+      release_name:
+        description: "Helm release name"
+        required: true
+        type: string
+        default: "recuerdos-web"
+      chart_version:
+        description: "Chart version (e.g. 0.1.0 or 0.1.0-a1b2c3d)"
+        required: true
+        type: string
+        default: "0.1.0"
+      image_tag:
+        description: "Container image tag (e.g. a1b2c3d or sha-a1b2c3d)"
+        required: true
+        type: string
+      host:
+        description: "Public hostname for the HTTPRoute"
+        required: true
+        type: string
+        default: "recuerdos.example.com"
+      gateway_name:
+        description: "Existing Gateway to attach the HTTPRoute to"
+        required: true
+        type: string
+        default: "external"
+      gateway_namespace:
+        description: "Namespace of the Gateway (empty = same as release)"
+        required: false
+        type: string
+        default: ""
+      cert_manager_issuer:
+        description: "cert-manager ClusterIssuer/Issuer name"
+        required: true
+        type: string
+        default: "letsencrypt-prod"
+      action:
+        description: "install / upgrade / uninstall"
+        required: true
+        type: choice
+        default: upgrade
+        options:
+          - install
+          - upgrade
+          - uninstall
+      dry_run:
+        description: "Render manifests only (no cluster changes)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Helm ${{ inputs.action }}
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.2
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.30.0
+
+      - name: Configure kubeconfig
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG }}
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "$KUBECONFIG_B64" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          kubectl version --client=true
+
+      - name: Helm login to OCI registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | helm registry login ghcr.io \
+            -u "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Uninstall
+        if: inputs.action == 'uninstall'
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            helm uninstall "${{ inputs.release_name }}" \
+              -n "${{ inputs.namespace }}" \
+              --dry-run
+          else
+            helm uninstall "${{ inputs.release_name }}" \
+              -n "${{ inputs.namespace }}"
+          fi
+
+      - name: Render manifests (dry run)
+        if: inputs.dry_run && inputs.action != 'uninstall'
+        env:
+          HOST: ${{ inputs.host }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          GATEWAY: ${{ inputs.gateway_name }}
+          ISSUER: ${{ inputs.cert_manager_issuer }}
+        run: |
+          helm template "${{ inputs.release_name }}" \
+            "oci://ghcr.io/${{ github.repository_owner }}/${{ env.CHART_NAME }}" \
+            --version "${{ inputs.chart_version }}" \
+            -n "${{ inputs.namespace }}" \
+            --set "image.tag=${IMAGE_TAG}" \
+            --set "gateway.httproute.host=${HOST}" \
+            --set "gateway.httproute.gatewayRef.name=${GATEWAY}" \
+            --set "gateway.httproute.tls.certManager.issuerName=${ISSUER}}" \
+            --set "imagePullSecrets[0].name=ghcr-secret"
+
+      - name: Install
+        if: inputs.action == 'install'
+        env:
+          HOST: ${{ inputs.host }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          GATEWAY: ${{ inputs.gateway_name }}
+          GATEWAY_NS: ${{ inputs.gateway_namespace }}
+          ISSUER: ${{ inputs.cert_manager_issuer }}
+        run: |
+          EXTRA=()
+          if [ -n "${{ inputs.gateway_namespace }}" ]; then
+            EXTRA+=(--set "gateway.httproute.gatewayRef.namespace=${GATEWAY_NS}")
+          fi
+          helm install "${{ inputs.release_name }}" \
+            "oci://ghcr.io/${{ github.repository_owner }}/${{ env.CHART_NAME }}" \
+            --version "${{ inputs.chart_version }}" \
+            -n "${{ inputs.namespace }}" \
+            --create-namespace \
+            --set "image.tag=${IMAGE_TAG}" \
+            --set "gateway.httproute.host=${HOST}" \
+            --set "gateway.httproute.gatewayRef.name=${GATEWAY}" \
+            --set "gateway.httproute.tls.certManager.issuerName=${ISSUER}}" \
+            --set "imagePullSecrets[0].name=ghcr-secret" \
+            "${EXTRA[@]}"
+
+      - name: Upgrade
+        if: inputs.action == 'upgrade'
+        env:
+          HOST: ${{ inputs.host }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          GATEWAY: ${{ inputs.gateway_name }}
+          GATEWAY_NS: ${{ inputs.gateway_namespace }}
+          ISSUER: ${{ inputs.cert_manager_issuer }}
+        run: |
+          EXTRA=()
+          if [ -n "${{ inputs.gateway_namespace }}" ]; then
+            EXTRA+=(--set "gateway.httproute.gatewayRef.namespace=${GATEWAY_NS}")
+          fi
+          helm upgrade "${{ inputs.release_name }}" \
+            "oci://ghcr.io/${{ github.repository_owner }}/${{ env.CHART_NAME }}" \
+            --version "${{ inputs.chart_version }}" \
+            -n "${{ inputs.namespace }}" \
+            --set "image.tag=${IMAGE_TAG}" \
+            --set "gateway.httproute.host=${HOST}" \
+            --set "gateway.httproute.gatewayRef.name=${GATEWAY}" \
+            --set "gateway.httproute.tls.certManager.issuerName=${ISSUER}}" \
+            --set "imagePullSecrets[0].name=ghcr-secret" \
+            "${EXTRA[@]}"
+
+      - name: Verify rollout
+        if: inputs.action != 'uninstall' && inputs.dry_run != true
+        run: |
+          kubectl -n "${{ inputs.namespace }}" \
+            rollout status "deployment/${{ inputs.release_name }}" \
+            --timeout=300s
+          kubectl -n "${{ inputs.namespace }}" \
+            get httproute,deployment,svc,pods \
+            -l "app.kubernetes.io/instance=${{ inputs.release_name }}"

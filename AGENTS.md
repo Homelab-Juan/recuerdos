@@ -45,8 +45,9 @@ domains/* → domains/*
 - The web build is a static SPA (`app.json` has `"web": { "output": "static" }`) shipped via `nginx` in a container.
 - Container: `Dockerfile` (multi-stage, non-root, port 8080, `/healthz` for probes).
 - Helm chart: `helm/recuerdos-web/`. Uses **Gateway API** (`gateway.networking.k8s.io/v1` HTTPRoute). No deprecated `Ingress` resources.
-- CI: `.github/workflows/web-build.yml` builds multi-arch images and pushes to `ghcr.io/<org>/recuerdos-web` on push to `main`.
-- Full deploy runbook: [`docs/deployment/web.md`](docs/deployment/web.md).
+- CI: `.github/workflows/web-build.yml` builds multi-arch images and pushes the chart to `oci://ghcr.io/<org>/<repo>` on push to `main`. Image and chart are versioned **independently**.
+- CD: `.github/workflows/web-deploy.yml` is manual-only and decouples `chart_version` from `image_tag` so each can be rolled back on its own.
+- Full release & deploy runbook: [`docs/deployment/web.md`](docs/deployment/web.md).
 
 Common scripts:
 
