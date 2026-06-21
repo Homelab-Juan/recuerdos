@@ -353,12 +353,17 @@ export function EditableBudgetCell({
         </View>
       </Pressable>
       {hasOneMonth ? (
-        <Pencil
-          size={11}
-          color={colors.subtext}
+        <Pressable
+          onPress={beginEdit}
+          hitSlop={6}
           style={styles.cellOneMonthIcon}
-          pointerEvents="none"
-        />
+          accessibilityRole="button"
+          accessibilityLabel={t('finance.year_grid_one_month_edit_a11y')
+            .replace('{month}', monthKey)
+            .replace('{amount}', formatCellAmount(liveAmount))}
+        >
+          <Pencil size={11} color={colors.subtext} />
+        </Pressable>
       ) : null}
     </View>
   );
@@ -400,6 +405,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 2,
     right: 3,
+    padding: 2,
   },
   input: {
     minHeight: 32,

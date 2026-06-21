@@ -123,10 +123,18 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
   const { recurring } = useRecurringYearGrid(year);
   const { loans } = useFinanceLoansSummary(year);
 
-  // Resolve the list of budget rules so each category name
-  // cell knows whether it has a rule to edit. We only need
-  // the category IDs (the parent looks up the actual ruleId
-  // from its own `allRules` query when the click fires).
+  // Resolve the list of budget rules. Used for two things:
+  //   1. The name cell's clickability check — categories
+  //      with at least one rule get a ChevronRight that
+  //      opens the edit modal.
+  //   2. The per-(category, month) one_month detection
+  //      that drives the Pencil icon in each data cell.
+  //      Inferring "has one_month" from the engine's
+  //      `planned` vs the `recurring` projection is fragile
+  //      (the two queries can briefly disagree during
+  //      refetch), so we look it up directly from the rule
+  //      list: a `kind: "one_month"` rule with the matching
+  //      `monthKey` is a per-month override for that cell.
   // `listBudgetRules` already merges own + shared rows, so
   // the grantee can also click into a shared rule (which
   // `useEditBudgetRuleForm` can load thanks to the recent
@@ -139,11 +147,33 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
   const allRules = useCachedQuery(
     api['finance/budgetRules'].listBudgetRules,
     scopeQueryParams,
-  ) as { categoryId: Id<'finance_categories'> }[] | undefined;
+  ) as
+    | {
+        categoryId: Id<'finance_categories'>;
+        kind: 'fixed' | 'goal' | 'one_month';
+        monthKey?: string;
+      }[]
+    | undefined;
   const categoriesWithRules = useMemo(() => {
     const set = new Set<Id<'finance_categories'>>();
     for (const r of allRules ?? []) set.add(r.categoryId);
     return set;
+  }, [allRules]);
+  // (categoryId, monthKey) → true if a one_month rule is
+  // active for that cell. The Pencil icon in the data cell
+  // renders only for these cells.
+  const oneMonthByCategoryMonth = useMemo(() => {
+    const map = new Map<Id<'finance_categories'>, Set<string>>();
+    for (const r of allRules ?? []) {
+      if (r.kind !== 'one_month' || !r.monthKey) continue;
+      let set = map.get(r.categoryId);
+      if (!set) {
+        set = new Set();
+        map.set(r.categoryId, set);
+      }
+      set.add(r.monthKey);
+    }
+    return map;
   }, [allRules]);
 
   const [collapsed, setCollapsed] = useState<Set<Pillar>>(new Set());
@@ -742,6 +772,7 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
                           node={node}
                           grid={grid}
                           recurring={recurring}
+                          oneMonthByCategoryMonth={oneMonthByCategoryMonth}
                           currentMonthKey={grid.today.slice(0, 7)}
                           focusedCell={focusedCell}
                           onMove={onMove}
@@ -815,6 +846,7 @@ function CategoryRow({
   node,
   grid,
   recurring,
+  oneMonthByCategoryMonth,
   currentMonthKey,
   focusedCell,
   onMove,
@@ -823,6 +855,15 @@ function CategoryRow({
   node: BudgetTreeNode;
   grid: NonNullable<ReturnType<typeof useBudgetYearGrid>['grid']>;
   recurring: NonNullable<ReturnType<typeof useRecurringYearGrid>['recurring']> | undefined;
+  /**
+   * Pre-computed (categoryId, monthKey) → true map for
+   * one_month rules. Direct lookup from the rules list —
+   * more reliable than inferring from `planned` vs
+   * `recurringAmount` (the two queries can briefly disagree
+   * during refetch, especially in the first paint before
+   * both subscriptions are live).
+   */
+  oneMonthByCategoryMonth: ReadonlyMap<Id<'finance_categories'>, ReadonlySet<string>>;
   currentMonthKey: string;
   focusedCell: { row: string; col: string } | null;
   onMove: (direction: 'left' | 'right' | 'up' | 'down', from: { row: string; col: string }) => void;
@@ -840,16 +881,14 @@ function CategoryRow({
         const isCurrent = m === currentMonthKey;
         const recurringAmount =
           recurring?.byCategoryMonth[node.categoryId]?.[m] ?? 0;
-        // one_month detection: a cell carries a per-month
-        // override (with or without a recurring underneath)
-        // iff the planned value differs from the recurring
-        // value. Pure-recurring cells have planned ===
-        // recurringAmount; pure-one_month cells have
-        // recurringAmount === 0 and planned > 0; a cell
-        // with both has planned > recurringAmount. All three
-        // cases collapse to `planned > 0 && planned !==
-        // recurringAmount`.
-        const hasOneMonth = planned > 0 && planned !== recurringAmount;
+        // one_month detection: direct lookup from the rules
+        // list. The Pencil icon renders only for cells with
+        // an active one_month override — pure-recurring cells
+        // and pure-empty cells don't get the icon.
+        const hasOneMonth =
+          oneMonthByCategoryMonth
+            .get(node.categoryId as Id<'finance_categories'>)
+            ?.has(m) ?? false;
         const pillar = (node.pillar ?? 'expense') as Pillar;
         const cellKey = { row: node.categoryId, col: m };
         return (

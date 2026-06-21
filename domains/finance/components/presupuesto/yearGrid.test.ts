@@ -225,29 +225,72 @@ describe('buildRowLayout (year-grid hierarchical traversal)', () => {
   });
 });
 
-describe('hasOneMonth detection (per-cell one_month heuristic)', () => {
-  // The detection lives in CategoryRow but the formula is
-  // simple enough to test as a pure function: `planned > 0
-  // && planned !== recurringAmount`. The three corner
-  // cases are below; the helper itself is inlined in
-  // CategoryRow and is exercised end-to-end by the convex
-  // budget tree tests.
-  const detect = (planned: number, recurringAmount: number) =>
-    planned > 0 && planned !== recurringAmount;
+describe('hasOneMonth detection (per-cell one_month lookup)', () => {
+  // The detection in CategoryRow is a direct lookup against
+  // a `(categoryId, monthKey) → boolean` map built from
+  // `listBudgetRules`. We exercise the lookup helper here
+  // so the rule is tested independently of the live query.
+  const buildOneMonthMap = (
+    rows: { categoryId: string; kind: string; monthKey?: string }[],
+  ): ReadonlyMap<string, ReadonlySet<string>> => {
+    const map = new Map<string, Set<string>>();
+    for (const r of rows) {
+      if (r.kind !== 'one_month' || !r.monthKey) continue;
+      let set = map.get(r.categoryId);
+      if (!set) {
+        set = new Set();
+        map.set(r.categoryId, set);
+      }
+      set.add(r.monthKey);
+    }
+    return map;
+  };
+  const detect = (
+    map: ReadonlyMap<string, ReadonlySet<string>>,
+    categoryId: string,
+    monthKey: string,
+  ) => map.get(categoryId)?.has(monthKey) ?? false;
 
-  it('flags pure recurring cells (planned === recurringAmount)', () => {
-    expect(detect(40, 40)).toBe(false);
+  it('does not flag a pure-recurring cell (no one_month row for that month)', () => {
+    const map = buildOneMonthMap([
+      { categoryId: 'c1', kind: 'fixed', monthKey: undefined },
+    ]);
+    expect(detect(map, 'c1', '2026-01')).toBe(false);
   });
 
-  it('flags pure one_month cells (recurring === 0, planned > 0)', () => {
-    expect(detect(50, 0)).toBe(true);
+  it('flags a cell with a one_month rule on the matching month', () => {
+    const map = buildOneMonthMap([
+      { categoryId: 'c1', kind: 'one_month', monthKey: '2026-06' },
+    ]);
+    expect(detect(map, 'c1', '2026-06')).toBe(true);
+    expect(detect(map, 'c1', '2026-07')).toBe(false);
   });
 
-  it('flags cells with both (planned > recurringAmount)', () => {
-    expect(detect(90, 40)).toBe(true);
+  it('flags every cell with its own one_month rule (per-month overrides)', () => {
+    const map = buildOneMonthMap([
+      { categoryId: 'c1', kind: 'one_month', monthKey: '2026-06' },
+      { categoryId: 'c1', kind: 'one_month', monthKey: '2026-07' },
+    ]);
+    expect(detect(map, 'c1', '2026-06')).toBe(true);
+    expect(detect(map, 'c1', '2026-07')).toBe(true);
+    expect(detect(map, 'c1', '2026-08')).toBe(false);
   });
 
-  it('does not flag empty cells (planned === recurring === 0)', () => {
-    expect(detect(0, 0)).toBe(false);
+  it('does not flag a category with no one_month rules at all', () => {
+    const map = buildOneMonthMap([
+      { categoryId: 'c1', kind: 'fixed', monthKey: undefined },
+      { categoryId: 'c1', kind: 'fixed', monthKey: undefined },
+    ]);
+    expect(detect(map, 'c1', '2026-06')).toBe(false);
+  });
+
+  it('ignores one_month rules whose monthKey is empty (malformed row)', () => {
+    // Defensive: the server-side validator already rejects
+    // a one_month rule without monthKey, but if a stale row
+    // sneaks in, the lookup must not treat it as a hit.
+    const map = buildOneMonthMap([
+      { categoryId: 'c1', kind: 'one_month', monthKey: undefined },
+    ]);
+    expect(detect(map, 'c1', '2026-06')).toBe(false);
   });
 });
