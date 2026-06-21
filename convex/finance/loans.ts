@@ -8,6 +8,11 @@ import { type RecurringFrequency } from "./recurring";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
 import { listAllFinanceTransactions } from "./transactions";
+import {
+  monthKeyFromDate,
+  monthsInYear,
+  shiftMonth,
+} from "./monthKeys";
 
 const LOAN_TYPES = ["external", "internal"] as const;
 const LOAN_TYPE_SET = new Set<string>(LOAN_TYPES);
@@ -156,6 +161,81 @@ export async function getFinanceLoans(
     return true;
   });
 }
+
+// ── Year-aware loan projection ─────────────────────────────────────────────
+//
+// The existing `getFinanceDashboard` returns
+// `loansSummary.totalMonthlyPayment` as a flat sum of all
+// active loans' `monthlyPayment` — a single number that does
+// not account for the loan's actual coverage in a given year.
+// A 6-month loan starting January contributes 6 × monthlyPayment
+// to a 12-month projection, not 12 ×. The new
+// `getYearlyLoansProjection` is the year-aware variant
+// consumed by the Year Budget Grid View's "Préstamos extra"
+// summary row.
+
+/**
+ * Returns the per-month and year-total loan payment for `year`.
+ * For each active loan, only the months inside
+ * `[startDate, startDate + termMonths)` are counted. A loan
+ * ending in mid-year contributes 0 from its ending month
+ * onward; a loan starting mid-year contributes 0 before its
+ * start month.
+ *
+ * The shape is `{ byMonth, yearTotal }` where `byMonth[m]` is
+ * the sum of `monthlyPayment` for every loan active in `m`.
+ * `yearTotal === Σ byMonth[m]`.
+ */
+export const getYearlyLoansProjection = query({
+  args: {
+    year: v.number(),
+    scope: v.union(
+      v.literal("personal"),
+      v.literal("group"),
+      v.literal("all"),
+      v.literal("shared"),
+    ),
+    groupId: v.optional(v.id("finance_groups")),
+  },
+  handler: async (ctx, args): Promise<{
+    byMonth: Record<string, number>;
+    yearTotal: number;
+  }> => {
+    const userId = await requireAuth(ctx);
+    const months = monthsInYear(args.year);
+    const emptyByMonth = Object.fromEntries(months.map((m) => [m, 0]));
+
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const scope: ScopeArgs = { scope: args.scope, groupId: args.groupId };
+    const loans = await getFinanceLoans(ctx, userId, userGroupIds, scope);
+
+    const byMonth: Record<string, number> = { ...emptyByMonth };
+    let yearTotal = 0;
+
+    for (const loan of loans) {
+      if (loan.isDeleted) continue;
+      if (!Number.isFinite(loan.termMonths) || loan.termMonths <= 0) continue;
+      if (!Number.isFinite(loan.monthlyPayment) || loan.monthlyPayment <= 0) continue;
+
+      // Active month range for the loan: [startMonth, startMonth + termMonths).
+      const startMonth = monthKeyFromDate(loan.startDate);
+      // shiftMonth throws on invalid monthKey; monthKeyFromDate
+      // already produces a strict YYYY-MM from the loan's
+      // startDate. termMonths is user-supplied but filtered
+      // above (non-positive values are skipped).
+      const endMonthExclusive = shiftMonth(startMonth, loan.termMonths);
+
+      for (const monthKey of months) {
+        if (monthKey >= startMonth && monthKey < endMonthExclusive) {
+          byMonth[monthKey] = (byMonth[monthKey] ?? 0) + loan.monthlyPayment;
+          yearTotal += loan.monthlyPayment;
+        }
+      }
+    }
+
+    return { byMonth, yearTotal };
+  },
+});
 
 export const createLoan = mutation({
   args: {

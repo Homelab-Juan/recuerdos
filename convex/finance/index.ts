@@ -7,7 +7,7 @@ export { getAccountBalances, getCategoryBreakdown, getFinanceDashboard, getMonth
 // lives in financeGoals and is re-exported below as createGoal etc.
 export { deleteGoal, getGoalProgress, hardDeleteGoal, listActiveGoals } from "./goals";
 export { addMember, createGroup, listUserGroups, removeMember } from "./groups";
-export { createLoan, getLoanStatus, updateLoan, deleteLoan } from "./loans";
+export { createLoan, getLoanStatus, updateLoan, deleteLoan, getYearlyLoansProjection } from "./loans";
 export { createRecurring, listRecurring, updateRecurring, deleteRecurring } from "./recurring";
 export { createSavingGoal, listSavingsStatus } from "./savings";
 export { createStore, deleteStore, listStores, updateStore } from "./stores";
