@@ -1236,18 +1236,47 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
     expect(rule?.amount).toBe(3200);
   });
 
-  it("rejects a grantee with no share grant (permission failure is the security boundary)", async () => {
-    // Sanity check: a grantee who can SEE the owner's category
-    // (e.g. via an account-root grant) but has no direct
-    // category-root grant still cannot mutate it. The
-    // `assertUserCanWrite` check passes the root entity type
-    // (category) and id, so an account-root grant is not
-    // enough — the grantee must hold a grant on the category
-    // itself (or the owner must also be in their group).
+  it("rejects a grantee with no share grant (security boundary)", async () => {
+    // The "everything shared in finance should be write enabled"
+    // policy means an account-root grant is enough (the share
+    // contract cascades account-root to all of the owner's
+    // rules). The remaining security boundary is: a user with
+    // NO active grant from the owner cannot mutate the owner's
+    // rows, even if they happen to know the row's id.
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
-    const ownerAccountId = await t.run(async (ctx) =>
+    const ownerCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Private cat",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // No grant at all between owner and grantee.
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    await expect(
+      asGrantee.mutation(api.finance.budgetRules.setBudgetForMonth, {
+        categoryId: ownerCategoryId,
+        monthKey: "2026-06",
+        pillar: "income",
+        amount: 100,
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("lets a grantee with an account-root grant save a cell edit (account-root cascades to all of the owner's rules)", async () => {
+    // The "everything shared in finance should be write enabled"
+    // policy. An account-root grant surfaces all of the owner's
+    // budget rules via the share contract's `listBudgetRulesByCategoryIds([])`
+    // call, so the grantee can also write to any of them.
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const accountId = await t.run(async (ctx) =>
       ctx.db.insert("finance_accounts", {
         userId: ownerId,
         name: "Owner checking",
@@ -1263,13 +1292,12 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
     const ownerCategoryId = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
         userId: ownerId,
-        name: "Private cat",
+        name: "Nómina J",
         isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
     );
-    // Account-root grant only — no direct category grant.
     await t.run(async (ctx) =>
       ctx.db.insert("social_share_grants", {
         ownerId,
@@ -1278,7 +1306,7 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
         root: {
           domainId: "finance",
           entityType: "account",
-          entityId: ownerAccountId,
+          entityId: accountId,
         },
         isActive: true,
         grantedAt: 0,
@@ -1286,13 +1314,245 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
     );
 
     const asGrantee = t.withIdentity({ subject: granteeId });
-    await expect(
-      asGrantee.mutation(api.finance.budgetRules.setBudgetForMonth, {
+    const { ruleId, created } = await asGrantee.mutation(
+      api.finance.budgetRules.setBudgetForMonth,
+      {
         categoryId: ownerCategoryId,
         monthKey: "2026-06",
         pillar: "income",
+        amount: 3500,
+      },
+    );
+    expect(created).toBe(true);
+    expect(ruleId).toBeTruthy();
+  });
+
+  it("lets a grantee with a grant on a parent category save a cell edit on a child category (category-root cascades depth 1)", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const parentCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Ingresos",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const childCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Nómina J",
+        parentId: parentCategoryId,
+        parentIds: [parentCategoryId],
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId,
+        granterId: ownerId,
+        granteeId,
+        root: {
+          domainId: "finance",
+          entityType: "category",
+          entityId: parentCategoryId,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const { ruleId, created } = await asGrantee.mutation(
+      api.finance.budgetRules.setBudgetForMonth,
+      {
+        categoryId: childCategoryId,
+        monthKey: "2026-06",
+        pillar: "income",
+        amount: 3300,
+      },
+    );
+    expect(created).toBe(true);
+    expect(ruleId).toBeTruthy();
+  });
+});
+
+describe("updateBudgetRule (Editar form): shared cascade", () => {
+  it("lets a grantee with a category-root grant on the rule's category update the owner's rule (the Editar 'click guardar does nothing' fix)", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const ownerCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Nómina J",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId: ownerCategoryId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId,
+        granterId: ownerId,
+        granteeId,
+        root: {
+          domainId: "finance",
+          entityType: "category",
+          entityId: ownerCategoryId,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+
+    // Sanity: getRuleById now returns the rule to the grantee
+    // so the Editar form can pre-fill its fields.
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const loaded = await asGrantee.query(
+      api.finance.budgetRules.getRuleById,
+      { ruleId },
+    );
+    expect(loaded?.ruleId).toBe(ruleId);
+    expect(loaded?.amount).toBe(3100);
+
+    // The save: grantee updates the amount to 3175.34.
+    const result = await asGrantee.mutation(
+      api.finance.budgetRules.updateBudgetRule,
+      { ruleId, amount: 3175.34 },
+    );
+    expect(result.ok).toBe(true);
+
+    const updated = await t.run(async (ctx) => ctx.db.get(ruleId));
+    expect(updated?.amount).toBe(3175.34);
+    expect(updated?.userId).toBe(ownerId);
+  });
+
+  it("lets a grantee with an account-root grant update any of the owner's rules", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId: ownerId,
+        name: "Owner checking",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const ownerCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Nómina J",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId: ownerCategoryId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId,
+        granterId: ownerId,
+        granteeId,
+        root: {
+          domainId: "finance",
+          entityType: "account",
+          entityId: accountId,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const result = await asGrantee.mutation(
+      api.finance.budgetRules.updateBudgetRule,
+      { ruleId, amount: 3500 },
+    );
+    expect(result.ok).toBe(true);
+
+    const updated = await t.run(async (ctx) => ctx.db.get(ruleId));
+    expect(updated?.amount).toBe(3500);
+  });
+
+  it("rejects a grantee with no share grant (security boundary)", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const ownerCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Private cat",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId: ownerCategoryId,
+        pillar: "expense",
+        kind: "fixed",
         amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    // No grant at all between owner and grantee.
+    await expect(
+      asGrantee.mutation(api.finance.budgetRules.updateBudgetRule, {
+        ruleId,
+        amount: 999,
       }),
     ).rejects.toThrow();
+    // And getRuleById returns null.
+    const loaded = await asGrantee.query(
+      api.finance.budgetRules.getRuleById,
+      { ruleId },
+    );
+    expect(loaded).toBeNull();
   });
 });

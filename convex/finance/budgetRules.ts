@@ -762,7 +762,22 @@ export const getRuleById = query({
     if (!userId) return null;
     const rule = await ctx.db.get(args.ruleId);
     if (!rule || rule.isDeleted) return null;
-    if (rule.userId !== userId) return null;
+    // Mirrors the `assertUserCanWrite` policy: a grantee who can
+    // SEE the rule via the share contract can also load it (so the
+    // edit form pre-fills). The owner / group / bilateral-grant
+    // checks are reused via `assertUserHasAccess` for the read
+    // side; the share cascade (category ancestor + account-root)
+    // is covered by `canReadSharedRule` below. Without this, a
+    // grantee opening the "Editar" form on a shared rule got an
+    // empty form (no pre-fill) AND the save click silently
+    // no-op'd in `updateBudgetRule` (the form had no way to know
+    // the grantee couldn't write).
+    if (rule.userId !== userId) {
+      const userGroupIds = await getUserGroupIds(ctx, userId);
+      if (!(await canReadSharedRule(ctx, userId, userGroupIds, rule))) {
+        return null;
+      }
+    }
     return {
       ruleId: rule._id,
       userId: rule.userId,
@@ -813,6 +828,74 @@ async function findActiveRule(
         (monthOfYear === undefined || r.monthOfYear === monthOfYear),
     ) ?? null
   );
+}
+
+/**
+ * Read-side counterpart of `assertUserCanWrite` for budget rules.
+ * Used by `getRuleById` so a grantee opening the "Editar" form
+ * on a shared rule can pre-fill the form fields. Mirrors the
+ * share contract's two read cascades:
+ *   - Any active account-root grant from the rule's owner → the
+ *     grantee sees the rule (the share contract returns all of
+ *     the owner's rules for an account-root grant), so they can
+ *     also read it.
+ *   - The grantee shares a group with the rule's owner → the
+ *     grantee sees the rule (group rules surface via
+ *     `loadActiveRules`), so they can also read it.
+ *   - The grantee holds a category-root grant on the rule's
+ *     category (direct or ancestor) → the share contract cascades
+ *     depth 1 (children) and depth 2 (rules on parent + children).
+ */
+async function canReadSharedRule(
+  ctx: any,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  rule: Doc<"finance_budget_rules">,
+): Promise<boolean> {
+  if (rule.groupId && userGroupIds.includes(rule.groupId)) return true;
+  // Account-root cascade: any active account-root grant from the
+  // rule's owner.
+  const accountGrants = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_domain", (q: any) =>
+      q.eq("granteeId", userId).eq("root.domainId", "finance"),
+    )
+    .take(MAX_SCOPED_QUERY_ROWS);
+  for (const g of accountGrants) {
+    if (
+      g.ownerId === rule.userId &&
+      g.isActive &&
+      !g.revokedAt &&
+      g.root.entityType === "account"
+    ) {
+      return true;
+    }
+  }
+  // Category-root cascade: walk up the rule's category tree.
+  const visited = new Set<string>();
+  let currentId: Id<"finance_categories"> | undefined = rule.categoryId;
+  while (currentId && !visited.has(currentId)) {
+    visited.add(currentId);
+    const grants = await ctx.db
+      .query("social_share_grants")
+      .withIndex("by_grantee_entity", (q: any) =>
+        q.eq("granteeId", userId)
+          .eq("root.domainId", "finance")
+          .eq("root.entityType", "category")
+          .eq("root.entityId", currentId!),
+      )
+      .take(1);
+    if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
+      return true;
+    }
+    const cat = await ctx.db.get(currentId);
+    if (!cat) return false;
+    const parentId = (cat.parentIds?.[0] ?? cat.parentId) as
+      | Id<"finance_categories">
+      | undefined;
+    currentId = parentId;
+  }
+  return false;
 }
 
 void normalizeScopeArgs;

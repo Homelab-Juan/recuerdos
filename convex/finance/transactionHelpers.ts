@@ -253,6 +253,22 @@ export function assertUserHasAccess(
  * should be shared (budget rules, finance_goals). Pass the root
  * entity (the thing that was shared) via `rootEntityType` /
  * `rootEntityId`.
+ *
+ * The grant check mirrors the share contract's two read cascades:
+ *   - Category-root grant: `resolveCategoryVisibleEntities` cascades
+ *     depth 1 (children) and depth 2 (rules/goals on parent +
+ *     children). So a grant on the category OR any ancestor
+ *     exposes the row to the grantee — they can also WRITE.
+ *   - Account-root grant: `createFinanceTraversalLookup` returns ALL
+ *     of the owner's budget rules (via `listBudgetRulesByCategoryIds([])`),
+ *     the account's recurrings/loans/transactions/categories, and
+ *     the owner's goals. So a grant on ANY account from the row's
+ *     owner exposes the row — they can also WRITE.
+ *
+ * Both cascades together cover every case where the share contract
+ * surfaces a finance row to a grantee. The policy is "everything
+ * that is shared in finance should be write enabled", so the write
+ * check must be at least as permissive as the read.
  */
 export async function assertUserCanWrite<
   T extends { userId: Id<"users">; groupId?: Id<"finance_groups"> }
@@ -266,6 +282,23 @@ export async function assertUserCanWrite<
 ): Promise<T> {
   if (row.userId === userId) return row;
   if (row.groupId && userGroupIds.includes(row.groupId)) return row;
+  // Account-root cascade: any active account-root grant from the
+  // row's owner exposes the row to the grantee.
+  if (await hasAnyAccountGrantFromOwner(ctx, userId, row.userId)) {
+    return row;
+  }
+  if (rootEntityType === "category") {
+    if (
+      await hasCategoryOrAncestorGrant(
+        ctx,
+        userId,
+        rootEntityId as Id<"finance_categories">,
+      )
+    ) {
+      return row;
+    }
+    throw new Error("Elemento no encontrado");
+  }
   const grants = await ctx.db
     .query("social_share_grants")
     .withIndex("by_grantee_entity", (q) =>
@@ -277,6 +310,80 @@ export async function assertUserCanWrite<
     .take(1);
   if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) return row;
   throw new Error("Elemento no encontrado");
+}
+
+/**
+ * Returns true if the user holds any active account-root bilateral
+ * grant from `ownerId` in the finance domain. Mirrors the share
+ * contract's account-root cascade (a grant on any of the owner's
+ * accounts surfaces all of the owner's budget rules, recurrings,
+ * loans, and the categories of the account's transactions) so
+ * write checks match the read visibility the grantee already has.
+ *
+ * Bounded by `MAX_SCOPED_QUERY_ROWS` (the same cap the share
+ * loader uses for `by_grantee_domain` scans).
+ */
+async function hasAnyAccountGrantFromOwner(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  ownerId: Id<"users">,
+): Promise<boolean> {
+  const grants = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_domain", (q) =>
+      q.eq("granteeId", userId).eq("root.domainId", "finance"),
+    )
+    .take(MAX_SCOPED_QUERY_ROWS);
+  for (const g of grants) {
+    if (
+      g.ownerId === ownerId &&
+      g.isActive &&
+      !g.revokedAt &&
+      g.root.entityType === "account"
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Walks up the category tree from `categoryId` to the root,
+ * returning true if the user holds an active bilateral grant on
+ * the category itself or on any of its ancestors. Mirrors the
+ * share contract's depth-1 cascade (a parent grant exposes
+ * children) so write checks match the read visibility the
+ * grantee already has through `resolveCategoryVisibleEntities`.
+ */
+async function hasCategoryOrAncestorGrant(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  categoryId: Id<"finance_categories">,
+): Promise<boolean> {
+  const visited = new Set<string>();
+  let currentId: Id<"finance_categories"> | undefined = categoryId;
+  while (currentId && !visited.has(currentId)) {
+    visited.add(currentId);
+    const grants = await ctx.db
+      .query("social_share_grants")
+      .withIndex("by_grantee_entity", (q) =>
+        q.eq("granteeId", userId)
+          .eq("root.domainId", "finance")
+          .eq("root.entityType", "category")
+          .eq("root.entityId", currentId!),
+      )
+      .take(1);
+    if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
+      return true;
+    }
+    const cat = await ctx.db.get(currentId);
+    if (!cat) return false;
+    const parentId = (cat.parentIds?.[0] ?? cat.parentId) as
+      | Id<"finance_categories">
+      | undefined;
+    currentId = parentId;
+  }
+  return false;
 }
 
 export function assertSameScope(
