@@ -2,6 +2,12 @@ import GitHub from "@auth/core/providers/github";
 import Google from "@auth/core/providers/google";
 import { convexAuth } from "@convex-dev/auth/server";
 
+const ALLOWED_REDIRECT_PREFIXES = [
+  "recuerdos://",
+  "https://recuerdos.juancasa.party",
+  "http://localhost:8081",
+];
+
 export const { auth, signIn, signOut, store } = convexAuth({
   providers: [
     GitHub({
@@ -13,4 +19,15 @@ export const { auth, signIn, signOut, store } = convexAuth({
       clientSecret: process.env.AUTH_GOOGLE_SECRET,
     }),
   ],
+  callbacks: {
+    async redirect({ redirectTo }) {
+      const isAllowed = ALLOWED_REDIRECT_PREFIXES.some(
+        (prefix) => redirectTo === prefix || redirectTo.startsWith(prefix),
+      );
+      if (!isAllowed) {
+        throw new Error(`Invalid redirectTo URI ${redirectTo}`);
+      }
+      return redirectTo;
+    },
+  },
 });
