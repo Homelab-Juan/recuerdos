@@ -214,20 +214,52 @@ echo "==> Push      : ${PUSH}"
 echo "==> Load local: ${LOAD}"
 
 # ---- login (only if pushing) -----------------------------------------------
+#
+# ghcr.io needs a token with `write:packages` (a classic PAT, a
+# fine-grained PAT, or a GitHub App installation token). The OAuth
+# token from `gh auth login` (prefix `gho_`) does NOT work for the
+# container registry — Docker will accept it but pushes will 403.
 if [ "$PUSH" = 1 ]; then
   echo "==> Logging in to ghcr.io as ${GHCR_OWNER}"
+  AUTH_OK=0
+
+  # 1) Explicit GHCR_TOKEN (most reliable).
   if [ -n "${GHCR_TOKEN:-}" ]; then
-    echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_OWNER" --password-stdin
-  elif command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    GH_TOKEN="$(gh auth token 2>/dev/null || true)"
-    if [ -z "$GH_TOKEN" ]; then
-      echo "gh auth token empty; falling back to interactive docker login" >&2
-      docker login ghcr.io -u "$GHCR_OWNER"
+    if echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_OWNER" --password-stdin >/dev/null 2>&1; then
+      AUTH_OK=1
     else
-      echo "$GH_TOKEN" | docker login ghcr.io -u "$GHCR_OWNER" --password-stdin
+      echo "GHCR_TOKEN login failed; trying fallbacks." >&2
     fi
-  else
-    docker login ghcr.io -u "$GHCR_OWNER"
+  fi
+
+  # 2) gh CLI token, but only if it actually has package-write scope.
+  if [ "$AUTH_OK" = 0 ] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    GH_TOKEN="$(gh auth token 2>/dev/null || true)"
+    if [ -n "$GH_TOKEN" ] && [[ "$GH_TOKEN" != gho_* ]]; then
+      if echo "$GH_TOKEN" | docker login ghcr.io -u "$GHCR_OWNER" --password-stdin >/dev/null 2>&1; then
+        AUTH_OK=1
+      fi
+    fi
+  fi
+
+  # 3) Interactive docker login as a last resort.
+  if [ "$AUTH_OK" = 0 ]; then
+    if [ -t 0 ]; then
+      docker login ghcr.io -u "$GHCR_OWNER" || exit 1
+    else
+      cat >&2 <<EOF
+Not logged in to ghcr.io and not in a TTY for interactive login.
+
+Set GHCR_TOKEN to a token with write:packages scope:
+  1. Create a PAT at https://github.com/settings/tokens (classic, write:packages)
+     or https://github.com/settings/personal-access-tokens/new (fine-grained, Packages: write)
+  2. export GHCR_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  3. re-run this script
+
+(gho_* tokens from \`gh auth login\` do NOT work for the container registry.)
+EOF
+      exit 1
+    fi
   fi
 fi
 
