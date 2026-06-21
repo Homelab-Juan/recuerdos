@@ -44,6 +44,17 @@ export function CategoriasScreen() {
     setShowCategoryModal(true);
   };
 
+  // Subcategory tap: re-target the same modal to the child instead of
+  // closing and reopening. The form hook swaps `editingCategoryId` and
+  // the modal re-renders with the child's data (title flips to "Editar"
+  // or "Categoría compartida" depending on ownership, the subcategory
+  // list recomputes to the child's own children, etc.).
+  const openEditSubcategory = (subcategoryId: Id<'finance_categories'>) => {
+    const sub = categoryRows.find((c) => c.id === subcategoryId);
+    if (!sub) return;
+    openEditCategoryModal(sub);
+  };
+
   const openShareCategoryModal = (category: CategoryListRow) => {
     setShareCategoryTarget(category);
   };
@@ -81,6 +92,7 @@ export function CategoriasScreen() {
           name: category.name,
           parentIds: category.parentIds as Id<'finance_categories'>[] | undefined,
         }))}
+        onEditSubcategory={openEditSubcategory}
       />
       <ShareCategoryModal
         visible={shareCategoryTarget !== null}
