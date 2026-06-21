@@ -59,6 +59,15 @@ export function PopupOverlay({
   return (
     <View
       style={{
+        // height: '100%' + flex: 1 ensures the overlay fills the Modal
+        // portal on every platform. On native, the Modal is a native
+        // full-screen view, so flex: 1 alone works. On web, the Modal
+        // renders a <div> portal that is not necessarily a flex
+        // container, so flex: 1 alone collapses to 0 height and the
+        // sheet surface overflows the viewport. height: '100%' is a
+        // belt-and-suspenders fallback that works regardless of the
+        // parent's display type.
+        height: '100%',
         flex: 1,
         justifyContent: resolvedAlign === 'bottom' ? 'flex-end' : 'center',
         alignItems: resolvedAlign === 'bottom' ? 'stretch' : 'center',
