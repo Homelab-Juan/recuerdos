@@ -29,7 +29,7 @@ import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import { useTheme } from '@/ui/theme';
 import { useCallback, useMemo, useState } from 'react';
-import { Pencil } from 'lucide-react-native';
+import { Pencil, Trash2 } from 'lucide-react-native';
 import { Pressable } from 'react-native';
 import { SectionList, StyleSheet, View } from 'react-native';
 
@@ -96,6 +96,17 @@ export type TransactionsSheetProps = {
    * Ingresos aggregate).
    */
   onEditBudget?: () => void;
+  /**
+   * Called when the user taps the trash icon in the header.
+   * Triggers the "delete for this month" flow: the recurring
+   * rule is detonated into one_month rules so the past keeps
+   * its historical budget while the from-month goes to 0.
+   * When not provided, the trash icon is not shown. Not
+   * shown for aggregate popups (the Ingresos aggregate has no
+   * single rule to detach) or for categories without an
+   * applicable fixed rule.
+   */
+  onDeleteForThisMonth?: () => void;
 };
 
 export function TransactionsSheet({
@@ -111,6 +122,7 @@ export function TransactionsSheet({
   pillar,
   targetCategoryIds: effectiveTargetCategoryIds,
   onEditBudget,
+  onDeleteForThisMonth,
 }: TransactionsSheetProps) {
   const { colors } = useTheme();
   const { getScopeQueryParams } = useFinanceScope();
@@ -333,6 +345,15 @@ export function TransactionsSheet({
                 <Pencil size={18} color={colors.subtext} />
               </Pressable>
             ) : null}
+            {onDeleteForThisMonth ? (
+              <Pressable
+                onPress={onDeleteForThisMonth}
+                hitSlop={8}
+                accessibilityLabel={t('finance.budget_delete_for_this_month_aria')}
+              >
+                <Trash2 size={18} color={colors.subtext} />
+              </Pressable>
+            ) : null}
             <View style={[styles.swatch, { backgroundColor: color }]} />
           </View>
         }
@@ -484,15 +505,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 32,
   },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
   swatch: {
     width: 14,
     height: 14,
     borderRadius: 7,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
   },
   progressTrack: {
     height: 6,

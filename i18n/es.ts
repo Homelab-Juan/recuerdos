@@ -553,6 +553,16 @@ const es = {
     budget_kind_label: "Tipo de presupuesto",
     budget_kind_one_month: "Puntual (este mes)",
     budget_kind_recurring: "Recurrente",
+    // "Delete for this month" — the budget popup's trash icon.
+    // Detonates the recurring rule into one_month rules so the
+    // past keeps its historical budget while the from-month
+    // goes to 0. The placeholder uses {month} for the
+    // short-month label (e.g. "agosto") and {count} for the
+    // number of past months that will be frozen.
+    budget_delete_for_this_month: "Eliminar este mes",
+    budget_delete_for_this_month_aria: "Eliminar el presupuesto de este mes",
+    budget_delete_for_this_month_confirm: "¿Eliminar el presupuesto de {month}? Los {count} meses anteriores conservan tu presupuesto actual. Este mes quedará a 0.",
+    budget_delete_for_this_month_no_history: "¿Eliminar el presupuesto de {month}? Este mes quedará a 0.",
 
     // Sub-tabs inside PresupuestoScreen.
     tab_bubbles: "Planificación",

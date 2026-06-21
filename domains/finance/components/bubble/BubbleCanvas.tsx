@@ -60,6 +60,13 @@ export type BubbleCanvasProps = {
   monthKey: string;
   /** Called when the user taps the pencil icon in the popup. */
   onEditBudget?: (categoryId: string) => void;
+  /**
+   * Called when the user taps the trash icon in the popup
+   * (the "delete for this month" action). The parent is
+   * responsible for the confirmation flow and calling the
+   * `archiveBudgetRuleFromMonth` mutation.
+   */
+  onDeleteForThisMonth?: (categoryId: string) => void;
 };
 
 type ActiveNode = {
@@ -94,7 +101,7 @@ type RenderedBubble = {
     | 'center-unchanged'; // the center stays put (Ingresos drill)
 };
 
-export function BubbleCanvas({ monthKey, onEditBudget }: BubbleCanvasProps) {
+export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth }: BubbleCanvasProps) {
   const { tree, isLoading } = useBudgetTree(monthKey);
   // Subscribe to the SAME data sources the popup uses
   // (TransactionsSheet), so the Ingresos center bubble's R
@@ -741,6 +748,9 @@ export function BubbleCanvas({ monthKey, onEditBudget }: BubbleCanvasProps) {
           {...(popup.pillar ? { pillar: popup.pillar } : {})}
           {...(!popup.aggregate && onEditBudget
             ? { onEditBudget: () => onEditBudget(popup.categoryId) }
+            : {})}
+          {...(!popup.aggregate && onDeleteForThisMonth
+            ? { onDeleteForThisMonth: () => onDeleteForThisMonth(popup.categoryId) }
             : {})}
         />
       ) : null}

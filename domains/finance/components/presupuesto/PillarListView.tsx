@@ -25,6 +25,13 @@ export type PillarListViewProps = {
   monthKey: string;
   /** Called when the user taps the pencil icon in the popup. */
   onEditBudget?: (categoryId: string) => void;
+  /**
+   * Called when the user taps the trash icon in the popup
+   * (the "delete for this month" action). The parent is
+   * responsible for the confirmation flow and calling the
+   * `archiveBudgetRuleFromMonth` mutation.
+   */
+  onDeleteForThisMonth?: (categoryId: string) => void;
 };
 
 type ListMode =
@@ -55,7 +62,7 @@ function pillarLabel(pillar: PillarKind): string {
   }
 }
 
-export function PillarListView({ monthKey, onEditBudget }: PillarListViewProps) {
+export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth }: PillarListViewProps) {
   // SAME data sources as BubbleCanvas. One engine, one way.
   const { tree } = useBudgetTree(monthKey);
   const { getScopeQueryParams } = useFinanceScope();
@@ -197,6 +204,9 @@ export function PillarListView({ monthKey, onEditBudget }: PillarListViewProps) 
       {...(popup.pillar ? { pillar: popup.pillar } : {})}
       {...(!popup.aggregate && onEditBudget
         ? { onEditBudget: () => onEditBudget(popup.categoryId) }
+        : {})}
+      {...(!popup.aggregate && onDeleteForThisMonth
+        ? { onDeleteForThisMonth: () => onDeleteForThisMonth(popup.categoryId) }
         : {})}
     />
   ) : null;

@@ -7,8 +7,9 @@ import { useTheme } from '@/ui/theme';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { LayoutGrid, List } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 
+import { useConvexMutation } from '@/lib/convex/mutations';
 import { type Id, api } from '@/lib/convex/queries';
 import { GlobalCreateFab, PillarListView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
@@ -110,11 +111,16 @@ export function PresupuestoScreen() {
     [getScopeQueryParams],
   );
   // Load all budget rules so we can find the rule for a category
-  // when the user taps the pencil icon in the popup.
+  // when the user taps the pencil icon in the popup, AND so we
+  // can compute the past-history count for the "delete for this
+  // month" confirmation (the count of months between
+  // `rule.createdAt` and the currently-viewed month).
   const allRules = useCachedQuery(
     api['finance/budgetRules'].listBudgetRules,
     scopeQueryParams,
-  ) as { ruleId: Id<'finance_budget_rules'>; categoryId: Id<'finance_categories'> }[] | undefined;
+  ) as
+    | { ruleId: Id<'finance_budget_rules'>; categoryId: Id<'finance_categories'>; createdAt: number; kind: string; pillar: string }[]
+    | undefined;
   const categories = useCachedQuery(
     api['finance/categories'].listCategories,
     scopeQueryParams,
@@ -137,6 +143,55 @@ export function PresupuestoScreen() {
       if (rule) setEditingRuleId(rule.ruleId);
     },
     [allRules],
+  );
+
+  // "Delete for this month" — the trash icon in the budget
+  // popup. Detonates the recurring rule into one_month rules
+  // so the past keeps its historical budget while the
+  // currently-viewed month goes to 0. The confirmation counts
+  // how many past months will be frozen so the user can see
+  // the impact before confirming.
+  const archiveFromMonth = useConvexMutation(
+    api['finance/budgetRules'].archiveBudgetRuleFromMonth,
+  );
+  const handleDeleteForThisMonth = useCallback(
+    (categoryId: string) => {
+      const rule = (allRules ?? []).find((r) => r.categoryId === categoryId);
+      if (!rule) return;
+      // Count past months between the rule's createdAt and
+      // the currently-viewed month. Mirrors the cap on the
+      // server side (60) so the user-facing count matches the
+      // actual preservation.
+      const created = new Date(rule.createdAt);
+      const startMonthKey = `${created.getUTCFullYear()}-${String(created.getUTCMonth() + 1).padStart(2, '0')}`;
+      const pastCount = monthsBetween(startMonthKey, selectedMonthKey);
+      const monthLabel = formatFinanceMonthLabel(selectedMonthKey, 'long');
+      const message =
+        pastCount > 0
+          ? t('finance.budget_delete_for_this_month_confirm')
+              .replace('{month}', monthLabel)
+              .replace('{count}', String(pastCount))
+          : t('finance.budget_delete_for_this_month_no_history')
+              .replace('{month}', monthLabel);
+      Alert.alert(
+        t('finance.budget_delete_for_this_month'),
+        message,
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('finance.budget_delete_for_this_month'),
+            style: 'destructive',
+            onPress: () => {
+              void archiveFromMonth({
+                ruleId: rule.ruleId,
+                fromMonthKey: selectedMonthKey,
+              });
+            },
+          },
+        ],
+      );
+    },
+    [allRules, archiveFromMonth, selectedMonthKey],
   );
 
   const goToPrevMonth = useCallback(() => {
@@ -211,9 +266,9 @@ export function PresupuestoScreen() {
 
       {tree ? (
         viewMode === 'bubble' ? (
-          <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} />
+          <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />
         ) : (
-          <PillarListView monthKey={selectedMonthKey} onEditBudget={handleEditBudget} />
+          <PillarListView monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />
         )
       ) : null}
     </>
@@ -355,3 +410,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 });
+
+/**
+ * Returns the number of monthKeys strictly between `from`
+ * and `to` (both "YYYY-MM"). Returns 0 if `from >= to` or
+ * either is malformed. Used by the "delete for this month"
+ * confirmation to count how many past months will be
+ * frozen. Mirrors the server-side enumeration in
+ * `archiveBudgetRuleFromMonth`.
+ */
+function monthsBetween(from: string, to: string): number {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(from);
+  const n = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(to);
+  if (!m || !n) return 0;
+  const fromYear = Number(m[1]);
+  const fromMonth = Number(m[2]);
+  const toYear = Number(n[1]);
+  const toMonth = Number(n[2]);
+  return (toYear - fromYear) * 12 + (toMonth - fromMonth);
+}

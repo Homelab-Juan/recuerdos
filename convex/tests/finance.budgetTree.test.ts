@@ -1086,4 +1086,73 @@ describe("getBudgetTree (bubble redesign)", () => {
     });
     expect(marchAfter.byCategoryId[catId]!.planned).toBe(0);
   });
+
+  // Regression: "delete for this month" must preserve the past.
+  // Before this mutation existed, the only way to delete a
+  // budget was `archiveBudgetRule`, which wiped the rule for
+  // every month. The user complained that deleting the
+  // August budget also zeroed June and July's historical
+  // display. After `archiveBudgetRuleFromMonth` detonates
+  // the rule, the engine must keep returning the historical
+  // amount for past months (via the one_month rules) while
+  // returning 0 for the from-month and beyond.
+  it("preserves past budgets after archiveBudgetRuleFromMonth detonation", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+    const catId = await insertCategory(t, { userId, name: "Gasolina" });
+    const asUser = t.withIdentity({ subject: userId });
+
+    // Create a monthly 100 EUR rule in March 2026.
+    const created = await asUser.mutation(
+      api.finance.budgetRules.createBudgetRule,
+      {
+        categoryId: catId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+      },
+    );
+    // Backdate the createdAt so the rule's start is March 2026
+    // (the create mutation uses Date.now()).
+    await t.run(async (ctx) => {
+      await ctx.db.patch(created.id, {
+        createdAt: Date.UTC(2026, 2, 15),
+      });
+    });
+
+    // Detonate from August 2026.
+    await asUser.mutation(
+      api.finance.budgetRules.archiveBudgetRuleFromMonth,
+      { ruleId: created.id, fromMonthKey: "2026-08" },
+    );
+
+    // Past months: still 100 (frozen via the one_month rules).
+    for (const m of ["2026-03", "2026-04", "2026-05", "2026-06", "2026-07"]) {
+      const result = await asUser.query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: m,
+        scope: "personal",
+      });
+      expect(result.byCategoryId[catId]!.planned).toBe(100);
+    }
+
+    // August (the deleted month): 0.
+    const august = await asUser.query(api.finance.budgetTree.getBudgetTree, {
+      monthKey: "2026-08",
+      scope: "personal",
+    });
+    expect(august.byCategoryId[catId]!.planned).toBe(0);
+
+    // Future months: 0 (no auto-created rules).
+    const september = await asUser.query(api.finance.budgetTree.getBudgetTree, {
+      monthKey: "2026-09",
+      scope: "personal",
+    });
+    expect(september.byCategoryId[catId]!.planned).toBe(0);
+    const january2027 = await asUser.query(api.finance.budgetTree.getBudgetTree, {
+      monthKey: "2027-01",
+      scope: "personal",
+    });
+    expect(january2027.byCategoryId[catId]!.planned).toBe(0);
+  });
 });

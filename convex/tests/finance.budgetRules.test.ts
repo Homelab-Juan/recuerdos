@@ -663,3 +663,339 @@ describe("finance_budget_rules monthOfYear (yearly rules)", () => {
     expect(first.id).toBe(second.id);
   });
 });
+
+describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
+  // Regression: the previous behaviour was to call `archiveBudgetRule`,
+  // which wiped the rule for every month. The user complained that
+  // deleting "the August budget" also zeroed June and July's
+  // historical display. The new mutation detaches the rule at the
+  // requested month: past months are frozen as individual one_month
+  // rules (preserving the historical amount), the from-month becomes
+  // a one_month rule with the requested amount (default 0 = the
+  // deletion), and the original is archived. Future months are NOT
+  // auto-created — the user creates a new rule if they want one.
+
+  async function insertFixedRule(
+    t: ReturnType<typeof convexTest>,
+    args: {
+      userId: Id<"users">;
+      categoryId: Id<"finance_categories">;
+      amount: number;
+      frequency?: "monthly" | "yearly" | "weekly" | "daily" | "semiMonthly" | "intervalMonths" | "intervalYears";
+      monthOfYear?: number;
+      createdAt: number;
+    },
+  ): Promise<Id<"finance_budget_rules">> {
+    return t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: args.userId,
+        categoryId: args.categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: args.amount,
+        ...(args.frequency ? { frequency: args.frequency } : {}),
+        ...(args.monthOfYear !== undefined ? { monthOfYear: args.monthOfYear } : {}),
+        isActive: true,
+        isDeleted: false,
+        createdAt: args.createdAt,
+        updatedAt: args.createdAt,
+      }),
+    );
+  }
+
+  it("detonates a monthly rule: freezes 5 past months at 100, current month at 0, archives original", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    // Rule created in March 2026, monthly 100 EUR.
+    const createdAt = Date.UTC(2026, 2, 15); // Mar 15
+    const ruleId = await insertFixedRule(t, {
+      userId,
+      categoryId,
+      amount: 100,
+      frequency: "monthly",
+      createdAt,
+    });
+
+    const result = await asUser.mutation(
+      api.finance.budgetRules.archiveBudgetRuleFromMonth,
+      { ruleId, fromMonthKey: "2026-08" },
+    );
+    expect(result).toEqual({ ok: true, detached: true, pastPreserved: 5 });
+
+    // Original is archived.
+    const original = await t.run(async (ctx) => ctx.db.get(ruleId));
+    expect(original?.isDeleted).toBe(true);
+    expect(original?.isActive).toBe(false);
+
+    // Five past one_month rules (March-July 2026) at 100 EUR.
+    const allRules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").collect(),
+    );
+    const oneMonthRules = allRules.filter(
+      (r) => r.kind === "one_month" && r.categoryId === categoryId,
+    );
+    expect(oneMonthRules).toHaveLength(6);
+    const byMonth = new Map(oneMonthRules.map((r) => [r.monthKey!, r]));
+    for (const m of ["2026-03", "2026-04", "2026-05", "2026-06", "2026-07"]) {
+      expect(byMonth.get(m)?.amount).toBe(100);
+    }
+    expect(byMonth.get("2026-08")?.amount).toBe(0);
+  });
+
+  it("detonates a yearly rule: freezes 2 past Augusts at 100, current August at 0", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    // Yearly rule: 100 EUR in August, created in August 2024.
+    const createdAt = Date.UTC(2024, 7, 15); // Aug 15, 2024
+    const ruleId = await insertFixedRule(t, {
+      userId,
+      categoryId,
+      amount: 100,
+      frequency: "yearly",
+      monthOfYear: 8,
+      createdAt,
+    });
+
+    const result = await asUser.mutation(
+      api.finance.budgetRules.archiveBudgetRuleFromMonth,
+      { ruleId, fromMonthKey: "2026-08" },
+    );
+    expect(result).toEqual({ ok: true, detached: true, pastPreserved: 2 });
+
+    const allRules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").collect(),
+    );
+    const oneMonthRules = allRules.filter(
+      (r) => r.kind === "one_month" && r.categoryId === categoryId,
+    );
+    expect(oneMonthRules).toHaveLength(3);
+    const byMonth = new Map(oneMonthRules.map((r) => [r.monthKey!, r]));
+    expect(byMonth.get("2024-08")?.amount).toBe(100);
+    expect(byMonth.get("2025-08")?.amount).toBe(100);
+    expect(byMonth.get("2026-08")?.amount).toBe(0);
+  });
+
+  it("respects fromAmount: the from-month gets the requested amount, not 0", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const createdAt = Date.UTC(2026, 2, 15);
+    const ruleId = await insertFixedRule(t, {
+      userId,
+      categoryId,
+      amount: 100,
+      frequency: "monthly",
+      createdAt,
+    });
+
+    await asUser.mutation(
+      api.finance.budgetRules.archiveBudgetRuleFromMonth,
+      { ruleId, fromMonthKey: "2026-08", fromAmount: 25 },
+    );
+
+    const oneMonthRules = await t.run(async (ctx) =>
+      ctx.db
+        .query("finance_budget_rules")
+        .filter((q) => q.eq(q.field("kind"), "one_month"))
+        .collect(),
+    );
+    const fromRule = oneMonthRules.find((r) => r.monthKey === "2026-08");
+    expect(fromRule?.amount).toBe(25);
+  });
+
+  it("a one_month rule passed in: just archives (no detonation)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const oneMonthId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        pillar: "expense",
+        kind: "one_month",
+        amount: 80,
+        monthKey: "2026-08",
+        isActive: true,
+        isDeleted: false,
+        createdAt: Date.UTC(2026, 7, 1),
+        updatedAt: Date.UTC(2026, 7, 1),
+      }),
+    );
+
+    const result = await asUser.mutation(
+      api.finance.budgetRules.archiveBudgetRuleFromMonth,
+      { ruleId: oneMonthId, fromMonthKey: "2026-08" },
+    );
+    expect(result).toEqual({ ok: true, detached: false });
+
+    const after = await t.run(async (ctx) => ctx.db.get(oneMonthId));
+    expect(after?.isDeleted).toBe(true);
+    expect(after?.isActive).toBe(false);
+    // No NEW one_month rules were created (the original is
+    // still there but archived, so filter by isActive).
+    const allActive = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").filter((q) => q.eq(q.field("isActive"), true)).collect(),
+    );
+    expect(allActive.filter((r) => r.kind === "one_month")).toHaveLength(0);
+  });
+
+  it("a goal rule: rejects (timeline-driven)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    // Insert the goal row directly (avoids the createGoal
+    // validator's name/pillar coupling) and link the rule to
+    // it. The detonation only inspects the rule's kind, not
+    // the goal's contents.
+    const goalId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_goals", {
+        userId,
+        categoryId,
+        name: "Fondo de emergencia",
+        pillar: "savings",
+        targetAmount: 1000,
+        startDayKey: "2026-01-01",
+        isActive: true,
+        isDeleted: false,
+        createdAt: Date.UTC(2026, 0, 1),
+        updatedAt: Date.UTC(2026, 0, 1),
+      }),
+    );
+
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        pillar: "savings",
+        kind: "goal",
+        goalId,
+        isActive: true,
+        isDeleted: false,
+        createdAt: Date.UTC(2026, 0, 1),
+        updatedAt: Date.UTC(2026, 0, 1),
+      }),
+    );
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.archiveBudgetRuleFromMonth, {
+        ruleId,
+        fromMonthKey: "2026-08",
+      }),
+    ).rejects.toThrow(/meta/i);
+  });
+
+  it("rejects when a one_month rule already exists for a conflicting month", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const createdAt = Date.UTC(2026, 2, 15);
+    const ruleId = await insertFixedRule(t, {
+      userId,
+      categoryId,
+      amount: 100,
+      frequency: "monthly",
+      createdAt,
+    });
+
+    // A pre-existing one_month rule for June — would conflict.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        pillar: "expense",
+        kind: "one_month",
+        amount: 50,
+        monthKey: "2026-06",
+        isActive: true,
+        isDeleted: false,
+        createdAt: Date.UTC(2026, 5, 1),
+        updatedAt: Date.UTC(2026, 5, 1),
+      }),
+    );
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.archiveBudgetRuleFromMonth, {
+        ruleId,
+        fromMonthKey: "2026-08",
+      }),
+    ).rejects.toThrow(/archívala primero/i);
+  });
+
+  it("rejects when fromMonthKey is before the rule's createdAt month", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const createdAt = Date.UTC(2026, 5, 15); // June 15, 2026
+    const ruleId = await insertFixedRule(t, {
+      userId,
+      categoryId,
+      amount: 100,
+      frequency: "monthly",
+      createdAt,
+    });
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.archiveBudgetRuleFromMonth, {
+        ruleId,
+        fromMonthKey: "2026-05", // before the rule was created
+      }),
+    ).rejects.toThrow(/anterior/i);
+  });
+
+  it("rejects malformed monthKey", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const ruleId = await insertFixedRule(t, {
+      userId,
+      categoryId,
+      amount: 100,
+      frequency: "monthly",
+      createdAt: Date.UTC(2026, 2, 15),
+    });
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.archiveBudgetRuleFromMonth, {
+        ruleId,
+        fromMonthKey: "2026-13",
+      }),
+    ).rejects.toThrow(/monthKey inválido/i);
+  });
+
+  it("caps past preservation at 60 months for very old rules", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    // Created in 2020, detaching in 2026 = 72 months of history.
+    const createdAt = Date.UTC(2020, 0, 15);
+    const ruleId = await insertFixedRule(t, {
+      userId,
+      categoryId,
+      amount: 100,
+      frequency: "monthly",
+      createdAt,
+    });
+
+    const result = await asUser.mutation(
+      api.finance.budgetRules.archiveBudgetRuleFromMonth,
+      { ruleId, fromMonthKey: "2026-08" },
+    );
+    expect(result.pastPreserved).toBe(60);
+
+    const oneMonthRules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").filter((q) => q.eq(q.field("kind"), "one_month")).collect(),
+    );
+    expect(oneMonthRules).toHaveLength(61); // 60 past + 1 current
+  });
+});
