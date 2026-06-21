@@ -8,8 +8,11 @@ import {
   dataNodesInPillar,
   getIncomeAnchorNode,
   getIncomeLevelPeers,
+  getLeafPopupState,
+  getListPillar,
   getRootLevelPeers,
   INGRESOS_ANCHOR_CATEGORY_ID,
+  type PillarKind,
 } from './bubbleData';
 
 // ── Test fixtures ─────────────────────────────────────────────────────────
@@ -492,5 +495,134 @@ describe('getIncomeLevelPeers (income level)', () => {
     const overrides = computeLeafROverridesByPillar(tree, EMPTY_TXS, EMPTY_RECURRING);
     const peers = getIncomeLevelPeers(tree, overrides);
     expect(peers).toEqual([]);
+  });
+});
+
+// ── getListPillar ─────────────────────────────────────────────────────────
+
+describe('getListPillar (level pillar)', () => {
+  it('returns "expense" at the root (the Gastos context)', () => {
+    // The root is the Gastos view: expense categories are
+    // surfaced as peers; the Ingresos center is a special
+    // drillable anchor; Ahorros / Inversiones are pinned
+    // synthetic slots. The "list" is the expenses pillar.
+    expect(getListPillar([])).toBe('expense');
+  });
+
+  it('returns the anchor\'s pillar at the income level', () => {
+    const tree = makeAlquilerTree();
+    const anchor = getIncomeAnchorNode(tree, 3650, 3730, 'Ingresos');
+    expect(getListPillar([anchor])).toBe('income');
+  });
+
+  it('returns the active node\'s pillar at a real-node drill-in level', () => {
+    const tree = makeAlquilerTree();
+    const coche = tree.byCategoryId.coche;
+    expect(getListPillar([coche])).toBe('expense');
+  });
+
+  it('returns the deepest active\'s pillar at a multi-level drill', () => {
+    const tree = makeAlquilerTree();
+    const coche = tree.byCategoryId.coche;
+    const gasolina = tree.byCategoryId.gasolina;
+    expect(getListPillar([coche, gasolina])).toBe('expense');
+  });
+
+  it('falls back to "expense" when the active node has no pillar', () => {
+    const orphan: BudgetTreeNode = {
+      categoryId: 'orphan',
+      parentId: undefined,
+      name: 'Orphan',
+      color: undefined,
+      icon: undefined,
+      isLeaf: true,
+      pillar: undefined,
+      planned: 0,
+      realized: 0,
+      childIds: [],
+      isContainer: false,
+    };
+    expect(getListPillar([orphan])).toBe('expense');
+  });
+});
+
+// ── getLeafPopupState ─────────────────────────────────────────────────────
+
+describe('getLeafPopupState (leaf popup)', () => {
+  // Build a BubbleNode-shaped alquiler (id, name, P=450, R=-10
+  // via the expense override, color). Its classified pillar is
+  // 'income' (the engine puts it there because of its rule),
+  // but the listPillar at the root is 'expense'.
+  function alquilerBubble() {
+    return {
+      id: 'alquiler',
+      name: 'Alquiler',
+      P: 450,
+      R: -10,
+      sizeAmount: 450,
+      color: '#a89c89',
+      hasChildren: false,
+    };
+  }
+  function nominaBubble() {
+    return {
+      id: 'nomina',
+      name: 'Nómina',
+      P: 3200,
+      R: 3200,
+      sizeAmount: 3200,
+      color: '#a89c89',
+      hasChildren: false,
+    };
+  }
+
+  it('uses the listPillar, NOT the peer\'s classified pillar (alquiler at the root)', () => {
+    // THE FIX: at the root, listPillar is 'expense'. The
+    // popup should use 'expense' (the list's pillar), NOT
+    // 'income' (alquiler's classified pillar). Previously the
+    // code used `leafNode?.pillar` = 'income', which made the
+    // popup show the income transactions instead of the
+    // expense ones.
+    const state = getLeafPopupState(alquilerBubble(), 'expense');
+    expect(state.aggregate).toBe(false);
+    expect(state.pillar).toBe('expense');
+    expect(state.categoryId).toBe('alquiler');
+    expect(state.categoryName).toBe('Alquiler');
+    expect(state.realized).toBe(-10);
+    expect(state.planned).toBe(450);
+  });
+
+  it('still uses the listPillar for a mixed-pillar peer even when both pillars differ', () => {
+    // alquiler is classified as 'income'; at the income
+    // level the listPillar is 'income'. Same result here, but
+    // exercises the path: listPillar is the source of truth,
+    // not the peer.
+    const state = getLeafPopupState(alquilerBubble(), 'income');
+    expect(state.pillar).toBe('income');
+  });
+
+  it('uses the listPillar for an income-only peer at the income level', () => {
+    // Nomina is income-only. At the income level, listPillar
+    // is 'income'. The popup uses 'income' (same as before).
+    const state = getLeafPopupState(nominaBubble(), 'income');
+    expect(state.aggregate).toBe(false);
+    expect(state.pillar).toBe('income');
+    expect(state.categoryId).toBe('nomina');
+    expect(state.realized).toBe(3200);
+  });
+
+  it('uses "savings" at a savings drill-in level', () => {
+    // Defensive: listPillar can be 'savings' or 'investment'
+    // too, not just 'expense' / 'income'. Verify the helper
+    // passes through whatever the caller provides.
+    const state = getLeafPopupState(nominaBubble(), 'savings');
+    expect(state.pillar).toBe('savings');
+  });
+
+  it('does not mutate the input node', () => {
+    const node = alquilerBubble();
+    const original = { ...node };
+    getLeafPopupState(node, 'expense');
+    expect(node).toEqual(original);
   });
 });

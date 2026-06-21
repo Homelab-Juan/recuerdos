@@ -42,6 +42,8 @@ import {
   computeLeafROverridesByPillar,
   getIncomeAnchorNode,
   getIncomeLevelPeers,
+  getLeafPopupState,
+  getListPillar,
   getRootLevelPeers,
   INGRESOS_ANCHOR_CATEGORY_ID,
   type PillarKind,
@@ -517,21 +519,17 @@ export function BubbleCanvas({ monthKey, onEditBudget }: BubbleCanvasProps) {
       }
       if (!placed.node.hasChildren) {
         // Leaf: open the popup for this single category. The
-        // popup filters by the leaf's pillar so a category with
-        // both income and expense items only shows the matching
-        // side (e.g. "alquiler" with +50 income on 06-13 and
-        // -5 expense on 06-20 shows only the expense items
-        // when the bubble is classified as an expense).
-        const leafNode = tree?.byCategoryId[placed.node.id];
-        setPopup({
-          categoryId: placed.node.id,
-          categoryName: placed.node.name,
-          color: placed.node.color,
-          realized: placed.node.R,
-          planned: placed.node.P,
-          aggregate: false,
-          pillar: leafNode?.pillar,
-        });
+        // popup filters by the LIST's pillar (the level's
+        // context) — not the peer's classified pillar. At the
+        // root, the listPillar is 'expense' (the Gastos
+        // context), so a mixed-pillar peer like 'alquiler'
+        // (classified as 'income' by its rule, but with
+        // expense tx) shows its expense side. Mirrors the
+        // pillar view's `getRowAction`, which uses `listPillar`
+        // for the popup pillar. The fix for the mixed-pillar
+        // popup bug.
+        const listPillar = getListPillar(path);
+        setPopup(getLeafPopupState(placed.node, listPillar));
         return;
       }
       if (tree) {

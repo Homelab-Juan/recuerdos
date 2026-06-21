@@ -280,3 +280,74 @@ export function applyBubbleLeafROverride(
   if (override === undefined) return node;
   return { ...node, R: override };
 }
+
+/**
+ * The pillar of the current level — the "list's pillar" the
+ * user is browsing. Drives the popup's filter pillar and the
+ * per-pillar R override.
+ *
+ * - At the root (`path.length === 0`): returns `'expense'`.
+ *   The root is the Gastos context — expense categories are
+ *   surfaced as peers; the Ingresos center is a special
+ *   drillable anchor (handled separately by `handleBubblePress`
+ *   in `BubbleCanvas`); Ahorros / Inversiones are pinned
+ *   synthetic slots.
+ * - At the income level (`path = [ingresosAnchor]`): returns
+ *   `'income'` (the anchor's classified pillar).
+ * - At a drill-in level (`path = [realNode]`): returns the
+ *   real node's classified pillar (e.g. `'expense'` for
+ *   `coche`). The active node's pillar is what the user is
+ *   looking at.
+ *
+ * Used to fix the mixed-pillar popup bug: at the root, tapping
+ * `alquiler` (an expense peer classified as 'income' by its
+ * rule) used to open a popup filtered by 'income' (the peer's
+ * classified pillar). With the listPillar, the popup opens
+ * filtered by 'expense' (the list's pillar), matching what
+ * the flat pillar list does in the same context.
+ */
+export function getListPillar(
+  path: ReadonlyArray<BudgetTreeNode>,
+): PillarKind {
+  if (path.length === 0) {
+    return 'expense';
+  }
+  const active = path[path.length - 1];
+  return active.pillar ?? 'expense';
+}
+
+/**
+ * The popup state for a leaf-bubble tap. The `pillar` is the
+ * listPillar (the level's context), NOT the peer's classified
+ * pillar — this is the fix for the mixed-pillar bug. At the
+ * root, `alquiler` (a mixed-pillar peer classified as 'income'
+ * by its rule) opens with `pillar: 'expense'` (the listPillar),
+ * so the popup lists the matching expense transactions
+ * (-5, -5) instead of the income ones (+50, +450 pending).
+ * Mirrors `getRowAction`'s `'leaf-popup'` branch in the pillar
+ * view, which also uses `listPillar` for the popup pillar.
+ */
+export type LeafPopupState = {
+  categoryId: string;
+  categoryName: string;
+  color: string;
+  realized: number;
+  planned: number;
+  aggregate: false;
+  pillar: PillarKind;
+};
+
+export function getLeafPopupState(
+  node: BubbleNode,
+  listPillar: PillarKind,
+): LeafPopupState {
+  return {
+    categoryId: node.id,
+    categoryName: node.name,
+    color: node.color,
+    realized: node.R,
+    planned: node.P,
+    aggregate: false,
+    pillar: listPillar,
+  };
+}
