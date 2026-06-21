@@ -8,6 +8,7 @@ import type { Id } from '@/lib/convex/queries';
 import { formatFinanceAmount } from '../../utils';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SharedBadge } from './SharedBadge';
+import type { Pillar } from './pillarColors';
 import type { PillarViewRow } from '../../hooks/usePillarBubbleView';
 
 export type BudgetDetailModalProps = {
@@ -19,7 +20,7 @@ export type BudgetDetailModalProps = {
   monthKey: string;
 };
 
-const PILLAR_LABEL: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
+const PILLAR_LABEL: Record<Pillar, string> = {
   income: 'finance.income',
   expense: 'finance.expense',
   savings: 'finance.budget_savings',

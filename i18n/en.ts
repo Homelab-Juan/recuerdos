@@ -515,6 +515,7 @@ const en = {
     budget_no_data: "No budgeted data",
     budget_view_bubble: "Bubble view",
     budget_view_list: "List view",
+    budget_view_grid: "Year view",
     budget_back: "Back",
     budget_p: "P",
     budget_r: "R",
@@ -563,6 +564,25 @@ const en = {
     budget_delete_for_this_month_aria: "Delete this month's budget",
     budget_delete_for_this_month_confirm: "Delete the {month} budget? The previous {count} months keep your current budget. This month goes to 0.",
     budget_delete_for_this_month_no_history: "Delete the {month} budget? This month goes to 0.",
+
+    // Year Budget Grid View (web and tablet only).
+    year_grid_title: "Year budget",
+    year_grid_year_picker_label: "Year",
+    year_grid_subtotal: "Subtotal",
+    year_grid_year_total: "Year total",
+    year_grid_empty: "No data for this year",
+    year_grid_section_income: "Income",
+    year_grid_section_expense: "Expense",
+    year_grid_section_savings: "Savings",
+    year_grid_section_investment: "Investment",
+    year_grid_summary_income: "Income",
+    year_grid_summary_savings: "Savings",
+    year_grid_summary_stable: "Stable total",
+    year_grid_summary_loans: "Extra loans",
+    year_grid_summary_leftover: "Leftover",
+    year_grid_recurring_prefix: "r:",
+    year_grid_cell_a11y: "{category} budget in {month}: {amount}. Press Enter to edit.",
+    year_grid_loading: "Loading year budget…",
 
     // Sub-tabs inside PresupuestoScreen.
     tab_bubbles: "Planification",

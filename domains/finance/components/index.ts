@@ -30,6 +30,7 @@ export { PillarBubbleView } from './presupuesto/PillarBubbleView';
 export { PillarListView } from './presupuesto/PillarListView';
 export { RealPlannedBar } from './presupuesto/PillarRowItem';
 export { PillarCardsView } from './presupuesto/PillarCardsView';
+export { YearGridView } from './presupuesto/YearGridView';
 export { PillarCategoryList } from './presupuesto/PillarCategoryList';
 export { PlanificacionTabContent } from './presupuesto/PlanificacionTabContent';
 export { BudgetDetailModal } from './presupuesto/BudgetDetailModal';

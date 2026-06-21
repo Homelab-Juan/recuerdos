@@ -37,6 +37,18 @@ export function formatFinanceAmount(value: number): string {
   return `${sign}${abs} €`;
 }
 
+/**
+ * Renders a budgeted amount for a year-grid cell. Zero is
+ * rendered as the em-dash sentinel (consistent with
+ * `PillarCardsView`'s count-meta empty handling) — the
+ * year-grid spec says "0,00 €" is too loud for a sparse
+ * matrix. Non-zero values use the standard
+ * `formatFinanceAmount` formatter.
+ */
+export function formatCellAmount(value: number): string {
+  return value === 0 ? '—' : formatFinanceAmount(value);
+}
+
 export function formatFinanceSignedAmount(value: number): string {
   const abs = formatFinanceAbsoluteAmount(value);
   if (value > 0) return `+${abs} €`;

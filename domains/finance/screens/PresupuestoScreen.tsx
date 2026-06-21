@@ -1,17 +1,18 @@
 import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
 import { Body, ScrollableNav } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { LayoutGrid, List } from 'lucide-react-native';
+import { LayoutGrid, List, Table } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { type Id, api } from '@/lib/convex/queries';
-import { GlobalCreateFab, PillarListView } from '../components';
+import { GlobalCreateFab, PillarListView, YearGridView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
 import { PlanificacionTabContent } from '../components/presupuesto/PlanificacionTabContent';
@@ -20,6 +21,8 @@ import {
   useEditBudgetRuleForm,
   useFinanceScope,
   usePresupuestoActiveTab,
+  usePresupuestoViewMode,
+  type PresupuestoViewMode,
 } from '../hooks';
 import { flattenCategoryTree, formatFinanceMonthLabel } from '../utils';
 
@@ -29,7 +32,63 @@ function toMonthKey(date: Date): string {
 
 const formatMonthLabel = (monthKey: string) => formatFinanceMonthLabel(monthKey, 'picker');
 
-type ViewMode = 'bubble' | 'list';
+/** Tablet/web cutoff for the year-grid view. The "useResponsiveLayout"
+ *  hook reports `compact: true` below 380px width. We use a
+ *  separate constant (768px) so a small phone in landscape still
+ *  gets the bubbles/list toggle only. */
+const GRID_MIN_WIDTH = 768;
+
+type ViewMode = PresupuestoViewMode;
+
+function ViewToggleGroup({
+  value,
+  showGrid,
+  onChange,
+}: {
+  value: ViewMode;
+  showGrid: boolean;
+  onChange: (next: ViewMode) => void;
+}) {
+  const { colors } = useTheme();
+  const options: { key: ViewMode; icon: typeof List; label: string }[] = [
+    { key: 'bubble', icon: LayoutGrid, label: t('finance.budget_view_bubble') },
+    { key: 'list', icon: List, label: t('finance.budget_view_list') },
+  ];
+  if (showGrid) {
+    options.push({ key: 'grid', icon: Table, label: t('finance.budget_view_grid') });
+  }
+  return (
+    <View
+      style={[
+        styles.viewToggleGroup,
+        { borderColor: colors.border, backgroundColor: colors.card },
+      ]}
+    >
+      {options.map((opt) => {
+        const Icon = opt.icon;
+        const isActive = opt.key === value;
+        return (
+          <TouchableOpacity
+            key={opt.key}
+            onPress={() => onChange(opt.key)}
+            style={[
+              styles.viewToggleOption,
+              isActive ? { backgroundColor: colors.primary } : null,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={opt.label}
+            accessibilityState={{ selected: isActive }}
+          >
+            <Icon
+              size={18}
+              color={isActive ? '#fff' : colors.text}
+            />
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
 
 function SubTabStrip({
   active,
@@ -101,7 +160,9 @@ export function PresupuestoScreen() {
   const currentUserId = viewer?._id ?? null;
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
   const { tree } = useBudgetTree(selectedMonthKey);
-  const [viewMode, setViewMode] = useState<ViewMode>('bubble');
+  const { viewMode, setViewMode } = usePresupuestoViewMode();
+  const { width } = useResponsiveLayout();
+  const showGridOption = width >= GRID_MIN_WIDTH;
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
 
@@ -227,19 +288,11 @@ export function PresupuestoScreen() {
             <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
           </Pressable>
         </View>
-        <TouchableOpacity
-          onPress={() => {
-            setViewMode((m) => (m === 'bubble' ? 'list' : 'bubble'));
-          }}
-          style={[styles.viewToggle, { borderColor: colors.border, backgroundColor: colors.card }]}
-          accessibilityLabel={viewMode === 'bubble' ? t('finance.budget_view_list') : t('finance.budget_view_bubble')}
-        >
-          {viewMode === 'bubble' ? (
-            <List size={20} color={colors.text} />
-          ) : (
-            <LayoutGrid size={20} color={colors.text} />
-          )}
-        </TouchableOpacity>
+        <ViewToggleGroup
+          value={viewMode}
+          showGrid={showGridOption}
+          onChange={setViewMode}
+        />
       </View>
 
       {showDatePicker ? (
@@ -264,7 +317,9 @@ export function PresupuestoScreen() {
         </View>
       ) : null}
 
-      {tree ? (
+      {viewMode === 'grid' ? (
+        <YearGridView />
+      ) : tree ? (
         viewMode === 'bubble' ? (
           <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />
         ) : (
@@ -328,11 +383,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     marginBottom: 12,
   },
-  viewToggle: {
-    width: 36,
+  viewToggleGroup: {
+    flexDirection: 'row',
     height: 36,
     borderRadius: 8,
     borderWidth: 1,
+    overflow: 'hidden',
+  },
+  viewToggleOption: {
+    width: 36,
+    height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
   },

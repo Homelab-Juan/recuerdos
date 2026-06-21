@@ -6,13 +6,7 @@ import { useTheme } from '@/ui/theme';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
-
-const PILLAR_COLORS: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
-  income: '#22C55E',
-  expense: '#EF4444',
-  savings: '#3B82F6',
-  investment: '#F59E0B',
-};
+import { PILLAR_COLORS } from './pillarColors';
 
 export function RealPlannedBar({
   realized,

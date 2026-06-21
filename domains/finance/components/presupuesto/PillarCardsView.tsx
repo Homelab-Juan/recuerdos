@@ -7,6 +7,7 @@ import { DataCard } from '@/ui/components/DataCard';
 import type { BudgetTree } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
 import { countVisibleRows } from './pillarListLogic';
+import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
 
 export type PillarCardsViewProps = {
   tree: BudgetTree;
@@ -21,24 +22,10 @@ export type PillarCardsViewProps = {
     savings: number;
     investment: number;
   };
-  onPillarPress: (pillar: 'income' | 'expense' | 'savings' | 'investment') => void;
+  onPillarPress: (pillar: Pillar) => void;
 };
 
-const PILLAR_ORDER: ('income' | 'expense' | 'savings' | 'investment')[] = [
-  'income',
-  'expense',
-  'savings',
-  'investment',
-];
-
-const PILLAR_COLORS: Record<'income' | 'expense' | 'savings' | 'investment', string> = {
-  income: '#22C55E',
-  expense: '#EF4444',
-  savings: '#3B82F6',
-  investment: '#F59E0B',
-};
-
-function pillarLabel(pillar: 'income' | 'expense' | 'savings' | 'investment'): string {
+function pillarLabel(pillar: Pillar): string {
   switch (pillar) {
     case 'income':
       return t('finance.income');
@@ -58,7 +45,7 @@ function PillarCard({
   planned,
   onPress,
 }: {
-  pillar: 'income' | 'expense' | 'savings' | 'investment';
+  pillar: Pillar;
   rowCount: number;
   realized: number;
   planned: number;
@@ -112,7 +99,7 @@ function PillarCard({
 export function PillarCardsView({ tree, pillarTotals, onPillarPress }: PillarCardsViewProps) {
   const grouped = useMemo(() => {
     const byPillar: Record<
-      'income' | 'expense' | 'savings' | 'investment',
+      Pillar,
       { planned: number; realized: number; count: number }
     > = {
       income: { planned: 0, realized: 0, count: 0 },

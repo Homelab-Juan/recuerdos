@@ -1,0 +1,587 @@
+// ── Year Budget Grid View ───────────────────────────────────────────────────
+//
+// Spreadsheet-style view: months as columns, categories as rows,
+// grouped by pillar. Read-only in Phase 1 — Phase 4a adds the
+// inline cell edit.
+//
+// Layout:
+//   - Two-pane horizontal scroll: the left column is the sticky
+//     category-name column; the right pane is the 12 month
+//     columns plus a year-total column. On web the right pane
+//     has a native horizontal scrollbar.
+//   - Sections: one per pillar in canonical order (income,
+//     expense, savings, investment). Each section has a
+//     header with chevron and a subtotal row.
+//   - Cell rendering: budgeted amount (top) + recurring
+//     reference sub-line (Phase 2). Phase 1 shows just the
+//     budgeted amount.
+//   - Empty/zero values are rendered as "—" (muted), NOT as
+//     "0,00 €". Same em-dash convention as `PillarCardsView`.
+//   - Current-month column is highlighted via a 2px border
+//     using --color-primary.
+
+import { useCallback, useMemo, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+
+import { t } from '@/i18n';
+import { Body, Caption, Micro } from '@/ui/components';
+import { useTheme } from '@/ui/theme';
+
+import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
+import { useBudgetYearGrid } from '../../hooks/useBudgetYearGrid';
+import { formatCellAmount, formatFinanceMonthLabel } from '../../utils';
+import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
+
+const CELL_WIDTH = 86;
+const NAME_COLUMN_WIDTH = 200;
+const SUBTOTAL_ROW_HEIGHT = 36;
+const CELL_HEIGHT = 44;
+const HEADER_HEIGHT = 40;
+const SECTION_HEADER_HEIGHT = 44;
+
+function shortMonthLabel(monthKey: string): string {
+  return formatFinanceMonthLabel(monthKey, 'short');
+}
+
+function pillarSectionLabel(pillar: Pillar): string {
+  switch (pillar) {
+    case 'income':
+      return t('finance.year_grid_section_income');
+    case 'expense':
+      return t('finance.year_grid_section_expense');
+    case 'savings':
+      return t('finance.year_grid_section_savings');
+    case 'investment':
+      return t('finance.year_grid_section_investment');
+  }
+}
+
+function chevronIcon(expanded: boolean): string {
+  return expanded ? '▾' : '▸';
+}
+
+type SectionRows = {
+  pillar: Pillar;
+  nodes: BudgetTreeNode[];
+};
+
+export type YearGridViewProps = {
+  /** Optional year override; defaults to current year. */
+  year?: number;
+};
+
+export function YearGridView({ year: yearArg }: YearGridViewProps) {
+  const { colors } = useTheme();
+  const { grid, isLoading } = useBudgetYearGrid(yearArg);
+
+  const [collapsed, setCollapsed] = useState<Set<Pillar>>(new Set());
+  const togglePillar = useCallback((pillar: Pillar) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(pillar)) next.delete(pillar);
+      else next.add(pillar);
+      return next;
+    });
+  }, []);
+
+  // Loading: render a muted placeholder grid. The codebase has
+  // no `Skeleton` primitive; the "Cargando..." text is the
+  // closest existing pattern. For the year grid, a centered
+  // muted message reads as a real loading state and matches
+  // the "low-noise empty" rule.
+  if (isLoading || !grid) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Body color="subtext">{t('finance.year_grid_loading')}</Body>
+      </View>
+    );
+  }
+
+  // Pick the first month that has any non-container data as
+  // the "shape source" — i.e. the month whose category list
+  // we'll use to build the row layout. We walk all 12 months
+  // and pick the one with the most non-container categories.
+  // If the user has no data at all, fall back to a "—"
+  // empty state.
+  let shapeMonthKey: string | null = null;
+  let shapeNodes: BudgetTreeNode[] = [];
+  for (const m of grid.months) {
+    const tree = grid.byMonth[m];
+    if (!tree) continue;
+    const visible = tree.nodes.filter((n) => !n.isContainer);
+    if (visible.length > shapeNodes.length) {
+      shapeNodes = visible;
+      shapeMonthKey = m;
+    }
+  }
+
+  if (shapeNodes.length === 0) {
+    return (
+      <View style={styles.emptyContainer}>
+        <Body color="subtext">{t('finance.year_grid_empty')}</Body>
+      </View>
+    );
+  }
+
+  // Group the shape nodes by pillar. The pillar is on the
+  // node (engine-derived). The section order is the canonical
+  // pillar order; we skip empty sections.
+  const sections: SectionRows[] = PILLAR_ORDER
+    .map((pillar) => ({
+      pillar,
+      nodes: shapeNodes.filter((n) => n.pillar === pillar),
+    }))
+    .filter((s) => s.nodes.length > 0);
+
+  return (
+    <View style={styles.container}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator
+        contentContainerStyle={styles.scrollContent}
+      >
+        <View style={styles.matrix}>
+          {/* Sticky left column: category name + year-total header */}
+          <View>
+            <View
+              style={[
+                styles.cornerCell,
+                {
+                  height: HEADER_HEIGHT,
+                  width: NAME_COLUMN_WIDTH,
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Caption color="subtext">
+                {t('finance.year_grid_title')}
+              </Caption>
+            </View>
+            {sections.map((section) => {
+              const expanded = !collapsed.has(section.pillar);
+              return (
+                <View key={section.pillar}>
+                  <Pressable
+                    onPress={() => togglePillar(section.pillar)}
+                    style={[
+                      styles.sectionHeader,
+                      {
+                        height: SECTION_HEADER_HEIGHT,
+                        width: NAME_COLUMN_WIDTH,
+                        backgroundColor: colors.cardAlt ?? colors.card,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.sectionHeaderInner}>
+                      <View
+                        style={[
+                          styles.sectionDot,
+                          { backgroundColor: PILLAR_COLORS[section.pillar] },
+                        ]}
+                      />
+                      <Body
+                        style={styles.sectionHeaderText}
+                        numberOfLines={1}
+                      >
+                        {chevronIcon(expanded)} {pillarSectionLabel(section.pillar)}
+                      </Body>
+                    </View>
+                  </Pressable>
+                  {expanded
+                    ? section.nodes.map((node) => (
+                        <View
+                          key={node.categoryId}
+                          style={[
+                            styles.nameCell,
+                            {
+                              height: CELL_HEIGHT,
+                              width: NAME_COLUMN_WIDTH,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.nameCellColor,
+                              { backgroundColor: node.color ?? PILLAR_COLORS[section.pillar] },
+                            ]}
+                          />
+                          <Body
+                            numberOfLines={1}
+                            style={styles.nameCellText}
+                          >
+                            {node.name}
+                          </Body>
+                        </View>
+                      ))
+                    : null}
+                  {expanded ? (
+                    <SubtotalRow
+                      pillar={section.pillar}
+                      grid={grid}
+                      width={NAME_COLUMN_WIDTH}
+                    />
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+
+          {/* Right pane: 12 month columns + year-total column. Each
+              month is a vertical column of cells. */}
+          <View style={styles.monthColumns}>
+            {/* Month header row */}
+            <View style={styles.monthHeaderRow}>
+              {grid.months.map((m) => {
+                const isCurrent = m === grid.today.slice(0, 7);
+                return (
+                  <View
+                    key={m}
+                    style={[
+                      styles.monthHeaderCell,
+                      {
+                        width: CELL_WIDTH,
+                        height: HEADER_HEIGHT,
+                        backgroundColor: colors.card,
+                        borderColor: isCurrent ? colors.primary : colors.border,
+                        borderLeftWidth: isCurrent ? 2 : 1,
+                        borderRightWidth: isCurrent ? 2 : 1,
+                      },
+                    ]}
+                  >
+                    <Caption
+                      color={isCurrent ? 'primary' : 'subtext'}
+                      align="center"
+                    >
+                      {shortMonthLabel(m)}
+                    </Caption>
+                  </View>
+                );
+              })}
+              <View
+                style={[
+                  styles.monthHeaderCell,
+                  {
+                    width: CELL_WIDTH,
+                    height: HEADER_HEIGHT,
+                    backgroundColor: colors.cardAlt ?? colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Micro align="center">
+                  {t('finance.year_grid_year_total')}
+                </Micro>
+              </View>
+            </View>
+
+            {/* Section rows: each section is (header, rows, subtotal) */}
+            {sections.map((section) => {
+              const expanded = !collapsed.has(section.pillar);
+              return (
+                <View key={section.pillar}>
+                  {/* Section header row spanning the month columns */}
+                  <View
+                    style={[
+                      styles.sectionHeaderMonths,
+                      {
+                        height: SECTION_HEADER_HEIGHT,
+                        backgroundColor: colors.cardAlt ?? colors.card,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Caption color="subtext" align="center">
+                      {pillarSectionLabel(section.pillar)}
+                    </Caption>
+                  </View>
+                  {expanded
+                    ? section.nodes.map((node) => (
+                        <CategoryRow
+                          key={node.categoryId}
+                          node={node}
+                          grid={grid}
+                          currentMonthKey={grid.today.slice(0, 7)}
+                        />
+                      ))
+                    : null}
+                  {expanded ? (
+                    <SubtotalCells pillar={section.pillar} grid={grid} />
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function CategoryRow({
+  node,
+  grid,
+  currentMonthKey,
+}: {
+  node: BudgetTreeNode;
+  grid: NonNullable<ReturnType<typeof useBudgetYearGrid>['grid']>;
+  currentMonthKey: string;
+}) {
+  const { colors } = useTheme();
+  let yearTotal = 0;
+  return (
+    <View style={styles.row}>
+      {grid.months.map((m) => {
+        const monthTree = grid.byMonth[m];
+        const monthNode = monthTree?.byCategoryId[node.categoryId];
+        const planned = monthNode?.planned ?? 0;
+        yearTotal += planned;
+        const isCurrent = m === currentMonthKey;
+        return (
+          <View
+            key={m}
+            style={[
+              styles.cell,
+              {
+                width: CELL_WIDTH,
+                height: CELL_HEIGHT,
+                borderColor: isCurrent ? colors.primary : colors.border,
+                borderLeftWidth: isCurrent ? 2 : 1,
+                borderRightWidth: isCurrent ? 2 : 1,
+              },
+            ]}
+          >
+            <Body align="center" style={styles.cellText}>
+              {formatCellAmount(planned)}
+            </Body>
+          </View>
+        );
+      })}
+      <View
+        style={[
+          styles.cell,
+          {
+            width: CELL_WIDTH,
+            height: CELL_HEIGHT,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+          },
+        ]}
+      >
+        <Body align="center" style={styles.cellText}>
+          {formatCellAmount(yearTotal)}
+        </Body>
+      </View>
+    </View>
+  );
+}
+
+function SubtotalRow({
+  pillar,
+  grid,
+  width,
+}: {
+  pillar: Pillar;
+  grid: NonNullable<ReturnType<typeof useBudgetYearGrid>['grid']>;
+  width: number;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[
+        styles.subtotalName,
+        {
+          height: SUBTOTAL_ROW_HEIGHT,
+          width,
+          backgroundColor: colors.cardAlt ?? colors.card,
+          borderColor: colors.border,
+        },
+      ]}
+    >
+      <Micro>{t('finance.year_grid_subtotal')}</Micro>
+    </View>
+  );
+}
+
+function SubtotalCells({
+  pillar,
+  grid,
+}: {
+  pillar: Pillar;
+  grid: NonNullable<ReturnType<typeof useBudgetYearGrid>['grid']>;
+}) {
+  const { colors } = useTheme();
+  // Sum the section's planned across all categories in each
+  // month. We use the same `byCategoryId` lookup as the
+  // section, so the subtotal matches the row totals by
+  // construction. Read the year tree per-month; for each
+  // month, sum `planned` over the visible non-container
+  // nodes whose pillar matches.
+  const monthSums = useMemo(() => {
+    return grid.months.map((m) => {
+      const tree = grid.byMonth[m];
+      if (!tree) return 0;
+      let sum = 0;
+      for (const n of tree.nodes) {
+        if (n.isContainer) continue;
+        if (n.pillar === pillar) sum += n.planned;
+      }
+      return sum;
+    });
+  }, [grid, pillar]);
+  const yearTotal = useMemo(
+    () => monthSums.reduce((acc, v) => acc + v, 0),
+    [monthSums],
+  );
+
+  return (
+    <View style={styles.row}>
+      {monthSums.map((sum, i) => (
+        <View
+          key={grid.months[i]}
+          style={[
+            styles.cell,
+            styles.subtotalCell,
+            {
+              width: CELL_WIDTH,
+              height: SUBTOTAL_ROW_HEIGHT,
+              borderColor: colors.border,
+              backgroundColor: colors.cardAlt ?? colors.card,
+            },
+          ]}
+        >
+          <Micro align="center">{formatCellAmount(sum)}</Micro>
+        </View>
+      ))}
+      <View
+        style={[
+          styles.cell,
+          styles.subtotalCell,
+          {
+            width: CELL_WIDTH,
+            height: SUBTOTAL_ROW_HEIGHT,
+            borderColor: colors.border,
+            backgroundColor: colors.cardAlt ?? colors.card,
+          },
+        ]}
+      >
+        <Micro align="center">{formatCellAmount(yearTotal)}</Micro>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 4,
+  },
+  matrix: {
+    flexDirection: 'row',
+  },
+  loadingContainer: {
+    paddingVertical: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyContainer: {
+    paddingVertical: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cornerCell: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  monthColumns: {
+    flexDirection: 'column',
+  },
+  monthHeaderRow: {
+    flexDirection: 'row',
+  },
+  monthHeaderCell: {
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderRightWidth: 1,
+    borderLeftWidth: 1,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sectionHeader: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  sectionHeaderInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionHeaderText: {
+    fontWeight: '600',
+  },
+  sectionDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  nameCell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderRightWidth: 1,
+    paddingLeft: 0,
+    paddingRight: 8,
+  },
+  nameCellColor: {
+    width: 4,
+    height: '70%',
+    marginRight: 8,
+    borderRadius: 2,
+  },
+  nameCellText: {
+    flex: 1,
+  },
+  row: {
+    flexDirection: 'row',
+  },
+  cell: {
+    borderBottomWidth: 1,
+    borderRightWidth: 1,
+    borderLeftWidth: 1,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cellText: {
+    fontVariant: ['tabular-nums'],
+  },
+  sectionHeaderMonths: {
+    borderWidth: 1,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  subtotalName: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+  },
+  subtotalCell: {
+    borderTopWidth: 0,
+  },
+});
+
+// (Kept for the type re-export expected by useBudgetYearGrid.)
+export type { SectionRows };

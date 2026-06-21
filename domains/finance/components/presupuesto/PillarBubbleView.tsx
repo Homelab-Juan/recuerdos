@@ -7,6 +7,7 @@ import { useTheme } from '@/ui/theme';
 
 import type { PillarView, PillarViewRow } from '../../hooks/usePillarBubbleView';
 import { Bubble } from '../Bubble';
+import { PILLAR_COLORS } from './pillarColors';
 import { SharedBadge } from './SharedBadge';
 
 export type PillarBubbleViewProps = {
@@ -249,8 +250,8 @@ export function PillarBubbleView({
               if (!pos) return null;
               const colorOverride = node.isContainer
                 ? node.pillar === 'savings'
-                  ? '#3B82F6'
-                  : '#F59E0B'
+                  ? PILLAR_COLORS.savings
+                  : PILLAR_COLORS.investment
                 : node.color;
               return (
                 <Bubble

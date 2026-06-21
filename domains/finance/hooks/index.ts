@@ -4,6 +4,8 @@ export { useBudgetRuleForm } from './useBudgetRuleForm';
 export type { BudgetRuleFormKind } from './useBudgetRuleForm';
 export { useBudgetTree } from './useBudgetTree';
 export type { BudgetTree, BudgetTreeNode, UseBudgetTreeResult } from './useBudgetTree';
+export { useBudgetYearGrid } from './useBudgetYearGrid';
+export type { BudgetYearGrid, UseBudgetYearGridResult } from './useBudgetYearGrid';
 export { useEditBudgetRuleForm } from './useEditBudgetRuleForm';
 export type { EditableRule, UseEditBudgetRuleFormReturn } from './useEditBudgetRuleForm';
 export { useCategoryForm } from './useCategoryForm';
@@ -40,6 +42,8 @@ export type {
 } from './usePillarBubbleView';
 export { usePresupuestoActiveTab } from './usePresupuestoActiveTab';
 export type { PresupuestoActiveTab } from './usePresupuestoActiveTab';
+export { usePresupuestoViewMode } from './usePresupuestoViewMode';
+export type { PresupuestoViewMode } from './usePresupuestoViewMode';
 export { useRecurringForm } from './useRecurringForm';
 export { useLoanForm } from './useLoanForm';
 export { useTransactions } from './useTransactions';

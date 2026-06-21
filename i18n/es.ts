@@ -515,6 +515,7 @@ const es = {
     budget_no_data: "No hay datos presupuestados",
     budget_view_bubble: "Vista burbujas",
     budget_view_list: "Vista lista",
+    budget_view_grid: "Vista anual",
     budget_back: "Volver",
     budget_p: "P",
     budget_r: "R",
@@ -563,6 +564,25 @@ const es = {
     budget_delete_for_this_month_aria: "Eliminar el presupuesto de este mes",
     budget_delete_for_this_month_confirm: "¿Eliminar el presupuesto de {month}? Los {count} meses anteriores conservan tu presupuesto actual. Este mes quedará a 0.",
     budget_delete_for_this_month_no_history: "¿Eliminar el presupuesto de {month}? Este mes quedará a 0.",
+
+    // Year Budget Grid View (web and tablet only).
+    year_grid_title: "Presupuesto anual",
+    year_grid_year_picker_label: "Año",
+    year_grid_subtotal: "Subtotal",
+    year_grid_year_total: "Total anual",
+    year_grid_empty: "Sin datos para este año",
+    year_grid_section_income: "Ingresos",
+    year_grid_section_expense: "Gastos",
+    year_grid_section_savings: "Ahorro",
+    year_grid_section_investment: "Inversión",
+    year_grid_summary_income: "Ingresos",
+    year_grid_summary_savings: "Ahorro",
+    year_grid_summary_stable: "Total estable",
+    year_grid_summary_loans: "Préstamos extra",
+    year_grid_summary_leftover: "Sobra",
+    year_grid_recurring_prefix: "r:",
+    year_grid_cell_a11y: "Presupuesto de {category} en {month}: {amount}. Pulsa Enter para editar.",
+    year_grid_loading: "Cargando presupuesto anual…",
 
     // Sub-tabs inside PresupuestoScreen.
     tab_bubbles: "Planificación",
