@@ -54,6 +54,8 @@ Common scripts:
 - `npm run web` — start the dev server for web.
 - `npx expo export --platform web` — produce a local static build in `dist/`.
 - `docker build -t recuerdos-web:dev .` — build the production image locally.
+- `npm run local:build` — build the production image via `scripts/local-build.sh` and load into local Docker.
+- `npm run local:build:push` — same, plus push to `ghcr.io` (uses your `gh auth` token or `$GHCR_TOKEN`).
 
 ### Component Ownership
 

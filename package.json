@@ -12,7 +12,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run lint && npm run test",
-    "check-domains": "node scripts/check-domain-boundaries.js"
+    "check-domains": "node scripts/check-domain-boundaries.js",
+    "local:build": "bash scripts/local-build.sh",
+    "local:build:push": "bash scripts/local-build.sh --push",
+    "local:smoke": "docker run --rm -p 8080:8080 ghcr.io/moto999999/recuerdos-web:dev"
   },
   "dependencies": {
     "@auth/core": "0.37.0",

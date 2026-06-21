@@ -97,7 +97,64 @@ Setup before first use:
 
 The job runs `helm upgrade` (or `install` / `uninstall`) against the OCI chart, sets `image.tag` and `gateway.httproute.*` from inputs, and waits for the rollout to settle.
 
-### 2.3 Local CLI alternative
+### 2.3 Local build & push (skip the CI runner)
+
+When GH Actions is too slow — or you want to iterate on the Dockerfile or nginx config without round-tripping through the runner — build and push directly from your laptop with `scripts/local-build.sh`. It is the local equivalent of the `image` job in `web-build.yml`: same build args, same tag scheme, same registry.
+
+**Prerequisites**
+
+- Docker Desktop (or any `docker buildx` setup) running.
+- For pushing: `gh auth login` (preferred) or a `GHCR_TOKEN` env var (Personal Access Token with `write:packages`).
+- The two Convex URLs in `.env.local` (or exported in your shell).
+
+**Commands**
+
+```sh
+# Build for your local arch and load the image into the local Docker daemon.
+# Output: ghcr.io/<owner>/recuerdos-web:sha-<short-sha>
+npm run local:build --
+
+# Build and push to ghcr.io. Also pushes :latest when on a clean main branch.
+npm run local:build:push
+
+# Custom tag
+npm run local:build -- --tag=my-feature
+
+# Apple Silicon
+npm run local:build -- --platform=arm64
+
+# Cold build, no layer cache
+npm run local:build -- --no-cache
+```
+
+**How it picks the tag**
+
+The default tag is `sha-<git short SHA>`, matching the GH Actions scheme, so a locally-built image and a CI-built image with the same SHA are byte-identical and interchangeable. Override with `--tag=…` for ad-hoc tags (e.g. `my-feature`, `pr-42`).
+
+**Authentication for `--push`**
+
+The script tries, in order:
+
+1. `$GHCR_TOKEN` env var (PAT with `write:packages`).
+2. `gh auth token` (if `gh` is installed and you are logged in).
+3. Interactive `docker login` as a last resort.
+
+The owner defaults to your `gh auth status` login, falling back to `moto999999`.
+
+**Why use this over GH Actions**
+
+- ~10× faster on a Mac (no runner cold-start, no QEMU setup, native arch).
+- Iterate on `Dockerfile` / `nginx.conf` without burning CI minutes.
+- Build a one-off image for a branch without merging.
+- Push straight to ghcr.io from a feature branch for an ephemeral preview.
+
+**Why still use GH Actions**
+
+- Reproducible across machines.
+- Free GHA cache and multi-arch without QEMU.
+- Audit trail in PR checks.
+
+### 2.4 Local deploy (skip the deploy workflow)
 
 If you prefer running the deploy from your laptop instead of via GitHub Actions:
 
