@@ -1,29 +1,25 @@
 FROM node:22-alpine AS build
 
-WORKDIR /app
+WORKDIR /build
 
 ENV CI=1 \
     EXPO_NO_TELEMETRY=1 \
-    NPM_CONFIG_UPDATE_NOTIFIER=false \
-    NODE_ENV=production
+    NPM_CONFIG_UPDATE_NOTIFIER=false
 
+# Install deps first for better layer caching.
 COPY package.json package-lock.json ./
-COPY .npmrc* ./
-
 RUN npm ci --no-audit --no-fund
 
-COPY app.json app.json.bak 2>/dev/null || true
-COPY app.json app.json
-COPY tsconfig.json tsconfig.json
-COPY metro.config.js metro.config.js
-COPY babel.config.js babel.config.js 2>/dev/null || true
-COPY global.css global.css 2>/dev/null || true
-COPY postcss.config.mjs postcss.config.mjs 2>/dev/null || true
-COPY nativewind-env.d.ts nativewind-env.d.ts 2>/dev/null || true
-COPY expo-env.d.ts expo-env.d.ts 2>/dev/null || true
-COPY tailwind.config.* tailwind.config.js 2>/dev/null || true
-COPY index.ts index.ts 2>/dev/null || true
-COPY index.web.ts index.web.ts 2>/dev/null || true
+# Copy the rest of the source. Only files that exist are listed; missing
+# entries below are intentional and skipped at runtime by Metro.
+COPY app.json ./
+COPY tsconfig.json ./
+COPY metro.config.js ./
+COPY global.css ./
+COPY postcss.config.mjs ./
+COPY nativewind-env.d.ts ./
+COPY expo-env.d.ts ./
+COPY .npmrc* ./
 
 COPY assets assets
 COPY components components
@@ -49,7 +45,7 @@ RUN rm -f /etc/nginx/conf.d/default.conf
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /build/dist /usr/share/nginx/html
 
 EXPOSE 8080
 

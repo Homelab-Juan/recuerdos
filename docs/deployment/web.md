@@ -36,6 +36,8 @@ The image:
 
 Both must be set in **GitHub repository secrets** (Settings → Secrets and variables → Actions) before the workflow can build a working image.
 
+> **Note on `NODE_ENV`:** The Dockerfile deliberately does **not** set `NODE_ENV=production`. With it set, Metro skips the `tsconfig.json` `paths` resolver and `@/...` imports fail. `CI=1` is set instead — it has the same effect for `npm` without breaking Metro.
+
 ---
 
 ## 2. CI
