@@ -859,4 +859,120 @@ describe("getBudgetTree (bubble redesign)", () => {
       expect(alquilerNode!.pillar).toBe("expense");
     },
   );
+
+  // Regression: a brand-new category with a fresh budget rule
+  // but no transactions and no pending recurrings must still
+  // surface in the bubble view's expense peer set (and the
+  // pillar list's expense category list). The previous
+  // behavior was to build *CategoryIds from transactions and
+  // pending recurrings ONLY, so rule-only categories were
+  // invisible to every view that filters by these sets
+  // (bubbleData.getRootLevelPeers, PillarCategoryList,
+  // PillarCardsView, countVisibleRows, and the per-pillar
+  // R-override map). The engine's `nodes` already had the
+  // category with planned > 0 and isContainer = false — only
+  // the view-layer filter dropped it.
+  it("includes a rule-only category in expenseCategoryIds", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+    const gymId = await insertCategory(t, { userId, name: "Gimnasio" });
+
+    // Create the rule via the mutation (not a direct insert)
+    // to exercise the same path the global + flow uses.
+    const asUser = t.withIdentity({ subject: userId });
+    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId: gymId,
+      pillar: "expense",
+      kind: "fixed",
+      amount: 30,
+      frequency: "monthly",
+    });
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    const node = result.byCategoryId[gymId];
+    expect(node).toBeTruthy();
+    expect(node!.planned).toBe(30);
+    expect(node!.realized).toBe(0);
+    expect(node!.isContainer).toBe(false);
+    // The fix: a rule-only expense category must be in
+    // expenseCategoryIds so the bubble view / pillar list
+    // shows it as a peer.
+    expect(result.expenseCategoryIds).toContain(gymId);
+    // Income set unchanged.
+    expect(result.incomeCategoryIds).not.toContain(gymId);
+  });
+
+  it("includes a rule-only income category in incomeCategoryIds", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+    const freelanceId = await insertCategory(t, { userId, name: "Freelance" });
+
+    const asUser = t.withIdentity({ subject: userId });
+    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId: freelanceId,
+      pillar: "income",
+      kind: "fixed",
+      amount: 500,
+      frequency: "monthly",
+    });
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    const node = result.byCategoryId[freelanceId];
+    expect(node!.planned).toBe(500);
+    expect(result.incomeCategoryIds).toContain(freelanceId);
+    expect(result.expenseCategoryIds).not.toContain(freelanceId);
+  });
+
+  it("only includes one_month rule categories in the anchored month", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setup(t);
+    const christmasId = await insertCategory(t, { userId, name: "Regalos Navidad" });
+
+    const asUser = t.withIdentity({ subject: userId });
+    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId: christmasId,
+      pillar: "expense",
+      kind: "one_month",
+      amount: 100,
+      monthKey: "2026-12",
+    });
+
+    // In December (the anchored month): the category must be
+    // in expenseCategoryIds so the user sees the budget.
+    const december = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-12",
+        scope: "personal",
+      });
+    expect(december.byCategoryId[christmasId]!.planned).toBe(100);
+    expect(december.byCategoryId[christmasId]!.isContainer).toBe(false);
+    expect(december.expenseCategoryIds).toContain(christmasId);
+
+    // In June (different month): the category must NOT be in
+    // expenseCategoryIds — it's a container this month and
+    // the view's isContainer filter would drop it anyway,
+    // but the engine should also keep the set tight.
+    const june = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+    expect(june.byCategoryId[christmasId]!.planned).toBe(0);
+    expect(june.byCategoryId[christmasId]!.isContainer).toBe(true);
+    expect(june.expenseCategoryIds).not.toContain(christmasId);
+  });
 });

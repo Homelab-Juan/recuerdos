@@ -369,6 +369,34 @@ export const getBudgetTree = query({
       }
     }
 
+    // Rule-only categories: a brand-new category with a fresh
+    // budget rule but no transactions and no pending recurrings
+    // is invisible to every view layer that filters by
+    // *CategoryIds (bubble view's getRootLevelPeers /
+    // getIncomeLevelPeers, PillarCategoryList, PillarCardsView,
+    // countVisibleRows, and the per-pillar R-override map). The
+    // node IS in tree.nodes with planned > 0 and isContainer =
+    // false, so the engine "knows" about it — only the view
+    // filter drops it. Walk active rules and add their
+    // categories so a freshly created budget shows up
+    // immediately. Goal rules are excluded (their pillar is
+    // savings/investment, not income/expense). For one_month
+    // rules we only add the category for the rule's anchored
+    // month — in other months the category is a container
+    // (planned=0, realized=0) and the view's isContainer filter
+    // drops it anyway, but we keep the set tight to match the
+    // intended "this month only" semantics.
+    for (const r of [...rules, ...sharedRules]) {
+      if (r.isDeleted || !r.isActive) continue;
+      if (r.kind === "goal") continue;
+      if (r.kind === "one_month" && r.monthKey !== args.monthKey) continue;
+      if (r.pillar === "income") {
+        incomeCategoryIds.add(r.categoryId);
+      } else if (r.pillar === "expense") {
+        expenseCategoryIds.add(r.categoryId);
+      }
+    }
+
     return {
       monthKey: args.monthKey,
       today: todayKey,
