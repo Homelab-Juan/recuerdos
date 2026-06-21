@@ -6,7 +6,8 @@ import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import {
   applyPillarListR,
   countVisibleRows,
-  getRowPopupState,
+  getDrillInRows,
+  getRowAction,
   getVisibleLeafNodes,
 } from './pillarListLogic';
 
@@ -27,10 +28,16 @@ import {
 // (Suministros), so it is NOT a top-level row.
 //
 // `Gastos` is a container (no own data, only children).
+//
+// `makeNestedCocheTree` extends the canonical fixture with
+// `Gasolina 95` and `Gasolina 98` children of `gasolina`, for
+// testing two-level drill-in (`path = ['coche', 'gasolina']`).
 
 const COLORS = {
   coche: '#a89c89',
   gasolina: '#a89c89',
+  gasolina95: '#a89c89',
+  gasolina98: '#a89c89',
   impuestoCoche: '#a89c89',
   alquiler: '#a89c89',
   nomina: '#a89c89',
@@ -156,6 +163,46 @@ function makeCocheTree(): BudgetTree {
   });
 }
 
+// Extended fixture: adds nested children under Gasolina for
+// two-level drill-in tests.
+function makeNestedCocheTree(): BudgetTree {
+  const base = makeCocheTree();
+  const gasolina = {
+    ...base.byCategoryId.gasolina,
+    childIds: ['gasolina95', 'gasolina98'],
+  };
+  const gasolina95 = makeNode({
+    id: 'gasolina95',
+    name: 'Gasolina 95',
+    pillar: 'expense',
+    parentId: 'gasolina',
+    planned: 20,
+    realized: -25,
+  });
+  const gasolina98 = makeNode({
+    id: 'gasolina98',
+    name: 'Gasolina 98',
+    pillar: 'expense',
+    parentId: 'gasolina',
+    planned: 20,
+    realized: -25,
+  });
+  return makeTree({
+    nodes: [
+      ...base.nodes.filter((n) => n.categoryId !== 'gasolina'),
+      gasolina,
+      gasolina95,
+      gasolina98,
+    ],
+    incomeCategoryIds: base.incomeCategoryIds,
+    expenseCategoryIds: [
+      ...base.expenseCategoryIds,
+      'gasolina95',
+      'gasolina98',
+    ],
+  });
+}
+
 // ── getVisibleLeafNodes ───────────────────────────────────────────────────
 
 describe('getVisibleLeafNodes (pillar list filter)', () => {
@@ -186,11 +233,6 @@ describe('getVisibleLeafNodes (pillar list filter)', () => {
   });
 
   it('excludes children of non-container parents (Suministros under Casa)', () => {
-    // Casa is a real leaf (no own planned+realized in this fixture,
-    // but it has a non-container parent — wait, Casa's parent is
-    // Gastos, which IS a container. So Casa is top-level. But
-    // Suministros's parent is Casa, which is NOT a container, so
-    // Suministros is filtered out.
     const tree = makeCocheTree();
     const visible = getVisibleLeafNodes(
       tree,
@@ -221,8 +263,6 @@ describe('getVisibleLeafNodes (pillar list filter)', () => {
 
   it('for savings/investment, filters by n.pillar (no mixed-pillar handling)', () => {
     const tree = makeCocheTree();
-    // No savings nodes in the fixture, but a goal node should
-    // appear under its container parent.
     const goal = makeNode({
       id: 'vacaciones',
       name: 'Vacaciones',
@@ -247,20 +287,196 @@ describe('getVisibleLeafNodes (pillar list filter)', () => {
       'income',
       new Set(tree.incomeCategoryIds),
     );
-    // Only nomina and alquiler are in incomeCategoryIds. coche,
-    // gasolina, impuestoCoche, casa, suministros are expense-only.
     const ids = incomeVisible.map((n) => n.categoryId).sort();
     expect(ids).toEqual(['alquiler', 'nomina']);
   });
 });
 
+// ── getDrillInRows ────────────────────────────────────────────────────────
+
+describe('getDrillInRows (recursive drill-in rows)', () => {
+  it('at the pillar root (path = []), returns base=undefined and the top-level leaves as children', () => {
+    const tree = makeCocheTree();
+    const { base, children } = getDrillInRows(
+      tree,
+      [],
+      'expense',
+      new Set(tree.expenseCategoryIds),
+    );
+    expect(base).toBeUndefined();
+    expect(children.map((n) => n.categoryId).sort()).toEqual([
+      'alquiler',
+      'casa',
+      'coche',
+    ]);
+  });
+
+  it('matches getVisibleLeafNodes at the root level (regression guard)', () => {
+    const tree = makeCocheTree();
+    const pillarSet = new Set(tree.expenseCategoryIds);
+    const drillInChildren = getDrillInRows(tree, [], 'expense', pillarSet).children;
+    const visible = getVisibleLeafNodes(tree, 'expense', pillarSet);
+    expect(drillInChildren).toEqual(visible);
+  });
+
+  it('at one level (path = ["coche"]), returns coche as base + direct children', () => {
+    const tree = makeCocheTree();
+    const { base, children } = getDrillInRows(
+      tree,
+      ['coche'],
+      'expense',
+      new Set(tree.expenseCategoryIds),
+    );
+    expect(base?.categoryId).toBe('coche');
+    expect(children.map((n) => n.categoryId).sort()).toEqual([
+      'gasolina',
+      'impuestoCoche',
+    ]);
+  });
+
+  it('at two levels (path = ["coche", "gasolina"]), drills into the nested fixture', () => {
+    const tree = makeNestedCocheTree();
+    const { base, children } = getDrillInRows(
+      tree,
+      ['coche', 'gasolina'],
+      'expense',
+      new Set(tree.expenseCategoryIds),
+    );
+    expect(base?.categoryId).toBe('gasolina');
+    expect(children.map((n) => n.categoryId).sort()).toEqual([
+      'gasolina95',
+      'gasolina98',
+    ]);
+  });
+
+  it('returns base=undefined + children=[] for an invalid path (deleted category)', () => {
+    const tree = makeCocheTree();
+    const { base, children } = getDrillInRows(
+      tree,
+      ['nonexistent'],
+      'expense',
+      new Set(tree.expenseCategoryIds),
+    );
+    expect(base).toBeUndefined();
+    expect(children).toEqual([]);
+  });
+
+  it('filters children by the list\'s pillar at the drill-in (income-only child excluded from expense drill-in)', () => {
+    // Build a tree where coche has a child "freelance" that is
+    // income-classified. The freelance child should NOT appear
+    // in the expense drill-in view.
+    const tree = makeCocheTree();
+    const freelance = makeNode({
+      id: 'freelance',
+      name: 'Freelance',
+      pillar: 'income',
+      parentId: 'coche',
+      planned: 100,
+      realized: 100,
+    });
+    const coche = {
+      ...tree.byCategoryId.coche,
+      childIds: ['gasolina', 'impuestoCoche', 'freelance'],
+    };
+    const treeWithFreelance = makeTree({
+      nodes: [
+        ...tree.nodes.filter((n) => n.categoryId !== 'coche'),
+        coche,
+        freelance,
+      ],
+      incomeCategoryIds: [...tree.incomeCategoryIds, 'freelance'],
+      expenseCategoryIds: tree.expenseCategoryIds,
+    });
+    const { base, children } = getDrillInRows(
+      treeWithFreelance,
+      ['coche'],
+      'expense',
+      new Set(treeWithFreelance.expenseCategoryIds),
+    );
+    expect(base?.categoryId).toBe('coche');
+    expect(children.map((n) => n.categoryId).sort()).toEqual([
+      'gasolina',
+      'impuestoCoche',
+    ]);
+    expect(children.map((n) => n.categoryId)).not.toContain('freelance');
+  });
+
+  it('shows a mixed-pillar child in both lists with the matching side only', () => {
+    // Alquiler is in both incomeCategoryIds and expenseCategoryIds
+    // (it has both income and expense tx). The drill-in into
+    // Gastos at root level (or any container that has alquiler
+    // as a direct child) should include alquiler in the
+    // expense list, AND in the income list (separately).
+    const tree = makeCocheTree();
+    const expenseChildren = getDrillInRows(
+      tree,
+      [],
+      'expense',
+      new Set(tree.expenseCategoryIds),
+    ).children;
+    const incomeChildren = getDrillInRows(
+      tree,
+      [],
+      'income',
+      new Set(tree.incomeCategoryIds),
+    ).children;
+    expect(expenseChildren.map((n) => n.categoryId)).toContain('alquiler');
+    expect(incomeChildren.map((n) => n.categoryId)).toContain('alquiler');
+  });
+
+  it('returns base + children (count = children.length, base excluded)', () => {
+    const tree = makeCocheTree();
+    const { base, children } = getDrillInRows(
+      tree,
+      ['coche'],
+      'expense',
+      new Set(tree.expenseCategoryIds),
+    );
+    expect(base).toBeDefined();
+    // Per the user-requested "children only" rule, the count
+    // shown in the header is the number of direct children, not
+    // including the base row.
+    expect(children.length).toBe(2);
+  });
+
+  it('for savings/investment, filters children by n.pillar (no category set)', () => {
+    const tree = makeCocheTree();
+    const goal = makeNode({
+      id: 'vacaciones',
+      name: 'Vacaciones',
+      pillar: 'savings',
+      parentId: 'gastos',
+      childIds: ['subvacaciones'],
+      planned: 200,
+      realized: 50,
+    });
+    const subgoal = makeNode({
+      id: 'subvacaciones',
+      name: 'Sub Vacaciones',
+      pillar: 'savings',
+      parentId: 'vacaciones',
+      planned: 100,
+      realized: 25,
+    });
+    const treeWithSubgoal = makeTree({
+      nodes: [...tree.nodes, goal, subgoal],
+      incomeCategoryIds: tree.incomeCategoryIds,
+      expenseCategoryIds: tree.expenseCategoryIds,
+    });
+    const { base, children } = getDrillInRows(treeWithSubgoal, ['vacaciones'], 'savings');
+    expect(base?.categoryId).toBe('vacaciones');
+    expect(children.map((n) => n.categoryId)).toEqual(['subvacaciones']);
+  });
+});
+
 // ── applyPillarListR ──────────────────────────────────────────────────────
 
-describe('applyPillarListR (row R override)', () => {
+describe('applyPillarListR (child row R override)', () => {
   // The override for coche in the expense pillar is -5 (own tx
   // only). The engine's per-node R is -55 (aggregate over
-  // descendants). The override is INCORRECT for coche; the row
-  // must use the engine's R.
+  // descendants). The override is INCORRECT for coche; the
+  // CHILD row must use the engine's R. (The base row of a
+  // drill-in view bypasses this helper entirely.)
   const overridesExpense = {
     coche: -5,
     gasolina: -50,
@@ -279,24 +495,13 @@ describe('applyPillarListR (row R override)', () => {
   });
 
   it('uses the engine R for a self-aggregated leaf (coche with -55, NOT -5)', () => {
-    // This is the bug fix. Before the fix, coche's row showed -5
-    // (the override). After the fix, it shows -55 (the engine's
-    // aggregate over descendants + own).
     const tree = makeCocheTree();
     const coche = tree.byCategoryId.coche;
     const result = applyPillarListR(coche, overridesExpense);
     expect(result.realized).toBe(-55);
   });
 
-  it('uses the engine R for a self-aggregated leaf (Casa with -150, NOT -150 via override)', () => {
-    // Casa is a real leaf (no own data in this fixture, but the
-    // fixture has it as a leaf). Wait — Casa has a child
-    // (Suministros). Let me check: Casa.childIds = ['suministros'],
-    // so Casa has children. Casa is therefore a self-aggregated
-    // leaf in this fixture, NOT a real leaf.
-    // Actually in this fixture Casa is not a real leaf because
-    // it has Suministros as a child. So applyPillarListR skips
-    // the override and uses the engine R (-150).
+  it('uses the engine R for a self-aggregated leaf with nested children (Casa)', () => {
     const tree = makeCocheTree();
     const casa = tree.byCategoryId.casa;
     const result = applyPillarListR(casa, overridesExpense);
@@ -306,7 +511,6 @@ describe('applyPillarListR (row R override)', () => {
   it('falls back to the engine R when no override is provided for a real leaf', () => {
     const tree = makeCocheTree();
     const nomina = tree.byCategoryId.nomina;
-    // nomina has no override entry.
     const result = applyPillarListR(nomina, {});
     expect(result.realized).toBe(nomina.realized);
   });
@@ -315,9 +519,6 @@ describe('applyPillarListR (row R override)', () => {
     const tree = makeCocheTree();
     const coche = tree.byCategoryId.coche;
     const result = applyPillarListR(coche, {});
-    // No override, no children to override either, so the node is
-    // returned as-is. (applyPillarListR only mutates when an
-    // override is present AND the node has no children.)
     expect(result).toBe(coche);
   });
 
@@ -330,81 +531,92 @@ describe('applyPillarListR (row R override)', () => {
   });
 });
 
-// ── getRowPopupState ──────────────────────────────────────────────────────
+// ── getRowAction ──────────────────────────────────────────────────────────
 
-describe('getRowPopupState (tap → popup)', () => {
-  it('opens the aggregated popup for a self-aggregated leaf (coche)', () => {
-    // The user-reported bug: clicking on coche should open the
-    // aggregated TransactionsSheet listing coche + Gasolina +
-    // Impuesto coche. NOT a drill-in to a sub-list.
+describe('getRowAction (row tap → action)', () => {
+  it('base row: opens the aggregated popup with engine R/P (coche -55, P=70)', () => {
+    // The base row of a drill-in view opens the aggregated
+    // TransactionsSheet (own + descendants). R/P come from the
+    // engine's per-node aggregate, matching the bubble view's
+    // center tap. The per-pillar override is intentionally
+    // ignored.
     const tree = makeCocheTree();
     const coche = tree.byCategoryId.coche;
-    const state = getRowPopupState(coche, 'expense', {});
-    expect(state.aggregate).toBe(true);
-    expect(state.categoryId).toBe('coche');
-    expect(state.categoryName).toBe('coche');
-    expect(state.realized).toBe(-55);
-    expect(state.planned).toBe(70);
-    expect(state.pillar).toBe('expense');
+    const action = getRowAction(coche, 'base', 'expense', { coche: -5 });
+    expect(action.kind).toBe('aggregate-popup');
+    if (action.kind !== 'aggregate-popup') return;
+    expect(action.state.aggregate).toBe(true);
+    expect(action.state.categoryId).toBe('coche');
+    expect(action.state.categoryName).toBe('coche');
+    expect(action.state.realized).toBe(-55);
+    expect(action.state.planned).toBe(70);
+    expect(action.state.pillar).toBe('expense');
   });
 
-  it('scopes the aggregated popup to the LIST\'s pillar (not the node\'s classified pillar)', () => {
-    // A mixed-pillar self-aggregated leaf would be opened in the
-    // list's pillar. In this fixture, coche is expense-only, so
-    // we verify the pillar is the list's pillar ('expense').
+  it('base row: scopes the aggregated popup to the LIST\'s pillar', () => {
     const tree = makeCocheTree();
     const coche = tree.byCategoryId.coche;
-    const state = getRowPopupState(coche, 'expense', {});
-    expect(state.pillar).toBe('expense');
+    const action = getRowAction(coche, 'base', 'expense', {});
+    if (action.kind !== 'aggregate-popup') throw new Error('wrong kind');
+    expect(action.state.pillar).toBe('expense');
   });
 
-  it('opens the single-category popup for a real leaf (Alquiler)', () => {
+  it('child row with children: drills in (no popup)', () => {
+    // coche has children (Gasolina, Impuesto coche). When
+    // tapped as a child row in another level's drill-in view,
+    // it should drill in, NOT open a popup.
+    const tree = makeNestedCocheTree();
+    const coche = tree.byCategoryId.coche;
+    const action = getRowAction(coche, 'child', 'expense', {});
+    expect(action).toEqual({ kind: 'drill-in' });
+  });
+
+  it('child row without children: opens the leaf popup with per-pillar override', () => {
     const tree = makeCocheTree();
     const alquiler = tree.byCategoryId.alquiler;
-    const state = getRowPopupState(alquiler, 'expense', {
-      alquiler: -5,
-    });
-    expect(state.aggregate).toBe(false);
-    expect(state.categoryId).toBe('alquiler');
-    expect(state.realized).toBe(-5);
-    expect(state.pillar).toBe('expense');
+    const action = getRowAction(alquiler, 'child', 'expense', { alquiler: -5 });
+    expect(action.kind).toBe('leaf-popup');
+    if (action.kind !== 'leaf-popup') return;
+    expect(action.state.aggregate).toBe(false);
+    expect(action.state.categoryId).toBe('alquiler');
+    expect(action.state.realized).toBe(-5);
+    expect(action.state.pillar).toBe('expense');
   });
 
-  it('applies the per-pillar R override for a mixed-pillar real leaf', () => {
-    // Alquiler is classified as 'expense' (most-recent tx is -5)
-    // but has a +50 income tx too. In the Ingresos list, the
-    // override gives the income side (+50). In the Gastos list,
-    // the override gives the expense side (-5).
+  it('child row of a mixed-pillar leaf: returns the matching side per the list\'s pillar', () => {
+    // Alquiler has +50 income and -5 expense. In the Ingresos
+    // list, the override is +50; in the Gastos list, it's -5.
     const tree = makeCocheTree();
     const alquiler = tree.byCategoryId.alquiler;
-    const incomeState = getRowPopupState(alquiler, 'income', {
-      alquiler: 50,
-    });
-    expect(incomeState.aggregate).toBe(false);
-    expect(incomeState.realized).toBe(50);
-    expect(incomeState.pillar).toBe('income');
+    const incomeAction = getRowAction(alquiler, 'child', 'income', { alquiler: 50 });
+    if (incomeAction.kind !== 'leaf-popup') throw new Error('wrong kind');
+    expect(incomeAction.state.realized).toBe(50);
+    expect(incomeAction.state.pillar).toBe('income');
+
+    const expenseAction = getRowAction(alquiler, 'child', 'expense', { alquiler: -5 });
+    if (expenseAction.kind !== 'leaf-popup') throw new Error('wrong kind');
+    expect(expenseAction.state.realized).toBe(-5);
+    expect(expenseAction.state.pillar).toBe('expense');
   });
 
-  it('falls back to the engine R when no override is provided for a real leaf', () => {
+  it('child row without override: falls back to the engine R for a real leaf', () => {
     const tree = makeCocheTree();
     const nomina = tree.byCategoryId.nomina;
-    const state = getRowPopupState(nomina, 'income', {});
-    expect(state.aggregate).toBe(false);
-    expect(state.realized).toBe(nomina.realized);
+    const action = getRowAction(nomina, 'child', 'income', {});
+    expect(action.kind).toBe('leaf-popup');
+    if (action.kind !== 'leaf-popup') return;
+    expect(action.state.realized).toBe(nomina.realized);
   });
 
-  it('uses the engine R for a self-aggregated leaf even when an override exists', () => {
-    // The coche override (-5) is wrong for the row R. The popup
-    // for a self-aggregated leaf uses the engine's aggregate R
-    // (-55), not the per-pillar override. This is the row R
-    // AND the popup header R, both consistent.
+  it('base row: ignores the per-pillar override (engine R wins for aggregated popup)', () => {
+    // The coche override (-5) is wrong for an aggregated popup.
+    // The base row's R should be the engine's aggregate (-55),
+    // not the per-pillar override.
     const tree = makeCocheTree();
     const coche = tree.byCategoryId.coche;
-    const state = getRowPopupState(coche, 'expense', {
-      coche: -5,
-    });
-    expect(state.aggregate).toBe(true);
-    expect(state.realized).toBe(-55);
+    const action = getRowAction(coche, 'base', 'expense', { coche: -5 });
+    if (action.kind !== 'aggregate-popup') throw new Error('wrong kind');
+    expect(action.state.realized).toBe(-55);
   });
 
   it('falls back to the default color when the node has no color', () => {
@@ -413,8 +625,22 @@ describe('getRowPopupState (tap → popup)', () => {
       ...tree.byCategoryId.coche,
       color: undefined,
     };
-    const state = getRowPopupState(colorless, 'expense', {});
-    expect(state.color).toBe('#7c9070');
+    const action = getRowAction(colorless, 'base', 'expense', {});
+    if (action.kind !== 'aggregate-popup') throw new Error('wrong kind');
+    expect(action.state.color).toBe('#7c9070');
+  });
+
+  it('nested child with its own override: leaf popup uses the override', () => {
+    // Inside a drill-in view into coche, Gasolina is a child
+    // row. Tapping opens the leaf popup with the per-pillar R
+    // override (-50, not the engine's -50 which happens to be
+    // the same here).
+    const tree = makeCocheTree();
+    const gasolina = tree.byCategoryId.gasolina;
+    const action = getRowAction(gasolina, 'child', 'expense', { gasolina: -50 });
+    if (action.kind !== 'leaf-popup') throw new Error('wrong kind');
+    expect(action.state.categoryId).toBe('gasolina');
+    expect(action.state.realized).toBe(-50);
   });
 });
 
@@ -424,27 +650,15 @@ describe('countVisibleRows (pillar card "N categorías")', () => {
   it('counts top-level non-container leaves per pillar', () => {
     const tree = makeCocheTree();
     const counts = countVisibleRows(tree);
-    // expense: coche (top-level), alquiler (top-level), casa
-    // (top-level under gastos). NOT gasolina/impuestoCoche
-    // (children of coche), NOT suministros (child of casa).
     expect(counts.expense).toBe(3);
-    // income: nomina, alquiler. Both top-level under gastos.
     expect(counts.income).toBe(2);
-    // savings/investment: no goals in the fixture.
     expect(counts.savings).toBe(0);
     expect(counts.investment).toBe(0);
   });
 
   it('does NOT count children of self-aggregated leaves', () => {
-    // The bug: previously the count was the engine's
-    // expenseCategoryIds.length (3 for coche + gasolina + impuesto
-    // = 3), but coche's children were not separate rows. After
-    // the fix, the count is the number of top-level rows (1
-    // visible row: coche). With the additional top-level
-    // categories in the fixture, we get 3 (coche, alquiler, casa).
     const tree = makeCocheTree();
     const counts = countVisibleRows(tree);
-    // coche's children (gasolina, impuestoCoche) are NOT counted.
     expect(counts.expense).not.toBe(tree.expenseCategoryIds.length);
   });
 
@@ -469,8 +683,6 @@ describe('countVisibleRows (pillar card "N categorías")', () => {
 
   it('does not count a savings node whose parent is a non-container', () => {
     const tree = makeCocheTree();
-    // A savings node under a non-container parent is not a
-    // top-level row.
     const subgoal = makeNode({
       id: 'subvacaciones',
       name: 'Sub Vacaciones',
@@ -494,6 +706,6 @@ describe('countVisibleRows (pillar card "N categorías")', () => {
       expenseCategoryIds: tree.expenseCategoryIds,
     });
     const counts = countVisibleRows(treeWithSubgoal);
-    expect(counts.savings).toBe(1); // Only vacaciones, not subvacaciones.
+    expect(counts.savings).toBe(1);
   });
 });

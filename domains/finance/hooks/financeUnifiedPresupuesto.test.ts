@@ -52,18 +52,23 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(investmentIdx).toBeGreaterThan(savingsIdx);
   });
 
-  it('PillarCategoryList filters nodes by pillar', () => {
+  it('PillarCategoryList implements recursive drill-in via getDrillInRows', () => {
     const src = read('domains/finance/components/presupuesto/PillarCategoryList.tsx');
-    // The filter itself lives in `pillarListLogic.ts` (tested
-    // separately in `pillarListLogic.test.ts`); the component
-    // just wires the pillar + the engine's pillar category IDs
-    // to the helper. The contract here is that the file still
-    // owns the per-pillar filter wiring and the row callbacks.
-    expect(src).toContain('getVisibleLeafNodes');
+    // The filter + drill-in logic lives in `pillarListLogic.ts`
+    // (tested separately in `pillarListLogic.test.ts`); the
+    // component just wires the pillar + the engine's pillar
+    // category IDs + the path to the helper, then renders the
+    // base row + children. The contract here is that the file
+    // still owns the per-pillar filter wiring, the path
+    // plumbing, and the row callbacks.
+    expect(src).toContain('getDrillInRows');
     expect(src).toContain('pillarCategoryIds');
+    expect(src).toContain('path');
     expect(src).toContain('onBack');
     expect(src).toContain('onRowPress');
     expect(src).toContain('applyPillarListR');
+    expect(src).toContain("'base'");
+    expect(src).toContain("'child'");
   });
 
   it('PresupuestoScreen wires the 2-way SubTabStrip (no accounts subtab)', () => {

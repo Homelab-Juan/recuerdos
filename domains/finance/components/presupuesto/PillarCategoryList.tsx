@@ -6,28 +6,40 @@ import { useTheme } from '@/ui/theme';
 
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
-import { applyPillarListR, getVisibleLeafNodes } from './pillarListLogic';
+import {
+  applyPillarListR,
+  getDrillInRows,
+  type PillarKind,
+} from './pillarListLogic';
 import { PillarRowItem, PILLAR_COLORS } from './PillarRowItem';
 
 export type PillarCategoryListProps = {
   tree: BudgetTree;
-  pillar: 'income' | 'expense' | 'savings' | 'investment';
+  pillar: PillarKind;
+  /**
+   * The drill-in path. Empty at the pillar root; otherwise
+   * each entry is a categoryId representing one level of
+   * drill-in. E.g. `[coche]` = drilled into coche, showing
+   * coche as the base row + its direct children. Mirrors the
+   * bubble view's `path` state.
+   */
+  path: string[];
   /**
    * The pillar-scoped R, computed by the parent via
    * `computeRealizedForPillar(pillar, ...)` — the SAME function
-   * the bubble view uses. This is the total shown in the header.
+   * the bubble view uses. Used in the header at the pillar
+   * root. At a drill-in view, the header shows the current
+   * node's aggregate R instead.
    */
   pillarR: number;
   /**
    * Per-leaf R overrides, computed by the parent via
    * `computeRealizedForCategoryPillar` — the SAME function the
-   * bubble view uses. Applied only to REAL leaves (nodes without
-   * children); self-aggregated leaves (own data + subcategories,
-   * e.g. "coche" with Gasolina/Impuesto coche) use the engine's
-   * `node.realized` directly because their engine R is already
-   * the aggregate over descendants. Mirrors the bubble view's
-   * `applyLeafROverride` (`BubbleCanvas.tsx`), which also skips
-   * the override for nodes with children.
+   * bubble view uses. Applied to child rows only: real leaves
+   * (no children) use the override, self-aggregated leaves
+   * (own data + subcategories) use the engine's `node.realized`
+   * directly. The BASE row of a drill-in view bypasses this
+   * helper and uses the engine's R directly.
    */
   leafROverrides: Record<string, number>;
   onBack: () => void;
@@ -35,15 +47,18 @@ export type PillarCategoryListProps = {
    * Called with the LIST's pillar (not the node's classified
    * pillar) so the popup opens on the correct side — e.g.
    * tapping alquiler in the Ingresos list opens the income
-   * popup, not the expense one.
+   * popup, not the expense one. The `role` ('base' vs
+   * 'child') tells the parent whether the row is the anchor
+   * of the current drill-in or a child row.
    */
   onRowPress: (
     node: BudgetTreeNode,
-    listPillar: 'income' | 'expense' | 'savings' | 'investment',
+    listPillar: PillarKind,
+    role: 'base' | 'child',
   ) => void;
 };
 
-function pillarLabel(pillar: 'income' | 'expense' | 'savings' | 'investment'): string {
+function pillarLabel(pillar: PillarKind): string {
   switch (pillar) {
     case 'income':
       return t('finance.income');
@@ -59,6 +74,7 @@ function pillarLabel(pillar: 'income' | 'expense' | 'savings' | 'investment'): s
 export function PillarCategoryList({
   tree,
   pillar,
+  path,
   pillarR,
   leafROverrides,
   onBack,
@@ -84,18 +100,32 @@ export function PillarCategoryList({
       : pillar === 'expense'
         ? new Set(tree.expenseCategoryIds)
         : null;
-  const leafNodes = getVisibleLeafNodes(tree, pillar, pillarCategoryIds ?? undefined);
+  const { base, children: rows } = getDrillInRows(
+    tree,
+    path,
+    pillar,
+    pillarCategoryIds ?? undefined,
+  );
 
-  // Totals: planned is the sum of the filtered leaf nodes'
-  // planned. R is the pillar-scoped total passed by the parent
-  // (computed via `computeRealizedForPillar` — the same function
-  // the bubble view uses). This includes mixed-pillar categories'
-  // matching side, so the header matches the card and the bubble
-  // view's Ingresos anchor.
-  const totalPlanned = leafNodes.reduce((s, n) => s + n.planned, 0);
-  const totalRealized = pillarR;
+  // Header:
+  // - At the pillar root: title = pillar label, R = pillar R,
+  //   planned = sum of visible leaves' planned, count = leaves.
+  // - At a drill-in view: title = current node's name, R =
+  //   current node's aggregate R, planned = current node's
+  //   planned, count = number of direct children (base excluded,
+  //   per the user-requested "children only" count).
+  const headerTitle = base ? base.name : pillarLabel(pillar);
+  const headerR = base ? base.realized : pillarR;
+  const headerPlanned = base
+    ? base.planned
+    : rows.reduce((s, n) => s + n.planned, 0);
+  const headerCount = rows.length;
 
-  const title = pillarLabel(pillar);
+  const isEmpty = base === undefined && rows.length === 0;
+  const emptyText = t('finance.list_view_no_categories_for_pillar').replace(
+    '{pillar}',
+    headerTitle,
+  );
 
   return (
     <View style={styles.container}>
@@ -109,39 +139,56 @@ export function PillarCategoryList({
           <Body style={[styles.backChevron, { color: colors.primary }]}>{'‹'}</Body>
         </Pressable>
         <View style={styles.headerTitleBlock}>
-          <Body style={styles.headerTitle}>{title}</Body>
+          <Body style={styles.headerTitle}>{headerTitle}</Body>
           <Caption color="subtext" style={styles.headerSubtitle}>
-            {`${formatFinanceAmount(totalRealized)} / ${formatFinanceAmount(totalPlanned)} `}
-            · {t('finance.list_view_categories_count').replace('{n}', String(leafNodes.length))}
+            {`${formatFinanceAmount(headerR)} / ${formatFinanceAmount(headerPlanned)} `}
+            ·{' '}
+            {t('finance.list_view_categories_count').replace(
+              '{n}',
+              String(headerCount),
+            )}
           </Caption>
         </View>
       </View>
 
-      {leafNodes.length === 0 ? (
+      {isEmpty ? (
         <View style={styles.emptyContainer}>
           <Body color="subtext" style={styles.emptyText}>
-            {t('finance.list_view_no_categories_for_pillar').replace('{pillar}', title)}
+            {emptyText}
           </Body>
         </View>
       ) : (
         <View>
-          {leafNodes.map((node) => {
-            // Apply the leaf R override for THIS pillar (same
-            // as the bubble view's `applyLeafROverride`) so the
-            // row R matches the pillar-scoped R. E.g. alquiler
-            // in the Ingresos list shows its income R (+50),
-            // not its expense R (-10). Self-aggregated leaves
-            // (nodes with children) skip the override — the
-            // engine's per-node R is already the aggregate
-            // over descendants. See `applyPillarListR` in
-            // `pillarListLogic.ts` for the full rule.
+          {base ? (
+            // BASE ROW: the current node of the drill. Renders
+            // the engine's per-node R (aggregate over
+            // descendants + own) directly — no override, since
+            // the engine already gives the right number. Tapping
+            // opens the aggregated TransactionsSheet (matches
+            // the bubble view's center tap behavior).
+            <PillarRowItem
+              key={base.categoryId}
+              node={base}
+              accentColor={accent}
+              onPress={(n) => onRowPress(n, pillar, 'base')}
+            />
+          ) : null}
+          {rows.map((node) => {
+            // CHILD ROWS: real leaves use the per-pillar R
+            // override (so a mixed-pillar leaf like "alquiler"
+            // shows its income R in the Ingresos list, not its
+            // expense R); self-aggregated leaves (nodes with
+            // children) skip the override and use the engine's
+            // R directly. See `applyPillarListR` for the full
+            // rule. Tapping drills in (if has children) or opens
+            // the single-category popup (if a real leaf).
             const displayNode = applyPillarListR(node, leafROverrides);
             return (
               <PillarRowItem
                 key={node.categoryId}
                 node={displayNode}
                 accentColor={accent}
-                onPress={(n) => onRowPress(n, pillar)}
+                onPress={(n) => onRowPress(n, pillar, 'child')}
               />
             );
           })}

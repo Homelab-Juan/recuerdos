@@ -16,7 +16,7 @@ import {
   computeRealizedForPillar,
 } from '../bubble/filteredRealized';
 import { TransactionsSheet } from '../bubble/TransactionsSheet';
-import { getRowPopupState, type RowPopupState } from './pillarListLogic';
+import { getRowAction, type PillarKind, type RowPopupState } from './pillarListLogic';
 import { PillarCardsView } from './PillarCardsView';
 import { PillarCategoryList } from './PillarCategoryList';
 import { PillarRowItem, PILLAR_COLORS } from './PillarRowItem';
@@ -29,9 +29,20 @@ export type PillarListViewProps = {
 
 type ListMode =
   | { kind: 'pillars' }
-  | { kind: 'category-list'; pillar: 'income' | 'expense' | 'savings' | 'investment' };
+  | {
+      kind: 'category-list';
+      pillar: PillarKind;
+      /**
+       * The drill-in path. Empty at the pillar root; otherwise
+       * each entry is a categoryId representing one level of
+       * drill-in. E.g. `[coche]` = drilled into coche, showing
+       * coche as the base row + its direct children. Mirrors
+       * the bubble view's `path` state.
+       */
+      path: string[];
+    };
 
-function pillarLabel(pillar: 'income' | 'expense' | 'savings' | 'investment'): string {
+function pillarLabel(pillar: PillarKind): string {
   switch (pillar) {
     case 'income':
       return t('finance.income');
@@ -116,33 +127,50 @@ export function PillarListView({ monthKey, onEditBudget }: PillarListViewProps) 
   }, [
     mode.kind,
     mode.kind === 'category-list' ? mode.pillar : null,
+    mode.kind === 'category-list' ? mode.path.join('/') : null,
   ]);
 
   const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
-  const handlePillarPress = useCallback(
-    (pillar: 'income' | 'expense' | 'savings' | 'investment') => {
-      setMode({ kind: 'category-list', pillar });
-    },
-    [],
-  );
-
-  const handleBack = useCallback(() => {
-    setMode({ kind: 'pillars' });
+  const handlePillarPress = useCallback((pillar: PillarKind) => {
+    setMode({ kind: 'category-list', pillar, path: [] });
   }, []);
 
-  // When a row is tapped: open the TransactionsSheet directly,
-  // the SAME component the bubble view uses (`BubbleCanvas.tsx`).
-  // Self-aggregated leaves (nodes with children, e.g. "coche"
-  // with Gasolina/Impuesto coche) open the aggregated popup;
-  // real leaves open the single-category popup. The actual
-  // popup state is computed by `getRowPopupState` in
-  // `pillarListLogic.ts` — kept here as a single call site so
-  // the rule lives in one place and is unit-tested.
+  // Back: pop one level of the drill-in path, or return to the
+  // pillar cards if we're at the root.
+  const handleBack = useCallback(() => {
+    setMode((m) => {
+      if (m.kind === 'category-list' && m.path.length > 0) {
+        return { ...m, path: m.path.slice(0, -1) };
+      }
+      return { kind: 'pillars' };
+    });
+  }, []);
+
+  // Row tap: the row's `role` (base vs child) determines the
+  // action. The base row opens the aggregated popup (matches the
+  // bubble view's center tap). A child row with children drills
+  // in (pushes to the path). A child row without children opens
+  // the single-category popup. The actual mapping is in
+  // `getRowAction` in `pillarListLogic.ts` — a single call
+  // site so the rule lives in one place and is unit-tested.
   const handleRowPress = useCallback(
-    (node: BudgetTreeNode, listPillar: 'income' | 'expense' | 'savings' | 'investment') => {
+    (
+      node: BudgetTreeNode,
+      listPillar: PillarKind,
+      role: 'base' | 'child',
+    ) => {
       const overrides = leafRByPillar[listPillar] ?? {};
-      setPopup(getRowPopupState(node, listPillar, overrides));
+      const action = getRowAction(node, role, listPillar, overrides);
+      if (action.kind === 'drill-in') {
+        setMode((m) =>
+          m.kind === 'category-list'
+            ? { ...m, path: [...m.path, node.categoryId] }
+            : m,
+        );
+        return;
+      }
+      setPopup(action.state);
     },
     [leafRByPillar],
   );
@@ -180,6 +208,7 @@ export function PillarListView({ monthKey, onEditBudget }: PillarListViewProps) 
           <PillarCategoryList
             tree={tree}
             pillar={mode.pillar}
+            path={mode.path}
             pillarR={pillarTotals[mode.pillar]}
             leafROverrides={leafRByPillar[mode.pillar] ?? {}}
             onBack={handleBack}
@@ -206,7 +235,7 @@ export function PillarListView({ monthKey, onEditBudget }: PillarListViewProps) 
 }
 
 export type PillarRowSectionProps = {
-  pillar: 'income' | 'expense' | 'savings' | 'investment';
+  pillar: PillarKind;
   rows: BudgetTreeNode[];
   totals: { planned: number; realized: number };
   onRowPress?: (node: BudgetTreeNode) => void;

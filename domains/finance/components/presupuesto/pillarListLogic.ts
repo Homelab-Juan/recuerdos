@@ -1,37 +1,47 @@
 // ── Pillar list view — pure helpers ────────────────────────────────────────
 //
 // The pillar list view (`PillarListView` / `PillarCategoryList` /
-// `PillarCardsView`) renders a flat per-pillar list of categories.
-// The view's correctness depends on three pieces of pure logic:
+// `PillarCardsView`) renders a per-pillar list of categories with
+// recursive drill-in. The view's correctness depends on four
+// pieces of pure logic:
 //
-//   1. `getVisibleLeafNodes`: which nodes show up as rows in the
-//      list. Top-level non-container leaves under a container
-//      parent (or no parent) — same rule the bubble view's
-//      `dataNodesInPillar` uses. A self-aggregated leaf (own data
-//      + subcategories, e.g. "coche" with Gasolina / Impuesto
-//      coche) shows up here as a single row, NOT its children
-//      (which are reachable via the aggregated popup).
+//   1. `getDrillInRows`: which rows to show at the current drill
+//      path. At the pillar root, the visible top-level leaves
+//      (same rule the bubble view's `dataNodesInPillar` uses).
+//      At a drill-in view, the base row (current node) + the
+//      direct children of the current node, filtered by the
+//      list's pillar (so a mixed-pillar child appears in both
+//      lists with the matching side only). A self-aggregated
+//      leaf (own data + subcategories, e.g. "coche" with
+//      Gasolina / Impuesto coche) shows up at the root as a
+//      single row; tapping drills in to reveal its children.
 //
-//   2. `applyPillarListR`: which R value each row shows. Real
-//      leaves (no children) use the per-pillar R override
+//   2. `applyPillarListR`: which R value each CHILD row shows.
+//      Real leaves (no children) use the per-pillar R override
 //      (e.g. a mixed-pillar "alquiler" leaf shows its income R
 //      in the Ingresos list and its expense R in the Gastos
 //      list). Self-aggregated leaves use the engine's per-node
 //      `realized` directly — the engine already aggregates
 //      over descendants, and the override (which is
 //      direct-tx-only) would undercount. Mirrors the bubble
-//      view's `applyLeafROverride`.
+//      view's `applyLeafROverride`. The BASE row bypasses this
+//      helper and uses the engine's R directly (the engine
+//      already gives the aggregate for a self-aggregated leaf,
+//      and a base row is always a self-aggregated leaf by
+//      construction — otherwise the user wouldn't have drilled
+//      in).
 //
-//   3. `getRowPopupState`: what popup to open when a row is
-//      tapped. Self-aggregated leaves open the aggregated
-//      TransactionsSheet (own + descendants, scoped to the
-//      list's pillar). Real leaves open the single-category
+//   3. `getRowAction`: what happens when a row is tapped. The
+//      base row opens the aggregated TransactionsSheet
+//      (matching the bubble view's center tap). A child row
+//      with children drills in (pushes to the path). A child
+//      row without children opens the single-category
 //      TransactionsSheet.
 //
 //   4. `countVisibleRows`: how many rows each pillar card
 //      displays in its "N categorías" line. Matches the same
-//      filter as `getVisibleLeafNodes` so the card and the list
-//      stay in sync.
+//      filter as the root level of `getDrillInRows` so the
+//      card and the list stay in sync.
 //
 // Extracted as pure functions so they can be unit-tested without
 // mounting React. The components in this directory call these
@@ -49,6 +59,26 @@ export type RowPopupState = {
   planned: number;
   aggregate: boolean;
   pillar: PillarKind;
+};
+
+export type RowAction =
+  | { kind: 'aggregate-popup'; state: RowPopupState }
+  | { kind: 'leaf-popup'; state: RowPopupState }
+  | { kind: 'drill-in' };
+
+export type DrillInRows = {
+  /**
+   * The current node of the drill. `undefined` at the pillar
+   * root (no drill-in). The base row's tap behavior is always
+   * "open aggregated popup" — it's the anchor of the level.
+   */
+  base: BudgetTreeNode | undefined;
+  /**
+   * The rows displayed below the base (or all rows at the
+   * pillar root). Each child is either a real leaf (tap → leaf
+   * popup) or a self-aggregated leaf (tap → drill in).
+   */
+  children: BudgetTreeNode[];
 };
 
 /**
@@ -79,7 +109,62 @@ export function getVisibleLeafNodes(
 }
 
 /**
- * Picks the R value to display in a pillar list row.
+ * Returns the rows to display at the given drill-in path.
+ *
+ * - At the pillar root (`path = []`): `base` is `undefined`,
+ *   `children` are the visible top-level leaves (same filter
+ *   as `getVisibleLeafNodes`).
+ *
+ * - At a drill-in view (`path.length > 0`): `base` is the
+ *   current node (`tree.byCategoryId[path[last]]`),
+ *   `children` are the direct children of the current node
+ *   filtered by the list's pillar. A child appears only if it
+ *   has at least one item in the list's pillar — so a
+ *   mixed-pillar child (e.g. "alquiler" with both income and
+ *   expense tx) appears in both lists with the matching side
+ *   only, never with an empty popup.
+ *
+ * If the path references a node that no longer exists in the
+ * tree (e.g. a category was deleted), returns `{ base:
+ * undefined, children: [] }`. The caller should render an
+ * empty state or pop the path.
+ */
+export function getDrillInRows(
+  tree: BudgetTree,
+  path: string[],
+  pillar: PillarKind,
+  pillarCategoryIds?: ReadonlySet<string>,
+): DrillInRows {
+  if (path.length === 0) {
+    return {
+      base: undefined,
+      children: getVisibleLeafNodes(tree, pillar, pillarCategoryIds),
+    };
+  }
+  const currentId = path[path.length - 1];
+  const current = tree.byCategoryId[currentId];
+  if (!current) {
+    return { base: undefined, children: [] };
+  }
+  const children = current.childIds
+    .map((id) => tree.byCategoryId[id])
+    .filter((n): n is BudgetTreeNode => !!n)
+    .filter((n) => {
+      // Same pillar rule as `getVisibleLeafNodes` — a child
+      // appears in the drill-in only if it has at least one
+      // item in the list's pillar.
+      if (pillarCategoryIds) {
+        return pillarCategoryIds.has(n.categoryId);
+      }
+      return n.pillar === pillar;
+    });
+  return { base: current, children };
+}
+
+/**
+ * Picks the R value to display in a CHILD row of the pillar
+ * list. The base row of a drill-in view bypasses this helper
+ * and uses the engine's `node.realized` directly.
  *
  * - Self-aggregated leaves (nodes with children): use the
  *   engine's `node.realized` directly. The engine already
@@ -108,56 +193,69 @@ export function applyPillarListR(
 }
 
 /**
- * Returns the popup state to open when a row is tapped.
+ * Determines what happens when a row is tapped.
  *
- * - Self-aggregated leaves (`aggregate=true`): the popup
- *   widens the category filter to the node + all descendants
- *   (via `TransactionsSheet`'s internal descendant walk) and
- *   is scoped to the list's pillar. R/P come from the engine's
+ * - `role = 'base'` (the current node of the drill): opens
+ *   the aggregated TransactionsSheet (own + all descendants,
+ *   scoped to the list's pillar). R/P come from the engine's
  *   per-node aggregate, which is the same number the bubble
- *   view's coche bubble shows.
+ *   view's coche bubble shows. The per-pillar override is
+ *   intentionally ignored for the base row — the engine's
+ *   aggregate is the correct number for an aggregated popup.
  *
- * - Real leaves (`aggregate=false`): single-category popup
+ * - `role = 'child'` with children: drills in (pushes the
+ *   node's id to the path). No popup.
+ *
+ * - `role = 'child'` without children: single-category popup
  *   with the per-pillar R override applied (so a mixed-pillar
- *   leaf like alquiler shows the matching side).
+ *   leaf like "alquiler" shows the matching side).
  */
-export function getRowPopupState(
+export function getRowAction(
   node: BudgetTreeNode,
+  role: 'base' | 'child',
   listPillar: PillarKind,
   leafROverrides: Readonly<Record<string, number>>,
-): RowPopupState {
-  const hasChildren = node.childIds.length > 0;
-  if (hasChildren) {
+): RowAction {
+  if (role === 'base') {
     return {
-      categoryId: node.categoryId,
-      categoryName: node.name,
-      color: node.color ?? '#7c9070',
-      realized: node.realized,
-      planned: node.planned,
-      aggregate: true,
-      pillar: listPillar,
+      kind: 'aggregate-popup',
+      state: {
+        categoryId: node.categoryId,
+        categoryName: node.name,
+        color: node.color ?? '#7c9070',
+        realized: node.realized,
+        planned: node.planned,
+        aggregate: true,
+        pillar: listPillar,
+      },
     };
+  }
+  if (node.childIds.length > 0) {
+    return { kind: 'drill-in' };
   }
   const override = leafROverrides[node.categoryId];
   return {
-    categoryId: node.categoryId,
-    categoryName: node.name,
-    color: node.color ?? '#7c9070',
-    realized: override ?? node.realized,
-    planned: node.planned,
-    aggregate: false,
-    pillar: listPillar,
+    kind: 'leaf-popup',
+    state: {
+      categoryId: node.categoryId,
+      categoryName: node.name,
+      color: node.color ?? '#7c9070',
+      realized: override ?? node.realized,
+      planned: node.planned,
+      aggregate: false,
+      pillar: listPillar,
+    },
   };
 }
 
 /**
  * Counts the visible rows per pillar for the pillar cards
- * header ("N categorías"). Same filter as
- * `getVisibleLeafNodes`. For income/expense a node counts
- * toward the pillar if it appears in the engine's
- * `*CategoryIds` set (so a mixed-pillar category can count
- * for both pillars). For savings/investment the node must
- * have the matching `pillar` field.
+ * header ("N categorías"). Same filter as the root level of
+ * `getDrillInRows`. For income/expense a node counts toward
+ * the pillar if it appears in the engine's `*CategoryIds` set
+ * (so a mixed-pillar category can count for both pillars).
+ * For savings/investment the node must have the matching
+ * `pillar` field.
  */
 export function countVisibleRows(tree: BudgetTree): {
   income: number;
