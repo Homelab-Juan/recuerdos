@@ -35,6 +35,12 @@ import {
   loadSharedFinanceSnapshots,
 } from "./sharedVisibility";
 import { assertUserCanWrite } from "./transactionHelpers";
+import {
+  enumerateMonths,
+  enumerateYearlyMonths,
+  shiftMonth,
+  validateMonthKeyShape,
+} from "./monthKeys";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
 
@@ -354,55 +360,7 @@ export const archiveBudgetRule = mutation({
 
 const MAX_PAST_MONTHS_TO_PRESERVE = 60; // 5 years of history, hard cap
 
-function shiftMonth(monthKey: string, delta: number): string {
-  const [yStr, mStr] = monthKey.split("-");
-  const y = Number(yStr);
-  const m = Number(mStr);
-  if (!y || !m) throw new Error(`monthKey inválido: ${monthKey}`);
-  // Use UTC arithmetic so the result is stable across server timezones.
-  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-}
 
-function enumerateMonths(startInclusive: string, endExclusive: string): string[] {
-  // Returns every monthKey in [startInclusive, endExclusive).
-  // startInclusive < endExclusive (lexicographic, YYYY-MM).
-  // Used for monthly rules where every month in the range
-  // contributes to the planned amount.
-  const out: string[] = [];
-  let cur = startInclusive;
-  while (cur < endExclusive) {
-    out.push(cur);
-    cur = shiftMonth(cur, 1);
-  }
-  return out;
-}
-
-function enumerateYearlyMonths(
-  startInclusive: string,
-  endExclusive: string,
-  monthOfYear: number,
-): string[] {
-  // Like `enumerateMonths` but only includes months whose
-  // month number matches `monthOfYear`. Used for yearly rules
-  // (e.g. "100 in August each year") — the past preservation
-  // is the matching months, not every month.
-  const out: string[] = [];
-  let cur = startInclusive;
-  while (cur < endExclusive) {
-    if (Number(cur.slice(5, 7)) === monthOfYear) {
-      out.push(cur);
-    }
-    cur = shiftMonth(cur, 1);
-  }
-  return out;
-}
-
-function validateMonthKeyShape(monthKey: string): void {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey)) {
-    throw new Error(`monthKey inválido: ${monthKey}`);
-  }
-}
 
 export const archiveBudgetRuleFromMonth = mutation({
   args: {
@@ -626,6 +584,7 @@ export const listBudgetRules = query({
         frequency: r.frequency,
         goalId: r.goalId,
         monthKey: r.monthKey,
+        monthOfYear: r.monthOfYear,
         isActive: r.isActive,
         isShared: false as const,
         ownerId: r.userId,
@@ -651,6 +610,7 @@ export const listBudgetRules = query({
         frequency: r.frequency,
         goalId: r.goalId,
         monthKey: r.monthKey,
+        monthOfYear: r.monthOfYear,
         isActive: r.isActive,
         isShared: true as const,
         ownerId: r.userId,

@@ -22,8 +22,9 @@ export type { PillarBubbleView, PillarRow } from "./presupuestoEngine";
 // consumed only by the new `BubbleCanvas`). Pending-recurring
 // occurrences are folded into `R` here (not into a separate `pending`
 // field) per the bubble redesign spec.
-export { getBudgetTree } from "./budgetTree";
-export type { BudgetTree, BudgetTreeNode } from "./budgetTree";
+export { getBudgetTree, getBudgetTreeForYear, computePlannedForRule } from "./budgetTree";
+export type { BudgetTree, BudgetTreeNode, BudgetYearGrid } from "./budgetTree";
+export { expectedOccurrencesInMonth } from "./presupuestoEngine";
 export {
   planMonthlyContribution,
   realizedForRule,
@@ -31,6 +32,15 @@ export {
   monthsBetween,
   addMonths,
 } from "./goalMath";
+export {
+  countMonths,
+  enumerateMonths,
+  enumerateYearlyMonths,
+  monthKeyFromDate,
+  monthsInYear,
+  shiftMonth,
+  validateMonthKeyShape,
+} from "./monthKeys";
 export {
   financePillarValidator,
   goalAllocationsValidator,
