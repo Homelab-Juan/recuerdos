@@ -30,6 +30,8 @@ import {
 import { Plus } from 'lucide-react-native';
 
 import { t } from '@/i18n';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { api, type Id } from '@/lib/convex/queries';
 import { Body, Caption, Micro } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 
@@ -38,7 +40,13 @@ import { useBudgetYearGrid } from '../../hooks/useBudgetYearGrid';
 import { useFinanceLoansSummary } from '../../hooks/useFinanceLoansSummary';
 import { useRecurringYearGrid } from '../../hooks/useRecurringYearGrid';
 import { useYearGridCreate } from '../../hooks/useYearGridCreate';
-import { formatCellAmount, formatFinanceMonthLabel } from '../../utils';
+import { useFinanceScope } from '../../hooks/useFinanceScope';
+import { useBudgetRuleForm } from '../../hooks/useBudgetRuleForm';
+import { useGoalForm } from '../../hooks/useGoalForm';
+import { formatCellAmount, flattenCategoryTree, formatFinanceMonthLabel } from '../../utils';
+import { BudgetRuleFormModal } from '../create/BudgetRuleFormModal';
+import { GoalFormModal } from '../create/GoalFormModal';
+import { RuleTypePickerModal } from '../create/RuleTypePickerModal';
 import { EditableBudgetCell } from './EditableBudgetCell';
 import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
 import { SummaryBlock } from './SummaryBlock';
@@ -111,6 +119,64 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
   // `create.openPillarScoped(pillar)`. Phase 7b renders
   // the form modals pre-scoped to that pillar.
   const create = useYearGridCreate();
+
+  // Categories list for the form modal. Subscribed
+  // here (rather than via a `useFinanceCategories` hook)
+  // to match the pattern in `PresupuestoScreen` and
+  // `GlobalCreateFab`. The form receives a flat list
+  // (depth-first) so the picker can indent subcategories.
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = useMemo(
+    () => getScopeQueryParams(),
+    [getScopeQueryParams],
+  );
+  const categories = useCachedQuery(
+    api['finance/categories'].listCategories,
+    scopeQueryParams,
+  ) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[]; isLeaf: boolean }[] | undefined;
+  const categoryTree = useMemo(
+    () =>
+      flattenCategoryTree(
+        (categories ?? []) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[] }[],
+      ),
+    [categories],
+  );
+
+  // First leaf category is the default for new rules
+  // (same convention as `GlobalCreateFab`).
+  const firstLeafId = useMemo(
+    () => (categories ?? []).find((c) => c.isLeaf)?.id,
+    [categories],
+  );
+
+  // All form hooks are constructed unconditionally so
+  // React's hook order is stable. The unused ones are
+  // simply not rendered.
+  const incomeForm = useBudgetRuleForm('income', firstLeafId);
+  const expenseForm = useBudgetRuleForm('expense', firstLeafId);
+  const savingsForm = useBudgetRuleForm('savings', firstLeafId);
+  const investmentForm = useBudgetRuleForm('investment', firstLeafId);
+  const goalSavingsForm = useGoalForm('savings');
+  const goalInvestmentForm = useGoalForm('investment');
+
+  // Pick the active form (and goal form) from the
+  // current step. `null` means no form is active.
+  const activeBudgetForm =
+    create.step.kind === 'fixed-form'
+      ? create.step.pillar === 'income'
+        ? incomeForm
+        : create.step.pillar === 'expense'
+          ? expenseForm
+          : create.step.pillar === 'savings'
+            ? savingsForm
+            : investmentForm
+      : null;
+  const activeGoalForm =
+    create.step.kind === 'goal-form'
+      ? create.step.pillar === 'savings'
+        ? goalSavingsForm
+        : goalInvestmentForm
+      : null;
 
   const goPrevYear = useCallback(() => setYear((y) => y - 1), []);
   const goNextYear = useCallback(() => setYear((y) => y + 1), []);
@@ -492,6 +558,51 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
           </View>
         </View>
       </ScrollView>
+
+      {/* ── Pillar-scoped `+` create modals (Phase 7b) ──
+          Mounted unconditionally so the Sheet's
+          internal animation runs cleanly. Visibility is
+          driven by `create.step.kind`. On success the
+          form closes, the year query re-runs (Convex
+          live subscription), and the new rule appears
+          in the appropriate section. */}
+      {create.step.kind === 'type' ? (
+        <RuleTypePickerModal
+          visible
+          pillar={create.step.pillar}
+          onClose={create.close}
+          onPick={create.chooseType}
+        />
+      ) : null}
+
+      {activeBudgetForm ? (
+        <BudgetRuleFormModal
+          visible
+          onClose={create.close}
+          onSuccess={create.close}
+          form={activeBudgetForm}
+          categories={categoryTree.map((c) => ({ id: c.id, name: c.name, depth: c.depth }))}
+        />
+      ) : null}
+
+      {activeGoalForm && create.step.kind === 'goal-form' ? (
+        <GoalFormModal
+          visible
+          onClose={create.close}
+          onSuccess={create.close}
+          form={activeGoalForm}
+          // `step.pillar` is `Pillar` at the type level,
+          // but the goal step only exists for
+          // savings/investment (the reducer enforces this).
+          // Narrow explicitly to satisfy the modal's
+          // narrower prop type.
+          initialPillar={
+            create.step.pillar === 'savings' || create.step.pillar === 'investment'
+              ? create.step.pillar
+              : 'savings'
+          }
+        />
+      ) : null}
     </View>
   );
 }
