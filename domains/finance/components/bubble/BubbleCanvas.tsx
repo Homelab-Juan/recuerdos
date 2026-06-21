@@ -756,7 +756,23 @@ function renderMergedLevels(target: {
   // component decides its own opacity/transform from the shared
   // `transition` value and its `role` prop. Both layers are
   // rendered so React can mount/unmount them as the roles change.
-  return [...target.prevLevel, ...target.nextLevel];
+  //
+  // Dedupe by the full React key (bubble id + role). For the
+  // Ingresos drill, the center has the same id ('__center__')
+  // AND the same role ('center-unchanged') in both layers —
+  // it stays put while the peers transition. Rendering it
+  // twice would trigger React's duplicate-key warning. The
+  // other peers have unique ids per layer, so this dedup
+  // doesn't affect them.
+  const seen = new Set<string>();
+  const out: RenderedBubble[] = [];
+  for (const b of [...target.prevLevel, ...target.nextLevel]) {
+    const key = `${b.key}:${b.role}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(b);
+  }
+  return out;
 }
 
 const styles = StyleSheet.create({
