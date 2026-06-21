@@ -106,9 +106,26 @@ export type YearGridViewProps = {
    * and `PillarListView`.
    */
   onEditCategory?: (categoryId: Id<'finance_categories'>) => void;
+  /**
+   * Optional callback fired when the user taps the Pencil
+   * icon in a cell that has a one_month override. The year
+   * grid looks up the specific one_month rule for that
+   * (category, month) and passes its `ruleId` to the
+   * parent. The parent opens the `BudgetRuleFormModal` in
+   * edit mode for that exact rule — different from the
+   * cell click, which opens the inline cell editor for
+   * quick amount tweaks. The Pencil is the direct path to
+   * the full rule form (with the Eliminar button for the
+   * override).
+   */
+  onEditOneMonth?: (ruleId: Id<'finance_budget_rules'>) => void;
 };
 
-export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProps) {
+export function YearGridView({
+  year: yearArg,
+  onEditCategory,
+  onEditOneMonth,
+}: YearGridViewProps) {
   const { colors } = useTheme();
   // The year selector is local state; defaults to the
   // current year. Stays in sync with `yearArg` if a
@@ -149,6 +166,7 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
     scopeQueryParams,
   ) as
     | {
+        ruleId: Id<'finance_budget_rules'>;
         categoryId: Id<'finance_categories'>;
         kind: 'fixed' | 'goal' | 'one_month';
         monthKey?: string;
@@ -175,6 +193,38 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
     }
     return map;
   }, [allRules]);
+  // (categoryId, monthKey) → ruleId for the one_month rule.
+  // The Pencil's onPress uses this to open the full Editar
+  // modal for the specific override (with the Eliminar
+  // button) instead of the inline cell editor. The map is
+  // separate from the boolean one above so a single Pencil
+  // can resolve to the exact ruleId to pass up to the
+  // parent's modal.
+  const oneMonthRuleIdByCategoryMonth = useMemo(() => {
+    const map = new Map<
+      Id<'finance_categories'>,
+      Map<string, Id<'finance_budget_rules'>>
+    >();
+    for (const r of allRules ?? []) {
+      if (r.kind !== 'one_month' || !r.monthKey) continue;
+      let inner = map.get(r.categoryId);
+      if (!inner) {
+        inner = new Map();
+        map.set(r.categoryId, inner);
+      }
+      inner.set(r.monthKey, r.ruleId);
+    }
+    return map;
+  }, [allRules]);
+  const handlePencilEdit = useCallback(
+    (categoryId: Id<'finance_categories'>, monthKey: string) => {
+      const ruleId = oneMonthRuleIdByCategoryMonth
+        .get(categoryId)
+        ?.get(monthKey);
+      if (ruleId && onEditOneMonth) onEditOneMonth(ruleId);
+    },
+    [oneMonthRuleIdByCategoryMonth, onEditOneMonth],
+  );
 
   const [collapsed, setCollapsed] = useState<Set<Pillar>>(new Set());
   const togglePillar = useCallback((pillar: Pillar) => {
@@ -773,6 +823,7 @@ export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProp
                           grid={grid}
                           recurring={recurring}
                           oneMonthByCategoryMonth={oneMonthByCategoryMonth}
+                          onPencilEdit={handlePencilEdit}
                           currentMonthKey={grid.today.slice(0, 7)}
                           focusedCell={focusedCell}
                           onMove={onMove}
@@ -847,6 +898,7 @@ function CategoryRow({
   grid,
   recurring,
   oneMonthByCategoryMonth,
+  onPencilEdit,
   currentMonthKey,
   focusedCell,
   onMove,
@@ -864,6 +916,13 @@ function CategoryRow({
    * both subscriptions are live).
    */
   oneMonthByCategoryMonth: ReadonlyMap<Id<'finance_categories'>, ReadonlySet<string>>;
+  /**
+   * Called when the user taps the Pencil icon in a cell.
+   * The year grid resolves the (category, month) to the
+   * specific one_month ruleId and passes it up; the
+   * parent opens the full Editar modal for that rule.
+   */
+  onPencilEdit: (categoryId: Id<'finance_categories'>, monthKey: string) => void;
   currentMonthKey: string;
   focusedCell: { row: string; col: string } | null;
   onMove: (direction: 'left' | 'right' | 'up' | 'down', from: { row: string; col: string }) => void;
@@ -900,6 +959,14 @@ function CategoryRow({
             liveAmount={planned}
             recurringAmount={recurringAmount}
             hasOneMonth={hasOneMonth}
+            onPencilEdit={
+              hasOneMonth
+                ? () => onPencilEdit(
+                    node.categoryId as Id<'finance_categories'>,
+                    m,
+                  )
+                : undefined
+            }
             isCurrent={isCurrent}
             isFocused={
               focusedCell?.row === cellKey.row && focusedCell?.col === cellKey.col

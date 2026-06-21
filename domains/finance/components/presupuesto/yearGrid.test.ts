@@ -294,3 +294,62 @@ describe('hasOneMonth detection (per-cell one_month lookup)', () => {
     expect(detect(map, 'c1', '2026-06')).toBe(false);
   });
 });
+
+describe('pencil → onEditOneMonth (ruleId resolution)', () => {
+  // The Pencil's onPress resolves a (category, month) pair to
+  // the specific one_month ruleId and forwards it to the
+  // parent's `onEditOneMonth` prop, which opens the full
+  // Editar modal. This block exercises the lookup helper
+  // that the year grid uses internally.
+  const buildRuleIdMap = (
+    rows: { ruleId: string; categoryId: string; kind: string; monthKey?: string }[],
+  ): ReadonlyMap<string, ReadonlyMap<string, string>> => {
+    const map = new Map<string, Map<string, string>>();
+    for (const r of rows) {
+      if (r.kind !== 'one_month' || !r.monthKey) continue;
+      let inner = map.get(r.categoryId);
+      if (!inner) {
+        inner = new Map();
+        map.set(r.categoryId, inner);
+      }
+      inner.set(r.monthKey, r.ruleId);
+    }
+    return map;
+  };
+  const resolve = (
+    map: ReadonlyMap<string, ReadonlyMap<string, string>>,
+    categoryId: string,
+    monthKey: string,
+  ): string | undefined => map.get(categoryId)?.get(monthKey);
+
+  it('resolves to the exact ruleId for a (category, month) pair', () => {
+    const map = buildRuleIdMap([
+      { ruleId: 'r1', categoryId: 'c1', kind: 'one_month', monthKey: '2026-06' },
+    ]);
+    expect(resolve(map, 'c1', '2026-06')).toBe('r1');
+  });
+
+  it('returns undefined for a different month (no cross-cell leak)', () => {
+    const map = buildRuleIdMap([
+      { ruleId: 'r1', categoryId: 'c1', kind: 'one_month', monthKey: '2026-06' },
+    ]);
+    expect(resolve(map, 'c1', '2026-07')).toBeUndefined();
+  });
+
+  it('returns the correct ruleId per month when a category has multiple one_month overrides', () => {
+    const map = buildRuleIdMap([
+      { ruleId: 'r1', categoryId: 'c1', kind: 'one_month', monthKey: '2026-06' },
+      { ruleId: 'r2', categoryId: 'c1', kind: 'one_month', monthKey: '2026-07' },
+    ]);
+    expect(resolve(map, 'c1', '2026-06')).toBe('r1');
+    expect(resolve(map, 'c1', '2026-07')).toBe('r2');
+  });
+
+  it('ignores non-one_month rows when building the ruleId map', () => {
+    const map = buildRuleIdMap([
+      { ruleId: 'r1', categoryId: 'c1', kind: 'fixed', monthKey: undefined },
+      { ruleId: 'r2', categoryId: 'c1', kind: 'goal', monthKey: undefined },
+    ]);
+    expect(resolve(map, 'c1', '2026-06')).toBeUndefined();
+  });
+});

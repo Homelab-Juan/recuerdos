@@ -57,6 +57,18 @@ export type EditableBudgetCellProps = {
    * Categories with only a recurring rule show no icon.
    */
   hasOneMonth?: boolean;
+  /**
+   * Called when the user taps the Pencil icon. The year grid
+   * passes a handler that resolves the (category, month) to
+   * the specific one_month ruleId and forwards it to the
+   * parent, which opens the full `BudgetRuleFormModal` for
+   * that exact rule (with the Eliminar button for the
+   * override). When undefined, the Pencil — if shown — falls
+   * back to `beginEdit` (same as the cell click). The cell
+   * click always opens the inline editor regardless of this
+   * prop.
+   */
+  onPencilEdit?: () => void;
   /** Arrow-key handler (Phase 4b). The cell invokes this for
    *  ←/→/↑/↓ when it has focus. */
   onMove?: (direction: 'left' | 'right' | 'up' | 'down') => void;
@@ -75,6 +87,7 @@ export function EditableBudgetCell({
   isCurrent = false,
   isFocused = false,
   hasOneMonth = false,
+  onPencilEdit,
   onMove,
   onEnter,
 }: EditableBudgetCellProps) {
@@ -354,7 +367,7 @@ export function EditableBudgetCell({
       </Pressable>
       {hasOneMonth ? (
         <Pressable
-          onPress={beginEdit}
+          onPress={onPencilEdit ?? beginEdit}
           hitSlop={6}
           style={styles.cellOneMonthIcon}
           accessibilityRole="button"
