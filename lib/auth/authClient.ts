@@ -7,15 +7,21 @@ import { Alert, Platform } from 'react-native';
 
 WebBrowser.maybeCompleteAuthSession();
 
-const redirectTo = makeRedirectUri({ scheme: 'recuerdos' });
-
 type AuthProvider = 'github' | 'google';
+
+function getRedirectTo(): string {
+  if (Platform.OS === 'web') {
+    return window.location.origin;
+  }
+  return makeRedirectUri({ scheme: 'recuerdos' });
+}
 
 export function useAuthClient() {
   const { signIn, signOut: rawSignOut } = useAuthActions();
 
   const signInWithProvider = async (provider: AuthProvider) => {
     try {
+      const redirectTo = getRedirectTo();
       const { redirect } = await signIn(provider, { redirectTo });
       if (!redirect) {
         throw new Error(t('auth.no_redirect_url'));
