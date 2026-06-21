@@ -587,6 +587,7 @@ const en = {
     year_grid_add_aria_expense: "Add expense budget",
     year_grid_add_aria_savings: "Add savings budget",
     year_grid_add_aria_investment: "Add investment budget",
+    year_grid_edit_rule_a11y: "Edit {category} budget",
 
     // Sub-tabs inside PresupuestoScreen.
     tab_bubbles: "Planification",

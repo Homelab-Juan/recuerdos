@@ -318,7 +318,7 @@ export function PresupuestoScreen() {
       ) : null}
 
       {viewMode === 'grid' ? (
-        <YearGridView />
+        <YearGridView onEditCategory={handleEditBudget} />
       ) : tree ? (
         viewMode === 'bubble' ? (
           <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />

@@ -27,7 +27,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { Plus } from 'lucide-react-native';
+import { ChevronRight, Plus } from 'lucide-react-native';
 
 import { t } from '@/i18n';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
@@ -87,9 +87,20 @@ type SectionRows = {
 export type YearGridViewProps = {
   /** Optional year override; defaults to current year. */
   year?: number;
+  /**
+   * Optional callback fired when the user taps a category's
+   * name cell in the left column. The parent uses this to
+   * open the `BudgetRuleFormModal` in edit mode for the
+   * rule attached to that category. Categories with no
+   * rule (no `listBudgetRules` row for the category) are
+   * not clickable — the chevron is hidden too. Matches the
+   * `onEditBudget` prop already exposed by `BubbleCanvas`
+   * and `PillarListView`.
+   */
+  onEditCategory?: (categoryId: Id<'finance_categories'>) => void;
 };
 
-export function YearGridView({ year: yearArg }: YearGridViewProps) {
+export function YearGridView({ year: yearArg, onEditCategory }: YearGridViewProps) {
   const { colors } = useTheme();
   // The year selector is local state; defaults to the
   // current year. Stays in sync with `yearArg` if a
@@ -103,6 +114,29 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
   const { grid, isLoading } = useBudgetYearGrid(year);
   const { recurring } = useRecurringYearGrid(year);
   const { loans } = useFinanceLoansSummary(year);
+
+  // Resolve the list of budget rules so each category name
+  // cell knows whether it has a rule to edit. We only need
+  // the category IDs (the parent looks up the actual ruleId
+  // from its own `allRules` query when the click fires).
+  // `listBudgetRules` already merges own + shared rows, so
+  // the grantee can also click into a shared rule (which
+  // `useEditBudgetRuleForm` can load thanks to the recent
+  // `getRuleById` share-cascade fix).
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = useMemo(
+    () => getScopeQueryParams(),
+    [getScopeQueryParams],
+  );
+  const allRules = useCachedQuery(
+    api['finance/budgetRules'].listBudgetRules,
+    scopeQueryParams,
+  ) as { categoryId: Id<'finance_categories'> }[] | undefined;
+  const categoriesWithRules = useMemo(() => {
+    const set = new Set<Id<'finance_categories'>>();
+    for (const r of allRules ?? []) set.add(r.categoryId);
+    return set;
+  }, [allRules]);
 
   const [collapsed, setCollapsed] = useState<Set<Pillar>>(new Set());
   const togglePillar = useCallback((pillar: Pillar) => {
@@ -125,11 +159,9 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
   // to match the pattern in `PresupuestoScreen` and
   // `GlobalCreateFab`. The form receives a flat list
   // (depth-first) so the picker can indent subcategories.
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
+  // `scopeQueryParams` is also reused by the
+  // `listBudgetRules` query above for the name-cell
+  // clickability lookup.
   const categories = useCachedQuery(
     api['finance/categories'].listCategories,
     scopeQueryParams,
@@ -428,32 +460,74 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
                     </Pressable>
                   </Pressable>
                   {expanded
-                    ? section.nodes.map((node) => (
-                        <View
-                          key={node.categoryId}
-                          style={[
-                            styles.nameCell,
-                            {
-                              height: CELL_HEIGHT,
-                              width: NAME_COLUMN_WIDTH,
-                              borderColor: colors.border,
-                            },
-                          ]}
-                        >
-                          <View
+                    ? section.nodes.map((node) => {
+                        // The frontend mirror of BudgetTreeNode
+                        // types `categoryId` as `string`; the
+                        // Set expects the branded Id. Cast at the
+                        // call site (same convention the cell
+                        // editor uses for the rule mutation).
+                        const hasRule = categoriesWithRules.has(
+                          node.categoryId as Id<'finance_categories'>,
+                        );
+                        // Only render the click affordance
+                        // (chevron + Pressable) when there's a
+                        // rule to edit. Categories with no rule
+                        // stay as a plain name cell — there's
+                        // nothing to open, and the `+` icon in
+                        // the section header is the entry
+                        // point for creating one.
+                        const editable = hasRule && onEditCategory !== undefined;
+                        const handlePress = editable
+                          ? () =>
+                              onEditCategory!(
+                                node.categoryId as Id<'finance_categories'>,
+                              )
+                          : undefined;
+                        return (
+                          <Pressable
+                            key={node.categoryId}
+                            onPress={handlePress}
+                            disabled={!editable}
+                            accessibilityRole={editable ? 'button' : undefined}
+                            accessibilityLabel={
+                              editable
+                                ? t('finance.year_grid_edit_rule_a11y')
+                                    .replace('{category}', node.name)
+                                : undefined
+                            }
                             style={[
-                              styles.nameCellColor,
-                              { backgroundColor: node.color ?? PILLAR_COLORS[section.pillar] },
+                              styles.nameCell,
+                              {
+                                height: CELL_HEIGHT,
+                                width: NAME_COLUMN_WIDTH,
+                                borderColor: colors.border,
+                                backgroundColor: colors.card,
+                              },
+                              editable ? styles.nameCellClickable : null,
                             ]}
-                          />
-                          <Body
-                            numberOfLines={1}
-                            style={styles.nameCellText}
                           >
-                            {node.name}
-                          </Body>
-                        </View>
-                      ))
+                            <View
+                              style={[
+                                styles.nameCellColor,
+                                { backgroundColor: node.color ?? PILLAR_COLORS[section.pillar] },
+                              ]}
+                            />
+                            <Body
+                              numberOfLines={1}
+                              style={styles.nameCellText}
+                            >
+                              {node.name}
+                            </Body>
+                            {editable ? (
+                              <ChevronRight
+                                size={16}
+                                color={colors.subtext}
+                                style={styles.nameCellChevron}
+                              />
+                            ) : null}
+                          </Pressable>
+                        );
+                      })
                     : null}
                   {expanded ? (
                     <SubtotalRow
@@ -875,6 +949,13 @@ const styles = StyleSheet.create({
     paddingLeft: 0,
     paddingRight: 8,
   },
+  nameCellClickable: {
+    // Subtle hover-like tint for the clickable variant. The
+    // base `nameCell` already has the card background; the
+    // pressable wrapper applies this on web via :hover and on
+    // mobile via the active opacity from Pressable.
+    opacity: 1,
+  },
   nameCellColor: {
     width: 4,
     height: '70%',
@@ -883,6 +964,9 @@ const styles = StyleSheet.create({
   },
   nameCellText: {
     flex: 1,
+  },
+  nameCellChevron: {
+    marginLeft: 6,
   },
   row: {
     flexDirection: 'row',

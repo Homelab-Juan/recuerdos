@@ -303,6 +303,11 @@ export function EditableBudgetCell({
       style={[
         styles.cell,
         {
+          // Card surface so the data row reads as a band
+          // against the page background. The section header
+          // and subtotal rows use `colors.card` already; the
+          // data row was the only piece without it.
+          backgroundColor: colors.card,
           borderColor: isFocused
             ? colors.primary
             : isCurrent
