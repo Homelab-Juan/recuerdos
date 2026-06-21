@@ -329,6 +329,101 @@ export const archiveBudgetRule = mutation({
   },
 });
 
+// ── Set the budget for a specific month (one_month override) ───────────────
+//
+// The Year Budget Grid View calls this when the user edits a
+// single cell. The intent: write a `kind: "one_month"` rule
+// anchored to the target month. If a one_month rule already
+// exists for (user, category, pillar, monthKey), update its
+// amount. Otherwise create one. The cell semantics stay
+// consistent with the rest of the engine — the recurring
+// rule (if any) is preserved; this mutation just adds a
+// per-month override.
+//
+// Idempotency: re-calling with the same args returns the
+// same `ruleId`. Mirrors the existing
+// `createBudgetRule` idempotency for the (user, category,
+// pillar, kind, monthKey) shape.
+
+export const setBudgetForMonth = mutation({
+  args: {
+    categoryId: v.id("finance_categories"),
+    monthKey: v.string(),
+    pillar: financePillarValidator,
+    amount: v.number(),
+  },
+  handler: async (ctx, args): Promise<{ ruleId: Id<"finance_budget_rules">; created: boolean }> => {
+    const userId = await requireAuth(ctx);
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    validateMonthKeyShape(args.monthKey);
+    if (!(args.amount >= 0)) {
+      throw new Error("Importe invalido");
+    }
+    if (!Number.isFinite(args.amount)) {
+      throw new Error("Importe invalido");
+    }
+    // Pillar / kind combo: one_month is allowed only for
+    // income and expense (savings and investment are
+    // goal-only per the PILLAR_KIND_COMBOS map).
+    if (args.pillar !== "income" && args.pillar !== "expense") {
+      throw new Error("one_month solo aplica a income/expense");
+    }
+
+    // Ownership check on the category.
+    const category = await ctx.db.get(args.categoryId);
+    if (!category || category.isDeleted) {
+      throw new Error("Categoria no encontrada");
+    }
+    if (category.userId !== userId) {
+      const categoryIsInUserGroup =
+        category.groupId && userGroupIds.includes(category.groupId);
+      if (!categoryIsInUserGroup) {
+        throw new Error("Sin permisos sobre la categoria");
+      }
+    }
+
+    // Find an existing active one_month rule for this
+    // (user, category, pillar, monthKey). The list scan
+    // matches the existing patterns in the file.
+    const all = await ctx.db
+      .query("finance_budget_rules")
+      .withIndex("by_user_pillar_active", (q) =>
+        q.eq("userId", userId).eq("pillar", args.pillar).eq("isActive", true),
+      )
+      .take(MAX_SCOPED_QUERY_ROWS);
+    const existing = all.find(
+      (r) =>
+        r.kind === "one_month" &&
+        r.monthKey === args.monthKey &&
+        r.categoryId === args.categoryId,
+    );
+
+    const now = Date.now();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        amount: args.amount,
+        updatedAt: now,
+      });
+      return { ruleId: existing._id, created: false };
+    }
+
+    const newId = await ctx.db.insert("finance_budget_rules", {
+      userId,
+      categoryId: args.categoryId,
+      pillar: args.pillar,
+      kind: "one_month",
+      amount: args.amount,
+      monthKey: args.monthKey,
+      isActive: true,
+      isDeleted: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { ruleId: newId, created: true };
+  },
+});
+
 // ── Archive from a month (detonate into one_month rules) ───────────────────
 //
 // The plain `archiveBudgetRule` wipes the rule for every month, which

@@ -999,3 +999,180 @@ describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
     expect(oneMonthRules).toHaveLength(61); // 60 past + 1 current
   });
 });
+
+describe("setBudgetForMonth (year-grid cell edit)", () => {
+  it("creates a one_month rule when none exists for the (user, category, pillar, monthKey)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const { ruleId, created } = await asUser.mutation(
+      api.finance.budgetRules.setBudgetForMonth,
+      {
+        categoryId,
+        monthKey: "2026-08",
+        pillar: "expense",
+        amount: 150,
+      },
+    );
+
+    expect(created).toBe(true);
+
+    const rule = await t.run(async (ctx) => ctx.db.get(ruleId));
+    expect(rule?.kind).toBe("one_month");
+    expect(rule?.amount).toBe(150);
+    expect(rule?.monthKey).toBe("2026-08");
+    expect(rule?.pillar).toBe("expense");
+    expect(rule?.categoryId).toBe(categoryId);
+    expect(rule?.isActive).toBe(true);
+    expect(rule?.isDeleted).toBe(false);
+  });
+
+  it("updates the existing one_month rule instead of creating a duplicate (idempotency)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const first = await asUser.mutation(
+      api.finance.budgetRules.setBudgetForMonth,
+      {
+        categoryId,
+        monthKey: "2026-08",
+        pillar: "expense",
+        amount: 100,
+      },
+    );
+    expect(first.created).toBe(true);
+
+    const second = await asUser.mutation(
+      api.finance.budgetRules.setBudgetForMonth,
+      {
+        categoryId,
+        monthKey: "2026-08",
+        pillar: "expense",
+        amount: 200,
+      },
+    );
+    expect(second.created).toBe(false);
+    expect(second.ruleId).toBe(first.ruleId);
+
+    const rule = await t.run(async (ctx) => ctx.db.get(second.ruleId));
+    expect(rule?.amount).toBe(200);
+
+    // Only one one_month rule should exist for this combination.
+    const all = await t.run(async (ctx) =>
+      ctx.db
+        .query("finance_budget_rules")
+        .filter((q) => q.eq(q.field("kind"), "one_month"))
+        .collect(),
+    );
+    expect(all).toHaveLength(1);
+  });
+
+  it("allows 0 as the amount (a 'set to zero' is valid)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const { ruleId } = await asUser.mutation(
+      api.finance.budgetRules.setBudgetForMonth,
+      {
+        categoryId,
+        monthKey: "2026-08",
+        pillar: "expense",
+        amount: 0,
+      },
+    );
+
+    const rule = await t.run(async (ctx) => ctx.db.get(ruleId));
+    expect(rule?.amount).toBe(0);
+  });
+
+  it("rejects a negative amount", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.setBudgetForMonth, {
+        categoryId,
+        monthKey: "2026-08",
+        pillar: "expense",
+        amount: -50,
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("rejects a malformed monthKey", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.setBudgetForMonth, {
+        categoryId,
+        monthKey: "2026-13",
+        pillar: "expense",
+        amount: 100,
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("rejects savings/investment pillars (one_month only applies to income/expense)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    await expect(
+      asUser.mutation(api.finance.budgetRules.setBudgetForMonth, {
+        categoryId,
+        monthKey: "2026-08",
+        pillar: "savings",
+        amount: 100,
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("preserves an existing recurring rule on the same category (cell edit does not touch it)", async () => {
+    // The cell edit semantic is: add/update a one_month
+    // override. The existing recurring rule (if any)
+    // remains untouched — the engine's `planned` for the
+    // target month picks the one_month amount over the
+    // recurring, and other months still see the recurring.
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    // Create a monthly 100 EUR recurring on the category.
+    const recurringId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    // Cell edit: set August to 200.
+    await asUser.mutation(api.finance.budgetRules.setBudgetForMonth, {
+      categoryId,
+      monthKey: "2026-08",
+      pillar: "expense",
+      amount: 200,
+    });
+
+    // The recurring rule is unchanged.
+    const recurring = await t.run(async (ctx) =>
+      ctx.db.get(recurringId),
+    );
+    expect(recurring?.amount).toBe(100);
+    expect(recurring?.kind).toBe("fixed");
+    expect(recurring?.isActive).toBe(true);
+  });
+});

@@ -53,6 +53,8 @@ export {
   createBudgetRule,
   updateBudgetRule,
   archiveBudgetRule,
+  archiveBudgetRuleFromMonth,
+  setBudgetForMonth,
   listBudgetRules,
   listGoalRulesForUser,
   getRuleById,

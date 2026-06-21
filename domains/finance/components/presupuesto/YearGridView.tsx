@@ -37,6 +37,7 @@ import { useBudgetYearGrid } from '../../hooks/useBudgetYearGrid';
 import { useFinanceLoansSummary } from '../../hooks/useFinanceLoansSummary';
 import { useRecurringYearGrid } from '../../hooks/useRecurringYearGrid';
 import { formatCellAmount, formatFinanceMonthLabel } from '../../utils';
+import { EditableBudgetCell } from './EditableBudgetCell';
 import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
 import { SummaryBlock } from './SummaryBlock';
 
@@ -353,24 +354,19 @@ function CategoryRow({
         const planned = monthNode?.planned ?? 0;
         yearTotal += planned;
         const isCurrent = m === currentMonthKey;
+        const recurringAmount =
+          recurring?.byCategoryMonth[node.categoryId]?.[m] ?? 0;
+        const pillar = (node.pillar ?? 'expense') as Pillar;
         return (
-          <View
+          <EditableBudgetCell
             key={m}
-            style={[
-              styles.cell,
-              {
-                width: CELL_WIDTH,
-                height: CELL_HEIGHT,
-                borderColor: isCurrent ? colors.primary : colors.border,
-                borderLeftWidth: isCurrent ? 2 : 1,
-                borderRightWidth: isCurrent ? 2 : 1,
-              },
-            ]}
-          >
-            <Body align="center" style={styles.cellText}>
-              {formatCellAmount(planned)}
-            </Body>
-          </View>
+            categoryId={node.categoryId}
+            monthKey={m}
+            pillar={pillar}
+            liveAmount={planned}
+            recurringAmount={recurringAmount}
+            isCurrent={isCurrent}
+          />
         );
       })}
       <View

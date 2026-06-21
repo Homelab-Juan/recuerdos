@@ -1,0 +1,326 @@
+// ── Editable year-grid cell ────────────────────────────────────────────────
+//
+// Phase 4a of the Year Budget Grid View. Renders a single
+// `(category, month)` cell that the user can click to edit.
+// On commit, calls the `setBudgetForMonth` mutation which
+// inserts or updates the `one_month` override for the
+// target month — the recurring rule (if any) is preserved.
+//
+// The cell uses local state for the in-flight value (a 1-2
+// frame "draft" pattern), AND Convex's `optimisticUpdate`
+// on the rules list query. The local state makes the cell
+// re-render immediately with the typed value; the
+// optimistic update makes the rules list (consumed by the
+// bubble view's pencil icon) update immediately too. On
+// server rejection, Convex automatically rolls back the
+// list query; the cell's local state is cleared in the
+// catch handler, so the cell reverts to the live amount.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
+
+import { t } from '@/i18n';
+import { useOptimisticConvexMutation } from '@/lib/convex/mutations';
+import { api } from '@/lib/convex/queries';
+import { Body, Micro } from '@/ui/components';
+import { useTheme } from '@/ui/theme';
+
+import { useFinanceScope } from '../../hooks/useFinanceScope';
+import { formatCellAmount } from '../../utils';
+import { PILLAR_COLORS, type Pillar } from './pillarColors';
+
+export type EditableBudgetCellProps = {
+  categoryId: string;
+  monthKey: string;
+  pillar: Pillar;
+  /** Current amount from the engine's tree (the live value). */
+  liveAmount: number;
+  /** Optional: the recurring sub-line amount (rendered below the cell). */
+  recurringAmount?: number;
+  /** Visual variant flags. */
+  isCurrent?: boolean;
+};
+
+const RECURRING_PREFIX = 'finance.year_grid_recurring_prefix';
+
+export function EditableBudgetCell({
+  categoryId,
+  monthKey,
+  pillar,
+  liveAmount,
+  recurringAmount = 0,
+  isCurrent = false,
+}: EditableBudgetCellProps) {
+  const { colors } = useTheme();
+  const { scope, groupId, getScopeQueryParams } = useFinanceScope();
+  const scopeParams = getScopeQueryParams();
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState<string>('');
+  const [inFlightAmount, setInFlightAmount] = useState<number | null>(null);
+  const inputRef = useRef<TextInput | null>(null);
+
+  // The visible value: optimistic in-flight amount wins over
+  // the live amount. The "—" sentinel for 0 is handled by
+  // `formatCellAmount`.
+  const displayAmount = inFlightAmount ?? liveAmount;
+
+  const setBudget = useOptimisticConvexMutation(
+    api['finance/budgetRules'].setBudgetForMonth,
+    (localStore, args) => {
+      // Convex's `optimisticUpdate` mutates the local
+      // reactive store so the rules list query (consumed
+      // by the bubble view's pencil icon and by the
+      // year-grid view's "Delete for this month" handler)
+      // re-renders immediately. If the server rejects,
+      // Convex automatically rolls back. First use of
+      // `optimisticUpdate` in this codebase.
+      const listArgs: {
+        scope: typeof scope;
+        groupId?: string;
+      } = { scope };
+      if (groupId) listArgs.groupId = groupId;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const current = (localStore as any).getQuery(
+        api['finance/budgetRules'].listBudgetRules,
+        listArgs,
+      );
+      if (!current) return;
+      const existing = current.find(
+        (r: { kind: string; monthKey?: string; categoryId: string; pillar: string; ruleId: string }) =>
+          r.kind === 'one_month' &&
+          r.monthKey === args.monthKey &&
+          r.categoryId === args.categoryId &&
+          r.pillar === args.pillar,
+      );
+      if (existing) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (localStore as any).setQuery(
+          api['finance/budgetRules'].listBudgetRules,
+          listArgs,
+          current.map((r: { ruleId: string }) =>
+            r.ruleId === existing.ruleId
+              ? { ...r, amount: args.amount }
+              : r,
+          ),
+        );
+      } else {
+        // Insert a synthetic one_month rule. The real
+        // _id arrives on server confirmation. The
+        // synthetic's `ruleId` is a deterministic sentinel
+        // so a subsequent optimistic update for the same
+        // (category, month, pillar) finds it instead of
+        // inserting a duplicate.
+        const sentinelRuleId = `__optimistic__${categoryId}_${monthKey}`;
+        const synthetic = {
+          ruleId: sentinelRuleId,
+          userId: 'optimistic' as never,
+          groupId: undefined,
+          categoryId: args.categoryId,
+          pillar: args.pillar,
+          kind: 'one_month' as const,
+          amount: args.amount,
+          frequency: undefined,
+          goalId: undefined,
+          monthKey: args.monthKey,
+          monthOfYear: undefined,
+          isActive: true,
+          isShared: false as const,
+          ownerId: 'optimistic' as never,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (localStore as any).setQuery(
+          api['finance/budgetRules'].listBudgetRules,
+          listArgs,
+          [...current, synthetic],
+        );
+      }
+    },
+  );
+
+  // Parse the user's input into a non-negative number. Mirrors
+  // the convention from `SplitTransactionSheet`'s
+  // `parseAmountText` (comma decimal, trimmed, 0 on invalid).
+  const parseAmount = (text: string): number => {
+    const cleaned = text.replace(/,/g, '.').trim();
+    if (cleaned === '') return 0;
+    const n = Number.parseFloat(cleaned);
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return n;
+  };
+
+  const beginEdit = useCallback(() => {
+    setDraft(liveAmount === 0 ? '' : String(liveAmount));
+    setIsEditing(true);
+  }, [liveAmount]);
+
+  // Focus the input + select all on entering edit mode.
+  useEffect(() => {
+    if (isEditing && inputRef.current) {
+      // requestAnimationFrame ensures the TextInput is mounted
+      // before we call focus().
+      const id = requestAnimationFrame(() => {
+        inputRef.current?.focus();
+      });
+      return () => cancelAnimationFrame(id);
+    }
+    return undefined;
+  }, [isEditing]);
+
+  const commit = useCallback(
+    async (value: string) => {
+      const amount = parseAmount(value);
+      setIsEditing(false);
+      if (amount === liveAmount) {
+        // No change — no need to round-trip the server.
+        return;
+      }
+      setInFlightAmount(amount);
+      try {
+        await setBudget({
+          categoryId: categoryId as never,
+          monthKey,
+          pillar,
+          amount,
+        });
+      } catch (err) {
+        // Convex already rolled back the rules list
+        // optimistic update. We just need to clear our
+        // local in-flight marker so the cell reverts to
+        // the live amount.
+        // eslint-disable-next-line no-console
+        console.warn('[year-grid] setBudgetForMonth failed:', err);
+      } finally {
+        setInFlightAmount(null);
+      }
+    },
+    [categoryId, liveAmount, monthKey, pillar, setBudget],
+  );
+
+  const cancel = useCallback(() => {
+    setIsEditing(false);
+  }, []);
+
+  if (isEditing) {
+    return (
+      <View
+        style={[
+          styles.cellEditing,
+          {
+            width: 86,
+            height: 44,
+            borderColor: colors.primary,
+            backgroundColor: colors.card,
+          },
+        ]}
+      >
+        <TextInput
+          ref={inputRef}
+          value={draft}
+          onChangeText={setDraft}
+          onBlur={() => void commit(draft)}
+          onSubmitEditing={() => void commit(draft)}
+          onKeyPress={(e) => {
+            // RN doesn't have a clean Escape handler, but
+            // native key events bubble here on web. The
+            // numeric keyboard on mobile doesn't have
+            // Escape, so this is web-only.
+            if (e.nativeEvent.key === 'Escape') {
+              e.preventDefault();
+              cancel();
+            }
+          }}
+          keyboardType="decimal-pad"
+          inputMode="decimal"
+          selectTextOnFocus
+          style={[
+            styles.input,
+            { color: colors.text, backgroundColor: 'transparent' },
+          ]}
+          accessibilityLabel={t('finance.year_grid_cell_a11y')
+            .replace('{category}', '')
+            .replace('{month}', monthKey)
+            .replace('{amount}', formatCellAmount(liveAmount))}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={beginEdit}
+      style={[
+        styles.cell,
+        {
+          borderColor: isCurrent ? colors.primary : colors.border,
+          borderLeftWidth: isCurrent ? 2 : 1,
+          borderRightWidth: isCurrent ? 2 : 1,
+        },
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={t('finance.year_grid_cell_a11y')
+        .replace('{category}', '')
+        .replace('{month}', monthKey)
+        .replace('{amount}', formatCellAmount(liveAmount))}
+    >
+      <View style={styles.cellInner}>
+        <Body align="center" style={styles.cellText}>
+          {formatCellAmount(displayAmount)}
+        </Body>
+        {recurringAmount > 0 ? (
+          <Micro align="center" color="subtext" numberOfLines={1}>
+            {t(RECURRING_PREFIX)} {formatCellAmount(recurringAmount)}
+          </Micro>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  cell: {
+    width: 86,
+    height: 44,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderRightWidth: 1,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cellEditing: {
+    width: 86,
+    height: 44,
+    borderWidth: 2,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cellInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cellText: {
+    fontVariant: ['tabular-nums'],
+  },
+  input: {
+    minHeight: 32,
+    borderWidth: 0,
+    borderRadius: 0,
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+  },
+});
+
+// (Re-exported for the year-grid view that wires the cell.)
+export { PILLAR_COLORS };
