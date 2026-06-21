@@ -19,8 +19,14 @@ set -euo pipefail
 PUSH=0
 TAG=""
 PLATFORM="$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')"
-CACHE_FROM="type=local"
-CACHE_TO="type=local,dest=/tmp/recuerdos-docker-cache,mode=max"
+CACHE_DIR="/tmp/recuerdos-docker-cache"
+CACHE_TO="type=local,dest=${CACHE_DIR},mode=max"
+# cache-from requires a src; only attach it when the cache directory exists,
+# otherwise buildx errors out with "local cache importer requires src".
+CACHE_FROM=""
+if [ -d "$CACHE_DIR" ] && [ -n "$(ls -A "$CACHE_DIR" 2>/dev/null)" ]; then
+  CACHE_FROM="type=local,src=${CACHE_DIR}"
+fi
 NO_CACHE=0
 LOAD=1
 PROFILE=""            # "" (use .env.local), "dev", "prod", or "file:<path>"
@@ -102,14 +108,28 @@ if [ -f "$ENV_FILE" ]; then
   . "$ENV_FILE"
   set +a
   echo "==> Loaded env file: $ENV_FILE"
+  # .env.dev and .env.prod are untracked, gitignored, and live on the
+  # developer's machine only. They start as templates with placeholders
+  # (shipped as .env.example) and the user fills in real values. This is
+  # a reminder to do that, not a guard against leakage.
+  case "$ENV_FILE" in
+    .env.dev|.env.prod)
+      if grep -qE "YOUR_|REPLACE_ME" "$ENV_FILE" 2>/dev/null; then
+        echo "    Note: $ENV_FILE still has placeholders. Edit it with real"
+        echo "    Convex URLs for the ${PROFILE_LABEL} deployment:"
+        echo "      \$EDITOR $ENV_FILE"
+        echo "    (Or copy from the template: cp .env.example $ENV_FILE)"
+      fi
+      ;;
+  esac
 else
   echo "Env file not found: $ENV_FILE" >&2
   case "$PROFILE" in
     dev|prod|"")
       cat >&2 <<EOF
-Hint: copy the template and fill in the real values:
-  cp .env.${PROFILE:-local-example} .env.${PROFILE:-local}
-  # edit and re-run
+Hint: create the file from the template and fill in the real values:
+  cp .env.example $ENV_FILE
+  # edit $ENV_FILE, then re-run
 EOF
       ;;
   esac
@@ -119,12 +139,38 @@ fi
 : "${EXPO_PUBLIC_CONVEX_URL:?EXPO_PUBLIC_CONVEX_URL is required (set in $ENV_FILE)}"
 : "${EXPO_PUBLIC_CONVEX_SITE_URL:?EXPO_PUBLIC_CONVEX_SITE_URL is required (set in $ENV_FILE)}"
 
-# Refuse to push a placeholder URL — almost always a copy-paste mistake.
+# Refuse to build with a placeholder URL — almost always a copy-paste mistake.
+# Even local-only builds should fail here, otherwise you end up with a dist/
+# that only works against a fake Convex.
 for VAR in EXPO_PUBLIC_CONVEX_URL EXPO_PUBLIC_CONVEX_SITE_URL; do
   case "${!VAR}" in
-    *YOUR_*|*REPLACE_ME*) echo "$VAR still has a placeholder: ${!VAR}" >&2; exit 1 ;;
+    *YOUR_*|*REPLACE_ME*)
+      cat >&2 <<EOF
+$VAR still has a placeholder: ${!VAR}
+
+Edit $ENV_FILE and replace the placeholder with the real Convex URL, e.g.:
+
+  EXPO_PUBLIC_CONVEX_URL=https://joyous-goldfinch-620.eu-west-1.convex.cloud
+  EXPO_PUBLIC_CONVEX_SITE_URL=https://joyous-goldfinch-620.eu-west-1.convex.site
+
+Then re-run.
+EOF
+      exit 1
+      ;;
   esac
 done
+
+# Sanity-check the file path that gets baked into the image is one of the
+# expected per-profile files. .env.local is used as the default profile, so
+# it should not be a Convex production file by accident.
+if [ "$PROFILE_LABEL" = "prod" ] && [ "$ENV_FILE" != ".env.prod" ]; then
+  echo "Profile=prod but loading $ENV_FILE. Refusing to build." >&2
+  exit 1
+fi
+if [ "$PROFILE_LABEL" = "dev" ] && [ "$ENV_FILE" != ".env.dev" ]; then
+  echo "Profile=dev but loading $ENV_FILE. Refusing to build." >&2
+  exit 1
+fi
 
 # ---- resolve ghcr owner and tags --------------------------------------------
 GHCR_OWNER="${GHCR_OWNER:-}"

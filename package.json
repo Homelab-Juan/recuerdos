@@ -19,6 +19,8 @@
     "local:build:push": "bash scripts/local-build.sh --push",
     "local:build:dev:push": "bash scripts/local-build.sh --env=dev --push",
     "local:build:prod:push": "bash scripts/local-build.sh --env=prod --push",
+    "local:env:dev": "[ -f .env.dev ] || cp .env.example .env.dev; echo 'edit .env.dev with real dev Convex URLs'",
+    "local:env:prod": "[ -f .env.prod ] || cp .env.example .env.prod; echo 'edit .env.prod with real prod Convex URLs'",
     "local:smoke": "docker run --rm -p 8080:8080 ghcr.io/moto999999/recuerdos-web:dev"
   },
   "dependencies": {

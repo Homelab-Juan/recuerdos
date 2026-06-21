@@ -45,7 +45,7 @@ domains/* → domains/*
 - The web build is a static SPA (`app.json` has `"web": { "output": "static" }`) shipped via `nginx` in a container.
 - Container: `Dockerfile` (multi-stage, non-root, port 8080, `/healthz` for probes).
 - Helm chart: `helm/recuerdos-web/`. Uses **Gateway API** (`gateway.networking.k8s.io/v1` HTTPRoute). No deprecated `Ingress` resources.
-- Env profiles: `.env.dev` / `.env.prod` (templates, committed) drive the Convex URL baked into the image. `scripts/local-build.sh --env=dev|prod` and the GH `env` input select the profile. The image gets a stable `:dev` or `:prod` tag alias.
+- Env profiles: `.env.dev` / `.env.prod` (gitignored, live on the developer's machine) drive the Convex URL baked into the image. `scripts/local-build.sh --env=dev|prod` and the GH `env` input select the profile. The image gets a stable `:dev` or `:prod` tag alias. `.env.example` is the only committed env file.
 - CI: `.github/workflows/web-build.yml` builds multi-arch images and pushes the chart to `oci://ghcr.io/<org>/<repo>` on push to `main`. Image and chart are versioned **independently**.
 - CD: `.github/workflows/web-deploy.yml` is manual-only, takes an `env` input, and decouples `chart_version` from `image_tag` so each can be rolled back on its own.
 - Full release & deploy runbook: [`docs/deployment/web.md`](docs/deployment/web.md).
@@ -57,6 +57,7 @@ Common scripts:
 - `npm run local:build` — build the production image via `scripts/local-build.sh` (uses `.env.local`).
 - `npm run local:build:dev` / `npm run local:build:prod` — same, but loads `.env.dev` / `.env.prod`.
 - `npm run local:build:dev:push` / `npm run local:build:prod:push` — same, plus push to `ghcr.io`.
+- `npm run local:env:dev` / `npm run local:env:prod` — bootstrap `.env.dev` / `.env.prod` from `.env.example`.
 
 ### Component Ownership
 

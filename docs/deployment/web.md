@@ -160,29 +160,40 @@ The owner defaults to your `gh auth status` login, falling back to `moto999999`.
 
 The image bakes its Convex deployment URL at build time, so dev and prod images are **different artifacts**. Profiles are passed via a single string (`dev` or `prod`) and select which secret group is used and which tag suffix the image gets.
 
-**Local (committed env templates):**
+**Local (one-time setup per profile):**
 
 ```
 .env.example     - template, placeholders only, committed
-.env.dev         - dev Convex URLs (committed, placeholders)
-.env.prod        - prod Convex URLs (committed, placeholders)
-.env.local       - your local overrides (gitignored, not committed)
+.env.dev         - dev Convex URLs, gitignored, lives on your machine
+.env.prod        - prod Convex URLs, gitignored, lives on your machine
+.env.local       - default profile (no --env flag), gitignored
 ```
 
-To work locally with the dev Convex:
+The profile-specific files (`.env.dev` / `.env.prod`) are the **only** files the dev/prod npm scripts read. They are gitignored, so each developer fills them in once on their machine and they never touch git. `.env.local` is left alone — it's the fallback for `npm run local:build` (no profile flag).
+
+To set up the dev profile (one time):
 
 ```sh
-cp .env.dev .env.local
-# edit .env.local and fill in the real EXPO_PUBLIC_CONVEX_URL / _SITE_URL
+npm run local:env:dev       # cp .env.example .env.dev if missing
+$EDITOR .env.dev            # fill in the real dev Convex URLs
+npm run local:build:dev:push
 ```
 
-To build a prod image locally:
+To set up the prod profile (one time):
 
 ```sh
-cp .env.prod .env.local
-# edit .env.local with your prod URLs
+npm run local:env:prod      # cp .env.example .env.prod if missing
+$EDITOR .env.prod           # fill in the real prod Convex URLs
 npm run local:build:prod:push
 ```
+
+After that, `npm run local:build:dev:push` and `npm run local:build:prod:push` just work — they read `.env.dev` and `.env.prod` directly.
+
+**Why the profile files are gitignored**
+
+- A fresh clone has no `.env.dev` / `.env.prod`. Running `npm run local:env:dev` or `:prod` creates them from `.env.example`.
+- Real Convex URLs never enter git, even by accident. You can `git add .` without thinking.
+- The local build script refuses to push a URL that still contains `YOUR_` or `REPLACE_ME`, so a copy-paste mistake can't ship a broken image.
 
 **Local script flags:**
 
@@ -193,7 +204,7 @@ npm run local:build:prod:push
 ./scripts/local-build.sh --env=file:/path/to/.env.anything
 ```
 
-The script refuses to push a placeholder URL (anything containing `YOUR_` or `REPLACE_ME`), so a copy-paste mistake can't ship a broken image.
+The script also sanity-checks that the loaded file matches the profile (a `--env=prod` build won't silently read `.env.local`).
 
 **CI (per-env secret groups):**
 
