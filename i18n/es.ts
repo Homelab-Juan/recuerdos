@@ -583,6 +583,10 @@ const es = {
     year_grid_recurring_prefix: "r:",
     year_grid_cell_a11y: "Presupuesto de {category} en {month}: {amount}. Pulsa Enter para editar.",
     year_grid_loading: "Cargando presupuesto anual…",
+    year_grid_add_aria_income: "Añadir presupuesto de Ingresos",
+    year_grid_add_aria_expense: "Añadir presupuesto de Gastos",
+    year_grid_add_aria_savings: "Añadir presupuesto de Ahorros",
+    year_grid_add_aria_investment: "Añadir presupuesto de Inversión",
 
     // Sub-tabs inside PresupuestoScreen.
     tab_bubbles: "Planificación",

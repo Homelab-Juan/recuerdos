@@ -27,6 +27,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { Plus } from 'lucide-react-native';
 
 import { t } from '@/i18n';
 import { Body, Caption, Micro } from '@/ui/components';
@@ -36,6 +37,7 @@ import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { useBudgetYearGrid } from '../../hooks/useBudgetYearGrid';
 import { useFinanceLoansSummary } from '../../hooks/useFinanceLoansSummary';
 import { useRecurringYearGrid } from '../../hooks/useRecurringYearGrid';
+import { useYearGridCreate } from '../../hooks/useYearGridCreate';
 import { formatCellAmount, formatFinanceMonthLabel } from '../../utils';
 import { EditableBudgetCell } from './EditableBudgetCell';
 import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
@@ -103,6 +105,12 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
       return next;
     });
   }, []);
+
+  // Pillar-scoped `+` create flow. Phase 7a: the `+`
+  // icons in the section headers call
+  // `create.openPillarScoped(pillar)`. Phase 7b renders
+  // the form modals pre-scoped to that pillar.
+  const create = useYearGridCreate();
 
   const goPrevYear = useCallback(() => setYear((y) => y - 1), []);
   const goNextYear = useCallback(() => setYear((y) => y + 1), []);
@@ -334,6 +342,24 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
                         {chevronIcon(expanded)} {pillarSectionLabel(section.pillar)}
                       </Body>
                     </View>
+                    {/* Pillar-scoped `+` entry point. Nested
+                        Pressable: the inner one captures the
+                        tap so toggling collapse doesn't fire
+                        when the user means to add a budget. */}
+                    <Pressable
+                      onPress={() => create.openPillarScoped(section.pillar)}
+                      hitSlop={8}
+                      style={styles.sectionHeaderAdd}
+                      accessibilityRole="button"
+                      accessibilityLabel={t(
+                        `finance.year_grid_add_aria_${section.pillar}`,
+                      )}
+                    >
+                      <Plus
+                        size={18}
+                        color={PILLAR_COLORS[section.pillar]}
+                      />
+                    </Pressable>
                   </Pressable>
                   {expanded
                     ? section.nodes.map((node) => (
@@ -704,15 +730,26 @@ const styles = StyleSheet.create({
   sectionHeader: {
     borderWidth: 1,
     paddingHorizontal: 12,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   sectionHeaderInner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flex: 1,
+    minWidth: 0,
   },
   sectionHeaderText: {
     fontWeight: '600',
+  },
+  sectionHeaderAdd: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sectionDot: {
     width: 10,

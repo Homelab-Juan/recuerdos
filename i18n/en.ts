@@ -583,6 +583,10 @@ const en = {
     year_grid_recurring_prefix: "r:",
     year_grid_cell_a11y: "{category} budget in {month}: {amount}. Press Enter to edit.",
     year_grid_loading: "Loading year budget…",
+    year_grid_add_aria_income: "Add income budget",
+    year_grid_add_aria_expense: "Add expense budget",
+    year_grid_add_aria_savings: "Add savings budget",
+    year_grid_add_aria_investment: "Add investment budget",
 
     // Sub-tabs inside PresupuestoScreen.
     tab_bubbles: "Planification",

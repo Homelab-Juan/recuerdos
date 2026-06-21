@@ -16,6 +16,14 @@ export { useFinanceGoals, useFinanceGoalsProgress } from './useFinanceGoals';
 export { useFinanceOverview } from './useFinanceOverview';
 export { useFinanceLoansSummary } from './useFinanceLoansSummary';
 export type { UseFinanceLoansSummaryResult, YearlyLoansSummary } from './useFinanceLoansSummary';
+export { useYearGridCreate } from './useYearGridCreate';
+export type {
+  UseYearGridCreateReturn,
+  YearGridCreateAction,
+  YearGridCreateKind,
+  YearGridCreatePillar,
+  YearGridCreateStep,
+} from './useYearGridCreate';
 export { useFinanceScope } from './useFinanceScope';
 export { useFinanceScreen } from './useFinanceScreen';
 export { useFinanceAccountsData, useFinancePlanningData, usePaginatedTransactionsData } from './useFinanceScreenData';
