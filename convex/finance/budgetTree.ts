@@ -243,6 +243,37 @@ function buildTreeForMonth(
   const sharedRules = collectSharedDocs(data.sharedSnapshots, (s) => s.budgetRules);
   const sharedGoals = collectSharedDocs(data.sharedSnapshots, (s) => s.goals);
   const sharedCategories = collectSharedDocs(data.sharedSnapshots, (s) => s.categories);
+  const sharedRecurring = collectSharedDocs(data.sharedSnapshots, (s) => s.recurring);
+
+  // Merge owned + shared rules into a single deduped list. The same
+  // rule can appear in both `data.rules` (when the grantee shares a
+  // group with the owner) and `sharedRules` (when the grantee also
+  // has a share grant that resolves to the same rule). It can also
+  // appear multiple times in `sharedRules` when the owner has
+  // multiple grants the grantee holds. Without this dedup, every
+  // per-occurrence accumulator below would multiply the rule's
+  // contribution by the number of paths to it — the year grid used
+  // to render e.g. 21 700 € for a 3 100 € monthly rule when 7 paths
+  // reached it.
+  const seenRuleIds = new Set<Id<"finance_budget_rules">>();
+  const allRules: Doc<"finance_budget_rules">[] = [];
+  for (const r of [...data.rules, ...sharedRules]) {
+    if (seenRuleIds.has(r._id)) continue;
+    seenRuleIds.add(r._id);
+    allRules.push(r);
+  }
+
+  // Same dedup for recurrings: the grantee's pending-recurring
+  // projection folds shared recurrings into the year grid's "r: X €"
+  // sub-line, and the same doc can reach us through multiple
+  // snapshots. Deduping here keeps the projection single-valued.
+  const seenRecurringIds = new Set<Id<"finance_recurring">>();
+  const allRecurrings: Doc<"finance_recurring">[] = [];
+  for (const r of [...data.recurrings, ...sharedRecurring]) {
+    if (seenRecurringIds.has(r._id)) continue;
+    seenRecurringIds.add(r._id);
+    allRecurrings.push(r);
+  }
 
   // Merge owned + shared categories for lookups.
   const categoryById = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
@@ -255,12 +286,10 @@ function buildTreeForMonth(
 
   // Realized per rule (sum of signed goalAllocations) for both owned
   // and shared rules. Computed once over the merged transaction set.
+  // Iterates the deduped `allRules` so the same rule is realized once
+  // even when reached through both the owned and the shared path.
   const realizedByRule = new Map<Id<"finance_budget_rules">, number>();
-  for (const rule of data.rules) {
-    if (rule.kind !== "goal") continue;
-    realizedByRule.set(rule._id, realizedForRule(rule._id, transactions));
-  }
-  for (const rule of sharedRules) {
+  for (const rule of allRules) {
     if (rule.isDeleted || !rule.isActive) continue;
     if (rule.kind !== "goal") continue;
     realizedByRule.set(rule._id, realizedForRule(rule._id, transactions));
@@ -298,7 +327,7 @@ function buildTreeForMonth(
   // surprising results for users who have e.g. an old income
   // entry and a recent expense entry on the same category.)
   const pillarByCategory = new Map<Id<"finance_categories">, FinancePillar>();
-  for (const r of [...data.rules, ...sharedRules]) {
+  for (const r of allRules) {
     if (r.isDeleted || !r.isActive) continue;
     if (pillarByCategory.has(r.categoryId)) continue;
     pillarByCategory.set(r.categoryId, r.pillar as FinancePillar);
@@ -330,9 +359,12 @@ function buildTreeForMonth(
   }
 
   // Planned per category (own rules only — descendant aggregation
-  // is done in the next pass via the descendant set).
+  // is done in the next pass via the descendant set). Iterates the
+  // deduped `allRules` so a single rule contributes its amount once
+  // per category; without the dedup this accumulator would multiply
+  // the amount by every shared path that resolves to the rule.
   const plannedByCategory = new Map<Id<"finance_categories">, number>();
-  for (const r of [...data.rules, ...sharedRules]) {
+  for (const r of allRules) {
     if (r.isDeleted || !r.isActive) continue;
     const planned = computePlannedForRule(r, goalById, today, monthKey);
     if (planned > 0) {
@@ -351,8 +383,19 @@ function buildTreeForMonth(
   // month, skip the pending contribution entirely — the
   // materialized amount is the canonical R for that rule, and we
   // don't add the expected amount on top of it.
+  // Account type lookup: own accounts + the root account exposed by
+  // each shared snapshot. The shared account doc is the one the
+  // grant was issued on, which is also the account the visible
+  // recurrings are linked to (the share contract's traversal only
+  // surfaces recurrings whose `accountId` matches the root). Without
+  // this merge, the `accountTypeMap.has(...)` guard below would drop
+  // every shared recurring and the grantee would never see the
+  // "r: X €" sub-line.
   const accountTypeMap = new Map<Id<"finance_accounts">, string>();
   for (const a of data.accounts) accountTypeMap.set(a._id, a.type);
+  for (const snapshot of data.sharedSnapshots) {
+    if (snapshot.account) accountTypeMap.set(snapshot.account._id, snapshot.account.type);
+  }
   const monthKeyPrefix = monthKey;
   const materializedByRecurring = new Set<Id<"finance_recurring">>();
   for (const tx of transactions) {
@@ -361,7 +404,7 @@ function buildTreeForMonth(
     }
   }
   const pendingByCategory = new Map<Id<"finance_categories">, number>();
-  for (const r of data.recurrings) {
+  for (const r of allRecurrings) {
     if (r.isDeleted || !r.isActive) continue;
     if (r.loanId) continue;
     if (!accountTypeMap.has(r.accountId)) continue;
@@ -471,7 +514,7 @@ function buildTreeForMonth(
       expenseCategoryIds.add(tx.categoryId);
     }
   }
-  for (const r of data.recurrings) {
+  for (const r of allRecurrings) {
     if (r.isDeleted || !r.isActive) continue;
     if (r.loanId) continue;
     if (!accountTypeMap.has(r.accountId)) continue;
@@ -502,7 +545,7 @@ function buildTreeForMonth(
   // (planned=0, realized=0) and the view's isContainer filter
   // drops it anyway, but we keep the set tight to match the
   // intended "this month only" semantics.
-  for (const r of [...data.rules, ...sharedRules]) {
+  for (const r of allRules) {
     if (r.isDeleted || !r.isActive) continue;
     if (r.kind === "goal") continue;
     if (r.kind === "one_month" && r.monthKey !== monthKey) continue;

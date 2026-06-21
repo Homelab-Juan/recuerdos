@@ -414,3 +414,101 @@ describe("presupuesto engine (PR 3)", () => {
     expect(parentRow!.realized).toBe(-40);
   });
 });
+
+// ── Shared scope: dedup regression (3 100 € rule appeared as 21 700 €) ─────
+//
+// Mirrors the year-grid regression in `finance.budgetTreeYear.test.ts`
+// but for the list/cards view of the Presupuesto tab. The list view
+// has the same accumulator pattern (rows.push + t.planned += planned
+// per shared rule). The pre-fix code multiplied the planned value
+// by the number of grant paths the grantee held, just like the year
+// grid.
+
+describe("getPillarBubbleView — shared scope dedup", () => {
+  it("dedupes a shared rule reached through 3 different grants (3100, not 9300)", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId: ownerId,
+        name: "Owner checking",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const parentCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Ingresos",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const childCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Nómina J",
+        parentId: parentCategoryId,
+        parentIds: [parentCategoryId],
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // 3 grants that all reach the same rule via different paths.
+    for (const root of [
+      { domainId: "finance", entityType: "account", entityId: accountId },
+      { domainId: "finance", entityType: "category", entityId: parentCategoryId },
+      { domainId: "finance", entityType: "category", entityId: childCategoryId },
+    ]) {
+      await t.run(async (ctx) =>
+        ctx.db.insert("social_share_grants", {
+          ownerId,
+          granterId: ownerId,
+          granteeId,
+          root,
+          isActive: true,
+          grantedAt: 0,
+        }),
+      );
+    }
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId: childCategoryId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const view = await t
+      .withIdentity({ subject: granteeId })
+      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+        monthKey: "2026-06",
+        scope: "shared",
+      });
+
+    // The rule is reachable through 3 grants. Pre-fix this would
+    // emit 3 rows and add 3100 × 3 = 9300 to income.planned. The
+    // fix dedupes by `_id` so exactly one row is emitted.
+    const nominaRows = view.rows.filter(
+      (r) => !r.isContainer && r.pillar === "income" && r.categoryId === childCategoryId,
+    );
+    expect(nominaRows).toHaveLength(1);
+    expect(nominaRows[0]?.planned).toBe(3100);
+    expect(view.totalsByPillar.income.planned).toBe(3100);
+  });
+});

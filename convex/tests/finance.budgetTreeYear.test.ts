@@ -354,3 +354,258 @@ describe("monthKeys helpers (shared by getBudgetTreeForYear + getYearlyLoansProj
     expect(shiftMonth("2026-06", -6)).toBe("2025-12");
   });
 });
+
+// ── Shared scope: dedup regression (3 100 € rule appeared as 21 700 €) ─────
+//
+// Bug: when a grantee has multiple share grants that all resolve to
+// the same rule (e.g. one account-root grant + N category-root
+// grants on the rule's category tree), `loadSharedFinanceSnapshots`
+// produced one snapshot per grant. `collectSharedDocs` flattened
+// them without dedup, and the per-category planned accumulator in
+// `buildTreeForMonth` summed the rule's monthly amount once per
+// occurrence. A 3 100 € monthly rule reached through 7 paths would
+// show up as 21 700 € per month in the year grid.
+//
+// Same class of bug when the grantee shares a group with the owner:
+// `loadActiveRules` includes group-scoped rules (so the rule is in
+// `data.rules`), AND `loadSharedFinanceSnapshots` includes the same
+// rule via the share grant (so it's also in `sharedRules`).
+
+describe("getBudgetTreeForYear — shared scope dedup", () => {
+  async function setupSharedFixture(
+    t: ReturnType<typeof convexTest>,
+  ): Promise<{
+    ownerId: Id<"users">;
+    granteeId: Id<"users">;
+    accountId: Id<"finance_accounts">;
+    parentCategoryId: Id<"finance_categories">;
+    childCategoryId: Id<"finance_categories">;
+  }> {
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId: ownerId,
+        name: "Owner checking",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const parentCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Ingresos",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const childCategoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Nómina J",
+        parentId: parentCategoryId,
+        parentIds: [parentCategoryId],
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    return { ownerId, granteeId, accountId, parentCategoryId, childCategoryId };
+  }
+
+  async function grantAccount(
+    t: ReturnType<typeof convexTest>,
+    args: {
+      ownerId: Id<"users">;
+      granteeId: Id<"users">;
+      accountId: Id<"finance_accounts">;
+    },
+  ): Promise<void> {
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId: args.ownerId,
+        granterId: args.ownerId,
+        granteeId: args.granteeId,
+        root: {
+          domainId: "finance",
+          entityType: "account",
+          entityId: args.accountId,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+  }
+
+  async function grantCategory(
+    t: ReturnType<typeof convexTest>,
+    args: {
+      ownerId: Id<"users">;
+      granteeId: Id<"users">;
+      categoryId: Id<"finance_categories">;
+    },
+  ): Promise<void> {
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId: args.ownerId,
+        granterId: args.ownerId,
+        granteeId: args.granteeId,
+        root: {
+          domainId: "finance",
+          entityType: "category",
+          entityId: args.categoryId,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+  }
+
+  it("dedupes a shared rule reached through 3 different grants (3100, not 9300)", async () => {
+    const t = convexTest({ schema, modules });
+    const { ownerId, granteeId, accountId, parentCategoryId, childCategoryId } =
+      await setupSharedFixture(t);
+
+    // The same rule is reachable through three different grants:
+    // 1. account-root grant (lists all owner's rules)
+    // 2. category-root grant on the parent category
+    // 3. category-root grant on the child category
+    // Before the fix the rule appeared in 3 separate snapshots
+    // and the per-month planned was summed 3 times.
+    await grantAccount(t, { ownerId, granteeId, accountId });
+    await grantCategory(t, { ownerId, granteeId, categoryId: parentCategoryId });
+    await grantCategory(t, { ownerId, granteeId, categoryId: childCategoryId });
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId: childCategoryId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const yearResult = await t
+      .withIdentity({ subject: granteeId })
+      .query(api.finance.budgetTree.getBudgetTreeForYear, {
+        year: 2026,
+        scope: "shared",
+      });
+
+    for (const m of yearResult.months) {
+      const node = yearResult.byMonth[m].byCategoryId[childCategoryId];
+      expect(node?.planned).toBe(3100);
+    }
+  });
+
+  it("parity: getBudgetTreeForYear matches getBudgetTree in shared scope with multi-grant setup", async () => {
+    const t = convexTest({ schema, modules });
+    const { ownerId, granteeId, accountId, parentCategoryId, childCategoryId } =
+      await setupSharedFixture(t);
+
+    await grantAccount(t, { ownerId, granteeId, accountId });
+    await grantCategory(t, { ownerId, granteeId, categoryId: parentCategoryId });
+    await grantCategory(t, { ownerId, granteeId, categoryId: childCategoryId });
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId: childCategoryId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const year = 2026;
+    const yearResult = await asGrantee.query(
+      api.finance.budgetTree.getBudgetTreeForYear,
+      { year, scope: "shared" },
+    );
+    for (const monthKey of yearResult.months) {
+      const monthResult = await asGrantee.query(
+        api.finance.budgetTree.getBudgetTree,
+        { monthKey, scope: "shared" },
+      );
+      const a = monthResult.byCategoryId[childCategoryId];
+      const b = yearResult.byMonth[monthKey].byCategoryId[childCategoryId];
+      expect(b?.planned).toBe(a?.planned);
+      expect(b?.realized).toBe(a?.realized);
+    }
+  });
+
+  it("dedupes a shared rule the grantee also reaches via group membership", async () => {
+    // The grantee shares a finance_group with the owner. The owner
+    // creates a rule scoped to that group. The grantee also has a
+    // category-root share grant on the rule's category. Without the
+    // dedup, the rule would be in BOTH `data.rules` (via group) AND
+    // `sharedRules` (via share), and the planned accumulator would
+    // sum it twice.
+    const t = convexTest({ schema, modules });
+    const { ownerId, granteeId, parentCategoryId, childCategoryId } =
+      await setupSharedFixture(t);
+
+    const groupId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_groups", {
+        ownerId,
+        name: "Shared group",
+        createdAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_group_members", {
+        userId: granteeId,
+        groupId,
+        role: "member",
+        createdAt: 0,
+      }),
+    );
+    await grantCategory(t, { ownerId, granteeId, categoryId: childCategoryId });
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        groupId,
+        categoryId: childCategoryId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const yearResult = await t
+      .withIdentity({ subject: granteeId })
+      .query(api.finance.budgetTree.getBudgetTreeForYear, {
+        year: 2026,
+        scope: "shared",
+      });
+
+    for (const m of yearResult.months) {
+      const node = yearResult.byMonth[m].byCategoryId[childCategoryId];
+      expect(node?.planned).toBe(3100);
+    }
+  });
+});

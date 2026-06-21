@@ -105,6 +105,26 @@ export const getPillarBubbleView = query({
     const sharedCategories = collectSharedDocs(sharedSnapshots, (s) => s.categories);
     const sharedTransactions = collectSharedDocs(sharedSnapshots, (s) => s.transactions);
 
+    // A rule can be reachable through both `rules` (when the grantee
+    // shares a group with the owner, so `loadActiveRules` includes
+    // the rule via group membership) and `sharedRules` (when the
+    // grantee also has a share grant on the rule). It can also
+    // appear multiple times in `sharedRules` if the owner has
+    // multiple grants the grantee holds. Pre-compute the deduped
+    // "share-only" set here so the row-builder loop below doesn't
+    // emit duplicate rows or multiply `t.planned` / `t.realized` /
+    // `t.pending` per occurrence.
+    const ownRuleIds = new Set<Id<"finance_budget_rules">>();
+    for (const rule of rules) ownRuleIds.add(rule._id);
+    const seenSharedRuleIds = new Set<Id<"finance_budget_rules">>();
+    const sharedRulesToRender: typeof sharedRules = [];
+    for (const rule of sharedRules) {
+      if (ownRuleIds.has(rule._id)) continue;
+      if (seenSharedRuleIds.has(rule._id)) continue;
+      seenSharedRuleIds.add(rule._id);
+      sharedRulesToRender.push(rule);
+    }
+
     // Merge owned + shared categories/goals/rules for lookups.
     const categoryById = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
     for (const c of categories) categoryById.set(c._id, c);
@@ -159,12 +179,14 @@ export const getPillarBubbleView = query({
 
     // Realized per rule (sum of signed goalAllocations), including
     // both owned and shared rules against the merged transaction set.
+    // The shared side iterates the deduped `sharedRulesToRender` so
+    // a single rule's allocation isn't summed once per grant path.
     const realizedByRule = new Map<Id<"finance_budget_rules">, number>();
     for (const rule of rules) {
       if (rule.kind !== "goal") continue;
       realizedByRule.set(rule._id, realizedForRule(rule._id, monthTxs));
     }
-    for (const rule of sharedRules) {
+    for (const rule of sharedRulesToRender) {
       if (rule.isDeleted || !rule.isActive) continue;
       if (rule.kind !== "goal") continue;
       realizedByRule.set(rule._id, realizedForRule(rule._id, monthTxs));
@@ -401,8 +423,12 @@ export const getPillarBubbleView = query({
     }
 
     // Shared rules: render even if no activity so the grantee can see
-    // the owner's plan for the month.
-    for (const rule of sharedRules) {
+    // the owner's plan for the month. Iterates `sharedRulesToRender`
+    // (deduped against `rules` and by `_id`) so a single rule produces
+    // one row and contributes its planned/realized/pending once to the
+    // pillar totals — without this, multiple grants reaching the same
+    // rule would push N rows and multiply the totals.
+    for (const rule of sharedRulesToRender) {
       if (rule.isDeleted || !rule.isActive) continue;
       const category = categoryById.get(rule.categoryId);
       const catName = category?.name ?? "Sin categoría";
@@ -483,7 +509,7 @@ export const getPillarBubbleView = query({
       Id<"finance_categories">,
       { parentId: Id<"finance_categories">; pillar: FinancePillar }
     >();
-    for (const rule of sharedRules) {
+    for (const rule of sharedRulesToRender) {
       if (rule.isDeleted || !rule.isActive) continue;
       const childCategory = categoryById.get(rule.categoryId);
       if (!childCategory) continue;
@@ -499,7 +525,7 @@ export const getPillarBubbleView = query({
       Id<"finance_categories">,
       Array<{ categoryId: Id<"finance_categories">; pillar: FinancePillar }>
     >();
-    for (const rule of sharedRules) {
+    for (const rule of sharedRulesToRender) {
       if (rule.isDeleted || !rule.isActive) continue;
       const info = sharedChildToParent.get(rule.categoryId);
       if (!info) continue;

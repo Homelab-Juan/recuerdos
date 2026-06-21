@@ -631,9 +631,24 @@ export async function loadSharedFinanceSnapshots(
   return snapshots;
 }
 
-export function collectSharedDocs<T>(
+export function collectSharedDocs<T extends { _id: string }>(
   snapshots: readonly SharedFinanceSnapshot[],
   selector: (snapshot: SharedFinanceSnapshot) => readonly T[],
 ): T[] {
-  return snapshots.flatMap((snapshot) => selector(snapshot));
+  // Dedupe by `_id` so a doc reachable through multiple grants (e.g. an
+  // account-root grant AND a category-root grant that both resolve to
+  // the same budget rule) is surfaced exactly once. The previous
+  // flatMap-only behavior caused downstream per-occurrence accumulators
+  // (notably the planned-per-category sum in the year grid) to multiply
+  // a single rule by the number of grants the grantee holds.
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const snapshot of snapshots) {
+    for (const doc of selector(snapshot)) {
+      if (seen.has(doc._id)) continue;
+      seen.add(doc._id);
+      result.push(doc);
+    }
+  }
+  return result;
 }
