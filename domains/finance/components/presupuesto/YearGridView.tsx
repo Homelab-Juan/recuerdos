@@ -95,6 +95,67 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
     });
   }, []);
 
+  // Phase 4b: focused cell state for keyboard navigation.
+  // Cells are addressed by (row=categoryId, col=monthKey).
+  // Move within the visible (non-collapsed) category list.
+  const [focusedCell, setFocusedCell] = useState<{ row: string; col: string } | null>(null);
+  // For "Enter on a focused cell opens edit mode": the cell
+  // flips to edit mode via local state, so the parent's
+  // focused cell flag is unchanged. We just expose a
+  // `onEnter` to the row that triggers a re-render via a
+  // counter — the cell's local `isEditing` opens.
+  const [, setEnterTick] = useState(0);
+  const onEnter = useCallback((cell: { row: string; col: string }) => {
+    setFocusedCell(cell);
+    setEnterTick((t) => t + 1);
+  }, []);
+
+  // Visible row order across all expanded sections. Used by
+  // the up/down handlers to walk the (row, col) grid.
+  const visibleRowOrder = useMemo(() => {
+    // We only build this after grid loads. If the grid is
+    // still loading, return [] and the handlers are no-ops.
+    if (!grid) return [];
+    const months = grid.months;
+    const firstMonthWithData = months.find((m) => {
+      const t = grid.byMonth[m];
+      return t && t.nodes.filter((n) => !n.isContainer).length > 0;
+    });
+    if (!firstMonthWithData) return [];
+    const visible = grid.byMonth[firstMonthWithData].nodes.filter(
+      (n) => !n.isContainer,
+    );
+    return PILLAR_ORDER
+      .map((pillar) => visible.filter((n) => n.pillar === pillar).map((n) => n.categoryId))
+      .flat();
+  }, [grid]);
+
+  const onMove = useCallback(
+    (
+      direction: 'left' | 'right' | 'up' | 'down',
+      from: { row: string; col: string },
+    ) => {
+      if (!grid) return;
+      if (direction === 'left' || direction === 'right') {
+        const idx = grid.months.indexOf(from.col);
+        const next = direction === 'left' ? idx - 1 : idx + 1;
+        if (next < 0 || next >= grid.months.length) return;
+        setFocusedCell({ row: from.row, col: grid.months[next] });
+        return;
+      }
+      // up/down: walk the visible row order
+      const rowIdx = visibleRowOrder.indexOf(from.row);
+      if (rowIdx < 0) return;
+      const nextRow = direction === 'up' ? rowIdx - 1 : rowIdx + 1;
+      if (nextRow < 0 || nextRow >= visibleRowOrder.length) return;
+      setFocusedCell({
+        row: visibleRowOrder[nextRow],
+        col: from.col,
+      });
+    },
+    [grid, visibleRowOrder],
+  );
+
   // Loading: render a muted placeholder grid. The codebase has
   // no `Skeleton` primitive; the "Cargando..." text is the
   // closest existing pattern. For the year grid, a centered
@@ -317,6 +378,9 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
                           grid={grid}
                           recurring={recurring}
                           currentMonthKey={grid.today.slice(0, 7)}
+                          focusedCell={focusedCell}
+                          onMove={onMove}
+                          onEnter={onEnter}
                         />
                       ))
                     : null}
@@ -338,11 +402,17 @@ function CategoryRow({
   grid,
   recurring,
   currentMonthKey,
+  focusedCell,
+  onMove,
+  onEnter,
 }: {
   node: BudgetTreeNode;
   grid: NonNullable<ReturnType<typeof useBudgetYearGrid>['grid']>;
   recurring: NonNullable<ReturnType<typeof useRecurringYearGrid>['recurring']> | undefined;
   currentMonthKey: string;
+  focusedCell: { row: string; col: string } | null;
+  onMove: (direction: 'left' | 'right' | 'up' | 'down', from: { row: string; col: string }) => void;
+  onEnter: (cell: { row: string; col: string }) => void;
 }) {
   const { colors } = useTheme();
   let yearTotal = 0;
@@ -357,6 +427,7 @@ function CategoryRow({
         const recurringAmount =
           recurring?.byCategoryMonth[node.categoryId]?.[m] ?? 0;
         const pillar = (node.pillar ?? 'expense') as Pillar;
+        const cellKey = { row: node.categoryId, col: m };
         return (
           <EditableBudgetCell
             key={m}
@@ -366,6 +437,11 @@ function CategoryRow({
             liveAmount={planned}
             recurringAmount={recurringAmount}
             isCurrent={isCurrent}
+            isFocused={
+              focusedCell?.row === cellKey.row && focusedCell?.col === cellKey.col
+            }
+            onMove={(direction) => onMove(direction, cellKey)}
+            onEnter={() => onEnter(cellKey)}
           />
         );
       })}

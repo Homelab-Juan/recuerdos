@@ -44,6 +44,13 @@ export type EditableBudgetCellProps = {
   recurringAmount?: number;
   /** Visual variant flags. */
   isCurrent?: boolean;
+  /** Whether this cell is the focused cell in the year grid. */
+  isFocused?: boolean;
+  /** Arrow-key handler (Phase 4b). The cell invokes this for
+   *  ←/→/↑/↓ when it has focus. */
+  onMove?: (direction: 'left' | 'right' | 'up' | 'down') => void;
+  /** Enter on an idle, focused cell (Phase 4b) — opens edit. */
+  onEnter?: () => void;
 };
 
 const RECURRING_PREFIX = 'finance.year_grid_recurring_prefix';
@@ -55,6 +62,9 @@ export function EditableBudgetCell({
   liveAmount,
   recurringAmount = 0,
   isCurrent = false,
+  isFocused = false,
+  onMove,
+  onEnter,
 }: EditableBudgetCellProps) {
   const { colors } = useTheme();
   const { scope, groupId, getScopeQueryParams } = useFinanceScope();
@@ -253,34 +263,79 @@ export function EditableBudgetCell({
     );
   }
 
+  // The outer wrapper accepts focus and key events (web
+  // only). On mobile, the cell is reachable via tap; the
+  // parent grid's focus state is advanced by the tap.
+  // The web-only `focusable` / `onKeyDown` props are not in
+  // RN's `View` type — they're applied at runtime in the
+  // web build. We wrap the View in a `View` with a single
+  // child and pass the web-only props through a type
+  // assertion at the spread point.
+  const webOnlyProps = onMove
+    ? ({
+        focusable: true,
+        onKeyDown: (e: { nativeEvent: { key: string; preventDefault: () => void } }) => {
+          const k = e.nativeEvent.key;
+          if (k === 'ArrowLeft') {
+            e.nativeEvent.preventDefault();
+            onMove('left');
+          } else if (k === 'ArrowRight') {
+            e.nativeEvent.preventDefault();
+            onMove('right');
+          } else if (k === 'ArrowUp') {
+            e.nativeEvent.preventDefault();
+            onMove('up');
+          } else if (k === 'ArrowDown') {
+            e.nativeEvent.preventDefault();
+            onMove('down');
+          } else if (k === 'Enter' && onEnter) {
+            e.nativeEvent.preventDefault();
+            onEnter();
+          }
+        },
+      })
+    : null;
+
   return (
-    <Pressable
-      onPress={beginEdit}
+    <View
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      {...(webOnlyProps as any)}
       style={[
         styles.cell,
         {
-          borderColor: isCurrent ? colors.primary : colors.border,
-          borderLeftWidth: isCurrent ? 2 : 1,
-          borderRightWidth: isCurrent ? 2 : 1,
+          borderColor: isFocused
+            ? colors.primary
+            : isCurrent
+              ? colors.primary
+              : colors.border,
+          borderLeftWidth: isFocused ? 2 : isCurrent ? 2 : 1,
+          borderRightWidth: isFocused ? 2 : isCurrent ? 2 : 1,
+          borderTopWidth: isFocused ? 2 : 1,
+          borderBottomWidth: isFocused ? 2 : 1,
         },
       ]}
-      accessibilityRole="button"
-      accessibilityLabel={t('finance.year_grid_cell_a11y')
-        .replace('{category}', '')
-        .replace('{month}', monthKey)
-        .replace('{amount}', formatCellAmount(liveAmount))}
     >
-      <View style={styles.cellInner}>
-        <Body align="center" style={styles.cellText}>
-          {formatCellAmount(displayAmount)}
-        </Body>
-        {recurringAmount > 0 ? (
-          <Micro align="center" color="subtext" numberOfLines={1}>
-            {t(RECURRING_PREFIX)} {formatCellAmount(recurringAmount)}
-          </Micro>
-        ) : null}
-      </View>
-    </Pressable>
+      <Pressable
+        onPress={beginEdit}
+        style={styles.cellPressable}
+        accessibilityRole="button"
+        accessibilityLabel={t('finance.year_grid_cell_a11y')
+          .replace('{category}', '')
+          .replace('{month}', monthKey)
+          .replace('{amount}', formatCellAmount(liveAmount))}
+      >
+        <View style={styles.cellInner}>
+          <Body align="center" style={styles.cellText}>
+            {formatCellAmount(displayAmount)}
+          </Body>
+          {recurringAmount > 0 ? (
+            <Micro align="center" color="subtext" numberOfLines={1}>
+              {t(RECURRING_PREFIX)} {formatCellAmount(recurringAmount)}
+            </Micro>
+          ) : null}
+        </View>
+      </Pressable>
+    </View>
   );
 }
 
@@ -292,6 +347,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderRightWidth: 1,
     paddingHorizontal: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cellPressable: {
+    flex: 1,
+    width: '100%',
     justifyContent: 'center',
     alignItems: 'center',
   },
