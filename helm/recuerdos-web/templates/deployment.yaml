@@ -77,17 +77,12 @@ spec:
               mountPath: /var/run
             - name: nginx-tmp
               mountPath: /tmp
-            - name: nginx-html
-              mountPath: /usr/share/nginx/html
-              readOnly: true
       volumes:
         - name: nginx-cache
           emptyDir: {}
         - name: nginx-run
           emptyDir: {}
         - name: nginx-tmp
-          emptyDir: {}
-        - name: nginx-html
           emptyDir: {}
       {{- with .Values.nodeSelector }}
       nodeSelector:
