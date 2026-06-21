@@ -20,7 +20,7 @@
 //   - Current-month column is highlighted via a 2px border
 //     using --color-primary.
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -81,9 +81,18 @@ export type YearGridViewProps = {
 
 export function YearGridView({ year: yearArg }: YearGridViewProps) {
   const { colors } = useTheme();
-  const { grid, isLoading } = useBudgetYearGrid(yearArg);
-  const { recurring } = useRecurringYearGrid(yearArg);
-  const { loans } = useFinanceLoansSummary(yearArg);
+  // The year selector is local state; defaults to the
+  // current year. Stays in sync with `yearArg` if a
+  // parent ever drives the year explicitly (e.g. a
+  // future "compare with last year" feature).
+  const [year, setYear] = useState<number>(yearArg ?? new Date().getFullYear());
+  useEffect(() => {
+    if (yearArg !== undefined) setYear(yearArg);
+  }, [yearArg]);
+
+  const { grid, isLoading } = useBudgetYearGrid(year);
+  const { recurring } = useRecurringYearGrid(year);
+  const { loans } = useFinanceLoansSummary(year);
 
   const [collapsed, setCollapsed] = useState<Set<Pillar>>(new Set());
   const togglePillar = useCallback((pillar: Pillar) => {
@@ -94,6 +103,24 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
       return next;
     });
   }, []);
+
+  const goPrevYear = useCallback(() => setYear((y) => y - 1), []);
+  const goNextYear = useCallback(() => setYear((y) => y + 1), []);
+
+  // Phase 5: track horizontal scroll position so the
+  // sticky left column gets a subtle shadow when the user
+  // has scrolled right (visual cue that there's more
+  // content to the right). The `onScroll` callback is
+  // fired only on web for non-`Animated` ScrollViews, so
+  // this is a web-only effect; mobile has no horizontal
+  // scroll on this view (single column on narrow screens).
+  const [scrollX, setScrollX] = useState(0);
+  const onScroll = useCallback(
+    (e: { nativeEvent: { contentOffset: { x: number } } }) => {
+      setScrollX(e.nativeEvent.contentOffset.x);
+    },
+    [],
+  );
 
   // Phase 4b: focused cell state for keyboard navigation.
   // Cells are addressed by (row=categoryId, col=monthKey).
@@ -207,15 +234,61 @@ export function YearGridView({ year: yearArg }: YearGridViewProps) {
 
   return (
     <View style={styles.container}>
+      <View
+        style={[
+          styles.yearSelector,
+          { borderColor: colors.border, backgroundColor: colors.card },
+        ]}
+      >
+        <Pressable
+          onPress={goPrevYear}
+          style={styles.yearArrow}
+          accessibilityLabel={t('finance.year_grid_year_picker_label')}
+        >
+          <Body color="subtext" style={styles.yearArrowText}>
+            {'\u2039'}
+          </Body>
+        </Pressable>
+        <View style={styles.yearLabelContainer}>
+          <Body style={styles.yearLabel}>{year}</Body>
+        </View>
+        <Pressable
+          onPress={goNextYear}
+          style={styles.yearArrow}
+          accessibilityLabel={t('finance.year_grid_year_picker_label')}
+        >
+          <Body color="subtext" style={styles.yearArrowText}>
+            {'\u203A'}
+          </Body>
+        </Pressable>
+      </View>
       <SummaryBlock grid={grid} loans={loans} />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={styles.scrollContent}
       >
         <View style={styles.matrix}>
-          {/* Sticky left column: category name + year-total header */}
-          <View>
+          {/* Sticky left column: category name + year-total header.
+              A subtle right-edge shadow appears when the user
+              has scrolled right, indicating more content to
+              the right. */}
+          <View
+            style={
+              scrollX > 8
+                ? {
+                    shadowColor: '#000',
+                    shadowOpacity: 0.12,
+                    shadowRadius: 4,
+                    shadowOffset: { width: 2, height: 0 },
+                    elevation: 2,
+                    zIndex: 1,
+                  }
+                : undefined
+            }
+          >
             <View
               style={[
                 styles.cornerCell,
@@ -565,6 +638,35 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 4,
+  },
+  yearSelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  yearArrow: {
+    width: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+  },
+  yearArrowText: {
+    fontWeight: '700',
+    fontSize: 18,
+  },
+  yearLabelContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  yearLabel: {
+    fontWeight: '700',
+    fontSize: 16,
   },
   matrix: {
     flexDirection: 'row',
