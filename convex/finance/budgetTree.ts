@@ -408,6 +408,33 @@ function buildTreeForMonth(
       materializedByRecurring.add(tx.recurringId);
     }
   }
+  // Third pass for `pillarByCategory` (deferred from the
+  // rules/tx pass above so the `accountTypeMap` and
+  // `materializedByRecurring` gates are available). A category
+  // with no rule and no transaction but with an active recurring
+  // (e.g. a freshly-created loan-linked recurring on a brand-new
+  // category) needs the recurring's `kind` to seed its pillar —
+  // otherwise the children filter (`n.pillar === pillar`) drops
+  // the node from the pillar list and the loan's cuota never
+  // surfaces as a child card. A materialized recurring has a
+  // real tx and would have been picked up by the most-recent-tx
+  // pass above, so we skip those.
+  //
+  // No `expectedOccurrencesInMonth` gate here: that helper is a
+  // "pending" semantic (counts only occurrences still ahead of
+  // `today`) and would drop a monthly recurring whose dayOfMonth
+  // has already passed this month. Pillar classification is a
+  // structural property of the category — if there's an active
+  // recurring on an accessible account, the category belongs to
+  // that pillar.
+  for (const r of allRecurrings) {
+    if (r.isDeleted || !r.isActive) continue;
+    if (pillarByCategory.has(r.categoryId)) continue;
+    if (!accountTypeMap.has(r.accountId)) continue;
+    if (materializedByRecurring.has(r._id)) continue;
+    if (r.kind !== "income" && r.kind !== "expense") continue;
+    pillarByCategory.set(r.categoryId, r.kind);
+  }
   const pendingByCategory = new Map<Id<"finance_categories">, number>();
   for (const r of allRecurrings) {
     if (r.isDeleted || !r.isActive) continue;
@@ -554,8 +581,12 @@ function buildTreeForMonth(
     if (r.isDeleted || !r.isActive) continue;
     if (!accountTypeMap.has(r.accountId)) continue;
     if (materializedByRecurring.has(r._id)) continue;
-    const occurrences = expectedOccurrencesInMonth(r, monthKey, today);
-    if (occurrences === 0) continue;
+    // No `expectedOccurrencesInMonth` gate: that helper is a
+    // "pending" semantic (counts only occurrences still ahead of
+    // `today`) and would drop a monthly recurring whose dayOfMonth
+    // has already passed this month. For set membership we just
+    // need to know whether the category has an active recurring
+    // on an accessible account.
     if (r.kind === "income") {
       incomeCategoryIds.add(r.categoryId);
     } else {

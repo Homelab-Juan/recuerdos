@@ -1240,5 +1240,25 @@ describe("getBudgetTree (bubble redesign)", () => {
     // the "as if already realized" semantic for pending).
     expect(result.byCategoryId[prestamoId]!.realized).toBeLessThanOrEqual(0);
     expect(result.byCategoryId[cocheId]!.realized).toBeLessThanOrEqual(0);
+    // Pillar assignment: the loan's category must be classified
+    // as `expense` so the children filter (`n.pillar ===
+    // pillar`) surfaces it in the pillar list. Without the
+    // recurrings pass in `pillarByCategory`, the category has
+    // no rule and no tx and would be filtered out of the
+    // Gastos list.
+    expect(result.byCategoryId[prestamoId]!.pillar).toBe("expense");
+    // The parent `coche` inherits its pillar from the first
+    // descendant (the descendant pass at line ~496), so it's
+    // classified as expense even though it has no direct items.
+    expect(result.byCategoryId[cocheId]!.pillar).toBe("expense");
+    // And the loan's category must be in the engine's
+    // `expenseCategoryIds` set so the pillar list's
+    // `pillarCategoryIds` filter includes it. The parent `coche`
+    // is NOT in the set (it has no direct items, only children
+    // with items), but that's fine — the drill-in view shows
+    // the parent as the base, and the children filter checks
+    // each child's membership, not the parent's.
+    expect(result.expenseCategoryIds).toContain(prestamoId);
+    expect(result.expenseCategoryIds).not.toContain(cocheId);
   });
 });
