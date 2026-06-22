@@ -459,7 +459,7 @@ const en = {
     loan_principal_paid: "Principal paid",
     loan_interest_paid: "Interest paid",
     loan_installments_remaining: "Installments remaining",
-    loan_years_months: "{years}y {months}m",
+    loan_years_months: "{months}m | {years}y {remMonths}m",
     loan_months_only: "{months}m",
     loan_interest_by_year: "Interest by year",
     loan_fees_by_year: "Fees by year",

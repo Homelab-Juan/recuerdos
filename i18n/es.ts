@@ -459,7 +459,7 @@ const es = {
     loan_principal_paid: "Capital amortizado",
     loan_interest_paid: "Intereses pagados",
     loan_installments_remaining: "Cuotas restantes",
-    loan_years_months: "{years}y {months}m",
+    loan_years_months: "{months}m | {years}a {remMonths}m",
     loan_months_only: "{months}m",
     loan_interest_by_year: "Intereses por año",
     loan_fees_by_year: "Comisiones por año",

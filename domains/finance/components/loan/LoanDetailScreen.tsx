@@ -57,13 +57,16 @@ function isVariable(loan: LoanDetail): boolean {
 }
 
 /**
- * Format a months count as "Xy Ym" (years + remaining months) or
- * "Xm" when the count is less than 12 months. i18n'd — the
- * "y" / "m" suffixes are part of the translation key so
- * non-Latin locales can override them.
+ * Format a months count as "Xm | Ya Zm" (es: "a" for año) /
+ * "Xm | Yy Zm" (en: "y" for year), or just "Xm" when the count
+ * is less than 12 months. i18n'd — the "a" / "y" / "m" suffixes
+ * are part of the translation key so non-Latin locales can
+ * override them. The leading "{months}m" carries the precise
+ * month count alongside the rounded year+month form so the
+ * user always sees the exact number too.
  *
  * Examples (es):
- *   formatYearsMonths(83)  → "6y 11m"
+ *   formatYearsMonths(83)  → "83m | 6a 11m"
  *   formatYearsMonths(7)   → "7m"
  *   formatYearsMonths(0)   → "0m"
  */
@@ -71,7 +74,7 @@ function formatYearsMonths(months: number): string {
   if (months < 12) return t('finance.loan_months_only', { months });
   const years = Math.floor(months / 12);
   const rem = months % 12;
-  return t('finance.loan_years_months', { years, months: rem });
+  return t('finance.loan_years_months', { months, years, remMonths: rem });
 }
 
 export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {

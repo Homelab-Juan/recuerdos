@@ -126,13 +126,21 @@ describe("LoanDetailScreen progress + years/months", () => {
     expect(content).not.toMatch(/value=\{`\$\{installmentsRemaining\}`\}/);
   });
 
-  it("formatYearsMonths converts 83 months to '6y 11m' and 7 months to '7m' (es)", () => {
-    // The i18n strings drive the format — `loan_years_months`
-    // is "{years}y {months}m" and `loan_months_only` is "{months}m".
-    // We pin the SUFFIXES (y / m) and the variables so a
-    // refactor can't accidentally change the format.
-    const content = fs.readFileSync(ES_I18N, "utf-8");
-    expect(content).toMatch(/loan_years_months:\s*"\{years\}y \{months\}m"/);
-    expect(content).toMatch(/loan_months_only:\s*"\{months\}m"/);
+  it("formatYearsMonths converts 83 months to '83m | 6a 11m' (es) and '83m | 6y 11m' (en)", () => {
+    // The i18n strings drive the format. Spanish uses "a"
+    // (año) and English uses "y" (year). The leading
+    // "{months}m" carries the precise count alongside the
+    // rounded year+month form.
+    const es = fs.readFileSync(ES_I18N, "utf-8");
+    const en = fs.readFileSync(EN_I18N, "utf-8");
+    expect(es).toMatch(
+      /loan_years_months:\s*"\{months\}m \| \{years\}a \{remMonths\}m"/,
+    );
+    expect(en).toMatch(
+      /loan_years_months:\s*"\{months\}m \| \{years\}y \{remMonths\}m"/,
+    );
+    // The < 12 months branch is just "Xm" (no year prefix).
+    expect(es).toMatch(/loan_months_only:\s*"\{months\}m"/);
+    expect(en).toMatch(/loan_months_only:\s*"\{months\}m"/);
   });
 });
