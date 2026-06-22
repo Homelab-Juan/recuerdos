@@ -1222,6 +1222,27 @@ describe("getBudgetTree (bubble redesign)", () => {
     );
     await t.run(async (ctx) => {
       await ctx.db.patch(loanId, { recurringId });
+      // Cron has materialized the June 1 installment as a real
+      // transaction. This is the production case: the loan's
+      // cuota is in BOTH `plannedByCategory` (auto-budget) and
+      // `realizedByCategory` (the materialized tx), and the
+      // coche parent's R must aggregate it.
+      await ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        categoryId: prestamoId,
+        recurringId,
+        loanId,
+        name: "Car Loan",
+        amount: 232.11,
+        kind: "expense",
+        dayKey: "2026-06-01",
+        occurredAt: 0,
+        source: "auto",
+        deletedAt: undefined,
+        createdAt: 0,
+        updatedAt: 0,
+      });
     });
 
     // The engine should expose the loan's cuota in P and
@@ -1238,8 +1259,11 @@ describe("getBudgetTree (bubble redesign)", () => {
     expect(result.byCategoryId[cocheId]!.planned).toBe(-232.11);
     // PENDIENTE and PLANNED mirror each other (the engine uses
     // the "as if already realized" semantic for pending).
-    expect(result.byCategoryId[prestamoId]!.realized).toBeLessThanOrEqual(0);
-    expect(result.byCategoryId[cocheId]!.realized).toBeLessThanOrEqual(0);
+    // The cron has materialized the June 1 installment, so the
+    // loan's category R is -232,11 (the materialized tx) and
+    // the coche parent's R must aggregate it.
+    expect(result.byCategoryId[prestamoId]!.realized).toBe(-232.11);
+    expect(result.byCategoryId[cocheId]!.realized).toBe(-232.11);
     // Pillar assignment: the loan's category must be classified
     // as `expense` so the children filter (`n.pillar ===
     // pillar`) surfaces it in the pillar list. Without the

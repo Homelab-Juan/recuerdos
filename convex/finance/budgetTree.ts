@@ -451,29 +451,30 @@ function buildTreeForMonth(
 
   // Auto-budget for loan-linked recurrings: a loan's monthly
   // cuota is what the user owes, so it should appear as a
-  // planned (P) amount for the loan's category. This is the
+  // planned (P) amount for the loan's category — and (if the
+  // category is a subcategory of a parent) for the parent too
+  // via the descendant-aggregate pass below. This is the
   // loan-side counterpart to the pending-recurring contribution
-  // above: the PENDIENTE contributes the same amount to R (until
-  // the cron writes the real transaction), and this contributes
-  // the same amount to P. Together they make the budget bubble
-  // show "Real / Planificado" with the loan's cuota in both
-  // columns for the loan's category — and (if the loan's
-  // category is a subcategory of a parent) for the parent too.
+  // above: PENDIENTE contributes the cuota to R until the cron
+  // writes the real transaction, and this contributes the
+  // cuota to P regardless of materialization status.
   //
-  // Skip the loan's cuota if it has already been materialized
-  // this month (the user has effectively paid it; the
-  // `realized` R already includes the real transaction, so
-  // adding it to P would double-count against the budget
-  // envelope).
+  // The `materializedByRecurring` gate is intentionally NOT
+  // applied here. P is the user's BUDGET for the cuota — it
+  // doesn't change when the cron materializes the tx. Only R
+  // changes (realized replaces pending). Skipping materialized
+  // recurrings here would make P drop to 0 the moment the cron
+  // writes the real transaction, which is wrong: the user
+  // still owes the cuota for the rest of the term, and the
+  // budget envelope should reflect that.
   //
-  // Runs BEFORE the aggregate computation below so the coche
-  // bubble's `planned` (which is the sum of `plannedByCategory`
-  // over the descendant set) already includes the loan's cuota.
+  // Runs BEFORE the aggregate computation so the coche
+  // bubble's `planned` (the sum of `plannedByCategory` over
+  // the descendant set) already includes the loan's cuota.
   for (const r of allRecurrings) {
     if (r.isDeleted || !r.isActive) continue;
     if (!r.loanId) continue;
     if (!accountTypeMap.has(r.accountId)) continue;
-    if (materializedByRecurring.has(r._id)) continue;
     const amount = r.kind === "income" ? r.amount : -r.amount;
     plannedByCategory.set(
       r.categoryId,

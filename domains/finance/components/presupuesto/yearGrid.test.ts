@@ -18,8 +18,8 @@ describe('formatCellAmount (year-grid cell renderer)', () => {
     expect(formatCellAmount(12.5)).toBe('12,50 €');
   });
 
-  it('renders negative amounts with a leading minus', () => {
-    expect(formatCellAmount(-50)).toBe('-50,00 €');
+  it('renders negative amounts as absolute (no sign)', () => {
+    expect(formatCellAmount(-50)).toBe('50,00 €');
   });
 });
 

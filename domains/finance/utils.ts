@@ -32,9 +32,13 @@ function formatFinanceAbsoluteAmount(value: number): string {
 }
 
 export function formatFinanceAmount(value: number): string {
-  const abs = formatFinanceAbsoluteAmount(value);
-  const sign = value < 0 ? '-' : '';
-  return `${sign}${abs} €`;
+  // Render the magnitude only — the sign is implied by the
+  // context (P vs R, income vs expense, budget vs realized,
+  // etc.) and the bare number reads cleaner in a dense list /
+  // bubble / pillar card. Use `formatFinanceSignedAmount` or
+  // `formatFinanceTransactionAmount` when the sign is
+  // semantically required (e.g. ledger rows, inline ±delta).
+  return `${formatFinanceAbsoluteAmount(value)} €`;
 }
 
 /**
@@ -50,17 +54,11 @@ export function formatCellAmount(value: number): string {
 }
 
 export function formatFinanceSignedAmount(value: number): string {
-  const abs = formatFinanceAbsoluteAmount(value);
-  if (value > 0) return `+${abs} €`;
-  if (value < 0) return `-${abs} €`;
-  return `0,00 €`;
+  return `${formatFinanceAbsoluteAmount(value)} €`;
 }
 
 export function formatFinanceTransactionAmount(amount: number, kind: FinanceTransactionKind): string {
-  const abs = formatFinanceAbsoluteAmount(amount);
-  if (kind === 'income') return `+${abs} €`;
-  if (kind === 'expense') return `-${abs} €`;
-  return `${abs} €`;
+  return `${formatFinanceAbsoluteAmount(amount)} €`;
 }
 
 export function formatFinanceMonthLabel(monthKey: string, format: 'short' | 'long' | 'picker' = 'long'): string {
