@@ -1,60 +1,49 @@
 import { getLocale, t } from '@/i18n';
-import { Body, Button, Chip, Input } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
-import { Body as Text } from '@/ui/components/Typography';
-import React, { useMemo, useState } from 'react';
-import { Pressable, useWindowDimensions, View } from 'react-native';
-
-import type { UseLoanFormReturn } from '../../hooks/useLoanForm';
-import type { RecurringFrequency } from '../../hooks/useRecurringForm';
+import { Body, Input, Caption } from '@/ui/components';
 import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
-import { FieldRow } from '@/ui/components/sheets/FieldRow';
 import { PickerField } from '@/ui/components/sheets/PickerField';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { useTheme } from '@/ui/theme';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
 
-const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
-  { value: 'daily', label: t('finance.frequency_daily') },
-  { value: 'weekly', label: t('finance.frequency_weekly') },
-  { value: 'semiMonthly', label: t('finance.frequency_semiMonthly') },
-  { value: 'monthly', label: t('finance.frequency_monthly') },
-  { value: 'intervalMonths', label: t('finance.frequency_intervalMonths') },
-  { value: 'yearly', label: t('finance.frequency_yearly') },
-  { value: 'intervalYears', label: t('finance.frequency_intervalYears') },
-];
-
-const DAY_OF_WEEK_OPTIONS = [
-  { value: '1', label: t('finance.monday') },
-  { value: '2', label: t('finance.tuesday') },
-  { value: '3', label: t('finance.wednesday') },
-  { value: '4', label: t('finance.thursday') },
-  { value: '5', label: t('finance.friday') },
-  { value: '6', label: t('finance.saturday') },
-  { value: '0', label: t('finance.sunday') },
-];
-
-const MONTH_OPTIONS = [
-  { value: '1', label: t('finance.january') },
-  { value: '2', label: t('finance.february') },
-  { value: '3', label: t('finance.march') },
-  { value: '4', label: t('finance.april') },
-  { value: '5', label: t('finance.may') },
-  { value: '6', label: t('finance.june') },
-  { value: '7', label: t('finance.july') },
-  { value: '8', label: t('finance.august') },
-  { value: '9', label: t('finance.september') },
-  { value: '10', label: t('finance.october') },
-  { value: '11', label: t('finance.november') },
-  { value: '12', label: t('finance.december') },
-];
+import { dayDiff } from '../../../../convex/shared/dateUtils';
+import { frenchInstallment, proratedFirstInstallment } from '../../../../convex/finance/loanMath';
+import type { UseLoanFormReturn } from '../../hooks/useLoanForm';
 
 type LoanFormModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseLoanFormReturn;
   accounts?: { id: string; name: string }[];
-  categories?: { id: string; name: string }[];
+  /**
+   * Flattened category tree (depth-first). Each row may carry an
+   * optional `depth` (0 = root) so the picker can indent
+   * subcategories — same UX as Movimientos.
+   */
+  categories?: { id: string; name: string; depth?: number }[];
+  /**
+   * Read-only loan summary, rendered in edit mode so the user
+   * can see how much has been paid (and how much of that was
+   * interest) before saving. Only the detail screen has this
+   * data readily available — when the modal is opened from
+   * elsewhere (e.g. the planning tab list), this prop is
+   * omitted and the Resumen block is hidden.
+   */
+  summary?: { totalPaid: number; totalInterest: number };
+  /**
+   * The loan's stored `currentInstallment` — what the user
+   * actually pays today. Shown in the live-preview block on
+   * edit UNTIL the user types in any field that affects the
+   * engine (principal / rate / term / startDate / paymentDay).
+   * This mirrors the same principle as the `updateLoan` server-
+   * side check: opening the form must never trigger a silent
+   * recompute, only actual user-driven changes do. Create mode
+   * ignores this prop (there's no stored installment yet).
+   */
+  initialInstallment?: number;
 };
 
 function formatNumberInput(value: string): string {
@@ -71,59 +60,81 @@ function formatNumberInput(value: string): string {
   return decPart !== undefined ? `${formattedInt}${decimalSep}${decPart}` : formattedInt;
 }
 
-function calculateMonthlyPayment(principal: number, annualRate: number, months: number): number | null {
-  if (principal <= 0 || months <= 0) return null;
-  if (annualRate === 0) return principal / months;
-  const monthlyRate = annualRate / 100 / 12;
-  const factor = Math.pow(1 + monthlyRate, months);
-  if (!Number.isFinite(factor)) return null;
-  return principal * (monthlyRate * factor) / (factor - 1);
+function formatCurrency(amount: number): string {
+  const locale = getLocale();
+  return new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-US', {
+    style: 'currency',
+    currency: 'EUR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
 }
 
-export function LoanFormModal({ visible, onClose, form, accounts, categories }: LoanFormModalProps) {
+const RATE_TYPE_OPTIONS = [
+  { value: 'fixed' as const, label: t('finance.loan_kind_fixed') },
+  { value: 'variable' as const, label: t('finance.loan_kind_variable') },
+  { value: 'mixed' as const, label: t('finance.loan_kind_mixed') },
+];
+
+export function LoanFormModal({ visible, onClose, form, accounts, categories, summary, initialInstallment }: LoanFormModalProps) {
   const { colors, tokens } = useTheme();
   const isReadOnly = form.isEditing && !form.isOwned;
 
-  const displayPrincipal = formatNumberInput(form.principal);
+  // Local "touched" flag for the first-installment override field.
+  // When false, the input displays the engine's TIN/365 × days
+  // estimate (or the stored override on edit). When true, it
+  // displays whatever the user has typed. The "Restablecer" link
+  // resets this flag and clears the form field, sending `null` on
+  // save (which clears the stored override).
+  const [overrideTouched, setOverrideTouched] = useState(false);
 
-  const handlePrincipalChange = (text: string) => {
-    const locale = getLocale();
-    const cleaned = text.replace(/[^0-9.,]/g, '');
-    const normalized = locale === 'es'
-      ? cleaned.replace(/\./g, '').replace(',', '.')
-      : cleaned.replace(/,/g, '');
-    form.setPrincipal(normalized);
-  };
+  // Local "touched" flag for the live-installment-preview block.
+  // When false (the user hasn't typed in any engine-affecting
+  // field), the preview shows the stored `currentInstallment` (the
+  // value the user actually pays today). When true (the user has
+  // typed in principal / rate / term / startDate / paymentDay),
+  // the preview switches to live-recompute so the user sees what
+  // the new value would be before they save. Reset when the modal
+  // opens so the "untouched" state is the default.
+  const [previewTouched, setPreviewTouched] = useState(false);
+  useEffect(() => {
+    if (visible) setPreviewTouched(false);
+  }, [visible]);
 
-  const accentColor = form.type === 'internal' ? colors.successSoft : colors.actionEdit;
-
-  const normalizedAccounts = useMemo(
-    () =>
-      (accounts ?? []).map((acc) => ({
-        ...acc,
-        name: form.displayAccountName(acc.name),
-      })),
-    [accounts, form],
-  );
-
-  const monthlyPayment = useMemo(() => {
+  // Live preview of the engine output (first prorated installment +
+  // regular French installment). Updates as the user types.
+  const preview = useMemo(() => {
     const principal = Number.parseFloat(form.principal.replace(',', '.'));
-    const rate = Number.parseFloat(form.interestRate.replace(',', '.'));
-    const months = Number.parseInt(form.termMonths, 10);
-    if (!Number.isFinite(principal) || !Number.isFinite(rate) || !Number.isFinite(months)) return null;
-    return calculateMonthlyPayment(principal, rate, months);
-  }, [form.principal, form.interestRate, form.termMonths]);
-
-  const paymentDisplay = useMemo(() => {
-    if (monthlyPayment === null) return null;
-    const locale = getLocale();
-    return new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-US', {
-      style: 'currency',
-      currency: 'EUR',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(monthlyPayment);
-  }, [monthlyPayment]);
+    const rate = Number.parseFloat(form.initialRate.replace(',', '.'));
+    const term = Number.parseInt(form.termMonths, 10);
+    const day = Number.parseInt(form.paymentDay, 10);
+    if (!Number.isFinite(principal) || principal <= 0) return null;
+    if (!Number.isFinite(rate) || rate < 0) return null;
+    if (!Number.isFinite(term) || term <= 0) return null;
+    if (!Number.isFinite(day) || day < 0 || day > 31) return null;
+    try {
+      const prorated = proratedFirstInstallment({
+        principal,
+        annualRate: rate,
+        termMonths: term,
+        startDate: form.startDate,
+        paymentDay: day,
+      });
+      const regular = frenchInstallment(principal, rate, term);
+      const partialDays = prorated.firstInstallmentDayKey
+        ? dayDiff(form.startDate, prorated.firstInstallmentDayKey)
+        : 0;
+      return {
+        firstInstallment: prorated.amount,
+        firstInstallmentDayKey: prorated.firstInstallmentDayKey,
+        regularInstallment: regular,
+        prorated: prorated.amount !== regular,
+        partialDays,
+      };
+    } catch {
+      return null;
+    }
+  }, [form.principal, form.initialRate, form.termMonths, form.paymentDay, form.startDate]);
 
   const getTitle = () => {
     if (!form.isEditing) return t('finance.add_loan');
@@ -132,6 +143,48 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
   };
 
   const showDelete = form.isEditing && form.isOwned;
+
+  // Conditional fields per rate type (see §4.2 of the plan).
+  // - mixedFixedMonths: only when rateType === 'mixed'.
+  // - First-installment override: only when there's a proration
+  //   (startDate doesn't align with paymentDay). The field defaults
+  //   to the engine's TIN/365 × days estimate and is user-editable
+  //   for cases like value-date lag.
+  const showMixedMonths = form.rateType === 'mixed';
+  const showProratedPreview = preview?.prorated === true;
+
+  // The override input's displayed value:
+  //   - When the user has typed (overrideTouched): the form's value.
+  //   - When the user hasn't typed:
+  //       - On edit with a stored override: the form's value.
+  //       - Otherwise: the engine's TIN/365 × days estimate (as a
+  //         friendly default the user can override).
+  const overrideDisplayValue = overrideTouched
+    ? form.firstInstallmentOverride
+    : form.firstInstallmentOverride ||
+      (preview && showProratedPreview ? String(preview.firstInstallment) : '');
+
+  const handleOverrideChange = (text: string) => {
+    setOverrideTouched(true);
+    form.setFirstInstallmentOverride(text);
+  };
+
+  const handleOverrideReset = () => {
+    setOverrideTouched(false);
+    form.setFirstInstallmentOverride('');
+  };
+
+  const showResetButton =
+    overrideTouched || (form.firstInstallmentOverride !== '' && form.isEditing);
+  // `hasStoredOverride` is the form's truth at the moment the modal
+  // rendered: did the form have a non-empty override before the
+  // user touched anything? `overrideTouched` is intentionally
+  // excluded — once the user types, the helper switches to the
+  // "you're editing" variant. Until then, the helper mirrors the
+  // stored value to avoid the user thinking the engine's default
+  // is their saved amount.
+  const hasStoredOverride =
+    form.firstInstallmentOverride !== '' && form.isEditing;
 
   return (
     <Sheet
@@ -169,15 +222,24 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
         <Input
           value={form.name}
           onChangeText={form.setName}
-          placeholder="Préstamo coche"
+          placeholder={t('finance.loan_name')}
           editable={!isReadOnly}
         />
       </SheetSection>
 
       <SheetSection label={t('finance.principal')}>
         <Input
-          value={displayPrincipal}
-          onChangeText={handlePrincipalChange}
+          value={formatNumberInput(form.principal)}
+          onChangeText={(text) => {
+            const locale = getLocale();
+            const cleaned = text.replace(/[^0-9.,]/g, '');
+            const normalized =
+              locale === 'es'
+                ? cleaned.replace(/\./g, '').replace(',', '.')
+                : cleaned.replace(/,/g, '');
+            form.setPrincipal(normalized);
+            setPreviewTouched(true);
+          }}
           placeholder="10000"
           keyboardType="decimal-pad"
           editable={!isReadOnly}
@@ -187,8 +249,11 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
 
       <SheetSection label={t('finance.loan_interest_rate')}>
         <Input
-          value={form.interestRate}
-          onChangeText={form.setInterestRate}
+          value={form.initialRate}
+          onChangeText={(text) => {
+            form.setInitialRate(text);
+            setPreviewTouched(true);
+          }}
           placeholder="5"
           keyboardType="decimal-pad"
           editable={!isReadOnly}
@@ -199,7 +264,10 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
       <SheetSection label={t('finance.term_months')}>
         <Input
           value={form.termMonths}
-          onChangeText={form.setTermMonths}
+          onChangeText={(text) => {
+            form.setTermMonths(text);
+            setPreviewTouched(true);
+          }}
           placeholder="60"
           keyboardType="number-pad"
           editable={!isReadOnly}
@@ -209,129 +277,54 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
       <SheetSection label={t('finance.start_date')}>
         <DatePickerField
           value={form.startDate}
-          onChange={form.setStartDate}
+          onChange={(value) => {
+            form.setStartDate(value);
+            setPreviewTouched(true);
+          }}
           disabled={isReadOnly}
         />
       </SheetSection>
 
+      <SheetSection label={t('finance.loan_payment_day')}>
+        <Input
+          value={form.paymentDay}
+          onChangeText={(text) => {
+            form.setPaymentDay(text);
+            setPreviewTouched(true);
+          }}
+          placeholder="1-31"
+          keyboardType="number-pad"
+          editable={!isReadOnly}
+        />
+      </SheetSection>
+
       <SheetSection label={t('finance.loan_type')}>
-        <ChipGroup<UseLoanFormReturn['type']>
-          options={[
-            { value: 'external', label: t('finance.loan_type_external') },
-            { value: 'internal', label: t('finance.loan_type_internal') },
-          ]}
-          value={form.type}
-          onChange={(value) => form.setType(value)}
-          selectedTint={accentColor}
-          selectedBorderColor={accentColor}
+        <ChipGroup<UseLoanFormReturn['rateType']>
+          options={RATE_TYPE_OPTIONS}
+          value={form.rateType}
+          onChange={(value) => form.setRateType(value)}
+          selectedTint={colors.actionEdit}
         />
       </SheetSection>
 
-      {normalizedAccounts.length > 0 ? (
-        <SheetSection label={t('finance.account')}>
-          <PickerField<string>
-            options={normalizedAccounts.map((acc) => ({ value: acc.id, label: acc.name }))}
-            value={form.accountId}
-            onChange={(value) => form.setAccountId(value as any)}
-          />
-        </SheetSection>
-      ) : null}
-
-      <SheetSection label={t('finance.frequency')}>
-        <ChipGroup<RecurringFrequency>
-          options={FREQUENCY_OPTIONS}
-          value={form.frequency}
-          onChange={(value) => form.setFrequency(value)}
-          selectedTint={accentColor}
-        />
-      </SheetSection>
-
-      {form.frequency === 'weekly' ? (
-        <SheetSection label={t('finance.day_of_week')}>
-          <ChipGroup<string>
-            options={DAY_OF_WEEK_OPTIONS}
-            value={form.dayOfWeek}
-            onChange={(value) => form.setDayOfWeek(value)}
-            selectedTint={accentColor}
-          />
-        </SheetSection>
-      ) : null}
-
-      {form.frequency === 'semiMonthly' ? (
-        <SheetSection label={t('finance.days_of_month')}>
-          <FieldRow>
-            <Input
-              value={form.daysOfMonth[0]}
-              onChangeText={(v) => form.setDaysOfMonth([v, form.daysOfMonth[1]])}
-              placeholder="1-31"
-              keyboardType="number-pad"
-              editable={!isReadOnly}
-            />
-            <Input
-              value={form.daysOfMonth[1]}
-              onChangeText={(v) => form.setDaysOfMonth([form.daysOfMonth[0], v])}
-              placeholder="1-31"
-              keyboardType="number-pad"
-              editable={!isReadOnly}
-            />
-          </FieldRow>
-        </SheetSection>
-      ) : null}
-
-      {['monthly', 'intervalMonths', 'yearly', 'intervalYears'].includes(form.frequency) ? (
-        <SheetSection label={t('finance.day_of_month')}>
-          <FieldRow>
-            <Input
-              value={form.isLastDay ? '' : form.dayOfMonth === '0' ? '' : form.dayOfMonth}
-              onChangeText={(v) => {
-                form.setIsLastDay(false);
-                form.setDayOfMonth(v);
-              }}
-              placeholder="1-31"
-              keyboardType="number-pad"
-              editable={!isReadOnly && !form.isLastDay}
-            />
-            <View style={{ justifyContent: 'center' }}>
-              <Chip
-                selected={form.isLastDay}
-                selectedBackgroundColor={accentColor}
-                onPress={() => {
-                  if (isReadOnly) return;
-                  if (form.isLastDay) {
-                    form.setIsLastDay(false);
-                    form.setDayOfMonth('1');
-                  } else {
-                    form.setIsLastDay(true);
-                    form.setDayOfMonth('0');
-                  }
-                }}
-              >
-                <Text style={{ color: colors.text, fontWeight: '600' }}>{t('finance.last_day')}</Text>
-              </Chip>
-            </View>
-          </FieldRow>
-        </SheetSection>
-      ) : null}
-
-      {['intervalMonths', 'intervalYears'].includes(form.frequency) ? (
-        <SheetSection label={t('finance.interval')}>
+      {showMixedMonths ? (
+        <SheetSection label={t('finance.loan_mixed_fixed_months')}>
           <Input
-            value={form.interval}
-            onChangeText={form.setInterval}
-            placeholder="2"
+            value={form.mixedFixedMonths}
+            onChangeText={form.setMixedFixedMonths}
+            placeholder="60"
             keyboardType="number-pad"
             editable={!isReadOnly}
           />
         </SheetSection>
       ) : null}
 
-      {['yearly', 'intervalYears'].includes(form.frequency) ? (
-        <SheetSection label={t('finance.month_of_year')}>
-          <ChipGroup<string>
-            options={MONTH_OPTIONS}
-            value={form.monthOfYear}
-            onChange={(value) => form.setMonthOfYear(value)}
-            selectedTint={accentColor}
+      {accounts && accounts.length > 0 ? (
+        <SheetSection label={t('finance.account')}>
+          <PickerField<string>
+            options={accounts.map((acc) => ({ value: acc.id, label: acc.name }))}
+            value={form.accountId}
+            onChange={(value) => form.setAccountId(value as any)}
           />
         </SheetSection>
       ) : null}
@@ -339,22 +332,37 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
       {categories && categories.length > 0 ? (
         <SheetSection label={t('finance.category')}>
           <PickerField<string>
-            options={categories.map((cat) => ({ value: cat.id, label: cat.name }))}
+            options={categories.map((cat) => ({
+              value: cat.id,
+              label: cat.name,
+              depth: cat.depth ?? 0,
+            }))}
             value={form.categoryId}
             onChange={(value) => form.setCategoryId(value as any)}
           />
         </SheetSection>
       ) : null}
 
-      {monthlyPayment !== null && paymentDisplay !== null ? (
+      {/* Live preview of the engine output. The displayed value
+          is the live `frenchInstallment` recompute when:
+            • the user is in create mode, OR
+            • the user has typed in any engine-affecting field
+              (principal / rate / term / startDate / paymentDay).
+          On edit, BEFORE the user touches any of those fields,
+          the preview shows the STORED `currentInstallment`
+          (the value the user actually pays today). This mirrors
+          the server-side `engineAffectingChanged` check:
+          opening the form must never trigger a silent
+          recompute, only actual user-driven changes do. */}
+      {preview && (previewTouched || !form.isEditing) ? (
         <View
           style={{
-            backgroundColor: form.type === 'internal' ? colors.successSoft : colors.primarySoft,
+            backgroundColor: colors.primarySoft,
             borderRadius: tokens.radius.md,
             paddingHorizontal: 12,
             paddingVertical: 8,
             borderWidth: 1,
-            borderColor: form.type === 'internal' ? colors.success : colors.border,
+            borderColor: colors.border,
             alignItems: 'center',
             gap: 2,
             marginTop: 8,
@@ -362,9 +370,154 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories }: 
           }}
         >
           <Body style={{ fontWeight: '600', opacity: 0.9 }}>
-            {t('finance.loan_monthly_estimated')}
+            {t('finance.loan_current_installment')}
           </Body>
-          <Body style={{ fontWeight: '700', fontSize: 18, color: colors.text }}>{paymentDisplay}</Body>
+          <Body style={{ fontWeight: '700', fontSize: 18, color: colors.text }}>
+            {formatCurrency(preview.regularInstallment)}
+          </Body>
+        </View>
+      ) : null}
+      {form.isEditing && !previewTouched && initialInstallment !== undefined ? (
+        <View
+          style={{
+            backgroundColor: colors.card,
+            borderRadius: tokens.radius.md,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            borderWidth: 1,
+            borderColor: colors.border,
+            alignItems: 'center',
+            gap: 2,
+            marginTop: 8,
+            marginBottom: 10,
+          }}
+        >
+          <Body style={{ fontWeight: '600', opacity: 0.9 }}>
+            {t('finance.loan_current_installment')}
+          </Body>
+          <Body style={{ fontWeight: '700', fontSize: 18, color: colors.text }}>
+            {formatCurrency(initialInstallment)}
+          </Body>
+        </View>
+      ) : null}
+
+      {/* Read-only "Resumen" — only when editing a loan that has
+          payment history. The block surfaces how much has been
+          paid (and how much of that was interest) so the user
+          understands the loan's state before saving. Hidden in
+          create mode and when the caller didn't supply `summary`
+          (e.g. the planning-tab list, which doesn't fetch the
+          breakdown). */}
+      {form.isEditing && summary ? (
+        <View
+          style={{
+            backgroundColor: colors.card,
+            borderRadius: tokens.radius.md,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            borderWidth: 1,
+            borderColor: colors.border,
+            marginTop: -4,
+            marginBottom: 10,
+            gap: 4,
+          }}
+        >
+          <Caption
+            color="subtext"
+            style={{ fontWeight: '600', letterSpacing: 0.4 }}
+          >
+            {t('finance.loan_edit_summary')}
+          </Caption>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <Body style={{ opacity: 0.85 }}>
+              {t('finance.loan_total_paid')}
+            </Body>
+            <Body style={{ fontWeight: '600' }}>
+              {formatCurrency(summary.totalPaid)}
+            </Body>
+          </View>
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <Body style={{ opacity: 0.85 }}>
+              {t('finance.loan_interest_paid')}
+            </Body>
+            <Body style={{ fontWeight: '600' }}>
+              {formatCurrency(summary.totalInterest)}
+            </Body>
+          </View>
+        </View>
+      ) : null}
+
+      {showProratedPreview && preview ? (
+        <View
+          style={{
+            marginTop: -4,
+            marginBottom: 10,
+            gap: 6,
+          }}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+            }}
+          >
+            <Body style={{ fontWeight: '600', opacity: 0.9 }}>
+              {t('finance.loan_first_installment_label')}
+            </Body>
+            {showResetButton ? (
+              <Pressable
+                onPress={handleOverrideReset}
+                accessibilityRole="button"
+                accessibilityLabel={t('finance.loan_first_installment_reset')}
+                hitSlop={8}
+              >
+                <Caption style={{ color: colors.primary, fontWeight: '600' }}>
+                  {t('finance.loan_first_installment_reset')}
+                </Caption>
+              </Pressable>
+            ) : null}
+          </View>
+          <Input
+            value={formatNumberInput(overrideDisplayValue)}
+            onChangeText={(text) => {
+              const locale = getLocale();
+              const cleaned = text.replace(/[^0-9.,]/g, '');
+              const normalized =
+                locale === 'es'
+                  ? cleaned.replace(/\./g, '').replace(',', '.')
+                  : cleaned.replace(/,/g, '');
+              handleOverrideChange(normalized);
+            }}
+            placeholder={String(preview.firstInstallment.toFixed(2))}
+            keyboardType="decimal-pad"
+            editable={!isReadOnly}
+            rightAddon="€"
+          />
+          <Caption color="subtext">
+            {hasStoredOverride
+              ? t('finance.loan_first_installment_helper_saved', {
+                  days: preview.partialDays,
+                  engineAmount: formatCurrency(preview.firstInstallment),
+                })
+              : t('finance.loan_first_installment_helper', {
+                  days: preview.partialDays,
+                  amount: formatCurrency(preview.firstInstallment),
+                })}
+          </Caption>
         </View>
       ) : null}
     </Sheet>

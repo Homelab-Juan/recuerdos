@@ -4,6 +4,7 @@ import { Body, Button, EmptyState, Micro } from '@/ui/components';
 import { DataCard } from '@/ui/components/DataCard';
 import { useViewer } from '@/hooks/useViewer';
 import { useRouter } from 'expo-router';
+import { Pencil } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -19,14 +20,34 @@ type LoanRow = {
   accountId: string;
   recurringId?: string;
   name: string;
-  principal: number;
-  interestRate: number;
+  rateType: 'fixed' | 'variable' | 'mixed';
+  initialRate: number;
   termMonths: number;
   startDate: string;
-  type: string;
+  paymentDay: number;
+  firstInstallment: number;
+  firstInstallmentDayKey: string;
+  currentInstallment: number;
   totalPaid: number;
   remainingPrincipal: number;
+  /**
+   * The loan's original disbursed amount (v2 schema: set at
+   * creation, never mutated by edits). The edit modal's
+   * "Cantidad prestada" field is pre-filled from this — NOT
+   * from `remainingPrincipal`, which would silently corrupt
+   * the disbursement on save.
+   */
+  originalPrincipal: number;
   progress: number;
+  // Resolved from the loan's recurring. Used to pre-select the
+  // category in the edit modal.
+  categoryId?: string;
+  // Manual override of the prorated first installment. Pre-fills
+  // the override field in the edit modal.
+  firstInstallmentOverride?: number;
+  nextReviewDate?: string;
+  lastReviewedAt?: string;
+  completedAt?: number;
   isDeleted?: boolean;
 };
 
@@ -57,11 +78,19 @@ function LoanProgressRow({
   isShared: boolean;
   onEdit: () => void;
 }) {
-  const typeLabel = loan.type === 'internal' ? t('finance.loan_type_internal') : t('finance.loan_type_external');
+  const router = useRouter();
+  const rateTypeLabel =
+    loan.rateType === 'fixed'
+      ? t('finance.loan_kind_fixed')
+      : loan.rateType === 'variable'
+        ? t('finance.loan_kind_variable')
+        : t('finance.loan_kind_mixed');
+  // The backend guarantees `progress` is in [0, 1] (zero original
+  // principal yields 0, never NaN), so the percent formatter is safe.
   const progressPercent = Math.round(Math.min(loan.progress, 1) * 100);
   const meta = [
-    { label: t('finance.loan_cuota').toUpperCase(), value: loan.recurringId ? t('finance.frequency_monthly') : '—' },
-    { label: t('finance.loan_interes').toUpperCase(), value: `${loan.interestRate}%` },
+    { label: t('finance.loan_cuota').toUpperCase(), value: loan.recurringId ? formatFinanceAmount(loan.currentInstallment) : '—' },
+    { label: t('finance.loan_interes').toUpperCase(), value: `${loan.initialRate}%` },
     { label: t('finance.loan_plazo').toUpperCase(), value: `${loan.termMonths} ${t('finance.months_short')}` },
     { label: t('finance.paid').toUpperCase(), value: formatFinanceAmount(loan.totalPaid) },
   ];
@@ -70,12 +99,25 @@ function LoanProgressRow({
     <DataCard
       title={loan.name}
       shared={isShared}
-      badge={{ label: typeLabel, tone: 'neutral' }}
+      badge={{ label: rateTypeLabel, tone: 'neutral' }}
       meta={meta}
-      amount={{ label: t('finance.loan_principal'), value: formatFinanceAmount(loan.principal) }}
+      amount={{ label: t('finance.loan_remaining_principal'), value: formatFinanceAmount(loan.remainingPrincipal) }}
       progress={{ ratio: loan.progress, color: undefined, overColor: undefined }}
       hint={`${progressPercent}% ${t('finance.loan_completed')}`}
-      onPress={onEdit}
+      // Tap the card → open the detail screen (where the user can see
+      // rate periods, amortization events, the interest-by-year chart,
+      // and an explicit edit button). Edit is intentionally a
+      // separate action so the card itself stays a navigation entry
+      // point rather than a mutation launcher.
+      onPress={() => router.push(`/finance/prestamos/${loan.loanId}`)}
+      actions={[
+        {
+          icon: <Pencil size={18} />,
+          tone: 'edit',
+          onPress: onEdit,
+          accessibilityLabel: t('finance.edit_loan'),
+        },
+      ]}
       accessibilityLabel={loan.name}
     />
   );
@@ -156,18 +198,25 @@ function RecurringRowItem({
 }
 
 export function PlanificacionTabContent() {
-  const { isLoading, loanRows, recurringRows, leafCategories, accounts } = useFinancePlanningData();
+  const { isLoading, loanRows, recurringRows, leafCategories, categoryTreeForSelector, accounts } = useFinancePlanningData();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
   const router = useRouter();
   const { singleColumn } = useResponsiveLayout();
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
+  // Tracks the loan being edited in the modal (for the
+  // `initialInstallment` prop on LoanFormModal — what the user
+  // actually pays today, before the live preview kicks in).
+  const [editingLoanInstallment, setEditingLoanInstallment] = useState<
+    number | undefined
+  >(undefined);
   const loanForm = useLoanForm();
   const recurringForm = useRecurringForm();
 
   const openLoanModal = () => {
     loanForm.resetForm();
+    setEditingLoanInstallment(undefined);
     setShowLoanModal(true);
   };
 
@@ -177,28 +226,39 @@ export function PlanificacionTabContent() {
   };
 
   const openEditLoanModal = (loan: LoanRow) => {
-    const recurring = loan.recurringId
-      ? recurringRows.find((r: RecurringRow) => r.recurringId === loan.recurringId)
-      : undefined;
+    // Edit fields use the v2 schema: rateType, initialRate,
+    // paymentDay, mixedFixedMonths, etc. The list row (LoanListRow)
+    // carries the v2 fields we need; we forward them to the form.
+    // The category and the optional first-installment override are
+    // resolved server-side (from the recurring + the loan doc) and
+    // included on the list row so the form pre-selects them on
+    // reopen without a second round-trip.
+    //
+    // The form's principal field is pre-filled from the loan's
+    // ORIGINAL disbursement, not the current outstanding
+    // (`remainingPrincipal`). Pre-filling with the outstanding
+    // would silently corrupt the disbursement on save.
     loanForm.loadForEditing({
       loanId: loan.loanId as any,
       name: loan.name,
-      principal: loan.principal,
-      interestRate: loan.interestRate,
-      termMonths: loan.termMonths,
+      originalPrincipal: loan.originalPrincipal,
       startDate: loan.startDate,
-      type: loan.type as any,
+      termMonths: loan.termMonths,
+      paymentDay: loan.paymentDay,
+      rateType: loan.rateType,
+      initialRate: loan.initialRate,
+      ...(loan.nextReviewDate !== undefined ? { nextReviewDate: loan.nextReviewDate } : {}),
       accountId: loan.accountId as any,
+      ...(loan.categoryId !== undefined ? { categoryId: loan.categoryId as any } : {}),
+      ...(loan.firstInstallmentOverride !== undefined
+        ? { firstInstallmentOverride: loan.firstInstallmentOverride }
+        : {}),
       userId: loan.userId as any,
-      recurringId: loan.recurringId as any,
-      dayOfMonth: recurring?.dayOfMonth,
-      categoryId: (recurring?.categoryId ?? undefined) as any,
-      frequency: (recurring?.frequency as any) ?? 'monthly',
-      dayOfWeek: recurring?.dayOfWeek,
-      daysOfMonth: recurring?.daysOfMonth,
-      interval: recurring?.interval,
-      monthOfYear: recurring?.monthOfYear,
     });
+    // Track the stored installment so the modal's live preview
+    // can show "what you pay today" until the user actually
+    // types in an engine-affecting field.
+    setEditingLoanInstallment(loan.currentInstallment);
     setShowLoanModal(true);
   };
 
@@ -317,14 +377,29 @@ export function PlanificacionTabContent() {
         onClose={() => setShowRecurringModal(false)}
         form={recurringForm}
         accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
-        categories={leafCategories.map((category: any) => ({ id: category.id, name: category.name }))}
+        categories={categoryTreeForSelector.map((category: any) => ({
+          id: category.id,
+          name: category.name,
+          depth: category.depth,
+        }))}
       />
       <LoanFormModal
         visible={showLoanModal}
-        onClose={() => setShowLoanModal(false)}
+        onClose={() => {
+          setShowLoanModal(false);
+          setEditingLoanInstallment(undefined);
+        }}
         form={loanForm}
         accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
-        categories={leafCategories.map((category: any) => ({ id: category.id, name: category.name }))}
+        categories={categoryTreeForSelector.map((category: any) => ({
+          id: category.id,
+          name: category.name,
+          depth: category.depth,
+        }))}
+        // What the user actually pays today. Shown in the live
+        // preview until the user types in an engine-affecting
+        // field (which switches the preview to live-recompute).
+        initialInstallment={editingLoanInstallment}
       />
     </>
   );

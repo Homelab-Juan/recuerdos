@@ -417,6 +417,14 @@ const schema = defineSchema({
     ),
     toAccountId: v.optional(v.id("finance_accounts")),
     loanId: v.optional(v.id("finance_loans")),
+    // Set when this transaction is a leg of a loan amortization event
+    // (partial or full). The principal leg has `loanId` SET; the fee
+    // leg has `loanId` UNSET. Both legs share the same
+    // loanAmortizationEventId so the loan detail screen can group
+    // them. The interest-breakdown engine filters by this field (via
+    // finance_loan_amortization_events.principalTransactionId) so fee
+    // transactions are NEVER passed in.
+    loanAmortizationEventId: v.optional(v.id("finance_loan_amortization_events")),
     // PR 6: savingId can now point to either a legacy finance_savings
     // row or a new finance_goals row. New writes should use the goal's
     // id; old data still uses the savings id. The new engine reads
@@ -557,17 +565,68 @@ const schema = defineSchema({
     .index("by_loanId", ["loanId"]),
 
   finance_loans: defineTable({
+    // ownership / scope
     userId: v.id("users"),
     groupId: v.optional(v.id("finance_groups")),
     accountId: v.optional(v.id("finance_accounts")),
+
+    // core
     name: v.string(),
-    principal: v.number(),
-    interestRate: v.number(),
+    startDate: v.string(),            // YYYY-MM-DD UTC
     termMonths: v.number(),
-    startDate: v.string(),
-    monthlyPayment: v.number(),
+    paymentDay: v.number(),            // 1..31, 0 = last day of month
+
+    // rate structure
+    rateType: v.union(
+      v.literal("fixed"),
+      v.literal("variable"),
+      v.literal("mixed"),
+    ),
+    // Only used when rateType === "mixed". Always counted as a whole
+    // number of months from firstInstallmentDayKey, so the switch
+    // ALWAYS lands on a paymentDay — no proration at the switch
+    // (see plan §3 and the JSDoc on `proratedFirstInstallment`).
+    mixedFixedMonths: v.optional(v.number()),
+    initialRate: v.number(),           // TIN/APR, annual %, seeds the first rate period
+    // Used when rateType === "variable" OR "mixed" (after the switch).
+    nextReviewDate: v.optional(v.string()),   // YYYY-MM-DD
+    lastReviewedAt: v.optional(v.string()),
+
+    // cached engine outputs (regenerated on every rate review / amortization)
+    currentInstallment: v.number(),          // regular French installment for the active tranche
+    firstInstallment: v.number(),            // prorated first installment
+    firstInstallmentDayKey: v.string(),      // the paymentDay-aligned first due date
+    remainingPrincipal: v.number(),          // denormalized counter; updated on amortization events
+    // The original disbursed amount. Stored on creation so the
+    // on-the-fly "total paid" and "interest paid" computations can
+    // reconstruct the schedule from `currentInstallment` + term +
+    // startDate without depending on actual transactions. Loans
+    // created before this field was added fall back to
+    // `remainingPrincipal` in the read path.
+    originalPrincipal: v.optional(v.number()),
+    completedAt: v.optional(v.number()),     // set on full amortization; NOT the same as isDeleted
+
+    // First-installment sentinel. Set by the auto-recurring cron the
+    // first time the prorated first installment is generated. Unset on
+    // creation. The presence of this field is the ONLY signal the
+    // cron uses to decide which amount to write (prorated vs
+    // current). It is NOT inferred from transaction history, so it
+    // stays correct even if the user later edits or deletes the first
+    // installment transaction.
+    firstInstallmentConsumedAt: v.optional(v.number()),
+
+    // Optional manual override of the prorated first installment.
+    // When present, the engine writes this amount (instead of the
+    // TIN/365 × days calculation) as the first transaction. Useful
+    // when the bank applies value-date lag or other nuances that
+    // don't match the simple-interest formula. The breakdown walker
+    // treats 100% of the override as interest when the override
+    // equals the engine's calculation, and as interest-plus-small-
+    // principal otherwise (the bank's interpretation).
+    firstInstallmentOverride: v.optional(v.number()),
+
+    // shared
     recurringId: v.optional(v.id("finance_recurring")),
-    type: v.union(v.literal("external"), v.literal("internal")),
     counterpartyId: v.optional(v.id("users")),
     isDeleted: v.boolean(),
     createdAt: v.number(),
@@ -576,7 +635,77 @@ const schema = defineSchema({
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_startDate", ["userId", "startDate"])
-    .index("by_accountId_isDeleted", ["accountId", "isDeleted"]),
+    .index("by_accountId_isDeleted", ["accountId", "isDeleted"])
+    .index("by_userId_nextReviewDate", ["userId", "nextReviewDate"])
+    .index("by_nextReviewDate", ["nextReviewDate"]),
+
+  // Historical rate tranches for a loan. The first row per loan is
+  // seeded by `createLoan` with `origin: "agreed"` and `startDate` =
+  // loan.startDate. Subsequent rows are appended by `applyRateReview`
+  // with `origin: "review"` and `startDate` = the review dayKey.
+  // The active tranche at any date is the last one with
+  // startDate <= dayKey (see `findActiveTranche` in loanMath.ts).
+  finance_loan_rate_periods: defineTable({
+    userId: v.id("users"),
+    loanId: v.id("finance_loans"),
+    startDate: v.string(),            // YYYY-MM-DD; the first day this rate applies
+    rate: v.number(),                 // annual TIN/APR %
+    origin: v.union(
+      v.literal("agreed"),            // the initial agreed rate
+      v.literal("review"),            // set by a variable-rate review
+    ),
+    createdAt: v.number(),
+  })
+    .index("by_loanId", ["loanId"])
+    .index("by_loanId_startDate", ["loanId", "startDate"]),
+
+  // One row per partial/full amortization event. `principalTransactionId`
+  // and `feeTransactionId` are backpatched after the two
+  // finance_transactions rows are inserted (see `recordAmortization`).
+  // The fee leg has `loanId` UNSET on its transaction (so it is not
+  // counted as a loan installment) and `loanAmortizationEventId` SET
+  // (so the detail screen can group fee + principal legs together).
+  finance_loan_amortization_events: defineTable({
+    userId: v.id("users"),
+    loanId: v.id("finance_loans"),
+    dayKey: v.string(),               // YYYY-MM-DD of the payment
+    amount: v.number(),               // the principal reduction
+    type: v.union(v.literal("partial"), v.literal("full")),
+    strategy: v.union(
+      v.literal("reduce_installment"),
+      v.literal("reduce_term"),
+    ),
+    fee: v.object({
+      type: v.union(v.literal("fixed"), v.literal("percentage")),
+      value: v.number(),
+    }),
+    principalTransactionId: v.optional(v.id("finance_transactions")),
+    feeTransactionId: v.optional(v.id("finance_transactions")),
+    createdAt: v.number(),
+  })
+    .index("by_loanId", ["loanId"])
+    .index("by_loanId_dayKey", ["loanId", "dayKey"]),
+
+  // In-app rate-review reminders, seeded by a daily Convex cron
+  // (`seedRateReviewNotifications`). When `nextReviewDate` is within
+  // 30 days, a `loan_rate_review` row is inserted; once the day
+  // passes, the cron flips it to `loan_rate_overdue`. Users can
+  // dismiss rows via `dismissLoanNotification`; the auto-recurring
+  // path does NOT touch this table.
+  finance_notifications: defineTable({
+    userId: v.id("users"),
+    kind: v.union(
+      v.literal("loan_rate_review"),       // upcoming (within 30 days)
+      v.literal("loan_rate_overdue"),      // past due
+    ),
+    loanId: v.id("finance_loans"),
+    dayKey: v.string(),                    // the day the review falls due
+    readAt: v.optional(v.number()),
+    dismissedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_userId_kind", ["userId", "kind"])
+    .index("by_userId_loanId_dayKey", ["userId", "loanId", "dayKey"]),
 
   finance_savings: defineTable({
     userId: v.id("users"),

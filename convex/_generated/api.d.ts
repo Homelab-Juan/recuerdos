@@ -24,6 +24,7 @@ import type * as finance_goals from "../finance/goals.js";
 import type * as finance_groups from "../finance/groups.js";
 import type * as finance_index from "../finance/index.js";
 import type * as finance_listTransactions from "../finance/listTransactions.js";
+import type * as finance_loanMath from "../finance/loanMath.js";
 import type * as finance_loans from "../finance/loans.js";
 import type * as finance_migrateToGoals from "../finance/migrateToGoals.js";
 import type * as finance_migrations from "../finance/migrations.js";
@@ -110,6 +111,7 @@ declare const fullApi: ApiFromModules<{
   "finance/groups": typeof finance_groups;
   "finance/index": typeof finance_index;
   "finance/listTransactions": typeof finance_listTransactions;
+  "finance/loanMath": typeof finance_loanMath;
   "finance/loans": typeof finance_loans;
   "finance/migrateToGoals": typeof finance_migrateToGoals;
   "finance/migrations": typeof finance_migrations;

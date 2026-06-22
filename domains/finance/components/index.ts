@@ -24,6 +24,13 @@ export type { CategoryListRow } from './CategoryList';
 export { StoreList } from './StoreList';
 export type { StoreListRow } from './StoreList';
 export { Bubble } from './Bubble';
+// Loan redesign (Stage 4)
+export { AmortizationFormModal, RateReviewSheet } from './forms';
+export { LoanDetailScreen } from './loan/LoanDetailScreen';
+export { LoanRatePeriodsList } from './loan/LoanRatePeriodsList';
+export { LoanAmortizationEventsList } from './loan/LoanAmortizationEventsList';
+export { LoanInterestByYearChart } from './loan/LoanInterestByYearChart';
+export { LoanReviewBanner } from './loan/LoanReviewBanner';
 
 // Goal-oriented engine components (PR 4+).
 export { PillarBubbleView } from './presupuesto/PillarBubbleView';

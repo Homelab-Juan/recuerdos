@@ -466,18 +466,21 @@ export const getFinanceDashboard = query({
         .filter((loan) => !loan.isDeleted)
         .map((loan) => {
           const totalPaid = paidByLoan.get(loan._id) ?? 0;
-          const remainingPrincipal = Math.max(loan.principal - totalPaid, 0);
+          // v2 schema no longer stores the "original" principal; it
+          // is reconstructible as the sum of paid + remaining.
+          const originalPrincipal = loan.remainingPrincipal + totalPaid;
+          const remainingPrincipal = loan.remainingPrincipal;
           return {
             loanId: loan._id,
             name: loan.name,
-            principal: loan.principal,
-            interestRate: loan.interestRate,
+            principal: originalPrincipal,
+            interestRate: loan.initialRate,
             termMonths: loan.termMonths,
             startDate: loan.startDate,
-            type: loan.type,
+            type: loan.rateType,
             totalPaid,
             remainingPrincipal,
-            progress: loan.principal <= 0 ? 0 : Math.min(totalPaid / loan.principal, 1),
+            progress: originalPrincipal <= 0 ? 0 : Math.min(totalPaid / originalPrincipal, 1),
           };
         }),
     };
@@ -505,11 +508,14 @@ export const getFinanceDashboard = query({
       });
 
     const activeLoans = loanDocs.filter((loan) => !loan.isDeleted);
-    const loansTotalRemaining = activeLoans.reduce((sum, loan) => {
-      const totalPaid = paidByLoan.get(loan._id) ?? 0;
-      return sum + Math.max(loan.principal - totalPaid, 0);
-    }, 0);
-    const loansTotalMonthlyPayment = activeLoans.reduce((sum, loan) => sum + loan.monthlyPayment, 0);
+    const loansTotalRemaining = activeLoans.reduce(
+      (sum, loan) => sum + Math.max(loan.remainingPrincipal, 0),
+      0,
+    );
+    const loansTotalMonthlyPayment = activeLoans.reduce(
+      (sum, loan) => sum + loan.currentInstallment,
+      0,
+    );
 
     const nonLoanRecurring = recurringDocs.filter((r) => !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income");
     const recurringBudget = nonLoanRecurring.reduce((sum, r) => sum + getMonthlyAmount(r), 0);
@@ -542,7 +548,7 @@ export const getFinanceDashboard = query({
       if (r.kind === 'expense') effectiveExpense += monthly;
     }
     for (const loan of activeLoans) {
-      if (!paidByLoan.has(loan._id)) effectiveExpense += loan.monthlyPayment;
+      if (!paidByLoan.has(loan._id)) effectiveExpense += loan.currentInstallment;
     }
 
     const summaryWithEffective = {
@@ -726,18 +732,21 @@ export const getFinanceDashboardAsOf = query({
         .filter((loan) => !loan.isDeleted)
         .map((loan) => {
           const totalPaid = paidByLoan.get(loan._id) ?? 0;
-          const remainingPrincipal = Math.max(loan.principal - totalPaid, 0);
+          // v2 schema no longer stores the "original" principal; it
+          // is reconstructible as the sum of paid + remaining.
+          const originalPrincipal = loan.remainingPrincipal + totalPaid;
+          const remainingPrincipal = loan.remainingPrincipal;
           return {
             loanId: loan._id,
             name: loan.name,
-            principal: loan.principal,
-            interestRate: loan.interestRate,
+            principal: originalPrincipal,
+            interestRate: loan.initialRate,
             termMonths: loan.termMonths,
             startDate: loan.startDate,
-            type: loan.type,
+            type: loan.rateType,
             totalPaid,
             remainingPrincipal,
-            progress: loan.principal <= 0 ? 0 : Math.min(totalPaid / loan.principal, 1),
+            progress: originalPrincipal <= 0 ? 0 : Math.min(totalPaid / originalPrincipal, 1),
           };
         }),
     };
@@ -765,11 +774,14 @@ export const getFinanceDashboardAsOf = query({
       });
 
     const activeLoans = loanDocs.filter((loan) => !loan.isDeleted);
-    const loansTotalRemaining = activeLoans.reduce((sum, loan) => {
-      const totalPaid = paidByLoan.get(loan._id) ?? 0;
-      return sum + Math.max(loan.principal - totalPaid, 0);
-    }, 0);
-    const loansTotalMonthlyPayment = activeLoans.reduce((sum, loan) => sum + loan.monthlyPayment, 0);
+    const loansTotalRemaining = activeLoans.reduce(
+      (sum, loan) => sum + Math.max(loan.remainingPrincipal, 0),
+      0,
+    );
+    const loansTotalMonthlyPayment = activeLoans.reduce(
+      (sum, loan) => sum + loan.currentInstallment,
+      0,
+    );
 
     const nonLoanRecurring = recurringDocs.filter((r) => !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income");
     const recurringBudget = nonLoanRecurring.reduce((sum, r) => sum + getMonthlyAmount(r), 0);
@@ -802,7 +814,7 @@ export const getFinanceDashboardAsOf = query({
       if (r.kind === 'expense') effectiveExpense += monthly;
     }
     for (const loan of activeLoans) {
-      if (!paidByLoan.has(loan._id)) effectiveExpense += loan.monthlyPayment;
+      if (!paidByLoan.has(loan._id)) effectiveExpense += loan.currentInstallment;
     }
 
     const summaryWithEffective = {

@@ -692,18 +692,19 @@ export const listVisibleDashboardData = query({
         .filter((loan) => !loan.isDeleted)
         .map((loan) => {
           const totalPaid = paidByLoan.get(loan._id) ?? 0;
-          const remainingPrincipal = Math.max(loan.principal - totalPaid, 0);
+          const originalPrincipal = loan.remainingPrincipal + totalPaid;
+          const remainingPrincipal = loan.remainingPrincipal;
           return {
             loanId: loan._id,
             name: loan.name,
-            principal: loan.principal,
-            interestRate: loan.interestRate,
+            principal: originalPrincipal,
+            interestRate: loan.initialRate,
             termMonths: loan.termMonths,
             startDate: loan.startDate,
-            type: loan.type,
+            type: loan.rateType,
             totalPaid,
             remainingPrincipal,
-            progress: loan.principal <= 0 ? 0 : Math.min(totalPaid / loan.principal, 1),
+            progress: originalPrincipal <= 0 ? 0 : Math.min(totalPaid / originalPrincipal, 1),
           };
         });
 
@@ -832,18 +833,19 @@ export const listVisibleDashboardData = query({
       .filter((loan) => !loan.isDeleted)
       .map((loan) => {
         const totalPaid = paidByLoan.get(loan._id) ?? 0;
-        const remainingPrincipal = Math.max(loan.principal - totalPaid, 0);
+        const originalPrincipal = loan.remainingPrincipal + totalPaid;
+        const remainingPrincipal = loan.remainingPrincipal;
         return {
           loanId: loan._id,
           name: loan.name,
-          principal: loan.principal,
-          interestRate: loan.interestRate,
+          principal: originalPrincipal,
+          interestRate: loan.initialRate,
           termMonths: loan.termMonths,
           startDate: loan.startDate,
-          type: loan.type,
+          type: loan.rateType,
           totalPaid,
           remainingPrincipal,
-          progress: loan.principal <= 0 ? 0 : Math.min(totalPaid / loan.principal, 1),
+          progress: originalPrincipal <= 0 ? 0 : Math.min(totalPaid / originalPrincipal, 1),
         };
       });
 

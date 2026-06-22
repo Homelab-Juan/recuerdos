@@ -55,6 +55,14 @@ type DataCardProgress = {
   color?: string;
   trackColor?: string;
   overColor?: string;
+  /**
+   * When true, render a "X %" label to the right of the
+   * progress bar. The label uses the same color as the bar
+   * fill. Used by the loan detail screen so the user can see
+   * the precise percentage alongside the visual fill (e.g.
+   * "11 %" of the original principal paid back).
+   */
+  showPercent?: boolean;
 };
 
 type SharedBadgeProps = {
@@ -300,23 +308,49 @@ export function DataCard({
       {progress ? (
         <View
           style={{
-            height: 6,
-            borderRadius: 3,
-            overflow: 'hidden',
-            backgroundColor: progress.trackColor ?? colors.border,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
           }}
         >
           <View
             style={{
-              height: '100%',
-              width: `${Math.round(clamp(progress.ratio, 0, 1) * 100)}%`,
-              backgroundColor:
-                progress.ratio > 1 && progress.overColor
-                  ? progress.overColor
-                  : (progress.color ?? colors.success),
+              flex: 1,
+              height: 6,
               borderRadius: 3,
+              overflow: 'hidden',
+              backgroundColor: progress.trackColor ?? colors.border,
             }}
-          />
+          >
+            <View
+              style={{
+                height: '100%',
+                width: `${Math.round(clamp(progress.ratio, 0, 1) * 100)}%`,
+                backgroundColor:
+                  progress.ratio > 1 && progress.overColor
+                    ? progress.overColor
+                    : (progress.color ?? colors.success),
+                borderRadius: 3,
+              }}
+            />
+          </View>
+          {progress.showPercent ? (
+            <Caption
+              numberOfLines={1}
+              style={{
+                fontWeight: '700',
+                color:
+                  progress.ratio > 1 && progress.overColor
+                    ? progress.overColor
+                    : (progress.color ?? colors.success),
+                minWidth: 36,
+                textAlign: 'right',
+              }}
+              accessibilityLabel={`${Math.round(clamp(progress.ratio, 0, 1) * 100)} percent`}
+            >
+              {`${Math.round(clamp(progress.ratio, 0, 1) * 100)} %`}
+            </Caption>
+          ) : null}
         </View>
       ) : null}
 

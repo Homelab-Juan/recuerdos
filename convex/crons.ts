@@ -10,4 +10,11 @@ crons.daily(
   {},
 );
 
+crons.daily(
+  "loanRateReviewReminders",
+  { hourUTC: 5, minuteUTC: 30 },
+  internal.finance.loans.seedRateReviewNotifications,
+  {},
+);
+
 export default crons;

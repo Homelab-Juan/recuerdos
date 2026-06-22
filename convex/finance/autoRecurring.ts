@@ -1,8 +1,30 @@
+// ── Daily auto-recurring cron ──────────────────────────────────────────────
+//
+// Walks every active finance_recurring row and, for each row whose
+// frequency falls due today, inserts a finance_transactions row if
+// none exists for (recurringId, dayKey) yet.
+//
+// ── Loan-specific behavior (plan §4.3) ──────────────────────────────────
+//
+// For a recurring linked to a loan (recurring.loanId set), the
+// FIRST tick writes the prorated firstInstallment (loan.firstInstallment)
+// and atomically patches loan.firstInstallmentConsumedAt = now.
+// Every subsequent tick writes recurring.amount (= loan.currentInstallment,
+// kept in sync by applyRateReview and recordAmortization).
+//
+// The presence of loan.firstInstallmentConsumedAt is the ONLY signal
+// the cron uses to decide which amount to write. It is NOT derived
+// from transaction history, so it stays correct even if the user
+// later edits or deletes the first installment transaction (see the
+// "deleting the first transaction does NOT re-prorate" test in
+// finance.loans.test.ts).
+//
+// `_nowMs` is a test-only escape hatch that lets the integration
+// test advance time deterministically; production callers omit it.
+
 import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import { toDayKey } from "../shared/dateUtils";
-import type { RecurringFrequency } from "./recurring";
 
 function getLastDayOfMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -13,31 +35,30 @@ function resolveDayOfMonth(dayOfMonth: number, year: number, month: number): num
   return Math.min(dayOfMonth, getLastDayOfMonth(year, month));
 }
 
-function isDueToday(r: Doc<"finance_recurring">, today: Date): boolean {
+function isDueToday(
+  r: { frequency: string; dayOfMonth: number; dayOfWeek?: number; daysOfMonth?: number[]; interval?: number; monthOfYear?: number; createdAt: number },
+  today: Date,
+): boolean {
   const todayYear = today.getUTCFullYear();
   const todayMonth = today.getUTCMonth() + 1;
   const todayDate = today.getUTCDate();
   const todayDow = today.getUTCDay();
 
-  switch (r.frequency as RecurringFrequency) {
+  switch (r.frequency) {
     case "daily":
       return true;
-
     case "weekly":
       return r.dayOfWeek === todayDow;
-
     case "semiMonthly": {
       if (!r.daysOfMonth || r.daysOfMonth.length !== 2) return false;
       const d1 = resolveDayOfMonth(r.daysOfMonth[0], todayYear, todayMonth);
       const d2 = resolveDayOfMonth(r.daysOfMonth[1], todayYear, todayMonth);
       return todayDate === d1 || todayDate === d2;
     }
-
     case "monthly": {
       const targetDay = resolveDayOfMonth(r.dayOfMonth, todayYear, todayMonth);
       return todayDate === targetDay;
     }
-
     case "intervalMonths": {
       const targetDay = resolveDayOfMonth(r.dayOfMonth, todayYear, todayMonth);
       if (todayDate !== targetDay) return false;
@@ -47,13 +68,11 @@ function isDueToday(r: Doc<"finance_recurring">, today: Date): boolean {
       const currentMonth = todayYear * 12 + (todayMonth - 1);
       return (currentMonth - createdMonth) % interval === 0;
     }
-
     case "yearly": {
       if (r.monthOfYear !== todayMonth) return false;
       const targetDay = resolveDayOfMonth(r.dayOfMonth, todayYear, todayMonth);
       return todayDate === targetDay;
     }
-
     case "intervalYears": {
       if (r.monthOfYear !== todayMonth) return false;
       const targetDay = resolveDayOfMonth(r.dayOfMonth, todayYear, todayMonth);
@@ -62,16 +81,23 @@ function isDueToday(r: Doc<"finance_recurring">, today: Date): boolean {
       const created = new Date(r.createdAt);
       return (todayYear - created.getUTCFullYear()) % interval === 0;
     }
-
     default:
       return false;
   }
 }
 
 export const processRecurringDueDates = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const now = Date.now();
+  args: {
+    /**
+     * Test-only escape hatch: advance the cron's "now" to a specific
+     * UTC ms. In production this is omitted and defaults to Date.now().
+     * The integration test uses it to deterministically land on the
+     * firstInstallmentDayKey without waiting in real time.
+     */
+    _nowMs: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const now = args._nowMs ?? Date.now();
     const today = new Date(now);
     const dayKey = toDayKey(today);
 
@@ -79,6 +105,7 @@ export const processRecurringDueDates = internalMutation({
     const activeRecurring = allRecurring.filter((r) => !r.isDeleted && r.isActive);
 
     let created = 0;
+    let firstInstallmentsCreated = 0;
 
     for (const r of activeRecurring) {
       if (!isDueToday(r, today)) continue;
@@ -87,8 +114,26 @@ export const processRecurringDueDates = internalMutation({
         .query("finance_transactions")
         .withIndex("by_recurringId_dayKey", (q) => q.eq("recurringId", r._id).eq("dayKey", dayKey))
         .first();
-
       if (existing) continue;
+
+      // ── Loan-specific: prorated first installment ───────────────
+      // If the recurring is linked to a loan and the first installment
+      // has not yet been consumed, write the prorated amount and
+      // set the flag atomically. After this, every tick writes
+      // recurring.amount (= loan.currentInstallment, kept in sync
+      // by applyRateReview / recordAmortization).
+      let amount = r.amount;
+      if (r.loanId) {
+        const loan = await ctx.db.get(r.loanId);
+        if (loan && loan.firstInstallmentConsumedAt === undefined) {
+          amount = loan.firstInstallment;
+          await ctx.db.patch(loan._id, {
+            firstInstallmentConsumedAt: now,
+            updatedAt: now,
+          });
+          firstInstallmentsCreated++;
+        }
+      }
 
       await ctx.db.insert("finance_transactions", {
         userId: r.userId,
@@ -96,8 +141,9 @@ export const processRecurringDueDates = internalMutation({
         accountId: r.accountId,
         categoryId: r.categoryId,
         recurringId: r._id,
+        ...(r.loanId ? { loanId: r.loanId } : {}),
         name: r.name,
-        amount: r.amount,
+        amount,
         kind: r.kind,
         dayKey,
         occurredAt: now,
@@ -110,6 +156,11 @@ export const processRecurringDueDates = internalMutation({
       created++;
     }
 
-    return { processed: activeRecurring.length, created, dayKey };
+    return {
+      processed: activeRecurring.length,
+      created,
+      firstInstallmentsCreated,
+      dayKey,
+    };
   },
 });

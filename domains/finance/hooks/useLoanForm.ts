@@ -5,65 +5,70 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { toDayKey } from '@/utils/dateUtils';
 
-import type { RecurringFrequency } from './useRecurringForm';
+export type LoanRateType = 'fixed' | 'variable' | 'mixed';
 
 type LoanFormLoan = {
   loanId: Id<'finance_loans'>;
   name: string;
-  principal: number;
-  interestRate: number;
-  termMonths: number;
+  /**
+   * The loan's original disbursed amount (set at creation, NEVER
+   * mutated by edits per the v2 schema design). The form's
+   * "Cantidad prestada" field is pre-filled from this, NOT from
+   * `remainingPrincipal` — opening the form must never
+   * accidentally re-write the disbursement to the current
+   * outstanding balance. The user CAN still type a new value
+   * to refinance; the backend decides what to do with it.
+   */
+  originalPrincipal: number;
   startDate: string;
-  type: 'external' | 'internal';
+  termMonths: number;
+  paymentDay: number;
+  rateType: LoanRateType;
+  mixedFixedMonths?: number;
+  initialRate: number;
+  nextReviewDate?: string;
   accountId?: Id<'finance_accounts'>;
-  userId?: Id<'users'>;
-  recurringId?: Id<'finance_recurring'>;
-  dayOfMonth?: number;
   categoryId?: Id<'finance_categories'>;
-  frequency?: RecurringFrequency;
-  dayOfWeek?: number;
-  daysOfMonth?: number[];
-  interval?: number;
-  monthOfYear?: number;
+  userId?: Id<'users'>;
+  /**
+   * User-entered override of the prorated first installment. The
+   * modal pre-fills this with the engine-computed TIN/365 × days
+   * estimate; the user can edit it for value-date lag or other
+   * nuances. Leave blank to clear the stored override.
+   */
+  firstInstallmentOverride?: number;
 };
 
 export type UseLoanFormReturn = {
+  // core
   name: string;
-  setName: (value: string) => void;
+  setName: (v: string) => void;
   principal: string;
-  setPrincipal: (value: string) => void;
-  interestRate: string;
-  setInterestRate: (value: string) => void;
-  termMonths: string;
-  setTermMonths: (value: string) => void;
+  setPrincipal: (v: string) => void;
   startDate: string;
-  setStartDate: (value: string) => void;
-  type: 'external' | 'internal';
-  setType: (value: 'external' | 'internal') => void;
+  setStartDate: (v: string) => void;
+  termMonths: string;
+  setTermMonths: (v: string) => void;
+  paymentDay: string;
+  setPaymentDay: (v: string) => void;
+  // rate structure
+  rateType: LoanRateType;
+  setRateType: (v: LoanRateType) => void;
+  initialRate: string;
+  setInitialRate: (v: string) => void;
+  mixedFixedMonths: string;
+  setMixedFixedMonths: (v: string) => void;
+  // Manual override of the prorated first installment. Blank string
+  // means "no override" — the form will fall back to the engine
+  // calculation, OR clear an existing override on save when editing.
+  firstInstallmentOverride: string;
+  setFirstInstallmentOverride: (v: string) => void;
+  // shared
   accountId: Id<'finance_accounts'> | undefined;
-  setAccountId: (value: Id<'finance_accounts'> | undefined) => void;
-  frequency: RecurringFrequency;
-  setFrequency: (value: RecurringFrequency) => void;
-  dayOfMonth: string;
-  setDayOfMonth: (value: string) => void;
-  isLastDay: boolean;
-  setIsLastDay: (value: boolean) => void;
-  dayOfWeek: string;
-  setDayOfWeek: (value: string) => void;
-  daysOfMonth: [string, string];
-  setDaysOfMonth: (value: [string, string]) => void;
-  interval: string;
-  setInterval: (value: string) => void;
-  monthOfYear: string;
-  setMonthOfYear: (value: string) => void;
+  setAccountId: (v: Id<'finance_accounts'> | undefined) => void;
   categoryId: Id<'finance_categories'> | undefined;
-  setCategoryId: (value: Id<'finance_categories'> | undefined) => void;
-  /**
-   * Normalize a raw account name for display in the picker. The raw value
-   * is still sent to the mutation; this is purely a UI helper for the
-   * legacy 'credito' → 'Crédito' case until the data is migrated.
-   */
-  displayAccountName: (name: string) => string;
+  setCategoryId: (v: Id<'finance_categories'> | undefined) => void;
+  // submit state
   error: string | null;
   isSubmitting: boolean;
   isDeleting: boolean;
@@ -75,21 +80,17 @@ export type UseLoanFormReturn = {
   handleDelete: () => Promise<boolean>;
 };
 
-const INITIAL_STATE = {
+const INITIAL = {
   name: '',
   principal: '',
-  interestRate: '',
-  termMonths: '',
   startDate: toDayKey(new Date()),
-  type: 'external' as const,
+  termMonths: '',
+  paymentDay: '1',
+  rateType: 'fixed' as LoanRateType,
+  initialRate: '',
+  mixedFixedMonths: '',
+  firstInstallmentOverride: '',
   accountId: undefined as Id<'finance_accounts'> | undefined,
-  frequency: 'monthly' as RecurringFrequency,
-  dayOfMonth: '1',
-  isLastDay: false,
-  dayOfWeek: '1',
-  daysOfMonth: ['1', '15'] as [string, string],
-  interval: '2',
-  monthOfYear: '1',
   categoryId: undefined as Id<'finance_categories'> | undefined,
 };
 
@@ -99,21 +100,20 @@ export function useLoanForm(): UseLoanFormReturn {
   const deleteLoanMutation = useConvexMutation(api['finance/loans'].deleteLoan);
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
-  const [name, setName] = useState(INITIAL_STATE.name);
-  const [principal, setPrincipal] = useState(INITIAL_STATE.principal);
-  const [interestRate, setInterestRate] = useState(INITIAL_STATE.interestRate);
-  const [termMonths, setTermMonths] = useState(INITIAL_STATE.termMonths);
-  const [startDate, setStartDate] = useState(INITIAL_STATE.startDate);
-  const [type, setType] = useState<UseLoanFormReturn['type']>(INITIAL_STATE.type);
-  const [accountId, setAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL_STATE.accountId);
-  const [frequency, setFrequency] = useState<RecurringFrequency>(INITIAL_STATE.frequency);
-  const [dayOfMonth, setDayOfMonth] = useState(INITIAL_STATE.dayOfMonth);
-  const [isLastDay, setIsLastDay] = useState(INITIAL_STATE.isLastDay);
-  const [dayOfWeek, setDayOfWeek] = useState(INITIAL_STATE.dayOfWeek);
-  const [daysOfMonth, setDaysOfMonth] = useState<[string, string]>(INITIAL_STATE.daysOfMonth);
-  const [interval, setInterval] = useState(INITIAL_STATE.interval);
-  const [monthOfYear, setMonthOfYear] = useState(INITIAL_STATE.monthOfYear);
-  const [categoryId, setCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL_STATE.categoryId);
+
+  const [name, setName] = useState(INITIAL.name);
+  const [principal, setPrincipal] = useState(INITIAL.principal);
+  const [startDate, setStartDate] = useState(INITIAL.startDate);
+  const [termMonths, setTermMonths] = useState(INITIAL.termMonths);
+  const [paymentDay, setPaymentDay] = useState(INITIAL.paymentDay);
+  const [rateType, setRateType] = useState<LoanRateType>(INITIAL.rateType);
+  const [initialRate, setInitialRate] = useState(INITIAL.initialRate);
+  const [mixedFixedMonths, setMixedFixedMonths] = useState(INITIAL.mixedFixedMonths);
+  const [firstInstallmentOverride, setFirstInstallmentOverride] = useState(
+    INITIAL.firstInstallmentOverride,
+  );
+  const [accountId, setAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL.accountId);
+  const [categoryId, setCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL.categoryId);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -124,21 +124,17 @@ export function useLoanForm(): UseLoanFormReturn {
   const isOwned = !isEditing || editingLoanOwnerId === currentUserId;
 
   const resetForm = useCallback(() => {
-    setName(INITIAL_STATE.name);
-    setPrincipal(INITIAL_STATE.principal);
-    setInterestRate(INITIAL_STATE.interestRate);
-    setTermMonths(INITIAL_STATE.termMonths);
-    setStartDate(INITIAL_STATE.startDate);
-    setType(INITIAL_STATE.type);
-    setAccountId(INITIAL_STATE.accountId);
-    setFrequency(INITIAL_STATE.frequency);
-    setDayOfMonth(INITIAL_STATE.dayOfMonth);
-    setIsLastDay(INITIAL_STATE.isLastDay);
-    setDayOfWeek(INITIAL_STATE.dayOfWeek);
-    setDaysOfMonth(INITIAL_STATE.daysOfMonth);
-    setInterval(INITIAL_STATE.interval);
-    setMonthOfYear(INITIAL_STATE.monthOfYear);
-    setCategoryId(INITIAL_STATE.categoryId);
+    setName(INITIAL.name);
+    setPrincipal(INITIAL.principal);
+    setStartDate(INITIAL.startDate);
+    setTermMonths(INITIAL.termMonths);
+    setPaymentDay(INITIAL.paymentDay);
+    setRateType(INITIAL.rateType);
+    setInitialRate(INITIAL.initialRate);
+    setMixedFixedMonths(INITIAL.mixedFixedMonths);
+    setFirstInstallmentOverride(INITIAL.firstInstallmentOverride);
+    setAccountId(INITIAL.accountId);
+    setCategoryId(INITIAL.categoryId);
     setEditingLoanId(null);
     setEditingLoanOwnerId(null);
     setError(null);
@@ -146,34 +142,37 @@ export function useLoanForm(): UseLoanFormReturn {
 
   const loadForEditing = useCallback((loan: LoanFormLoan) => {
     setName(loan.name);
-    setType(loan.type);
-    setPrincipal(String(loan.principal));
-    setInterestRate(String(loan.interestRate));
-    setTermMonths(String(loan.termMonths));
+    // The form's principal field is pre-filled from the loan's
+    // ORIGINAL disbursement, not its current outstanding balance.
+    // Pre-filling with `remainingPrincipal` would silently
+    // corrupt `originalPrincipal` on the next save (the form
+    // would submit the current outstanding as if it were the
+    // disbursed amount).
+    setPrincipal(String(loan.originalPrincipal));
     setStartDate(loan.startDate);
+    setTermMonths(String(loan.termMonths));
+    setPaymentDay(String(loan.paymentDay));
+    setRateType(loan.rateType);
+    setInitialRate(String(loan.initialRate));
+    setMixedFixedMonths(
+      loan.mixedFixedMonths !== undefined ? String(loan.mixedFixedMonths) : '',
+    );
+    setFirstInstallmentOverride(
+      loan.firstInstallmentOverride !== undefined
+        ? String(loan.firstInstallmentOverride)
+        : '',
+    );
     setAccountId(loan.accountId);
-    setFrequency(loan.frequency ?? 'monthly');
-    setDayOfMonth(loan.dayOfMonth !== undefined ? String(loan.dayOfMonth) : '1');
-    setIsLastDay(loan.dayOfMonth === 0);
-    setDayOfWeek(String(loan.dayOfWeek ?? 1));
-    setDaysOfMonth([
-      String(loan.daysOfMonth?.[0] ?? 1),
-      String(loan.daysOfMonth?.[1] ?? 15),
-    ]);
-    setInterval(String(loan.interval ?? 2));
-    setMonthOfYear(String(loan.monthOfYear ?? 1));
     setCategoryId(loan.categoryId);
     setEditingLoanId(loan.loanId);
     setEditingLoanOwnerId(loan.userId ?? null);
     setError(null);
   }, []);
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = useCallback(async (): Promise<boolean> => {
     if (!editingLoanId) return false;
-
     setIsDeleting(true);
     setError(null);
-
     try {
       await deleteLoanMutation({ loanId: editingLoanId });
       resetForm();
@@ -186,18 +185,12 @@ export function useLoanForm(): UseLoanFormReturn {
     }
   }, [deleteLoanMutation, editingLoanId, resetForm]);
 
-  const handleSubmit = useCallback(async () => {
+  const handleSubmit = useCallback(async (): Promise<boolean> => {
     const parsedPrincipal = Number.parseFloat(principal.replace(',', '.'));
-    const parsedInterestRate = Number.parseFloat(interestRate.replace(',', '.'));
-    const parsedTermMonths = Number.parseInt(termMonths, 10);
-    const parsedDay = isLastDay ? 0 : Number.parseInt(dayOfMonth, 10);
-    const parsedDayOfWeek = Number.parseInt(dayOfWeek, 10);
-    const parsedDaysOfMonth: [number, number] = [
-      Number.parseInt(daysOfMonth[0], 10),
-      Number.parseInt(daysOfMonth[1], 10),
-    ];
-    const parsedInterval = Number.parseInt(interval, 10);
-    const parsedMonthOfYear = Number.parseInt(monthOfYear, 10);
+    const parsedTerm = Number.parseInt(termMonths, 10);
+    const parsedPaymentDay = Number.parseInt(paymentDay, 10);
+    const parsedRate = Number.parseFloat(initialRate.replace(',', '.'));
+    const parsedMixed = mixedFixedMonths.trim() === '' ? undefined : Number.parseInt(mixedFixedMonths, 10);
 
     if (!name.trim()) {
       setError('El nombre es obligatorio');
@@ -207,79 +200,75 @@ export function useLoanForm(): UseLoanFormReturn {
       setError('El principal no es válido');
       return false;
     }
-    if (!Number.isFinite(parsedInterestRate)) {
-      setError('El interés no es válido');
-      return false;
-    }
-    if (!Number.isFinite(parsedTermMonths) || parsedTermMonths <= 0) {
+    if (!Number.isFinite(parsedTerm) || parsedTerm <= 0) {
       setError('El plazo no es válido');
       return false;
+    }
+    if (!Number.isFinite(parsedPaymentDay) || parsedPaymentDay < 0 || parsedPaymentDay > 31) {
+      setError('El día de pago no es válido');
+      return false;
+    }
+    if (!Number.isFinite(parsedRate) || parsedRate < 0) {
+      setError('El tipo de interés no es válido');
+      return false;
+    }
+    if (rateType === 'mixed') {
+      if (parsedMixed === undefined || !Number.isFinite(parsedMixed) || parsedMixed <= 0 || parsedMixed >= parsedTerm) {
+        setError('El tramo fijo debe ser positivo y menor que el plazo');
+        return false;
+      }
+    }
+    // Parse the optional first-installment override. Empty string
+    // means "no override" — the form will either let the engine
+    // decide (create) or clear the stored override (edit).
+    const trimmedOverride = firstInstallmentOverride.trim();
+    let parsedOverride: number | null | undefined;
+    if (trimmedOverride === '') {
+      parsedOverride = editingLoanId ? null : undefined;
+    } else {
+      const n = Number.parseFloat(trimmedOverride.replace(',', '.'));
+      if (!Number.isFinite(n) || n <= 0) {
+        setError('La 1ª cuota prorrateada debe ser un número positivo');
+        return false;
+      }
+      parsedOverride = n;
     }
     if (!accountId) {
       setError('Selecciona una cuenta');
       return false;
     }
     if (!categoryId) {
-      setError('Selecciona una categoría para el pago recurrente');
+      setError('Selecciona una categoría');
       return false;
-    }
-
-    if (frequency === 'weekly') {
-      if (!Number.isFinite(parsedDayOfWeek) || parsedDayOfWeek < 0 || parsedDayOfWeek > 6) {
-        setError('El día de la semana no es válido');
-        return false;
-      }
-    }
-    if (frequency === 'semiMonthly') {
-      if (!Number.isFinite(parsedDaysOfMonth[0]) || !Number.isFinite(parsedDaysOfMonth[1])) {
-        setError('Los días del mes no son válidos');
-        return false;
-      }
-    }
-    if (frequency === 'intervalMonths' || frequency === 'intervalYears') {
-      if (!Number.isFinite(parsedInterval) || parsedInterval < 2) {
-        setError('El intervalo debe ser mayor que 1');
-        return false;
-      }
-    }
-    if (frequency === 'yearly' || frequency === 'intervalYears') {
-      if (!Number.isFinite(parsedMonthOfYear) || parsedMonthOfYear < 1 || parsedMonthOfYear > 12) {
-        setError('El mes no es válido');
-        return false;
-      }
     }
 
     setIsSubmitting(true);
     setError(null);
-
     try {
       const baseArgs = {
         name: name.trim(),
         principal: parsedPrincipal,
-        interestRate: parsedInterestRate,
-        termMonths: parsedTermMonths,
         startDate,
-        type,
+        termMonths: parsedTerm,
+        paymentDay: parsedPaymentDay,
+        rateType,
+        initialRate: parsedRate,
         accountId,
-        dayOfMonth: parsedDay,
         categoryId,
-        frequency,
-        ...(frequency === 'weekly' ? { dayOfWeek: parsedDayOfWeek } : {}),
-        ...(frequency === 'semiMonthly' ? { daysOfMonth: parsedDaysOfMonth } : {}),
-        ...(frequency === 'intervalMonths' || frequency === 'intervalYears' ? { interval: parsedInterval } : {}),
-        ...(frequency === 'yearly' || frequency === 'intervalYears' ? { monthOfYear: parsedMonthOfYear } : {}),
+        ...(rateType === 'mixed' && parsedMixed !== undefined ? { mixedFixedMonths: parsedMixed } : {}),
+        // On create: only send the field when the user typed a value.
+        // On edit: always send (null when blank clears, number when set).
+        ...(editingLoanId
+          ? { firstInstallmentOverride: parsedOverride }
+          : parsedOverride !== undefined
+            ? { firstInstallmentOverride: parsedOverride }
+            : {}),
       };
-
       if (editingLoanId) {
-        await updateLoanMutation({
-          loanId: editingLoanId,
-          ...baseArgs,
-        });
-        resetForm();
-        return true;
+        await updateLoanMutation({ loanId: editingLoanId, ...baseArgs });
+      } else {
+        await createLoanMutation(baseArgs);
       }
-
-      await createLoanMutation(baseArgs);
       resetForm();
       return true;
     } catch (err) {
@@ -291,23 +280,19 @@ export function useLoanForm(): UseLoanFormReturn {
   }, [
     createLoanMutation,
     updateLoanMutation,
-    accountId,
-    categoryId,
-    dayOfMonth,
-    dayOfWeek,
-    daysOfMonth,
-    editingLoanId,
-    frequency,
-    interestRate,
-    interval,
-    isLastDay,
-    monthOfYear,
     name,
     principal,
-    resetForm,
     startDate,
     termMonths,
-    type,
+    paymentDay,
+    rateType,
+    initialRate,
+    mixedFixedMonths,
+    firstInstallmentOverride,
+    accountId,
+    categoryId,
+    editingLoanId,
+    resetForm,
   ]);
 
   return {
@@ -315,37 +300,24 @@ export function useLoanForm(): UseLoanFormReturn {
     setName,
     principal,
     setPrincipal,
-    interestRate,
-    setInterestRate,
-    termMonths,
-    setTermMonths,
     startDate,
     setStartDate,
-    type,
-    setType,
+    termMonths,
+    setTermMonths,
+    paymentDay,
+    setPaymentDay,
+    rateType,
+    setRateType,
+    initialRate,
+    setInitialRate,
+    mixedFixedMonths,
+    setMixedFixedMonths,
+    firstInstallmentOverride,
+    setFirstInstallmentOverride,
     accountId,
     setAccountId,
-    frequency,
-    setFrequency,
-    dayOfMonth,
-    setDayOfMonth,
-    isLastDay,
-    setIsLastDay,
-    dayOfWeek,
-    setDayOfWeek,
-    daysOfMonth,
-    setDaysOfMonth,
-    interval,
-    setInterval,
-    monthOfYear,
-    setMonthOfYear,
     categoryId,
     setCategoryId,
-    // TODO(data-model): remove once the seed/migration cleans up legacy
-    // values like 'credito' → 'Crédito'. The raw name is still sent to
-    // the mutation; only the picker UI is normalized.
-    displayAccountName: (name: string): string =>
-      name.trim().toLowerCase() === 'credito' ? 'Crédito' : name,
     error,
     isSubmitting,
     isDeleting,

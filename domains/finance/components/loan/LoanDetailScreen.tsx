@@ -1,0 +1,549 @@
+import { getLocale, t } from '@/i18n';
+import { Body, DataCard, DataCardSection, StatCard, StatIcon } from '@/ui/components';
+import { Screen } from '@/ui/layout';
+import { useTheme } from '@/ui/theme';
+import { useRouter } from 'expo-router';
+import { Pencil } from 'lucide-react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
+
+import { toDayKey } from '@/utils/dateUtils';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { api, type Id } from '@/lib/convex/queries';
+
+import { LoanFormModal } from '../forms/LoanFormModal';
+import { AmortizationFormModal } from '../forms/AmortizationFormModal';
+import { RateReviewSheet } from '../forms/RateReviewSheet';
+import { useLoanForm } from '../../hooks/useLoanForm';
+import { useAmortizationForm } from '../../hooks/useAmortizationForm';
+import { useRateReviewForm } from '../../hooks/useRateReviewForm';
+import { useVisibleAccounts } from '../../hooks/useFinanceSharing';
+import { useFinanceScope } from '../../hooks/useFinanceScope';
+import {
+  useLoanDetail,
+  useSetNextReviewDate,
+  type AmortizationEvent,
+  type LoanDetail,
+  type LoanTranche,
+} from '../../hooks/useLoanDetail';
+import { LoanAmortizationEventsList } from './LoanAmortizationEventsList';
+import { LoanInterestByYearChart } from './LoanInterestByYearChart';
+import { LoanRatePeriodsList } from './LoanRatePeriodsList';
+import { LoanReviewBanner } from './LoanReviewBanner';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { flattenCategoryTree } from '../../utils';
+import type { FinanceCategory } from '../../types/finance.types';
+
+type LoanDetailScreenProps = {
+  loanId: Id<'finance_loans'>;
+};
+
+function formatCurrency(amount: number): string {
+  const locale = getLocale();
+  return new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-US', {
+    style: 'currency',
+    currency: 'EUR',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
+function isCompleted(loan: LoanDetail): boolean {
+  return loan.completedAt !== undefined;
+}
+
+function isVariable(loan: LoanDetail): boolean {
+  return loan.rateType === 'variable' || loan.rateType === 'mixed';
+}
+
+/**
+ * Format a months count as "Xy Ym" (years + remaining months) or
+ * "Xm" when the count is less than 12 months. i18n'd — the
+ * "y" / "m" suffixes are part of the translation key so
+ * non-Latin locales can override them.
+ *
+ * Examples (es):
+ *   formatYearsMonths(83)  → "6y 11m"
+ *   formatYearsMonths(7)   → "7m"
+ *   formatYearsMonths(0)   → "0m"
+ */
+function formatYearsMonths(months: number): string {
+  if (months < 12) return t('finance.loan_months_only', { months });
+  const years = Math.floor(months / 12);
+  const rem = months % 12;
+  return t('finance.loan_years_months', { years, months: rem });
+}
+
+export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const { singleColumn } = useResponsiveLayout();
+  const { accounts } = useVisibleAccounts();
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  // Fetch the full category tree for the loan's edit modal. We use
+  // the flattened-with-depth form so the picker indents
+  // subcategories (same UX as Movimientos).
+  const rawCategories = useCachedQuery(
+    api['finance/categories'].listCategories,
+    scopeQueryParams,
+  ) as FinanceCategory[] | undefined;
+  const categoryTree = useMemo(
+    () => flattenCategoryTree(rawCategories ?? []),
+    [rawCategories],
+  );
+  const setNextReviewDate = useSetNextReviewDate();
+  const detail = useLoanDetail(loanId);
+
+  // Local form: edit + amortize + rate review.
+  // All hooks above the early return to keep hook order stable.
+  const loanForm = useLoanForm();
+  const amortizationForm = useAmortizationForm(loanId, detail.loan?.accountId);
+  const rateReviewForm = useRateReviewForm(loanId);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [amortizationOpen, setAmortizationOpen] = useState(false);
+  const [rateReviewOpen, setRateReviewOpen] = useState(false);
+
+  if (detail.isLoading || !detail.loan) {
+    return (
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 32 }}>
+          <Body>{t('common.loading')}</Body>
+        </View>
+      </Screen>
+    );
+  }
+
+  const loan = detail.loan;
+  const completed = isCompleted(loan);
+  // The denormalized `remainingPrincipal` on the loan doc is only
+  // updated by explicit `recordAmortization` events; the recurring
+  // installments (which are the source of truth for a long-running
+  // loan) reduce the principal implicitly. The detail view uses the
+  // EFFECTIVE remaining principal — `originalPrincipal - totalPaid` —
+  // as the source of truth, and the same for the progress bar.
+  const effectiveRemaining = detail.effectiveRemainingPrincipal;
+  const totalPaid = detail.totalPaid;
+  const progress =
+    detail.originalPrincipal > 0
+      ? Math.max(0, Math.min(1, totalPaid / detail.originalPrincipal))
+      : 0;
+  const trancheList: LoanTranche[] = detail.tranches;
+  const amortList: AmortizationEvent[] = detail.amortizationEvents;
+
+  // Grid sizing for the centered stat cards (matches dashboard).
+  const statCardStyle = [
+    {
+      width: singleColumn ? ('100%' as const) : ('48%' as const),
+      flexGrow: 1,
+    },
+  ];
+
+  const openEdit = () => {
+    loanForm.loadForEditing({
+      loanId: loan._id,
+      name: loan.name,
+      // The form's "Cantidad prestada" field is pre-filled from
+      // the loan's ORIGINAL disbursement (the v2 schema design
+      // keeps this value immutable across edits). The walker
+      // output (`effectiveRemaining`) would corrupt the
+      // disbursement on save.
+      originalPrincipal: detail.originalPrincipal,
+      startDate: loan.startDate,
+      termMonths: loan.termMonths,
+      paymentDay: loan.paymentDay,
+      rateType: loan.rateType,
+      initialRate: loan.initialRate,
+      ...(loan.mixedFixedMonths !== undefined ? { mixedFixedMonths: loan.mixedFixedMonths } : {}),
+      ...(loan.nextReviewDate !== undefined ? { nextReviewDate: loan.nextReviewDate } : {}),
+      accountId: loan.accountId,
+      // The category lives on the loan's recurring; use the
+      // value surfaced by getLoanDetail so the picker pre-selects
+      // the saved category on reopen.
+      ...(detail.categoryId !== undefined ? { categoryId: detail.categoryId } : {}),
+      // The user-saved first-installment override (if any) must
+      // also be forwarded to the form, otherwise the field falls
+      // back to the engine's value on reopen and the override is
+      // silently lost.
+      ...(loan.firstInstallmentOverride !== undefined
+        ? { firstInstallmentOverride: loan.firstInstallmentOverride }
+        : {}),
+      userId: loan.userId,
+    });
+    setEditOpen(true);
+  };
+
+  return (
+    <>
+      <Screen
+        scrollable
+        keyboardAware
+        bottomOffset={79}
+        safeAreaEdges={['left', 'right']}
+      >
+        {/* Top card: NOT wrapped in DataCardSection — the
+            DataCard is itself a Card, and nesting it inside
+            DataCardSection (also a Card) produced a Card-in-a-
+            Card visual. */}
+        <DataCard
+          title={loan.name}
+          shared={false}
+          badge={
+            completed
+              ? { label: t('finance.loan_completed'), tone: 'success' }
+              : { label: rateTypeLabel(loan.rateType), tone: 'neutral' }
+          }
+          actions={
+            completed
+              ? undefined
+              : [
+                  {
+                    icon: <Pencil size={18} />,
+                    tone: 'edit',
+                    onPress: openEdit,
+                    accessibilityLabel: t('finance.edit_loan'),
+                  },
+                ]
+          }
+          progress={{
+            ratio: progress,
+            color: colors.primary,
+            overColor: colors.success,
+            // The "X %" label rendered to the right of the bar
+            // makes the precise share unambiguous (e.g. "11 %"
+            // for the canonical 14-month walk).
+            showPercent: true,
+          }}
+          // The `amount` slot is the "useful information" row
+          // rendered directly under the progress bar. The most
+          // useful single number for a loan is the current
+          // outstanding — what the user still owes — so we
+          // surface `Capital pendiente` (15 998,78 € for the
+          // canonical 14-month walk) here, with the
+          // `loan_remaining_principal` label. The
+          // `hint` slot adds the original disbursement as a
+          // secondary line so the user can see both numbers in
+          // one glance.
+          amount={{
+            label: t('finance.loan_remaining_principal'),
+            value: formatCurrency(effectiveRemaining),
+          }}
+          hint={`${t('finance.loan_original_principal')}: ${formatCurrency(detail.originalPrincipal)}`}
+          accessibilityLabel={loan.name}
+        />
+
+        {/* Lower stat grid: 6 cards, NOT wrapped in
+            DataCardSection (each StatCard is itself a Card).
+            The user wanted: cuota actual, interés, cuotas
+            restantes, total pagado, total pagado sin
+            intereses, intereses pagados. */}
+        <SummaryGrid
+          loan={loan}
+          effectiveRemaining={effectiveRemaining}
+          totalPaid={totalPaid}
+          totalPrincipal={detail.interestBreakdown?.totalPrincipal ?? 0}
+          totalInterest={detail.interestBreakdown?.totalInterest ?? 0}
+          installmentsRemaining={detail.installmentsRemaining}
+          statCardStyle={statCardStyle}
+          onOpenAmortization={() => setAmortizationOpen(true)}
+          onOpenRateReview={() => setRateReviewOpen(true)}
+          showRateReviewButton={isVariable(loan)}
+        />
+
+        <ReviewBannerSection
+          loan={loan}
+          notifications={detail.notifications}
+          onSetNextReview={(dayKey) => setNextReviewDate(loanId, dayKey)}
+        />
+
+        {/* Rate periods: only meaningful for variable or mixed
+            loans. For a `fixed` loan the rate never changes, so
+            the section is omitted (it would just show a single
+            row duplicating the loan's initial rate). */}
+        {loan.rateType !== 'fixed' ? (
+          <DataCardSection
+            title={t('finance.loan_rate_periods')}
+            style={{ marginTop: 16 }}
+            density="compact"
+          >
+            <LoanRatePeriodsList tranches={trancheList} />
+          </DataCardSection>
+        ) : null}
+
+        <DataCardSection
+          title={t('finance.loan_amortization_events')}
+          style={{ marginTop: 16 }}
+          density="compact"
+        >
+          <LoanAmortizationEventsList events={amortList} />
+        </DataCardSection>
+
+        {detail.interestBreakdown ? (
+          <DataCardSection
+            title={t('finance.loan_interest_by_year')}
+            style={{ marginTop: 16 }}
+            density="compact"
+          >
+            <LoanInterestByYearChart
+              interestByYear={detail.interestBreakdown.byYear}
+              feeTotal={detail.feeTotal}
+              events={amortList}
+            />
+          </DataCardSection>
+        ) : null}
+
+        <View style={{ height: 24 }} />
+      </Screen>
+
+      <LoanFormModal
+        visible={editOpen}
+        onClose={() => setEditOpen(false)}
+        form={loanForm}
+        accounts={accounts.map((a) => ({ id: String(a.id), name: a.name }))}
+        categories={categoryTree.map((c) => ({
+          id: String(c.id),
+          name: c.name,
+          depth: c.depth,
+        }))}
+        // What the user actually pays today. Shown in the live
+        // preview until the user types in an engine-affecting
+        // field (which switches the preview to live-recompute).
+        initialInstallment={loan.currentInstallment}
+        // Surfaced so the edit form can show a read-only "Resumen"
+        // with how much has been paid and how much was interest.
+        // The breakdown is already computed by getLoanDetail; we
+        // only pass the two totals to keep the modal decoupled
+        // from the breakdown type.
+        summary={{
+          totalPaid,
+          totalInterest: detail.interestBreakdown?.totalInterest ?? 0,
+        }}
+      />
+
+      <AmortizationFormModal
+        visible={amortizationOpen}
+        onClose={() => setAmortizationOpen(false)}
+        form={amortizationForm}
+        remainingPrincipal={effectiveRemaining}
+        accounts={accounts.map((a) => ({ id: String(a.id), name: a.name }))}
+      />
+
+      <RateReviewSheet
+        visible={rateReviewOpen}
+        onClose={() => setRateReviewOpen(false)}
+        form={rateReviewForm}
+        currentRate={loan.initialRate}
+      />
+    </>
+  );
+}
+
+function rateTypeLabel(rateType: 'fixed' | 'variable' | 'mixed'): string {
+  switch (rateType) {
+    case 'fixed':
+      return t('finance.loan_kind_fixed');
+    case 'variable':
+      return t('finance.loan_kind_variable');
+    case 'mixed':
+      return t('finance.loan_kind_mixed');
+  }
+}
+
+type SummaryGridProps = {
+  loan: LoanDetail;
+  effectiveRemaining: number;
+  totalPaid: number;
+  /**
+   * Sum of principal across every executed installment (recurring
+   * + amortization events). Already computed by `getLoanDetail`'s
+   * breakdown walker; passed in to keep `SummaryGrid` decoupled
+   * from the breakdown type. This is the "Total pagado sin
+   * intereses" stat.
+   */
+  totalPrincipal: number;
+  /**
+   * Sum of interest across every executed installment. This is
+   * the "Intereses pagados" stat.
+   */
+  totalInterest: number;
+  /**
+   * Installments left in the schedule (prorated + regulars
+   * minus what the merged stream already covers). This is the
+   * "Cuotas restantes" stat.
+   */
+  installmentsRemaining: number;
+  statCardStyle: Array<{ width: '100%' | '48%'; flexGrow: number }>;
+  onOpenAmortization: () => void;
+  onOpenRateReview: () => void;
+  showRateReviewButton: boolean;
+};
+
+function SummaryGrid({
+  loan,
+  totalPaid,
+  totalPrincipal,
+  totalInterest,
+  installmentsRemaining,
+  statCardStyle,
+  onOpenAmortization,
+  onOpenRateReview,
+  showRateReviewButton,
+}: SummaryGridProps) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ gap: 8, marginTop: 16 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          paddingHorizontal: 4,
+          paddingBottom: 4,
+          gap: 6,
+        }}
+      >
+        <StatCard
+          density="compact"
+          leading={<StatIcon emoji="💳" />}
+          label={t('finance.loan_current_installment').toUpperCase()}
+          value={formatCurrency(loan.currentInstallment)}
+          labelNumberOfLines={2}
+          valueNumberOfLines={2}
+          cardStyle={statCardStyle as any}
+          contentAlign="center"
+        />
+        <StatCard
+          density="compact"
+          leading={<StatIcon emoji="📊" />}
+          label={t('finance.loan_interest_rate').toUpperCase()}
+          value={`${loan.initialRate}%`}
+          labelNumberOfLines={2}
+          valueNumberOfLines={2}
+          cardStyle={statCardStyle as any}
+          contentAlign="center"
+        />
+        <StatCard
+          density="compact"
+          leading={<StatIcon emoji="📅" />}
+          label={t('finance.loan_installments_remaining').toUpperCase()}
+          // Convert the raw month count to a more readable
+          // "Xy Ym" / "Xm" form (i18n'd — see loan_years_months /
+          // loan_months_only). 83 months becomes "6y 11m"; 7
+          // months stays "7m".
+          value={formatYearsMonths(installmentsRemaining)}
+          labelNumberOfLines={2}
+          valueNumberOfLines={2}
+          cardStyle={statCardStyle as any}
+          contentAlign="center"
+        />
+        <StatCard
+          density="compact"
+          leading={<StatIcon emoji="💸" />}
+          label={t('finance.loan_total_paid').toUpperCase()}
+          value={formatCurrency(totalPaid)}
+          labelNumberOfLines={2}
+          valueNumberOfLines={2}
+          cardStyle={statCardStyle as any}
+          contentAlign="center"
+        />
+        <StatCard
+          density="compact"
+          leading={<StatIcon emoji="💰" />}
+          label={t('finance.loan_principal_paid').toUpperCase()}
+          value={formatCurrency(totalPrincipal)}
+          labelNumberOfLines={2}
+          valueNumberOfLines={2}
+          cardStyle={statCardStyle as any}
+          contentAlign="center"
+        />
+        <StatCard
+          density="compact"
+          leading={<StatIcon emoji="📈" />}
+          label={t('finance.loan_interest_paid').toUpperCase()}
+          value={formatCurrency(totalInterest)}
+          labelNumberOfLines={2}
+          valueNumberOfLines={2}
+          cardStyle={statCardStyle as any}
+          contentAlign="center"
+        />
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+        <ActionButton
+          icon={<StatIcon emoji="📉" />}
+          label={t('finance.loan_add_amortization')}
+          onPress={onOpenAmortization}
+          tint={colors.actionEdit}
+        />
+        {showRateReviewButton ? (
+          <ActionButton
+            icon={<StatIcon emoji="🔄" />}
+            label={t('finance.loan_rate_review')}
+            onPress={onOpenRateReview}
+            tint={colors.actionEdit}
+          />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function ActionButton({
+  icon,
+  label,
+  onPress,
+  tint,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onPress: () => void;
+  tint?: string;
+}) {
+  const { colors, tokens } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        flex: 1,
+        backgroundColor: tint ?? colors.actionEdit,
+        borderRadius: tokens.radius.md,
+        paddingVertical: 10,
+        paddingHorizontal: 8,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      {icon}
+      <Body style={{ color: colors.text, fontWeight: '600' }}>{label}</Body>
+    </Pressable>
+  );
+}
+
+type ReviewBannerSectionProps = {
+  loan: LoanDetail;
+  notifications: { _id: Id<'finance_notifications'>; kind: 'loan_rate_review' | 'loan_rate_overdue'; dayKey: string }[];
+  onSetNextReview: (dayKey: string | null) => Promise<void>;
+};
+
+function ReviewBannerSection({ loan, notifications, onSetNextReview }: ReviewBannerSectionProps) {
+  if (notifications.length === 0) return null;
+  const active = notifications[0];
+  return (
+    <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
+      <LoanReviewBanner
+        kind={active.kind}
+        dayKey={active.dayKey}
+        onDismiss={async () => {
+          await onSetNextReview(null);
+        }}
+        onAccept={async () => {
+          await onSetNextReview(null);
+        }}
+      />
+    </View>
+  );
+}

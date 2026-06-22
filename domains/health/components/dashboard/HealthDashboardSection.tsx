@@ -321,7 +321,9 @@ export function HealthDashboardSection({
                 </Caption>
               </View>
               {dashboard.remainingWeekDays !== undefined ? (
-                <Badge label={`▽ ${formatInt(dashboard.remainingWeekDays)}`} tone="neutral" style={{ marginLeft: 'auto' }} />
+                <View style={{ marginLeft: 'auto' }}>
+                  <Badge label={`▽ ${formatInt(dashboard.remainingWeekDays)}`} tone="neutral" />
+                </View>
               ) : null}
             </View>
 

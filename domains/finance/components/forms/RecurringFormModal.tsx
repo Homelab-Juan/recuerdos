@@ -17,7 +17,12 @@ type RecurringFormModalProps = {
   onClose: () => void;
   form: UseRecurringFormReturn;
   accounts?: { id: string; name: string }[];
-  categories?: { id: string; name: string }[];
+  /**
+   * Flattened category tree (depth-first). Each row may carry an
+   * optional `depth` (0 = root) so the picker can indent
+   * subcategories — same UX as Movimientos.
+   */
+  categories?: { id: string; name: string; depth?: number }[];
 };
 
 const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
@@ -250,7 +255,11 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
       {categories && categories.length > 0 ? (
         <SheetSection label={t('finance.category')}>
           <PickerField<string>
-            options={categories.map((cat) => ({ value: cat.id, label: cat.name }))}
+            options={categories.map((cat) => ({
+              value: cat.id,
+              label: cat.name,
+              depth: cat.depth ?? 0,
+            }))}
             value={form.categoryId}
             onChange={(value) => form.setCategoryId(value as any)}
           />

@@ -33,17 +33,25 @@ export function setLocale(newLocale: string) {
   }
 }
 
-export function t(path: string): string {
+export function t(path: string, vars?: Record<string, string | number>): string {
   const active = dictionaries[currentLocale];
   const fallback = dictionaries.en;
 
   const activeValue = getByPath(active, path);
-  if (typeof activeValue === "string") return activeValue;
+  if (typeof activeValue === "string") return interpolate(activeValue, vars);
 
   const fallbackValue = getByPath(fallback, path);
-  if (typeof fallbackValue === "string") return fallbackValue;
+  if (typeof fallbackValue === "string") return interpolate(fallbackValue, vars);
 
   return path;
+}
+
+function interpolate(template: string, vars?: Record<string, string | number>): string {
+  if (!vars) return template;
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => {
+    const value = vars[key];
+    return value === undefined ? match : String(value);
+  });
 }
 
 export function getLocale(): Locale {
