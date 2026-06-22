@@ -440,9 +440,18 @@ function buildTreeForMonth(
     if (r.isDeleted || !r.isActive) continue;
     if (!accountTypeMap.has(r.accountId)) continue;
     if (materializedByRecurring.has(r._id)) continue;
-    const occurrences = expectedOccurrencesInMonth(r, monthKey, today);
-    if (occurrences === 0) continue;
-    const amount = r.kind === "income" ? r.amount * occurrences : -r.amount * occurrences;
+    // No `expectedOccurrencesInMonth` gate: that helper is a
+    // "remaining occurrences ahead of today" semantic that
+    // returns 0 for a monthly recurring whose dayOfMonth has
+    // already passed this month. For the budget view we want
+    // the recurring's full amount to contribute to PENDIENTE
+    // R for the category until the cron materializes the real
+    // transaction — matching the client-side `pendingRecurring`
+    // filter's `r.amount > r.actualAmount` semantic. The
+    // `materializedByRecurring` check above already handles
+    // the "already paid" case (the real tx is in
+    // `realizedByCategory`, not here).
+    const amount = r.kind === "income" ? r.amount : -r.amount;
     pendingByCategory.set(
       r.categoryId,
       (pendingByCategory.get(r.categoryId) ?? 0) + amount,

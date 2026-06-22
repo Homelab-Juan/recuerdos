@@ -556,7 +556,7 @@ const es = {
     budget_back: "Volver",
     budget_p: "P",
     budget_r: "R",
-    budget_pending: "Pendiente",
+    budget_pending: "Planificado",
     manage_categories: "Gestionar",
 
     create_title: "Añadir",

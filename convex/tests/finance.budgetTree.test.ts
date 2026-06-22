@@ -1264,6 +1264,38 @@ describe("getBudgetTree (bubble redesign)", () => {
     // the coche parent's R must aggregate it.
     expect(result.byCategoryId[prestamoId]!.realized).toBe(-232.11);
     expect(result.byCategoryId[cocheId]!.realized).toBe(-232.11);
+    // Also verify the PENDIENTE path: when the cron HAS NOT
+    // materialized (no real tx this month), the recurring's
+    // amount must still contribute to PENDIENTE R for the
+    // loan's category and the coche parent — matching the
+    // client-side `pendingRecurring` filter's `r.amount >
+    // r.actualAmount` semantic. The previous
+    // `expectedOccurrencesInMonth` gate returned 0 for a
+    // monthly recurring whose dayOfMonth had already passed
+    // (e.g. June 23 with dayOfMonth=1), which made the coche
+    // bubble's R miss the loan's cuota entirely. The fix
+    // removes that gate; the materializedByRecurring check
+    // already handles the "already paid" case.
+    // Run a second scenario: delete the materialized tx and
+    // verify the recurring's amount flows through to PENDIENTE
+    // R for the coche parent (not just the leaf).
+    await t.run(async (ctx) => {
+      const txs = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId_dayKey", (q) =>
+          q.eq("recurringId", recurringId).eq("dayKey", "2026-06-01"),
+        )
+        .collect();
+      for (const tx of txs) await ctx.db.delete(tx._id);
+    });
+    const result3 = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+    expect(result3.byCategoryId[prestamoId]!.realized).toBe(-232.11);
+    expect(result3.byCategoryId[cocheId]!.realized).toBe(-232.11);
     // Pillar assignment: the loan's category must be classified
     // as `expense` so the children filter (`n.pillar ===
     // pillar`) surfaces it in the pillar list. Without the
