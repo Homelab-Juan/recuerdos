@@ -94,7 +94,14 @@ export type RawTransaction = {
 /**
  * Compute the SIGNED realized total for a single category + pillar,
  * using the same data sources and filters the popup uses:
- *   - Recurrings: !loanId, matches categoryId + pillar, r.amount > actualAmount
+ *   - Recurrings: matches categoryId + pillar, r.amount > actualAmount
+ *     (loan-linked recurrings ARE included — the auto-recurring
+ *     cron materializes the loan's installments as real
+ *     transactions, and the `actualAmount` filter already excludes
+ *     the already-paid portion, so there's no double-counting.
+ *     This matches the design rule "shared-account everything is
+ *     shared and write-enabled" — the loan's cuota should be
+ *     visible in the budget view like any other recurring.)
  *   - Transactions: matches categoryId + pillar (any day)
  *
  * Sign convention: `Math.abs(amount)` for magnitude, sign from `kind`
@@ -111,7 +118,6 @@ export function computeRealizedForCategoryPillar(
   )
     .filter(
       (r) =>
-        !r.loanId &&
         r.categoryId === categoryId &&
         r.kind === pillar &&
         (r.amount ?? 0) > (r.actualAmount ?? 0),
@@ -133,7 +139,9 @@ export function computeRealizedForCategoryPillar(
 /**
  * Same as `computeRealizedForCategoryPillar` but across ALL
  * categories — used for the Ingresos center bubble (income pillar
- * only, across every category with an income item).
+ * only, across every category with an income item). Loan-linked
+ * recurrings are included (the `actualAmount` filter handles the
+ * "already paid" case without double-counting).
  */
 export function computeRealizedForPillar(
   pillar: PillarKind,
@@ -145,7 +153,6 @@ export function computeRealizedForPillar(
   )
     .filter(
       (r) =>
-        !r.loanId &&
         r.kind === pillar &&
         (r.amount ?? 0) > (r.actualAmount ?? 0),
     )

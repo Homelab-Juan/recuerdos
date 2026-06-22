@@ -224,7 +224,14 @@ export function TransactionsSheet({
     if (!recurringStatus?.recurring) return [];
     const rows = recurringStatus.recurring as any[];
     return rows.filter((r: any) => {
-      if (r.loanId) return false;
+      // Loan-linked recurrings are INCLUDED — the auto-recurring
+      // cron materializes the loan's installments as real
+      // transactions, and the caller's `actualAmount > 0` filter
+      // (when present) excludes the already-paid portion. This
+      // matches the design rule "shared-account everything is
+      // shared" — the loan's cuota should be visible in the popup
+      // like any other recurring.
+      //
       // For aggregate mode, any recurring targeting any descendant
       // category is included. For leaf mode, the recurring must
       // target the leaf category directly.

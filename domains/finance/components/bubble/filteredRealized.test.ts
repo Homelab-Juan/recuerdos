@@ -168,7 +168,16 @@ describe("computeRealizedForCategoryPillar (bubble redesign)", () => {
     expect(result).toBe(0);
   });
 
-  it("skips loan-linked recurrings (matches the popup filter)", () => {
+  it("includes loan-linked recurrings (loan cuota counts as a budgeted expense)", () => {
+    // The auto-recurring cron materializes the loan's
+    // installments as real transactions. While the pending
+    // portion is still unpaid (actualAmount < amount), the
+    // loan's cuota should appear in the budget bubble's R
+    // (realized) the same way any other recurring does — this
+    // matches the design rule "shared-account everything is
+    // shared". The actualAmount > 0 exclusion already keeps
+    // already-paid cuotas out (so there's no double-counting
+    // once the cron writes the real transaction).
     const result = computeRealizedForCategoryPillar(
       "x",
       "expense",
@@ -182,6 +191,32 @@ describe("computeRealizedForCategoryPillar (bubble redesign)", () => {
             loanId: "loan-1",
             categoryId: "x",
             actualAmount: 0,
+          },
+        ],
+      },
+    );
+    expect(result).toBe(-100);
+  });
+
+  it("excludes the already-paid portion of a loan-linked recurring (no double-counting once the cron writes the real tx)", () => {
+    // After the auto-recurring cron writes the real transaction
+    // for this month, actualAmount equals the monthly cuota.
+    // The remaining-pending filter (amount > actualAmount) keeps
+    // it out of the bubble so the real transaction (and only the
+    // real transaction) counts toward R.
+    const result = computeRealizedForCategoryPillar(
+      "x",
+      "expense",
+      [],
+      {
+        recurring: [
+          {
+            recurringId: "loan",
+            amount: 100,
+            kind: "expense",
+            loanId: "loan-1",
+            categoryId: "x",
+            actualAmount: 100,
           },
         ],
       },
