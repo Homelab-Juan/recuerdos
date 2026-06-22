@@ -383,6 +383,11 @@ function buildTreeForMonth(
   // month, skip the pending contribution entirely — the
   // materialized amount is the canonical R for that rule, and we
   // don't add the expected amount on top of it.
+  //
+  // Loan-linked recurrings ARE included: the auto-recurring cron
+  // materializes the loan's installments as real transactions,
+  // and the `materializedByRecurring` gate above keeps the
+  // already-paid portion out.
   // Account type lookup: own accounts + the root account exposed by
   // each shared snapshot. The shared account doc is the one the
   // grant was issued on, which is also the account the visible
@@ -406,7 +411,6 @@ function buildTreeForMonth(
   const pendingByCategory = new Map<Id<"finance_categories">, number>();
   for (const r of allRecurrings) {
     if (r.isDeleted || !r.isActive) continue;
-    if (r.loanId) continue;
     if (!accountTypeMap.has(r.accountId)) continue;
     if (materializedByRecurring.has(r._id)) continue;
     const occurrences = expectedOccurrencesInMonth(r, monthKey, today);
@@ -415,6 +419,38 @@ function buildTreeForMonth(
     pendingByCategory.set(
       r.categoryId,
       (pendingByCategory.get(r.categoryId) ?? 0) + amount,
+    );
+  }
+
+  // Auto-budget for loan-linked recurrings: a loan's monthly
+  // cuota is what the user owes, so it should appear as a
+  // planned (P) amount for the loan's category. This is the
+  // loan-side counterpart to the pending-recurring contribution
+  // above: the PENDIENTE contributes the same amount to R (until
+  // the cron writes the real transaction), and this contributes
+  // the same amount to P. Together they make the budget bubble
+  // show "Real / Planificado" with the loan's cuota in both
+  // columns for the loan's category — and (if the loan's
+  // category is a subcategory of a parent) for the parent too.
+  //
+  // Skip the loan's cuota if it has already been materialized
+  // this month (the user has effectively paid it; the
+  // `realized` R already includes the real transaction, so
+  // adding it to P would double-count against the budget
+  // envelope).
+  //
+  // Runs BEFORE the aggregate computation below so the coche
+  // bubble's `planned` (which is the sum of `plannedByCategory`
+  // over the descendant set) already includes the loan's cuota.
+  for (const r of allRecurrings) {
+    if (r.isDeleted || !r.isActive) continue;
+    if (!r.loanId) continue;
+    if (!accountTypeMap.has(r.accountId)) continue;
+    if (materializedByRecurring.has(r._id)) continue;
+    const amount = r.kind === "income" ? r.amount : -r.amount;
+    plannedByCategory.set(
+      r.categoryId,
+      (plannedByCategory.get(r.categoryId) ?? 0) + amount,
     );
   }
 
@@ -516,7 +552,6 @@ function buildTreeForMonth(
   }
   for (const r of allRecurrings) {
     if (r.isDeleted || !r.isActive) continue;
-    if (r.loanId) continue;
     if (!accountTypeMap.has(r.accountId)) continue;
     if (materializedByRecurring.has(r._id)) continue;
     const occurrences = expectedOccurrencesInMonth(r, monthKey, today);
@@ -751,13 +786,40 @@ async function loadRecurring(
   userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
 ): Promise<Doc<"finance_recurring">[]> {
+  // Shared-account-aware access pattern (mirrors
+  // `getFinanceRecurring` in ./recurring). Without
+  // `by_accountId_isDeleted` + the social_share_grants
+  // fallback, recurrings on a shared account (e.g. a grantee's
+  // loan-linked recurring on the owner's account) would be
+  // invisible to the budget tree even though the owner sees
+  // them in the Recurrentes section.
+  const accounts = await ctx.db
+    .query("finance_accounts")
+    .withIndex("by_userId_isDeleted", (q: any) =>
+      q.eq("userId", userId).eq("isDeleted", false),
+    )
+    .take(MAX_SCAN);
+  const accountIds = new Set<Id<"finance_accounts">>(accounts.map((a: Doc<"finance_accounts">) => a._id));
+  const grants = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_domain", (q: any) =>
+      q.eq("granteeId", userId).eq("root.domainId", "finance"),
+    )
+    .take(MAX_SCAN);
+  for (const g of grants) {
+    if (!g.isActive || g.revokedAt) continue;
+    if (g.root.entityType === "account") {
+      accountIds.add(g.root.entityId as Id<"finance_accounts">);
+    }
+  }
   const all = await ctx.db.query("finance_recurring").take(MAX_SCAN);
   return all.filter(
     (r: Doc<"finance_recurring">) =>
       !r.isDeleted &&
       r.isActive &&
       (r.userId === userId ||
-        (r.groupId && userGroupIds.includes(r.groupId))),
+        (r.groupId && userGroupIds.includes(r.groupId)) ||
+        accountIds.has(r.accountId)),
   );
 }
 

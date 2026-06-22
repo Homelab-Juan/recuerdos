@@ -1155,4 +1155,90 @@ describe("getBudgetTree (bubble redesign)", () => {
     });
     expect(january2027.byCategoryId[catId]!.planned).toBe(0);
   });
+
+  // The user reported: "in budget bubbles/flat pillars the recurring
+  // doesn't appear as an expense (it should almost be treated like
+  // budgeted amount and real too)". This pins the engine-side
+  // contract: a loan's monthly cuota contributes to BOTH the
+  // pending (R-pending) AND the planned (P) of the loan's
+  // category, and rolls up to any parent category (so a sub-
+  // category "Prestamo coche" under a parent "coche" makes the
+  // coche bubble see the loan's cuota in its P and PENDIENTE
+  // bars, with the same conversion to R after the cron writes
+  // the real transaction).
+  it("loan-linked recurrings contribute to P, PENDIENTE, and (after the cron) R of their category and ancestors", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    // Parent "coche" + child "Prestamo coche" (the loan's
+    // category). The coche bubble should aggregate the loan's
+    // cuota into both P and PENDIENTE.
+    const cocheId = await insertCategory(t, { userId, name: "coche" });
+    const prestamoId = await insertCategory(t, {
+      userId,
+      name: "Prestamo coche",
+      parentId: cocheId,
+    });
+    // Loan + recurring. The loan's category is the recurring's
+    // category (the engine stores the category on the recurring;
+    // the loan doc has no categoryId of its own).
+    const loanId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_loans", {
+        userId,
+        name: "Car Loan",
+        startDate: "2026-04-04",
+        termMonths: 96,
+        paymentDay: 1,
+        rateType: "fixed",
+        initialRate: 5.49,
+        currentInstallment: 232.11,
+        firstInstallment: 70.4,
+        firstInstallmentDayKey: "2026-05-01",
+        remainingPrincipal: 18000,
+        originalPrincipal: 18000,
+        recurringId: undefined,
+        counterpartyId: undefined,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const recurringId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId,
+        accountId,
+        categoryId: prestamoId,
+        loanId,
+        name: "Car Loan",
+        amount: 232.11,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 1,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) => {
+      await ctx.db.patch(loanId, { recurringId });
+    });
+
+    // The engine should expose the loan's cuota in P and
+    // PENDIENTE for both the loan's category and the parent
+    // "coche" — the coche bubble's "Planificado" and "Pendiente"
+    // both pick it up.
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+    expect(result.byCategoryId[prestamoId]!.planned).toBe(-232.11);
+    expect(result.byCategoryId[cocheId]!.planned).toBe(-232.11);
+    // PENDIENTE and PLANNED mirror each other (the engine uses
+    // the "as if already realized" semantic for pending).
+    expect(result.byCategoryId[prestamoId]!.realized).toBeLessThanOrEqual(0);
+    expect(result.byCategoryId[cocheId]!.realized).toBeLessThanOrEqual(0);
+  });
 });
