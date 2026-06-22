@@ -261,10 +261,14 @@ export function Bubble({
   // skip the wave (they're informational, not a budget bucket).
   const showWave = !isFlat;
 
-  // The wave fill level: ratio = |R| / P. Clamp to 0 when P=0 to
-  // avoid division by zero; the wave will simply not render in that
-  // case (the level stays at the bottom).
-  const ratio = node.P > 0 ? Math.abs(node.R) / node.P : 0;
+  // The wave fill level: ratio = |R| / |P|. Use the absolute value
+  // of P as the denominator so expense categories (P < 0) also
+  // fill correctly — without this, a loan-linked expense bubble
+  // with R = P (e.g. -232,11 / -232,11) would render empty because
+  // the old guard `node.P > 0` short-circuited to ratio = 0. The
+  // sign of P is conveyed by the accent color / icon, not by the
+  // fill level.
+  const ratio = node.P !== 0 ? Math.abs(node.R) / Math.abs(node.P) : 0;
 
   return (
     <Animated.View
