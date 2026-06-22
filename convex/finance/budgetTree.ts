@@ -363,14 +363,27 @@ function buildTreeForMonth(
   // deduped `allRules` so a single rule contributes its amount once
   // per category; without the dedup this accumulator would multiply
   // the amount by every shared path that resolves to the rule.
+  //
+  // Sign convention: expense → -1, everything else (income,
+  // investment, savings) → +1. `computePlannedForRule` returns a
+  // positive magnitude, so without this multiplier the coche
+  // parent's P would be the signed sum across mixed
+  // income/expense children (e.g. a coche category with a -232
+  // loan and +40/+30 fuel/tax rules would show -162 instead of
+  // -302). Investment and savings are treated as positive
+  // allocations (you're putting money *into* them, not spending
+  // it). The auto-budget block and the `pendingByCategory` loop
+  // below already apply the same sign convention via
+  // `r.kind === "income" ? r.amount : -r.amount`.
   const plannedByCategory = new Map<Id<"finance_categories">, number>();
   for (const r of allRules) {
     if (r.isDeleted || !r.isActive) continue;
     const planned = computePlannedForRule(r, goalById, today, monthKey);
     if (planned > 0) {
+      const sign = r.pillar === "expense" ? -1 : 1;
       plannedByCategory.set(
         r.categoryId,
-        (plannedByCategory.get(r.categoryId) ?? 0) + planned,
+        (plannedByCategory.get(r.categoryId) ?? 0) + planned * sign,
       );
     }
   }

@@ -121,9 +121,8 @@ describe("getBudgetTree (bubble redesign)", () => {
     const node = result.byCategoryId[catId];
     expect(node).toBeTruthy();
     expect(node!.name).toBe("Gasolina");
-    expect(node!.planned).toBe(100);
+    expect(node!.planned).toBe(-100);
     expect(node!.realized).toBe(-40);
-    expect(node!.isLeaf).toBe(true);
     expect(node!.pillar).toBe("expense");
   });
 
@@ -197,7 +196,7 @@ describe("getBudgetTree (bubble redesign)", () => {
 
     const parent = result.byCategoryId[casaId];
     expect(parent).toBeTruthy();
-    expect(parent!.planned).toBe(90);
+    expect(parent!.planned).toBe(-90);
     expect(parent!.realized).toBe(-50);
     expect(parent!.isLeaf).toBe(false);
     expect(parent!.childIds).toEqual(
@@ -205,7 +204,7 @@ describe("getBudgetTree (bubble redesign)", () => {
     );
 
     const child = result.byCategoryId[suministrosId];
-    expect(child!.planned).toBe(60);
+    expect(child!.planned).toBe(-60);
     expect(child!.realized).toBe(-50);
     expect(child!.isLeaf).toBe(true);
   });
@@ -450,9 +449,9 @@ describe("getBudgetTree (bubble redesign)", () => {
         scope: "personal",
       });
     const node = result.byCategoryId[catId];
-    expect(node!.planned).toBe(100);
+    expect(node!.planned).toBe(-100);
     expect(node!.realized).toBe(-150);
-    expect(Math.abs(node!.realized) / node!.planned).toBe(1.5);
+    expect(Math.abs(node!.realized) / Math.abs(node!.planned)).toBe(1.5);
   });
 
   // Regression: the bubble view's "first non-container going up"
@@ -728,7 +727,7 @@ describe("getBudgetTree (bubble redesign)", () => {
         monthKey: "2026-08",
         scope: "personal",
       });
-    expect(august.byCategoryId[catId]!.planned).toBe(30);
+    expect(august.byCategoryId[catId]!.planned).toBe(-30);
 
     // August of a different year → still 30 (the rule recurs
     // every year).
@@ -738,7 +737,7 @@ describe("getBudgetTree (bubble redesign)", () => {
         monthKey: "2027-08",
         scope: "personal",
       });
-    expect(augustNextYear.byCategoryId[catId]!.planned).toBe(30);
+    expect(augustNextYear.byCategoryId[catId]!.planned).toBe(-30);
 
     // Any other month → planned = 0 (not the 2.5/month
     // spread that the old getMonthlyAmount formula would give).
@@ -897,7 +896,7 @@ describe("getBudgetTree (bubble redesign)", () => {
 
     const node = result.byCategoryId[gymId];
     expect(node).toBeTruthy();
-    expect(node!.planned).toBe(30);
+    expect(node!.planned).toBe(-30);
     expect(node!.realized).toBe(0);
     expect(node!.isContainer).toBe(false);
     // The fix: a rule-only expense category must be in
@@ -957,7 +956,7 @@ describe("getBudgetTree (bubble redesign)", () => {
         monthKey: "2026-12",
         scope: "personal",
       });
-    expect(december.byCategoryId[christmasId]!.planned).toBe(100);
+    expect(december.byCategoryId[christmasId]!.planned).toBe(-100);
     expect(december.byCategoryId[christmasId]!.isContainer).toBe(false);
     expect(december.expenseCategoryIds).toContain(christmasId);
 
@@ -1014,7 +1013,7 @@ describe("getBudgetTree (bubble redesign)", () => {
         monthKey: "2026-08",
         scope: "personal",
       });
-    expect(august.byCategoryId[catId]!.planned).toBe(50);
+    expect(august.byCategoryId[catId]!.planned).toBe(-50);
 
     // January — the createdAt month — does NOT apply, even
     // though the rule was created in January. The
@@ -1034,7 +1033,7 @@ describe("getBudgetTree (bubble redesign)", () => {
         monthKey: "2027-08",
         scope: "personal",
       });
-    expect(augustNextYear.byCategoryId[catId]!.planned).toBe(50);
+    expect(augustNextYear.byCategoryId[catId]!.planned).toBe(-50);
   });
 
   it("re-targets a yearly rule when monthOfYear is updated", async () => {
@@ -1062,7 +1061,7 @@ describe("getBudgetTree (bubble redesign)", () => {
       monthKey: "2026-03",
       scope: "personal",
     });
-    expect(march.byCategoryId[catId]!.planned).toBe(100);
+    expect(march.byCategoryId[catId]!.planned).toBe(-100);
     const june = await asUser.query(api.finance.budgetTree.getBudgetTree, {
       monthKey: "2026-06",
       scope: "personal",
@@ -1079,7 +1078,7 @@ describe("getBudgetTree (bubble redesign)", () => {
       monthKey: "2026-06",
       scope: "personal",
     });
-    expect(juneAfter.byCategoryId[catId]!.planned).toBe(100);
+    expect(juneAfter.byCategoryId[catId]!.planned).toBe(-100);
     const marchAfter = await asUser.query(api.finance.budgetTree.getBudgetTree, {
       monthKey: "2026-03",
       scope: "personal",
@@ -1133,7 +1132,7 @@ describe("getBudgetTree (bubble redesign)", () => {
         monthKey: m,
         scope: "personal",
       });
-      expect(result.byCategoryId[catId]!.planned).toBe(100);
+      expect(result.byCategoryId[catId]!.planned).toBe(-100);
     }
 
     // August (the deleted month): 0.

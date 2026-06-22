@@ -111,7 +111,7 @@ describe("getBudgetTreeForYear", () => {
 
     for (const m of result.months) {
       const node = result.byMonth[m].byCategoryId[catId];
-      expect(node?.planned).toBe(100);
+      expect(node?.planned).toBe(-100);
     }
   });
 
@@ -149,7 +149,7 @@ describe("getBudgetTreeForYear", () => {
 
     for (const m of result.months) {
       const node = result.byMonth[m].byCategoryId[catId];
-      const expected = m === "2026-08" ? 500 : 0;
+      const expected = m === "2026-08" ? -500 : 0;
       expect(node?.planned).toBe(expected);
     }
   });
@@ -185,7 +185,7 @@ describe("getBudgetTreeForYear", () => {
 
     for (const m of result.months) {
       const node = result.byMonth[m].byCategoryId[catId];
-      const expected = m === "2026-03" ? 200 : 0;
+      const expected = m === "2026-03" ? -200 : 0;
       expect(node?.planned).toBe(expected);
     }
   });
@@ -219,7 +219,7 @@ describe("getBudgetTreeForYear", () => {
 
     for (const m of result.months) {
       const node = result.byMonth[m].byCategoryId[catId];
-      const expected = m === "2026-12" ? 75 : 0;
+      const expected = m === "2026-12" ? -75 : 0;
       expect(node?.planned).toBe(expected);
     }
   });
