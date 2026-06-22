@@ -74,6 +74,23 @@ async function requireOwnedLoan(
   }
   if (loan.userId === userId) return loan;
   if (loan.groupId && userGroupIds.includes(loan.groupId)) return loan;
+  // Shared-account access: when the loan was created on an
+  // account that the caller can see (the account is theirs, in
+  // their group, or has been shared with them via a grant),
+  // they can also view AND edit the loan. This mirrors the
+  // LIST view's `by_accountId_isDeleted` lookup, so list and
+  // detail agree (otherwise the list returns the loan to the
+  // account owner but clicking into it throws
+  // "Elemento no encontrado").
+  if (loan.accountId) {
+    try {
+      await requireAccessibleAccount(ctx, userId, userGroupIds, loan.accountId);
+      return loan;
+    } catch {
+      // No access to the account either → fall through to the
+      // not-found error below.
+    }
+  }
   throw new Error("Elemento no encontrado");
 }
 

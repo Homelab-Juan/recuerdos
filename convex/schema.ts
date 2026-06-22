@@ -562,6 +562,14 @@ const schema = defineSchema({
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_accountId", ["userId", "accountId"])
+    // Shared-account access: a recurring created on an
+    // account that the caller can see (their own, in their
+    // group, or shared via grant) should also surface to the
+    // caller — even when the recurring's userId is someone
+    // else's (e.g. a grantee created the recurring on the
+    // owner's shared account). Mirrors the
+    // `by_accountId_isDeleted` index on `finance_loans`.
+    .index("by_accountId_isDeleted", ["accountId", "isDeleted"])
     .index("by_loanId", ["loanId"]),
 
   finance_loans: defineTable({

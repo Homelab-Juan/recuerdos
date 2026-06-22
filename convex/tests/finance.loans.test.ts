@@ -228,7 +228,7 @@ describe("finance.loans: createLoan", () => {
 
     const { recurring } = await t
       .withIdentity({ subject: userId })
-      .query(api["finance/recurring"].listRecurring, { scope: "personal" });
+      .query(api.finance.recurring.listRecurring, { scope: "personal" });
     const row = recurring.find((r) => r.recurringId === recurringId);
     expect(row).toBeDefined();
     // The row carries every field the UI needs to render the
@@ -811,6 +811,71 @@ describe("finance.loans: createLoan", () => {
     expect(recurring).not.toBeNull();
     expect(recurring!.accountId).toBe(ownerAccountId);
     expect(recurring!.categoryId).toBe(ownerCategoryId);
+
+    // Regression: per design, when an account is shared, anything
+    // referencing that account is automatically shared and
+    // write-enabled for the account owner. Before the fix:
+    //   - getLoanDetail threw "Elemento no encontrado" when the
+    //     owner tried to view the grantee's loan (requireOwnedLoan
+    //     only allowed owned-or-group access).
+    //   - listRecurring didn't return the loan's recurring to the
+    //     owner (no by_accountId lookup for recurrings).
+    // After the fix: the owner can read AND write both the loan
+    // and its recurring.
+    const ownerDetail = await t
+      .withIdentity({ subject: ownerId })
+      .query(api.finance.loans.getLoanDetail, { loanId });
+    expect(ownerDetail).not.toBeNull();
+    expect(ownerDetail!.loan._id).toBe(loanId);
+
+    const { recurring: ownerRecurring } = await t
+      .withIdentity({ subject: ownerId })
+      .query(api.finance.recurring.listRecurring, { scope: "personal" });
+    const ownerRow = ownerRecurring.find((r) => r.recurringId === recurringId);
+    expect(ownerRow).toBeDefined();
+    expect(ownerRow!.loanId).toBe(loanId);
+
+    // The owner can also EDIT the loan (shared = write-enabled).
+    // Category edit is metadata-only; the engine fields are not
+    // touched, so the stored installment / firstInstallment
+    // remain byte-identical.
+    const ownerCategory2Id = await t.run((ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Owner Cat 2",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run((ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId,
+        granterId: ownerId,
+        granteeId: ownerId,
+        root: {
+          domainId: "finance",
+          entityType: "category",
+          entityId: ownerCategory2Id,
+        },
+        isActive: true,
+        grantedAt: 0,
+      }),
+    );
+    const loanBeforeEdit = await t.run((ctx) => ctx.db.get(loanId));
+    await t
+      .withIdentity({ subject: ownerId })
+      .mutation(api.finance.loans.updateLoan, {
+        loanId,
+        categoryId: ownerCategory2Id,
+      });
+    const loanAfterEdit = await t.run((ctx) => ctx.db.get(loanId));
+    expect(loanAfterEdit!.currentInstallment).toBe(
+      loanBeforeEdit!.currentInstallment,
+    );
+    expect(loanAfterEdit!.firstInstallment).toBe(
+      loanBeforeEdit!.firstInstallment,
+    );
   });
 
   it("rejects createLoan against a shared account whose category is owned by a third party (no grant to the grantee)", async () => {

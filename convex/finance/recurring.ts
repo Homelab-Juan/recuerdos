@@ -5,7 +5,7 @@ import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
-import { listFinanceTransactionsInMonth } from "./transactionHelpers";
+import { listFinanceTransactionsInMonth, requireAccessibleAccount } from "./transactionHelpers";
 import { expectedOccurrencesInMonth } from "./presupuestoEngine";
 import { monthsInYear } from "./monthKeys";
 
@@ -103,16 +103,6 @@ function validateFrequencyArgs(
   }
 }
 
-function assertUserHasAccess(
-  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-): void {
-  if (record.userId === userId) return;
-  if (record.groupId && userGroupIds.includes(record.groupId)) return;
-  throw new Error("Elemento no encontrado");
-}
-
 async function requireOwnedRecurring(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
@@ -123,8 +113,27 @@ async function requireOwnedRecurring(
   if (!recurring || recurring.isDeleted) {
     throw new Error("Elemento no encontrado");
   }
-  assertUserHasAccess(recurring, userId, userGroupIds);
-  return recurring;
+  // The recurring's own userId / groupId check (the grantee
+  // who created it, or any group member).
+  if (recurring.userId === userId) return recurring;
+  if (recurring.groupId && userGroupIds.includes(recurring.groupId)) return recurring;
+  // Shared-account access: when the recurring's account is
+  // accessible to the caller (the account is theirs, in their
+  // group, or has been shared with them), they get both read
+  // AND write access to the recurring. The v2 design rule:
+  // "if the account is shared, everything that is created
+  // referencing that account is automatically shared and is
+  // write-enabled".
+  if (recurring.accountId) {
+    try {
+      await requireAccessibleAccount(ctx, userId, userGroupIds, recurring.accountId);
+      return recurring;
+    } catch {
+      // No access to the account either → fall through to the
+      // not-found error below.
+    }
+  }
+  throw new Error("Elemento no encontrado");
 }
 
 function readRecurringData(item: Doc<"finance_recurring">): FinanceRecurringData {
@@ -159,7 +168,7 @@ export async function getFinanceRecurring(
     return collectSharedDocs(snapshots, (snapshot) => snapshot.recurring ?? []);
   }
 
-  const [sharedSnapshots, ownedRows] = await Promise.all([
+  const [sharedSnapshots, ownedRows, recurringsByAccount] = await Promise.all([
     loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
     (async () => {
       if (normalizedScope.scope === "personal") {
@@ -191,14 +200,36 @@ export async function getFinanceRecurring(
           ),
         ),
       ]);
-
       return [...personalRows, ...groupedRows.flat()];
+    })(),
+    // Shared-account access: recurrings on accounts the caller
+    // can see (their own, in their group, or shared via grant).
+    // Without this lookup, the account owner can't see
+    // recurrings created by a grantee on their shared account.
+    (async () => {
+      const userAccounts = await ctx.db
+        .query("finance_accounts")
+        .withIndex("by_userId_isDeleted", (q) =>
+          q.eq("userId", userId).eq("isDeleted", false),
+        )
+        .take(MAX_SCOPED_QUERY_ROWS);
+      const byAccount = await Promise.all(
+        userAccounts.map((account) =>
+          ctx.db
+            .query("finance_recurring")
+            .withIndex("by_accountId_isDeleted", (q) =>
+              q.eq("accountId", account._id).eq("isDeleted", false),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS),
+        ),
+      );
+      return byAccount.flat();
     })(),
   ]);
 
   const sharedRecurring = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.recurring ?? []);
   const seen = new Set<string>();
-  return [...ownedRows, ...sharedRecurring].filter((row) => {
+  return [...ownedRows, ...recurringsByAccount, ...sharedRecurring].filter((row) => {
     if (seen.has(row._id)) return false;
     seen.add(row._id);
     return true;
