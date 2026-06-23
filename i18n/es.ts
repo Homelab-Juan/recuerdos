@@ -560,7 +560,7 @@ const es = {
     manage_categories: "Gestionar",
 
     create_title: "Añadir",
-    create_choose_pillar: "¿Qué quieres añadir?",
+    create_choose_pillar: "Tipo presupuesto",
     create_choose_type: "¿Es un límite recurrente o una meta?",
     create_type_fixed: "Límite recurrente",
     create_type_fixed_hint: "Un importe mensual fijo (ej. Alquiler 450 €/mes).",
@@ -583,7 +583,7 @@ const es = {
     goals_months_left: "{n} meses restantes",
 
     budget_rules_title: "Reglas",
-    budget_rules_add_fixed: "Nueva recurrente",
+    budget_rules_add_fixed: "Nuevo presupuesto",
     budget_rules_edit: "Editar",
     budget_rules_amount_placeholder: "ej. 450",
     budget_rules_choose_category: "Categoría",
