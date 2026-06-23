@@ -40,6 +40,7 @@ import { BubbleBreadcrumb } from './BubbleBreadcrumb';
 import {
   applyBubbleLeafROverride,
   computeLeafROverridesByPillar,
+  getDrillInChildNodes,
   getIncomeAnchorNode,
   getIncomeLevelPeers,
   getLeafPopupState,
@@ -258,11 +259,15 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth }: B
     // Real-node drill-in. The peer's R uses the override for the
     // active node's pillar so a mixed-pillar child of a real
     // income node shows its income R in the income level (and the
-    // expense R in the expense level).
-    const listPillar = active.pillar ?? 'expense';
-    const children = active.childIds
-      .map((id) => tree.byCategoryId[id])
-      .filter((n): n is BudgetTreeNode => !!n);
+    // expense R in the expense level). Children are filtered to
+    // the active node's pillar (via `getDrillInChildNodes`) so a
+    // mixed-pillar parent like "Calderon" (expense Hipoteca +
+    // income Alquiler Cuenca) shows ONLY its expense child in
+    // the expense drill; the income child stays reachable via
+    // the Ingresos anchor — pillar-isolation outside
+    // Ahorros/Inversiones.
+    const listPillar = getListPillar(path);
+    const children = getDrillInChildNodes(tree, active, listPillar);
     const rest = children
       .map((n) => treeNodeToBubble(n))
       .filter((n): n is BubbleNode => n !== null)
@@ -339,7 +344,12 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth }: B
       color: a.color ?? '#7c9070',
       P: a.planned,
       R: aR,
-      childCount: tree?.byCategoryId[a.categoryId]?.childIds.length ?? 0,
+      // Use the pillar-filtered child count so the breadcrumb's
+      // "N peers" matches the visible peer set for a mixed-pillar
+      // parent (Calderon shows 1, not 2).
+      childCount: tree
+        ? getDrillInChildNodes(tree, tree.byCategoryId[a.categoryId] ?? a, getListPillar(path)).length
+        : 0,
     };
   }, [tree, path, rootPeers, leafROverridesByPillar, ingresosR]);
 
@@ -551,12 +561,15 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth }: B
         const newChild = tree.byCategoryId[id];
         if (!newChild) return;
         // Build the next level's peer set & layout synchronously
-        // so we have it for the transition.
+        // so we have it for the transition. Children are filtered to
+        // the tapped node's pillar (via `getDrillInChildNodes`) so a
+        // mixed-pillar parent like "Calderon" shows only its expense
+        // children in the expense drill; the income children stay
+        // reachable via the Ingresos anchor.
         const nextLevelPeers = (() => {
           if (newChild) {
-            const children = newChild.childIds
-              .map((cid) => tree.byCategoryId[cid])
-              .filter((n): n is BudgetTreeNode => !!n);
+            const newListPillar = getListPillar([...path, newChild]);
+            const children = getDrillInChildNodes(tree, newChild, newListPillar);
             return children
               .map((n) => treeNodeToBubble(n))
               .filter((n): n is BubbleNode => n !== null)
@@ -575,7 +588,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth }: B
           color: newChild.color ?? '#7c9070',
           P: newChild.planned,
           R: newChild.realized,
-          childCount: newChild.childIds.length,
+          childCount: nextLevelPeers.length,
         };
         const nextBubbles: RenderedBubble[] = [
           {

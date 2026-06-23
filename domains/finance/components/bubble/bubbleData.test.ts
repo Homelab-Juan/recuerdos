@@ -6,6 +6,7 @@ import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import {
   computeLeafROverridesByPillar,
   dataNodesInPillar,
+  getDrillInChildNodes,
   getIncomeAnchorNode,
   getIncomeLevelPeers,
   getLeafPopupState,
@@ -87,7 +88,13 @@ function makeAlquilerTree(): BudgetTree {
   const ingresos = makeNode({
     id: 'ingresos',
     name: 'Ingresos',
-    childIds: ['nomina', 'alquiler'],
+    // Empty container: in the real engine, `childIds` is built from
+    // children's `parentIds` (bidirectional), so a pure-income parent
+    // wouldn't claim expense-classified children. The test fixture's
+    // nomina/alquiler point to `gastos` (their real parent) — `ingresos`
+    // here is just an empty top-level container that should not surface
+    // in either root list.
+    childIds: [],
     isContainer: true,
   });
   const coche = makeNode({
@@ -161,6 +168,76 @@ function makeAlquilerTree(): BudgetTree {
     // Engine's set: includes coche + children, alquiler
     // (mixed-pillar — has expense tx), casa, suministros.
     expenseCategoryIds: ['coche', 'gasolina', 'impuestoCoche', 'alquiler', 'casa', 'suministros'],
+  });
+}
+
+// The Calderon mixed-pillar parent scenario from the
+// presupuesto-bubble bug report:
+//
+// - calderon (pure container, no own data) → children:
+//     - hipotecaCuenca (expense, -210.92 recurring)
+//     - alquilerCuenca (income, +450 recurring)
+// - coche (pure container, no own data) → child:
+//     - prestamoCoche (expense, -232.11 recurring)
+// - nominaJ (top-level income leaf, +3175.34 recurring)
+//
+// The bug-report's two symptoms roster here:
+//  - Bug 1: hipotecaCuenca / alquilerCuenca / prestamoCoche
+//    rendered as flat top-level siblings (was: children of
+//    isContainer parents got promoted to root). After the
+//    nesting fix, calderon + coche surface at root (drillable),
+//    and their children nest under the drill.
+//  - Bug 2 (income P): nominaJ must contribute its recurring
+//    amount to P (server-side fix in budgetTree.ts — covered by
+//    the engine tests, not here).
+function makeCalderonTree(): BudgetTree {
+  const calderon = makeNode({
+    id: 'calderon',
+    name: 'Calderon',
+    isContainer: true,
+    childIds: ['hipotecaCuenca', 'alquilerCuenca'],
+  });
+  const coche = makeNode({
+    id: 'coche',
+    name: 'Coche',
+    isContainer: true,
+    childIds: ['prestamoCoche'],
+  });
+  const hipotecaCuenca = makeNode({
+    id: 'hipotecaCuenca',
+    name: 'Hipoteca Cuenca',
+    pillar: 'expense',
+    parentId: 'calderon',
+    planned: -210.92,
+    realized: -210.92,
+  });
+  const alquilerCuenca = makeNode({
+    id: 'alquilerCuenca',
+    name: 'Alquiler Cuenca',
+    pillar: 'income',
+    parentId: 'calderon',
+    planned: 450,
+    realized: 450,
+  });
+  const prestamoCoche = makeNode({
+    id: 'prestamoCoche',
+    name: 'Prestamo coche',
+    pillar: 'expense',
+    parentId: 'coche',
+    planned: -232.11,
+    realized: -232.11,
+  });
+  const nominaJ = makeNode({
+    id: 'nominaJ',
+    name: 'Nomina J',
+    pillar: 'income',
+    planned: 3175.34,
+    realized: 3175.34,
+  });
+  return makeTree({
+    nodes: [calderon, coche, hipotecaCuenca, alquilerCuenca, prestamoCoche, nominaJ],
+    incomeCategoryIds: ['alquilerCuenca', 'nominaJ'],
+    expenseCategoryIds: ['hipotecaCuenca', 'prestamoCoche'],
   });
 }
 
@@ -332,57 +409,57 @@ describe('computeLeafROverridesByPillar', () => {
 
 // ── getRootLevelPeers ─────────────────────────────────────────────────────
 
-describe('getRootLevelPeers (root level)', () => {
-  it('includes the mixed-pillar category alquiler in the expense rest set', () => {
-    // The user-reported bug. The rest set MUST include
-    // alquiler with the per-pillar expense R override (-10).
-    const tree = makeAlquilerTree();
-    const overrides = computeLeafROverridesByPillar(tree, ALQUILER_TXS, ALQUILER_RECURRING);
-    const { rest } = getRootLevelPeers(tree, overrides);
-    const alquiler = rest.find((b) => b.id === 'alquiler');
-    expect(alquiler).toBeDefined();
-    expect(alquiler?.R).toBe(-10);
-  });
-
-  it('does NOT include children of self-aggregated leaves (gasolina, impuestoCoche)', () => {
+describe('getRootLevelPeers (root level — nesting model)', () => {
+  it('surfaces a top-level pure-container parent (gastos) as a drillable peer', () => {
+    // The new nesting model: a real top-level parent category (the
+    // fixture models it as "gastos" with subcategory children) is
+    // surfaced as a drillable peer at the root instead of having its
+    // children promoted to siblings. Children (coche, casa, alquiler)
+    // nest under the parent's drill-in, not at the root.
     const tree = makeAlquilerTree();
     const overrides = computeLeafROverridesByPillar(tree, ALQUILER_TXS, ALQUILER_RECURRING);
     const { rest } = getRootLevelPeers(tree, overrides);
     const ids = rest.map((b) => b.id);
+    expect(ids).toContain('gastos');
+    const gastos = rest.find((b) => b.id === 'gastos');
+    expect(gastos?.hasChildren).toBe(true);
+  });
+
+  it('does NOT promote children of a top-level container to the root rest set', () => {
+    // The bug-report's "flat nesting" symptom: coche / casa / alquiler
+    // (children of the gastos container) used to render as flat
+    // top-level sibling bubbles. After the nesting fix they nest under
+    // gastos, reached by drilling into the gastos bubble.
+    const tree = makeAlquilerTree();
+    const overrides = computeLeafROverridesByPillar(tree, ALQUILER_TXS, ALQUILER_RECURRING);
+    const { rest } = getRootLevelPeers(tree, overrides);
+    const ids = rest.map((b) => b.id);
+    expect(ids).not.toContain('coche');
+    expect(ids).not.toContain('casa');
+    expect(ids).not.toContain('alquiler');
     expect(ids).not.toContain('gasolina');
-    expect(ids).not.toContain('impuestoCoche');
-  });
-
-  it('does NOT include the Ingresos container or its children (incomes go via the drill-in)', () => {
-    // Income categories (nomina, alquiler) appear at the income
-    // level (drilled from the Ingresos center), not as expense
-    // peers. The root rest set is for the EXPENSE pillar.
-    const tree = makeAlquilerTree();
-    const overrides = computeLeafROverridesByPillar(tree, ALQUILER_TXS, ALQUILER_RECURRING);
-    const { rest } = getRootLevelPeers(tree, overrides);
-    const ids = rest.map((b) => b.id);
-    // The rest set mixes the user's expense peers. Note that
-    // alquiler IS in the expense set (mixed-pillar). Nomina
-    // is income-only, so it's NOT in the expense set.
-    expect(ids).toContain('alquiler');
-    expect(ids).toContain('coche');
-    expect(ids).toContain('casa');
+    expect(ids).not.toContain('suministros');
     expect(ids).not.toContain('nomina');
   });
 
-  it('sorts the rest set by sizeAmount descending (largest first)', () => {
+  it('does NOT surface a top-level container with only income descendants (ingresos)', () => {
+    // The expense root is the Gastos context — a top-level pure
+    // container whose descendants are all income (the "ingresos"
+    // container in the fixture) is NOT surfaced as an expense peer.
+    // Its income children reach the user via the Ingresos anchor.
     const tree = makeAlquilerTree();
     const overrides = computeLeafROverridesByPillar(tree, ALQUILER_TXS, ALQUILER_RECURRING);
     const { rest } = getRootLevelPeers(tree, overrides);
-    // alquiler has sizeAmount = max(450, 10, 1) = 450; coche = 70;
-    // casa = 300. So the order should be alquiler (450),
-    // casa (300), coche (70). coche has hasChildren=true so
-    // applyBubbleLeafROverride doesn't override its R, but
-    // its sizeAmount is computed from its own P/R (70, -55).
+    const ids = rest.map((b) => b.id);
+    expect(ids).not.toContain('ingresos');
+  });
+
+  it('sorts the rest set by sizeAmount descending (gastos is the largest aggregate)', () => {
+    const tree = makeAlquilerTree();
+    const overrides = computeLeafROverridesByPillar(tree, ALQUILER_TXS, ALQUILER_RECURRING);
+    const { rest } = getRootLevelPeers(tree, overrides);
     const sizes = rest.map((b) => b.sizeAmount ?? b.P);
     expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
-    // First should be the largest (alquiler or casa).
-    expect(sizes[0]).toBe(450);
   });
 
   it('returns no pinned slots when there are no savings/investment nodes', () => {
@@ -411,6 +488,124 @@ describe('getRootLevelPeers (root level)', () => {
     const { pinned } = getRootLevelPeers(treeWithGoal, overrides);
     expect(pinned.map((b) => b.id)).toContain('__pinned_savings__');
     expect(pinned[0]?.pinnedSlot).toBe('savings');
+  });
+});
+
+// ── getRootLevelPeers — Calderon parent nesting (bug-report fixture) ──────
+
+describe('getRootLevelPeers (Calderon mixed-pillar parent)', () => {
+  it('surfaces calderon and coche as drillable parents at the expense root', () => {
+    const tree = makeCalderonTree();
+    const overrides = computeLeafROverridesByPillar(tree, EMPTY_TXS, EMPTY_RECURRING);
+    const { rest } = getRootLevelPeers(tree, overrides);
+    const ids = rest.map((b) => b.id).sort();
+    expect(ids).toEqual(['calderon', 'coche']);
+    const calderon = rest.find((b) => b.id === 'calderon');
+    expect(calderon?.hasChildren).toBe(true);
+    const coche = rest.find((b) => b.id === 'coche');
+    expect(coche?.hasChildren).toBe(true);
+  });
+
+  it('does NOT surface the subcategory children (hipotecaCuenca, prestamoCoche) at the root', () => {
+    const tree = makeCalderonTree();
+    const overrides = computeLeafROverridesByPillar(tree, EMPTY_TXS, EMPTY_RECURRING);
+    const { rest } = getRootLevelPeers(tree, overrides);
+    const ids = rest.map((b) => b.id);
+    expect(ids).not.toContain('hipotecaCuenca');
+    expect(ids).not.toContain('alquilerCuenca');
+    expect(ids).not.toContain('prestamoCoche');
+    // nominaJ is income-only — not in the expense root, reachable
+    // via the Ingresos anchor's income drill.
+    expect(ids).not.toContain('nominaJ');
+  });
+});
+
+// ── getDrillInChildNodes ──────────────────────────────────────────────────
+
+describe('getDrillInChildNodes (drill-in pillar filter)', () => {
+  it("drilling calderon with listPillar 'expense' shows only the expense child (hipotecaCuenca)", () => {
+    // The user-approved pillar-isolation rule: Calderon's mixed
+    // income child (alquilerCuenca) stays reachable via the
+    // Ingresos anchor, NOT in Calderon's expense drill.
+    const tree = makeCalderonTree();
+    const calderon = tree.byCategoryId.calderon;
+    const children = getDrillInChildNodes(tree, calderon, 'expense');
+    expect(children.map((n) => n.categoryId)).toEqual(['hipotecaCuenca']);
+  });
+
+  it("drilling coche with listPillar 'expense' shows the single expense child (prestamoCoche)", () => {
+    const tree = makeCalderonTree();
+    const coche = tree.byCategoryId.coche;
+    const children = getDrillInChildNodes(tree, coche, 'expense');
+    expect(children.map((n) => n.categoryId)).toEqual(['prestamoCoche']);
+  });
+
+  it("drilling calderon with listPillar 'income' shows only the income child (alquilerCuenca)", () => {
+    // Mirror case — the income side of the same mixed-pillar parent
+    // surfaces via the Ingresos anchor, with the income R override.
+    const tree = makeCalderonTree();
+    const calderon = tree.byCategoryId.calderon;
+    const children = getDrillInChildNodes(tree, calderon, 'income');
+    expect(children.map((n) => n.categoryId)).toEqual(['alquilerCuenca']);
+  });
+
+  it("filters to n.pillar === listPillar for savings/investment", () => {
+    // Savings/investment have no mixed-pillar issue; the filter
+    // uses the strict pillar match.
+    const parent = makeNode({
+      id: 'goal-parent',
+      name: 'Goals',
+      pillar: 'savings',
+      childIds: ['vacaciones', 'noMostrar'],
+    });
+    const vacaciones = makeNode({
+      id: 'vacaciones',
+      name: 'Vacaciones',
+      pillar: 'savings',
+      parentId: 'goal-parent',
+    });
+    const noMostrar = makeNode({
+      id: 'noMostrar',
+      name: 'No mostrar',
+      pillar: 'expense',
+      parentId: 'goal-parent',
+    });
+    const tree = makeTree({
+      nodes: [parent, vacaciones, noMostrar],
+      expenseCategoryIds: ['noMostrar'],
+    });
+    const children = getDrillInChildNodes(tree, parent, 'savings');
+    expect(children.map((n) => n.categoryId)).toEqual(['vacaciones']);
+  });
+});
+
+// ── getListPillar (drill pillar — mixed-parent case) ─────────────────────
+
+describe('getListPillar (mixed-parent drill)', () => {
+  it('returns "expense" for path=[calderon] regardless of calderon\'s classified pillar', () => {
+    // The bug: a mixed-pillar parent like calderon surfaces in the
+    // EXPENSE root (it has an expense descendant). Its engine-
+    // assigned `pillar` is iteration-order dependent — could be
+    // 'income' if alquilerCuenca (income) happens to walk first.
+    // Using `active.pillar` would make the drill surface income
+    // children instead of the expense child. The fix returns
+    // 'expense' for any first-level drill reached from the root
+    // (the Gastos context), regardless of the node's own pillar.
+    const tree = makeCalderonTree();
+    const calderon = tree.byCategoryId.calderon;
+    // Force the ambiguous case: pretend the engine classified
+    // calderon as 'income' (could happen with iteration order).
+    const calderonAsIncome: BudgetTreeNode = {
+      ...calderon,
+      pillar: 'income',
+    };
+    expect(getListPillar([calderonAsIncome])).toBe('expense');
+  });
+
+  it('returns "expense" for path=[calderon] when calderon.pillar is undefined too', () => {
+    const tree = makeCalderonTree();
+    const calderon = { ...tree.byCategoryId.calderon, pillar: undefined };
+    expect(getListPillar([calderon])).toBe('expense');
   });
 });
 

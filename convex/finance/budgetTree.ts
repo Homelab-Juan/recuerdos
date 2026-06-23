@@ -12,6 +12,10 @@
 //                - fixed: getMonthlyAmount(rule.amount)
 //                - goal:  planMonthlyContribution(goal).plannedMonthly
 //                - one_month: rule.amount (only when monthKey matches)
+//              + Σ active recurring amounts (one occurrence each, signed
+//                by kind; loan and non-loan alike) targeting this
+//                category, contributing to planned even when the cron
+//                has already materialized the month's transaction
 //   realized = Σ income/expense transactions this month with categoryId
 //              in this category's descendant set, with sign (+ income, −
 //              expense)
@@ -471,32 +475,43 @@ function buildTreeForMonth(
     );
   }
 
-  // Auto-budget for loan-linked recurrings: a loan's monthly
-  // cuota is what the user owes, so it should appear as a
-  // planned (P) amount for the loan's category — and (if the
-  // category is a subcategory of a parent) for the parent too
-  // via the descendant-aggregate pass below. This is the
-  // loan-side counterpart to the pending-recurring contribution
-  // above: PENDIENTE contributes the cuota to R until the cron
-  // writes the real transaction, and this contributes the
-  // cuota to P regardless of materialization status.
+  // Recurring → planned (P) contribution. An active recurring
+  // is the user's scheduled plan for its category: the recurring
+  // schedule IS the budget. So every active recurring's amount
+  // contributes to P for its category (and, via the descendant
+  // aggregate below, to its parent) — not only loan-linked
+  // recurrings. A recurring without a budget rule (e.g. a
+  // monthly "Nómina" income or "Hipoteca" expense with no
+  // `finance_budget_rules` doc) must still show a non-zero P on
+  // its bubble, matching the PRUEBA's R (computed by the
+  // pending block above) so the Ingresos anchor's P equals its R.
   //
   // The `materializedByRecurring` gate is intentionally NOT
-  // applied here. P is the user's BUDGET for the cuota — it
-  // doesn't change when the cron materializes the tx. Only R
+  // applied here. P is the user's BUDGET for the recurring —
+  // it doesn't change when the cron materializes the tx. Only R
   // changes (realized replaces pending). Skipping materialized
   // recurrings here would make P drop to 0 the moment the cron
-  // writes the real transaction, which is wrong: the user
-  // still owes the cuota for the rest of the term, and the
-  // budget envelope should reflect that.
+  // writes the real transaction, which is wrong: the user's
+  // plan for the recurring stands for the rest of the term, and
+  // the budget envelope should reflect that.
+  //
+  // Loan-linked recurrings are no longer special-cased: they go
+  // through this same loop. The previous loan-only auto-budget
+  // block is subsumed here.
+  //
+  // Uses `r.amount` (one occurrence) to pair with the pending-R
+  // block (`pendingByCategory` above), so a recurring-only
+  // category's P equals its R. Non-monthly normalization
+  // (`getMonthlyAmount`) is a separate pending-R concern and is
+  // intentionally NOT applied here.
   //
   // Runs BEFORE the aggregate computation so the coche
   // bubble's `planned` (the sum of `plannedByCategory` over
   // the descendant set) already includes the loan's cuota.
   for (const r of allRecurrings) {
     if (r.isDeleted || !r.isActive) continue;
-    if (!r.loanId) continue;
     if (!accountTypeMap.has(r.accountId)) continue;
+    if (r.kind !== "income" && r.kind !== "expense") continue;
     const amount = r.kind === "income" ? r.amount : -r.amount;
     plannedByCategory.set(
       r.categoryId,

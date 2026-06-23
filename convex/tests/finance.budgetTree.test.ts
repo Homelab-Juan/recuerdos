@@ -239,7 +239,11 @@ describe("getBudgetTree (bubble redesign)", () => {
       }),
     );
 
-    // Before materialization: pending-recurring contributes +3200 to R.
+    // Before materialization: the recurring contributes +3200 to BOTH
+    // R (pending-recurring, "as if already realized") and P (the
+    // recurring schedule IS the user's plan for the category — this is
+    // the Ingresos-P-correctness contract: a non-loan income recurring
+    // must show a non-zero P on its bubble, matching R).
     const before = await t
       .withIdentity({ subject: userId })
       .query(api.finance.budgetTree.getBudgetTree, {
@@ -248,6 +252,7 @@ describe("getBudgetTree (bubble redesign)", () => {
       });
     const beforeNode = before.byCategoryId[nominaId];
     expect(beforeNode!.realized).toBe(3200);
+    expect(beforeNode!.planned).toBe(3200);
 
     // Materialize the transaction with the recurringId link so the
     // engine can detect the swap. The engine should not see this as
@@ -278,6 +283,12 @@ describe("getBudgetTree (bubble redesign)", () => {
       });
     const afterNode = after.byCategoryId[nominaId];
     expect(afterNode!.realized).toBe(3200);
+    // P stays +3200 after materialization: the recurring schedule is
+    // the user's plan, independent of whether the cron has posted the
+    // real tx this month. (The `materializedByRecurring` gate is
+    // intentionally NOT applied to the recurring→P loop — only R
+    // swaps from pending to realized; the budget envelope stays.)
+    expect(afterNode!.planned).toBe(3200);
   });
 
   it("handles a multi-pillar tree (income + expense + savings + investment)", async () => {
@@ -581,6 +592,144 @@ describe("getBudgetTree (bubble redesign)", () => {
     expect(result.byCategoryId[alquilerId]!.planned).toBe(0);
     expect(result.byCategoryId[alquilerId]!.realized).toBe(-5);
     expect(result.byCategoryId[alquilerId]!.isContainer).toBe(false);
+  });
+
+  // Regression (Ingresos-P-correctness): a non-loan INCOME recurring
+  // with no budget rule must contribute its amount to P — not only to
+  // R. The Ingresos root-center bubble's P is the sum of income
+  // categories' `planned`, so a recurring-only "Nómina" would render
+  // P=0 (while R=3175.34) without this. Loan-linked recurrings went
+  // through the old loan-only auto-budget block; the new loop treats
+  // every active recurring as the user's plan for its category.
+  it("a non-loan income recurring contributes to P (Ingresos regression)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    const nominaId = await insertCategory(t, { userId, name: "Nomina J" });
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId,
+        accountId,
+        categoryId: nominaId,
+        name: "Nomina J",
+        amount: 3175.34,
+        kind: "income",
+        frequency: "monthly",
+        dayOfMonth: 28,
+        hour: 9,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    const node = result.byCategoryId[nominaId];
+    expect(node).toBeTruthy();
+    // P equals the recurring's amount (one occurrence), matching R.
+    expect(node!.planned).toBeCloseTo(3175.34, 2);
+    expect(node!.realized).toBeCloseTo(3175.34, 2);
+    // The category enters the income set so the Ingresos anchor sums it.
+    expect(result.incomeCategoryIds).toContain(nominaId);
+  });
+
+  // Regression: a non-loan EXPENSE recurring (e.g. "Hipoteca") with no
+  // budget rule must contribute its (negated) amount to P. Previously
+  // only loan-linked expense recurrings fed P; a plain expense recurring
+  // rendered P=0 even though its R was non-zero.
+  it("a non-loan expense recurring contributes to P", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    const hipotecaId = await insertCategory(t, { userId, name: "Hipoteca Cuenca" });
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId,
+        accountId,
+        categoryId: hipotecaId,
+        name: "Hipoteca Cuenca",
+        amount: 210.92,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 31,
+        hour: 9,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    const node = result.byCategoryId[hipotecaId];
+    expect(node).toBeTruthy();
+    expect(node!.planned).toBeCloseTo(-210.92, 2);
+    expect(node!.realized).toBeCloseTo(-210.92, 2);
+    expect(result.expenseCategoryIds).toContain(hipotecaId);
+  });
+
+  // A category with BOTH a budget rule and a recurring gets the
+  // additive P (rule + recurring). Locks the additive contract so a
+  // future refactor doesn't silently switch to a max/override model.
+  it("composes rule + recurring additively into P", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId } = await setup(t);
+    const catId = await insertCategory(t, { userId, name: "Gasolina" });
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: catId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId,
+        accountId,
+        categoryId: catId,
+        name: "Gasolina",
+        amount: 50,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 15,
+        hour: 9,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetTree.getBudgetTree, {
+        monthKey: "2026-06",
+        scope: "personal",
+      });
+
+    // -100 (rule) + -50 (recurring) = -150.
+    expect(result.byCategoryId[catId]!.planned).toBe(-150);
   });
 
   // Regression: the engine must produce the right sign in `R`

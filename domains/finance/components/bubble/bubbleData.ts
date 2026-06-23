@@ -139,11 +139,28 @@ export function computeLeafROverridesByPillar(
 
 /**
  * The root level's peer set. Returns the synthetic pinned
- * slots (Inversiones / Ahorros) plus the expense peers
- * (top-level non-container leaves with at least one expense
- * tx, so mixed-pillar categories like "alquiler" are
- * included). Income categories live in the Ingresos anchor
- * (and become peers when the user drills into it).
+ * slots (Inversiones / Ahorros) plus the top-level expense
+ * peers. Income categories live in the Ingresos anchor (and
+ * become peers when the user drills into it).
+ *
+ * The expense rest set is **top-level** (no `parentId`):
+ * a real parent category that the user created as a wrapper
+ * (e.g. "Calderon", "Coche" — pure containers with no own
+ * data, only subcategory children) is surfaced as a drillable
+ * peer here, and its children are NOT promoted to root. The
+ * children surface when the user drills into the parent
+ * (`BubbleCanvas`'s real-node drill path). A top-level leaf
+ * (no children, own expense data) also surfaces here as a
+ * non-drillable peer. This replaces the previous "promote
+ * children of containers to root" behavior, which flattened
+ * every parent-with-subcategories into siblings of its
+ * children — the bug report's "flat nesting" symptom.
+ *
+ * A top-level node is included if it has own expense activity
+ * (itself in `expenseCategoryIds`) OR any descendant has
+ * expense activity — so a pure-container parent (Calderon)
+ * whose only expense descendant is a subcategory still
+ * surfaces.
  */
 export function getRootLevelPeers(
   tree: BudgetTree,
@@ -151,7 +168,6 @@ export function getRootLevelPeers(
 ): { pinned: BubbleNode[]; rest: BubbleNode[] } {
   const investmentNodes = dataNodesInPillar(tree, 'investment');
   const savingsNodes = dataNodesInPillar(tree, 'savings');
-  const expenseNodes = dataNodesInPillar(tree, 'expense', tree.expenseCategoryIds);
 
   // Pinned Inversiones / Ahorros slots. Synthetic aggregates
   // of all investment / savings leaves — they are not real
@@ -188,20 +204,98 @@ export function getRootLevelPeers(
     });
   }
 
-  // Top-level expense categories are the rest of the peers.
-  // We pass the engine's `expenseCategoryIds` to the filter so
-  // mixed-pillar categories (e.g. "alquiler" — classified as
-  // 'income' by its rule but with expense tx) are included in
-  // the expense peer set. Their R uses the per-pillar expense
-  // override (-10 for alquiler), so the bubble's R matches
-  // what the expense popup would show.
-  const rest = expenseNodes
+  // Top-level (no `parentId`) expense-relevant nodes: a real
+  // parent with subcategory children (even a pure container
+  // like Calderon) drills in; a top-level expense leaf shows
+  // as a leaf peer. Children of these nodes are NOT surfaced
+  // here — they nest under the parent's drill-in. A node
+  // surfaces if it itself has expense activity OR any of its
+  // descendants does, so a pure-container parent is included.
+  const expenseSet = new Set(tree.expenseCategoryIds);
+  const expenseRootNodes = tree.nodes.filter((n) => {
+    if (n.parentId) return false; // top-level only — children nest via drill-in
+    if (expenseSet.has(n.categoryId)) return true;
+    return hasDescendantInSet(n, tree, expenseSet);
+  });
+  const rest = expenseRootNodes
     .map((n) => treeNodeToBubble(n))
     .filter((n): n is BubbleNode => n !== null)
     .map((n) => applyBubbleLeafROverride(n, 'expense', leafROverridesByPillar))
     .sort((a, b) => (b.sizeAmount ?? b.P) - (a.sizeAmount ?? a.P));
 
   return { pinned, rest };
+}
+
+/**
+ * The peer set for a real-node drill-in level. Walks the
+ * active node's `childIds`, but filters to children that
+ * belong to the `listPillar` (the level's pillar context,
+ * from `getListPillar(path)`): a mixed-pillar parent like
+ * "Calderon" (with an expense child Hipoteca and an income
+ * child Alquiler Cuenca) shows ONLY the expense child when
+ * drilled (listPillar = 'expense'); the income child stays
+ * reachable via the Ingresos anchor, consistent with the
+ * pillar-isolation rule (bubbles outside Ahorros/Inversiones
+ * are expense- or income-only).
+ *
+ * The pillar is taken from the caller (the level's context),
+ * NOT from `activeNode.pillar`: a mixed-pillar parent's engine-
+ * assigned pillar is iteration-order-dependent and would make
+ * the drill surface the wrong side.
+ *
+ * For 'expense'/'income' the filter uses the engine's
+ * `expenseCategoryIds` / `incomeCategoryIds` sets so mixed-
+ * pillar children (a category with both income and expense
+ * items) appear in BOTH pillar drills with the matching
+ * side's R override (applied by the caller via
+ * `applyBubbleLeafROverride`).
+ *
+ * For 'savings'/'investment' (no mixed-pillar issue) the
+ * filter uses `n.pillar === pillar`.
+ */
+export function getDrillInChildNodes(
+  tree: BudgetTree,
+  activeNode: BudgetTreeNode,
+  listPillar: PillarKind,
+): BudgetTreeNode[] {
+  const children = activeNode.childIds
+    .map((id) => tree.byCategoryId[id])
+    .filter((n): n is BudgetTreeNode => !!n);
+  if (listPillar === 'expense' || listPillar === 'income') {
+    const set =
+      listPillar === 'expense'
+        ? new Set(tree.expenseCategoryIds)
+        : new Set(tree.incomeCategoryIds);
+    return children.filter((n) => set.has(n.categoryId));
+  }
+  return children.filter((n) => n.pillar === listPillar);
+}
+
+/**
+ * Walks `node`'s descendants via `childIds` and returns true if
+ * any descendant's `categoryId` is in `set`. Used by
+ * `getRootLevelPeers` to include a pure-container parent (no
+ * own expense activity) whose only expense items live on its
+ * subcategories. Pure (non-recursive-descendant) traversal —
+ * guarded against cycles by the visited set in case of
+ * malformed parent pointers.
+ */
+function hasDescendantInSet(
+  node: BudgetTreeNode,
+  tree: BudgetTree,
+  set: ReadonlySet<string>,
+): boolean {
+  const visited = new Set<string>();
+  const stack = [...node.childIds];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    if (set.has(id)) return true;
+    const child = tree.byCategoryId[id];
+    if (child) for (const c of child.childIds) stack.push(c);
+  }
+  return false;
 }
 
 /**
@@ -310,6 +404,28 @@ export function getListPillar(
   path: ReadonlyArray<BudgetTreeNode>,
 ): PillarKind {
   if (path.length === 0) {
+    return 'expense';
+  }
+  // The first drill level is reached from the root surface. The
+  // root surface is the Gastos (expense) context, unless the
+  // first path element is the synthetic Ingresos anchor — then
+  // it's the Ingresos (income) context. We DON'T use the tapped
+  // node's own classified pillar here: a mixed-pillar parent
+  // like "Calderon" (expense Hipoteca + income Alquiler Cuenca)
+  // gets its pillar from the engine's first-descendant-with-pillar
+  // walk (`budgetTree.ts`), which is iteration-order dependent —
+  // a parent could be classified 'income' even though it surfaced
+  // in the expense root list (because it has an expense
+  // descendant). Using the node's pillar would make the drill
+  // show income children, contradicting the pillar-isolation rule.
+  // Instead, the listPillar is the ROOT's context (expense) for
+  // any real first-level drill, matching the surface the user
+  // tapped from.
+  const first = path[0];
+  if (first.categoryId === INGRESOS_ANCHOR_CATEGORY_ID) {
+    return 'income';
+  }
+  if (path.length === 1) {
     return 'expense';
   }
   const active = path[path.length - 1];
