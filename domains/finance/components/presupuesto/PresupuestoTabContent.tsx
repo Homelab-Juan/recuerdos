@@ -33,6 +33,7 @@ import {
   useUpdateBudget,
   type BudgetRow,
 } from '../../hooks';
+
 import { useViewer } from '@/hooks/useViewer';
 
 const DEFAULT_BUDGET_NAME_ES = 'Mi presupuesto';
@@ -51,6 +52,7 @@ function CreateBudgetModal({
 }) {
   const { colors } = useTheme();
   const { createBudget } = useCreateBudget();
+  const { setActiveBudget } = useSetActiveBudget();
   const [name, setName] = useState(defaultBudgetName());
   const [busy, setBusy] = useState(false);
 
@@ -58,14 +60,15 @@ function CreateBudgetModal({
     if (busy) return;
     setBusy(true);
     try {
-      await createBudget({ name: name.trim() || defaultBudgetName() });
+      const id = await createBudget({ name: name.trim() || defaultBudgetName() });
+      await setActiveBudget({ budgetId: id });
       onClose();
     } catch (e) {
       Alert.alert(t('common.error'), String(e));
     } finally {
       setBusy(false);
     }
-  }, [name, createBudget, onClose, busy]);
+  }, [name, createBudget, setActiveBudget, onClose, busy]);
 
   return (
     <Sheet visible={visible} onClose={onClose} title={t('finance.budget_create')} mode="edit">
