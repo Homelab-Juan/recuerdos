@@ -103,18 +103,21 @@ async function insertCycle(
   );
 }
 
-describe("cycle close — two-rows-never-one invariant", () => {
-  it("0 → 1 → 2 rows: open + close produces a new open row alongside the frozen closed one", async () => {
+describe("cycle close — pending_payment lifecycle", () => {
+  it("closePendingCycle transitions pending_payment → closed, creates payment tx, does NOT open next cycle", async () => {
+    // In the new model, the close is the second of two
+    // events. The reset has already transitioned the cycle
+    // to pending_payment and opened the next cycle. The
+    // close just creates the payment tx and marks the
+    // cycle closed. It does NOT open another row.
     const t = convexTest({ schema, modules });
     const { userId, categoryId, creditId } = await setup(t);
 
-    // Insert an open cycle directly (the openBillingCycle helper is
-    // tested in isolation by the round-trip tests below).
-    const openCycle = await insertCycle(t, {
+    const pendingCycle = await insertCycle(t, {
       userId,
       categoryId,
       creditId,
-      cycleStatus: "open",
+      cycleStatus: "pending_payment",
       cycleStartDayKey: "2024-01-26",
       cycleEndDayKey: "2024-02-26",
       amount: 200,
@@ -124,67 +127,62 @@ describe("cycle close — two-rows-never-one invariant", () => {
       ctx.db.query("finance_recurring").collect());
     expect(before.filter((r) => r.creditAccountId === creditId)).toHaveLength(1);
 
-    // Close the cycle directly.
+    // Close the cycle.
     await t.run(async (ctx) => {
-      await ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
-        recurringId: openCycle,
+      await ctx.runMutation(internal.finance.cycleClose.closePendingCycle, {
+        recurringId: pendingCycle,
       });
     });
 
     const after = await t.run(async (ctx) =>
       ctx.db.query("finance_recurring").collect());
     const myCycles = after.filter((r) => r.creditAccountId === creditId);
-    expect(myCycles).toHaveLength(2);
+    // Still 1 row — the close does NOT open a new cycle.
+    expect(myCycles).toHaveLength(1);
 
-    // The closed cycle is frozen with the original amount.
-    const closed = myCycles.find((r) => r._id === openCycle);
+    // The cycle is now closed with the original amount.
+    const closed = myCycles.find((r) => r._id === pendingCycle);
     expect(closed?.cycleStatus).toBe("closed");
     expect(closed?.amount).toBe(200);
-    expect(closed?._id).toBe(openCycle);
-
-    // The new open cycle starts at 0 with the next range.
-    const newOpen = myCycles.find((r) => r._id !== openCycle);
-    expect(newOpen?.cycleStatus).toBe("open");
-    expect(newOpen?.amount).toBe(0);
-    expect(newOpen?.cycleStartDayKey).toBe("2024-02-26");
-    expect(newOpen?.cycleEndDayKey).toBe("2024-03-26");
   });
 
   it("closing a cycle twice is a no-op (idempotency)", async () => {
     const t = convexTest({ schema, modules });
     const { userId, categoryId, creditId } = await setup(t);
-    const openCycle = await insertCycle(t, {
+    const pendingCycle = await insertCycle(t, {
       userId,
       categoryId,
       creditId,
-      cycleStatus: "open",
+      cycleStatus: "pending_payment",
       cycleStartDayKey: "2024-01-26",
       cycleEndDayKey: "2024-02-26",
       amount: 200,
     });
 
+    // First close: transitions to closed, creates payment tx.
     await t.run(async (ctx) => {
-      await ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
-        recurringId: openCycle,
+      await ctx.runMutation(internal.finance.cycleClose.closePendingCycle, {
+        recurringId: pendingCycle,
       });
     });
     const after1 = await t.run(async (ctx) =>
       ctx.db.query("finance_recurring").collect());
     const my1 = after1.filter((r) => r.creditAccountId === creditId);
-    expect(my1).toHaveLength(2);
+    expect(my1).toHaveLength(1);
 
-    // Second close: should be a no-op (cycle is already "closed",
-    // so closeBillingCycle bails early).
+    // Second close: bails because the cycle is now "closed",
+    // not "pending_payment".
     const result = await t.run(async (ctx) =>
-      ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
-        recurringId: openCycle,
+      ctx.runMutation(internal.finance.cycleClose.closePendingCycle, {
+        recurringId: pendingCycle,
       }));
-    expect(result).toMatchObject({ skipped: true, reason: "not_closeable" });
+    expect(result).toMatchObject({ skipped: true, reason: "not_pending_payment" });
 
+    // Still 1 row.
     const after2 = await t.run(async (ctx) =>
       ctx.db.query("finance_recurring").collect());
     const my2 = after2.filter((r) => r.creditAccountId === creditId);
-    expect(my2).toHaveLength(2); // no extra row
+    expect(my2).toHaveLength(1);
   });
 });
 
@@ -192,19 +190,19 @@ describe("cycle close — Point 3 linkage (recurringId on the auto-gen payment t
   it("the auto-generated payment tx has recurringId = closedCycle._id and excludeFromBudget = true", async () => {
     const t = convexTest({ schema, modules });
     const { userId, categoryId, checkingId, creditId } = await setup(t);
-    const openCycle = await insertCycle(t, {
+    const pendingCycle = await insertCycle(t, {
       userId,
       categoryId,
       creditId,
-      cycleStatus: "open",
+      cycleStatus: "pending_payment",
       cycleStartDayKey: "2024-01-26",
       cycleEndDayKey: "2024-02-26",
       amount: 200,
     });
 
     await t.run(async (ctx) => {
-      await ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
-        recurringId: openCycle,
+      await ctx.runMutation(internal.finance.cycleClose.closePendingCycle, {
+        recurringId: pendingCycle,
       });
     });
 
@@ -212,10 +210,10 @@ describe("cycle close — Point 3 linkage (recurringId on the auto-gen payment t
       ctx.db
         .query("finance_transactions")
         .withIndex("by_recurringId_dayKey", (q) =>
-          q.eq("recurringId", openCycle).eq("dayKey", "2024-02-26"))
+          q.eq("recurringId", pendingCycle).eq("dayKey", "2024-02-26"))
         .first());
     expect(paymentTx).not.toBeNull();
-    expect(paymentTx?.recurringId).toBe(openCycle);
+    expect(paymentTx?.recurringId).toBe(pendingCycle);
     expect(paymentTx?.excludeFromBudget).toBe(true);
     expect(paymentTx?.accountId).toBe(checkingId);
     expect(paymentTx?.amount).toBe(200);
@@ -224,19 +222,19 @@ describe("cycle close — Point 3 linkage (recurringId on the auto-gen payment t
   it("the auto-generated category is created with the localized name (es)", async () => {
     const t = convexTest({ schema, modules });
     const { userId, categoryId, creditId } = await setup(t);
-    const openCycle = await insertCycle(t, {
+    const pendingCycle = await insertCycle(t, {
       userId,
       categoryId,
       creditId,
-      cycleStatus: "open",
+      cycleStatus: "pending_payment",
       cycleStartDayKey: "2024-01-26",
       cycleEndDayKey: "2024-02-26",
       amount: 200,
     });
 
     await t.run(async (ctx) => {
-      await ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
-        recurringId: openCycle,
+      await ctx.runMutation(internal.finance.cycleClose.closePendingCycle, {
+        recurringId: pendingCycle,
       });
     });
 
@@ -244,54 +242,65 @@ describe("cycle close — Point 3 linkage (recurringId on the auto-gen payment t
       ctx.db
         .query("finance_transactions")
         .withIndex("by_recurringId_dayKey", (q) =>
-          q.eq("recurringId", openCycle).eq("dayKey", "2024-02-26"))
+          q.eq("recurringId", pendingCycle).eq("dayKey", "2024-02-26"))
         .first());
     const category = await t.run(async (ctx) => ctx.db.get("finance_categories", paymentTx!.categoryId!));
     expect(category?.name).toBe("Pago Tarjeta de Crédito Visa Oro");
   });
 
   it("a second close of the same credit card reuses the same category (idempotent by name)", async () => {
+    // In the new model, the close does NOT open a new cycle
+    // (the reset does). To exercise the "second close reuses
+    // category" invariant, we need two pending_payment rows
+    // for the same credit account — the test inserts both
+    // directly.
     const t = convexTest({ schema, modules });
     const { userId, categoryId, creditId } = await setup(t);
-    const openCycle1 = await insertCycle(t, {
+    const pendingCycle1 = await insertCycle(t, {
       userId,
       categoryId,
       creditId,
-      cycleStatus: "open",
+      cycleStatus: "pending_payment",
       cycleStartDayKey: "2024-01-26",
       cycleEndDayKey: "2024-02-26",
       amount: 200,
     });
     await t.run(async (ctx) => {
-      await ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
-        recurringId: openCycle1,
+      await ctx.runMutation(internal.finance.cycleClose.closePendingCycle, {
+        recurringId: pendingCycle1,
       });
     });
-    // Find the new open cycle.
-    const all1 = await t.run(async (ctx) =>
-      ctx.db.query("finance_recurring").collect());
-    const newOpen = all1.find((r) => r.creditAccountId === creditId && r.cycleStatus === "open");
-    expect(newOpen).toBeDefined();
-
-    // Close again.
+    // Insert a second pending_payment row directly (the close
+    // path doesn't create one; the reset would in real use,
+    // but we want a deterministic second close here).
+    const pendingCycle2 = await insertCycle(t, {
+      userId,
+      categoryId,
+      creditId,
+      cycleStatus: "pending_payment",
+      cycleStartDayKey: "2024-02-26",
+      cycleEndDayKey: "2024-03-26",
+      amount: 250,
+    });
     await t.run(async (ctx) => {
-      await ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
-        recurringId: newOpen!._id,
+      await ctx.runMutation(internal.finance.cycleClose.closePendingCycle, {
+        recurringId: pendingCycle2,
       });
     });
     const paymentTx2 = await t.run(async (ctx) =>
       ctx.db
         .query("finance_transactions")
         .withIndex("by_recurringId_dayKey", (q) =>
-          q.eq("recurringId", newOpen!._id).eq("dayKey", newOpen!.cycleEndDayKey!))
+          q.eq("recurringId", pendingCycle2).eq("dayKey", "2024-03-26"))
         .first());
-    // Both payment txs share the same categoryId (the "Pago Tarjeta..."
-    // category was created once, then reused).
+    // Both payment txs share the same categoryId (the
+    // "Pago Tarjeta..." category was created once, then
+    // reused).
     const paymentTx1 = await t.run(async (ctx) =>
       ctx.db
         .query("finance_transactions")
         .withIndex("by_recurringId_dayKey", (q) =>
-          q.eq("recurringId", openCycle1).eq("dayKey", "2024-02-26"))
+          q.eq("recurringId", pendingCycle1).eq("dayKey", "2024-02-26"))
         .first());
     expect(paymentTx1?.categoryId).toBe(paymentTx2?.categoryId);
   });
@@ -464,28 +473,13 @@ describe("closePendingCycle (Phase C transition: pending_payment → closed + pa
   });
 });
 
-describe("closeBillingCycle (Phase C polymorphic dispatch)", () => {
-  it("'open' cycle: runs the legacy path (create payment + open next)", async () => {
-    const t = convexTest({ schema, modules });
-    const { userId, categoryId, creditId } = await setup(t);
-    const openCycle = await insertCycle(t, {
-      userId,
-      categoryId,
-      creditId,
-      cycleStatus: "open",
-      cycleStartDayKey: "2024-01-26",
-      cycleEndDayKey: "2024-02-26",
-      amount: 200,
-    });
-    const result = await t.run(async (ctx) =>
-      ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
-        recurringId: openCycle,
-      }));
-    expect(result).toMatchObject({ ok: true, path: "legacy_open", paymentAmount: 200 });
-    const all = await t.run(async (ctx) => ctx.db.query("finance_recurring").collect());
-    const myCycles = all.filter((r) => r.creditAccountId === creditId);
-    expect(myCycles).toHaveLength(2);
-  });
+describe("closeBillingCycle (legacy alias for closePendingCycle)", () => {
+  // closeBillingCycle is now a thin alias that delegates to
+  // closePendingCycle. It exists only so pre-Phase-C scheduled
+  // tasks (none in prod, possibly some in dev pre-migration)
+  // still find a working function when they fire. The test
+  // confirms the alias forwards the args and the return value
+  // is the same as the underlying mutation.
 
   it("'pending_payment' cycle: delegates to closePendingCycle (no next-cycle open)", async () => {
     const t = convexTest({ schema, modules });
@@ -504,14 +498,41 @@ describe("closeBillingCycle (Phase C polymorphic dispatch)", () => {
         recurringId: pendingCycle,
       }));
     expect(result).toMatchObject({ ok: true, paymentAmount: 150 });
-    // The polymorphic close does NOT open a next cycle when
-    // delegating to closePendingCycle.
+    // The close does NOT open a next cycle — the reset did.
     const all = await t.run(async (ctx) => ctx.db.query("finance_recurring").collect());
     const myCycles = all.filter((r) => r.creditAccountId === creditId);
     expect(myCycles).toHaveLength(1);
   });
 
-  it("'closed' cycle: bails (skipped: not_closeable)", async () => {
+  it("'open' cycle: bails (closePendingCycle requires pending_payment)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId, creditId } = await setup(t);
+    const openCycle = await insertCycle(t, {
+      userId,
+      categoryId,
+      creditId,
+      cycleStatus: "open",
+      cycleStartDayKey: "2024-01-26",
+      cycleEndDayKey: "2024-02-26",
+      amount: 200,
+    });
+    const result = await t.run(async (ctx) =>
+      ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
+        recurringId: openCycle,
+      }));
+    // In the new model, an 'open' cycle is the currently-
+    // accumulating cycle. The reset hasn't fired yet; the
+    // close bails. The new reset task will fire at resetAtMs
+    // and do its work (transition to pending_payment, open
+    // next, schedule the new close).
+    expect(result).toMatchObject({ skipped: true, reason: "not_pending_payment" });
+    // The cycle is still 'open' (untouched).
+    const all = await t.run(async (ctx) => ctx.db.query("finance_recurring").collect());
+    const cycle = all.find((r) => r._id === openCycle);
+    expect(cycle?.cycleStatus).toBe("open");
+  });
+
+  it("'closed' cycle: bails (closePendingCycle requires pending_payment)", async () => {
     const t = convexTest({ schema, modules });
     const { userId, categoryId, creditId } = await setup(t);
     const closedCycle = await insertCycle(t, {
@@ -527,7 +548,7 @@ describe("closeBillingCycle (Phase C polymorphic dispatch)", () => {
       ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
         recurringId: closedCycle,
       }));
-    expect(result).toMatchObject({ skipped: true, reason: "not_closeable" });
+    expect(result).toMatchObject({ skipped: true, reason: "not_pending_payment" });
   });
 });
 

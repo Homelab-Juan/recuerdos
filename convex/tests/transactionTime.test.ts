@@ -289,7 +289,7 @@ describe("finance_transactions.transactionTime", () => {
     expect(after?.transactionTime).toBe("09:00");
   });
 
-  it("closeBillingCycle does NOT set transactionTime on the auto-generated payment", async () => {
+  it("closePendingCycle does NOT set transactionTime on the auto-generated payment", async () => {
     // The user explicitly called this out: the auto-generated
     // credit-card payment in the checking account represents
     // "the cron fired at this instant", not a user-entered time of
@@ -299,14 +299,14 @@ describe("finance_transactions.transactionTime", () => {
     const t = convexTest({ schema, modules });
     const { userId, checkingId, creditId } = await setup(t);
 
-    // Open a cycle directly via the helper.
+    // Open a cycle, then reset it to pending_payment, then close.
     await t.run(async (ctx) => {
       const account = await ctx.db.get("finance_accounts", creditId);
       if (!account) throw new Error("account missing");
       await openBillingCycle(ctx, account, { locale: "es" });
     });
 
-    // Close it.
+    // Find the open cycle.
     const cycles = await t.run(async (ctx) =>
       ctx.db
         .query("finance_recurring")
@@ -319,8 +319,19 @@ describe("finance_transactions.transactionTime", () => {
     const openCycle = cycles[0];
     if (!openCycle) throw new Error("open cycle missing");
 
+    // Reset → pending_payment, then close.
     await t.run(async (ctx) => {
-      await ctx.runMutation(cycleCloseApi.closeBillingCycle, { recurringId: openCycle._id });
+      await ctx.runMutation(cycleCloseApi.resetAndOpenNext, { recurringId: openCycle._id });
+    });
+    const pendingCycle = await t.run(async (ctx) => {
+      const r = await ctx.db.get("finance_recurring", openCycle._id);
+      return r;
+    });
+    if (!pendingCycle) throw new Error("pending cycle missing");
+    expect(pendingCycle.cycleStatus).toBe("pending_payment");
+
+    await t.run(async (ctx) => {
+      await ctx.runMutation(cycleCloseApi.closePendingCycle, { recurringId: pendingCycle._id });
     });
 
     // Find the auto-generated payment transaction in checking.
@@ -333,7 +344,7 @@ describe("finance_transactions.transactionTime", () => {
         .collect(),
     );
     const payment = payments.find(
-      (tx) => tx.kind === "expense" && tx.recurringId === openCycle._id,
+      (tx) => tx.kind === "expense" && tx.recurringId === pendingCycle._id,
     );
     expect(payment).toBeDefined();
     // The point of this test: transactionTime is NOT set.

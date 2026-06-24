@@ -76,29 +76,29 @@
 //     a mid-cycle edit to the account does not shift the
 //     already-scheduled payment (Q4 design decision).
 //
-// ── The polymorphic closeBillingCycle (legacy compatibility) ──────────────
+// ── closeBillingCycle (legacy compatibility alias) ────────────────────────
 //
 // Pre-Phase-C, `openBillingCycle` scheduled a single task at
 // `closeAtMs` (now `paymentAtMs`) that ran `closeBillingCycle`,
-// which expected `cycleStatus === "open"`. After Phase C, the open
-// only schedules the reset; the close is scheduled by the reset.
-// But the old scheduled tasks are still in Convex's scheduler
-// (Convex does not support task cancellation) and will fire at
-// their original paymentAtMs. By the time they fire, the cycle
-// has typically transitioned to "pending_payment" (the reset fires
-// first in the typical case where resetAtMs < paymentAtMs).
+// which expected `cycleStatus === "open"`. Post-Phase-C, the
+// open only schedules the reset; the close is scheduled by the
+// reset and the cycle transitions to `pending_payment` before
+// the close fires.
 //
-// `closeBillingCycle` therefore dispatches on cycleStatus:
-//   - "open"             → legacy path: create payment, mark closed,
-//                          open next cycle (the reset hasn't fired).
-//   - "pending_payment"  → new path: create payment, mark closed,
-//                          do NOT open next (the reset already did).
-//   - "closed"/"reopened"/missing → bail.
+// `closeBillingCycle` is kept as a thin alias that delegates
+// to `closePendingCycle`. Any pre-Phase-C scheduled task that
+// fires while the cycle is in `pending_payment` (the typical
+// case after the new reset has fired) will be handled by the
+// delegate. Any pre-Phase-C task that fires while the cycle is
+// still `open` (the rare case where resetAtMs > paymentAtMs in
+// the old scheduling, which is now hard-rejected by the form
+// + server validation in Phase E) bails with
+// `not_pending_payment`; the new reset task will eventually
+// fire and the new close will follow.
 //
-// Once all old scheduled tasks have drained (~30 days after
-// Phase C ships), this polymorphism can be removed. A TODO
-// comment in the function notes this. Same pattern as the
-// dashboard TODO.
+// Since finance hasn't shipped to prod, no pre-Phase-C tasks
+// are in production. The alias is here only for the dev
+// environment and for any future one-off invocations.
 //
 // ── Late transactions and reopen semantics ────────────────────────────────
 //
@@ -359,99 +359,49 @@ export const closePendingCycleScheduled = internalAction({
   },
 });
 
-// ── closeBillingCycle (polymorphic, legacy compatibility) ─────────────────
+// ── closeBillingCycle (legacy compatibility alias) ────────────────────────
 //
-// Pre-Phase-C this was the single close transition. Post-Phase-C,
-// it dispatches on cycleStatus to handle both the legacy "open"
-// path (still in Convex's scheduler from before Phase C shipped)
-// and the new "pending_payment" path (scheduled by the reset
-// mutation).
+// Pre-Phase-C, this was the single close transition invoked by
+// `closeBillingCycleScheduled` at `closeAtMs` (now `paymentAtMs`).
+// Post-Phase-C, the canonical close path is `closePendingCycle`,
+// scheduled by `resetAndOpenNext` at `paymentAtMs` after the
+// cycle transitions to `pending_payment`.
 //
-// TODO (cleanup, post-drain): once the old scheduled tasks have
-// drained (estimated 30 days after Phase C ships), this function
-// can be reduced to only handle "pending_payment" rows. The
-// "open" path becomes dead code. Remove the polymorphism.
+// Since finance hasn't shipped to prod yet, no pre-Phase-C
+// scheduled tasks are in flight that would target this function.
+// The wrapper is kept as a thin alias for any test or one-off
+// invocation that still references it. New scheduled tasks
+// target `closePendingCycleScheduled` directly.
 
 export const closeBillingCycle = internalMutation({
   args: {
     recurringId: v.id("finance_recurring"),
   },
-  handler: async (ctx, args): Promise<
-    | { ok: true; newRecurringId: Id<"finance_recurring">; paymentAmount: number; paymentTxId: Id<"finance_transactions">; path: "legacy_open" }
+  handler: async (
+    ctx,
+    args,
+  ): Promise<
     | { ok: true; paymentAmount: number; paymentTxId: Id<"finance_transactions"> }
     | { skipped: true; reason: string }
   > => {
-    const cycle = await ctx.db.get("finance_recurring", args.recurringId);
-    if (!cycle) return { skipped: true as const, reason: "cycle_not_found" as const };
-    if (cycle.kind !== "billing_cycle") {
-      return { skipped: true as const, reason: "not_a_cycle_row" as const };
-    }
-    if (cycle.cycleStatus === "open") {
-      // Legacy path. The scheduled task that fires here was
-      // enqueued by the pre-Phase-C openBillingCycle. The cycle
-      // is still "open" (the reset hasn't fired). The new model
-      // says the reset should fire first, but in the legacy
-      // scheduling this didn't happen — so we run the old close
-      // path: create payment, mark closed, open next.
-      //
-      // Defensive: if a parent account or required fields are
-      // missing, just mark closed without payment (matches the
-      // pre-Phase-C behavior).
-      if (!cycle.creditAccountId || !cycle.cycleEndDayKey) {
-        await ctx.db.patch(cycle._id, { cycleStatus: "closed", updatedAt: Date.now() });
-        return { skipped: true as const, reason: "missing_fields" as const };
-      }
-      const creditAccount = await ctx.db.get("finance_accounts", cycle.creditAccountId);
-      if (!creditAccount || creditAccount.isDeleted) {
-        await ctx.db.patch(cycle._id, { cycleStatus: "closed", updatedAt: Date.now() });
-        return { skipped: true as const, reason: "credit_account_deleted" as const };
-      }
-      if (!creditAccount.parentAccountId) {
-        await ctx.db.patch(cycle._id, { cycleStatus: "closed", updatedAt: Date.now() });
-        return { skipped: true as const, reason: "missing_parent_account" as const };
-      }
-      const paymentTxId = await createAutoPaymentTransaction(ctx, cycle, creditAccount);
-      await ctx.db.patch(cycle._id, { cycleStatus: "closed", updatedAt: Date.now() });
-      const anchorMs = dayKeyToUtcMsInTz(cycle.cycleEndDayKey, creditAccount.timezone!);
-      const newRecurringId = await openBillingCycle(ctx, creditAccount, {
-        locale: cycle.cycleLocale ?? "es",
-        anchorMs,
-      });
-      return {
-        ok: true as const,
-        newRecurringId,
-        paymentAmount: cycle.amount,
-        paymentTxId,
-        path: "legacy_open" as const,
-      };
-    }
-    if (cycle.cycleStatus === "pending_payment") {
-      // The reset has fired and opened the next cycle. The
-      // scheduled task fires at paymentAtMs; the cycle is in
-      // pending_payment. Delegate to closePendingCycle to keep
-      // the contract in one place.
-      return await ctx.runMutation(
-        internal.finance.cycleClose.closePendingCycle,
-        { recurringId: args.recurringId },
-      );
-    }
-    // "closed" or "reopened" — bail.
-    return { skipped: true as const, reason: "not_closeable" as const };
+    return await ctx.runMutation(
+      internal.finance.cycleClose.closePendingCycle,
+      { recurringId: args.recurringId },
+    );
   },
 });
 
 /**
- * Internal action: wraps `closeBillingCycle` so the scheduler can
- * invoke it as an `internal.<path>` function reference. Kept for
- * legacy compatibility — pre-Phase-C scheduled tasks still
- * target this entry point. New code (post-Phase-C) targets
- * `resetAndOpenNextScheduled` and `closePendingCycleScheduled`
- * directly.
+ * Internal action: wraps `closePendingCycle` so the scheduler can
+ * invoke it as an `internal.<path>` function reference. Kept as
+ * `closeBillingCycleScheduled` (the historical name) for any
+ * pre-Phase-C scheduled task that may still reference it. New
+ * code schedules `closePendingCycleScheduled` directly.
  */
 export const closeBillingCycleScheduled = internalAction({
   args: { recurringId: v.id("finance_recurring") },
   handler: async (ctx, args): Promise<null> => {
-    await ctx.runMutation(internal.finance.cycleClose.closeBillingCycle, {
+    await ctx.runMutation(internal.finance.cycleClose.closePendingCycle, {
       recurringId: args.recurringId,
     });
     return null;
@@ -477,9 +427,6 @@ export const closeBillingCycleScheduled = internalAction({
 // The 5min grace window is the same as the pre-Phase-C safety
 // net; it absorbs scheduler jitter. The cron is unchanged
 // (06:00 UTC, internal.finance.cycleClose.closeAllOverdueCycles).
-//
-// TODO (post-Phase-C): no changes to the cron — only the
-// function body changed.
 
 export const closeAllOverdueCycles = internalMutation({
   args: {},
