@@ -36,6 +36,10 @@ import {
   loadSharedFinanceSnapshots,
 } from "./sharedVisibility";
 import { isBudgetedTransaction } from "./transactionHelpers";
+import {
+  loadUserVisibleAccountIds,
+  loadUserVisibleCategoryIds,
+} from "./visibilityLoader";
 import type { Doc, Id } from "../_generated/dataModel";
 
 // ── Public types ───────────────────────────────────────────────────────────
@@ -605,8 +609,17 @@ async function loadActiveRules(
   ctx: any,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
-  scope: ScopeArgs,
+  _scope: ScopeArgs,
 ): Promise<Doc<"finance_budget_rules">[]> {
+  // Owner-side visibility for rules: a rule whose target category
+  // is in the visible-category set should surface even when its
+  // userId is someone else's. Mirrors the categories/stores fix.
+  const visibleCategoryIds = await loadUserVisibleCategoryIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+  const visibleCategorySet = new Set(visibleCategoryIds);
   const q = ctx.db.query("finance_budget_rules");
   const all = await q.take(MAX_SCAN);
   return all.filter(
@@ -614,7 +627,8 @@ async function loadActiveRules(
       !r.isDeleted &&
       r.isActive &&
       (r.userId === userId ||
-        (r.groupId && userGroupIds.includes(r.groupId))),
+        (r.groupId && userGroupIds.includes(r.groupId)) ||
+        (r.categoryId !== undefined && visibleCategorySet.has(r.categoryId))),
   );
 }
 
@@ -622,15 +636,25 @@ async function loadActiveGoals(
   ctx: any,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
-  scope: ScopeArgs,
+  _scope: ScopeArgs,
 ): Promise<Doc<"finance_goals">[]> {
+  // Owner-side visibility for goals: a goal whose categoryId is
+  // in the visible-category set should surface even when its
+  // userId is someone else's. Mirrors the rules fix.
+  const visibleCategoryIds = await loadUserVisibleCategoryIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+  const visibleCategorySet = new Set(visibleCategoryIds);
   const all = await ctx.db.query("finance_goals").take(MAX_SCAN);
   return all.filter(
     (g: Doc<"finance_goals">) =>
       !g.isDeleted &&
       g.isActive &&
       (g.userId === userId ||
-        (g.groupId && userGroupIds.includes(g.groupId))),
+        (g.groupId && userGroupIds.includes(g.groupId)) ||
+        (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId))),
   );
 }
 
@@ -678,14 +702,27 @@ async function loadCategories(
   ctx: any,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
-  scope: ScopeArgs,
+  _scope: ScopeArgs,
 ): Promise<Doc<"finance_categories">[]> {
+  // Owner-side visibility for categories: a category whose id is
+  // in the visible-category set should surface even when its
+  // userId is someone else's. Mirrors the categories fix at the
+  // public helper. Note: this loader does NOT filter isSystem —
+  // unlike getFinanceCategories, the engine needs the full set to
+  // build its tree structure.
+  const visibleCategoryIds = await loadUserVisibleCategoryIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+  const visibleCategorySet = new Set(visibleCategoryIds);
   const all = await ctx.db.query("finance_categories").take(MAX_SCAN);
   return all.filter(
     (c: Doc<"finance_categories">) =>
       !c.isDeleted &&
       (c.userId === userId ||
-        (c.groupId && userGroupIds.includes(c.groupId))),
+        (c.groupId && userGroupIds.includes(c.groupId)) ||
+        visibleCategorySet.has(c._id)),
   );
 }
 
@@ -693,15 +730,26 @@ async function loadRecurring(
   ctx: any,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
-  scope: ScopeArgs,
+  _scope: ScopeArgs,
 ): Promise<Doc<"finance_recurring">[]> {
+  // Owner-side visibility for recurrings: a recurring whose
+  // accountId is in the user's visible-account set should
+  // surface even when its userId is someone else's. Mirrors
+  // the pattern in budgetTree.loadRecurring.
+  const visibleAccountIds = await loadUserVisibleAccountIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+  const visibleAccountSet = new Set(visibleAccountIds);
   const all = await ctx.db.query("finance_recurring").take(MAX_SCAN);
   return all.filter(
     (r: Doc<"finance_recurring">) =>
       !r.isDeleted &&
       r.isActive &&
       (r.userId === userId ||
-        (r.groupId && userGroupIds.includes(r.groupId))),
+        (r.groupId && userGroupIds.includes(r.groupId)) ||
+        visibleAccountSet.has(r.accountId)),
   );
 }
 

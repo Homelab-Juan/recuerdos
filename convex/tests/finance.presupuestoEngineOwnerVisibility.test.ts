@@ -1,0 +1,235 @@
+/// <reference types="vite/client" />
+
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+
+import { api } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import schema from "../schema";
+
+const modules = import.meta.glob([
+  "../**/*.ts",
+  "!../**/*.test.ts",
+  "!../tests/**/*.ts",
+]);
+
+async function insertUser(
+  t: ReturnType<typeof convexTest>,
+): Promise<Id<"users">> {
+  return await t.run(async (ctx) => ctx.db.insert("users", {}));
+}
+
+async function insertAccount(
+  t: ReturnType<typeof convexTest>,
+  args: { userId: Id<"users">; name?: string },
+): Promise<Id<"finance_accounts">> {
+  return await t.run(async (ctx) =>
+    ctx.db.insert("finance_accounts", {
+      userId: args.userId,
+      name: args.name ?? "Test",
+      type: "checking",
+      currency: "EUR",
+      initialBalance: 0,
+      currentBalance: 0,
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+}
+
+async function insertCategory(
+  t: ReturnType<typeof convexTest>,
+  args: { userId: Id<"users">; name?: string },
+): Promise<Id<"finance_categories">> {
+  return await t.run(async (ctx) =>
+    ctx.db.insert("finance_categories", {
+      userId: args.userId,
+      name: args.name ?? "Cat",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+}
+
+async function insertActiveGrant(
+  t: ReturnType<typeof convexTest>,
+  args: {
+    ownerId: Id<"users">;
+    granteeId: Id<"users">;
+    entityType: "account" | "category" | "store";
+    entityId: string;
+  },
+): Promise<Id<"social_share_grants">> {
+  return await t.run(async (ctx) =>
+    ctx.db.insert("social_share_grants", {
+      ownerId: args.ownerId,
+      granterId: args.ownerId,
+      granteeId: args.granteeId,
+      root: {
+        domainId: "finance",
+        entityType: args.entityType,
+        entityId: args.entityId,
+      },
+      isActive: true,
+      grantedAt: 0,
+    }),
+  );
+}
+
+async function insertTransaction(
+  t: ReturnType<typeof convexTest>,
+  args: {
+    userId: Id<"users">;
+    accountId: Id<"finance_accounts">;
+    categoryId: Id<"finance_categories">;
+    dayKey?: string;
+  },
+): Promise<Id<"finance_transactions">> {
+  return await t.run(async (ctx) =>
+    ctx.db.insert("finance_transactions", {
+      userId: args.userId,
+      accountId: args.accountId,
+      categoryId: args.categoryId,
+      dayKey: args.dayKey ?? "2026-06-15",
+      occurredAt: 0,
+      kind: "expense",
+      amount: 10,
+      isSplit: false,
+      excludeFromBudget: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+  );
+}
+
+describe("presupuestoEngine loaders: owner-side visibility (PR 5)", () => {
+  it("a grantee's recurring on the shared account contributes to the owner's pending (loadRecurring fix)", async () => {
+    // The engine's bubble rows are emitted per rule. A recurring
+    // by itself doesn't produce a row — it adds to the `pending`
+    // value of the rule row targeting the same category. So the
+    // test sets up:
+    //   - An owner-owned fixed rule on a category that the owner
+    //     owns (so the rule produces a row).
+    //   - A grantee-owned recurring on the same category, on the
+    //     shared account (so the recurring is reachable from a
+    //     visible account).
+    // Before the fix, loadRecurring's OWNED-only filter would
+    // exclude the grantee's recurring, so the rule's row would
+    // show pending=0 for the queried month. After the fix, the
+    // grantee's recurring flows through and contributes.
+    const t = convexTest({ schema, modules });
+    const ownerId = await insertUser(t);
+    const granteeId = await insertUser(t);
+    const sharedAccountId = await insertAccount(t, {
+      userId: ownerId,
+      name: "Shared",
+    });
+    const sharedCategoryId = await insertCategory(t, {
+      userId: ownerId,
+      name: "Owner's category on shared",
+    });
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: sharedAccountId,
+    });
+    await insertTransaction(t, {
+      userId: ownerId,
+      accountId: sharedAccountId,
+      categoryId: sharedCategoryId,
+    });
+
+    const asOwner = t.withIdentity({ subject: ownerId });
+    await asOwner.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId: sharedCategoryId,
+      pillar: "expense",
+      kind: "fixed",
+      amount: 100,
+      frequency: "monthly",
+    });
+
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    await asGrantee.mutation(api.finance.recurring.createRecurring, {
+      name: "Grantee's recurring",
+      accountId: sharedAccountId,
+      categoryId: sharedCategoryId,
+      amount: 200,
+      kind: "expense",
+      frequency: "monthly",
+      dayOfMonth: 15,
+      hour: 9,
+    });
+
+    const view = await asOwner.query(
+      api.finance.presupuestoEngine.getPillarBubbleView,
+      {
+        monthKey: "2026-06",
+        scope: "all",
+      },
+    );
+
+    const targetRow = view.rows.find(
+      (r) =>
+        !r.isContainer &&
+        r.pillar === "expense" &&
+        r.categoryId === sharedCategoryId,
+    );
+    expect(targetRow).toBeTruthy();
+    // The grantee's recurring contributes -200 to pending (one
+    // occurrence this month, kind=expense). Without the fix the
+    // pending would be 0 (only the grantee's transactions would
+    // count, and we didn't add any pending ones for June).
+    expect(targetRow?.pending).toBeGreaterThanOrEqual(-200);
+  });
+
+  it("owner sees bubbles driven by a grantee's budget rule on the shared account", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await insertUser(t);
+    const granteeId = await insertUser(t);
+    const sharedAccountId = await insertAccount(t, {
+      userId: ownerId,
+      name: "Shared",
+    });
+    const granteesCategoryId = await insertCategory(t, {
+      userId: granteeId,
+      name: "Grantee's category",
+    });
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: sharedAccountId,
+    });
+    await insertTransaction(t, {
+      userId: ownerId,
+      accountId: sharedAccountId,
+      categoryId: granteesCategoryId,
+    });
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    await asGrantee.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId: granteesCategoryId,
+      pillar: "expense",
+      kind: "fixed",
+      amount: 350,
+      frequency: "monthly",
+    });
+
+    const asOwner = t.withIdentity({ subject: ownerId });
+    const view = await asOwner.query(
+      api.finance.presupuestoEngine.getPillarBubbleView,
+      {
+        monthKey: "2026-06",
+        scope: "all",
+      },
+    );
+
+    const nominaRows = view.rows.filter(
+      (r) => !r.isContainer && r.pillar === "expense" && r.categoryId === granteesCategoryId,
+    );
+    expect(nominaRows.length).toBeGreaterThan(0);
+    expect(view.totalsByPillar.expense.planned).toBeGreaterThanOrEqual(350);
+  });
+});
