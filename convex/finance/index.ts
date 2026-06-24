@@ -2,6 +2,8 @@
 export { createAccount, listAccounts, updateAccount } from "./accounts";
 export { createCategory, deleteCategory, listCategories, updateCategory } from "./categories";
 export { getAccountBalances, getCategoryBreakdown, getFinanceDashboard, getMonthlySummary } from "./dashboard";
+export { listOpenBillingCycles } from "./billingCyclesQueries";
+export type { OpenBillingCycleRow } from "./billingCyclesQueries";
 // Legacy trackerGoals-based goals (kept for backward compat with the
 // older health-tracker-based finance goal UI). The new canonical API
 // lives in financeGoals and is re-exported below as createGoal etc.

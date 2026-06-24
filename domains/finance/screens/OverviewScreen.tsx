@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
-import { useFinanceOverview } from '../hooks';
+import { useFinanceOverview, useOpenBillingCycles } from '../hooks';
 import { formatFinanceAmount } from '../utils';
 
 export function OverviewScreen() {
@@ -24,6 +24,14 @@ export function OverviewScreen() {
 
   const overview = useFinanceOverview();
   const { isLoading, summary, netWorth, checkingBalance, savingsBalance, investmentBalance, loansTotalRemaining, loansMonthlyPayment, recurringBudget, recurringActual, availableAfterObligations } = overview;
+  // Sum of all open credit-card cycles' running totals in the active
+  // scope. Each cycle's `amount` is the denormalized counter maintained
+  // by applyTransactionToCreditCardCycle
+  // (convex/finance/cycleAccumulation.ts). Replaces the legacy
+  // `summary.creditExpense` field (which summed transactions in the
+  // current calendar month and pre-dated the billing-cycle feature).
+  const { cycles: openCycles } = useOpenBillingCycles();
+  const creditCycleAccrued = openCycles.reduce((sum, c) => sum + c.amount, 0);
 
   if (isLoading) {
     return (
@@ -135,46 +143,13 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="💳" />}
               label={t('finance.credit_expense').toUpperCase()}
-              value={formatFinanceAmount(summary?.creditExpense ?? 0)}
+              value={formatFinanceAmount(creditCycleAccrued)}
               valueColor={colors.primary}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
             />
-            {/*
-             * TODO(finance/credit-card-cycle, follow-up from Phase 5):
-             * Add a second credit-card StatCard here showing the OPEN
-             * cycle's running total (the "card payment accrued this
-             * cycle" figure). The data is already maintained by the
-             * accumulation hook (convex/finance/cycleAccumulation.ts):
-             * each credit account has at most one open cycle with
-             * `cycleStatus === "open"` identified by the
-             * by_creditAccountId_cycleStatus index.
-             *
-             * Required to wire it up:
-             *   1. convex/finance/billingCyclesQueries.ts (new file):
-             *      `listOpenBillingCycles(scopeArgs)` — query that
-             *      returns `{ accountId, accountName, amount,
-             *      cycleStartDayKey, cycleEndDayKey, closeAtMs }[]`
-             *      for the active scope.
-             *   2. domains/finance/hooks/useOpenBillingCycles.ts
-             *      (new hook): useCachedQuery wrapping the above.
-             *   3. Add the StatCard here, fed from the hook.
-             *   4. The i18n key `finance.credit_card_cycle_accrued`
-             *      ("Accrued this cycle" / "Acumulado del ciclo") is
-             *      already present in i18n/{en,es}.ts.
-             *
-             * The follow-up is intentionally deferred from the
-             * initial feature ship because:
-             *   - The badge (TransactionAttributeBadge.tsx) already
-             *     surfaces the cycle attribution at the transaction
-             *     level, which covers the common "did this count?"
-             *     question.
-             *   - The cycle amount is the denormalized counter
-             *     maintained by applyTransactionToCreditCardCycle;
-             *     a read query is a small wire-up, not new logic.
-             */}
             {overview.isToday ? (
               <StatCard
                 density="compact"
