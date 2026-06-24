@@ -6,6 +6,7 @@ import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
 import { PickerField } from '@/ui/components/sheets/PickerField';
 import { Sheet } from '@/ui/components/sheets/Sheet';
+import { TimePickerField } from '@/ui/components/sheets/TimePickerField';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import { Split } from 'lucide-react-native';
 import React from 'react';
@@ -19,16 +20,6 @@ import { FinanceAmountField } from '../forms/FinanceAmountField';
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
 
 const ALL_KINDS: readonly FinanceKindFull[] = ['income', 'expense', 'transfer', 'initial_balance'];
-
-// Local copy of the device-time helper used by the "Ahora" chip.
-// Kept in sync with the same helper in useTransactionForm.ts
-// (no cross-import — both are pure functions of the device clock).
-function getCurrentDeviceHHMM(): string {
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
-}
 
 function getKindLabel(kind: FinanceKindFull): string {
   switch (kind) {
@@ -313,45 +304,17 @@ export function FinanceTransactionEditorModal({
       {/*
         Wall-clock time-of-day (HH:mm). Sits right under the day
         picker so the date+time pair reads as a single "when did
-        this happen?" control. The hook pre-fills this with the
+        this happen?" control. Uses @react-native-community/
+        datetimepicker in mode="time" — the picker defaults to the
         current device time, so the most common case (a
-        just-happened transaction) needs zero typing. Empty = user
-        explicitly cleared the field; the hook then sends `null`
-        on update or omits the field on create.
+        just-happened transaction) needs zero typing (just open
+        and tap Done). Editing pre-fills the stored value.
       */}
       <SheetSection label={t('finance.transaction_time').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-        <View style={styles.timeRow}>
-          <View style={styles.timeField}>
-            <Input
-              value={form.transactionTime}
-              onChangeText={form.setTransactionTime}
-              placeholder={t('finance.transaction_time_placeholder')}
-              placeholderTextColor={colors.subtext}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="numbers-and-punctuation"
-              maxLength={5}
-            />
-          </View>
-          {/*
-            "Ahora" chip — one tap fills the field with the current
-            device time HH:mm. Convenient for the user who's typing
-            a transaction that just happened.
-          */}
-          <Pressable
-            onPress={() => form.setTransactionTime(getCurrentDeviceHHMM())}
-            disabled={form.isSubmitting}
-            accessibilityLabel={t('finance.transaction_time_now')}
-            style={({ pressed }) => [
-              styles.timeNowButton,
-              { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Body style={{ color: colors.primary, fontWeight: '600' }}>
-              {t('finance.transaction_time_now')}
-            </Body>
-          </Pressable>
-        </View>
+        <TimePickerField
+          value={form.transactionTime}
+          onChange={form.setTransactionTime}
+        />
       </SheetSection>
 
       {showAccount ? (
@@ -412,22 +375,6 @@ const styles = StyleSheet.create({
   splitButton: {
     width: 48,
     height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  timeRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  timeField: {
-    flex: 1,
-  },
-  timeNowButton: {
-    height: 44,
-    paddingHorizontal: 14,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
