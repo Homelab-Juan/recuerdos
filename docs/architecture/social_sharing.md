@@ -304,6 +304,8 @@ Nothing else. Owner-wide categories, plans, and loans not reachable from the sha
 
 **Revocation rule:** revoking an account share revokes the entire reachable projection rooted at that account, regardless of how many dependent entities were previously materialized. There is no partial revocation of derived entities — the root grant is the unit of revocation.
 
+**`finance_savings` is intentionally not part of the share projection.** The legacy `finance_savings` table (the pre-`finance_goals` savings target rows) is not reachable through a bilateral account grant. `getFinanceSavings` returns `[]` for `scope: "shared"`, and `loadSharedFinanceSnapshots` does not populate a `savings` field. The replacement table `finance_goals` IS shared (it has a `snapshot.goals` consumer; see `financeGoals.listGoals`). This split is by design — `finance_savings` is being migrated out by the `finance_goals` workstream and the share contract would need a dedicated `savings` branch if it ever needs to surface legacy savings rows. Until that branch exists, savings targets on a shared account are visible to the grantee only through the goal layer, not through the savings table.
+
 ---
 
 ### Workout Contract
