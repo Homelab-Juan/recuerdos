@@ -27,6 +27,7 @@ import {
   loadSharedFinanceSnapshots,
 } from "./sharedVisibility";
 import { assertUserCanWrite } from "./transactionHelpers";
+import { loadUserVisibleCategoryIds } from "./visibilityLoader";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
 
@@ -248,12 +249,34 @@ export const listGoals = query({
     if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scope: ScopeArgs = { scope: args.scope, groupId: args.groupId };
-    const all = await ctx.db.query("finance_goals").take(MAX_SCOPED_QUERY_ROWS);
+    const visibleCategoryIds = await loadUserVisibleCategoryIds(
+      ctx,
+      userId,
+      userGroupIds,
+    );
+    const visibleCategorySet = new Set(visibleCategoryIds);
+    const [all, sharedSnapshots] = await Promise.all([
+      ctx.db.query("finance_goals").take(MAX_SCOPED_QUERY_ROWS),
+      // The snapshot's `goals` field is populated by
+      // `loadSharedFinanceSnapshots` but no read code
+      // consumed it before this PR. The grantee side
+      // surfaces goals the owner created and linked to a
+      // shared account's category.
+      loadSharedFinanceSnapshots(ctx, userId, scope),
+    ]);
+    const sharedGoalsRaw = collectSharedDocs(sharedSnapshots, (s) => s.goals);
+    const sharedGoalsById = new Map(sharedGoalsRaw.map((g) => [g._id, g]));
     const goals = all.filter(
       (g) =>
         !g.isDeleted &&
         (g.userId === userId ||
-          (g.groupId && userGroupIds.includes(g.groupId))),
+          (g.groupId && userGroupIds.includes(g.groupId)) ||
+          (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId)) ||
+          // Goals already in the shared snapshot surface
+          // even when their userId/visible-category check
+          // fails (e.g. owner in a different group from
+          // the goal). Dedupe at the end.
+          sharedGoalsById.has(g._id)),
     );
 
     // Compute the realized for each goal from the user's transactions
@@ -264,6 +287,7 @@ export const listGoals = query({
     const enriched = goals
       .filter((g) => (args.pillar ? g.pillar === args.pillar : true))
       .map((goal) => {
+        const isShared = sharedGoalsById.has(goal._id);
         const inputs: GoalInputs = {
           targetAmount: goal.targetAmount,
           startDayKey: goal.startDayKey,
@@ -291,6 +315,10 @@ export const listGoals = query({
           plannedMonthly: placeholder.plannedMonthly,
           monthsUntilTarget: placeholder.monthsLeft,
           goalStatus: placeholder.status,
+          // Mark shared goals so the UI can attribute them
+          // to the owner and present them as "borrowed"
+          // (mirrors the listGoalsWithProgress shape).
+          ...(isShared ? { isShared: true as const, ownerId: goal.userId } : {}),
         };
       });
 
