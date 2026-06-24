@@ -662,7 +662,7 @@ async function loadMonthTransactions(
   ctx: any,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
-  scope: ScopeArgs,
+  _scope: ScopeArgs,
   monthKey: string,
 ): Promise<ExpandedLine[]> {
   const [y, m] = monthKey.split("-");
@@ -670,10 +670,26 @@ async function loadMonthTransactions(
   const startKey = `${y}-${m}-01`;
   const nextMonth =
     m === "12" ? `${Number(y) + 1}-01-01` : `${y}-${String(Number(m) + 1).padStart(2, "0")}-01`;
+
+  // Privacy: same scoping rule as `budgetTree.loadAllTransactions`
+  // (PR 6). The previous implementation took the full table and
+  // only filtered by dayKey, leaking other users' category IDs
+  // into the engine's per-category aggregate. Scoped to own +
+  // group + transactions on visible accounts.
+  const visibleAccountIds = await loadUserVisibleAccountIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+  const visibleAccountSet = new Set(visibleAccountIds);
   const all = await ctx.db.query("finance_transactions").take(MAX_SCAN);
   const parents = all.filter(
     (t: Doc<"finance_transactions">) =>
-      t.dayKey >= startKey && t.dayKey < nextMonth,
+      t.dayKey >= startKey &&
+      t.dayKey < nextMonth &&
+      (t.userId === userId ||
+        (t.groupId !== undefined && userGroupIds.includes(t.groupId)) ||
+        visibleAccountSet.has(t.accountId)),
   );
   if (parents.length === 0) return [];
   const itemsByParent = await batchLoadSplitItems(
