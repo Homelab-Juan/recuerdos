@@ -343,6 +343,13 @@ const es = {
     // convex/finance/creditCardPaymentCategory.ts helper — keep both
     // in sync.
     credit_card_payment_category: "Pago Tarjeta de Crédito {account}",
+    // Categoría "ancla" auto-creada cuando un usuario crea una
+    // cuenta de crédito sin tener categorías propias. La fila del
+    // ciclo de facturación necesita un categoryId por el schema;
+    // esta categoría es solo un ancla (el ciclo nunca produce un
+    // movimiento visible para el usuario). El usuario puede
+    // renombrarla o eliminarla como cualquier otra categoría.
+    cycle_placeholder_category_name: "Otros",
     loans_total_label: "Préstamos",
     loans_total: "Total",
     loans_monthly: "Mensualidad",

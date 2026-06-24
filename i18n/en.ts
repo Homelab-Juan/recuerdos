@@ -342,6 +342,13 @@ const en = {
     // in sync. Uses the project's t() {var} interpolation style so
     // the helper can pass {account} = the credit-card account name.
     credit_card_payment_category: "Credit Card Payment {account}",
+    // Placeholder category auto-created when a user creates a credit
+    // account before they have any categories of their own. The
+    // billing-cycle row needs a categoryId to satisfy the schema;
+    // this category is just an anchor (the cycle recurring never
+    // produces a user-facing transaction). The user can rename or
+    // delete it like any other category.
+    cycle_placeholder_category_name: "Other",
     loans_total_label: "Loans",
     loans_total: "Total",
     loans_monthly: "Monthly",

@@ -567,6 +567,15 @@ const schema = defineSchema({
     // to clear existing rows, then drop this field in a follow-up
     // deploy.
     monthlyBudget: v.optional(v.number()),
+    // System-managed categories (auto-created anchors) are hidden
+    // from the user's category UI. The user can still reference one
+    // by id if some other code path exposes it, but they can't
+    // navigate to it from the category list or pick it from a form
+    // picker. Used today only by the billing-cycle placeholder
+    // category (see convex/finance/cyclePlaceholderCategory.ts);
+    // the flag is generic so future system categories can use the
+    // same mechanism.
+    isSystem: v.optional(v.boolean()),
     isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),

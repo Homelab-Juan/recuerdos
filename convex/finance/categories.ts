@@ -147,11 +147,21 @@ export async function getFinanceCategories(
   const accountCategories = accountSnapshots.flatMap((s) => s.categories ?? []);
   const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
   const seen = new Set<string>();
-  return [...ownedRows, ...accountCategories, ...sharedCategories].filter((row) => {
-    if (seen.has(row._id)) return false;
-    seen.add(row._id);
-    return true;
-  });
+  return [...ownedRows, ...accountCategories, ...sharedCategories]
+    .filter((row) => {
+      // System categories (auto-created anchors, e.g. the billing-
+      // cycle placeholder) are hidden from the user's category UI.
+      // The user can still reference one by id if some other code
+      // path exposes it, but they can't navigate to it from any
+      // list or pick it from a form picker. Applied here (the
+      // canonical helper) so every consumer — listCategories, the
+      // dashboard's category rollups, the share-traversal snapshot
+      // — gets the same filter for free.
+      if (row.isSystem === true) return false;
+      if (seen.has(row._id)) return false;
+      seen.add(row._id);
+      return true;
+    });
 }
 
 export const createCategory = mutation({

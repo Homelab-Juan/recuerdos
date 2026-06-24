@@ -14,6 +14,7 @@ import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { getCycleForDate } from "./billingCycles";
+import { findOrCreateCyclePlaceholderCategory } from "./cyclePlaceholderCategory";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, type ScopeArgs } from "./scope";
 import { requireAccessibleAccount } from "./transactionHelpers";
@@ -69,12 +70,12 @@ export async function openBillingCycle(
   // At-most-one-open-cycle guard. If there's already an open cycle
   // for this account, return it. (Safety; the close + reopen flow
   // is atomic so this should not be reachable from normal use.)
-  const existing = await ctx.db
+  const openCycle = await ctx.db
     .query("finance_recurring")
     .withIndex("by_creditAccountId_cycleStatus", (q) =>
       q.eq("creditAccountId", account._id).eq("cycleStatus", "open"))
     .first();
-  if (existing) return existing._id;
+  if (openCycle) return openCycle._id;
 
   // The cycle's boundaries and closeAtMs depend on the account's
   // current resetDay/paymentDay/closingTime/timezone, computed in
@@ -93,25 +94,34 @@ export async function openBillingCycle(
   if (!account.parentAccountId) {
     throw new Error("Credit account is missing parentAccountId");
   }
-  // We need a categoryId for the recurring row. Any non-deleted
-  // category owned by the account owner works (the cycle recurring
+  // We need a categoryId for the recurring row. The cycle recurring
   // never produces a user-facing transaction; the category is just
-  // there to satisfy the schema). Pick the first one we find.
-  const anyCategory = await ctx.db
+  // there to satisfy the schema. Pick the user's first non-deleted,
+  // non-system category if they have one. If they have none, auto-
+  // create a hidden "Other" / "Otros" placeholder so the schema is
+  // satisfied. The placeholder is flagged isSystem: true and is
+  // filtered from the user's category UI by getFinanceCategories
+  // (convex/finance/categories.ts).
+  const userCategory = await ctx.db
     .query("finance_categories")
     .withIndex("by_userId_isDeleted", (q) =>
       q.eq("userId", account.userId).eq("isDeleted", false))
+    .filter((q) => q.neq(q.field("isSystem"), true))
     .first();
-  if (!anyCategory) {
-    throw new Error("Cannot open a cycle: user has no category");
-  }
+  const categoryId = userCategory
+    ? userCategory._id
+    : (await findOrCreateCyclePlaceholderCategory(ctx, {
+        userId: account.userId,
+        groupId: account.groupId,
+        locale: args.locale,
+      })).categoryId;
 
   const now = Date.now();
   const cycleId = await ctx.db.insert("finance_recurring", {
     userId: account.userId,
     groupId: account.groupId,
     accountId: account.parentAccountId, // defensive; the auto-recurring cron skips kind="billing_cycle"
-    categoryId: anyCategory._id,
+    categoryId,
     name: `Cycle ${cycle.cycleStartDayKey} → ${cycle.cycleEndDayKey}`,
     amount: 0,
     kind: "billing_cycle",
