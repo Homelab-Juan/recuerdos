@@ -2,7 +2,7 @@ import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
-import { Body, ScrollableNav } from '@/ui/components';
+import { Body, Button, ScrollableNav } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -16,6 +16,7 @@ import { GlobalCreateFab, PillarListView, YearGridView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
 import { PlanificacionTabContent } from '../components/presupuesto/PlanificacionTabContent';
+import { PresupuestoTabContent } from '../components/presupuesto/PresupuestoTabContent';
 import {
   useBudgetTree,
   useEditBudgetRuleForm,
@@ -94,16 +95,17 @@ function SubTabStrip({
   active,
   onChange,
 }: {
-  active: 'bubbles' | 'planning';
-  onChange: (next: 'bubbles' | 'planning') => void;
+  active: 'bubbles' | 'planning' | 'presupuesto';
+  onChange: (next: 'bubbles' | 'planning' | 'presupuesto') => void;
 }) {
   const { colors, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const fadeColor = isModern ? colors.background : colors.card;
 
-  const tabs: { key: 'bubbles' | 'planning'; label: string }[] = [
+  const tabs: { key: 'bubbles' | 'planning' | 'presupuesto'; label: string }[] = [
     { key: 'bubbles', label: t('finance.tab_bubbles') },
     { key: 'planning', label: t('finance.tab_planning') },
+    { key: 'presupuesto', label: t('finance.tab_budgets') },
   ];
 
   return (
@@ -272,6 +274,32 @@ export function PresupuestoScreen() {
     }
   }, []);
 
+  const emptyEngineState = (
+    <View
+      style={[
+        styles.emptyStateContainer,
+        { borderColor: colors.border, backgroundColor: colors.card },
+      ]}
+    >
+      <Body style={styles.emptyStateTitle}>{t('finance.no_active_budget')}</Body>
+      <Body color="subtext" style={styles.emptyStateHint}>
+        {t('finance.no_active_budget_hint')}
+      </Body>
+      <View style={styles.emptyStateActions}>
+        <Button
+          variant="primary"
+          label={t('finance.no_active_budget_cta_create')}
+          onPress={() => setTab('presupuesto')}
+        />
+        <Button
+          variant="secondary"
+          label={t('finance.no_active_budget_cta_go')}
+          onPress={() => setTab('presupuesto')}
+        />
+      </View>
+    </View>
+  );
+
   const bubblesContent = (
     <>
       <SubTabStrip active={tab} onChange={setTab} />
@@ -317,11 +345,8 @@ export function PresupuestoScreen() {
         </View>
       ) : null}
 
-      {viewMode === 'grid' ? (
-        <YearGridView
-          onEditCategory={handleEditBudget}
-          onEditOneMonth={setEditingRuleId}
-        />
+      {tree && tree.isEmpty ? (
+        emptyEngineState
       ) : tree ? (
         viewMode === 'bubble' ? (
           <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />
@@ -339,6 +364,13 @@ export function PresupuestoScreen() {
     </>
   );
 
+  const presupuestoContent = (
+    <>
+      <SubTabStrip active={tab} onChange={setTab} />
+      <PresupuestoTabContent />
+    </>
+  );
+
   return (
     <>
       {tab === 'bubbles' ? (
@@ -348,6 +380,10 @@ export function PresupuestoScreen() {
           contentClassName="px-2"
         >
           {bubblesContent}
+        </Screen>
+      ) : tab === 'presupuesto' ? (
+        <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
+          {presupuestoContent}
         </Screen>
       ) : (
         <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
@@ -471,6 +507,28 @@ const styles = StyleSheet.create({
   subTabLabel: {
     fontWeight: '600',
     fontSize: 13,
+  },
+  emptyStateContainer: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 24,
+    gap: 12,
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  emptyStateTitle: {
+    fontWeight: '700',
+    fontSize: 17,
+    textAlign: 'center',
+  },
+  emptyStateHint: {
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  emptyStateActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
   },
 });
 

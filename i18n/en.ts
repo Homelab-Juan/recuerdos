@@ -606,6 +606,23 @@ const en = {
     budget_pending: "Pending",
     manage_categories: "Manage",
 
+    budget_create: "Create budget",
+    budget_create_hint: "Give your budget a name.",
+    budget_create_placeholder: "Budget name",
+    budget_rename: "Rename",
+    budget_archive: "Archive",
+    budget_archive_confirm: "This budget will be archived and its rules detached. Continue?",
+    budget_set_active: "Set active",
+    budget_active_badge: "Active",
+    budget_owned_by_you: "Owned by you",
+    budget_owned_by: "From {name}",
+    presupuesto_active_summary: "Active budget: {name}",
+    no_active_budget: "No active budget",
+    no_active_budget_hint: "Activate or create a budget to see your bubbles and planning.",
+    no_active_budget_cta_create: "Create budget",
+    no_active_budget_cta_go: "Go to Presupuesto",
+    no_budgets: "No budgets yet. Create your first one.",
+
     create_title: "Add",
     create_choose_pillar: "What do you want to add?",
     create_choose_type: "Is it a recurring limit or a savings goal?",
@@ -679,6 +696,7 @@ const en = {
     // Sub-tabs inside PresupuestoScreen.
     tab_bubbles: "Planification",
     tab_planning: "Fijos",
+    tab_budgets: "Presupuesto",
     tab_accounts: "Cuentas",
 
     // Pillar list view (drill-down).

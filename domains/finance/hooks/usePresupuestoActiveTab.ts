@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { getItem, setItem } from '@/lib/mmkv';
 
-export type PresupuestoActiveTab = 'bubbles' | 'planning';
+export type PresupuestoActiveTab = 'bubbles' | 'planning' | 'presupuesto';
 
 const TAB_KEY = 'finance:presupuesto:active-tab:v2';
 
 function coerceTab(value: unknown): PresupuestoActiveTab {
-  if (value === 'planning' || value === 'bubbles') {
+  if (value === 'planning' || value === 'bubbles' || value === 'presupuesto') {
     return value;
   }
   return 'bubbles';

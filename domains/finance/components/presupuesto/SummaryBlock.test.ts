@@ -47,6 +47,7 @@ function makeGrid(
       byCategoryId,
       incomeCategoryIds: [],
       expenseCategoryIds: [],
+      isEmpty: false,
     };
   }
   return {

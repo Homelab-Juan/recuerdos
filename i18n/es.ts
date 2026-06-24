@@ -607,6 +607,23 @@ const es = {
     budget_pending: "Planificado",
     manage_categories: "Gestionar",
 
+    budget_create: "Crear presupuesto",
+    budget_create_hint: "Dale un nombre a tu presupuesto.",
+    budget_create_placeholder: "Nombre del presupuesto",
+    budget_rename: "Renombrar",
+    budget_archive: "Archivar",
+    budget_archive_confirm: "Este presupuesto se archivará y sus reglas se desvincularán. ¿Continuar?",
+    budget_set_active: "Activar",
+    budget_active_badge: "Activo",
+    budget_owned_by_you: "Tuyo",
+    budget_owned_by: "De {name}",
+    presupuesto_active_summary: "Presupuesto activo: {name}",
+    no_active_budget: "Sin presupuesto activo",
+    no_active_budget_hint: "Activa o crea un presupuesto para ver tus burbujas y planificación.",
+    no_active_budget_cta_create: "Crear presupuesto",
+    no_active_budget_cta_go: "Ir a Presupuesto",
+    no_budgets: "Aún no tienes presupuestos. Crea el primero.",
+
     create_title: "Añadir",
     create_choose_pillar: "Tipo presupuesto",
     create_choose_type: "¿Es un límite recurrente o una meta?",
@@ -680,6 +697,7 @@ const es = {
     // Sub-tabs inside PresupuestoScreen.
     tab_bubbles: "Planificación",
     tab_planning: "Fijos",
+    tab_budgets: "Presupuesto",
     tab_accounts: "Cuentas",
 
     // Pillar list view (drill-down).

@@ -44,6 +44,14 @@ export type BudgetTree = {
    * the user ever reorders the layout).
    */
   expenseCategoryIds: string[];
+  /**
+   * True when the engine produced no nodes. Two reasons:
+   * (a) the user has no active budget; (b) the active budget
+   * has no rules for this month. The UI uses this to switch
+   * to the empty-state copy. The UI checks `useActiveBudget`
+   * separately to distinguish the two cases.
+   */
+  isEmpty: boolean;
 };
 
 export type UseBudgetTreeResult = {

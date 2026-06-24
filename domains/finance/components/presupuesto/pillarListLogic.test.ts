@@ -86,6 +86,7 @@ function makeTree(overrides: {
     byCategoryId,
     incomeCategoryIds: overrides.incomeCategoryIds ?? [],
     expenseCategoryIds: overrides.expenseCategoryIds ?? [],
+    isEmpty: false,
   };
 }
 

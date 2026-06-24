@@ -54,6 +54,15 @@ export type {
 } from './usePillarBubbleView';
 export { usePresupuestoActiveTab } from './usePresupuestoActiveTab';
 export type { PresupuestoActiveTab } from './usePresupuestoActiveTab';
+export {
+  useActiveBudgetRow,
+  useArchiveBudget,
+  useBudgets,
+  useCreateBudget,
+  useSetActiveBudget,
+  useUpdateBudget,
+  type BudgetRow,
+} from './useBudgets';
 export { usePresupuestoViewMode } from './usePresupuestoViewMode';
 export type { PresupuestoViewMode } from './usePresupuestoViewMode';
 export { useRecurringForm } from './useRecurringForm';

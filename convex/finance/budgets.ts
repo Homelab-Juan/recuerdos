@@ -146,7 +146,7 @@ async function loadActiveBudgetDoc(
   // reference (write-enabled).
   const grants = await ctx.db
     .query("social_share_grants")
-    .withIndex("by_grantee_entity", (q) =>
+    .withIndex("by_grantee_entity", (q: any) =>
       q.eq("granteeId", userId)
         .eq("root.domainId", "finance")
         .eq("root.entityType", "budget")
