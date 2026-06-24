@@ -66,6 +66,14 @@ export type ExpandedLine = {
   storeId?: Id<"finance_stores">;
   splitGroupId?: string;
   splitStatus?: "draft" | "final";
+  // Set by the credit-card cycle close (Phase 4) on the auto-generated
+  // payment transaction in the checking account. The budget engine
+  // uses this to skip the row so the individual card expenses aren't
+  // double-counted. Also used as a soft-delete marker (deletedAt is
+  // timestamp; falsy = not deleted) — `isBudgetedTransaction` checks
+  // both.
+  excludeFromBudget?: boolean;
+  deletedAt?: number;
 };
 
 /**
@@ -126,6 +134,8 @@ export function expandSplits(
       ...(p.storeId ? { storeId: p.storeId } : {}),
       ...(p.splitGroupId ? { splitGroupId: p.splitGroupId } : {}),
       ...(p.splitStatus ? { splitStatus: p.splitStatus } : {}),
+      ...(p.excludeFromBudget ? { excludeFromBudget: true } : {}),
+      ...(p.deletedAt !== undefined ? { deletedAt: p.deletedAt } : {}),
     };
     if (p.isSplit === true) {
       if (!items || items.length === 0) continue;

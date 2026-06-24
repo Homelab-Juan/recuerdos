@@ -35,6 +35,7 @@ import {
   collectSharedDocs,
   loadSharedFinanceSnapshots,
 } from "./sharedVisibility";
+import { isBudgetedTransaction } from "./transactionHelpers";
 import type { Doc, Id } from "../_generated/dataModel";
 
 // ── Public types ───────────────────────────────────────────────────────────
@@ -195,7 +196,7 @@ export const getPillarBubbleView = query({
     // Realized per category for non-goal transactions
     const realizedByCategory = new Map<string, number>();
     for (const tx of monthTxs) {
-      if (tx.kind !== "income" && tx.kind !== "expense") continue;
+      if (!isBudgetedTransaction(tx)) continue;
       if (!tx.categoryId) continue;
       const signed = tx.kind === "income" ? tx.amount : -tx.amount;
       const key = `${tx.pillar ?? "expense"}::${tx.categoryId}`;
@@ -206,7 +207,7 @@ export const getPillarBubbleView = query({
     const pendingByCategory = new Map<string, number>();
     for (const tx of monthTxs) {
       if (tx.dayKey <= todayKey) continue;
-      if (tx.kind !== "income" && tx.kind !== "expense") continue;
+      if (!isBudgetedTransaction(tx)) continue;
       if (!tx.categoryId) continue;
       const signed = tx.kind === "income" ? tx.amount : -tx.amount;
       const key = `${tx.pillar ?? "expense"}::${tx.categoryId}`;

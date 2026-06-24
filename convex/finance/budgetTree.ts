@@ -36,6 +36,7 @@ import type { FinancePillar } from "./validators";
 import { planMonthlyContribution, realizedForRule } from "./goalMath";
 import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
 import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
+import { isBudgetedTransaction } from "./transactionHelpers";
 import {
   collectSharedDocs,
   loadSharedFinanceSnapshots,
@@ -311,7 +312,7 @@ function buildTreeForMonth(
   // formats.
   const realizedByCategory = new Map<Id<"finance_categories">, number>();
   for (const tx of transactions) {
-    if (tx.kind !== "income" && tx.kind !== "expense") continue;
+    if (!isBudgetedTransaction(tx)) continue;
     if (!tx.categoryId) continue;
     const magnitude = Math.abs(tx.amount);
     const signed = tx.kind === "income" ? magnitude : -magnitude;
@@ -345,7 +346,7 @@ function buildTreeForMonth(
     { dayKey: string; kind: FinancePillar }
   >();
   for (const tx of transactions) {
-    if (tx.kind !== "income" && tx.kind !== "expense") continue;
+    if (!isBudgetedTransaction(tx)) continue;
     if (!tx.categoryId) continue;
     if (pillarByCategory.has(tx.categoryId)) continue;
     const existing = mostRecentTxByCategory.get(tx.categoryId);
@@ -607,7 +608,7 @@ function buildTreeForMonth(
   const incomeCategoryIds = new Set<string>();
   const expenseCategoryIds = new Set<string>();
   for (const tx of transactions) {
-    if (tx.kind !== "income" && tx.kind !== "expense") continue;
+    if (!isBudgetedTransaction(tx)) continue;
     if (!tx.categoryId) continue;
     if (tx.kind === "income") {
       incomeCategoryIds.add(tx.categoryId);
