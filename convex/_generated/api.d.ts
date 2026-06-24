@@ -35,6 +35,7 @@ import type * as finance_loanMath from "../finance/loanMath.js";
 import type * as finance_loans from "../finance/loans.js";
 import type * as finance_migrateToGoals from "../finance/migrateToGoals.js";
 import type * as finance_migrations from "../finance/migrations.js";
+import type * as finance_migrations_twoInstantModel from "../finance/migrations/twoInstantModel.js";
 import type * as finance_monthKeys from "../finance/monthKeys.js";
 import type * as finance_presupuestoEngine from "../finance/presupuestoEngine.js";
 import type * as finance_proration from "../finance/proration.js";
@@ -129,6 +130,7 @@ declare const fullApi: ApiFromModules<{
   "finance/loans": typeof finance_loans;
   "finance/migrateToGoals": typeof finance_migrateToGoals;
   "finance/migrations": typeof finance_migrations;
+  "finance/migrations/twoInstantModel": typeof finance_migrations_twoInstantModel;
   "finance/monthKeys": typeof finance_monthKeys;
   "finance/presupuestoEngine": typeof finance_presupuestoEngine;
   "finance/proration": typeof finance_proration;
