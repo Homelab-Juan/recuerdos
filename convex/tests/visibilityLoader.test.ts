@@ -519,4 +519,174 @@ describe("visibilityLoader: loadUserVisibleCategoryIds", () => {
 
     expect(ids.length).toBe(0);
   });
+
+  it("includes a grantee's category used only by a recurring on the shared account (not by a transaction)", async () => {
+    // The previous version of the helper only scanned
+    // transactions, so a category the grantee attached to a
+    // recurring (but never used in a transaction) on the owner's
+    // shared account was invisible to the owner. This is the
+    // exact shape of the dev-DB scenario: B's recurrings
+    // (Hipoteca Cuenca, Prestamo coche, Alquiler Cuenca, Nomina J)
+    // sit on A's Sabadell account; the only transaction is the
+    // 30€ one with Gasolina. The owner was missing 4 of the 5
+    // categories they should see.
+    const t = convexTest({ schema, modules });
+    const ownerId = await insertUser(t);
+    const granteeId = await insertUser(t);
+    const sharedAccountId = await insertAccount(t, {
+      userId: ownerId,
+      name: "Shared",
+    });
+    const categoryOnlyInRecurringId = await insertCategory(t, {
+      userId: granteeId,
+      name: "Only-in-recurring",
+    });
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: sharedAccountId,
+    });
+    // No transaction on the shared account. Only a recurring.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId: granteeId,
+        accountId: sharedAccountId,
+        categoryId: categoryOnlyInRecurringId,
+        name: "Recurring only",
+        amount: 100,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 15,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const ids = await t.run(async (ctx) =>
+      loadUserVisibleCategoryIds(ctx, ownerId, []),
+    );
+
+    expect(ids).toContain(categoryOnlyInRecurringId);
+  });
+
+  it("includes a grantee's category used by a loan's associated recurring on the shared account", async () => {
+    // Loans don't have a categoryId directly — the category lives
+    // on the loan's associated recurring. Verify the loan +
+    // recurring case is reachable through the recurring scan.
+    const t = convexTest({ schema, modules });
+    const ownerId = await insertUser(t);
+    const granteeId = await insertUser(t);
+    const sharedAccountId = await insertAccount(t, {
+      userId: ownerId,
+      name: "Shared",
+    });
+    const loanCategoryId = await insertCategory(t, {
+      userId: granteeId,
+      name: "Loan category",
+    });
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: sharedAccountId,
+    });
+    const loanId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_loans", {
+        userId: granteeId,
+        accountId: sharedAccountId,
+        name: "Loan",
+        startDate: "2026-01-01",
+        termMonths: 12,
+        paymentDay: 1,
+        rateType: "fixed",
+        initialRate: 5,
+        currentInstallment: 100,
+        firstInstallment: 100,
+        firstInstallmentDayKey: "2026-01-01",
+        remainingPrincipal: 1000,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId: granteeId,
+        accountId: sharedAccountId,
+        categoryId: loanCategoryId,
+        loanId,
+        name: "Loan payment",
+        amount: 100,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 1,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const ids = await t.run(async (ctx) =>
+      loadUserVisibleCategoryIds(ctx, ownerId, []),
+    );
+
+    expect(ids).toContain(loanCategoryId);
+  });
+
+  it("does not include a grantee's category if their recurring/loan is on a private account not reachable by the owner", async () => {
+    // The recurring is on B's private account, not on A's shared
+    // account. Even though A is a grantee on the shared account,
+    // the private account is not visible to A. So the category
+    // attached to the private recurring should not surface.
+    const t = convexTest({ schema, modules });
+    const ownerId = await insertUser(t);
+    const granteeId = await insertUser(t);
+    const sharedAccountId = await insertAccount(t, {
+      userId: ownerId,
+      name: "Shared",
+    });
+    const granteesPrivateAccountId = await insertAccount(t, {
+      userId: granteeId,
+      name: "Grantee's private",
+    });
+    const privateCategoryId = await insertCategory(t, {
+      userId: granteeId,
+      name: "On private only",
+    });
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: sharedAccountId,
+    });
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId: granteeId,
+        accountId: granteesPrivateAccountId,
+        categoryId: privateCategoryId,
+        name: "Private recurring",
+        amount: 50,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 15,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const ids = await t.run(async (ctx) =>
+      loadUserVisibleCategoryIds(ctx, ownerId, []),
+    );
+
+    expect(ids).not.toContain(privateCategoryId);
+  });
 });

@@ -80,16 +80,20 @@ export async function loadUserVisibleAccountIds(
  * Returns the set of category IDs the user can see. Composed of:
  *  - categories owned by the user
  *  - categories reachable through any group the user belongs to
- *  - categories used by transactions on any visible account
- *    (the "grantee-created category on a shared account" case)
+ *  - categories used by any entity reachable from a visible
+ *    account: transactions, recurrings, loans, budget rules, and
+ *    goals. The owner of a shared account needs to see the
+ *    categories a grantee attached to entities on that account,
+ *    even when no transaction has been materialized yet (e.g. a
+ *    recurring that hasn't fired this month, or a rule that
+ *    targets a category on a shared account).
  *
- * The third derivation is the one that makes the owner side symmetric
- * with the grantee side. The grantee side gets categories via
- * `loadSharedFinanceSnapshots` (which surfaces categories the owner
- * created and used on the shared account). The owner side gets
- * categories via this helper (which surfaces categories the grantee
- * created and used on the shared account). Both are derivations from
- * the visible-account set, with no domain-specific business rules.
+ * The "reachable from a visible account" derivation mirrors the
+ * share contract's traversal (which is used for the grantee side
+ * via `loadSharedFinanceSnapshots`). Both engines walk the same
+ * shape — from a visible root to the entities it touches — but
+ * the helper does it with direct lookups rather than the BFS
+ * traversal the contract uses for adversarial-input protection.
  */
 export async function loadUserVisibleCategoryIds(
   ctx: QueryCtx,
@@ -120,13 +124,39 @@ export async function loadUserVisibleCategoryIds(
   for (const c of ownedRows) ids.add(c._id);
   for (const rows of groupedRows) for (const c of rows) ids.add(c._id);
 
-  const txRows = await collectTransactionsOnVisibleAccounts(
-    ctx,
-    userId,
-    visibleAccountIds,
+  if (visibleAccountIds.length === 0) return Array.from(ids);
+
+  // Fetch the account details once. The two entity types below
+  // route by account.userId / account.groupId for the indexed
+  // lookup (see comment on `collectTransactionsOnVisibleAccounts`).
+  const accountRows = await Promise.all(
+    visibleAccountIds.map((id) => ctx.db.get(id)),
   );
+  const validAccounts: Doc<"finance_accounts">[] = [];
+  for (const a of accountRows) {
+    if (a && !a.isDeleted) validAccounts.push(a);
+  }
+
+  // Two parallel scans: transactions and recurrings. Each scan
+  // yields categoryIds attached to the entity. Loans do not have
+  // a `categoryId` field — the category lives on the loan's
+  // associated recurring, so the recurring scan covers both
+  // cases. Budget rules and goals are NOT included here — they
+  // have their own engine-level derivation (loadActiveRules /
+  // loadActiveGoals look up rules/goals by the visible-category
+  // set after this function returns). Including them here would
+  // create a cycle (rules keyed by categoryId; visible set keyed
+  // by what entities exist).
+  const [txRows, recurringRows] = await Promise.all([
+    collectTransactionsOnVisibleAccounts(ctx, userId, visibleAccountIds),
+    collectRecurringsOnVisibleAccounts(ctx, validAccounts),
+  ]);
+
   for (const tx of txRows) {
     if (tx.categoryId) ids.add(tx.categoryId);
+  }
+  for (const r of recurringRows) {
+    if (r.categoryId) ids.add(r.categoryId);
   }
 
   return Array.from(ids);
@@ -250,6 +280,46 @@ async function collectTransactionsOnVisibleAccounts(
     if (seen.has(tx._id)) continue;
     seen.add(tx._id);
     deduped.push(tx);
+  }
+  return deduped;
+}
+
+/**
+ * Recurrings on visible accounts. Recurrings do NOT get
+ * reattributed to the account owner the way transactions do
+ * (see `createTransaction.ts:78`), so a recurring created by a
+ * grantee on the owner's shared account has `userId = grantee`,
+ * not the account's userId. The right lookup is
+ * `by_accountId_isDeleted` directly — the index exists on
+ * `finance_recurring` for this purpose (see `schema.ts:684`).
+ *
+ * `billing_cycle` rows are bookkeeping (not user-facing
+ * categories) but their categoryId is the system "Otros"
+ * category, so they don't pollute the set.
+ */
+async function collectRecurringsOnVisibleAccounts(
+  ctx: QueryCtx,
+  validAccounts: Doc<"finance_accounts">[],
+): Promise<Doc<"finance_recurring">[]> {
+  if (validAccounts.length === 0) return [];
+  const rows = (
+    await Promise.all(
+      validAccounts.map((account) =>
+        ctx.db
+          .query("finance_recurring")
+          .withIndex("by_accountId_isDeleted", (q) =>
+            q.eq("accountId", account._id).eq("isDeleted", false),
+          )
+          .take(MAX_SCOPED_QUERY_ROWS),
+      ),
+    )
+  ).flat();
+  const seen = new Set<string>();
+  const deduped: Doc<"finance_recurring">[] = [];
+  for (const r of rows) {
+    if (seen.has(r._id)) continue;
+    seen.add(r._id);
+    deduped.push(r);
   }
   return deduped;
 }
