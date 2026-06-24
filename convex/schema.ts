@@ -453,6 +453,21 @@ const schema = defineSchema({
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
+    // Excludes this tx from bubbles/pillars/budget aggregations while
+    // keeping it in the ledger and the per-account balance. Used by
+    // the auto-generated credit-card payment transaction so it isn't
+    // double-counted (the individual card transactions already are).
+    excludeFromBudget: v.optional(v.boolean()),
+    // Set when this tx's dayKey doesn't fall inside any known billing
+    // cycle for its credit account (e.g. a historical back-dated
+    // entry, or a future-dated one). Informational only; does not
+    // affect budget math. Surfaces a "Not linked to a payment cycle"
+    // badge in the transaction list. The dashboard's "live cycle
+    // accumulation" hooks read this to decide whether to attempt a
+    // reopen on a closed cycle.
+    cycleAttributionStatus: v.optional(
+      v.union(v.literal("unattributed")),
+    ),
   })
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_user_time", ["userId", "occurredAt"])
@@ -464,7 +479,8 @@ const schema = defineSchema({
     .index("by_group_splitGroup", ["groupId", "splitGroupId"])
     .index("by_group_store", ["groupId", "storeId"])
     .index("by_recurringId", ["recurringId"])
-    .index("by_recurringId_dayKey", ["recurringId", "dayKey"]),
+    .index("by_recurringId_dayKey", ["recurringId", "dayKey"])
+    .index("by_user_cycleAttributionStatus", ["userId", "cycleAttributionStatus"]),
 
   finance_groups: defineTable({
     name: v.string(),
@@ -499,6 +515,17 @@ const schema = defineSchema({
     resetDay: v.optional(v.number()),
     installmentMonths: v.optional(v.number()),
     interestRate: v.optional(v.number()),
+    // Optional time-of-day on `paymentDay` at which the billing cycle
+    // closes. Format "HH:mm" (e.g. "23:59" for the legacy default,
+    // "00:13" for banks that close shortly after midnight). When
+    // absent, the cycle closes at 23:59 local-on-paymentDay.
+    closingTime: v.optional(v.string()),
+    // IANA timezone in which `closingTime` is evaluated (e.g.
+    // "Europe/Madrid"). Captured at credit-account creation from the
+    // device timezone, editable. The cycle's `closeAtMs` is computed
+    // against this tz so the close instant is stable even if the user
+    // travels or changes device settings.
+    timezone: v.optional(v.string()),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
@@ -546,7 +573,15 @@ const schema = defineSchema({
     loanId: v.optional(v.id("finance_loans")),
     name: v.string(),
     amount: v.number(),
-    kind: v.union(v.literal("income"), v.literal("expense")),
+    // "billing_cycle" is a bookkeeping kind for credit-card cycle
+    // rows; the daily auto-recurring cron skips it (see
+    // convex/finance/autoRecurring.ts) and the user-facing lists
+    // filter it out. The cycle-close flow owns these rows.
+    kind: v.union(
+      v.literal("income"),
+      v.literal("expense"),
+      v.literal("billing_cycle"),
+    ),
     frequency: recurringFrequencyValidator,
     dayOfMonth: v.number(),
     dayOfWeek: v.optional(v.number()),
@@ -558,6 +593,41 @@ const schema = defineSchema({
     isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
+    // ── Billing-cycle fields (only set when kind === "billing_cycle") ──
+    // "open" = the cycle currently accumulating live expense txs.
+    // "closed" = frozen, awaiting possible late-tx reopen.
+    // "reopened" = transient: a closed cycle that just absorbed a
+    //   late-tx reopen. The state is only visible inside the
+    //   atomic mutation that performs the reopen; observers see
+    //   "closed" again. See convex/finance/cycleClose.ts header.
+    cycleStatus: v.optional(
+      v.union(
+        v.literal("open"),
+        v.literal("closed"),
+        v.literal("reopened"),
+      ),
+    ),
+    cycleStartDayKey: v.optional(v.string()),
+    cycleEndDayKey: v.optional(v.string()),
+    // Snapshot of the credit account's closingTime / timezone at the
+    // moment the cycle was opened. Frozen for the cycle's lifetime so
+    // mid-cycle user edits to the account don't shift the close
+    // instant.
+    closingTime: v.optional(v.string()),
+    timezone: v.optional(v.string()),
+    // Locale captured at open time, used at close time for the
+    // auto-generated "Credit Card Payment {account}" category name.
+    // Falls back to "es" in the safety-net cron (no client context).
+    cycleLocale: v.optional(
+      v.union(v.literal("es"), v.literal("en")),
+    ),
+    // The credit account this cycle belongs to. `accountId` points at
+    // the parent checking account so the auto-recurring cron's
+    // `isDueToday` would (defensively) target the checking account
+    // if it ever ran on a cycle row — but it's filtered out before
+    // reaching that code. `creditAccountId` is the canonical
+    // relationship for cycle lookups.
+    creditAccountId: v.optional(v.id("finance_accounts")),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
@@ -570,7 +640,15 @@ const schema = defineSchema({
     // owner's shared account). Mirrors the
     // `by_accountId_isDeleted` index on `finance_loans`.
     .index("by_accountId_isDeleted", ["accountId", "isDeleted"])
-    .index("by_loanId", ["loanId"]),
+    .index("by_loanId", ["loanId"])
+    // Cycle lookups: "the current open cycle for this account" is a
+    // single-row query against (creditAccountId, cycleStatus="open").
+    // The contiguity invariant (see convex/finance/billingCycles.test.ts)
+    // guarantees that at most one closed cycle's [start,end) range
+    // contains any given dayKey, so .first() on the reopen-path query
+    // is unambiguous.
+    .index("by_creditAccountId_cycleStatus", ["creditAccountId", "cycleStatus"])
+    .index("by_creditAccountId_cycleStartDayKey", ["creditAccountId", "cycleStartDayKey"]),
 
   finance_loans: defineTable({
     // ownership / scope

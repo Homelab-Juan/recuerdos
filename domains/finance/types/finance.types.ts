@@ -51,6 +51,14 @@ export type FinanceAccount = {
   initialBalance: number;
   currentBalance: number;
   isDeleted?: boolean;
+  parentAccountId?: Id<'finance_accounts'>;
+  creditLimit?: number;
+  paymentDay?: number;
+  resetDay?: number;
+  installmentMonths?: number;
+  interestRate?: number;
+  closingTime?: string;
+  timezone?: string;
 };
 
 export type FinanceCategory = {
@@ -88,6 +96,8 @@ export type FinanceTransaction = {
   receiptPath?: string;
   pillar?: 'income' | 'expense' | 'savings' | 'investment';
   goalAllocations?: Array<{ ruleId: Id<'finance_budget_rules'>; amount: number; order?: number }>;
+  excludeFromBudget?: boolean;
+  cycleAttributionStatus?: 'unattributed';
 };
 
 export type FinanceTransactionRowItem = {

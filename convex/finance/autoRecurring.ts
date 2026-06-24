@@ -108,6 +108,11 @@ export const processRecurringDueDates = internalMutation({
     let firstInstallmentsCreated = 0;
 
     for (const r of activeRecurring) {
+      // billing_cycle rows are bookkeeping for the credit-card cycle
+      // feature (see convex/finance/cycleClose.ts). The cycle close
+      // owns them; the daily auto-recurring cron must not generate a
+      // transaction for them.
+      if (r.kind === "billing_cycle") continue;
       if (!isDueToday(r, today)) continue;
 
       const existing = await ctx.db

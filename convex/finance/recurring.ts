@@ -137,6 +137,15 @@ async function requireOwnedRecurring(
 }
 
 function readRecurringData(item: Doc<"finance_recurring">): FinanceRecurringData {
+  if (item.kind === "billing_cycle") {
+    // billing_cycle rows are owned by the credit-card cycle feature
+    // and must be filtered out before reaching this helper. If we got
+    // here, a caller forgot to filter. Throwing surfaces the bug
+    // loudly instead of silently returning a row with the wrong kind.
+    throw new Error(
+      "readRecurringData called on a billing_cycle row; filter it out first",
+    );
+  }
   return {
     name: item.name,
     amount: item.amount,
@@ -426,7 +435,7 @@ export const listRecurring = query({
     }
 
     const rows = recurring
-      .filter((r) => !r.isDeleted)
+      .filter((r) => !r.isDeleted && r.kind !== "billing_cycle")
       .map((r) => {
         const data = readRecurringData(r);
         const actualAmount = recurringTxById?.get(r._id);

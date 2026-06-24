@@ -660,24 +660,27 @@ export const listVisibleDashboardData = query({
         categories: groupTotalsByCategory(categories, baseTotals).rows,
       };
 
-      const activeAccounts = ownedAccounts.filter((account) => !account.isDeleted);
-      const accountRows = activeAccounts.map((account) => {
-        const movement = allTransactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
-        return {
-          accountId: account._id,
-          name: account.name,
-          type: account.type,
-          currency: account.currency,
-          initialBalance: account.initialBalance,
-          movement,
-          balance: account.initialBalance + movement,
-          parentAccountId: account.parentAccountId,
-          creditLimit: account.creditLimit,
-          paymentDay: account.paymentDay,
-          installmentMonths: account.installmentMonths,
-          interestRate: account.interestRate,
-        };
-      });
+    const activeAccounts = ownedAccounts.filter((account) => !account.isDeleted);
+    const accountRows = activeAccounts.map((account) => {
+      const movement = allTransactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
+      return {
+        accountId: account._id,
+        name: account.name,
+        type: account.type,
+        currency: account.currency,
+        initialBalance: account.initialBalance,
+        movement,
+        balance: account.initialBalance + movement,
+        parentAccountId: account.parentAccountId,
+        creditLimit: account.creditLimit,
+        paymentDay: account.paymentDay,
+        resetDay: account.resetDay,
+        installmentMonths: account.installmentMonths,
+        interestRate: account.interestRate,
+        closingTime: account.closingTime,
+        timezone: account.timezone,
+      };
+    });
 
       const paidByLoan = new Map<Id<"finance_loans">, number>();
       for (const tx of allTransactions) {
@@ -815,8 +818,11 @@ export const listVisibleDashboardData = query({
         parentAccountId: account.parentAccountId,
         creditLimit: account.creditLimit,
         paymentDay: account.paymentDay,
+        resetDay: account.resetDay,
         installmentMonths: account.installmentMonths,
         interestRate: account.interestRate,
+        closingTime: account.closingTime,
+        timezone: account.timezone,
       };
     });
 

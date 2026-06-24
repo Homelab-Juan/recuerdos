@@ -18,6 +18,24 @@ function normalizeName(value: string): string {
   return name;
 }
 
+const CLOSING_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function validateClosingTime(value: string | undefined): void {
+  if (value === undefined) return;
+  if (!CLOSING_TIME_REGEX.test(value)) {
+    throw new Error("La hora de cierre debe tener el formato HH:mm (24h)");
+  }
+}
+
+function validateTimezone(value: string | undefined): void {
+  if (value === undefined) return;
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: value });
+  } catch {
+    throw new Error("Zona horaria no válida");
+  }
+}
+
 async function createInitialTransaction(
   ctx: MutationCtx,
   userId: Id<"users">,
@@ -53,8 +71,11 @@ export type FinanceAccountData = {
   parentAccountId?: Id<"finance_accounts">;
   creditLimit?: number;
   paymentDay?: number;
+  resetDay?: number;
   installmentMonths?: number;
   interestRate?: number;
+  closingTime?: string;
+  timezone?: string;
 };
 
 const ACCOUNT_TYPES = ["checking", "savings", "investment", "credit"] as const;
@@ -125,8 +146,11 @@ export function readAccountData(item: Doc<"finance_accounts">): FinanceAccountDa
     parentAccountId: item.parentAccountId,
     creditLimit: item.creditLimit,
     paymentDay: item.paymentDay,
+    resetDay: item.resetDay,
     installmentMonths: item.installmentMonths,
     interestRate: item.interestRate,
+    closingTime: item.closingTime,
+    timezone: item.timezone,
   };
 }
 
@@ -203,6 +227,8 @@ export const createAccount = mutation({
     resetDay: v.optional(v.number()),
     installmentMonths: v.optional(v.number()),
     interestRate: v.optional(v.number()),
+    closingTime: v.optional(v.string()),
+    timezone: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -232,6 +258,9 @@ export const createAccount = mutation({
       throw new Error("El tipo de interés no puede ser negativo");
     }
 
+    validateClosingTime(args.closingTime);
+    validateTimezone(args.timezone);
+
     const now = Date.now();
     const name = normalizeName(args.name);
     const requestedInitialBalance = args.initialBalance ?? 0;
@@ -260,6 +289,8 @@ export const createAccount = mutation({
       resetDay: args.resetDay,
       installmentMonths: args.installmentMonths,
       interestRate: args.interestRate,
+      closingTime: args.closingTime,
+      timezone: args.timezone,
     });
 
     await ctx.db.insert("finance_account_orders", {
@@ -290,6 +321,8 @@ export const updateAccount = mutation({
     resetDay: v.optional(v.number()),
     installmentMonths: v.optional(v.number()),
     interestRate: v.optional(v.number()),
+    closingTime: v.optional(v.string()),
+    timezone: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -307,6 +340,8 @@ export const updateAccount = mutation({
     const nextResetDay = args.resetDay ?? account.resetDay;
     const nextInstallmentMonths = args.installmentMonths ?? account.installmentMonths;
     const nextInterestRate = args.interestRate ?? account.interestRate;
+    const nextClosingTime = args.closingTime ?? account.closingTime;
+    const nextTimezone = args.timezone ?? account.timezone;
 
     if (nextType === "credit" && !nextParentAccountId) {
       throw new Error("Las cuentas de crédito requieren una cuenta principal");
@@ -328,6 +363,9 @@ export const updateAccount = mutation({
       throw new Error("El tipo de interés no puede ser negativo");
     }
 
+    validateClosingTime(nextClosingTime);
+    validateTimezone(nextTimezone);
+
     await ctx.db.patch(account._id, {
       name: nextName,
       type: nextType,
@@ -340,6 +378,8 @@ export const updateAccount = mutation({
       resetDay: nextResetDay,
       installmentMonths: nextInstallmentMonths,
       interestRate: nextInterestRate,
+      closingTime: nextClosingTime,
+      timezone: nextTimezone,
     });
 
     return { ok: true };
