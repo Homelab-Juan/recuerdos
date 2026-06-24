@@ -182,7 +182,14 @@ describe("getFinanceCategories: owner-side visibility (PR 2)", () => {
     expect(result.map((c) => c._id)).not.toContain(privateOnlyCategoryId);
   });
 
-  it("owner sees the grantee's category only when scope=all (personal and group stay owner-locked)", async () => {
+  it("owner sees the grantee's category in all scopes (including the default 'personal' scope)", async () => {
+    // Regression test for the scope-gating bug: the default UI
+    // scope is "personal", and a category a grantee created and
+    // used on the owner's own shared account must surface in the
+    // owner's "personal" category list. Otherwise the category
+    // picker on a transaction the owner is looking at has no
+    // entry for the grantee's category, and the row renders with
+    // empty cells.
     const t = convexTest({ schema, modules });
     const ownerId = await insertUser(t);
     const granteeId = await insertUser(t);
@@ -209,7 +216,7 @@ describe("getFinanceCategories: owner-side visibility (PR 2)", () => {
     const personalResult = await t.run(async (ctx) =>
       getFinanceCategories(ctx, ownerId, [], { scope: "personal" }),
     );
-    expect(personalResult.map((c) => c._id)).not.toContain(granteesCategoryId);
+    expect(personalResult.map((c) => c._id)).toContain(granteesCategoryId);
 
     const allResult = await t.run(async (ctx) =>
       getFinanceCategories(ctx, ownerId, [], { scope: "all" }),

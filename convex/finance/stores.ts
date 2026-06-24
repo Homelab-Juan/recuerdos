@@ -69,6 +69,19 @@ export async function getFinanceStores(
 ): Promise<Doc<"finance_stores">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
+  // The owner-side visibility set is computed in every scope
+  // (not just "all") because the default UI scope is
+  // "personal" and the owner's "personal" scope should still
+  // include stores a grantee created and used on the owner's
+  // own shared account — otherwise the store picker on a
+  // transaction the owner is looking at has no entry for the
+  // grantee's store.
+  const visibleStoreIdsPromise = loadUserVisibleStoreIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+
   // Stores reachable via bilateral grants (account-root, category-root,
   // and direct store-root grants). The first two reach stores only
   // through transactions/budget rules; the third is the manual share
@@ -80,51 +93,58 @@ export async function getFinanceStores(
   const sharedViaAccount = collectSharedDocs(financeSnapshots, (snapshot) => snapshot.stores);
   const sharedViaStore = storeSnapshots.map((snapshot) => snapshot.store);
 
-  if (normalizedScope.scope === "personal") {
-    const owned = await ctx.db
-      .query("finance_stores")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-    return dedupeById([...owned, ...sharedViaAccount, ...sharedViaStore]);
-  }
-
-  if (normalizedScope.scope === "group") {
-    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-    const grouped = await ctx.db
-      .query("finance_stores")
-      .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-    return dedupeById([...grouped, ...sharedViaAccount, ...sharedViaStore]);
-  }
-
   if (normalizedScope.scope === "shared") {
     return dedupeById([...sharedViaAccount, ...sharedViaStore]);
   }
 
-  const [personalRows, groupedRows, visibleStoreIds] = await Promise.all([
-    ctx.db
-      .query("finance_stores")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS),
-    Promise.all(
-      userGroupIds.map((groupId) =>
+  const [ownedRows, visibleStoreIds] = await Promise.all([
+    (async () => {
+      if (normalizedScope.scope === "personal") {
+        return await ctx.db
+          .query("finance_stores")
+          .withIndex("by_userId_isDeleted", (q) =>
+            q.eq("userId", userId).eq("isDeleted", false),
+          )
+          .take(MAX_SCOPED_QUERY_ROWS);
+      }
+
+      if (normalizedScope.scope === "group") {
+        await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
+        return await ctx.db
+          .query("finance_stores")
+          .withIndex("by_groupId_isDeleted", (q) =>
+            q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false),
+          )
+          .take(MAX_SCOPED_QUERY_ROWS);
+      }
+
+      // scope === "all": own + group rows.
+      const [personalRows, groupedRows] = await Promise.all([
         ctx.db
           .query("finance_stores")
-          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
+          .withIndex("by_userId_isDeleted", (q) =>
+            q.eq("userId", userId).eq("isDeleted", false),
+          )
           .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    ),
-    // Owner-side source: stores reachable through the user's
-    // visible accounts. Mirrors the categories fix — a store
-    // the grantee created and used on a transaction against a
-    // shared account should still surface to the owner in the
-    // "all" scope. The dedupe at the end handles overlap with
-    // personalRows and with the snapshot paths.
-    loadUserVisibleStoreIds(ctx, userId, userGroupIds),
+        Promise.all(
+          userGroupIds.map((groupId) =>
+            ctx.db
+              .query("finance_stores")
+              .withIndex("by_groupId_isDeleted", (q) =>
+                q.eq("groupId", groupId).eq("isDeleted", false),
+              )
+              .take(MAX_SCOPED_QUERY_ROWS),
+          ),
+        ),
+      ]);
+
+      return [...personalRows, ...groupedRows.flat()];
+    })(),
+    visibleStoreIdsPromise,
   ]);
 
   // Load the docs for the visible-store set. The set is a
-  // superset of `personalRows` and overlaps with the snapshot
+  // superset of `ownedRows` and overlaps with the snapshot
   // paths, so the dedup at the end handles overlap. For a user
   // with a few visible accounts this is at most ~50 db.get
   // calls in parallel.
@@ -133,8 +153,7 @@ export async function getFinanceStores(
   ).filter((row): row is Doc<"finance_stores"> => row !== null && !row.isDeleted);
 
   return dedupeById([
-    ...personalRows,
-    ...groupedRows.flat(),
+    ...ownedRows,
     ...sharedViaAccount,
     ...sharedViaStore,
     ...visibleStoreDocs,

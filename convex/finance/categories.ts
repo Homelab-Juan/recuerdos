@@ -99,62 +99,80 @@ export async function getFinanceCategories(
 ): Promise<Doc<"finance_categories">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
+  // The owner-side visibility set is computed in every scope (not
+  // just "all") because the default UI scope is "personal" and
+  // the owner's "personal" scope should still include categories
+  // a grantee created and used on the owner's own shared account
+  // — otherwise the category picker on a transaction the owner
+  // is looking at has no entry for the grantee's category. The
+  // set is bounded by the user's own data volume.
+  const visibleCategoryIdsPromise = loadUserVisibleCategoryIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+
   if (normalizedScope.scope === "shared") {
-    const accountSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
-    const categorySnapshots = await loadSharedCategorySnapshots(ctx, userId, normalizedScope);
+    // Grantee-side path: the snapshot already gives us the
+    // owner's categories reachable through account-root and
+    // category-root grants. The visible-derived set is for the
+    // owner side, not the grantee side, so it isn't needed here.
+    const [accountSnapshots, categorySnapshots] = await Promise.all([
+      loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+      loadSharedCategorySnapshots(ctx, userId, normalizedScope),
+    ]);
     const accountCategories = accountSnapshots.flatMap((s) => s.categories ?? []);
     const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
     return [...accountCategories, ...sharedCategories];
   }
 
-  const [accountSnapshots, categorySnapshots, ownedRows, visibleCategoryIds] = await Promise.all([
-    loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
-    loadSharedCategorySnapshots(ctx, userId, normalizedScope),
-    (async () => {
-      if (normalizedScope.scope === "personal") {
-        return await ctx.db
-          .query("finance_categories")
-          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS);
-      }
+  const [accountSnapshots, categorySnapshots, ownedRows, visibleCategoryIds] =
+    await Promise.all([
+      loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+      loadSharedCategorySnapshots(ctx, userId, normalizedScope),
+      (async () => {
+        if (normalizedScope.scope === "personal") {
+          return await ctx.db
+            .query("finance_categories")
+            .withIndex("by_userId_isDeleted", (q) =>
+              q.eq("userId", userId).eq("isDeleted", false),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS);
+        }
 
-      if (normalizedScope.scope === "group") {
-        await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-        return await ctx.db
-          .query("finance_categories")
-          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS);
-      }
+        if (normalizedScope.scope === "group") {
+          await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
+          return await ctx.db
+            .query("finance_categories")
+            .withIndex("by_groupId_isDeleted", (q) =>
+              q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS);
+        }
 
-      const [personalRows, groupedRows] = await Promise.all([
-        ctx.db
-          .query("finance_categories")
-          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS),
-        Promise.all(
-          userGroupIds.map((groupId) =>
-            ctx.db
-              .query("finance_categories")
-              .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
-              .take(MAX_SCOPED_QUERY_ROWS),
+        const [personalRows, groupedRows] = await Promise.all([
+          ctx.db
+            .query("finance_categories")
+            .withIndex("by_userId_isDeleted", (q) =>
+              q.eq("userId", userId).eq("isDeleted", false),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS),
+          Promise.all(
+            userGroupIds.map((groupId) =>
+              ctx.db
+                .query("finance_categories")
+                .withIndex("by_groupId_isDeleted", (q) =>
+                  q.eq("groupId", groupId).eq("isDeleted", false),
+                )
+                .take(MAX_SCOPED_QUERY_ROWS),
+            ),
           ),
-        ),
-      ]);
+        ]);
 
-      return [...personalRows, ...groupedRows.flat()];
-    })(),
-    // Fourth source: categories reachable through the user's
-    // visible accounts. This is the owner→grantee path the
-    // category list was missing: a category the grantee created
-    // and used on a transaction against a shared account (so it
-    // lives on the grantee's userId) should still surface to the
-    // owner when they list their categories. Only applies in the
-    // "all" scope — the personal/group paths are strictly
-    // owner-locked by design and shouldn't widen here.
-    normalizedScope.scope === "all"
-      ? loadUserVisibleCategoryIds(ctx, userId, userGroupIds)
-      : Promise.resolve([] as Id<"finance_categories">[]),
-  ]);
+        return [...personalRows, ...groupedRows.flat()];
+      })(),
+      visibleCategoryIdsPromise,
+    ]);
 
   const accountCategories = accountSnapshots.flatMap((s) => s.categories ?? []);
   const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);

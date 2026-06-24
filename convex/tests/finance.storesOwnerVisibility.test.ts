@@ -176,7 +176,10 @@ describe("getFinanceStores: owner-side visibility (PR 3)", () => {
     expect(result.map((s) => s._id)).not.toContain(privateOnlyStoreId);
   });
 
-  it("personal scope does NOT widen to grantee's store", async () => {
+  it("owner sees the grantee's store in all scopes (including the default 'personal' scope)", async () => {
+    // Regression test for the scope-gating bug: a store a
+    // grantee created and used on the owner's own shared account
+    // must surface in the owner's "personal" store list.
     const t = convexTest({ schema, modules });
     const ownerId = await insertUser(t);
     const granteeId = await insertUser(t);
@@ -203,7 +206,7 @@ describe("getFinanceStores: owner-side visibility (PR 3)", () => {
     const personalResult = await t.run(async (ctx) =>
       getFinanceStores(ctx, ownerId, [], { scope: "personal" }),
     );
-    expect(personalResult.map((s) => s._id)).not.toContain(granteesStoreId);
+    expect(personalResult.map((s) => s._id)).toContain(granteesStoreId);
 
     const allResult = await t.run(async (ctx) =>
       getFinanceStores(ctx, ownerId, [], { scope: "all" }),
