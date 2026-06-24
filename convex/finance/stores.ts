@@ -10,6 +10,7 @@ import {
 } from "./shareTraversal";
 import { collectSharedDocs, loadSharedFinanceSnapshots, loadSharedStoreSnapshots } from "./sharedVisibility";
 import { requireAccessibleStore } from "./transactionHelpers";
+import { loadUserVisibleStoreIds } from "./visibilityLoader";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -100,7 +101,7 @@ export async function getFinanceStores(
     return dedupeById([...sharedViaAccount, ...sharedViaStore]);
   }
 
-  const [personalRows, groupedRows] = await Promise.all([
+  const [personalRows, groupedRows, visibleStoreIds] = await Promise.all([
     ctx.db
       .query("finance_stores")
       .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
@@ -113,13 +114,30 @@ export async function getFinanceStores(
           .take(MAX_SCOPED_QUERY_ROWS),
       ),
     ),
+    // Owner-side source: stores reachable through the user's
+    // visible accounts. Mirrors the categories fix — a store
+    // the grantee created and used on a transaction against a
+    // shared account should still surface to the owner in the
+    // "all" scope. The dedupe at the end handles overlap with
+    // personalRows and with the snapshot paths.
+    loadUserVisibleStoreIds(ctx, userId, userGroupIds),
   ]);
+
+  // Load the docs for the visible-store set. The set is a
+  // superset of `personalRows` and overlaps with the snapshot
+  // paths, so the dedup at the end handles overlap. For a user
+  // with a few visible accounts this is at most ~50 db.get
+  // calls in parallel.
+  const visibleStoreDocs = (
+    await Promise.all(visibleStoreIds.map((id) => ctx.db.get(id)))
+  ).filter((row): row is Doc<"finance_stores"> => row !== null && !row.isDeleted);
 
   return dedupeById([
     ...personalRows,
     ...groupedRows.flat(),
     ...sharedViaAccount,
     ...sharedViaStore,
+    ...visibleStoreDocs,
   ]);
 }
 
