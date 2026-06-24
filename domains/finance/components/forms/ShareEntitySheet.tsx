@@ -6,6 +6,7 @@ import { Circle, CircleCheck, Trash2, User } from 'lucide-react-native';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 
 import { useShareAccountModal, type FriendRow, type UseShareAccountModalReturn } from '../../hooks/useShareAccountModal';
+import { useShareBudgetModal, type UseShareBudgetModalReturn } from '../../hooks/useShareBudgetModal';
 import { useShareCategoryModal, type UseShareCategoryModalReturn } from '../../hooks/useShareCategoryModal';
 import { useShareStoreModal, type UseShareStoreModalReturn } from '../../hooks/useShareStoreModal';
 import { Sheet } from '@/ui/components/sheets/Sheet';
@@ -18,9 +19,9 @@ type ShareEntityTarget = {
   name: string;
 };
 
-type ShareEntityType = 'account' | 'category' | 'store';
+type ShareEntityType = 'account' | 'budget' | 'category' | 'store';
 
-type ShareEntityState = UseShareAccountModalReturn | UseShareCategoryModalReturn | UseShareStoreModalReturn;
+type ShareEntityState = UseShareAccountModalReturn | UseShareBudgetModalReturn | UseShareCategoryModalReturn | UseShareStoreModalReturn;
 
 type ShareEntitySheetProps = {
   visible: boolean;
@@ -163,6 +164,11 @@ export function ShareEntitySheet({ visible, onClose, entity, entityType }: Share
           accountId: (entity?.id ?? '0') as Id<'finance_accounts'>,
           visible: visible && entity !== null,
         })
+      : entityType === 'budget'
+        ? useShareBudgetModal({
+            budgetId: (entity?.id ?? '0') as Id<'finance_budgets'>,
+            visible: visible && entity !== null,
+          })
       : entityType === 'category'
         ? useShareCategoryModal({
             categoryId: (entity?.id ?? '0') as Id<'finance_categories'>,
@@ -192,6 +198,8 @@ export function ShareEntitySheet({ visible, onClose, entity, entityType }: Share
   const title =
     entityType === 'account'
       ? t('finance.share_account')
+      : entityType === 'budget'
+        ? t('finance.share_budget')
       : entityType === 'category'
         ? t('finance.share_category')
         : t('finance.share_store');

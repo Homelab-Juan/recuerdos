@@ -18,7 +18,7 @@ import { Body, Button, Micro } from '@/ui/components';
 import { DataCard } from '@/ui/components/DataCard';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { useTheme } from '@/ui/theme';
-import { Circle, CircleCheck, Edit2, Plus, Trash2 } from 'lucide-react-native';
+import { Circle, CircleCheck, Edit2, Plus, Share2, Trash2 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
@@ -33,8 +33,8 @@ import {
   useUpdateBudget,
   type BudgetRow,
 } from '../../hooks';
-
 import { useViewer } from '@/hooks/useViewer';
+import { ShareEntitySheet } from '../forms/ShareEntitySheet';
 
 const DEFAULT_BUDGET_NAME_ES = 'Mi presupuesto';
 const DEFAULT_BUDGET_NAME_EN = 'My budget';
@@ -229,6 +229,7 @@ export function PresupuestoTabContent() {
   const { setActiveBudget } = useSetActiveBudget();
   const [createOpen, setCreateOpen] = useState(false);
   const [editingBudget, setEditingBudget] = useState<BudgetRow | null>(null);
+  const [sharingBudget, setSharingBudget] = useState<BudgetRow | null>(null);
   const [busy, setBusy] = useState(false);
 
   const handleSetActive = useCallback(
@@ -307,6 +308,11 @@ export function PresupuestoTabContent() {
                           onPress: () => setEditingBudget(b),
                           accessibilityLabel: t('finance.budget_rename'),
                         },
+                        {
+                          icon: <Share2 size={16} />,
+                          onPress: () => setSharingBudget(b),
+                          accessibilityLabel: t('finance.budget_share'),
+                        },
                       ]
                     : []),
                   ...(isOwn
@@ -355,6 +361,12 @@ export function PresupuestoTabContent() {
         visible={editingBudget !== null}
         budget={editingBudget}
         onClose={() => setEditingBudget(null)}
+      />
+      <ShareEntitySheet
+        visible={sharingBudget !== null}
+        onClose={() => setSharingBudget(null)}
+        entity={sharingBudget ? { id: sharingBudget._id, name: sharingBudget.name } : null}
+        entityType="budget"
       />
     </View>
   );

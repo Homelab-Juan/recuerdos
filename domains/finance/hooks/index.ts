@@ -83,6 +83,8 @@ export {
     useSharedAccounts,
     useVisibleAccounts,
 } from './useFinanceSharing';
+export { useShareBudgetModal } from './useShareBudgetModal';
+export type { UseShareBudgetModalReturn } from './useShareBudgetModal';
 export { useStores } from './useStores';
 export { useStoreForm } from './useStoreForm';
 export { useOpenBillingCycles } from './useOpenBillingCycles';
