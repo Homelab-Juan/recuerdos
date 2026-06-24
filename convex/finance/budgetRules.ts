@@ -35,6 +35,7 @@ import {
   loadSharedFinanceSnapshots,
 } from "./sharedVisibility";
 import { assertUserCanWrite } from "./transactionHelpers";
+import { loadUserVisibleCategoryIds } from "./visibilityLoader";
 import {
   enumerateMonths,
   enumerateYearlyMonths,
@@ -673,10 +674,27 @@ export const listBudgetRules = query({
     const userId = await requireAuth(ctx);
     if (!userId) return [];
     const userGroupIds = await getUserGroupIds(ctx, userId);
+    const visibleCategoryIds = await loadUserVisibleCategoryIds(
+      ctx,
+      userId,
+      userGroupIds,
+    );
+    const visibleCategoryIdSet = new Set(visibleCategoryIds);
     const all = await ctx.db.query("finance_budget_rules").take(MAX_SCOPED_QUERY_ROWS);
     const owned = all
       .filter((r) => !r.isDeleted)
-      .filter((r) => r.userId === userId || (r.groupId && userGroupIds.includes(r.groupId)))
+      // Owner + group rules, plus rules whose target category is
+      // reachable from a visible account (the "grantee created
+      // this rule on a shared-account category" case). Without
+      // the third clause, a rule attributed to a different
+      // userId that targets a category used on a shared account
+      // is invisible to the account owner.
+      .filter(
+        (r) =>
+          r.userId === userId ||
+          (r.groupId && userGroupIds.includes(r.groupId)) ||
+          (r.categoryId !== undefined && visibleCategoryIdSet.has(r.categoryId)),
+      )
       .filter((r) => (args.pillar ? r.pillar === args.pillar : true))
       .filter((r) => (args.categoryId ? r.categoryId === args.categoryId : true))
       .map((r) => ({
