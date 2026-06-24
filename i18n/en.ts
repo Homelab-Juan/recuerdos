@@ -308,6 +308,12 @@ const en = {
     available_credit: "Available",
     spent: "Spent",
     available_after_credit: "Available after credit",
+    // Auto-generated category name for the auto-posted credit-card
+    // payment in the checking account. Mirrored verbatim in the
+    // convex/finance/creditCardPaymentCategory.ts helper — keep both
+    // in sync. Uses the project's t() {var} interpolation style so
+    // the helper can pass {account} = the credit-card account name.
+    credit_card_payment_category: "Credit Card Payment {account}",
     loans_total_label: "Loans",
     loans_total: "Total",
     loans_monthly: "Monthly",

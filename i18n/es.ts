@@ -308,6 +308,11 @@ const es = {
     available_credit: "Disponible",
     spent: "Gastado",
     available_after_credit: "Disponible tras pagar crédito",
+    // Auto-generated category name for the auto-posted credit-card
+    // payment in the checking account. Mirrored verbatim in the
+    // convex/finance/creditCardPaymentCategory.ts helper — keep both
+    // in sync.
+    credit_card_payment_category: "Pago Tarjeta de Crédito {account}",
     loans_total_label: "Préstamos",
     loans_total: "Total",
     loans_monthly: "Mensualidad",
