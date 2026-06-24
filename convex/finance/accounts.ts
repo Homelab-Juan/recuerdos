@@ -10,6 +10,10 @@ import {
     dayKeyToUtcMs,
     MAX_SCOPED_QUERY_ROWS,
 } from "./transactionHelpers";
+import {
+  isPaymentDayBeforeResetDay,
+  PAYMENT_DAY_BEFORE_RESET_DAY_KEY,
+} from "../../lib/finance/cycleValidation";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -251,6 +255,21 @@ export const createAccount = mutation({
       throw new Error("El día de reset debe ser entre 1 y 31, o 0 para último día");
     }
 
+    // Phase E: paymentDay must be >= resetDay (in the cycle's end
+    // month) for the payment to fire AFTER the cycle's range ends.
+    // The helper iterates all 12 months to handle the
+    // paymentDay=0/resetDay=0 "last day of month" semantics, which
+    // always resolve to >= any other day but may still produce
+    // invalid configs in some months (e.g. paymentDay=10, resetDay=0:
+    // resetDay=0 → 28 in Feb non-leap, 10 < 28).
+    if (
+      args.paymentDay !== undefined
+      && args.resetDay !== undefined
+      && isPaymentDayBeforeResetDay(args.paymentDay, args.resetDay)
+    ) {
+      throw new Error(PAYMENT_DAY_BEFORE_RESET_DAY_KEY);
+    }
+
     if (args.installmentMonths !== undefined && args.installmentMonths < 1) {
       throw new Error("Los meses de pago a plazos deben ser al menos 1");
     }
@@ -379,6 +398,16 @@ export const updateAccount = mutation({
 
     if (nextResetDay !== undefined && (nextResetDay < 0 || nextResetDay > 31)) {
       throw new Error("El día de reset debe ser entre 1 y 31, o 0 para último día");
+    }
+
+    // Phase E: see the matching block in createAccount above.
+    // Same shared helper, same i18n key.
+    if (
+      nextPaymentDay !== undefined
+      && nextResetDay !== undefined
+      && isPaymentDayBeforeResetDay(nextPaymentDay, nextResetDay)
+    ) {
+      throw new Error(PAYMENT_DAY_BEFORE_RESET_DAY_KEY);
     }
 
     if (nextInstallmentMonths !== undefined && nextInstallmentMonths < 1) {

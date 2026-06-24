@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { useViewer } from '@/hooks/useViewer';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
+import { isPaymentDayBeforeResetDay, PAYMENT_DAY_BEFORE_RESET_DAY_KEY } from '@/lib/finance/cycleValidation';
 
 type AccountFormAccount = {
   accountId: Id<'finance_accounts'>;
@@ -52,6 +53,19 @@ export type UseAccountFormReturn = {
    * current one. (Computed server-side; reset by `resetForm`.)
    */
   cycleConfigChangedMidCycle: boolean;
+  /**
+   * Phase E: inline validation error for the payment day. Null when
+   * the current (paymentDay, resetDay) is valid (i.e. the payment
+   * fires on or after the cycle's range ends in every month). When
+   * non-null, the form should disable the save button and render
+   * the localized error message below the payment-day field.
+   *
+   * The same helper powers the server-side check in
+   * `createAccount` / `updateAccount`; both throw the same
+   * `payment_day_before_reset_day` i18n key so the form and server
+   * agree on what counts as invalid.
+   */
+  paymentDayError: string | null;
   /**
    * Normalized display name for the account. Falls back to `name` for new
    * accounts. Includes the temporary inline normalization for legacy
@@ -205,6 +219,22 @@ export function useAccountForm(): UseAccountFormReturn {
       setError('El día de reset debe ser entre 1 y 31, o 0 para último día');
       return false;
     }
+    // Phase E: the same shared helper the server uses, so the form
+    // and the mutation agree on what counts as invalid. Only runs
+    // for credit accounts (the only kind with paymentDay/resetDay
+    // meaning). If the form's derived `paymentDayError` is already
+    // showing the error, we still also surface it here as the
+    // submit-time blocker (defensive: belt-and-braces in case the
+    // form rendering is bypassed).
+    if (
+      type === 'credit'
+      && parsedPaymentDay !== undefined
+      && parsedResetDay !== undefined
+      && isPaymentDayBeforeResetDay(parsedPaymentDay, parsedResetDay)
+    ) {
+      setError(PAYMENT_DAY_BEFORE_RESET_DAY_KEY);
+      return false;
+    }
     if (parsedInstallmentMonths !== undefined && parsedInstallmentMonths < 1) {
       setError('Los meses de pago a plazos deben ser al menos 1');
       return false;
@@ -283,6 +313,22 @@ export function useAccountForm(): UseAccountFormReturn {
     resetDay, installmentMonths, interestRate, closingTime, timezone,
   ]);
 
+  // Phase E: derive the payment-day error from the current form
+  // state. Only meaningful for credit accounts (the only kind with
+  // a paymentDay/resetDay). Empty inputs (the form's "unset" sentinel)
+  // produce no error — the user may still be typing.
+  const parsedPaymentDayForDerived = paymentDay ? Number.parseInt(paymentDay, 10) : undefined;
+  const parsedResetDayForDerived = resetDay ? Number.parseInt(resetDay, 10) : undefined;
+  const paymentDayError =
+    type === 'credit'
+    && parsedPaymentDayForDerived !== undefined
+    && !Number.isNaN(parsedPaymentDayForDerived)
+    && parsedResetDayForDerived !== undefined
+    && !Number.isNaN(parsedResetDayForDerived)
+    && isPaymentDayBeforeResetDay(parsedPaymentDayForDerived, parsedResetDayForDerived)
+      ? PAYMENT_DAY_BEFORE_RESET_DAY_KEY
+      : null;
+
   return {
     name,
     setName,
@@ -309,6 +355,7 @@ export function useAccountForm(): UseAccountFormReturn {
     timezone,
     setTimezone,
     cycleConfigChangedMidCycle,
+    paymentDayError,
     // TODO(data-model): remove the inline normalization once the seed/
     // migration cleans up legacy values like "credito" → "Crédito". The
     // raw name is still sent to the mutation; only the UI is normalized.

@@ -242,6 +242,12 @@ const en = {
     income: "Income",
     expense: "Expenses",
     credit_expense: "Credit",
+    // Phase E: hard-reject for the credit-account form when
+    // paymentDay < resetDay (in the cycle's end-month sense). The
+    // server also throws this i18n key for direct API use; the
+    // frontend's getErrorMessage helper maps it to this string.
+    payment_day_before_reset_day:
+      "The payment day must be on or after the reset day, otherwise the payment will fire before the cycle finishes accumulating.",
     savings: "Savings",
     loan_payments: "Loan payments",
     add_transaction: "Add transaction",
