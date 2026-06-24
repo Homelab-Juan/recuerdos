@@ -70,6 +70,18 @@ export {
   getGoal,
 } from "./financeGoals";
 
+// PR 9: CRUD for first-class budgets.
+export {
+  listBudgets,
+  getActiveBudget,
+  getBudget,
+  createBudget,
+  updateBudget,
+  archiveBudget,
+  setActiveBudget,
+  devWipeAllFinanceData,
+} from "./budgets";
+
 // PR 6: goalAllocations write path on transactions.
 export {
   createTransactionWithAllocations,

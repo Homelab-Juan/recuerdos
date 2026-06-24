@@ -17,6 +17,7 @@ import type * as finance_billingCycles from "../finance/billingCycles.js";
 import type * as finance_billingCyclesQueries from "../finance/billingCyclesQueries.js";
 import type * as finance_budgetRules from "../finance/budgetRules.js";
 import type * as finance_budgetTree from "../finance/budgetTree.js";
+import type * as finance_budgets from "../finance/budgets.js";
 import type * as finance_categories from "../finance/categories.js";
 import type * as finance_createTransaction from "../finance/createTransaction.js";
 import type * as finance_creditCardPaymentCategory from "../finance/creditCardPaymentCategory.js";
@@ -112,6 +113,7 @@ declare const fullApi: ApiFromModules<{
   "finance/billingCyclesQueries": typeof finance_billingCyclesQueries;
   "finance/budgetRules": typeof finance_budgetRules;
   "finance/budgetTree": typeof finance_budgetTree;
+  "finance/budgets": typeof finance_budgets;
   "finance/categories": typeof finance_categories;
   "finance/createTransaction": typeof finance_createTransaction;
   "finance/creditCardPaymentCategory": typeof finance_creditCardPaymentCategory;

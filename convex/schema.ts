@@ -156,6 +156,22 @@ const socialFriendRequestStatusValidator = v.union(
 
 const schema = defineSchema({
   ...authTables,
+  // Override the auth-provided `users` table to add the
+  // `activeBudgetId` field. The engine reads this when computing
+  // `getBudgetTree` / `getPillarBubbleView` / `getBudgetTreeForYear`
+  // — a null value means "no active budget", which the engine
+  // surfaces as an empty tree + the UI as the empty-state.
+  //
+  // Synced across devices (it's in the DB, not in MMKV). One per
+  // user (unique by definition — the `users` table is keyed by
+  // user id). Set by `setActiveBudget` in
+  // `convex/finance/budgets.ts`.
+  users: defineTable({
+    ...authTables.users.validator.fields,
+    activeBudgetId: v.optional(v.id("finance_budgets")),
+  })
+    .index("email", ["email"])
+    .index("phone", ["phone"]),
 
   // ── Social graph ────────────────────────────────────────────────────────
   // Canonical friendship state is stored separately from user-local metadata.
@@ -887,6 +903,35 @@ const schema = defineSchema({
     .index("by_group", ["groupId"])
     .index("by_category", ["categoryId"]),
 
+  // ── NEW (PR — dedicated budgets) ───────────────────────────────────
+  // First-class budgets. A budget is a named container that owns a
+  // set of `finance_budget_rules` (rules with `budgetId === this id`).
+  // Users can have many budgets; one is "active" (see
+  // `users.activeBudgetId`). The engine reads the active budget's
+  // rules; if none is active, the engine returns an empty tree.
+  //
+  // A budget is shareable: a `social_share_grants` row with
+  // `entityType: "budget"` and `entityId: <this id>` exposes the
+  // budget (and its rules, and the categories those rules reference)
+  // to the grantee with write enabled (the grantee can edit the
+  // rules as if they were theirs). See
+  // `convex/finance/shareTraversal.ts` for the cascade.
+  //
+  // `isDeleted` is the soft-delete tombstone; `archiveBudget`
+  // flips it and cascades the rule's `budgetId` to null (the rule
+  // becomes "unbudgeted", invisible to the engine) and clears
+  // `users.activeBudgetId` if it matches.
+  finance_budgets: defineTable({
+    userId: v.id("users"),
+    groupId: v.optional(v.id("finance_groups")),
+    name: v.string(),
+    isDeleted: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_group", ["groupId"]),
+
   // ── NEW (PR 1, widen phase) ────────────────────────────────────────
   // The execution layer linking a Category to a Pillar with a specific
   // kind (fixed monthly rule or dynamic goal). Decouples categories
@@ -896,6 +941,13 @@ const schema = defineSchema({
     userId: v.id("users"),
     groupId: v.optional(v.id("finance_groups")),
     categoryId: v.id("finance_categories"),
+    // The budget that owns this rule. Null = "unbudgeted" — the rule
+    // exists but is not visible in any budget's bubbles. New rules
+    // are auto-assigned to the user's active budget by
+    // `createBudgetRule` (in `convex/finance/budgetRules.ts`); the
+    // engine filter (in `getBudgetTree` / `getPillarBubbleView`)
+    // scopes reads to the active budget.
+    budgetId: v.optional(v.id("finance_budgets")),
     pillar: financePillarValidator,
     kind: v.union(
       v.literal("fixed"),
@@ -922,7 +974,8 @@ const schema = defineSchema({
     .index("by_user_pillar_active", ["userId", "pillar", "isActive"])
     .index("by_user_category", ["userId", "categoryId"])
     .index("by_category", ["categoryId"])
-    .index("by_goal", ["goalId"]),
+    .index("by_goal", ["goalId"])
+    .index("by_budget", ["budgetId"]),
 
   // ── NEW (PR 1, widen phase) ────────────────────────────────────────
   // Child rows of a finance_transaction. Used for the new "Split Bill"
