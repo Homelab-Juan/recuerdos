@@ -25,6 +25,7 @@ export interface FinanceReadProjectionPartition {
   budgetRules: EntityRef[];
   goals: EntityRef[];
   stores: EntityRef[];
+  budgets: EntityRef[];
 }
 
 export interface FinanceReadProjection {
@@ -47,6 +48,7 @@ function groupEntitiesByOwner(entities: readonly EntityRef[]): FinanceReadProjec
       budgetRules: [],
       goals: [],
       stores: [],
+      budgets: [],
     };
 
     if (entity.entityType === "account") {
@@ -65,6 +67,8 @@ function groupEntitiesByOwner(entities: readonly EntityRef[]): FinanceReadProjec
       current.goals.push(entity);
     } else if (entity.entityType === "store") {
       current.stores.push(entity);
+    } else if (entity.entityType === "budget") {
+      current.budgets.push(entity);
     }
 
     partitions.set(entity.ownerId, current);

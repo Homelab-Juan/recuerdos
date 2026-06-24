@@ -27,6 +27,7 @@ import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
+import { loadSharedFinanceSnapshots } from "./sharedVisibility";
 
 const MAX_USER_BUDGETS = 100;
 export const DEV_WIPE_CONFIRM_TOKEN = "DELETE_ALL_FINANCE_DATA";
@@ -36,21 +37,58 @@ export const DEV_WIPE_CONFIRM_TOKEN = "DELETE_ALL_FINANCE_DATA";
  * so the oldest is first in the list (the "Mi presupuesto" default
  * sits at the top).
  *
- * In PR 3 this will be extended to also return grants-shared budgets
- * via `loadUserVisibleBudgetIds` (mirror of `loadUserVisibleAccountIds`).
- * For PR 1 we only return the user's own.
+ * Includes both the user's own budgets AND budgets shared with the
+ * user via `social_share_grants` with `entityType: "budget"`. The
+ * shared budgets are marked with `isShared: true` in the response
+ * shape (a tagged union) so the UI can show a "shared by X" label.
+ *
+ * PR 3 extension: the share contract for budgets (see
+ * `shareTraversal.resolveBudgetRootVisibleEntities` and the
+ * corresponding snapshot branch in `loadSharedFinanceSnapshots`).
+ * The cascade is "B sees the budget as if it were theirs": the
+ * grantee can read and write the budget, its rules, and the
+ * categories those rules reference.
  */
 export const listBudgets = query({
   args: {},
-  handler: async (ctx): Promise<Doc<"finance_budgets">[]> => {
+  handler: async (ctx): Promise<Array<Doc<"finance_budgets"> & { isShared: boolean; sharedFrom?: Id<"users"> }>> => {
     const userId = await requireAuth(ctx);
-    const rows = await ctx.db
-      .query("finance_budgets")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .take(MAX_USER_BUDGETS);
-    return rows
+    const [ownedRows, sharedSnapshots] = await Promise.all([
+      ctx.db
+        .query("finance_budgets")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(MAX_USER_BUDGETS),
+      loadSharedFinanceSnapshots(ctx, userId, { scope: "shared" }),
+    ]);
+    const ownBudgets = ownedRows
       .filter((r) => !r.isDeleted)
-      .sort((a, b) => a.createdAt - b.createdAt || (a._id < b._id ? -1 : 1));
+      .map((b) => ({ ...b, isShared: false as const }));
+
+    // The shared snapshots surface the budgets (and rules, etc.) of
+    // any user who has shared a budget with us. Collect the
+    // budget docs and tag them as shared. Dedup by `_id` (a
+    // budget reachable through multiple grants surfaces once).
+    const sharedBudgetsById = new Map<Id<"finance_budgets">, Doc<"finance_budgets">>();
+    for (const snapshot of sharedSnapshots) {
+      for (const b of snapshot.budgets) {
+        if (b.isDeleted) continue;
+        if (sharedBudgetsById.has(b._id)) continue;
+        sharedBudgetsById.set(b._id, b);
+      }
+    }
+    // Filter out budgets the user already owns (a self-share is
+    // possible but should not surface as "shared").
+    const sharedBudgets = Array.from(sharedBudgetsById.values())
+      .filter((b) => b.userId !== userId)
+      .map((b) => ({
+        ...b,
+        isShared: true as const,
+        sharedFrom: b.userId,
+      }));
+
+    return [...ownBudgets, ...sharedBudgets].sort(
+      (a, b) => a.createdAt - b.createdAt || (a._id < b._id ? -1 : 1),
+    );
   },
 });
 
@@ -101,17 +139,31 @@ async function loadActiveBudgetDoc(
   if (!user || !user.activeBudgetId) return null;
   const budget = await ctx.db.get(user.activeBudgetId);
   if (!budget || budget.isDeleted) return null;
-  // Defensive: a budget from another user is never the caller's
-  // active. (The field is on the user's row so this is paranoid,
-  // but cheap and removes a footgun if the field is ever
-  // reassigned by an admin path.)
-  if (budget.userId !== userId) return null;
-  return budget;
+  if (budget.userId === userId) return budget;
+  // PR 3: a budget from another user can be the caller's active
+  // if a budget-root grant exists. The grantee is allowed to
+  // see the budget + its rules + the categories those rules
+  // reference (write-enabled).
+  const grants = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_entity", (q) =>
+      q.eq("granteeId", userId)
+        .eq("root.domainId", "finance")
+        .eq("root.entityType", "budget")
+        .eq("root.entityId", budget._id),
+    )
+    .take(1);
+  if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
+    return budget;
+  }
+  return null;
 }
 
 /**
  * Returns a single budget by id. The caller can see it if they own
- * it (any non-deleted row) or (PR 3) if a grant exists for it.
+ * it, or if a `social_share_grants` row with `entityType: "budget"`
+ * gives them access (PR 3 — the grantee sees the budget as if it
+ * were theirs, write-enabled).
  */
 export const getBudget = query({
   args: { budgetId: v.id("finance_budgets") },
@@ -120,8 +172,19 @@ export const getBudget = query({
     const budget = await ctx.db.get(args.budgetId);
     if (!budget || budget.isDeleted) return null;
     if (budget.userId === userId) return budget;
-    // PR 3 will check share grants here. For PR 1, only the owner
-    // can read.
+    // PR 3: check the budget-root share grant.
+    const grants = await ctx.db
+      .query("social_share_grants")
+      .withIndex("by_grantee_entity", (q) =>
+        q.eq("granteeId", userId)
+          .eq("root.domainId", "finance")
+          .eq("root.entityType", "budget")
+          .eq("root.entityId", args.budgetId),
+      )
+      .take(1);
+    if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
+      return budget;
+    }
     return null;
   },
 });
@@ -250,6 +313,14 @@ export const archiveBudget = mutation({
 /**
  * Sets the user's active budget. Idempotent (calling it with the
  * already-active budget is a no-op).
+ *
+ * The grantee can set a budget they don't own as their active if
+ * a `social_share_grants` row with `entityType: "budget"` exposes
+ * it (PR 3 — "B sees the budget as if it were theirs"). This is
+ * the path that makes shared bubbles work: B activates A's
+ * budget, the engine reads A's rules against B's visible
+ * transactions, B sees A's planned amounts applied to B's
+ * reality.
  */
 export const setActiveBudget = mutation({
   args: { budgetId: v.id("finance_budgets") },
@@ -260,7 +331,21 @@ export const setActiveBudget = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
-      throw new Error("Sin acceso al presupuesto");
+      // PR 3: grantee-side activation via budget-root grant.
+      const grants = await ctx.db
+        .query("social_share_grants")
+        .withIndex("by_grantee_entity", (q) =>
+          q.eq("granteeId", userId)
+            .eq("root.domainId", "finance")
+            .eq("root.entityType", "budget")
+            .eq("root.entityId", args.budgetId),
+        )
+        .take(1);
+      const allowed =
+        grants.length > 0 && grants[0].isActive && !grants[0].revokedAt;
+      if (!allowed) {
+        throw new Error("Sin acceso al presupuesto");
+      }
     }
     const user = await ctx.db.get(userId);
     if (user && user.activeBudgetId === args.budgetId) return;

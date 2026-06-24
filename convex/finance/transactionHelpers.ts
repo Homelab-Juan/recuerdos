@@ -306,7 +306,7 @@ export async function assertUserCanWrite<
   row: T,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
-  rootEntityType: "account" | "category",
+  rootEntityType: "account" | "category" | "budget",
   rootEntityId: string,
 ): Promise<T> {
   if (row.userId === userId) return row;
@@ -324,6 +324,26 @@ export async function assertUserCanWrite<
         rootEntityId as Id<"finance_categories">,
       )
     ) {
+      return row;
+    }
+    throw new Error("Elemento no encontrado");
+  }
+  // PR — dedicated budgets: a budget-root grant on the row's
+  // owner exposes the row to the grantee. The cascade is
+  // "B sees the budget as if it were theirs": the grantee
+  // can read AND write the budget, its rules, and the
+  // categories those rules reference.
+  if (rootEntityType === "budget") {
+    const grants = await ctx.db
+      .query("social_share_grants")
+      .withIndex("by_grantee_entity", (q) =>
+        q.eq("granteeId", userId)
+          .eq("root.domainId", "finance")
+          .eq("root.entityType", "budget")
+          .eq("root.entityId", rootEntityId),
+      )
+      .take(1);
+    if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
       return row;
     }
     throw new Error("Elemento no encontrado");
@@ -357,33 +377,45 @@ async function hasAnyAccountGrantFromOwner(
   userId: Id<"users">,
   ownerId: Id<"users">,
 ): Promise<boolean> {
-  const grants = await ctx.db
+  const rows = await ctx.db
     .query("social_share_grants")
     .withIndex("by_grantee_domain", (q) =>
       q.eq("granteeId", userId).eq("root.domainId", "finance"),
     )
     .take(MAX_SCOPED_QUERY_ROWS);
-  for (const g of grants) {
-    if (
-      g.ownerId === ownerId &&
-      g.isActive &&
-      !g.revokedAt &&
-      g.root.entityType === "account"
-    ) {
-      return true;
-    }
+  for (const g of rows) {
+    if (!g.isActive || g.revokedAt) continue;
+    if (g.ownerId !== ownerId) continue;
+    if (g.root.entityType === "account") return true;
   }
   return false;
 }
 
 /**
- * Walks up the category tree from `categoryId` to the root,
- * returning true if the user holds an active bilateral grant on
- * the category itself or on any of its ancestors. Mirrors the
- * share contract's depth-1 cascade (a parent grant exposes
- * children) so write checks match the read visibility the
- * grantee already has through `resolveCategoryVisibleEntities`.
+ * Returns true if the user holds an active budget-root grant on
+ * the given budget from the budget's owner. Mirrors the
+ * budget-root cascade in `shareTraversal.resolveBudgetRootVisibleEntities`
+ * (a grant on a budget surfaces the budget + its rules + their
+ * categories to the grantee, write-enabled).
  */
+export async function hasBudgetRootGrant(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  budgetId: Id<"finance_budgets">,
+): Promise<boolean> {
+  const rows = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_entity", (q) =>
+      q.eq("granteeId", userId)
+        .eq("root.domainId", "finance")
+        .eq("root.entityType", "budget")
+        .eq("root.entityId", budgetId),
+    )
+    .take(1);
+  if (rows.length === 0) return false;
+  const g = rows[0];
+  return g.isActive && !g.revokedAt;
+}
 async function hasCategoryOrAncestorGrant(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,

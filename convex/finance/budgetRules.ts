@@ -319,7 +319,27 @@ export const updateBudgetRule = mutation({
     if (!category || category.isDeleted) {
       throw new Error("Categoría no encontrada");
     }
-    await assertUserCanWrite(ctx, rule, userId, userGroupIds, "category", rule.categoryId);
+    // PR — dedicated budgets: the user can write the rule if
+    // either (a) they own it / share a group, (b) the account-
+    // or category-root share cascade grants access, or (c) the
+    // budget-root cascade grants access (the rule is in a
+    // budget the grantee has been granted write access to).
+    // The user wanted "B sees the budget as if it were theirs" —
+    // they can edit its rules.
+    let canWrite = false;
+    try {
+      await assertUserCanWrite(ctx, rule, userId, userGroupIds, "category", rule.categoryId);
+      canWrite = true;
+    } catch {
+      canWrite = false;
+    }
+    if (!canWrite && rule.budgetId) {
+      await assertUserCanWrite(ctx, rule, userId, userGroupIds, "budget", rule.budgetId);
+      canWrite = true;
+    }
+    if (!canWrite) {
+      throw new Error("Sin acceso a la regla");
+    }
 
     const nextAmount = args.amount ?? rule.amount;
     const nextFrequency = args.frequency ?? rule.frequency;
@@ -357,6 +377,19 @@ export const archiveBudgetRule = mutation({
       throw new Error("Regla no encontrada");
     }
     await assertUserCanWrite(ctx, rule, userId, userGroupIds, "category", rule.categoryId);
+    // PR — dedicated budgets: a budget-root grant also grants
+    // write access. Same try/catch pattern as the update path.
+    let canWriteArchive = true;
+    try {
+      await assertUserCanWrite(ctx, rule, userId, userGroupIds, "category", rule.categoryId);
+    } catch {
+      if (!rule.budgetId) {
+        throw new Error("Sin acceso a la regla");
+      }
+      await assertUserCanWrite(ctx, rule, userId, userGroupIds, "budget", rule.budgetId);
+      canWriteArchive = true;
+    }
+    void canWriteArchive;
     await ctx.db.patch(args.ruleId, {
       isDeleted: true,
       isActive: false,

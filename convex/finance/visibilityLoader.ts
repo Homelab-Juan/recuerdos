@@ -77,6 +77,50 @@ export async function loadUserVisibleAccountIds(
 }
 
 /**
+ * Returns the set of budget IDs the user can see. Composed of:
+ *  - budgets owned by the user (their own)
+ *  - budgets reachable through active bilateral grants where the user
+ *    is the grantee and the grant root is a finance budget
+ *
+ * Mirrors `loadUserVisibleAccountIds`. The helper is the missing
+ * piece (the OWNED + grants-as-grantee path), not a replacement
+ * for the personal/group/own blocks. Group budgets are not
+ * included here on purpose: every consumer that needs group
+ * budgets already loads them via `by_group` when the scope is
+ * "all" or "group".
+ */
+export async function loadUserVisibleBudgetIds(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  _userGroupIds: Id<"finance_groups">[],
+): Promise<Id<"finance_budgets">[]> {
+  const [ownedRows, grantRows] = await Promise.all([
+    ctx.db
+      .query("finance_budgets")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .take(MAX_SCOPED_QUERY_ROWS),
+    ctx.db
+      .query("social_share_grants")
+      .withIndex("by_grantee_domain", (q) =>
+        q.eq("granteeId", userId).eq("root.domainId", FINANCE_SHARE_DOMAIN_ID),
+      )
+      .take(MAX_SHARED_GRANTS),
+  ]);
+
+  const ids = new Set<Id<"finance_budgets">>();
+  for (const budget of ownedRows) {
+    if (budget.isDeleted) continue;
+    ids.add(budget._id);
+  }
+  for (const grant of grantRows) {
+    if (!grant.isActive || grant.revokedAt) continue;
+    if (grant.root.entityType !== "budget") continue;
+    ids.add(grant.root.entityId as Id<"finance_budgets">);
+  }
+  return Array.from(ids);
+}
+
+/**
  * Returns the set of category IDs the user can see. Composed of:
  *  - categories owned by the user
  *  - categories reachable through any group the user belongs to

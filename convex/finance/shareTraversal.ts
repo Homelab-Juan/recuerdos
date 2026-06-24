@@ -5,6 +5,7 @@ export const FINANCE_SHARE_DOMAIN_ID = "finance";
 export const FINANCE_SHARE_ROOT_ENTITY_TYPE = "account";
 export const FINANCE_SHARE_CATEGORY_ENTITY_TYPE = "category";
 export const FINANCE_SHARE_STORE_ENTITY_TYPE = "store";
+export const FINANCE_SHARE_BUDGET_ENTITY_TYPE = "budget";
 export const FINANCE_SHARE_MAX_DEPTH = 3;
 export const FINANCE_SHARE_MAX_FANOUT = 100;
 
@@ -16,7 +17,8 @@ export type FinanceShareEntityType =
   | "recurring"
   | "budget_rule"
   | "goal"
-  | "store";
+  | "store"
+  | "budget";
 
 export interface FinanceShareTraversalLookup {
   getAccount(
@@ -30,6 +32,10 @@ export interface FinanceShareTraversalLookup {
   getStore(
     storeId: Id<"finance_stores">,
   ): Promise<Doc<"finance_stores"> | null>;
+
+  getBudget?(
+    budgetId: Id<"finance_budgets">,
+  ): Promise<Doc<"finance_budgets"> | null>;
 
   listTransactionsByAccount(
     accountId: Id<"finance_accounts">,
@@ -66,6 +72,11 @@ export interface FinanceShareTraversalLookup {
     limit: number,
   ): Promise<readonly Doc<"finance_budget_rules">[]>;
 
+  listBudgetRulesByBudgetId?(
+    budgetId: Id<"finance_budgets">,
+    limit: number,
+  ): Promise<readonly Doc<"finance_budget_rules">[]>;
+
   listGoalsByIds(
     goalIds: readonly Id<"finance_goals">[],
     limit: number,
@@ -91,6 +102,7 @@ export interface FinanceShareTraversalResult {
   budgetRules: EntityRef[];
   goals: EntityRef[];
   stores: EntityRef[];
+  budgets: EntityRef[];
 }
 
 function createEntityRef(
@@ -116,6 +128,10 @@ function isFinanceCategoryRoot(root: EntityRootRef): boolean {
 
 function isFinanceStoreRoot(root: EntityRootRef): boolean {
   return root.domainId === FINANCE_SHARE_DOMAIN_ID && root.entityType === FINANCE_SHARE_STORE_ENTITY_TYPE;
+}
+
+function isFinanceBudgetRoot(root: EntityRootRef): boolean {
+  return root.domainId === FINANCE_SHARE_DOMAIN_ID && root.entityType === FINANCE_SHARE_BUDGET_ENTITY_TYPE;
 }
 
 function dedupeRefs(refs: readonly EntityRef[]): EntityRef[] {
@@ -169,6 +185,10 @@ function coerceStoreRef(store: Doc<"finance_stores">): EntityRef {
   return createEntityRef(store.userId, "store", store._id);
 }
 
+function coerceBudgetRef(budget: Doc<"finance_budgets">): EntityRef {
+  return createEntityRef(budget.userId, "budget", budget._id);
+}
+
 async function resolveCategoryVisibleEntities(
   grant: ResolvedGrant,
   lookup: FinanceShareTraversalLookup,
@@ -187,6 +207,7 @@ async function resolveCategoryVisibleEntities(
       budgetRules: [],
       goals: [],
       stores: [],
+      budgets: [],
     };
   }
 
@@ -234,6 +255,7 @@ async function resolveCategoryVisibleEntities(
       budgetRules: dedupeRefs(ruleRefs),
       goals: dedupeRefs(goalRefs),
       stores: [],
+      budgets: [],
     };
   }
 
@@ -244,10 +266,11 @@ async function resolveCategoryVisibleEntities(
     loans: [],
     recurring: [],
     budgetRules: [],
-    goals: [],
-    stores: [],
-  };
-}
+      goals: [],
+      stores: [],
+      budgets: [],
+    };
+  }
 
 async function resolveStoreRootVisibleEntities(
   grant: ResolvedGrant,
@@ -265,6 +288,7 @@ async function resolveStoreRootVisibleEntities(
       budgetRules: [],
       goals: [],
       stores: [],
+      budgets: [],
     };
   }
 
@@ -277,6 +301,116 @@ async function resolveStoreRootVisibleEntities(
     budgetRules: [],
     goals: [],
     stores: [coerceStoreRef(store)],
+    budgets: [],
+  };
+}
+
+/**
+ * Budget-root share cascade. When user A shares a budget with
+ * user B, B sees the budget, all its rules, and the categories
+ * those rules reference. Goals referenced by goal-kind rules are
+ * included too. The cascade does NOT include transactions,
+ * recurrings, loans, accounts, or stores — those are surfaced by
+ * the account-root or category-root cascades, not the budget
+ * root. Write access is granted (per the user's "B sees the
+ * budget as if it were theirs" answer).
+ */
+async function resolveBudgetRootVisibleEntities(
+  grant: ResolvedGrant,
+  lookup: FinanceShareTraversalLookup,
+  maxDepth: number,
+  maxFanout: number,
+): Promise<FinanceShareTraversalResult> {
+  if (!lookup.getBudget || !lookup.listBudgetRulesByBudgetId) {
+    // The lookup doesn't support budgets (older code path).
+    // Return an empty result so the contract is at least type-safe.
+    return {
+      account: null,
+      transactions: [],
+      categories: [],
+      loans: [],
+      recurring: [],
+      budgetRules: [],
+      goals: [],
+      stores: [],
+      budgets: [],
+    };
+  }
+  const budgetId = grant.root.entityId as Id<"finance_budgets">;
+  const budget = await lookup.getBudget(budgetId);
+  if (!budget || budget.userId !== grant.ownerId || budget.isDeleted) {
+    return {
+      account: null,
+      transactions: [],
+      categories: [],
+      loans: [],
+      recurring: [],
+      budgetRules: [],
+      goals: [],
+      stores: [],
+      budgets: [],
+    };
+  }
+
+  const budgetRef = coerceBudgetRef(budget);
+
+  // The rule scan is the heart of the budget cascade: rules
+  // belong to the budget, and each rule references a category.
+  // Walking rules gives us the categories; walking rules of
+  // kind "goal" gives us the goals.
+  const ruleDocs = await lookup.listBudgetRulesByBudgetId(budgetId, maxFanout);
+  const ruleRefs = ruleDocs
+    .filter((r) => !r.isDeleted && r.isActive)
+    .slice(0, maxFanout)
+    .map(coerceBudgetRuleRef);
+
+  const categoryIds = new Set<Id<"finance_categories">>();
+  const goalIds = new Set<Id<"finance_goals">>();
+  for (const r of ruleDocs) {
+    if (r.isDeleted || !r.isActive) continue;
+    if (r.categoryId) categoryIds.add(r.categoryId);
+    if (r.kind === "goal" && r.goalId) goalIds.add(r.goalId);
+  }
+
+  // Pull the categories (deduped) and the goals (deduped). The
+  // category walk is shallow — we don't recursively surface
+  // children of a rule's category. The rule's category is what
+  // B needs to see to understand the rule; the parent chain is
+  // walked by the engine's loadUserVisibleCategoryIds helper,
+  // not by the share contract.
+  const categoryDocs = categoryIds.size > 0
+    ? await lookup.listCategoriesByIds(Array.from(categoryIds), maxFanout)
+    : [];
+  const categoryRefs = categoryDocs
+    .filter((c) => categoryIds.has(c._id) && !c.isDeleted)
+    .slice(0, maxFanout)
+    .map(coerceCategoryRef);
+
+  const goalDocs = goalIds.size > 0
+    ? await lookup.listGoalsByIds(Array.from(goalIds), maxFanout)
+    : [];
+  const goalRefs = goalDocs
+    .filter((g) => !g.isDeleted)
+    .slice(0, maxFanout)
+    .map(coerceGoalRef);
+
+  // `maxDepth` is unused for budget-root (we don't recurse into
+  // accounts/transactions/recurrings from a budget). The arg
+  // is kept so the resolver signature matches the other root
+  // resolvers; a future expansion (e.g. "include the budget's
+  // linked recurrings") would use it.
+  void maxDepth;
+
+  return {
+    account: null,
+    transactions: [],
+    categories: dedupeRefs(categoryRefs),
+    loans: [],
+    recurring: [],
+    budgetRules: dedupeRefs(ruleRefs),
+    goals: dedupeRefs(goalRefs),
+    stores: [],
+    budgets: [budgetRef],
   };
 }
 
@@ -299,6 +433,7 @@ export async function resolveFinanceVisibleEntities(
       budgetRules: [],
       goals: [],
       stores: [],
+      budgets: [],
     };
   }
 
@@ -308,6 +443,10 @@ export async function resolveFinanceVisibleEntities(
 
   if (isFinanceStoreRoot(grant.root)) {
     return resolveStoreRootVisibleEntities(grant, lookup);
+  }
+
+  if (isFinanceBudgetRoot(grant.root)) {
+    return resolveBudgetRootVisibleEntities(grant, lookup, maxDepth, maxFanout);
   }
 
   if (!isFinanceAccountRoot(grant.root)) {
@@ -320,6 +459,7 @@ export async function resolveFinanceVisibleEntities(
       budgetRules: [],
       goals: [],
       stores: [],
+      budgets: [],
     };
   }
 
@@ -335,6 +475,7 @@ export async function resolveFinanceVisibleEntities(
       budgetRules: [],
       goals: [],
       stores: [],
+      budgets: [],
     };
   }
 
@@ -351,6 +492,7 @@ export async function resolveFinanceVisibleEntities(
       budgetRules: [],
       goals: [],
       stores: [],
+      budgets: [],
     };
   }
 
@@ -404,7 +546,8 @@ export async function resolveFinanceVisibleEntities(
       recurring: [],
       budgetRules: [],
       goals: [],
-      stores: dedupeRefs(storeRefs),
+      stores: [],
+      budgets: [],
     };
   }
 
@@ -433,7 +576,8 @@ export async function resolveFinanceVisibleEntities(
       recurring: [],
       budgetRules: [],
       goals: [],
-      stores: dedupeRefs(storeRefs),
+      stores: [],
+      budgets: [],
     };
   }
 
@@ -533,6 +677,7 @@ export async function resolveFinanceVisibleEntities(
     budgetRules: dedupeRefs(ruleRefs),
     goals: dedupeRefs(goalRefs),
     stores: dedupeRefs(storeRefs),
+    budgets: [],
   };
 }
 
@@ -548,5 +693,6 @@ export function flattenFinanceVisibleEntities(
     ...result.budgetRules,
     ...result.goals,
     ...result.stores,
+    ...result.budgets,
   ]);
 }
