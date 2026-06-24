@@ -142,6 +142,39 @@ export function OverviewScreen() {
               cardStyle={statCardStyle}
               contentAlign="center"
             />
+            {/*
+             * TODO(finance/credit-card-cycle, follow-up from Phase 5):
+             * Add a second credit-card StatCard here showing the OPEN
+             * cycle's running total (the "card payment accrued this
+             * cycle" figure). The data is already maintained by the
+             * accumulation hook (convex/finance/cycleAccumulation.ts):
+             * each credit account has at most one open cycle with
+             * `cycleStatus === "open"` identified by the
+             * by_creditAccountId_cycleStatus index.
+             *
+             * Required to wire it up:
+             *   1. convex/finance/billingCyclesQueries.ts (new file):
+             *      `listOpenBillingCycles(scopeArgs)` — query that
+             *      returns `{ accountId, accountName, amount,
+             *      cycleStartDayKey, cycleEndDayKey, closeAtMs }[]`
+             *      for the active scope.
+             *   2. domains/finance/hooks/useOpenBillingCycles.ts
+             *      (new hook): useCachedQuery wrapping the above.
+             *   3. Add the StatCard here, fed from the hook.
+             *   4. The i18n key `finance.credit_card_cycle_accrued`
+             *      ("Accrued this cycle" / "Acumulado del ciclo") is
+             *      already present in i18n/{en,es}.ts.
+             *
+             * The follow-up is intentionally deferred from the
+             * initial feature ship because:
+             *   - The badge (TransactionAttributeBadge.tsx) already
+             *     surfaces the cycle attribution at the transaction
+             *     level, which covers the common "did this count?"
+             *     question.
+             *   - The cycle amount is the denormalized counter
+             *     maintained by applyTransactionToCreditCardCycle;
+             *     a read query is a small wire-up, not new logic.
+             */}
             {overview.isToday ? (
               <StatCard
                 density="compact"
