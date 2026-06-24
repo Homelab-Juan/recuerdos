@@ -45,6 +45,7 @@ import {
 import { expectedOccurrencesInMonth } from "./presupuestoEngine";
 import type { Doc, Id } from "../_generated/dataModel";
 import { enumerateMonths } from "./monthKeys";
+import { loadUserVisibleAccountIds, loadUserVisibleCategoryIds } from "./visibilityLoader";
 
 // ── Public types ───────────────────────────────────────────────────────────
 
@@ -751,6 +752,15 @@ async function loadActiveRules(
   userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
 ): Promise<Doc<"finance_budget_rules">[]> {
+  // Owner-side visibility: include rules whose target category
+  // is in the visible-category set. Mirrors the
+  // presupuestoEngine + listBudgetRules fixes.
+  const visibleCategoryIds = await loadUserVisibleCategoryIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+  const visibleCategorySet = new Set(visibleCategoryIds);
   const q = ctx.db.query("finance_budget_rules");
   const all = await q.take(MAX_SCAN);
   return all.filter(
@@ -758,7 +768,8 @@ async function loadActiveRules(
       !r.isDeleted &&
       r.isActive &&
       (r.userId === userId ||
-        (r.groupId && userGroupIds.includes(r.groupId))),
+        (r.groupId && userGroupIds.includes(r.groupId)) ||
+        (r.categoryId !== undefined && visibleCategorySet.has(r.categoryId))),
   );
 }
 
@@ -768,13 +779,23 @@ async function loadActiveGoals(
   userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
 ): Promise<Doc<"finance_goals">[]> {
+  // Owner-side visibility: include goals whose categoryId is
+  // in the visible-category set. Mirrors the
+  // presupuestoEngine fix.
+  const visibleCategoryIds = await loadUserVisibleCategoryIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+  const visibleCategorySet = new Set(visibleCategoryIds);
   const all = await ctx.db.query("finance_goals").take(MAX_SCAN);
   return all.filter(
     (g: Doc<"finance_goals">) =>
       !g.isDeleted &&
       g.isActive &&
       (g.userId === userId ||
-        (g.groupId && userGroupIds.includes(g.groupId))),
+        (g.groupId && userGroupIds.includes(g.groupId)) ||
+        (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId))),
   );
 }
 
@@ -784,20 +805,40 @@ async function loadActiveGoals(
  * the year query can call this **once** and then bucket the
  * 12 months in memory. Cheaper than 12 separate scans of the
  * transactions table.
+ *
+ * Privacy boundary: scoped to (userId == userId) || (groupId
+ * in userGroupIds) || (accountId in visible-account set). The
+ * visible-account set is the user's own accounts + accounts
+ * the user holds a grant to as a grantee. This closes the
+ * pre-PR-6 leak where the year grid's per-category income and
+ * expense ID lists could surface category IDs from other
+ * users' private transactions.
  */
 async function loadAllTransactions(
   ctx: any,
-  _userId: Id<"users">,
-  _userGroupIds: Id<"finance_groups">[],
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
 ): Promise<ExpandedLine[]> {
+  const visibleAccountIds = await loadUserVisibleAccountIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+  const visibleAccountSet = new Set(visibleAccountIds);
   const all = await ctx.db.query("finance_transactions").take(MAX_SCAN);
-  if (all.length === 0) return [];
+  const scoped = all.filter(
+    (t: Doc<"finance_transactions">) =>
+      t.userId === userId ||
+      (t.groupId !== undefined && userGroupIds.includes(t.groupId)) ||
+      visibleAccountSet.has(t.accountId),
+  );
+  if (scoped.length === 0) return [];
   const itemsByParent = await batchLoadSplitItems(
     ctx,
-    all.map((r: Doc<"finance_transactions">) => r._id),
+    scoped.map((r: Doc<"finance_transactions">) => r._id),
   );
-  return expandSplits(all, itemsByParent);
+  return expandSplits(scoped, itemsByParent);
 }
 
 /**
@@ -841,12 +882,24 @@ async function loadCategories(
   userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
 ): Promise<Doc<"finance_categories">[]> {
+  // Owner-side visibility: include categories whose _id is in
+  // the visible-category set. Mirrors the engine and helper
+  // fixes. Like the engine, this loader does NOT filter
+  // isSystem — the budget tree needs the full set to build its
+  // structure.
+  const visibleCategoryIds = await loadUserVisibleCategoryIds(
+    ctx,
+    userId,
+    userGroupIds,
+  );
+  const visibleCategorySet = new Set(visibleCategoryIds);
   const all = await ctx.db.query("finance_categories").take(MAX_SCAN);
   return all.filter(
     (c: Doc<"finance_categories">) =>
       !c.isDeleted &&
       (c.userId === userId ||
-        (c.groupId && userGroupIds.includes(c.groupId))),
+        (c.groupId && userGroupIds.includes(c.groupId)) ||
+        visibleCategorySet.has(c._id)),
   );
 }
 
