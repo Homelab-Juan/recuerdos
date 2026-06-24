@@ -303,6 +303,25 @@ export const createAccount = mutation({
       await createInitialTransaction(ctx, userId, args.groupId, id, Math.abs(requestedInitialBalance));
     }
 
+    // If this is a credit account with the cycle config set, open
+    // the first billing cycle. Phase 4 wires this from createAccount;
+    // Phase 5 will pass the device locale through (currently defaults
+    // to "es" — the project's default locale).
+    if (
+      args.type === "credit"
+      && args.resetDay !== undefined
+      && args.paymentDay !== undefined
+      && args.closingTime !== undefined
+      && args.timezone !== undefined
+    ) {
+      // Lazy import to avoid the accounts ↔ cycleOpen circular dep.
+      const { openBillingCycle } = await import("./cycleOpen");
+      const inserted = await ctx.db.get("finance_accounts", id);
+      if (inserted) {
+        await openBillingCycle(ctx, inserted, { locale: "es" });
+      }
+    }
+
     return { id };
   },
 });
