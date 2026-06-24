@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:26.3.1-alpine3.23 AS build
 
 WORKDIR /build
 
@@ -23,7 +23,7 @@ ENV EXPO_PUBLIC_CONVEX_URL=${EXPO_PUBLIC_CONVEX_URL} \
 
 RUN npx expo export --platform web --output-dir dist
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31.2-alpine3.23-perl AS runtime
 
 RUN rm -f /etc/nginx/conf.d/default.conf
 
