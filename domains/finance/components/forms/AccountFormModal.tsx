@@ -111,11 +111,15 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
       save: {
         onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
         label: form.isEditing ? t('common.save') : t('common.create'),
-        disabled: form.isSubmitting,
+        // Phase E: disable save when the form has a
+        // paymentDayError. The server will also reject the
+        // mutation (defensive), so this is the user-friendly
+        // belt-and-braces.
+        disabled: form.isSubmitting || form.paymentDayError !== null,
       },
       ...(destructiveAction ? { destructive: destructiveAction } : {}),
     };
-  }, [isReadOnly, showDelete, form.isDeleting, form.isSubmitting, form.isEditing, onClose, form, handleDeletePress]);
+  }, [isReadOnly, showDelete, form.isDeleting, form.isSubmitting, form.isEditing, onClose, form, handleDeletePress, form.paymentDayError]);
 
   return (
     <Sheet
@@ -187,6 +191,26 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
                 </Pressable>
               </View>
             </FieldRow>
+            {/*
+             * Phase E: inline validation for the credit-account
+             * form. The hook computes paymentDayError from the
+             * current (paymentDay, resetDay) pair using the same
+             * shared helper the server uses (lib/finance/
+             * cycleValidation.ts). When the user picks a bad
+             * config, the error renders below the field and the
+             * save button is disabled (see the disabled prop on
+             * the action button at the bottom of the modal).
+             * Server also throws the same i18n key for direct
+             * API use.
+             */}
+            {form.paymentDayError ? (
+              <Body
+                style={{ color: colors.danger, marginTop: 8 }}
+                numberOfLines={0}
+              >
+                {t(`finance.${form.paymentDayError}`)}
+              </Body>
+            ) : null}
           </SheetSection>
 
           <SheetSection label={t('finance.reset_day')}>
