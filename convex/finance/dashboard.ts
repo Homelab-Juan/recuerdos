@@ -302,6 +302,8 @@ export const getAccountBalances = query({
         resetDay: account.resetDay,
         installmentMonths: account.installmentMonths,
         interestRate: account.interestRate,
+        closingTime: account.closingTime,
+        timezone: account.timezone,
       };
     });
 
@@ -427,6 +429,8 @@ export const getFinanceDashboard = query({
         resetDay: account.resetDay,
         installmentMonths: account.installmentMonths,
         interestRate: account.interestRate,
+        closingTime: account.closingTime,
+        timezone: account.timezone,
       };
     });
 
@@ -693,6 +697,8 @@ export const getFinanceDashboardAsOf = query({
         resetDay: account.resetDay,
         installmentMonths: account.installmentMonths,
         interestRate: account.interestRate,
+        closingTime: account.closingTime,
+        timezone: account.timezone,
       };
     });
 
