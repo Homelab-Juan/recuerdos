@@ -279,7 +279,21 @@ async function getActiveBudgetIdInternal(
   if (!user || !user.activeBudgetId) return null;
   const budget = await ctx.db.get(user.activeBudgetId);
   if (!budget || budget.isDeleted) return null;
-  if (budget.userId !== userId) return null;
+  if (budget.userId !== userId) {
+    // Shared budget — verify the user has an active grant for it.
+    const grants = await ctx.db
+      .query("social_share_grants")
+      .withIndex("by_grantee_entity", (q: any) =>
+        q.eq("granteeId", userId)
+          .eq("root.domainId", "finance")
+          .eq("root.entityType", "budget")
+          .eq("root.entityId", budget._id),
+      )
+      .take(1);
+    if (grants.length === 0 || !grants[0].isActive || grants[0].revokedAt) {
+      return null;
+    }
+  }
   return budget._id;
 }
 
