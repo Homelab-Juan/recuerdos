@@ -68,7 +68,23 @@ export function CategoryList({
   onShare,
   onAddCategory,
 }: CategoryListProps) {
-  const rootCategories = categories.filter((cat) => !cat.parentIds || cat.parentIds.length === 0);
+  // Categories whose parentIds point to a parent that IS in the
+  // list are children of that parent. Categories with no parents
+  // (or whose parents are missing from the list) are treated as
+  // roots. The "parent missing" case matters in the
+  // account-sharing scenario: the owner of a shared account
+  // sees a grantee's categories (which may have parents that
+  // belong to the grantee's private account, not visible to
+  // the owner) and would otherwise see them as missing from
+  // the categories view.
+  const knownParentIds = new Set(
+    categories.map((c) => c.id),
+  );
+  const rootCategories = categories.filter((cat) => {
+    const parents = cat.parentIds ?? [];
+    if (parents.length === 0) return true;
+    return !knownParentIds.has(parents[0]);
+  });
 
   return (
     <>
