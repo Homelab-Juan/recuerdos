@@ -6,6 +6,25 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
+// The runtime `api` is `anyApi` from `convex/server` (a Proxy that
+// accepts any property access), but the generated TS type is
+// `FilterApi<typeof fullApi, ...>` which narrows index access in a
+// way that fights with convex-test's `.mutation()` parameter type
+// (`FunctionReference<"mutation", any>`). One cast at the top of
+// the file is the smallest change that keeps the strict `tsc`
+// (project + `npx convex codegen`) happy without affecting runtime
+// behavior. The cast only suppresses type narrowing; the Proxy is
+// already in place at runtime.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const anyApi = api as any;
+
+// Convenient shortcuts for the two re-export paths the test uses.
+// The dot-notation form (`anyApi.finance.createTransaction.`) and
+// the bracket form (`anyApi["finance/transactions"]`) both resolve
+// to the same function reference at runtime (the Proxy makes them
+// equivalent); the bracket form is used everywhere in this file.
+const txApi = anyApi["finance/transactions"];
+
 const modules = import.meta.glob([
   "../**/*.ts",
   "!../**/*.test.ts",
@@ -124,7 +143,7 @@ describe("cycle accumulation — live hook on createTransaction", () => {
       amount: 0,
     });
 
-    await t.withIdentity({ subject: userId }).mutation(api["finance/transactions"].createTransaction, {
+    await t.withIdentity({ subject: userId }).mutation(txApi.createTransaction, {
       dayKey: "2024-02-05",
       accountId: creditId,
       amount: 50,
@@ -153,7 +172,7 @@ describe("cycle accumulation — live hook on createTransaction", () => {
     // First, create a tx with a future dayKey so it gets flagged.
     const { id: futureId } = await t
       .withIdentity({ subject: userId })
-      .mutation(api.finance.createTransaction.createTransaction, {
+      .mutation(txApi.createTransaction, {
         dayKey: "2099-03-15",
         accountId: creditId,
         amount: 10,
@@ -163,7 +182,7 @@ describe("cycle accumulation — live hook on createTransaction", () => {
     expect(before?.cycleAttributionStatus).toBe("unattributed");
 
     // Now move the tx into a known cycle range.
-    await t.withIdentity({ subject: userId }).mutation(api["finance/transactions"].updateTransaction, {
+    await t.withIdentity({ subject: userId }).mutation(txApi.updateTransaction, {
       transactionId: futureId,
       dayKey: "2024-02-05",
     });
@@ -214,7 +233,7 @@ describe("cycle accumulation — live hook on createTransaction", () => {
     });
 
     // Create a late tx whose dayKey is inside the closed cycle's range.
-    await t.withIdentity({ subject: userId }).mutation(api["finance/transactions"].createTransaction, {
+    await t.withIdentity({ subject: userId }).mutation(txApi.createTransaction, {
       dayKey: "2024-01-15",
       accountId: creditId,
       amount: 50,
@@ -271,7 +290,7 @@ describe("cycle accumulation — live hook on createTransaction", () => {
     // Create a future-dated tx to get it flagged.
     const { id: txId } = await t
       .withIdentity({ subject: userId })
-      .mutation(api.finance.createTransaction.createTransaction, {
+      .mutation(txApi.createTransaction, {
         dayKey: "2099-03-15",
         accountId: creditId,
         amount: 10,
@@ -281,7 +300,7 @@ describe("cycle accumulation — live hook on createTransaction", () => {
     expect(flagged?.cycleAttributionStatus).toBe("unattributed");
 
     // Move into the closed cycle.
-    await t.withIdentity({ subject: userId }).mutation(api["finance/transactions"].updateTransaction, {
+    await t.withIdentity({ subject: userId }).mutation(txApi.updateTransaction, {
       transactionId: txId,
       dayKey: "2024-01-10",
     });
@@ -304,7 +323,7 @@ describe("cycle accumulation — live hook on createTransaction", () => {
 
     const { id } = await t
       .withIdentity({ subject: userId })
-      .mutation(api.finance.createTransaction.createTransaction, {
+      .mutation(txApi.createTransaction, {
         dayKey: "2099-03-15",
         accountId: creditId,
         amount: 10,
@@ -329,7 +348,7 @@ describe("cycle accumulation — live hook on createTransaction", () => {
 
     const { id } = await t
       .withIdentity({ subject: userId })
-      .mutation(api.finance.createTransaction.createTransaction, {
+      .mutation(txApi.createTransaction, {
         dayKey: "1999-12-15",
         accountId: creditId,
         amount: 10,
@@ -344,7 +363,7 @@ describe("cycle accumulation — live hook on createTransaction", () => {
     const { userId, checkingId } = await setup(t);
     const { id } = await t
       .withIdentity({ subject: userId })
-      .mutation(api.finance.createTransaction.createTransaction, {
+      .mutation(txApi.createTransaction, {
         dayKey: "2099-03-15",
         accountId: checkingId,
         amount: 10,
@@ -367,7 +386,7 @@ describe("cycle accumulation — live hook on createTransaction", () => {
       amount: 200,
     });
 
-    await t.withIdentity({ subject: userId }).mutation(api["finance/transactions"].createTransaction, {
+    await t.withIdentity({ subject: userId }).mutation(txApi.createTransaction, {
       dayKey: "2024-01-15",
       accountId: creditId,
       amount: 50,
@@ -422,14 +441,14 @@ describe("cycle accumulation — reversals (update + soft-delete)", () => {
     // Create the late tx.
     const { id: lateId } = await t
       .withIdentity({ subject: userId })
-      .mutation(api.finance.createTransaction.createTransaction, {
+      .mutation(txApi.createTransaction, {
         dayKey: "2024-01-15",
         accountId: creditId,
         amount: 50,
         kind: "expense",
       });
     // Now soft-delete it.
-    await t.withIdentity({ subject: userId }).mutation(api["finance/transactions"].softDeleteTransaction, {
+    await t.withIdentity({ subject: userId }).mutation(txApi.softDeleteTransaction, {
       transactionId: lateId,
     });
 
@@ -479,13 +498,13 @@ describe("cycle accumulation — reversals (update + soft-delete)", () => {
 
     const { id: lateId } = await t
       .withIdentity({ subject: userId })
-      .mutation(api.finance.createTransaction.createTransaction, {
+      .mutation(txApi.createTransaction, {
         dayKey: "2024-01-15",
         accountId: creditId,
         amount: 50,
         kind: "expense",
       });
-    await t.withIdentity({ subject: userId }).mutation(api["finance/transactions"].updateTransaction, {
+    await t.withIdentity({ subject: userId }).mutation(txApi.updateTransaction, {
       transactionId: lateId,
       amount: 80,
     });
@@ -525,13 +544,13 @@ describe("cycle accumulation — reversals (update + soft-delete)", () => {
       }),
     );
 
-    await t.withIdentity({ subject: userId }).mutation(api["finance/transactions"].createTransaction, {
+    await t.withIdentity({ subject: userId }).mutation(txApi.createTransaction, {
       dayKey: "2024-01-10",
       accountId: creditId,
       amount: 50,
       kind: "expense",
     });
-    await t.withIdentity({ subject: userId }).mutation(api["finance/transactions"].createTransaction, {
+    await t.withIdentity({ subject: userId }).mutation(txApi.createTransaction, {
       dayKey: "2024-01-20",
       accountId: creditId,
       amount: 20,
@@ -560,7 +579,7 @@ describe("cycle accumulation — reversals (update + soft-delete)", () => {
     });
     // No payment tx — simulating a user who soft-deleted it.
 
-    await t.withIdentity({ subject: userId }).mutation(api["finance/transactions"].createTransaction, {
+    await t.withIdentity({ subject: userId }).mutation(txApi.createTransaction, {
       dayKey: "2024-01-15",
       accountId: creditId,
       amount: 50,
