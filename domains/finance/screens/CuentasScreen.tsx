@@ -92,13 +92,15 @@ export function CuentasScreen() {
       name: account.name,
       type: account.type,
       currency: account.currency,
-      userId: (account as any).userId,
-      parentAccountId: (account as any).parentAccountId,
-      creditLimit: (account as any).creditLimit,
-      paymentDay: (account as any).paymentDay,
-      resetDay: (account as any).resetDay,
-      installmentMonths: (account as any).installmentMonths,
-      interestRate: (account as any).interestRate,
+      userId: account.userId,
+      parentAccountId: account.parentAccountId,
+      creditLimit: account.creditLimit,
+      paymentDay: account.paymentDay,
+      resetDay: account.resetDay,
+      installmentMonths: account.installmentMonths,
+      interestRate: account.interestRate,
+      closingTime: account.closingTime,
+      timezone: account.timezone,
     });
     setShowAccountModal(true);
   }, [accountForm]);

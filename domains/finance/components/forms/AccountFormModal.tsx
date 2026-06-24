@@ -30,6 +30,26 @@ const ACCOUNT_TYPE_OPTIONS = [
   { value: 'credit' as const, label: t('finance.account_type_credit') },
 ];
 
+// A small curated list of common IANA timezones. The picker uses
+// PickerField; the full list via Intl.supportedValuesOf is huge and
+// mostly noise. The device timezone is the default for new accounts.
+const COMMON_TIMEZONES: Array<{ value: string; label: string }> = [
+  { value: 'Europe/Madrid', label: 'Europe/Madrid (UTC+1/+2)' },
+  { value: 'Europe/London', label: 'Europe/London (UTC+0/+1)' },
+  { value: 'Europe/Paris', label: 'Europe/Paris (UTC+1/+2)' },
+  { value: 'Europe/Berlin', label: 'Europe/Berlin (UTC+1/+2)' },
+  { value: 'America/New_York', label: 'America/New_York (UTC-5/-4)' },
+  { value: 'America/Chicago', label: 'America/Chicago (UTC-6/-5)' },
+  { value: 'America/Los_Angeles', label: 'America/Los_Angeles (UTC-8/-7)' },
+  { value: 'America/Mexico_City', label: 'America/Mexico_City (UTC-6/-5)' },
+  { value: 'America/Sao_Paulo', label: 'America/Sao_Paulo (UTC-3)' },
+  { value: 'Asia/Tokyo', label: 'Asia/Tokyo (UTC+9)' },
+  { value: 'Asia/Shanghai', label: 'Asia/Shanghai (UTC+8)' },
+  { value: 'Asia/Kolkata', label: 'Asia/Kolkata (UTC+5:30)' },
+  { value: 'Australia/Sydney', label: 'Australia/Sydney (UTC+10/+11)' },
+  { value: 'UTC', label: 'UTC' },
+];
+
 export function AccountFormModal({ visible, onClose, form, availableAccounts = [] }: AccountFormModalProps) {
   const { colors } = useTheme();
 
@@ -175,6 +195,47 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
               </View>
             </FieldRow>
           </SheetSection>
+
+          <SheetSection label={t('finance.closing_time')}>
+            <FieldRow>
+              <Input
+                value={form.closingTime}
+                onChangeText={form.setClosingTime}
+                placeholder="23:59"
+                keyboardType="numbers-and-punctuation"
+                editable={!isReadOnly}
+              />
+            </FieldRow>
+          </SheetSection>
+
+          <SheetSection label={t('finance.timezone')}>
+            <PickerField<string>
+              options={COMMON_TIMEZONES}
+              value={form.timezone || undefined}
+              onChange={(value) => form.setTimezone(value ?? '')}
+            />
+          </SheetSection>
+
+          {form.cycleConfigChangedMidCycle ? (
+            <SheetSection label="">
+              <View
+                style={{
+                  padding: 12,
+                  borderRadius: 8,
+                  backgroundColor: colors.accentSoft,
+                  borderWidth: 1,
+                  borderColor: colors.accent,
+                }}
+              >
+                <Body style={{ fontWeight: '600', color: colors.text }}>
+                  {t('finance.cycle_config_change_notice_title')}
+                </Body>
+                <Body style={{ color: colors.subtext, marginTop: 6 }}>
+                  {t('finance.cycle_config_change_notice_body')}
+                </Body>
+              </View>
+            </SheetSection>
+          ) : null}
 
           <SheetSection label={t('finance.installment_months')}>
             <Input

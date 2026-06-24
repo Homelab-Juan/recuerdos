@@ -308,6 +308,21 @@ const en = {
     available_credit: "Available",
     spent: "Spent",
     available_after_credit: "Available after credit",
+    closing_time: "Closing time (HH:mm)",
+    timezone: "Timezone",
+    // Shown when the user changes resetDay/paymentDay/closingTime/
+    // timezone while a cycle is already open. The change takes effect
+    // on the NEXT cycle, not the current one.
+    cycle_config_change_notice_title: "Cycle config updated",
+    cycle_config_change_notice_body: "The current open cycle keeps its original payment day, reset day, and closing time. Your changes will take effect on the next cycle.",
+    // Dashboard stat: the running total of the credit card's current
+    // open billing cycle (the "card payment accrued this month").
+    credit_card_cycle_accrued: "Accrued this cycle",
+    // Transaction row badges.
+    cycle_attribution_unattributed_badge: "Not linked to a payment cycle",
+    cycle_attribution_unattributed_tooltip: "This transaction's date doesn't match any known billing cycle for the credit card. The card's payment cycle is unaffected.",
+    exclude_from_budget_badge: "Excluded from budget",
+    exclude_from_budget_tooltip: "This transaction is excluded from the budget. It still affects your account balance.",
     // Auto-generated category name for the auto-posted credit-card
     // payment in the checking account. Mirrored verbatim in the
     // convex/finance/creditCardPaymentCategory.ts helper — keep both

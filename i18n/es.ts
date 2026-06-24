@@ -308,6 +308,21 @@ const es = {
     available_credit: "Disponible",
     spent: "Gastado",
     available_after_credit: "Disponible tras pagar crédito",
+    closing_time: "Hora de cierre (HH:mm)",
+    timezone: "Zona horaria",
+    // Mostrado cuando el usuario cambia resetDay/paymentDay/closingTime
+    // o timezone mientras hay un ciclo abierto. El cambio se aplica
+    // al SIGUIENTE ciclo, no al actual.
+    cycle_config_change_notice_title: "Configuración del ciclo actualizada",
+    cycle_config_change_notice_body: "El ciclo abierto actual mantiene su día de pago, día de reset y hora de cierre originales. Los cambios se aplicarán al próximo ciclo.",
+    // Stat del dashboard: total acumulado del ciclo de pago abierto
+    // de la tarjeta de crédito.
+    credit_card_cycle_accrued: "Acumulado del ciclo",
+    // Badges de la lista de movimientos.
+    cycle_attribution_unattributed_badge: "No vinculada a un ciclo de pago",
+    cycle_attribution_unattributed_tooltip: "La fecha de este movimiento no coincide con ningún ciclo de pago conocido de la tarjeta. El ciclo de pago de la tarjeta no se ve afectado.",
+    exclude_from_budget_badge: "Excluido del presupuesto",
+    exclude_from_budget_tooltip: "Este movimiento está excluido del presupuesto. Sí afecta al saldo de tu cuenta.",
     // Auto-generated category name for the auto-posted credit-card
     // payment in the checking account. Mirrored verbatim in the
     // convex/finance/creditCardPaymentCategory.ts helper — keep both

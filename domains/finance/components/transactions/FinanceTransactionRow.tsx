@@ -7,6 +7,7 @@ import { View, type StyleProp, type ViewStyle } from 'react-native';
 import type { FinanceTransactionRowItem } from '../../types/finance.types';
 import { formatFinanceTransactionAmount } from '../../utils';
 import { SplitBadge } from './SplitBadge';
+import { TransactionAttributeBadge } from './TransactionAttributeBadge';
 
 type FinanceTransactionRowProps = FinanceTransactionRowItem & {
   style?: StyleProp<ViewStyle>;
@@ -91,6 +92,11 @@ export function FinanceTransactionRow({
       {tx.isSplitChild || splitCount ? (
         <View style={{ position: 'absolute', top: 8, right: 8 }}>
           <SplitBadge count={splitCount} />
+        </View>
+      ) : null}
+      {tx.excludeFromBudget || tx.cycleAttributionStatus ? (
+        <View style={{ paddingHorizontal: 12, paddingBottom: 4 }}>
+          <TransactionAttributeBadge tx={tx} />
         </View>
       ) : null}
     </View>

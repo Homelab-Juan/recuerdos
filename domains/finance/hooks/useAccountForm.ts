@@ -16,6 +16,8 @@ type AccountFormAccount = {
   resetDay?: number;
   installmentMonths?: number;
   interestRate?: number;
+  closingTime?: string;
+  timezone?: string;
 };
 
 export type UseAccountFormReturn = {
@@ -39,6 +41,17 @@ export type UseAccountFormReturn = {
   setInstallmentMonths: (value: string) => void;
   interestRate: string;
   setInterestRate: (value: string) => void;
+  closingTime: string;
+  setClosingTime: (value: string) => void;
+  timezone: string;
+  setTimezone: (value: string) => void;
+  /**
+   * Set to `true` after the form submits and the server reports that
+   * the user changed cycle config while a cycle is open. The UI shows
+   * a banner explaining the change applies to the NEXT cycle, not the
+   * current one. (Computed server-side; reset by `resetForm`.)
+   */
+  cycleConfigChangedMidCycle: boolean;
   /**
    * Normalized display name for the account. Falls back to `name` for new
    * accounts. Includes the temporary inline normalization for legacy
@@ -57,6 +70,14 @@ export type UseAccountFormReturn = {
   handleDelete: () => Promise<boolean>;
 };
 
+function detectDeviceTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
 const INITIAL_STATE = {
   name: '',
   type: 'checking' as const,
@@ -68,6 +89,8 @@ const INITIAL_STATE = {
   resetDay: '',
   installmentMonths: '',
   interestRate: '',
+  closingTime: '',
+  timezone: '',
 };
 
 export function useAccountForm(): UseAccountFormReturn {
@@ -86,6 +109,9 @@ export function useAccountForm(): UseAccountFormReturn {
   const [resetDay, setResetDay] = useState(INITIAL_STATE.resetDay);
   const [installmentMonths, setInstallmentMonths] = useState(INITIAL_STATE.installmentMonths);
   const [interestRate, setInterestRate] = useState(INITIAL_STATE.interestRate);
+  const [closingTime, setClosingTime] = useState(INITIAL_STATE.closingTime);
+  const [timezone, setTimezone] = useState(INITIAL_STATE.timezone);
+  const [cycleConfigChangedMidCycle, setCycleConfigChangedMidCycle] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -106,6 +132,9 @@ export function useAccountForm(): UseAccountFormReturn {
     setResetDay(INITIAL_STATE.resetDay);
     setInstallmentMonths(INITIAL_STATE.installmentMonths);
     setInterestRate(INITIAL_STATE.interestRate);
+    setClosingTime(INITIAL_STATE.closingTime);
+    setTimezone(INITIAL_STATE.timezone);
+    setCycleConfigChangedMidCycle(false);
     setEditingAccountId(null);
     setEditingAccountOwnerId(null);
     setError(null);
@@ -122,6 +151,8 @@ export function useAccountForm(): UseAccountFormReturn {
     setResetDay(account.resetDay !== undefined ? String(account.resetDay) : '');
     setInstallmentMonths(account.installmentMonths !== undefined ? String(account.installmentMonths) : '');
     setInterestRate(account.interestRate !== undefined ? String(account.interestRate) : '');
+    setClosingTime(account.closingTime ?? '');
+    setTimezone(account.timezone ?? '');
     setEditingAccountId(account.accountId);
     setEditingAccountOwnerId(account.userId ?? null);
     setError(null);
@@ -152,6 +183,7 @@ export function useAccountForm(): UseAccountFormReturn {
     const parsedResetDay = resetDay ? Number.parseInt(resetDay, 10) : undefined;
     const parsedInstallmentMonths = installmentMonths ? Number.parseInt(installmentMonths, 10) : undefined;
     const parsedInterestRate = interestRate ? Number.parseFloat(interestRate.replace(',', '.')) : undefined;
+    const trimmedClosingTime = closingTime.trim();
 
     if (!name.trim()) {
       setError('El nombre es obligatorio');
@@ -181,13 +213,23 @@ export function useAccountForm(): UseAccountFormReturn {
       setError('El tipo de interés no puede ser negativo');
       return false;
     }
+    if (trimmedClosingTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(trimmedClosingTime)) {
+      setError('La hora de cierre debe tener el formato HH:mm');
+      return false;
+    }
 
     setIsSubmitting(true);
     setError(null);
 
+    // Default the timezone to the device's on first save if the user
+    // didn't pick one. Captured here so the value the user sees in
+    // the form before submit isn't lost when they reload.
+    const resolvedTimezone = timezone.trim() || detectDeviceTimezone();
+    const resolvedClosingTime = trimmedClosingTime || (type === 'credit' ? '23:59' : '');
+
     try {
       if (editingAccountId) {
-        await updateAccountMutation({
+        const result = await updateAccountMutation({
           accountId: editingAccountId,
           name: name.trim(),
           type,
@@ -198,8 +240,16 @@ export function useAccountForm(): UseAccountFormReturn {
           resetDay: parsedResetDay,
           installmentMonths: parsedInstallmentMonths,
           interestRate: parsedInterestRate,
+          closingTime: resolvedClosingTime || undefined,
+          timezone: resolvedTimezone,
         });
-        resetForm();
+        // The server returns { ok, cycleConfigChangedMidCycle } when
+        // the user touched cycle config while a cycle is open. Surface
+        // that to the user via the inline banner.
+        const response = result as { ok?: boolean; cycleConfigChangedMidCycle?: boolean } | null;
+        if (response?.cycleConfigChangedMidCycle === true) {
+          setCycleConfigChangedMidCycle(true);
+        }
         return true;
       }
 
@@ -214,6 +264,8 @@ export function useAccountForm(): UseAccountFormReturn {
         resetDay: parsedResetDay,
         installmentMonths: parsedInstallmentMonths,
         interestRate: parsedInterestRate,
+        closingTime: resolvedClosingTime || undefined,
+        timezone: resolvedTimezone,
       });
 
       resetForm();
@@ -228,7 +280,7 @@ export function useAccountForm(): UseAccountFormReturn {
     createAccountMutation, updateAccountMutation,
     currency, editingAccountId, initialBalance,
     name, resetForm, type, parentAccountId, creditLimit, paymentDay,
-    resetDay, installmentMonths, interestRate,
+    resetDay, installmentMonths, interestRate, closingTime, timezone,
   ]);
 
   return {
@@ -252,6 +304,11 @@ export function useAccountForm(): UseAccountFormReturn {
     setInstallmentMonths,
     interestRate,
     setInterestRate,
+    closingTime,
+    setClosingTime,
+    timezone,
+    setTimezone,
+    cycleConfigChangedMidCycle,
     // TODO(data-model): remove the inline normalization once the seed/
     // migration cleans up legacy values like "credito" → "Crédito". The
     // raw name is still sent to the mutation; only the UI is normalized.
