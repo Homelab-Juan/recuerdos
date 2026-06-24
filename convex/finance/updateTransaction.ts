@@ -3,6 +3,7 @@ import { mutation } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { ensureDayKey } from "../shared/dateUtils";
 import { getUserGroupIds, requireGroupMembership } from "./scope";
+import { applyTransactionDiffToCycles, applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import {
   assertSameScope,
   coerceTransactionFromDoc,
@@ -18,7 +19,8 @@ import {
   sanitizeTags,
   validateParticipants,
   type FinanceSplitStatus,
-  type FinanceTransactionData
+  type FinanceTransactionData,
+  type FinanceTransactionKind
 } from "./transactionHelpers";
 
 export const updateTransaction = mutation({
@@ -176,6 +178,23 @@ export const updateTransaction = mutation({
     const nextDayKey = args.dayKey ?? current.dayKey;
     const nextOccurredAt = args.occurredAt ?? (args.dayKey ? dayKeyToUtcMs(args.dayKey) : current.occurredAt);
 
+    // ── Credit-card billing cycle: capture OLD context before the patch.
+    // The helper handles all three branches (current open cycle, reopen
+    // of a closed cycle, or no known cycle). The two calls below
+    // reverse the old cycle contribution and apply the new one, so the
+    // end state matches what the patched tx represents.
+    const oldTx = {
+      _id: args.transactionId,
+      accountId: current.accountId,
+      amount: current.amount,
+      kind: current.kind as FinanceTransactionKind,
+      dayKey: current.dayKey,
+      occurredAt: current.occurredAt,
+      userId: transactionUserId,
+      groupId: current.groupId,
+      cycleAttributionStatus: current.cycleAttributionStatus,
+    };
+
     await ctx.db.patch(args.transactionId, {
       dayKey: nextDayKey,
       occurredAt: nextOccurredAt,
@@ -194,6 +213,20 @@ export const updateTransaction = mutation({
       tags: next.tags,
       receiptPath: next.receiptPath,
       updatedAt: Date.now(),
+    });
+
+    // Apply the diff to the affected billing cycles AFTER the patch so
+    // a failure in the cycle write rolls back the tx patch too
+    // (Convex mutations are atomic).
+    await applyTransactionDiffToCycles(ctx, oldTx, {
+      _id: args.transactionId,
+      accountId: next.accountId,
+      amount: next.amount,
+      kind: next.kind as FinanceTransactionKind,
+      dayKey: nextDayKey,
+      occurredAt: nextOccurredAt,
+      userId: transactionUserId,
+      groupId: nextGroupId,
     });
 
     return { ok: true };
@@ -232,6 +265,28 @@ export const softDeleteTransaction = mutation({
     }
 
     await ctx.db.patch(tx._id, { deletedAt: Date.now(), updatedAt: Date.now() });
+
+    // Credit-card billing cycle hook. Reverse the contribution. The
+    // helper handles all three branches (current open cycle, reopen
+    // of a closed cycle, or no-op for transactions not in any cycle).
+    // Atomic with the soft-delete above: a failure rolls back the
+    // soft-delete too. No-op for non-credit accounts.
+    await applyTransactionToCreditCardCycle(
+      ctx,
+      {
+        _id: tx._id,
+        accountId: tx.accountId,
+        amount: tx.amount,
+        kind: tx.kind as FinanceTransactionKind,
+        dayKey: tx.dayKey,
+        occurredAt: tx.occurredAt,
+        userId: tx.userId,
+        groupId: tx.groupId,
+        cycleAttributionStatus: tx.cycleAttributionStatus,
+      },
+      -1,
+    );
+
     return { ok: true };
   },
 });

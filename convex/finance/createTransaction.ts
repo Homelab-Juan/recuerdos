@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { mutation } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, requireGroupMembership } from "./scope";
+import { applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import {
   assertSameScope,
   coerceTransactionFromDoc,
@@ -173,6 +174,25 @@ export const createTransaction = mutation({
       createdAt: now,
       updatedAt: now,
     });
+
+    // Credit-card billing cycle hook. The helper handles all three
+    // branches (current open cycle, reopen of a closed cycle, or no
+    // known cycle). Atomic with the insert above: a failure rolls back
+    // the tx write too. The helper is a no-op for non-credit accounts.
+    await applyTransactionToCreditCardCycle(
+      ctx,
+      {
+        _id: eventId,
+        accountId: args.accountId,
+        amount: args.amount,
+        kind: args.kind as FinanceTransactionKind,
+        dayKey: args.dayKey,
+        occurredAt,
+        userId: transactionUserId,
+        groupId: transactionGroupId,
+      },
+      +1,
+    );
 
     if (args.splitFinalize && args.splitGroupId) {
       const latestSplitDocs = transactionGroupId

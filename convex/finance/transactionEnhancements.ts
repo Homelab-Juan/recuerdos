@@ -15,6 +15,7 @@ import { v } from "convex/values";
 import { mutation } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
+import { applyTransactionToCreditCardCycle, applyTransactionDiffToCycles } from "./cycleAccumulation";
 import {
   getUserGroupIds,
   normalizeScopeArgs,
@@ -340,6 +341,23 @@ export const createTransactionWithAllocations = mutation({
       updatedAt: now,
     });
 
+    // Credit-card billing cycle hook (goalAllocations variant). See
+    // createTransaction.ts for the same hook in the legacy path.
+    await applyTransactionToCreditCardCycle(
+      ctx,
+      {
+        _id: eventId,
+        accountId: args.accountId,
+        amount: args.amount,
+        kind: args.kind as FinanceTransactionKind,
+        dayKey: args.dayKey,
+        occurredAt,
+        userId: transactionUserId,
+        groupId: transactionGroupId,
+      },
+      +1,
+    );
+
     if (args.kind === "transfer" && args.toAccountId) {
       // The existing createTransaction also patches the account.updatedAt
       // timestamp. We do the same for parity.
@@ -475,6 +493,40 @@ export const updateTransactionWithAllocations = mutation({
       patch.savingId = savingId;
     }
     await ctx.db.patch(args.transactionId, patch);
+
+    // Credit-card billing cycle hook. This variant only allows
+    // changing amount/pillar/goalAllocations/savingId, so
+    // accountId/kind/dayKey/occurredAt are unchanged — the cycle
+    // membership is invariant. If the amount changed, reverse the
+    // old amount and apply the new one on the same cycle. No-op for
+    // non-credit accounts and unchanged amounts.
+    if (args.amount !== undefined && args.amount !== tx.amount) {
+      await applyTransactionDiffToCycles(
+        ctx,
+        {
+          _id: tx._id,
+          accountId: tx.accountId,
+          amount: tx.amount,
+          kind: tx.kind as FinanceTransactionKind,
+          dayKey: tx.dayKey,
+          occurredAt: tx.occurredAt,
+          userId: tx.userId,
+          groupId: tx.groupId,
+          cycleAttributionStatus: tx.cycleAttributionStatus,
+        },
+        {
+          _id: tx._id,
+          accountId: tx.accountId,
+          amount: args.amount,
+          kind: tx.kind as FinanceTransactionKind,
+          dayKey: tx.dayKey,
+          occurredAt: tx.occurredAt,
+          userId: tx.userId,
+          groupId: tx.groupId,
+          cycleAttributionStatus: tx.cycleAttributionStatus,
+        },
+      );
+    }
     return { ok: true };
   },
 });
