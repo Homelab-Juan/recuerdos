@@ -139,7 +139,17 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
   }, [stores]);
 
   const leafCategories = useMemo(() => (categories ?? []).filter((category) => category.isLeaf), [categories]);
-  const rootCategories = useMemo(() => (categories ?? []).filter((category) => !category.parentIds || category.parentIds.length === 0), [categories]);
+  // A category is a "root" if it has no parents, OR its first
+  // parent is not in the visible list (the orphan case — see
+  // CategoryList for the same fix and the design rationale).
+  const rootCategories = useMemo(() => {
+    const knownIds = new Set((categories ?? []).map((c) => c.id));
+    return (categories ?? []).filter((category) => {
+      const parents = category.parentIds ?? [];
+      if (parents.length === 0) return true;
+      return !knownIds.has(parents[0]);
+    });
+  }, [categories]);
 
   const parentCategoriesForSelector = useMemo(() => {
     const cats = categories ?? [];
@@ -337,10 +347,21 @@ export function useFinanceAccountsData() {
     | undefined;
   const isLoading = dashboardLoading || categories === undefined;
 
-  const rootCategories = useMemo(
-    () => (categories ?? []).filter((category) => (!category.parentIds || category.parentIds.length === 0) && category.isLeaf),
-    [categories],
-  );
+  // A category is a "root" if it has no parents, OR its first
+  // parent is not in the visible list (the orphan case — the
+  // account-sharing scenario where the owner sees a grantee's
+  // category whose parent belongs to the grantee's private
+  // account). Mirrors the CategoryList and flattenCategoryTree
+  // logic.
+  const rootCategories = useMemo(() => {
+    const knownIds = new Set((categories ?? []).map((c) => c.id));
+    return (categories ?? []).filter((category) => {
+      if (!category.isLeaf) return false;
+      const parents = category.parentIds ?? [];
+      if (parents.length === 0) return true;
+      return !knownIds.has(parents[0]);
+    });
+  }, [categories]);
 
   return {
     isLoading,
