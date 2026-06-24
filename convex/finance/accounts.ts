@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { openBillingCycle } from "./cycleOpen";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { loadSharedFinanceSnapshots } from "./sharedVisibility";
 import {
@@ -314,8 +315,14 @@ export const createAccount = mutation({
       && args.closingTime !== undefined
       && args.timezone !== undefined
     ) {
-      // Lazy import to avoid the accounts ↔ cycleOpen circular dep.
-      const { openBillingCycle } = await import("./cycleOpen");
+      // Static import at top of file (see the import for
+      // openBillingCycle). Convex's V8 isolate does not support
+      // dynamic `await import(...)` — the previous lazy-import
+      // version of this line threw 'dynamic module import
+      // unsupported' at runtime. The dependency graph is acyclic
+      // (cycleOpen.ts only depends on billingCycles, scope, and
+      // transactionHelpers — none of which import accounts), so
+      // a top-level import is safe.
       const inserted = await ctx.db.get("finance_accounts", id);
       if (inserted) {
         await openBillingCycle(ctx, inserted, { locale: "es" });

@@ -61,7 +61,9 @@ import { v } from "convex/values";
 import { internalAction, internalMutation } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { dayKeyToUtcMsInTz, localTimeToUtcMs } from "./billingCycles";
 import { findOrCreateCreditCardPaymentCategory } from "./creditCardPaymentCategory";
+import { openBillingCycle } from "./cycleOpen";
 
 /**
  * Internal mutation: close a single cycle. Called by
@@ -152,12 +154,16 @@ export const closeBillingCycle = internalMutation({
     // cycle is the one immediately after the closed one — not the
     // one containing `Date.now()`, which can drift in tests or
     // during delayed safety-net scans.
-    // Lazy-import to avoid the cycleOpen ↔ cycleClose circular dep
-    // (both reference each other).
-    const [{ openBillingCycle }, { dayKeyToUtcMsInTz }] = await Promise.all([
-      import("./cycleOpen"),
-      import("./billingCycles"),
-    ]);
+    //
+    // openBillingCycle and dayKeyToUtcMsInTz are statically imported
+    // at the top of this file. Convex's V8 isolate does not support
+    // dynamic `await import(...)` — the previous lazy-import version
+    // threw 'dynamic module import unsupported' at runtime. The
+    // cycleOpen ↔ cycleClose "circular dep" comment was a
+    // misread: cycleOpen.ts only references cycleClose via the
+    // scheduler's `internal.finance.cycleClose.*` function-
+    // reference string, NOT a real module import. The graph is
+    // acyclic at the module level.
     const anchorMs = dayKeyToUtcMsInTz(cycle.cycleEndDayKey, creditAccount.timezone!);
     const newRecurringId = await openBillingCycle(ctx, creditAccount, {
       locale: cycle.cycleLocale ?? "es",
@@ -221,7 +227,11 @@ export const closeAllOverdueCycles = internalMutation({
       const [y, m, d] = row.cycleEndDayKey.split("-").map(Number);
       if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) continue;
       // Compute the close instant via the cycle math (handles DST).
-      const { localTimeToUtcMs } = await import("./billingCycles");
+      // localTimeToUtcMs is statically imported at the top of this
+      // file (see the import for billingCycles). Convex's V8 isolate
+      // does not support dynamic `await import(...)` — the previous
+      // lazy-import version of this line threw 'dynamic module
+      // import unsupported' at runtime.
       const closeAtMs = localTimeToUtcMs(y, m, d, hh, mm, row.timezone);
       if (closeAtMs + fiveMin > now) continue; // not yet overdue (5min grace)
       // The cycleStatus/closingTime/etc. fields are part of the
