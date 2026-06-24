@@ -68,6 +68,15 @@ export type PillarBubbleView = {
   today: string;
   rows: PillarRow[];
   totalsByPillar: Record<FinancePillar, { planned: number; realized: number; pending: number }>;
+  /**
+   * True when the engine produced no rows. Two reasons: (a) the
+   * user has no active budget, in which case the UI shows the
+   * "no active budget" empty state; (b) the user has an active
+   * budget but it has no rules for this month, in which case the
+   * UI shows the "no rules" empty state. The UI checks
+   * `getActiveBudget` separately to distinguish the two.
+   */
+  isEmpty: boolean;
 };
 
 const MAX_SCAN = 500;
@@ -84,6 +93,12 @@ export const getPillarBubbleView = query({
       v.literal("shared"),
     ),
     groupId: v.optional(v.id("finance_groups")),
+    /**
+     * The budget the engine should read rules from. When omitted,
+     * the engine reads `users.activeBudgetId`. When null, the
+     * engine returns an empty view + `isEmpty: true`.
+     */
+    budgetId: v.optional(v.id("finance_budgets")),
   },
   handler: async (ctx, args): Promise<PillarBubbleView> => {
     const userId = await requireAuth(ctx);
@@ -94,9 +109,13 @@ export const getPillarBubbleView = query({
     const today = new Date();
     const todayKey = today.toISOString().slice(0, 10);
 
+    const budgetId =
+      args.budgetId ?? (await getActiveBudgetIdInternal(ctx, userId));
+    if (!budgetId) return emptyView(args.monthKey);
+
     const [rules, goals, transactions, accounts, categories, recurrings, sharedSnapshots] =
       await Promise.all([
-        loadActiveRules(ctx, userId, userGroupIds, scope),
+        loadActiveRules(ctx, userId, userGroupIds, scope, budgetId),
         loadActiveGoals(ctx, userId, userGroupIds, scope),
         loadMonthTransactions(ctx, userId, userGroupIds, scope, args.monthKey),
         loadAccounts(ctx, userId, userGroupIds, scope),
@@ -599,6 +618,7 @@ export const getPillarBubbleView = query({
       today: todayKey,
       rows,
       totalsByPillar: totals,
+      isEmpty: rows.length === 0,
     };
   },
 });
@@ -610,10 +630,18 @@ async function loadActiveRules(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
+  budgetId: Id<"finance_budgets">,
 ): Promise<Doc<"finance_budget_rules">[]> {
   // Owner-side visibility for rules: a rule whose target category
   // is in the visible-category set should surface even when its
   // userId is someone else's. Mirrors the categories/stores fix.
+  //
+  // Active-budget filter: a rule surfaces if its `budgetId`
+  // matches the active budget, or if the field is `undefined`
+  // (legacy data, pre-feature). `null` is the strict
+  // "unbudgeted" sentinel set by `archiveBudget` — those rows
+  // are invisible. See `getBudgetTree.loadActiveRules` for the
+  // canonical comment.
   const visibleCategoryIds = await loadUserVisibleCategoryIds(
     ctx,
     userId,
@@ -626,10 +654,23 @@ async function loadActiveRules(
     (r: Doc<"finance_budget_rules">) =>
       !r.isDeleted &&
       r.isActive &&
+      (r.budgetId === undefined || r.budgetId === budgetId) &&
       (r.userId === userId ||
         (r.groupId && userGroupIds.includes(r.groupId)) ||
         (r.categoryId !== undefined && visibleCategorySet.has(r.categoryId))),
   );
+}
+
+async function getActiveBudgetIdInternal(
+  ctx: any,
+  userId: Id<"users">,
+): Promise<Id<"finance_budgets"> | null> {
+  const user = await ctx.db.get(userId);
+  if (!user || !user.activeBudgetId) return null;
+  const budget = await ctx.db.get(user.activeBudgetId);
+  if (!budget || budget.isDeleted) return null;
+  if (budget.userId !== userId) return null;
+  return budget._id;
 }
 
 async function loadActiveGoals(
@@ -854,6 +895,7 @@ function emptyView(monthKey: string): PillarBubbleView {
       savings: { planned: 0, realized: 0, pending: 0 },
       investment: { planned: 0, realized: 0, pending: 0 },
     },
+    isEmpty: true,
   };
 }
 

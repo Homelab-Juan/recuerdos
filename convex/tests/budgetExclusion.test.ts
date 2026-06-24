@@ -18,6 +18,7 @@ async function setup(
   userId: Id<"users">;
   categoryId: Id<"finance_categories">;
   accountId: Id<"finance_accounts">;
+  budgetId: Id<"finance_budgets">;
 }> {
   const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
   const categoryId = await t.run(async (ctx) =>
@@ -42,12 +43,26 @@ async function setup(
       updatedAt: 0,
     }),
   );
+  // PR — dedicated budgets: the user needs an active budget
+  // for the engine filter.
+  const budgetId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("finance_budgets", {
+      userId,
+      name: "Test budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(userId, { activeBudgetId: id });
+    return id;
+  });
   // A budget rule for the category — required so the engine surfaces
   // a row in getPillarBubbleView / getBudgetTree.
   await t.run(async (ctx) =>
     ctx.db.insert("finance_budget_rules", {
       userId,
       categoryId,
+      budgetId,
       kind: "fixed",
       pillar: "expense",
       amount: 200,
@@ -58,7 +73,7 @@ async function setup(
       updatedAt: 0,
     }),
   );
-  return { userId, categoryId, accountId };
+  return { userId, categoryId, accountId, budgetId };
 }
 
 describe("isBudgetedTransaction (budget exclusion flag)", () => {

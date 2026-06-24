@@ -14,10 +14,24 @@ const modules = import.meta.glob([
 ]);
 
 describe("listBudgetRules: owner-side visibility (PR 4)", () => {
-  it("owner sees the grantee's rule when the target category is used on the shared account", async () => {
+  it("owner does NOT see the grantee's rule when the grantee has their own active budget (rules are budget-scoped)", async () => {
+    // PR — dedicated budgets: rules are now budget-scoped. A
+    // grantee-created rule lives in the grantee's budget; the
+    // owner (who has a different active budget) does not see it
+    // through listBudgetRules. To share a rule with the owner
+    // across accounts, the grantee must share their budget
+    // (PR 3) — the account-root cascade no longer surfaces
+    // grantee-owned rules.
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    // PR — dedicated budgets: each user needs an active budget.
+    await t.run(async (ctx) => {
+      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(ownerId, { activeBudgetId: ob });
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(granteeId, { activeBudgetId: gb });
+    });
     const sharedAccountId = await t.run(async (ctx) =>
       ctx.db.insert("finance_accounts", {
         userId: ownerId,
@@ -54,10 +68,6 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
         grantedAt: 0,
       }),
     );
-    // Grantee creates a transaction on the shared account using
-    // their own category, then creates a budget rule for that
-    // category. The owner's listBudgetRules should include the
-    // rule.
     await t.run(async (ctx) =>
       ctx.db.insert("finance_transactions", {
         userId: ownerId,
@@ -93,13 +103,30 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
     const ruleIds = (rows as Array<{ ruleId: Id<"finance_budget_rules"> }>).map(
       (r) => r.ruleId,
     );
-    expect(ruleIds).toContain(ruleId);
+    expect(ruleIds).not.toContain(ruleId);
+
+    // The grantee still sees their own rule (sanity check).
+    const asGranteeRows = await asGrantee.query(
+      api.finance.budgetRules.listBudgetRules,
+      { scope: "all" },
+    );
+    const granteeRuleIds = (
+      asGranteeRows as Array<{ ruleId: Id<"finance_budget_rules"> }>
+    ).map((r) => r.ruleId);
+    expect(granteeRuleIds).toContain(ruleId);
   });
 
   it("owner does NOT see a grantee's rule for a category used only on a private account", async () => {
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    // PR — dedicated budgets: each user needs an active budget.
+    await t.run(async (ctx) => {
+      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(ownerId, { activeBudgetId: ob });
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(granteeId, { activeBudgetId: gb });
+    });
     const sharedAccountId = await t.run(async (ctx) =>
       ctx.db.insert("finance_accounts", {
         userId: ownerId,
@@ -191,6 +218,13 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    // PR — dedicated budgets: each user needs an active budget.
+    await t.run(async (ctx) => {
+      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(ownerId, { activeBudgetId: ob });
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(granteeId, { activeBudgetId: gb });
+    });
     const sharedAccountId = await t.run(async (ctx) =>
       ctx.db.insert("finance_accounts", {
         userId: ownerId,
@@ -258,6 +292,13 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    // PR — dedicated budgets: each user needs an active budget.
+    await t.run(async (ctx) => {
+      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(ownerId, { activeBudgetId: ob });
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(granteeId, { activeBudgetId: gb });
+    });
     const sharedAccountId = await t.run(async (ctx) =>
       ctx.db.insert("finance_accounts", {
         userId: ownerId,

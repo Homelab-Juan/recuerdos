@@ -78,6 +78,35 @@ async function insertActiveGrant(
   );
 }
 
+/**
+ * PR — dedicated budgets: each user needs an active budget for
+ * the engine filter.
+ */
+async function activateBudgetsForBoth(
+  t: ReturnType<typeof convexTest>,
+  ownerId: Id<"users">,
+  granteeId: Id<"users">,
+): Promise<void> {
+  await t.run(async (ctx) => {
+    const ob = await ctx.db.insert("finance_budgets", {
+      userId: ownerId,
+      name: "Owner budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(ownerId, { activeBudgetId: ob });
+    const gb = await ctx.db.insert("finance_budgets", {
+      userId: granteeId,
+      name: "Grantee budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(granteeId, { activeBudgetId: gb });
+  });
+}
+
 async function insertTransaction(
   t: ReturnType<typeof convexTest>,
   args: {
@@ -122,6 +151,7 @@ describe("presupuestoEngine loaders: owner-side visibility (PR 5)", () => {
     const t = convexTest({ schema, modules });
     const ownerId = await insertUser(t);
     const granteeId = await insertUser(t);
+    await activateBudgetsForBoth(t, ownerId, granteeId);
     const sharedAccountId = await insertAccount(t, {
       userId: ownerId,
       name: "Shared",
@@ -185,10 +215,15 @@ describe("presupuestoEngine loaders: owner-side visibility (PR 5)", () => {
     expect(targetRow?.pending).toBeGreaterThanOrEqual(-200);
   });
 
-  it("owner sees bubbles driven by a grantee's budget rule on the shared account", async () => {
+  it("owner does NOT see bubbles driven by a grantee's budget rule on the shared account (rules are budget-scoped)", async () => {
+    // PR — dedicated budgets: the grantee's rule lives in the
+    // grantee's budget. The owner has their own active budget
+    // and does not see the grantee's rule. To share, the grantee
+    // must share their budget (PR 3).
     const t = convexTest({ schema, modules });
     const ownerId = await insertUser(t);
     const granteeId = await insertUser(t);
+    await activateBudgetsForBoth(t, ownerId, granteeId);
     const sharedAccountId = await insertAccount(t, {
       userId: ownerId,
       name: "Shared",
@@ -226,10 +261,19 @@ describe("presupuestoEngine loaders: owner-side visibility (PR 5)", () => {
       },
     );
 
-    const nominaRows = view.rows.filter(
+    // The owner has their own active budget with no rules on
+    // this category, so the engine returns an empty view.
+    expect(view.isEmpty).toBe(true);
+
+    // The grantee sees the rule in their own view.
+    const granteeView = await asGrantee.query(
+      api.finance.presupuestoEngine.getPillarBubbleView,
+      { monthKey: "2026-06", scope: "all" },
+    );
+    const nominaRows = granteeView.rows.filter(
       (r) => !r.isContainer && r.pillar === "expense" && r.categoryId === granteesCategoryId,
     );
     expect(nominaRows.length).toBeGreaterThan(0);
-    expect(view.totalsByPillar.expense.planned).toBeGreaterThanOrEqual(350);
+    expect(granteeView.totalsByPillar.expense.planned).toBeGreaterThanOrEqual(350);
   });
 });

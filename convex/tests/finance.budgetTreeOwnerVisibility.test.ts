@@ -78,6 +78,35 @@ async function insertActiveGrant(
   );
 }
 
+/**
+ * PR — dedicated budgets: each user needs an active budget for
+ * the engine filter.
+ */
+async function activateBudgetsForBoth(
+  t: ReturnType<typeof convexTest>,
+  ownerId: Id<"users">,
+  granteeId: Id<"users">,
+): Promise<void> {
+  await t.run(async (ctx) => {
+    const ob = await ctx.db.insert("finance_budgets", {
+      userId: ownerId,
+      name: "Owner budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(ownerId, { activeBudgetId: ob });
+    const gb = await ctx.db.insert("finance_budgets", {
+      userId: granteeId,
+      name: "Grantee budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(granteeId, { activeBudgetId: gb });
+  });
+}
+
 async function insertTransaction(
   t: ReturnType<typeof convexTest>,
   args: {
@@ -105,10 +134,16 @@ async function insertTransaction(
 }
 
 describe("budgetTree: owner-side visibility (PR 6)", () => {
-  it("owner sees the grantee's rule on the shared account's category", async () => {
+  it("owner does NOT see the grantee's rule on the shared account's category (rules are budget-scoped)", async () => {
+    // PR — dedicated budgets: rules are now budget-scoped. A
+    // grantee-created rule lives in the grantee's budget. The
+    // owner (who has a different active budget) does not see it
+    // through the engine. To share a rule with the owner, the
+    // grantee must share their budget (PR 3).
     const t = convexTest({ schema, modules });
     const ownerId = await insertUser(t);
     const granteeId = await insertUser(t);
+    await activateBudgetsForBoth(t, ownerId, granteeId);
     const sharedAccountId = await insertAccount(t, {
       userId: ownerId,
       name: "Shared",
@@ -143,7 +178,21 @@ describe("budgetTree: owner-side visibility (PR 6)", () => {
       scope: "all",
     });
 
-    const node = tree.byCategoryId[granteesCategoryId];
+    // The owner has their own active budget with no rules on
+    // this category, so the rule's planned amount is NOT in
+    // the owner's tree. The category may still appear (because
+    // of the owner's transaction on it), but with planned = 0.
+    const ownerNode = tree.byCategoryId[granteesCategoryId];
+    if (ownerNode) {
+      expect(ownerNode.planned).toBe(0);
+    }
+
+    // The grantee sees the rule in their own tree.
+    const granteeTree = await asGrantee.query(
+      api.finance.budgetTree.getBudgetTree,
+      { monthKey: "2026-06", scope: "all" },
+    );
+    const node = granteeTree.byCategoryId[granteesCategoryId];
     expect(node).toBeTruthy();
     // The budget tree negates planned for the expense pillar
     // (line 389: sign = r.pillar === "expense" ? -1 : 1). So
@@ -155,6 +204,7 @@ describe("budgetTree: owner-side visibility (PR 6)", () => {
     const t = convexTest({ schema, modules });
     const ownerId = await insertUser(t);
     const granteeId = await insertUser(t);
+    await activateBudgetsForBoth(t, ownerId, granteeId);
     const sharedAccountId = await insertAccount(t, {
       userId: ownerId,
       name: "Shared",
@@ -272,6 +322,7 @@ describe("budgetTree: owner-side visibility (PR 6)", () => {
     const t = convexTest({ schema, modules });
     const ownerId = await insertUser(t);
     const granteeId = await insertUser(t);
+    await activateBudgetsForBoth(t, ownerId, granteeId);
     const sharedAccountId = await insertAccount(t, {
       userId: ownerId,
       name: "Shared",

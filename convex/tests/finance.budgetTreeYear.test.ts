@@ -19,6 +19,7 @@ async function setup(
 ): Promise<{
   userId: Id<"users">;
   accountId: Id<"finance_accounts">;
+  budgetId: Id<"finance_budgets">;
 }> {
   const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
   const accountId = await t.run(async (ctx) =>
@@ -34,7 +35,18 @@ async function setup(
       updatedAt: 0,
     }),
   );
-  return { userId, accountId };
+  const budgetId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("finance_budgets", {
+      userId,
+      name: "Test budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(userId, { activeBudgetId: id });
+    return id;
+  });
+  return { userId, accountId, budgetId };
 }
 
 async function insertCategory(
@@ -383,6 +395,26 @@ describe("getBudgetTreeForYear — shared scope dedup", () => {
   }> {
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    // PR — dedicated budgets: both users need an active budget
+    // for the engine filter.
+    await t.run(async (ctx) => {
+      const ob = await ctx.db.insert("finance_budgets", {
+        userId: ownerId,
+        name: "Owner budget",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      });
+      await ctx.db.patch(ownerId, { activeBudgetId: ob });
+      const gb = await ctx.db.insert("finance_budgets", {
+        userId: granteeId,
+        name: "Grantee budget",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      });
+      await ctx.db.patch(granteeId, { activeBudgetId: gb });
+    });
     const accountId = await t.run(async (ctx) =>
       ctx.db.insert("finance_accounts", {
         userId: ownerId,

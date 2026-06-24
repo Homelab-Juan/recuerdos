@@ -18,6 +18,7 @@ async function setup(
 ): Promise<{
   userId: Id<"users">;
   categoryId: Id<"finance_categories">;
+  budgetId: Id<"finance_budgets">;
 }> {
   const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
   const categoryId = await t.run(async (ctx) =>
@@ -29,7 +30,18 @@ async function setup(
       updatedAt: 0,
     }),
   );
-  return { userId, categoryId };
+  const budgetId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("finance_budgets", {
+      userId,
+      name: "Test budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(userId, { activeBudgetId: id });
+    return id;
+  });
+  return { userId, categoryId, budgetId };
 }
 
 describe("finance_budget_rules CRUD (PR 5)", () => {
@@ -261,6 +273,27 @@ describe("finance_budget_rules write delegation (grants)", () => {
         grantedAt: 0,
       }),
     );
+    // PR — dedicated budgets: both users need an active budget
+    // (owner for createBudgetRule, grantee for the engine
+    // filter).
+    await t.run(async (ctx) => {
+      const ob = await ctx.db.insert("finance_budgets", {
+        userId: ownerId,
+        name: "Owner budget",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      });
+      await ctx.db.patch(ownerId, { activeBudgetId: ob });
+      const gb = await ctx.db.insert("finance_budgets", {
+        userId: granteeId,
+        name: "Grantee budget",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      });
+      await ctx.db.patch(granteeId, { activeBudgetId: gb });
+    });
     return { ownerId, granteeId, categoryId };
   }
 

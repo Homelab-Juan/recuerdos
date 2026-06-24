@@ -88,6 +88,7 @@ import type * as social_grantLookups from "../social/grantLookups.js";
 import type * as social_grants from "../social/grants.js";
 import type * as social_groups from "../social/groups.js";
 import type * as social_revocations from "../social/revocations.js";
+import type * as tests_testBudgetHelpers from "../tests/testBudgetHelpers.js";
 import type * as users from "../users.js";
 import type * as workout_calendar from "../workout/calendar.js";
 import type * as workout_helpers from "../workout/helpers.js";
@@ -184,6 +185,7 @@ declare const fullApi: ApiFromModules<{
   "social/grants": typeof social_grants;
   "social/groups": typeof social_groups;
   "social/revocations": typeof social_revocations;
+  "tests/testBudgetHelpers": typeof tests_testBudgetHelpers;
   users: typeof users;
   "workout/calendar": typeof workout_calendar;
   "workout/helpers": typeof workout_helpers;

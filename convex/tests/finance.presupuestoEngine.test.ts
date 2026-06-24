@@ -20,6 +20,7 @@ async function setup(
   categoryId: Id<"finance_categories">;
   accountId: Id<"finance_accounts">;
   savingsAccountId: Id<"finance_accounts">;
+  budgetId: Id<"finance_budgets">;
 }> {
   const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
   const categoryId = await t.run(async (ctx) =>
@@ -57,7 +58,18 @@ async function setup(
       updatedAt: 0,
     }),
   );
-  return { userId, categoryId, accountId, savingsAccountId };
+  const budgetId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("finance_budgets", {
+      userId,
+      name: "Test budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(userId, { activeBudgetId: id });
+    return id;
+  });
+  return { userId, categoryId, accountId, savingsAccountId, budgetId };
 }
 
 async function asUser(
@@ -227,6 +239,11 @@ describe("presupuesto engine (PR 3)", () => {
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    // PR — dedicated budgets: grant the grantee an active budget.
+    await t.run(async (ctx) => {
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(granteeId, { activeBudgetId: gb });
+    });
     const categoryId = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
         userId: ownerId,
@@ -429,6 +446,11 @@ describe("getPillarBubbleView — shared scope dedup", () => {
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    // PR — dedicated budgets: grant the grantee an active budget.
+    await t.run(async (ctx) => {
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      await ctx.db.patch(granteeId, { activeBudgetId: gb });
+    });
     const accountId = await t.run(async (ctx) =>
       ctx.db.insert("finance_accounts", {
         userId: ownerId,

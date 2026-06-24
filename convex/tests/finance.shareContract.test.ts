@@ -16,6 +16,25 @@ const modules = import.meta.glob([
 async function setupAccountGrantFixture(t: ReturnType<typeof convexTest>) {
   const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
   const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+  // PR — dedicated budgets: both users need an active budget.
+  await t.run(async (ctx) => {
+    const ob = await ctx.db.insert("finance_budgets", {
+      userId: ownerId,
+      name: "Owner budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(ownerId, { activeBudgetId: ob });
+    const gb = await ctx.db.insert("finance_budgets", {
+      userId: granteeId,
+      name: "Grantee budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(granteeId, { activeBudgetId: gb });
+  });
   const accountId = await t.run(async (ctx) =>
     ctx.db.insert("finance_accounts", {
       userId: ownerId,
@@ -58,6 +77,25 @@ async function setupAccountGrantFixture(t: ReturnType<typeof convexTest>) {
 async function setupCategoryGrantFixture(t: ReturnType<typeof convexTest>) {
   const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
   const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+  // PR — dedicated budgets: both users need an active budget.
+  await t.run(async (ctx) => {
+    const ob = await ctx.db.insert("finance_budgets", {
+      userId: ownerId,
+      name: "Owner budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(ownerId, { activeBudgetId: ob });
+    const gb = await ctx.db.insert("finance_budgets", {
+      userId: granteeId,
+      name: "Grantee budget",
+      isDeleted: false,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.patch(granteeId, { activeBudgetId: gb });
+  });
   const categoryId = await t.run(async (ctx) =>
     ctx.db.insert("finance_categories", {
       userId: ownerId,

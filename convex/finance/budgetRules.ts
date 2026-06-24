@@ -168,6 +168,15 @@ export const createBudgetRule = mutation({
     // 'yearly'; ignored otherwise.
     monthOfYear: v.optional(v.number()),
     groupId: v.optional(v.id("finance_groups")),
+    /**
+     * The budget this rule belongs to. When omitted, the user's
+     * `users.activeBudgetId` is used. The mutation refuses to
+     * create a rule if neither is set — every rule must be owned
+     * by a budget, otherwise it's invisible to the engine. The
+     * UI guides the user to activate a budget before allowing
+     * rule creation; this guard is the server-side backstop.
+     */
+    budgetId: v.optional(v.id("finance_budgets")),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -212,6 +221,29 @@ export const createBudgetRule = mutation({
       }
     }
 
+    // Resolve the rule's budget. If the caller didn't pass one,
+    // use the user's active. If neither is set, refuse — the
+    // engine would create an unbudgeted rule that no view
+    // surfaces. The UI shows an empty state and a "Create
+    // budget" CTA before the user can reach the rule form.
+    let budgetId = args.budgetId ?? null;
+    if (!budgetId) {
+      const user = await ctx.db.get(userId);
+      budgetId = user?.activeBudgetId ?? null;
+    }
+    if (!budgetId) {
+      throw new Error(
+        "No tienes un presupuesto activo. Activa uno antes de crear reglas.",
+      );
+    }
+    const budget = await ctx.db.get(budgetId);
+    if (!budget || budget.isDeleted) {
+      throw new Error("Presupuesto no encontrado");
+    }
+    if (budget.userId !== userId) {
+      throw new Error("Sin acceso al presupuesto");
+    }
+
     // one_month rules are anchored to a specific month. Default to
     // the current month when the caller doesn't supply one.
     const monthKey = args.kind === "one_month"
@@ -219,11 +251,14 @@ export const createBudgetRule = mutation({
       : undefined;
 
     // Idempotency: if there's already an active rule for this
-    // (user, category, pillar, kind), return it. For yearly
-    // rules, treat a row with the same `monthOfYear` as the
-    // same rule — a yearly rule anchored to August is a
-    // different budget from one anchored to March, so an
-    // existing August rule must NOT block a new March rule.
+    // (user, category, pillar, kind) IN THE SAME BUDGET, return
+    // it. For yearly rules, treat a row with the same
+    // `monthOfYear` as the same rule — a yearly rule anchored
+    // to August is a different budget from one anchored to
+    // March, so an existing August rule must NOT block a new
+    // March rule. The idempotency is scoped to the budget so
+    // that the same category/pillar/kind can exist in two
+    // different budgets without colliding.
     const existing = await findActiveRule(
       ctx,
       userId,
@@ -234,13 +269,14 @@ export const createBudgetRule = mutation({
         ? args.monthOfYear
         : undefined,
     );
-    if (existing) return { id: existing._id };
+    if (existing && existing.budgetId === budgetId) return { id: existing._id };
 
     const now = Date.now();
     const id = await ctx.db.insert("finance_budget_rules", {
       userId,
       groupId: args.groupId,
       categoryId: args.categoryId,
+      budgetId,
       pillar: args.pillar,
       kind: args.kind,
       ...(args.amount !== undefined ? { amount: args.amount } : {}),
@@ -669,6 +705,15 @@ export const listBudgetRules = query({
     groupId: v.optional(v.id("finance_groups")),
     pillar: v.optional(financePillarValidator),
     categoryId: v.optional(v.id("finance_categories")),
+    /**
+     * Filter by `budgetId`. When omitted, the user's active
+     * budget (`users.activeBudgetId`) is used. Pass an explicit
+     * value to scope the list to a specific budget (e.g. the
+     * Presupuesto tab passes the active so the user sees the
+     * rules of whichever budget they have activated). When the
+     * active is null, the list is empty.
+     */
+    budgetId: v.optional(v.id("finance_budgets")),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -680,6 +725,15 @@ export const listBudgetRules = query({
       userGroupIds,
     );
     const visibleCategoryIdSet = new Set(visibleCategoryIds);
+    // Resolve the budget filter. If the caller didn't pass one,
+    // use the user's active. If neither is set, the list is
+    // empty (the user has not activated a budget).
+    let budgetIdFilter: Id<"finance_budgets"> | null = args.budgetId ?? null;
+    if (!budgetIdFilter) {
+      const user = await ctx.db.get(userId);
+      budgetIdFilter = user?.activeBudgetId ?? null;
+    }
+    if (!budgetIdFilter) return [];
     const all = await ctx.db.query("finance_budget_rules").take(MAX_SCOPED_QUERY_ROWS);
     const owned = all
       .filter((r) => !r.isDeleted)
@@ -695,6 +749,12 @@ export const listBudgetRules = query({
           (r.groupId && userGroupIds.includes(r.groupId)) ||
           (r.categoryId !== undefined && visibleCategoryIdSet.has(r.categoryId)),
       )
+      // Active-budget filter: only rules in the requested
+      // budget are surfaced. Rules with `budgetId === null`
+      // (unbudgeted) are invisible; rules with `budgetId ===
+      // undefined` (legacy data, pre-feature) are surfaced for
+      // backward-compat (matches `getBudgetTree`).
+      .filter((r) => r.budgetId === undefined || r.budgetId === budgetIdFilter)
       .filter((r) => (args.pillar ? r.pillar === args.pillar : true))
       .filter((r) => (args.categoryId ? r.categoryId === args.categoryId : true))
       .map((r) => ({

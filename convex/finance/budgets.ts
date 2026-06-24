@@ -64,18 +64,50 @@ export const getActiveBudget = query({
   args: {},
   handler: async (ctx): Promise<Doc<"finance_budgets"> | null> => {
     const userId = await requireAuth(ctx);
-    const user = await ctx.db.get(userId);
-    if (!user || !user.activeBudgetId) return null;
-    const budget = await ctx.db.get(user.activeBudgetId);
-    if (!budget || budget.isDeleted) return null;
-    // Defensive: a budget from another user is never the caller's
-    // active. (The field is on the user's row so this is paranoid,
-    // but cheap and removes a footgun if the field is ever
-    // reassigned by an admin path.)
-    if (budget.userId !== userId) return null;
-    return budget;
+    return await loadActiveBudgetDoc(ctx, userId);
   },
 });
+
+/**
+ * Returns the user's active budget id (the referenced
+ * `finance_budgets` row's `_id`). Used by the engine queries
+ * (`getBudgetTree`, `getPillarBubbleView`, `getBudgetTreeForYear`)
+ * to filter rules by `budgetId` without doing a full doc fetch. The
+ * engine calls this when the caller didn't pass an explicit
+ * `budgetId` arg.
+ *
+ * Returns null when the user has no active, the active was
+ * soft-deleted, or the active belongs to another user (paranoid
+ * check; the field is on the user's row so this is normally
+ * impossible). When null, the engine returns an empty tree +
+ * `isEmpty: true`.
+ */
+export const getActiveBudgetId = query({
+  args: {},
+  handler: async (
+    ctx,
+  ): Promise<Id<"finance_budgets"> | null> => {
+    const userId = await requireAuth(ctx);
+    const budget = await loadActiveBudgetDoc(ctx, userId);
+    return budget ? budget._id : null;
+  },
+});
+
+async function loadActiveBudgetDoc(
+  ctx: { db: any },
+  userId: Id<"users">,
+): Promise<Doc<"finance_budgets"> | null> {
+  const user = await ctx.db.get(userId);
+  if (!user || !user.activeBudgetId) return null;
+  const budget = await ctx.db.get(user.activeBudgetId);
+  if (!budget || budget.isDeleted) return null;
+  // Defensive: a budget from another user is never the caller's
+  // active. (The field is on the user's row so this is paranoid,
+  // but cheap and removes a footgun if the field is ever
+  // reassigned by an admin path.)
+  if (budget.userId !== userId) return null;
+  return budget;
+}
 
 /**
  * Returns a single budget by id. The caller can see it if they own

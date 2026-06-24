@@ -93,6 +93,17 @@ export type BudgetTree = {
     * month. Mirror of `incomeCategoryIds` for the expense side.
     */
   expenseCategoryIds: string[];
+   /**
+    * True when the engine produced no nodes. Two reasons:
+    * (a) the user has no active budget (`activeBudgetId` is
+    * null or the referenced budget was archived), in which
+    * case the UI should show the "no active budget" empty
+    * state; (b) the user has an active budget but it has no
+    * rules for this month, in which case the UI should show
+    * the "no rules" empty state. The UI checks
+    * `getActiveBudget` separately to distinguish the two.
+    */
+   isEmpty: boolean;
 };
 
 /**
@@ -126,6 +137,13 @@ export const getBudgetTree = query({
       v.literal("shared"),
     ),
     groupId: v.optional(v.id("finance_groups")),
+    /**
+     * The budget the engine should read rules from. When omitted,
+     * the engine reads the user's `users.activeBudgetId` (the
+     * "active budget" choice). When the active is null, the engine
+     * returns an empty tree + `isEmpty: true`.
+     */
+    budgetId: v.optional(v.id("finance_budgets")),
   },
   handler: async (ctx, args): Promise<BudgetTree> => {
     const userId = await requireAuth(ctx);
@@ -136,7 +154,10 @@ export const getBudgetTree = query({
     const today = new Date();
     const todayKey = today.toISOString().slice(0, 10);
 
-    const data = await loadTreeData(ctx, userId, userGroupIds, scope);
+    const budgetId = args.budgetId ?? (await getActiveBudgetIdInternal(ctx, userId));
+    if (!budgetId) return emptyTree(args.monthKey);
+
+    const data = await loadTreeData(ctx, userId, userGroupIds, scope, budgetId);
     return buildTreeForMonth(data, args.monthKey, today, todayKey);
   },
 });
@@ -162,6 +183,7 @@ export const getBudgetTreeForYear = query({
       v.literal("shared"),
     ),
     groupId: v.optional(v.id("finance_groups")),
+    budgetId: v.optional(v.id("finance_budgets")),
   },
   handler: async (ctx, args): Promise<BudgetYearGrid> => {
     const userId = await requireAuth(ctx);
@@ -180,7 +202,17 @@ export const getBudgetTreeForYear = query({
     const today = new Date();
     const todayKey = today.toISOString().slice(0, 10);
 
-    const data = await loadTreeData(ctx, userId, userGroupIds, scope);
+    const budgetId = args.budgetId ?? (await getActiveBudgetIdInternal(ctx, userId));
+    if (!budgetId) {
+      return {
+        year: args.year,
+        today: todayKey,
+        months,
+        byMonth: Object.fromEntries(months.map((m) => [m, emptyTree(m)])),
+      };
+    }
+
+    const data = await loadTreeData(ctx, userId, userGroupIds, scope, budgetId);
 
     const byMonth: Record<string, BudgetTree> = {};
     for (const monthKey of months) {
@@ -218,10 +250,11 @@ async function loadTreeData(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   scope: ScopeArgs,
+  budgetId: Id<"finance_budgets">,
 ): Promise<TreeData> {
   const [rules, goals, allTransactions, accounts, categories, recurrings, sharedSnapshots] =
     await Promise.all([
-      loadActiveRules(ctx, userId, userGroupIds, scope),
+      loadActiveRules(ctx, userId, userGroupIds, scope, budgetId),
       loadActiveGoals(ctx, userId, userGroupIds, scope),
       loadAllTransactions(ctx, userId, userGroupIds, scope),
       loadAccounts(ctx, userId, userGroupIds, scope),
@@ -230,6 +263,24 @@ async function loadTreeData(
       loadSharedFinanceSnapshots(ctx, userId, scope),
     ]);
   return { rules, goals, allTransactions, accounts, categories, recurrings, sharedSnapshots };
+}
+
+/**
+ * Internal helper: reads the user's active budget id without going
+ * through the public `getActiveBudgetId` query (which is a separate
+ * function registration). The engine and other internal loaders
+ * call this when they need the id.
+ */
+async function getActiveBudgetIdInternal(
+  ctx: any,
+  userId: Id<"users">,
+): Promise<Id<"finance_budgets"> | null> {
+  const user = await ctx.db.get(userId);
+  if (!user || !user.activeBudgetId) return null;
+  const budget = await ctx.db.get(user.activeBudgetId);
+  if (!budget || budget.isDeleted) return null;
+  if (budget.userId !== userId) return null;
+  return budget._id;
 }
 
 /**
@@ -669,6 +720,7 @@ function buildTreeForMonth(
     byCategoryId,
     incomeCategoryIds: Array.from(incomeCategoryIds),
     expenseCategoryIds: Array.from(expenseCategoryIds),
+    isEmpty: nodes.length === 0,
   };
 }
 
@@ -751,10 +803,21 @@ async function loadActiveRules(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
+  budgetId: Id<"finance_budgets">,
 ): Promise<Doc<"finance_budget_rules">[]> {
   // Owner-side visibility: include rules whose target category
   // is in the visible-category set. Mirrors the
   // presupuestoEngine + listBudgetRules fixes.
+  //
+  // Active-budget filter: a rule surfaces if its `budgetId`
+  // matches the active budget. A rule with `budgetId === null`
+  // (explicitly unbudgeted — e.g. its budget was archived via
+  // `archiveBudget`) is invisible. A rule with `budgetId ===
+  // undefined` (legacy data, pre-feature) is also surfaced: the
+  // field is optional and not every existing row has it; the
+  // migration-friendly behavior is to keep showing such rows
+  // until they're explicitly assigned. The filter below is the
+  // single source of truth for this semantic.
   const visibleCategoryIds = await loadUserVisibleCategoryIds(
     ctx,
     userId,
@@ -767,6 +830,7 @@ async function loadActiveRules(
     (r: Doc<"finance_budget_rules">) =>
       !r.isDeleted &&
       r.isActive &&
+      (r.budgetId === undefined || r.budgetId === budgetId) &&
       (r.userId === userId ||
         (r.groupId && userGroupIds.includes(r.groupId)) ||
         (r.categoryId !== undefined && visibleCategorySet.has(r.categoryId))),
@@ -954,5 +1018,6 @@ function emptyTree(monthKey: string): BudgetTree {
     byCategoryId: {},
     incomeCategoryIds: [],
     expenseCategoryIds: [],
+    isEmpty: true,
   };
 }

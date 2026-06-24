@@ -74,6 +74,7 @@ export {
 export {
   listBudgets,
   getActiveBudget,
+  getActiveBudgetId,
   getBudget,
   createBudget,
   updateBudget,
