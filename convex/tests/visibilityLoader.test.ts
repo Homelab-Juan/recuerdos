@@ -54,12 +54,14 @@ async function insertCategory(
     groupId?: Id<"finance_groups">;
     name?: string;
     isDeleted?: boolean;
+    parentIds?: Id<"finance_categories">[];
   },
 ): Promise<Id<"finance_categories">> {
   return await t.run(async (ctx) =>
     ctx.db.insert("finance_categories", {
       userId: args.userId,
       ...(args.groupId ? { groupId: args.groupId } : {}),
+      ...(args.parentIds ? { parentIds: args.parentIds } : {}),
       name: args.name ?? "Test category",
       isDeleted: args.isDeleted ?? false,
       createdAt: 0,
@@ -688,5 +690,122 @@ describe("visibilityLoader: loadUserVisibleCategoryIds", () => {
     );
 
     expect(ids).not.toContain(privateCategoryId);
+  });
+
+  it("includes the parent of a visible category (orphan-aware parent walk)", async () => {
+    // The dev-DB scenario: A sees a child category ("Gasolina",
+    // child of "Coche") used on a shared account. The parent
+    // ("Coche") is owned by the grantee, lives on the grantee's
+    // private account, and is NOT in A's visible set otherwise.
+    // Without the parent walk, the categories view renders
+    // "Gasolina" as an orphan leaf. With the walk, the parent
+    // "Coche" is also visible so the tree renders correctly.
+    const t = convexTest({ schema, modules });
+    const ownerId = await insertUser(t);
+    const granteeId = await insertUser(t);
+    const sharedAccountId = await insertAccount(t, {
+      userId: ownerId,
+      name: "Shared",
+    });
+    const parentCategoryId = await insertCategory(t, {
+      userId: granteeId,
+      name: "Coche",
+    });
+    const childCategoryId = await insertCategory(t, {
+      userId: granteeId,
+      name: "Gasolina",
+      parentIds: [parentCategoryId],
+    });
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: sharedAccountId,
+    });
+    // Child is used on the shared account (recurring), so it's
+    // in the visible set. Parent is only included because of
+    // the parent walk.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId: granteeId,
+        accountId: sharedAccountId,
+        categoryId: childCategoryId,
+        name: "Recurring",
+        amount: 50,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 1,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const ids = await t.run(async (ctx) =>
+      loadUserVisibleCategoryIds(ctx, ownerId, []),
+    );
+
+    expect(ids).toContain(childCategoryId);
+    expect(ids).toContain(parentCategoryId);
+  });
+
+  it("walks multiple levels up the parent chain", async () => {
+    // Grandparent → parent → grandchild. The grandchild is
+    // visible (used on a shared account). The parent and
+    // grandparent should also be visible via the chain.
+    const t = convexTest({ schema, modules });
+    const ownerId = await insertUser(t);
+    const granteeId = await insertUser(t);
+    const sharedAccountId = await insertAccount(t, {
+      userId: ownerId,
+      name: "Shared",
+    });
+    const grandparentCategoryId = await insertCategory(t, {
+      userId: granteeId,
+      name: "Grandparent",
+    });
+    const parentCategoryId = await insertCategory(t, {
+      userId: granteeId,
+      name: "Parent",
+      parentIds: [grandparentCategoryId],
+    });
+    const grandchildCategoryId = await insertCategory(t, {
+      userId: granteeId,
+      name: "Grandchild",
+      parentIds: [parentCategoryId],
+    });
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: sharedAccountId,
+    });
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId: granteeId,
+        accountId: sharedAccountId,
+        categoryId: grandchildCategoryId,
+        name: "Recurring",
+        amount: 25,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 1,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const ids = await t.run(async (ctx) =>
+      loadUserVisibleCategoryIds(ctx, ownerId, []),
+    );
+
+    expect(ids).toContain(grandchildCategoryId);
+    expect(ids).toContain(parentCategoryId);
+    expect(ids).toContain(grandparentCategoryId);
   });
 });

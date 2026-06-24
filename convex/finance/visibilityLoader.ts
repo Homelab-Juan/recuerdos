@@ -159,7 +159,54 @@ export async function loadUserVisibleCategoryIds(
     if (r.categoryId) ids.add(r.categoryId);
   }
 
+  // Walk up the parent chain. The user can see a category
+  // (because it's used on a visible account) only if its parent
+  // (if any) is also visible — otherwise the categories view
+  // shows an orphan leaf with no parent row. The dev-DB scenario
+  // is the canonical case: the owner of a shared account sees
+  // B's "Gasolina" / "Prestamo coche" (children of "Coche") and
+  // "Alquiler Cuenca" / "Hipoteca Cuenca" (children of
+  // "Calderon"). Without the parent walk, the owner sees the
+  // leaves but not the parents, and the categories view renders
+  // them as orphan rows with no subcategory context.
+  //
+  // Bounded by the depth of the category tree (typically 1-3
+  // levels). Cycles and missing parents are defensively guarded.
+  await expandWithAncestors(ctx, ids);
+
   return Array.from(ids);
+}
+
+/**
+ * For each id in `ids`, walk the parent chain and add every
+ * ancestor that's reachable via `parentIds[0]`. Stops when:
+ *  - a parent is already in `ids` (no work to do)
+ *  - a parent is not a valid category id (defensive)
+ *  - a cycle is detected (defensive)
+ *
+ * Bounded by `MAX_SCOPED_QUERY_ROWS` lookups per call, which is
+ * far more than any realistic category tree depth.
+ */
+async function expandWithAncestors(
+  ctx: QueryCtx,
+  ids: Set<Id<"finance_categories">>,
+): Promise<void> {
+  if (ids.size === 0) return;
+  const visited = new Set<Id<"finance_categories">>();
+  const queue: Id<"finance_categories">[] = Array.from(ids);
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const cat = await ctx.db.get(id);
+    if (!cat) continue;
+    const parents = cat.parentIds ?? [];
+    if (parents.length === 0) continue;
+    const parentId = parents[0];
+    if (ids.has(parentId) || visited.has(parentId)) continue;
+    ids.add(parentId);
+    queue.push(parentId);
+  }
 }
 
 /**
