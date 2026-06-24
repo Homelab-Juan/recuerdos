@@ -2,7 +2,7 @@ import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
-import { Body, Button, ScrollableNav } from '@/ui/components';
+import { Body, EmptyState, ScrollableNav } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -275,29 +275,12 @@ export function PresupuestoScreen() {
   }, []);
 
   const emptyEngineState = (
-    <View
-      style={[
-        styles.emptyStateContainer,
-        { borderColor: colors.border, backgroundColor: colors.card },
-      ]}
-    >
-      <Body style={styles.emptyStateTitle}>{t('finance.no_active_budget')}</Body>
-      <Body color="subtext" style={styles.emptyStateHint}>
-        {t('finance.no_active_budget_hint')}
-      </Body>
-      <View style={styles.emptyStateActions}>
-        <Button
-          variant="primary"
-          label={t('finance.no_active_budget_cta_create')}
-          onPress={() => setTab('presupuesto')}
-        />
-        <Button
-          variant="secondary"
-          label={t('finance.no_active_budget_cta_go')}
-          onPress={() => setTab('presupuesto')}
-        />
-      </View>
-    </View>
+    <EmptyState
+      title={t('finance.no_active_budget')}
+      description={t('finance.no_active_budget_hint')}
+      actionLabel={t('finance.no_active_budget_cta_go')}
+      onAction={() => setTab('presupuesto')}
+    />
   );
 
   const bubblesContent = (
@@ -507,28 +490,6 @@ const styles = StyleSheet.create({
   subTabLabel: {
     fontWeight: '600',
     fontSize: 13,
-  },
-  emptyStateContainer: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 24,
-    gap: 12,
-    alignItems: 'center',
-    marginTop: 16,
-  },
-  emptyStateTitle: {
-    fontWeight: '700',
-    fontSize: 17,
-    textAlign: 'center',
-  },
-  emptyStateHint: {
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  emptyStateActions: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
   },
 });
 

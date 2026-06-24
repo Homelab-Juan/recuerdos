@@ -90,12 +90,14 @@ function CreateBudgetModal({
             label={t('common.cancel')}
             onPress={onClose}
             disabled={busy}
+            fullWidth={false}
           />
           <Button
             variant="primary"
             label={t('common.create')}
             onPress={handleCreate}
             disabled={busy || name.trim().length === 0}
+            fullWidth={false}
           />
         </View>
       </View>
@@ -191,12 +193,14 @@ function BudgetSettingsModal({
             label={t('common.cancel')}
             onPress={onClose}
             disabled={busy}
+            fullWidth={false}
           />
           <Button
             variant="primary"
             label={t('common.save')}
             onPress={handleSave}
             disabled={busy || name.trim().length === 0}
+            fullWidth={false}
           />
         </View>
         <Pressable
@@ -257,6 +261,7 @@ export function PresupuestoTabContent() {
             variant="primary"
             label={t('finance.budget_create')}
             onPress={() => setCreateOpen(true)}
+            fullWidth={false}
           />
         </View>
       ) : (
@@ -334,6 +339,7 @@ export function PresupuestoTabContent() {
             variant="primary"
             label={t('finance.budget_create')}
             onPress={() => setCreateOpen(true)}
+            fullWidth={false}
           />
         </View>
       )}
