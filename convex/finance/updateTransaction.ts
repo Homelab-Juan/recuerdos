@@ -22,6 +22,7 @@ import {
   type FinanceTransactionData,
   type FinanceTransactionKind
 } from "./transactionHelpers";
+import { isValidHHMM } from "./validators";
 
 export const updateTransaction = mutation({
   args: {
@@ -50,12 +51,23 @@ export const updateTransaction = mutation({
     externalRef: v.optional(v.union(v.string(), v.null())),
     tags: v.optional(v.array(v.string())),
     receiptPath: v.optional(v.union(v.string(), v.null())),
+    // Wall-clock time-of-day (HH:mm). `null` clears the field, a
+    // valid string sets it, and `undefined` (omitted) leaves the
+    // existing value untouched. Validated in the handler.
+    transactionTime: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const current = await ctx.db.get(args.transactionId);
     if (!current || current.deletedAt) throw new Error("Movimiento no encontrada");
+
+    // Validate transactionTime up front so a bad value fails before
+    // we touch the doc. The same validator is shared with the
+    // createTransaction mutation and the form hook.
+    if (args.transactionTime !== undefined && args.transactionTime !== null && !isValidHHMM(args.transactionTime)) {
+      throw new Error("La hora debe tener el formato HH:mm (24h)");
+    }
 
     const currentAccountAccess = current.accountId
       ? await requireAccessibleAccount(ctx, userId, userGroupIds, current.accountId)
@@ -99,6 +111,14 @@ export const updateTransaction = mutation({
         : { externalRef: args.externalRef !== undefined ? normalizeExternalRef(args.externalRef) : tx.externalRef }),
       ...(args.tags ? { tags: sanitizeTags(args.tags) } : tx.tags ? { tags: tx.tags } : {}),
       ...(args.receiptPath === null ? {} : { receiptPath: args.receiptPath ?? tx.receiptPath }),
+      // transactionTime: null clears, undefined leaves, string sets.
+      ...(args.transactionTime === null
+        ? { transactionTime: undefined }
+        : args.transactionTime !== undefined
+          ? { transactionTime: args.transactionTime }
+          : tx.transactionTime
+            ? { transactionTime: tx.transactionTime }
+            : {}),
     };
 
     if (!(next.amount > 0)) throw new Error("El importe debe ser mayor que cero");
@@ -212,6 +232,7 @@ export const updateTransaction = mutation({
       externalRef: next.externalRef,
       tags: next.tags,
       receiptPath: next.receiptPath,
+      transactionTime: next.transactionTime,
       updatedAt: Date.now(),
     });
 

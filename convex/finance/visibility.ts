@@ -134,6 +134,16 @@ function projectTransactionRow(doc: Doc<"finance_transactions">): VisibleTransac
     ...(doc.goalAllocations && doc.goalAllocations.length > 0
       ? { goalAllocations: doc.goalAllocations }
       : {}),
+    // Credit-card cycle / budget-inclusion flags. Added in Phase 0
+    // (schema) and Phase 6 (badge). These power the
+    // TransactionAttributeBadge in the list. Without this
+    // projection the badge component would see `undefined` for
+    // every row.
+    ...(doc.excludeFromBudget ? { excludeFromBudget: true } : {}),
+    ...(doc.cycleAttributionStatus ? { cycleAttributionStatus: doc.cycleAttributionStatus } : {}),
+    // Wall-clock time-of-day (HH:mm in device tz). Informational
+    // only. Phase: HH:MM feature.
+    ...(doc.transactionTime ? { transactionTime: doc.transactionTime } : {}),
   };
 }
 

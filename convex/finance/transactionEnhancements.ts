@@ -37,7 +37,7 @@ import {
   validateParticipants,
   dayKeyToUtcMs,
 } from "./transactionHelpers";
-import { goalAllocationsValidator } from "./validators";
+import { goalAllocationsValidator, isValidHHMM } from "./validators";
 import {
   validateGoalAllocations,
   type GoalAllocation,
@@ -138,6 +138,9 @@ export const createTransactionWithAllocations = mutation({
     tags: v.optional(v.array(v.string())),
     receiptPath: v.optional(v.string()),
     source: v.optional(v.string()),
+    // Wall-clock time-of-day (HH:mm in device tz). Informational
+    // only; the billing-cycle accumulation hook keys off dayKey.
+    transactionTime: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -150,6 +153,9 @@ export const createTransactionWithAllocations = mutation({
     }
     if (!(args.amount > 0)) {
       throw new Error("El importe debe ser mayor que cero");
+    }
+    if (args.transactionTime !== undefined && !isValidHHMM(args.transactionTime)) {
+      throw new Error("La hora debe tener el formato HH:mm (24h)");
     }
     const normalizedParticipants = normalizeParticipants(args.participants);
     await validateParticipants(ctx, normalizedParticipants, args.amount, scopeGroup);
@@ -333,6 +339,7 @@ export const createTransactionWithAllocations = mutation({
       ...(normalizeExternalRef(args.externalRef) ? { externalRef: normalizeExternalRef(args.externalRef) } : {}),
       ...(sanitizeTags(args.tags) ? { tags: sanitizeTags(args.tags) } : {}),
       ...(args.receiptPath?.trim() ? { receiptPath: args.receiptPath.trim() } : {}),
+      ...(args.transactionTime ? { transactionTime: args.transactionTime } : {}),
       occurredAt,
       dayKey: args.dayKey,
       source: args.source?.trim() || "manual",

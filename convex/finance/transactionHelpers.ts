@@ -67,6 +67,12 @@ export type FinanceTransactionData = {
   }[];
   tags?: string[];
   receiptPath?: string;
+  // Wall-clock time-of-day (HH:mm in device tz). Informational only;
+  // NOT used by the billing-cycle accumulation hook. May be set when
+  // the user enters a specific time for the transaction, or cleared
+  // (via the `null` arg convention) by the form when the user empties
+  // the field.
+  transactionTime?: string;
 };
 
 export type FinanceTransactionRow = FinanceTransactionData & {
@@ -517,6 +523,10 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
     ...(doc.tags ? { tags: doc.tags } : {}),
     ...(doc.participants ? { participants: doc.participants } : {}),
     ...(doc.receiptPath ? { receiptPath: doc.receiptPath } : {}),
+    // Wall-clock time-of-day (HH:mm). Mirrors the schema field;
+    // surfaced for the update handler so it can preserve the value
+    // when the user edits a tx but leaves the time field blank.
+    ...(doc.transactionTime ? { transactionTime: doc.transactionTime } : {}),
   };
 }
 

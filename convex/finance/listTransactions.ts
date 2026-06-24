@@ -47,6 +47,9 @@ type TransactionListRow = {
   splitGroupId?: string;
   splitStatus?: "draft" | "final";
   goalAllocations?: Array<{ ruleId: Id<"finance_budget_rules">; amount: number; order?: number }>;
+  excludeFromBudget?: boolean;
+  cycleAttributionStatus?: "unattributed";
+  transactionTime?: string;
 };
 
 function lineToRow(line: ExpandedLine): TransactionListRow {
@@ -71,6 +74,9 @@ function lineToRow(line: ExpandedLine): TransactionListRow {
     ...(line.splitGroupId ? { splitGroupId: line.splitGroupId } : {}),
     ...(line.splitStatus ? { splitStatus: line.splitStatus } : {}),
     ...(line.goalAllocations ? { goalAllocations: line.goalAllocations } : {}),
+    ...(line.excludeFromBudget ? { excludeFromBudget: true } : {}),
+    ...(line.cycleAttributionStatus ? { cycleAttributionStatus: line.cycleAttributionStatus } : {}),
+    ...(line.transactionTime ? { transactionTime: line.transactionTime } : {}),
   };
 }
 

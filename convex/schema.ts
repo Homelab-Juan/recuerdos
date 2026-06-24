@@ -449,6 +449,16 @@ const schema = defineSchema({
     receiptPath: v.optional(v.string()),
     occurredAt: v.number(),
     dayKey: v.string(),
+    // User-facing wall-clock time-of-day, in the device's local tz,
+    // formatted as "HH:mm" (24h). Pairs with `dayKey` (date) and
+    // `occurredAt` (system-authoritative instant). This is purely
+    // informational/display: it is NOT used by the billing-cycle
+    // accumulation hook, which keys off `dayKey` only. Leaving
+    // `occurredAt` as the system instant avoids accidentally moving
+    // a transaction across a billing-cycle boundary when the user
+    // enters a time-of-day (the cycle math reads `dayKey`, not
+    // `occurredAt`).
+    transactionTime: v.optional(v.string()),
     source: v.optional(v.string()),
     deletedAt: v.optional(v.number()),
     createdAt: v.number(),

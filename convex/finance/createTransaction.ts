@@ -21,6 +21,7 @@ import {
   TRANSACTION_KIND_SET,
   validateParticipants
 } from "./transactionHelpers";
+import { isValidHHMM } from "./validators";
 
 export const createTransaction = mutation({
   args: {
@@ -50,6 +51,12 @@ export const createTransaction = mutation({
     tags: v.optional(v.array(v.string())),
     receiptPath: v.optional(v.string()),
     source: v.optional(v.string()),
+    // Wall-clock time-of-day the user entered (HH:mm in device tz).
+    // Informational only: NOT used by the billing-cycle accumulation
+    // hook (which keys off dayKey). Validated separately in the
+    // handler so the error message is in Spanish and the form hook
+    // gets a clear signal.
+    transactionTime: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -60,6 +67,9 @@ export const createTransaction = mutation({
       : null;
     if (!TRANSACTION_KIND_SET.has(args.kind)) throw new Error("Tipo de movimiento invalido");
     if (!(args.amount > 0)) throw new Error("El importe debe ser mayor que cero");
+    if (args.transactionTime !== undefined && !isValidHHMM(args.transactionTime)) {
+      throw new Error("La hora debe tener el formato HH:mm (24h)");
+    }
     const normalizedParticipants = normalizeParticipants(args.participants);
     await validateParticipants(ctx, normalizedParticipants, args.amount, scopeGroup);
 
@@ -167,6 +177,7 @@ export const createTransaction = mutation({
       ...(normalizeExternalRef(args.externalRef) ? { externalRef: normalizeExternalRef(args.externalRef) } : {}),
       ...(sanitizeTags(args.tags) ? { tags: sanitizeTags(args.tags) } : {}),
       ...(args.receiptPath?.trim() ? { receiptPath: args.receiptPath.trim() } : {}),
+      ...(args.transactionTime ? { transactionTime: args.transactionTime } : {}),
       occurredAt,
       dayKey: args.dayKey,
       source: args.source?.trim() || "manual",
