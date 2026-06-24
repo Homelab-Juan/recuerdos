@@ -5,6 +5,7 @@ import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { loadSharedCategorySnapshots, loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { loadUserVisibleCategoryIds } from "./visibilityLoader";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -106,7 +107,7 @@ export async function getFinanceCategories(
     return [...accountCategories, ...sharedCategories];
   }
 
-  const [accountSnapshots, categorySnapshots, ownedRows] = await Promise.all([
+  const [accountSnapshots, categorySnapshots, ownedRows, visibleCategoryIds] = await Promise.all([
     loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
     loadSharedCategorySnapshots(ctx, userId, normalizedScope),
     (async () => {
@@ -142,12 +143,33 @@ export async function getFinanceCategories(
 
       return [...personalRows, ...groupedRows.flat()];
     })(),
+    // Fourth source: categories reachable through the user's
+    // visible accounts. This is the owner→grantee path the
+    // category list was missing: a category the grantee created
+    // and used on a transaction against a shared account (so it
+    // lives on the grantee's userId) should still surface to the
+    // owner when they list their categories. Only applies in the
+    // "all" scope — the personal/group paths are strictly
+    // owner-locked by design and shouldn't widen here.
+    normalizedScope.scope === "all"
+      ? loadUserVisibleCategoryIds(ctx, userId, userGroupIds)
+      : Promise.resolve([] as Id<"finance_categories">[]),
   ]);
 
   const accountCategories = accountSnapshots.flatMap((s) => s.categories ?? []);
   const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
+
+  // Load the docs for the visible-category set (the owner-side
+  // helper). The set is a superset of `ownedRows` (OWNED + group)
+  // and overlaps with the snapshot paths, so the dedup filter at
+  // the end handles overlap. For a user with a few visible
+  // accounts this is at most ~50 db.get calls in parallel.
+  const visibleCategoryDocs = (
+    await Promise.all(visibleCategoryIds.map((id) => ctx.db.get(id)))
+  ).filter((row): row is Doc<"finance_categories"> => row !== null && !row.isDeleted);
+
   const seen = new Set<string>();
-  return [...ownedRows, ...accountCategories, ...sharedCategories]
+  return [...ownedRows, ...accountCategories, ...sharedCategories, ...visibleCategoryDocs]
     .filter((row) => {
       // System categories (auto-created anchors, e.g. the billing-
       // cycle placeholder) are hidden from the user's category UI.
