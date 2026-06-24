@@ -310,6 +310,12 @@ const en = {
     available_after_credit: "Available after credit",
     closing_time: "Closing time (HH:mm)",
     timezone: "Timezone",
+    // Suffix shown on the device's own timezone entry in the picker,
+    // to make it obvious why that entry is at the top of the list.
+    timezone_device_hint: "your device",
+    // Fallback when the device timezone cannot be detected (e.g. the
+    // runtime doesn't expose Intl.DateTimeFormat().resolvedOptions()).
+    timezone_fallback: "UTC (default)",
     // Shown when the user changes resetDay/paymentDay/closingTime/
     // timezone while a cycle is already open. The change takes effect
     // on the NEXT cycle, not the current one.

@@ -30,25 +30,45 @@ const ACCOUNT_TYPE_OPTIONS = [
   { value: 'credit' as const, label: t('finance.account_type_credit') },
 ];
 
-// A small curated list of common IANA timezones. The picker uses
-// PickerField; the full list via Intl.supportedValuesOf is huge and
-// mostly noise. The device timezone is the default for new accounts.
-const COMMON_TIMEZONES: Array<{ value: string; label: string }> = [
-  { value: 'Europe/Madrid', label: 'Europe/Madrid (UTC+1/+2)' },
-  { value: 'Europe/London', label: 'Europe/London (UTC+0/+1)' },
-  { value: 'Europe/Paris', label: 'Europe/Paris (UTC+1/+2)' },
-  { value: 'Europe/Berlin', label: 'Europe/Berlin (UTC+1/+2)' },
-  { value: 'America/New_York', label: 'America/New_York (UTC-5/-4)' },
-  { value: 'America/Chicago', label: 'America/Chicago (UTC-6/-5)' },
-  { value: 'America/Los_Angeles', label: 'America/Los_Angeles (UTC-8/-7)' },
-  { value: 'America/Mexico_City', label: 'America/Mexico_City (UTC-6/-5)' },
-  { value: 'America/Sao_Paulo', label: 'America/Sao_Paulo (UTC-3)' },
-  { value: 'Asia/Tokyo', label: 'Asia/Tokyo (UTC+9)' },
-  { value: 'Asia/Shanghai', label: 'Asia/Shanghai (UTC+8)' },
-  { value: 'Asia/Kolkata', label: 'Asia/Kolkata (UTC+5:30)' },
-  { value: 'Australia/Sydney', label: 'Australia/Sydney (UTC+10/+11)' },
-  { value: 'UTC', label: 'UTC' },
-];
+function detectDeviceTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || t('finance.timezone_fallback');
+  } catch {
+    return t('finance.timezone_fallback');
+  }
+}
+
+// Build the picker list from the canonical IANA database. The device's
+// own timezone is promoted to the top with a localized hint so the
+// common case (card billing in the user's locale) needs zero search.
+// PickerField is already searchable by default, so the 400+ entries
+// are fine to render — the user types to filter.
+function buildTimezoneOptions(): ReadonlyArray<{ value: string; label: string }> {
+  const deviceTz = detectDeviceTimezone();
+  const hint = t('finance.timezone_device_hint');
+  const fullList: string[] = (() => {
+    const supported = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] })
+      .supportedValuesOf?.('timeZone');
+    return Array.isArray(supported) ? supported : [];
+  })();
+  // De-dupe + sort (the runtime returns them alphabetically already,
+  // but explicit sort keeps the order stable across engines).
+  const seen = new Set<string>();
+  const deduped = fullList.filter((tz) => {
+    if (seen.has(tz)) return false;
+    seen.add(tz);
+    return true;
+  }).sort();
+  const rest = deduped
+    .filter((tz) => tz !== deviceTz)
+    .map((tz) => ({ value: tz, label: tz }));
+  return [
+    { value: deviceTz, label: `${deviceTz} (${hint})` },
+    ...rest,
+  ];
+}
+
+const TIMEZONE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = buildTimezoneOptions();
 
 export function AccountFormModal({ visible, onClose, form, availableAccounts = [] }: AccountFormModalProps) {
   const { colors } = useTheme();
@@ -210,9 +230,10 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
 
           <SheetSection label={t('finance.timezone')}>
             <PickerField<string>
-              options={COMMON_TIMEZONES}
+              options={[...TIMEZONE_OPTIONS]}
               value={form.timezone || undefined}
               onChange={(value) => form.setTimezone(value ?? '')}
+              searchable
             />
           </SheetSection>
 

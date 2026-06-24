@@ -310,6 +310,14 @@ const es = {
     available_after_credit: "Disponible tras pagar crédito",
     closing_time: "Hora de cierre (HH:mm)",
     timezone: "Zona horaria",
+    // Sufijo que se muestra en la entrada de la zona horaria del
+    // dispositivo en el picker, para que sea obvio por qué está
+    // al principio de la lista.
+    timezone_device_hint: "tu dispositivo",
+    // Fallback cuando no se puede detectar la zona horaria del
+    // dispositivo (p. ej. el runtime no expone
+    // Intl.DateTimeFormat().resolvedOptions()).
+    timezone_fallback: "UTC (por defecto)",
     // Mostrado cuando el usuario cambia resetDay/paymentDay/closingTime
     // o timezone mientras hay un ciclo abierto. El cambio se aplica
     // al SIGUIENTE ciclo, no al actual.
