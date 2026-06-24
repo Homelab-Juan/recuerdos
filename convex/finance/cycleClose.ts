@@ -61,7 +61,7 @@ import { v } from "convex/values";
 import { internalAction, internalMutation } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { dayKeyToUtcMsInTz, localTimeToUtcMs } from "./billingCycles";
+import { computePaymentAtMs, dayKeyToUtcMsInTz } from "./billingCycles";
 import { findOrCreateCreditCardPaymentCategory } from "./creditCardPaymentCategory";
 import { openBillingCycle } from "./cycleOpen";
 
@@ -193,10 +193,15 @@ export const closeBillingCycleScheduled = internalAction({
 });
 
 /**
- * Safety net: scan all open cycles whose `closeAtMs + 5min < now`
+ * Safety net: scan all open cycles whose `paymentAtMs + 5min < now`
  * and close them. Handles cases where the per-cycle
  * `scheduler.runAt` was lost (e.g. Convex deploy in flight at the
- * close instant).
+ * payment instant).
+ *
+ * NOTE (Phase A): the safety net still walks only `open` cycles
+ * (closing them directly with the old "create payment, mark closed,
+ * open next" path) — the polymorphic dispatch and the
+ * `pending_payment` row handling arrive in Phase C.
  */
 export const closeAllOverdueCycles = internalMutation({
   args: {},
@@ -219,25 +224,26 @@ export const closeAllOverdueCycles = internalMutation({
       .collect() as Array<Doc<"finance_recurring">>;
     const results: Array<{ id: Id<"finance_recurring">; result: unknown }> = [];
     for (const row of open) {
-      // closeAtMs isn't a stored field on the cycle; we re-derive it
-      // from cycleEndDayKey + closingTime + timezone.
+      // paymentAtMs isn't a stored field on the cycle; we re-derive
+      // it from cycleEndDayKey + dayOfMonth (the snapshotted
+      // paymentDay) + closingTime + timezone via computePaymentAtMs.
       if (!row.cycleEndDayKey || !row.closingTime || !row.timezone) continue;
-      const [hh, mm] = row.closingTime.split(":").map(Number);
-      if (!Number.isFinite(hh) || !Number.isFinite(mm)) continue;
-      const [y, m, d] = row.cycleEndDayKey.split("-").map(Number);
-      if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) continue;
-      // Compute the close instant via the cycle math (handles DST).
-      // localTimeToUtcMs is statically imported at the top of this
-      // file (see the import for billingCycles). Convex's V8 isolate
-      // does not support dynamic `await import(...)` — the previous
-      // lazy-import version of this line threw 'dynamic module
-      // import unsupported' at runtime.
-      const closeAtMs = localTimeToUtcMs(y, m, d, hh, mm, row.timezone);
-      if (closeAtMs + fiveMin > now) continue; // not yet overdue (5min grace)
+      if (row.dayOfMonth === undefined) continue;
+      // Compute the payment instant via the cycle math (handles
+      // DST). computePaymentAtMs is statically imported at the top
+      // of this file; Convex's V8 isolate does not support dynamic
+      // `await import(...)`.
+      const paymentAtMs = computePaymentAtMs(
+        row.cycleEndDayKey,
+        row.dayOfMonth,
+        row.closingTime,
+        row.timezone,
+      );
+      if (paymentAtMs + fiveMin > now) continue; // not yet overdue (5min grace)
       // The cycleStatus/closingTime/etc. fields are part of the
       // schema (see convex/schema.ts finance_recurring) but the
       // dataModel.d.ts generated types haven't been refreshed in
-      // this environment. Cast through unknown to keep the type
+      // this environment; cast through unknown to keep the type
       // checker happy until next codegen.
       await ctx.db.patch(row._id, { cycleStatus: "closed", updatedAt: now } as unknown as Record<string, unknown>);
       results.push({ id: row._id, result: { skipped: true, reason: "safety_net" } });

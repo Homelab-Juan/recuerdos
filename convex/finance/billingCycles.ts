@@ -8,9 +8,27 @@
 //   [resetDay of month M-1, resetDay of month M)
 // in the credit account's timezone. `resetDay = 0` means "last day of
 // the month" and is resolved to the actual last day (28/29/30/31) per
-// month. The cycle CLOSES on `paymentDay of month M` at `closingTime` in
-// the timezone — the close is a delayed event, not the same instant as
-// the range boundary.
+// month.
+//
+// The cycle has TWO event instants, computed from the same
+// configuration but at different days of the cycle's end month:
+//
+//   resetAtMs   = 00:00 local on `cycleEndDayKey` in the account's
+//                 timezone. The cycle stops accepting new
+//                 accumulation; the next cycle opens and starts
+//                 accumulating. The cycle transitions to
+//                 `pending_payment`.
+//
+//   paymentAtMs = `paymentDay` of the cycle's end month at
+//                 `closingTime` in the account's timezone. The
+//                 auto-generated payment transaction is created in
+//                 the parent checking account. The cycle transitions
+//                 to `closed`.
+//
+// `paymentAtMs` is the rename of the prior `closeAtMs`. In the prior
+// model the two events were conflated and the cycle kept
+// accumulating through `paymentAtMs` — see the Phase A design notes
+// for the rationale.
 //
 // ── Why hand-rolled timezone math ──────────────────────────────────────
 //
@@ -36,7 +54,22 @@ export type CycleConfig = {
 export type Cycle = {
   cycleStartDayKey: string; // YYYY-MM-DD inclusive
   cycleEndDayKey: string; // YYYY-MM-DD exclusive
-  closeAtMs: number; // epoch ms of the close event
+  /**
+   * Epoch ms of the reset event. The cycle stops accepting new
+   * accumulation; the next cycle opens. Computed as 00:00 local on
+   * `cycleEndDayKey` in the account's timezone. Re-derivable from
+   * `(cycleEndDayKey, timezone)`, not stored on the row.
+   */
+  resetAtMs: number;
+  /**
+   * Epoch ms of the payment event. The auto-generated payment
+   * transaction is created in the parent checking account. Computed
+   * as `paymentDay` of the cycle's end month at `closingTime` in
+   * the account's timezone. Re-derivable from `(cycleEndDayKey,
+   * paymentDay, closingTime, timezone)`, not stored on the row.
+   * Renamed from the prior `closeAtMs`.
+   */
+  paymentAtMs: number;
   openAtMs: number; // epoch ms of cycle start (00:00 local on start day)
 };
 
@@ -74,7 +107,7 @@ function validateConfig(config: CycleConfig): void {
   }
 }
 
-// ── Timezone helpers (exported for tests + production `closeAtMs`) ─────
+// ── Timezone helpers (exported for tests + production `paymentAtMs`) ─────
 
 function getTimezoneOffsetMs(utcMs: number, timezone: string): number {
   const dtf = new Intl.DateTimeFormat("en-US", {
@@ -153,13 +186,17 @@ export function dayKeyFromUtcMs(utcMs: number, timezone: string): string {
 /**
  * Computes the cycle whose half-open range [start, end) contains the
  * given instant (interpreted in the credit account's timezone). The
- * range is determined by `resetDay`; the close event is on `paymentDay
- * of the end month` at `closingTime` in the timezone.
+ * range is determined by `resetDay`; the two event instants are:
  *
- * Note: `paymentDay` may resolve to a different day than `resetDay`
- * (e.g. resetDay=26, paymentDay=0 → range ends on the 26th, close on
- * the last day of the month). The two values are decoupled; the cycle
- * accumulates charges within its range and "freezes" on paymentDay.
+ *   - `resetAtMs`   = 00:00 local on `cycleEndDayKey` in tz. The
+ *                     cycle stops accumulating; the next cycle opens.
+ *   - `paymentAtMs` = `paymentDay` of the end month at
+ *                     `closingTime` in tz. The auto-generated
+ *                     payment is created.
+ *
+ * `paymentDay` may resolve to a different day than `resetDay` (e.g.
+ * resetDay=26, paymentDay=0 → range ends on the 26th, payment on the
+ * last day of the month). The two values are decoupled.
  */
 export function getCycleForDate(config: CycleConfig, dateMs: number): Cycle {
   validateConfig(config);
@@ -206,15 +243,51 @@ export function getCycleForDate(config: CycleConfig, dateMs: number): Cycle {
   const endDay = resolveDayOfMonth(config.resetDay, endYear, endMonth);
   const cycleEndDayKey = formatYMD(endYear, endMonth, endDay);
 
-  // Close event: paymentDay of the end month at closingTime in tz.
-  const paymentDay = resolveDayOfMonth(config.paymentDay, endYear, endMonth);
-  const [hh, mm] = config.closingTime.split(":").map(Number);
-  const closeAtMs = localTimeToUtcMs(endYear, endMonth, paymentDay, hh, mm, config.timezone);
+  // Reset event: 00:00 local on cycleEndDayKey in the account's tz.
+  // The cycle stops accumulating; the next cycle opens and starts
+  // accumulating.
+  const resetAtMs = dayKeyToUtcMsInTz(cycleEndDayKey, config.timezone);
+
+  // Payment event: paymentDay of the end month at closingTime in tz.
+  const paymentAtMs = computePaymentAtMs(
+    cycleEndDayKey,
+    config.paymentDay,
+    config.closingTime,
+    config.timezone,
+  );
 
   // openAtMs: midnight local on cycleStartDayKey in tz.
   const openAtMs = dayKeyToUtcMsInTz(cycleStartDayKey, config.timezone);
 
-  return { cycleStartDayKey, cycleEndDayKey, closeAtMs, openAtMs };
+  return { cycleStartDayKey, cycleEndDayKey, resetAtMs, paymentAtMs, openAtMs };
+}
+
+/**
+ * Computes the payment instant for a cycle from its end-day key and
+ * the snapshotted payment config. Used by the reset mutation to
+ * schedule the close at `paymentAtMs` from the cycle row's own
+ * snapshots (NOT the account's current values — see Q4 design
+ * decision: open-time pinning).
+ *
+ * Pure; safe to import from tests and from the form's shared
+ * validation helper.
+ */
+export function computePaymentAtMs(
+  cycleEndDayKey: string,
+  paymentDay: number,
+  closingTime: string,
+  timezone: string,
+): number {
+  const match = cycleEndDayKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) throw new Error(`Invalid cycleEndDayKey: ${cycleEndDayKey}`);
+  const endYear = Number(match[1]);
+  const endMonth = Number(match[2]);
+  const resolvedPaymentDay = resolveDayOfMonth(paymentDay, endYear, endMonth);
+  const [hh, mm] = closingTime.split(":").map(Number);
+  if (!Number.isFinite(hh) || !Number.isFinite(mm)) {
+    throw new Error(`Invalid closingTime: ${closingTime}`);
+  }
+  return localTimeToUtcMs(endYear, endMonth, resolvedPaymentDay, hh, mm, timezone);
 }
 
 /**

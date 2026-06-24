@@ -528,13 +528,16 @@ const schema = defineSchema({
     // Optional time-of-day on `paymentDay` at which the billing cycle
     // closes. Format "HH:mm" (e.g. "23:59" for the legacy default,
     // "00:13" for banks that close shortly after midnight). When
-    // absent, the cycle closes at 23:59 local-on-paymentDay.
+    // absent, the cycle's paymentAtMs falls back to 23:59 local on
+    // paymentDay (see convex/finance/billingCycles.ts).
     closingTime: v.optional(v.string()),
     // IANA timezone in which `closingTime` is evaluated (e.g.
     // "Europe/Madrid"). Captured at credit-account creation from the
-    // device timezone, editable. The cycle's `closeAtMs` is computed
-    // against this tz so the close instant is stable even if the user
-    // travels or changes device settings.
+    // device timezone, editable. The cycle's paymentAtMs is computed
+    // against this tz so the close instant is stable even if the
+    // user travels or changes device settings. The cycle row
+    // snapshots this value at open time so a mid-cycle edit to the
+    // account does not shift the already-scheduled payment.
     timezone: v.optional(v.string()),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
@@ -613,15 +616,35 @@ const schema = defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
     // ── Billing-cycle fields (only set when kind === "billing_cycle") ──
-    // "open" = the cycle currently accumulating live expense txs.
-    // "closed" = frozen, awaiting possible late-tx reopen.
-    // "reopened" = transient: a closed cycle that just absorbed a
-    //   late-tx reopen. The state is only visible inside the
-    //   atomic mutation that performs the reopen; observers see
-    //   "closed" again. See convex/finance/cycleClose.ts header.
+    // The cycle lifecycle has two event instants — `resetAtMs` (when
+    // accumulation stops and the next cycle opens) and `paymentAtMs`
+    // (when the frozen total is paid into checking) — and four
+    // states. See convex/finance/billingCycles.ts for the math and
+    // convex/finance/cycleClose.ts for the lifecycle diagram.
+    //
+    //   "open"             = the cycle currently accumulating live
+    //                        expense txs. One per credit account at a
+    //                        time (the at-most-one invariant).
+    //   "pending_payment"  = the cycle's range has ended (resetAtMs
+    //                        fired) and accumulation has stopped, but
+    //                        paymentAtMs hasn't fired yet — so the
+    //                        auto-generated payment tx doesn't exist
+    //                        yet. The next cycle has already opened
+    //                        and is accumulating. Sits alongside the
+    //                        new "open" cycle for the duration of the
+    //                        "between reset and payment" window.
+    //   "closed"           = payment has fired; the auto-generated
+    //                        payment tx exists in the parent checking
+    //                        account. Frozen, awaiting possible
+    //                        late-tx reopen.
+    //   "reopened"         = transient: a closed cycle that just
+    //                        absorbed a late-tx reopen. Only visible
+    //                        inside the atomic mutation that performs
+    //                        the reopen; observers see "closed" again.
     cycleStatus: v.optional(
       v.union(
         v.literal("open"),
+        v.literal("pending_payment"),
         v.literal("closed"),
         v.literal("reopened"),
       ),

@@ -2,6 +2,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  computePaymentAtMs,
   dayKeyFromUtcMs,
   dayKeyToUtcMsInTz,
   getCycleForDate,
@@ -211,20 +212,20 @@ describe("getCycleForDate — the user's actual config (resetDay=26, paymentDay=
     expect(cycle.cycleEndDayKey).toBe("2024-02-26");
   });
 
-  test("closeAtMs for a cycle is the last day of the end month at 00:13 Madrid", () => {
-    // Cycle [2024-01-26, 2024-02-26) → close on 2024-02-29 00:13 Madrid
+  test("paymentAtMs for a cycle is the last day of the end month at 00:13 Madrid", () => {
+    // Cycle [2024-01-26, 2024-02-26) → payment on 2024-02-29 00:13 Madrid
     // = 2024-02-28 23:13 UTC (winter, UTC+1)
     const cycle = getCycleForDate(userConfig, dayKeyToUtcMsInTz("2024-02-15", "Europe/Madrid"));
-    expect(cycle.closeAtMs).toBe(utc(2024, 1, 28, 23, 13));
+    expect(cycle.paymentAtMs).toBe(utc(2024, 1, 28, 23, 13));
   });
 
-  test("February close in a non-leap year is on Feb 28", () => {
-    // 2025-02-15 → cycle [2025-01-26, 2025-02-26) → close on 2025-02-28 00:13 Madrid
+  test("February payment in a non-leap year is on Feb 28", () => {
+    // 2025-02-15 → cycle [2025-01-26, 2025-02-26) → payment on 2025-02-28 00:13 Madrid
     // = 2025-02-27 23:13 UTC
     const cycle = getCycleForDate(userConfig, dayKeyToUtcMsInTz("2025-02-15", "Europe/Madrid"));
     expect(cycle.cycleStartDayKey).toBe("2025-01-26");
     expect(cycle.cycleEndDayKey).toBe("2025-02-26");
-    expect(cycle.closeAtMs).toBe(utc(2025, 1, 27, 23, 13));
+    expect(cycle.paymentAtMs).toBe(utc(2025, 1, 27, 23, 13));
   });
 });
 
@@ -244,11 +245,11 @@ describe("getCycleForDate — paymentDay > resetDay (close is after the range en
     expect(cycle.cycleEndDayKey).toBe("2024-04-05");
   });
 
-  test("closeAtMs is on the 20th of the end month, not the 5th", () => {
+  test("paymentAtMs is on the 20th of the end month, not the 5th", () => {
     const cycle = getCycleForDate(config, dayKeyToUtcMsInTz("2024-03-15", "Europe/Madrid"));
     // end month = April 2024. paymentDay=20 → 2024-04-20 23:59 Madrid.
     // April is summer time, UTC+2.
-    expect(cycle.closeAtMs).toBe(utc(2024, 3, 20, 21, 59));
+    expect(cycle.paymentAtMs).toBe(utc(2024, 3, 20, 21, 59));
   });
 });
 
@@ -328,5 +329,148 @@ describe("Intl longOffset parsing regression guard", () => {
         expect(typeof getTimezoneOffsetMs(ms, tz)).toBe("number");
       }
     }
+  });
+});
+
+// ── Two-instant cycle timeline (Phase A) ────────────────────────────────
+//
+// The cycle has two event instants: `resetAtMs` (when accumulation
+// stops and the next cycle opens) and `paymentAtMs` (when the
+// frozen total is paid into checking). `resetAtMs` is always
+// `00:00 local on cycleEndDayKey in tz`; `paymentAtMs` is on
+// `paymentDay of the end month at closingTime in tz`. They are
+// independent and may coincide, or one may be before the other
+// depending on the (resetDay, paymentDay) config.
+
+describe("getCycleForDate — two-instant timeline", () => {
+  test("user's actual config (resetDay=26, paymentDay=0, 00:13 Madrid): resetAtMs < paymentAtMs by ~3 days", () => {
+    // Cycle [2024-01-26, 2024-02-26) in Madrid.
+    //   resetAtMs   = 2024-02-26 00:00 Madrid (winter, UTC+1)
+    //               = 2024-02-25 23:00 UTC
+    //   paymentAtMs = 2024-02-29 00:13 Madrid (last day of Feb in
+    //                 leap year)
+    //               = 2024-02-28 23:13 UTC
+    const config: CycleConfig = { resetDay: 26, paymentDay: 0, closingTime: "00:13", timezone: "Europe/Madrid" };
+    const cycle = getCycleForDate(config, dayKeyToUtcMsInTz("2024-02-15", "Europe/Madrid"));
+    expect(cycle.cycleStartDayKey).toBe("2024-01-26");
+    expect(cycle.cycleEndDayKey).toBe("2024-02-26");
+    expect(cycle.resetAtMs).toBe(utc(2024, 1, 25, 23));
+    expect(cycle.paymentAtMs).toBe(utc(2024, 1, 28, 23, 13));
+    // The "between reset and payment" window: 3 days 0 hours 13 minutes.
+    // (Feb 25 23:00 UTC → Feb 28 23:13 UTC = 3 days + 13 min.)
+    expect(cycle.paymentAtMs - cycle.resetAtMs).toBe(3 * 24 * 3_600_000 + 13 * 60_000);
+  });
+
+  test("resetDay=5, paymentDay=5, 00:00 Madrid: resetAtMs == paymentAtMs (same-instant case)", () => {
+    // Cycle [2024-03-05, 2024-04-05) in Madrid.
+    //   resetAtMs   = 2024-04-05 00:00 Madrid (summer, UTC+2)
+    //               = 2024-04-04 22:00 UTC
+    //   paymentAtMs = 2024-04-05 00:00 Madrid
+    //               = 2024-04-04 22:00 UTC
+    const config: CycleConfig = { resetDay: 5, paymentDay: 5, closingTime: "00:00", timezone: "Europe/Madrid" };
+    const cycle = getCycleForDate(config, dayKeyToUtcMsInTz("2024-03-15", "Europe/Madrid"));
+    expect(cycle.cycleStartDayKey).toBe("2024-03-05");
+    expect(cycle.cycleEndDayKey).toBe("2024-04-05");
+    expect(cycle.resetAtMs).toBe(cycle.paymentAtMs);
+    // Phase B's reset-enqueues-close ordering guarantee: when the
+    // two instants coincide, the reset runs first and enqueues the
+    // close, so the close sees a `pending_payment` row.
+  });
+
+  test("resetDay=26, paymentDay=5, 00:13 Madrid: paymentAtMs < resetAtMs by ~21 days (pathological case, hard-rejected in Phase E)", () => {
+    // Cycle [2024-05-26, 2024-06-26) in Madrid.
+    //   resetAtMs   = 2024-06-26 00:00 Madrid (summer, UTC+2)
+    //               = 2024-06-25 22:00 UTC
+    //   paymentAtMs = 2024-06-05 00:13 Madrid (summer, UTC+2)
+    //               = 2024-06-04 22:13 UTC
+    const config: CycleConfig = { resetDay: 26, paymentDay: 5, closingTime: "00:13", timezone: "Europe/Madrid" };
+    const cycle = getCycleForDate(config, dayKeyToUtcMsInTz("2024-05-28", "Europe/Madrid"));
+    expect(cycle.cycleStartDayKey).toBe("2024-05-26");
+    expect(cycle.cycleEndDayKey).toBe("2024-06-26");
+    expect(cycle.paymentAtMs).toBe(utc(2024, 5, 4, 22, 13));
+    expect(cycle.resetAtMs).toBe(utc(2024, 5, 25, 22));
+    expect(cycle.resetAtMs - cycle.paymentAtMs).toBe(21 * 24 * 3_600_000 - 13 * 60_000);
+  });
+
+  test("resetAtMs is exactly 00:00 local on cycleEndDayKey in the timezone", () => {
+    // Anchor 2024-02-15 in each timezone. The expected cycleEndDayKey
+    // depends on the config's resetDay relative to the anchor's day.
+    const samples: Array<[CycleConfig, string]> = [
+      // Madrid, resetDay=26, anchor Feb 15: 15 < 26 → start month=Jan
+      // → cycle [2024-01-26, 2024-02-26).
+      [{ resetDay: 26, paymentDay: 0, closingTime: "00:13", timezone: "Europe/Madrid" }, "2024-02-26"],
+      // NYC, resetDay=1, anchor Feb 15: 15 >= 1 → start month=Feb
+      // → cycle [2024-02-01, 2024-03-01).
+      [{ resetDay: 1, paymentDay: 15, closingTime: "23:59", timezone: "America/New_York" }, "2024-03-01"],
+      // Tokyo, resetDay=15, anchor Feb 15: 15 >= 15 → start month=Feb
+      // → cycle [2024-02-15, 2024-03-15).
+      [{ resetDay: 15, paymentDay: 20, closingTime: "00:00", timezone: "Asia/Tokyo" }, "2024-03-15"],
+      // UTC, resetDay=0 (last day), anchor Feb 15: 15 < 29 (last day
+      // of Feb 2024 leap) → start month=Jan → cycle
+      // [2024-01-31, 2024-02-29).
+      [{ resetDay: 0, paymentDay: 15, closingTime: "00:00", timezone: "UTC" }, "2024-02-29"],
+    ];
+    for (const [config, expectedEndKey] of samples) {
+      const cycle = getCycleForDate(
+        config,
+        dayKeyToUtcMsInTz("2024-02-15", config.timezone),
+      );
+      expect(cycle.cycleEndDayKey).toBe(expectedEndKey);
+      expect(cycle.resetAtMs).toBe(
+        dayKeyToUtcMsInTz(cycle.cycleEndDayKey, config.timezone),
+      );
+    }
+  });
+});
+
+describe("computePaymentAtMs (Phase A helper)", () => {
+  test("matches getCycleForDate's paymentAtMs for the user's config", () => {
+    const cycle = getCycleForDate(
+      { resetDay: 26, paymentDay: 0, closingTime: "00:13", timezone: "Europe/Madrid" },
+      dayKeyToUtcMsInTz("2024-02-15", "Europe/Madrid"),
+    );
+    const standalone = computePaymentAtMs(
+      cycle.cycleEndDayKey,
+      0, // paymentDay
+      "00:13",
+      "Europe/Madrid",
+    );
+    expect(standalone).toBe(cycle.paymentAtMs);
+  });
+
+  test("paymentDay=0 resolves to the last day of the end month", () => {
+    // End month is February 2024 (leap year), 29 days.
+    const ms = computePaymentAtMs("2024-02-26", 0, "00:13", "Europe/Madrid");
+    // 2024-02-29 00:13 Madrid (winter, UTC+1) = 2024-02-28 23:13 UTC
+    expect(ms).toBe(utc(2024, 1, 28, 23, 13));
+  });
+
+  test("paymentDay > month length clamps to the month length", () => {
+    // End month is February 2024 (leap year), 29 days. paymentDay=31
+    // clamps to 29.
+    const ms = computePaymentAtMs("2024-02-26", 31, "00:13", "Europe/Madrid");
+    expect(ms).toBe(utc(2024, 1, 28, 23, 13));
+  });
+
+  test("non-Madrid timezone: America/New_York", () => {
+    // End month April 2024. paymentDay=15 at 23:59 NYC. April is
+    // summer EDT (UTC-4), so 23:59 EDT = 03:59 UTC the next day.
+    const ms = computePaymentAtMs("2024-04-15", 15, "23:59", "America/New_York");
+    expect(ms).toBe(utc(2024, 3, 16, 3, 59));
+  });
+
+  test("DST spring-forward night: end day is in summer, no ambiguity", () => {
+    // End month April 2024 (post-DST, UTC+2 in Madrid). paymentDay=1
+    // at 00:13 Madrid = 2024-03-31 22:13 UTC (the day before in UTC).
+    const ms = computePaymentAtMs("2024-04-05", 1, "00:13", "Europe/Madrid");
+    expect(ms).toBe(utc(2024, 2, 31, 22, 13));
+  });
+
+  test("throws on malformed cycleEndDayKey", () => {
+    expect(() => computePaymentAtMs("not-a-date", 5, "00:13", "Europe/Madrid")).toThrow("Invalid cycleEndDayKey");
+  });
+
+  test("throws on malformed closingTime", () => {
+    expect(() => computePaymentAtMs("2024-04-05", 5, "bad", "Europe/Madrid")).toThrow("Invalid closingTime");
   });
 });

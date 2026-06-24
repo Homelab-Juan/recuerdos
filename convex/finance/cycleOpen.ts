@@ -36,10 +36,13 @@ export type OpenCycleArgs = {
 
 /**
  * Inserts a new `kind: "billing_cycle"` row with `cycleStatus: "open"`
- * for the given credit account and schedules a one-shot close via
- * `ctx.scheduler.runAt(closeAtMs, ...)`. Idempotent only at the
- * at-most-one-open-cycle invariant: if there's already an open cycle
- * for the account, returns it without inserting a second one.
+ * for the given credit account and schedules the reset event via
+ * `ctx.scheduler.runAt(resetAtMs, ...)`. The close (payment) event
+ * is scheduled by the reset mutation when it fires — see
+ * `convex/finance/cycleClose.ts` for the lifecycle. Idempotent only
+ * at the at-most-one-open-cycle invariant: if there's already an
+ * open cycle for the account, returns it without inserting a
+ * second one.
  *
  * Throws if the account is not `type === "credit"` or if any of the
  * cycle-config fields are missing/invalid. The caller is expected to
@@ -77,11 +80,12 @@ export async function openBillingCycle(
     .first();
   if (openCycle) return openCycle._id;
 
-  // The cycle's boundaries and closeAtMs depend on the account's
-  // current resetDay/paymentDay/closingTime/timezone, computed in
-  // the cycle math module. Use the caller-provided anchor (e.g. the
-  // closed cycle's cycleEndDayKey translated to ms) so the new
-  // cycle is the one immediately after the closed one.
+  // The cycle's boundaries, resetAtMs, and paymentAtMs depend on the
+  // account's current resetDay/paymentDay/closingTime/timezone,
+  // computed in the cycle math module. Use the caller-provided
+  // anchor (e.g. the reset's cycleEndDayKey translated to ms) so
+  // the new cycle is the one immediately after the previous one's
+  // reset boundary.
   const cycleConfig = {
     resetDay: account.resetDay,
     paymentDay: account.paymentDay,
@@ -147,8 +151,14 @@ export async function openBillingCycle(
   // known) so we don't need a dynamic import — the cycleOpen ↔
   // cycleClose circular dep is broken by the action wrapper in
   // cycleClose.ts.
+  //
+  // NOTE (Phase A): This still schedules the legacy
+  // `closeBillingCycleScheduled` at the payment instant. Phase B+C
+  // will replace this with a `resetAndOpenNextScheduled` at
+  // `cycle.resetAtMs`; the close becomes a follow-on scheduled by
+  // the reset mutation.
   await ctx.scheduler.runAt(
-    cycle.closeAtMs,
+    cycle.paymentAtMs,
     internal.finance.cycleClose.closeBillingCycleScheduled,
     { recurringId: cycleId },
   );
