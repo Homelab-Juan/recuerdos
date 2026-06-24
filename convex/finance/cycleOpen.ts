@@ -145,21 +145,23 @@ export async function openBillingCycle(
     creditAccountId: account._id,
   });
 
-  // Schedule the per-cycle one-shot close. The scheduler is Convex's
-  // primitive for at-or-after this exact instant; it survives
-  // deploys. The function reference is from `internal` (statically
-  // known) so we don't need a dynamic import — the cycleOpen ↔
-  // cycleClose circular dep is broken by the action wrapper in
-  // cycleClose.ts.
+  // Schedule the per-cycle one-shot RESET event at resetAtMs. The
+  // reset (resetAndOpenNext) transitions the cycle to
+  // pending_payment AND opens the next cycle AND schedules the
+  // close at paymentAtMs. We do NOT schedule the close here —
+  // the reset owns that scheduling so the same-instant case
+  // (Case B in the Phase A design notes) is handled
+  // deterministically: the reset runs first, the close runs
+  // second and sees a `pending_payment` row.
   //
-  // NOTE (Phase A): This still schedules the legacy
-  // `closeBillingCycleScheduled` at the payment instant. Phase B+C
-  // will replace this with a `resetAndOpenNextScheduled` at
-  // `cycle.resetAtMs`; the close becomes a follow-on scheduled by
-  // the reset mutation.
+  // The scheduler is Convex's primitive for at-or-after this
+  // exact instant; it survives deploys. The function reference
+  // is from `internal` (statically known) so we don't need a
+  // dynamic import — the cycleOpen ↔ cycleClose circular dep is
+  // broken by the action wrapper in cycleClose.ts.
   await ctx.scheduler.runAt(
-    cycle.paymentAtMs,
-    internal.finance.cycleClose.closeBillingCycleScheduled,
+    cycle.resetAtMs,
+    internal.finance.cycleClose.resetAndOpenNextScheduled,
     { recurringId: cycleId },
   );
 
