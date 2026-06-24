@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
 import { DataCard } from '@/ui/components/DataCard';
-import { Body } from '@/ui/components/Typography';
+import { Body, Micro } from '@/ui/components/Typography';
 import { Pencil } from 'lucide-react-native';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -94,6 +94,15 @@ export function FinanceTransactionRow({
           <SplitBadge count={splitCount} />
         </View>
       ) : null}
+      {tx.transactionTime ? (
+        <View style={timeChipStyles.row}>
+          <View style={timeChipStyles.chip}>
+            <Micro style={timeChipStyles.text}>
+              {tx.transactionTime}
+            </Micro>
+          </View>
+        </View>
+      ) : null}
       {tx.excludeFromBudget || tx.cycleAttributionStatus ? (
         <View style={{ paddingHorizontal: 12, paddingBottom: 4 }}>
           <TransactionAttributeBadge tx={tx} />
@@ -102,6 +111,25 @@ export function FinanceTransactionRow({
     </View>
   );
 }
+
+const timeChipStyles = {
+  row: {
+    flexDirection: 'row' as const,
+    paddingHorizontal: 12,
+    paddingTop: 4,
+    gap: 6,
+  },
+  chip: {
+    backgroundColor: 'rgba(0,0,0,0.04)',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  text: {
+    fontVariant: ['tabular-nums'] as Array<'tabular-nums'>,
+    opacity: 0.75,
+  },
+};
 
 const pendingStyles = {
   tag: {

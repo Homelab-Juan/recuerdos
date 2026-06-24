@@ -98,6 +98,10 @@ export type FinanceTransaction = {
   goalAllocations?: Array<{ ruleId: Id<'finance_budget_rules'>; amount: number; order?: number }>;
   excludeFromBudget?: boolean;
   cycleAttributionStatus?: 'unattributed';
+  // Wall-clock time-of-day (HH:mm in device tz). Informational only:
+  // the billing-cycle accumulation hook keys off `dayKey`. Drives a
+  // small "09:30" chip next to the day in the list view.
+  transactionTime?: string;
 };
 
 export type FinanceTransactionRowItem = {

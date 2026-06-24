@@ -20,6 +20,16 @@ type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
 
 const ALL_KINDS: readonly FinanceKindFull[] = ['income', 'expense', 'transfer', 'initial_balance'];
 
+// Local copy of the device-time helper used by the "Ahora" chip.
+// Kept in sync with the same helper in useTransactionForm.ts
+// (no cross-import — both are pure functions of the device clock).
+function getCurrentDeviceHHMM(): string {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 function getKindLabel(kind: FinanceKindFull): string {
   switch (kind) {
     case 'income':
@@ -300,6 +310,50 @@ export function FinanceTransactionEditorModal({
         />
       </SheetSection>
 
+      {/*
+        Wall-clock time-of-day (HH:mm). Sits right under the day
+        picker so the date+time pair reads as a single "when did
+        this happen?" control. The hook pre-fills this with the
+        current device time, so the most common case (a
+        just-happened transaction) needs zero typing. Empty = user
+        explicitly cleared the field; the hook then sends `null`
+        on update or omits the field on create.
+      */}
+      <SheetSection label={t('finance.transaction_time').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+        <View style={styles.timeRow}>
+          <View style={styles.timeField}>
+            <Input
+              value={form.transactionTime}
+              onChangeText={form.setTransactionTime}
+              placeholder={t('finance.transaction_time_placeholder')}
+              placeholderTextColor={colors.subtext}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="numbers-and-punctuation"
+              maxLength={5}
+            />
+          </View>
+          {/*
+            "Ahora" chip — one tap fills the field with the current
+            device time HH:mm. Convenient for the user who's typing
+            a transaction that just happened.
+          */}
+          <Pressable
+            onPress={() => form.setTransactionTime(getCurrentDeviceHHMM())}
+            disabled={form.isSubmitting}
+            accessibilityLabel={t('finance.transaction_time_now')}
+            style={({ pressed }) => [
+              styles.timeNowButton,
+              { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Body style={{ color: colors.primary, fontWeight: '600' }}>
+              {t('finance.transaction_time_now')}
+            </Body>
+          </Pressable>
+        </View>
+      </SheetSection>
+
       {showAccount ? (
         <SheetSection label={t('finance.account').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
           <PickerField<Id<'finance_accounts'>>
@@ -358,6 +412,22 @@ const styles = StyleSheet.create({
   splitButton: {
     width: 48,
     height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timeRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  timeField: {
+    flex: 1,
+  },
+  timeNowButton: {
+    height: 44,
+    paddingHorizontal: 14,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',

@@ -9,6 +9,26 @@ import type { FinanceTransactionKind, FinanceTransactionRowItem } from '../types
 
 type FinanceKindFull = FinanceTransactionKind;
 
+// ── HH:mm (24h) helpers ────────────────────────────────────────────────────
+//
+// Mirrors the backend validator in convex/finance/validators.ts
+// (HHMM_REGEX). Kept here (not imported from convex) because the form
+// runs in the React Native bundle, not in the Convex runtime; sharing
+// a constant across both would require a shared package.
+const HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function isValidHHMM(value: string): boolean {
+  return HHMM_REGEX.test(value);
+}
+
+/** Current device wall-clock time formatted as HH:mm (24h). */
+function getCurrentDeviceHHMM(): string {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 type TransactionFormState = {
   editingId: Id<'finance_transactions'> | null;
   dayKey: string;
@@ -20,6 +40,11 @@ type TransactionFormState = {
   amountText: string;
   toAccountId: Id<'finance_accounts'> | undefined;
   storeId: Id<'finance_stores'> | undefined;
+  // Wall-clock time-of-day (HH:mm in device tz). Empty string = user
+  // cleared the field. On create, the empty string is sent as
+  // `undefined`; on update, the empty string is sent as `null` to
+  // clear the existing value.
+  transactionTime: string;
 };
 
 type TransactionFormSubmitArgs = {
@@ -31,6 +56,10 @@ type TransactionFormSubmitArgs = {
   kind: FinanceTransactionKind;
   toAccountId?: Id<'finance_accounts'>;
   storeId?: Id<'finance_stores'>;
+  // `null` is the explicit "clear the field" sentinel for update.
+  // Omit (`undefined`) on create, since the backend also accepts
+  // undefined for "leave the doc field unset".
+  transactionTime?: string | null;
 };
 
 const initialFormState: TransactionFormState = {
@@ -44,6 +73,11 @@ const initialFormState: TransactionFormState = {
   amountText: '',
   toAccountId: undefined,
   storeId: undefined,
+  // The lazy initializer in useState() overrides this with the
+  // current device HH:mm on first mount. We use the empty string
+  // here as a stable type-friendly default; the override happens
+  // before the user ever sees the form.
+  transactionTime: '',
 };
 
 export type UseTransactionFormReturn = {
@@ -59,6 +93,8 @@ export type UseTransactionFormReturn = {
   toAccountId: Id<'finance_accounts'> | undefined;
   storeId: Id<'finance_stores'> | undefined;
   splitGroupId: string;
+  // Wall-clock time-of-day (HH:mm). Empty string = user cleared.
+  transactionTime: string;
 
   // Derived values
   selectedAccount: { id: Id<'finance_accounts'>; name: string } | undefined;
@@ -83,6 +119,7 @@ export type UseTransactionFormReturn = {
   setAmountText: (text: string) => void;
   setToAccountId: (id: Id<'finance_accounts'> | undefined) => void;
   setStoreId: (id: Id<'finance_stores'> | undefined) => void;
+  setTransactionTime: (value: string) => void;
 
   // Actions
   setEditingTransaction: (tx: FinanceTransactionRowItem) => void;
@@ -105,7 +142,15 @@ export function useTransactionForm(
   const createTransactionMutation = useConvexMutation(api["finance/transactions"].createTransaction);
   const updateTransactionMutation = useConvexMutation(api["finance/transactions"].updateTransaction);
 
-  const [formState, setFormState] = useState<TransactionFormState>(initialFormState);
+  // Pre-fill the time field with the current device HH:mm on first
+  // mount. The lazy initializer means the value is captured at the
+  // exact moment the form is created (not at module load), so a user
+  // who opens the form at 17:00 sees "17:00" and not the module-load
+  // time from earlier in the day.
+  const [formState, setFormState] = useState<TransactionFormState>(() => ({
+    ...initialFormState,
+    transactionTime: getCurrentDeviceHHMM(),
+  }));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -143,6 +188,10 @@ export function useTransactionForm(
 
   const setStoreId = useCallback((id: Id<'finance_stores'> | undefined) => {
     setFormState((prev) => ({ ...prev, storeId: id }));
+  }, []);
+
+  const setTransactionTime = useCallback((value: string) => {
+    setFormState((prev) => ({ ...prev, transactionTime: value }));
   }, []);
 
   const resetForm = useCallback(() => {
@@ -194,6 +243,7 @@ export function useTransactionForm(
       amountText: String(tx.tx.amount),
       toAccountId: tx.tx.toAccountId,
       storeId: tx.tx.storeId,
+      transactionTime: tx.tx.transactionTime ?? '',
     });
   }, []);
 
@@ -205,6 +255,17 @@ export function useTransactionForm(
     }
     if (formState.kind === 'transfer' && (!formState.toAccountId || formState.accountId === formState.toAccountId)) {
       setError('Selecciona una cuenta de destino diferente.');
+      return null;
+    }
+    // Validate the time-of-day field if the user typed something. An
+    // empty string is allowed (treated as "no time set"). The regex
+    // is identical to the backend's HHMM_REGEX in
+    // convex/finance/validators.ts; if the field is non-empty and
+    // fails the regex, fail fast with a clear message instead of
+    // letting the backend reject the write.
+    const trimmedTime = formState.transactionTime.trim();
+    if (trimmedTime && !isValidHHMM(trimmedTime)) {
+      setError('La hora debe tener el formato HH:mm (24h).');
       return null;
     }
 
@@ -221,6 +282,7 @@ export function useTransactionForm(
       amount,
       groupId,
       toAccountId: formState.kind === 'transfer' ? formState.toAccountId : undefined,
+      transactionTime: trimmedTime || undefined,
     });
 
     try {
@@ -234,6 +296,13 @@ export function useTransactionForm(
         groupId,
         ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
         ...(formState.storeId ? { storeId: formState.storeId } : {}),
+        // TransactionTime: empty + create → omitted; empty + update →
+        // null (clears the doc field); non-empty → set to the value.
+        ...(trimmedTime
+          ? { transactionTime: trimmedTime }
+          : formState.editingId
+            ? { transactionTime: null }
+            : {}),
       };
 
       let result: { id: Id<'finance_transactions'> } | null = null;
@@ -298,6 +367,7 @@ export function useTransactionForm(
     toAccountId: formState.toAccountId,
     storeId: formState.storeId,
     splitGroupId: '',
+    transactionTime: formState.transactionTime,
     selectedAccount,
     selectedCategory,
     parentCategories,
@@ -313,6 +383,7 @@ export function useTransactionForm(
     setAmountText,
     setToAccountId,
     setStoreId,
+    setTransactionTime,
     setEditingTransaction,
     resetForm,
     onSubmit,

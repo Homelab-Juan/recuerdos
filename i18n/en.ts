@@ -248,6 +248,13 @@ const en = {
     edit_transaction: "Edit transaction",
     save_transaction: "Save",
     day_key: "Date",
+    // Time-of-day for a transaction (HH:mm, 24h). Pairs with
+    // `day_key` (date) on the transaction form. Informational only;
+    // the billing-cycle math keys off the date.
+    transaction_time: "Time",
+    transaction_time_placeholder: "HH:mm",
+    transaction_time_now: "Now",
+    transaction_time_format_hint: "Format: HH:mm (24h)",
     kind_income: "income",
     kind_expense: "expense",
     kind_transfer: "Transfer",
