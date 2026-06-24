@@ -89,7 +89,7 @@ async function insertCycle(
     userId: Id<"users">;
     creditId: Id<"finance_accounts">;
     checkingId: Id<"finance_accounts">;
-    cycleStatus: "open" | "closed" | "reopened";
+    cycleStatus: "open" | "pending_payment" | "closed" | "reopened";
     cycleStartDayKey: string;
     cycleEndDayKey: string;
     amount: number;
@@ -595,5 +595,211 @@ describe("cycle accumulation — reversals (update + soft-delete)", () => {
           q.eq("recurringId", closedCycle).eq("dayKey", "2024-01-26"))
         .first());
     expect(paymentTx).toBeNull();
+  });
+});
+
+// ── Phase D: Branch (b') for late txs in pending_payment cycles ───────────
+//
+// In the new lifecycle, a cycle transitions to "pending_payment" at
+// resetAtMs (frozen for accumulation, awaiting paymentAtMs). A late
+// transaction whose dayKey falls in this cycle's range needs to:
+//   1. Patch the cycle's amount in place. The close (when it fires
+//      at paymentAtMs) reads this amount to create the payment tx.
+//   2. Defensively look up the auto-gen payment tx. If it already
+//      exists (admin tool, deploy jitter, future code path), patch
+//      its amount too.
+
+describe("cycle accumulation — Branch (b') for pending_payment cycles", () => {
+  it("patches the cycle's amount in place (normal case: no payment tx exists yet)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, creditId } = await setup(t);
+
+    const pendingCycle = await insertCycle(t, {
+      userId,
+      creditId,
+      checkingId: creditId,
+      cycleStatus: "pending_payment",
+      cycleStartDayKey: "2024-01-26",
+      cycleEndDayKey: "2024-02-26",
+      amount: 100,
+    });
+
+    // The new open cycle is already accumulating (the reset
+    // opened it before we got here). The late tx falls in the
+    // pending_payment cycle's range, so it should NOT touch
+    // the new open cycle.
+    await insertCycle(t, {
+      userId,
+      creditId,
+      checkingId: creditId,
+      cycleStatus: "open",
+      cycleStartDayKey: "2024-02-26",
+      cycleEndDayKey: "2024-03-26",
+      amount: 30,
+    });
+
+    await t.withIdentity({ subject: userId }).mutation(txApi.createTransaction, {
+      dayKey: "2024-02-05",
+      accountId: creditId,
+      amount: 50,
+      kind: "expense",
+    });
+
+    // Pending cycle's amount increased. It stays in
+    // "pending_payment" (no "reopened" transient).
+    const pendingAfter = await getCycle(t, pendingCycle);
+    expect(pendingAfter?.amount).toBe(150);
+    expect(pendingAfter?.cycleStatus).toBe("pending_payment");
+
+    // The currently-open cycle is untouched (the dayKey is in
+    // the pending cycle's range, not the new open cycle's range).
+    const allCycles = await t.run(async (ctx) =>
+      ctx.db.query("finance_recurring").collect());
+    const openAfter = allCycles.find(
+      (r) => r.creditAccountId === creditId && r.cycleStatus === "open",
+    );
+    expect(openAfter?.amount).toBe(30);
+  });
+
+  it("defensively patches the auto-gen payment tx if it already exists", async () => {
+    // This is the "edge case" the user called out: the payment
+    // tx may already exist while the cycle is still in
+    // pending_payment (admin tool, deploy jitter, future code
+    // path). Both must be updated.
+    const t = convexTest({ schema, modules });
+    const { userId, checkingId, creditId } = await setup(t);
+
+    const pendingCycle = await insertCycle(t, {
+      userId,
+      creditId,
+      checkingId,
+      cycleStatus: "pending_payment",
+      cycleStartDayKey: "2024-01-26",
+      cycleEndDayKey: "2024-02-26",
+      amount: 100,
+    });
+
+    // Pre-existing payment tx in checking account (e.g. cron
+    // safety net already ran, or admin tool created it).
+    const paymentTxId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId: checkingId,
+        amount: 100,
+        kind: "expense",
+        dayKey: "2024-02-26",
+        occurredAt: 0,
+        source: "auto",
+        excludeFromBudget: true,
+        recurringId: pendingCycle,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    await t.withIdentity({ subject: userId }).mutation(txApi.createTransaction, {
+      dayKey: "2024-02-10",
+      accountId: creditId,
+      amount: 25,
+      kind: "expense",
+    });
+
+    // Both cycle AND payment tx are patched in place.
+    const pendingAfter = await getCycle(t, pendingCycle);
+    expect(pendingAfter?.amount).toBe(125);
+    expect(pendingAfter?.cycleStatus).toBe("pending_payment");
+
+    const paymentAfter = await t.run(async (ctx) =>
+      ctx.db.get("finance_transactions", paymentTxId));
+    expect(paymentAfter?._id).toBe(paymentTxId);
+    expect(paymentAfter?.recurringId).toBe(pendingCycle);
+    expect(paymentAfter?.amount).toBe(125);
+  });
+
+  it("clears the cycleAttributionStatus flag when a tx moves into a pending_payment cycle's range", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, creditId } = await setup(t);
+
+    const pendingCycle = await insertCycle(t, {
+      userId,
+      creditId,
+      checkingId: creditId,
+      cycleStatus: "pending_payment",
+      cycleStartDayKey: "2024-01-26",
+      cycleEndDayKey: "2024-02-26",
+      amount: 100,
+    });
+    await insertCycle(t, {
+      userId,
+      creditId,
+      checkingId: creditId,
+      cycleStatus: "open",
+      cycleStartDayKey: "2024-02-26",
+      cycleEndDayKey: "2024-03-26",
+      amount: 0,
+    });
+
+    // Create a tx with a future dayKey so it gets flagged.
+    const { id: futureId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(txApi.createTransaction, {
+        dayKey: "2099-03-15",
+        accountId: creditId,
+        amount: 10,
+        kind: "expense",
+      });
+    const before = await t.run(async (ctx) => ctx.db.get("finance_transactions", futureId));
+    expect(before?.cycleAttributionStatus).toBe("unattributed");
+
+    // Move the tx into the pending_payment cycle's range.
+    await t.withIdentity({ subject: userId }).mutation(txApi.updateTransaction, {
+      transactionId: futureId,
+      dayKey: "2024-02-05",
+    });
+    const after = await t.run(async (ctx) => ctx.db.get("finance_transactions", futureId));
+    expect(after?.cycleAttributionStatus).toBeUndefined();
+
+    // The pending_payment cycle's amount was patched.
+    const pendingAfter = await getCycle(t, pendingCycle);
+    expect(pendingAfter?.amount).toBe(110);
+  });
+
+  it("Branch (a) is selected for an open cycle even if a pending_payment cycle also exists", async () => {
+    // Regression for the "filter on literal 'open'" dispatch
+    // contract: a tx in the open cycle's range goes to Branch
+    // (a), not Branch (b').
+    const t = convexTest({ schema, modules });
+    const { userId, creditId } = await setup(t);
+
+    const pendingCycle = await insertCycle(t, {
+      userId,
+      creditId,
+      checkingId: creditId,
+      cycleStatus: "pending_payment",
+      cycleStartDayKey: "2024-01-26",
+      cycleEndDayKey: "2024-02-26",
+      amount: 100,
+    });
+    const openCycle = await insertCycle(t, {
+      userId,
+      creditId,
+      checkingId: creditId,
+      cycleStatus: "open",
+      cycleStartDayKey: "2024-02-26",
+      cycleEndDayKey: "2024-03-26",
+      amount: 0,
+    });
+
+    await t.withIdentity({ subject: userId }).mutation(txApi.createTransaction, {
+      dayKey: "2024-02-29", // inside the open cycle's range
+      accountId: creditId,
+      amount: 50,
+      kind: "expense",
+    });
+
+    const openAfter = await getCycle(t, openCycle);
+    expect(openAfter?.amount).toBe(50);
+    const pendingAfter = await getCycle(t, pendingCycle);
+    expect(pendingAfter?.amount).toBe(100); // untouched
   });
 });

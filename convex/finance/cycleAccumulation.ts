@@ -7,22 +7,75 @@
 // transactions charged to the credit card with `dayKey` falling inside
 // [cycleStartDayKey, cycleEndDayKey). It is patched on transaction
 // create/update/delete (this module's hooks) and frozen when
-// `closeBillingCycle` flips it to `cycleStatus="closed"`.
+// `closePendingCycle` flips it to `cycleStatus="closed"`.
 //
-// A closed cycle is NOT permanently frozen. A late transaction (a tx
-// whose dayKey falls inside a closed cycle's range) is handled by the
-// Branch (b) reopen logic in `applyTransactionToCreditCardCycle`:
-//   1. The closed cycle is briefly marked "reopened" (inside this
-//      atomic mutation, so observers never see it).
-//   2. The cycle's amount and the auto-generated payment transaction's
-//      amount are patched in place — preserving the payment tx's
-//      `_id` and `recurringId` (the Point 3 linkage).
-//   3. The cycle is flipped back to "closed".
+// Phase D adds a new intermediate state: `pending_payment` (set by
+// `resetAndOpenNext` at cycle.resetAtMs, cleared by `closePendingCycle`
+// at cycle.paymentAtMs). A cycle in `pending_payment` is frozen for
+// accumulation — the cycle's range has ended and the next cycle has
+// opened and is now accumulating. The auto-generated payment tx
+// typically does NOT yet exist (it's created at paymentAtMs).
+//
+// A late transaction (a tx whose dayKey falls inside a closed or
+// pending_payment cycle's range) is handled by the reopen logic in
+// `applyTransactionToCreditCardCycle`. Three branches:
+//
+//   (a) The tx's dayKey is inside the genuinely current open cycle's
+//       [start, end). Patch the open cycle's amount in place. If the
+//       tx was previously flagged as unattributed, clear the flag.
+//   (b) The tx's dayKey is inside a closed (or transiently reopened)
+//       cycle's range. Atomically reopen-and-patch the cycle's amount,
+//       find the auto-generated payment transaction by
+//       (recurringId, dayKey) and patch its amount in place, then
+//       close the cycle back. The "reopened" state is never observed
+//       by other mutations.
+//   (b') The tx's dayKey is inside a pending_payment cycle's range.
+//       Phase D. Patch the cycle's amount in place. If the
+//       auto-generated payment tx already exists (defensive case
+//       covered below), patch its amount too. No status flip —
+//       the payment tx either doesn't exist yet (normal case) or
+//       already exists (defensive case); the cycle stays in
+//       "pending_payment" either way.
+//   (c) No known cycle contains the tx's dayKey (distant past or
+//       future). Set cycleAttributionStatus="unattributed" on the tx
+//       so the UI can surface a "Not linked to a payment cycle" badge.
+//       The tx remains valid; this is informational only.
+//
+// ── Defensive payment-tx lookup in Branch (b') ────────────────────────────
+//
+// In the normal Phase D flow, a pending_payment cycle has NOT had
+// paymentAtMs fire yet, so the auto-generated payment tx does not
+// exist. The cycle's amount is the live, mutable value — patching
+// it adjusts the payment amount that will be created at paymentAtMs.
+//
+// However, there are three defensive scenarios where the payment tx
+// may already exist while the cycle is still in pending_payment:
+//
+//   1. An admin tool or future second client creates the payment
+//      directly (e.g. for a manual adjustment) and leaves the
+//      cycle in pending_payment until the reset fires.
+//   2. A Convex deploy in flight at paymentAtMs: the scheduled
+//      closePendingCycleScheduled is delayed; the cron safety net
+//      eventually fires and creates the tx, but a few seconds
+//      may have elapsed where the cycle is still pending_payment
+//      AND the payment tx exists.
+//   3. A future code path that creates the tx eagerly (e.g. for
+//      export to a third-party accounting tool).
+//
+// To handle all three, Branch (b') does a defensive lookup of the
+// auto-generated payment tx via the same `(recurringId, dayKey)`
+// index Branch (b) uses. If found, patch its amount in place. The
+// cycle's amount is ALWAYS patched (it's the source of truth in
+// the pending_payment state). The "reopened" transient is not
+// needed — the cycle hasn't gone through the close-and-pay flow
+// yet, so there's no payment tx to keep in sync (in the normal
+// case) or to keep in sync defensively (in the edge case).
 //
 // This module is the ONLY writer of `cycle.amount` for kind="expense"
-// credit-card transactions outside of `closeBillingCycle`. The auto-
-// recurring cron (`processRecurringDueDates`) skips kind="billing_cycle"
-// rows (see convex/finance/autoRecurring.ts).
+// credit-card transactions outside of `resetAndOpenNext` and
+// `closePendingCycle`. The auto-recurring cron
+// (`processRecurringDueDates`) skips kind="billing_cycle" rows
+// (see convex/finance/autoRecurring.ts).
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -80,6 +133,28 @@ async function findClosedCycleContainingDayKey(
     .first();
 }
 
+/**
+ * Find a pending_payment cycle whose
+ * [cycleStartDayKey, cycleEndDayKey) contains `dayKey`. Mirrors
+ * `findClosedCycleContainingDayKey` but filters on the
+ * `pending_payment` status. Used by Branch (b') in
+ * `applyTransactionToCreditCardCycle`. Contiguity invariant
+ * guarantees at most one such row, so .first() is unambiguous.
+ */
+async function findPendingPaymentCycleContainingDayKey(
+  ctx: MutationCtx,
+  creditAccountId: Id<"finance_accounts">,
+  dayKey: string,
+): Promise<Doc<"finance_recurring"> | null> {
+  return await ctx.db
+    .query("finance_recurring")
+    .withIndex("by_creditAccountId_cycleStartDayKey", (q) =>
+      q.eq("creditAccountId", creditAccountId).lte("cycleStartDayKey", dayKey))
+    .filter((q) => q.gt(q.field("cycleEndDayKey"), dayKey))
+    .filter((q) => q.eq(q.field("cycleStatus"), "pending_payment"))
+    .first();
+}
+
 function isDayKeyInRange(dayKey: string, start: string, end: string): boolean {
   return dayKey >= start && dayKey < end;
 }
@@ -100,6 +175,12 @@ function isDayKeyInRange(dayKey: string, start: string, end: string): boolean {
  *       (recurringId, dayKey) and patch its amount in place, then
  *       close the cycle back. The "reopened" state is never observed
  *       by other mutations.
+ *   (b') The tx's dayKey is inside a pending_payment cycle's range
+ *       (Phase D). Patch the cycle's amount in place. Defensively
+ *       look up the auto-generated payment tx by (recurringId, dayKey)
+ *       and patch its amount if it exists (covers the edge case
+ *       where the payment has already been created but the cycle
+ *       hasn't been moved to "closed" yet). No status flip.
  *   (c) No known cycle contains the tx's dayKey (distant past or
  *       future). Set cycleAttributionStatus="unattributed" on the tx
  *       so the UI can surface a "Not linked to a payment cycle" badge.
@@ -188,6 +269,63 @@ export async function applyTransactionToCreditCardCycle(
     });
 
     // Self-heal the flag, same as Branch (a).
+    if (currentFlag === "unattributed") {
+      await ctx.db.patch(tx._id, { cycleAttributionStatus: undefined });
+    }
+    return;
+  }
+
+  // ── Branch (b'): late tx in a pending_payment cycle's range ────────
+  //
+  // The cycle has been reset (accumulation stopped) but the
+  // scheduled close hasn't fired yet. In the normal case, the
+  // auto-generated payment tx does NOT exist — the close will
+  // create it at paymentAtMs using whatever amount is on the
+  // cycle at that moment. Patching the cycle's amount now is
+  // sufficient: the close reads the cycle's current amount.
+  //
+  // Defensive case (per the user's design nuance): the payment
+  // tx may already exist if (a) an admin tool or future client
+  // created it directly, (b) the cron safety net created it
+  // before the scheduled close had a chance to run, or (c) a
+  // future code path creates it eagerly. In any of these cases,
+  // we ALSO patch the payment tx's amount so the user-visible
+  // payment reflects the late-tx update. The cycle stays in
+  // "pending_payment" (no "reopened" transient needed) — the
+  // close is a separate event.
+  const pendingCycle = await findPendingPaymentCycleContainingDayKey(ctx, tx.accountId, tx.dayKey);
+  if (pendingCycle) {
+    // 1. Patch the cycle's amount in place. The close will
+    //    read this updated amount when it fires.
+    await ctx.db.patch(pendingCycle._id, {
+      amount: pendingCycle.amount + sign * tx.amount,
+      updatedAt: Date.now(),
+    });
+
+    // 2. Defensive payment-tx lookup. The lookup uses the same
+    //    (recurringId, dayKey) index Branch (b) uses. If the tx
+    //    exists (defensive case), patch its amount too. If not
+    //    (normal case), the close will create it later with
+    //    the updated amount.
+    const cycleEndDayKey = pendingCycle.cycleEndDayKey;
+    if (cycleEndDayKey) {
+      const paymentTx = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId_dayKey", (q) =>
+          q.eq("recurringId", pendingCycle._id).eq("dayKey", cycleEndDayKey))
+        .first();
+
+      if (paymentTx) {
+        await ctx.db.patch(paymentTx._id, {
+          amount: paymentTx.amount + sign * tx.amount,
+          updatedAt: Date.now(),
+        });
+      }
+      // If paymentTx is null, the normal case: the close will
+      // create it later using the cycle's updated amount.
+    }
+
+    // 3. Self-heal the flag, same as Branch (a) and (b).
     if (currentFlag === "unattributed") {
       await ctx.db.patch(tx._id, { cycleAttributionStatus: undefined });
     }
