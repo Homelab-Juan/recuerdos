@@ -3,12 +3,11 @@ FROM node:26.3.1-alpine3.23 AS build
 WORKDIR /build
 
 ENV CI=1 \
-    EXPO_NO_TELEMETRY=1 \
-    NPM_CONFIG_UPDATE_NOTIFIER=false
+    EXPO_NO_TELEMETRY=1
 
 # Install deps first for better layer caching.
-COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+COPY package.json pnpm-lock.yaml ./
+RUN corepack enable pnpm && pnpm install --frozen-lockfile --no-fund
 
 # Copy the entire source tree in one layer. .dockerignore filters out
 # everything that isn't needed (node_modules, dist, .git, .expo, etc.).

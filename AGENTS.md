@@ -52,12 +52,12 @@ domains/* → domains/*
 
 Common scripts:
 
-- `npm run web` — start the dev server for web.
+- `pnpm run web` — start the dev server for web.
 - `npx expo export --platform web` — produce a local static build in `dist/`.
-- `npm run local:build` — build the production image via `scripts/local-build.sh` (uses `.env.local`).
-- `npm run local:build:dev` / `npm run local:build:prod` — same, but loads `.env.dev` / `.env.prod`.
-- `npm run local:build:dev:push` / `npm run local:build:prod:push` — same, plus push to `ghcr.io`.
-- `npm run local:env:dev` / `npm run local:env:prod` — bootstrap `.env.dev` / `.env.prod` from `.env.example`.
+- `pnpm run local:build` — build the production image via `scripts/local-build.sh` (uses `.env.local`).
+- `pnpm run local:build:dev` / `pnpm run local:build:prod` — same, but loads `.env.dev` / `.env.prod`.
+- `pnpm run local:build:dev:push` / `pnpm run local:build:prod:push` — same, plus push to `ghcr.io`.
+- `pnpm run local:env:dev` / `pnpm run local:env:prod` — bootstrap `.env.dev` / `.env.prod` from `.env.example`.
 
 ### Component Ownership
 

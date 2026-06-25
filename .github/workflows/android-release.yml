@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v6.3.0
         with:
           node-version: 20
-          cache: npm
+          cache: pnpm
 
       - uses: actions/setup-java@v5.2.0
         with:
@@ -23,7 +23,9 @@ jobs:
           java-version: 17
 
       - name: Install deps
-        run: npm install
+        run: |
+          corepack enable pnpm
+          pnpm install
 
       - name: Prebuild Android
         env:

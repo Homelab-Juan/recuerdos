@@ -12,7 +12,8 @@ jobs:
 
       - name: Install deps
         run: |
-          npm install
+          corepack enable pnpm
+          pnpm install
           npx expo prebuild -p ios
 
       - name: Bundle JS (Expo way)

@@ -126,7 +126,7 @@ Expo scheme: `recuerdos`.
 ### Commands
 
 ```bash
-npm install
+pnpm install
 npx expo start
 npx convex dev
 npx convex codegen
