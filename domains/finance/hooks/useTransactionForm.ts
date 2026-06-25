@@ -314,7 +314,7 @@ export function useTransactionForm(
         groupId,
         ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
         ...(formState.storeId ? { storeId: formState.storeId } : {}),
-        ...(formState.recurringId ? { recurringId: formState.recurringId } : {}),
+        ...(!formState.editingId && formState.recurringId ? { recurringId: formState.recurringId } : {}),
         ...(formState.loanId ? { loanId: formState.loanId } : {}),
         // TransactionTime: empty + create → omitted; empty + update →
         // null (clears the doc field); non-empty → set to the value.

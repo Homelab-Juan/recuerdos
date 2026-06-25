@@ -60,6 +60,8 @@ export type BudgetTreeNode = {
   pillar: FinancePillar | undefined;
   planned: number;
   realized: number;
+  /** Actual posted transactions only (excludes pending recurrings). */
+  actualRealized?: number;
   childIds: Id<"finance_categories">[];
   /**
    * True for nodes that have no rules of their own and no realized
@@ -620,9 +622,11 @@ function buildTreeForMonth(
     const descendants = descendantsByCategory.get(c._id) ?? new Set([c._id]);
     let planned = 0;
     let realized = 0;
+    let actualRealized = 0;
     let pillar: FinancePillar | undefined;
     for (const d of descendants) {
       planned += plannedByCategory.get(d) ?? 0;
+      actualRealized += realizedByCategory.get(d) ?? 0;
       realized += realizedByCategory.get(d) ?? 0;
       realized += pendingByCategory.get(d) ?? 0;
       if (!pillar) pillar = pillarByCategory.get(d);
@@ -654,6 +658,7 @@ function buildTreeForMonth(
       pillar,
       planned,
       realized,
+      actualRealized,
       childIds,
       isContainer: ownPlanned === 0 && ownRealized === 0,
     });

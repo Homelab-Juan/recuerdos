@@ -753,7 +753,7 @@ export function YearGridView({
             {/* Month header row */}
             <View style={styles.monthHeaderRow}>
               {grid.months.map((m) => {
-                const isCurrent = m === grid.today.slice(0, 7);
+                const isCurrentMonth = m === grid.today.slice(0, 7);
                 return (
                   <View
                     key={m}
@@ -763,14 +763,14 @@ export function YearGridView({
                         width: CELL_WIDTH,
                         height: HEADER_HEIGHT,
                         backgroundColor: colors.card,
-                        borderColor: isCurrent ? colors.primary : colors.border,
-                        borderLeftWidth: isCurrent ? 2 : 1,
-                        borderRightWidth: isCurrent ? 2 : 1,
+                        borderColor: isCurrentMonth ? colors.primary : colors.border,
+                        borderLeftWidth: isCurrentMonth ? 2 : 1,
+                        borderRightWidth: isCurrentMonth ? 2 : 1,
                       },
                     ]}
                   >
                     <Caption
-                      color={isCurrent ? 'primary' : 'subtext'}
+                      color={isCurrentMonth ? 'primary' : 'subtext'}
                       align="center"
                     >
                       {shortMonthLabel(m)}
@@ -937,7 +937,7 @@ function CategoryRow({
         const monthNode = monthTree?.byCategoryId[node.categoryId];
         const planned = monthNode?.planned ?? 0;
         yearTotal += planned;
-        const isCurrent = m === currentMonthKey;
+        const isCurrentMonth = m === currentMonthKey;
         const recurringAmount =
           recurring?.byCategoryMonth[node.categoryId]?.[m] ?? 0;
         // one_month detection: direct lookup from the rules
@@ -967,7 +967,7 @@ function CategoryRow({
                   )
                 : undefined
             }
-            isCurrent={isCurrent}
+            isCurrentMonth={isCurrentMonth}
             isFocused={
               focusedCell?.row === cellKey.row && focusedCell?.col === cellKey.col
             }

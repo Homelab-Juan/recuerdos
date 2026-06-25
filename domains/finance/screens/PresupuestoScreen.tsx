@@ -6,7 +6,7 @@ import { Body, EmptyState, ScrollableNav } from '@/ui/components';
 import { Screen } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { LayoutGrid, List, Table } from 'lucide-react-native';
+import { Eye, EyeOff, LayoutGrid, List, Table } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 
@@ -172,7 +172,6 @@ export function PresupuestoScreen() {
   const showTableOption = width >= TABLE_MIN_WIDTH;
   const tableGrid = useBudgetYearGrid(tableYear);
   const tableRecurring = useRecurringYearGrid(tableYear);
-  const [showReal, setShowReal] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
 
@@ -199,6 +198,9 @@ export function PresupuestoScreen() {
   const editForm = useEditBudgetRuleForm(editingRuleId);
 
   const { tab, setTab } = usePresupuestoActiveTab();
+
+  const [showDeviation, setShowDeviation] = useState(false);
+  const toggleShowDeviation = useCallback(() => setShowDeviation((p) => !p), []);
 
   void currentUserId;
   void colors;
@@ -313,31 +315,30 @@ export function PresupuestoScreen() {
               </Pressable>
             </View>
             <BudgetSwitcher />
-            <Pressable
-              onPress={() => setShowReal((p) => !p)}
-              style={[
-                styles.realToggle,
-                {
-                  borderColor: showReal ? colors.primary : colors.border,
-                  backgroundColor: showReal ? colors.primary + '18' : colors.card,
-                },
-              ]}
-            >
-              <Body
-                style={showReal ? { fontWeight: '700', color: colors.primary } : undefined}
-                color={showReal ? 'primary' : 'subtext'}
-              >
-                {showReal ? t('finance.budget_view_hide_real') : t('finance.budget_view_show_real')}
-              </Body>
-            </Pressable>
             <ViewToggleGroup
               value={viewMode}
               showTable={showTableOption}
               onChange={setViewMode}
             />
+            <TouchableOpacity
+              onPress={toggleShowDeviation}
+              style={[
+                styles.viewToggleOption,
+                {
+                  backgroundColor: showDeviation ? colors.primary : colors.card,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: 8,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={showDeviation ? t('finance.hide_deviation') : t('finance.show_deviation')}
+            >
+              {showDeviation ? <EyeOff size={18} color="#fff" /> : <Eye size={18} color={colors.text} />}
+            </TouchableOpacity>
           </View>
           {tableGrid.grid ? (
-            <PlanningYearGrid year={tableYear} grid={tableGrid.grid} recurring={tableRecurring.recurring} showReal={showReal} />
+            <PlanningYearGrid year={tableYear} grid={tableGrid.grid} recurring={tableRecurring.recurring} showDeviation={showDeviation} />
           ) : (
             <Body color="subtext" align="center" style={{ paddingVertical: 60 }}>
               {t('common.loading')}
@@ -480,12 +481,6 @@ const styles = StyleSheet.create({
     height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  realToggle: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
   },
   monthPicker: {
     flex: 1,

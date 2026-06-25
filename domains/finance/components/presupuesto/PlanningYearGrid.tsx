@@ -26,15 +26,17 @@ const MIN_CELL_WIDTH = 72;
 const MIN_NAME_WIDTH = 180;
 const SUBTOTAL_ROW_HEIGHT = 36;
 const CELL_HEIGHT = 44;
-const REAL_CELL_HEIGHT = 36;
 const HEADER_HEIGHT = 40;
 const SECTION_HEADER_HEIGHT = 44;
 const SCROLL_PADDING = 0;
 
-const DASH = '\u2014';
-
 function shortMonthLabel(monthKey: string): string {
   return formatFinanceMonthLabel(monthKey, 'short');
+}
+
+function isQuarterEnd(monthKey: string): boolean {
+  const m = monthKey.split('-')[1];
+  return m === '03' || m === '06' || m === '09';
 }
 
 function pillarSectionLabel(pillar: Pillar): string {
@@ -54,10 +56,10 @@ export type PlanningYearGridProps = {
   year: number;
   grid: BudgetYearGrid;
   recurring: RecurringYearGrid | undefined;
-  showReal: boolean;
+  showDeviation: boolean;
 };
 
-export function PlanningYearGrid({ year, grid, recurring, showReal }: PlanningYearGridProps) {
+export function PlanningYearGrid({ year, grid, recurring, showDeviation }: PlanningYearGridProps) {
   const { colors } = useTheme();
 
   const [collapsedPillars, setCollapsedPillars] = useState<Set<Pillar>>(new Set());
@@ -98,64 +100,19 @@ export function PlanningYearGrid({ year, grid, recurring, showReal }: PlanningYe
   const cellWidth = containerWidth > 0 ? Math.max(MIN_CELL_WIDTH, Math.floor(idealCellWidth)) : MIN_CELL_WIDTH;
   const nameWidth = containerWidth > 0 && cellWidth > MIN_CELL_WIDTH ? availableWidth - cellWidth * 13 : MIN_NAME_WIDTH;
 
-  // Shape month: the month with the most data nodes.
+  // Shape month: the month with the most planned categories.
   let shapeTree = grid.byMonth[grid.months[0]];
   let shapeNodes: BudgetTreeNode[] = [];
   let maxCount = 0;
   for (const m of grid.months) {
     const tree = grid.byMonth[m];
     if (!tree) continue;
-    const visible = tree.nodes.filter(
-      (n) => n.planned > 0 || n.realized !== 0,
-    );
+    const visible = tree.nodes.filter((n) => n.planned !== 0 || n.realized !== 0);
     if (visible.length > maxCount) {
       maxCount = visible.length;
       shapeTree = tree;
       shapeNodes = visible;
     }
-  }
-
-  // When showReal is ON, expand shape to include unbudgeted categories + ancestors
-  const expandedShapeIds = useMemo(() => {
-    if (!showReal || !shapeTree) return null;
-    const ids = new Set<string>();
-    for (const n of shapeTree.nodes) {
-      if (n.planned > 0 || n.realized !== 0) {
-        ids.add(n.categoryId);
-      }
-    }
-    const ancestors = new Set(ids);
-    for (const n of shapeTree.nodes) {
-      if (ids.has(n.categoryId)) {
-        let parentId: string | undefined = n.parentId;
-        while (parentId) {
-          ancestors.add(parentId);
-          const parent = shapeTree.byCategoryId[parentId];
-          parentId = parent?.parentId;
-        }
-      }
-    }
-    return ancestors;
-  }, [showReal, shapeTree]);
-
-  // Categories with any planned > 0 across any month
-  const hasPlannedAnywhere = useMemo(() => {
-    const ids = new Set<string>();
-    for (const m of grid.months) {
-      const tree = grid.byMonth[m];
-      if (!tree) continue;
-      for (const n of tree.nodes) {
-        if (n.planned > 0) {
-          ids.add(n.categoryId);
-        }
-      }
-    }
-    return ids;
-  }, [grid]);
-
-  // Apply expanded shape if showReal
-  if (showReal && expandedShapeIds && shapeTree) {
-    shapeNodes = shapeTree.nodes.filter((n) => expandedShapeIds.has(n.categoryId));
   }
 
   if (shapeNodes.length === 0) {
@@ -260,7 +217,8 @@ export function PlanningYearGrid({ year, grid, recurring, showReal }: PlanningYe
                     </View>
                   </Pressable>
                   {expanded
-                    ? section.nodes.map(({ node, depth }) => {
+                    ? section.nodes.map(({ node, depth }, idx) => {
+                        const stripeBg = idx % 2 === 1 ? '#EBE8E0' : colors.card;
                         const isParent = node.childIds.length > 0;
                         const isCollapsed = collapsedParents.has(node.categoryId);
 
@@ -286,7 +244,7 @@ export function PlanningYearGrid({ year, grid, recurring, showReal }: PlanningYe
                                   height: CELL_HEIGHT,
                                   width: nameWidth,
                                   borderColor: colors.border,
-                                  backgroundColor: colors.card,
+                                  backgroundColor: stripeBg,
                                 },
                               ]}
                             >
@@ -308,52 +266,17 @@ export function PlanningYearGrid({ year, grid, recurring, showReal }: PlanningYe
                               </Body>
                               {chevron}
                             </Pressable>
-                            {showReal ? (
-                              <View
-                                style={[
-                                  styles.realNameCell,
-                                  {
-                                    height: REAL_CELL_HEIGHT,
-                                    width: nameWidth,
-                                    borderColor: colors.border,
-                                    backgroundColor: colors.cardAlt ?? colors.card,
-                                  },
-                                ]}
-                              >
-                                <View style={{ width: depth * 16 + 4, flexShrink: 0 }} />
-                                <Text
-                                  style={[
-                                    styles.realNameText,
-                                    { color: colors.subtext },
-                                  ]}
-                                >
-                                  (Real)
-                                </Text>
-                              </View>
-                            ) : null}
                           </View>
                         );
                       })
                     : null}
                   {expanded ? (
-                    <View>
-                      <SubtotalRow
-                        pillar={section.pillar}
-                        grid={grid}
-                        collapsedParents={collapsedParents}
-                        width={nameWidth}
-                        kind="planned"
-                      />
-                      {showReal ? (
-                        <SubtotalRow
-                          pillar={section.pillar}
-                          grid={grid}
-                          collapsedParents={collapsedParents}
-                          width={nameWidth}
-                          kind="realized"
-                        />
-                      ) : null}
-                    </View>
+                    <SubtotalRow
+                      pillar={section.pillar}
+                      grid={grid}
+                      collapsedParents={collapsedParents}
+                      width={nameWidth}
+                    />
                   ) : null}
                 </View>
               );
@@ -366,6 +289,7 @@ export function PlanningYearGrid({ year, grid, recurring, showReal }: PlanningYe
             <View style={styles.monthHeaderRow}>
               {grid.months.map((m) => {
                 const isCurrent = m === currentMonthKey;
+                const qEnd = isQuarterEnd(m);
                 return (
                   <View
                     key={m}
@@ -375,15 +299,29 @@ export function PlanningYearGrid({ year, grid, recurring, showReal }: PlanningYe
                         width: cellWidth,
                         height: HEADER_HEIGHT,
                         backgroundColor: colors.card,
-                        borderColor: isCurrent ? colors.primary : colors.border,
-                        borderLeftWidth: isCurrent ? 2 : 1,
-                        borderRightWidth: isCurrent ? 2 : 1,
+                        borderColor: colors.border,
+                        borderRightWidth: qEnd ? 2.5 : 1,
                       },
                     ]}
                   >
+                    {isCurrent ? (
+                      <View
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          backgroundColor: colors.primary,
+                          opacity: 0.1,
+                          pointerEvents: 'none',
+                        }}
+                      />
+                    ) : null}
                     <Caption
                       color={isCurrent ? 'primary' : 'subtext'}
                       align="center"
+                      style={isCurrent ? { fontWeight: '700' } : undefined}
                     >
                       {shortMonthLabel(m)}
                     </Caption>
@@ -427,38 +365,26 @@ export function PlanningYearGrid({ year, grid, recurring, showReal }: PlanningYe
                     </Caption>
                   </View>
                   {expanded
-                    ? section.nodes.map(({ node }) => (
-                        <CategoryRows
+                    ? section.nodes.map(({ node }, idx) => (
+                        <PlannedRow
                           key={node.categoryId}
                           node={node}
                           grid={grid}
                           currentMonthKey={currentMonthKey}
                           cellWidth={cellWidth}
-                          showReal={showReal}
-                          hasPlanned={hasPlannedAnywhere.has(node.categoryId)}
-                          isParent={node.childIds.length > 0}
+                          showDeviation={showDeviation}
+                          stripeBg={idx % 2 === 1 ? '#EBE8E0' : undefined}
                         />
                       ))
                     : null}
                   {expanded ? (
-                    <View>
-                      <PillarSubtotalCells
-                        pillar={section.pillar}
-                        grid={grid}
-                        collapsedParents={collapsedParents}
-                        cellWidth={cellWidth}
-                        kind="planned"
-                      />
-                      {showReal ? (
-                        <PillarSubtotalCells
-                          pillar={section.pillar}
-                          grid={grid}
-                          collapsedParents={collapsedParents}
-                          cellWidth={cellWidth}
-                          kind="realized"
-                        />
-                      ) : null}
-                    </View>
+                    <PillarSubtotalCells
+                      pillar={section.pillar}
+                      grid={grid}
+                      collapsedParents={collapsedParents}
+                      cellWidth={cellWidth}
+                      showDeviation={showDeviation}
+                    />
                   ) : null}
                 </View>
               );
@@ -470,202 +396,120 @@ export function PlanningYearGrid({ year, grid, recurring, showReal }: PlanningYe
   );
 }
 
-// ── CategoryRows wrapper ──────────────────────────────────────────────
+// ── Deviation helper ──────────────────────────────────────────────────
 
-function CategoryRows({
-  node,
-  grid,
-  currentMonthKey,
-  cellWidth,
-  showReal,
-  hasPlanned,
-  isParent,
+type Deviation = 'favorable' | 'unfavorable' | 'onPlan' | 'noData' | 'future';
+
+function getDeviation(
+  planned: number,
+  actual: number | undefined,
+  pillar: Pillar,
+  monthKey: string,
+  currentMonthKey: string,
+): Deviation {
+  if (monthKey > currentMonthKey) return 'future';
+  const absPlanned = Math.abs(planned);
+  const absActual = Math.abs(actual ?? 0);
+  if (absPlanned === 0 && absActual === 0) return 'noData';
+  if (absActual === absPlanned) return 'onPlan';
+  const favorableOnAbove = pillar !== 'expense';
+  if (absActual > absPlanned) return favorableOnAbove ? 'favorable' : 'unfavorable';
+  return favorableOnAbove ? 'unfavorable' : 'favorable';
+}
+
+// ── Deviation Cell ────────────────────────────────────────────────────
+
+function DeviationCell({
+  amount,
+  deviation,
+  width,
+  showDeviation,
+  stripeBg,
 }: {
-  node: BudgetTreeNode;
-  grid: BudgetYearGrid;
-  currentMonthKey: string;
-  cellWidth: number;
-  showReal: boolean;
-  hasPlanned: boolean;
-  isParent: boolean;
+  amount: number;
+  deviation: Deviation;
+  width: number;
+  height?: number;
+  showDeviation: boolean;
+  stripeBg?: string;
 }) {
   const { colors } = useTheme();
+  const isBadge = showDeviation && (deviation === 'favorable' || deviation === 'unfavorable');
+
   return (
-    <View>
-      <PlannedRow
-        node={node}
-        grid={grid}
-        currentMonthKey={currentMonthKey}
-        cellWidth={cellWidth}
-        showDash={!hasPlanned}
-        readOnly={!hasPlanned}
-      />
-      {showReal ? (
-        <RealRow
-          node={node}
-          grid={grid}
-          currentMonthKey={currentMonthKey}
-          cellWidth={cellWidth}
-          isParent={isParent}
-        />
-      ) : null}
+    <View style={[styles.cell, styles.annualTotalCell, { width, height: CELL_HEIGHT, backgroundColor: stripeBg ?? colors.card, borderColor: colors.border }]}>
+      {isBadge ? (
+        <View style={[styles.badge, { backgroundColor: deviation === 'favorable' ? colors.success + '24' : colors.danger + '1F' }]}>
+          <Text style={[styles.deviationArrow, { color: deviation === 'favorable' ? colors.success : colors.danger }]}>
+            {deviation === 'favorable' ? '\u2197' : '\u2198'}
+          </Text>
+          <Body align="center" numberOfLines={1} style={{ color: deviation === 'favorable' ? colors.success : colors.danger, fontWeight: '600', fontVariant: ['tabular-nums'] as any }}>
+            {formatCellAmount(amount)}
+          </Body>
+        </View>
+      ) : (
+        <Body align="center" color="subtext" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] as any }}>
+          {formatCellAmount(amount)}
+        </Body>
+      )}
     </View>
   );
 }
 
-// ── Planned Row (Row A) ───────────────────────────────────────────────
+// ── Planned Row ───────────────────────────────────────────────────────
 
 function PlannedRow({
   node,
   grid,
   currentMonthKey,
   cellWidth,
-  showDash,
-  readOnly,
+  showDeviation,
+  stripeBg,
 }: {
   node: BudgetTreeNode;
   grid: BudgetYearGrid;
   currentMonthKey: string;
   cellWidth: number;
-  showDash: boolean;
-  readOnly: boolean;
+  showDeviation: boolean;
+  stripeBg?: string;
 }) {
-  const { colors } = useTheme();
-  let yearTotal = 0;
+  const pillar = (node.pillar ?? 'expense') as Pillar;
+
+  let yearPlanned = 0;
+  let yearActual = 0;
+  const monthData = grid.months.map((m) => {
+    const monthNode = grid.byMonth[m]?.byCategoryId[node.categoryId];
+    const planned = monthNode?.planned ?? 0;
+    const actual = monthNode?.actualRealized;
+    yearPlanned += planned;
+    yearActual += actual ?? 0;
+    return { monthKey: m, planned, actual };
+  });
+
   return (
     <View style={styles.row}>
-      {grid.months.map((m) => {
-        const monthTree = grid.byMonth[m];
-        const monthNode = monthTree?.byCategoryId[node.categoryId];
-        const planned = monthNode?.planned ?? 0;
-        yearTotal += planned;
-        const isCurrent = m === currentMonthKey;
-        const pillar = (node.pillar ?? 'expense') as Pillar;
-        return showDash ? (
-          <View
-            key={m}
-            style={[
-              styles.cell,
-              styles.dashCell,
-              {
-                width: cellWidth,
-                height: CELL_HEIGHT,
-                borderColor: colors.border,
-                backgroundColor: colors.card,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.dashCellText,
-                { color: colors.subtext },
-              ]}
-            >
-              {DASH}
-            </Text>
-          </View>
-        ) : (
-          <EditableBudgetCell
-            key={m}
-            categoryId={node.categoryId}
-            monthKey={m}
-            pillar={pillar}
-            liveAmount={planned}
-            isCurrent={isCurrent}
-            width={cellWidth}
-          />
-        );
-      })}
-      <View
-        style={[
-          styles.cell,
-          {
-            width: cellWidth,
-            height: CELL_HEIGHT,
-            borderColor: colors.border,
-            backgroundColor: colors.card,
-          },
-        ]}
-      >
-        {showDash ? (
-          <Text style={[styles.dashCellText, { color: colors.subtext }]}>
-            {DASH}
-          </Text>
-        ) : (
-          <Body align="center" style={styles.cellText}>
-            {formatCellAmount(yearTotal)}
-          </Body>
-        )}
-      </View>
-    </View>
-  );
-}
-
-// ── Real Row (Row B) ──────────────────────────────────────────────────
-
-function RealRow({
-  node,
-  grid,
-  currentMonthKey,
-  cellWidth,
-  isParent,
-}: {
-  node: BudgetTreeNode;
-  grid: BudgetYearGrid;
-  currentMonthKey: string;
-  cellWidth: number;
-  isParent: boolean;
-}) {
-  const { colors } = useTheme();
-  let yearTotal = 0;
-  return (
-    <View style={styles.row}>
-      {grid.months.map((m) => {
-        const monthTree = grid.byMonth[m];
-        const monthNode = monthTree?.byCategoryId[node.categoryId];
-        const realized = monthNode?.realized ?? 0;
-        yearTotal += realized;
-        return (
-          <View
-            key={m}
-            style={[
-              styles.cell,
-              styles.realCell,
-              {
-                width: cellWidth,
-                height: REAL_CELL_HEIGHT,
-                borderColor: colors.border,
-                backgroundColor: colors.cardAlt ?? colors.card,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.realCellText,
-                { color: colors.subtext },
-              ]}
-            >
-              {formatCellAmount(realized)}
-            </Text>
-          </View>
-        );
-      })}
-      <View
-        style={[
-          styles.cell,
-          styles.realCell,
-          {
-            width: cellWidth,
-            height: REAL_CELL_HEIGHT,
-            borderColor: colors.border,
-            backgroundColor: colors.cardAlt ?? colors.card,
-          },
-        ]}
-      >
-        <Text style={[styles.realCellText, { color: colors.subtext }]}>
-          {formatCellAmount(yearTotal)}
-        </Text>
-      </View>
+      {monthData.map(({ monthKey, planned, actual }) => (
+        <EditableBudgetCell
+          key={monthKey}
+          categoryId={node.categoryId}
+          monthKey={monthKey}
+          pillar={pillar}
+          liveAmount={planned}
+          isCurrentMonth={monthKey === currentMonthKey}
+          deviation={getDeviation(planned, actual, pillar, monthKey, currentMonthKey)}
+          showDeviation={showDeviation}
+          stripeBg={stripeBg}
+          quarterEnd={isQuarterEnd(monthKey)}
+          width={cellWidth}
+        />
+      ))}
+      <DeviationCell
+        amount={yearPlanned}
+        deviation={getDeviation(yearPlanned, yearActual, pillar, currentMonthKey, currentMonthKey)}
+        width={cellWidth}
+        showDeviation={showDeviation}
+        stripeBg={stripeBg}
+      />
     </View>
   );
 }
@@ -673,37 +517,27 @@ function RealRow({
 // ── Subtotal Row (name column) ────────────────────────────────────────
 
 function SubtotalRow({
-  pillar,
-  grid,
-  collapsedParents,
   width,
-  kind,
 }: {
   pillar: Pillar;
   grid: BudgetYearGrid;
   collapsedParents: ReadonlySet<string>;
   width: number;
-  kind: 'planned' | 'realized';
 }) {
   const { colors } = useTheme();
-  const label = kind === 'planned'
-    ? t('finance.year_grid_subtotal')
-    : t('finance.year_grid_subtotal_real');
   return (
     <View
       style={[
         styles.subtotalName,
         {
-          height: kind === 'realized' ? REAL_CELL_HEIGHT : SUBTOTAL_ROW_HEIGHT,
+          height: SUBTOTAL_ROW_HEIGHT,
           width,
           backgroundColor: colors.cardAlt ?? colors.card,
           borderColor: colors.border,
         },
       ]}
     >
-      <Micro style={kind === 'realized' ? styles.subtotalRealLabel : undefined}>
-        {label}
-      </Micro>
+      <Micro>{t('finance.year_grid_subtotal')}</Micro>
     </View>
   );
 }
@@ -715,25 +549,28 @@ function PillarSubtotalCells({
   grid,
   collapsedParents,
   cellWidth = DEFAULT_CELL_WIDTH,
-  kind,
+  showDeviation,
 }: {
   pillar: Pillar;
   grid: BudgetYearGrid;
   collapsedParents: ReadonlySet<string>;
   cellWidth?: number;
-  kind: 'planned' | 'realized';
+  showDeviation: boolean;
 }) {
   const { colors } = useTheme();
-  const monthSums = useMemo(() => {
+  const currentMonthKey = grid.today.slice(0, 7);
+
+  const monthData = useMemo(() => {
     return grid.months.map((m) => {
       const tree = grid.byMonth[m];
-      if (!tree) return 0;
-      let sum = 0;
+      if (!tree) return { plannedSum: 0, actualSum: 0 };
+      let plannedSum = 0;
+      let actualSum = 0;
       const visit = (node: BudgetTreeNode) => {
-        const isParent = node.childIds.length > 0;
-        if (isParent) {
+        if (node.childIds.length > 0) {
           if (collapsedParents.has(node.categoryId)) {
-            sum += node[kind];
+            plannedSum += node.planned;
+            actualSum += node.actualRealized ?? 0;
             return;
           }
           for (const childId of node.childIds) {
@@ -742,7 +579,8 @@ function PillarSubtotalCells({
           }
           return;
         }
-        sum += node[kind];
+        plannedSum += node.planned;
+        actualSum += node.actualRealized ?? 0;
       };
       for (const n of tree.nodes) {
         if (n.pillar !== pillar) continue;
@@ -752,73 +590,75 @@ function PillarSubtotalCells({
         if (parentInTree) continue;
         visit(n);
       }
-      return sum;
+      return { plannedSum, actualSum };
     });
-  }, [grid, pillar, collapsedParents, kind]);
-  const yearTotal = useMemo(
-    () => monthSums.reduce((acc, v) => acc + v, 0),
-    [monthSums],
-  );
+  }, [grid, pillar, collapsedParents]);
 
-  const isReal = kind === 'realized';
-  const cellHeight = isReal ? REAL_CELL_HEIGHT : SUBTOTAL_ROW_HEIGHT;
+  const yearPlanned = useMemo(() => monthData.reduce((acc, d) => acc + d.plannedSum, 0), [monthData]);
+  const yearActual = useMemo(() => monthData.reduce((acc, d) => acc + d.actualSum, 0), [monthData]);
 
   return (
     <View style={styles.row}>
-      {monthSums.map((sum, i) => (
-        <View
-          key={grid.months[i]}
-          style={[
-            styles.cell,
-            styles.subtotalCell,
-            isReal ? styles.realCell : null,
-            {
-              width: cellWidth,
-              height: cellHeight,
-              borderColor: colors.border,
-              backgroundColor: isReal
-                ? (colors.cardAlt ?? colors.card)
-                : (colors.cardAlt ?? colors.card),
-            },
-          ]}
-        >
-          <Text
-            style={[
-              isReal ? styles.realCellText : undefined,
-              { color: isReal ? colors.subtext : colors.text, fontVariant: ['tabular-nums'] as any, textAlign: 'center' },
-            ]}
-          >
-            {formatCellAmount(sum)}
-          </Text>
-        </View>
-      ))}
-      <View
-        style={[
-          styles.cell,
-          styles.subtotalCell,
-          isReal ? styles.realCell : null,
-          {
-            width: cellWidth,
-            height: cellHeight,
-            borderColor: colors.border,
-            backgroundColor: isReal
-              ? (colors.cardAlt ?? colors.card)
-              : (colors.cardAlt ?? colors.card),
-          },
-        ]}
-      >
-        <Text
-          style={[
-            isReal ? styles.realCellText : undefined,
-            { color: isReal ? colors.subtext : colors.text, fontVariant: ['tabular-nums'] as any, textAlign: 'center' },
-          ]}
-        >
-          {formatCellAmount(yearTotal)}
-        </Text>
-      </View>
+      {monthData.map((d, i) => {
+        const monthKey = grid.months[i];
+        const deviation = getDeviation(d.plannedSum, d.actualSum, pillar, monthKey, currentMonthKey);
+        return (
+          <SubtotalValueCell
+            key={monthKey}
+            amount={d.plannedSum}
+            deviation={deviation}
+            width={cellWidth}
+            showDeviation={showDeviation}
+          />
+        );
+      })}
+      <SubtotalValueCell
+        amount={yearPlanned}
+        deviation={getDeviation(yearPlanned, yearActual, pillar, currentMonthKey, currentMonthKey)}
+        width={cellWidth}
+        showDeviation={showDeviation}
+      />
     </View>
   );
 }
+
+// ── Subtotal value cell ───────────────────────────────────────────────
+
+function SubtotalValueCell({
+  amount,
+  deviation,
+  width,
+  showDeviation,
+}: {
+  amount: number;
+  deviation: Deviation;
+  width: number;
+  showDeviation: boolean;
+}) {
+  const { colors } = useTheme();
+  const isBadge = showDeviation && (deviation === 'favorable' || deviation === 'unfavorable');
+
+  return (
+    <View style={[styles.cell, styles.subtotalCell, { width, height: SUBTOTAL_ROW_HEIGHT, backgroundColor: colors.cardAlt ?? colors.card, borderColor: colors.border }]}>
+      {isBadge ? (
+        <View style={[styles.badge, styles.badgeSubtotal, { backgroundColor: deviation === 'favorable' ? colors.success + '3D' : colors.danger + '38', borderColor: deviation === 'favorable' ? colors.success + '26' : colors.danger + '26' }]}>
+          <Text style={[styles.deviationArrow, { color: deviation === 'favorable' ? colors.success : colors.danger }]}>
+            {deviation === 'favorable' ? '\u2197' : '\u2198'}
+          </Text>
+          <Text numberOfLines={1} style={{ color: deviation === 'favorable' ? colors.success : colors.danger, fontWeight: '700', fontSize: 13, fontVariant: ['tabular-nums'] as any }}>
+            {formatCellAmount(amount)}
+          </Text>
+        </View>
+      ) : (
+        <Text numberOfLines={1} style={{ color: colors.subtext, fontSize: 13, fontVariant: ['tabular-nums'] as any }}>
+          {formatCellAmount(amount)}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+// ── Styles ────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   container: {
@@ -914,19 +754,24 @@ const styles = StyleSheet.create({
   cellText: {
     fontVariant: ['tabular-nums'],
   },
-  dashCell: {},
-  dashCellText: {
-    fontStyle: 'italic',
-    fontVariant: ['tabular-nums'],
-    fontSize: 14,
+  annualTotalCell: {
+    borderLeftWidth: 2,
   },
-  realCell: {
-    borderTopWidth: 0,
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 6,
   },
-  realCellText: {
-    fontStyle: 'italic',
-    fontVariant: ['tabular-nums'],
-    fontSize: 13,
+  deviationArrow: {
+    fontSize: 12,
+    marginRight: 4,
+  },
+  badgeSubtotal: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
   },
   sectionHeaderMonths: {
     borderWidth: 1,
@@ -939,22 +784,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     justifyContent: 'center',
   },
-  subtotalRealLabel: {
-    fontStyle: 'italic',
-  },
   subtotalCell: {
     borderTopWidth: 0,
-  },
-  realNameCell: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderRightWidth: 1,
-    paddingLeft: 0,
-    paddingRight: 8,
-  },
-  realNameText: {
-    fontStyle: 'italic',
-    fontSize: 13,
   },
 });

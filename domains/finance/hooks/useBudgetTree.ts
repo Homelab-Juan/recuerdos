@@ -19,6 +19,7 @@ export type BudgetTreeNode = {
   pillar: 'income' | 'expense' | 'savings' | 'investment' | undefined;
   planned: number;
   realized: number;
+  actualRealized?: number;
   childIds: string[];
   isContainer: boolean;
 };

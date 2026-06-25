@@ -20,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
+  Text,
   TextInput,
   View,
 } from 'react-native';
@@ -34,6 +35,8 @@ import { useFinanceScope } from '../../hooks/useFinanceScope';
 import { formatCellAmount } from '../../utils';
 import { PILLAR_COLORS, type Pillar } from './pillarColors';
 
+export type Deviation = 'favorable' | 'unfavorable' | 'onPlan' | 'noData' | 'future';
+
 export type EditableBudgetCellProps = {
   categoryId: string;
   monthKey: string;
@@ -42,10 +45,18 @@ export type EditableBudgetCellProps = {
   liveAmount: number;
   /** Optional: the recurring sub-line amount (rendered below the cell). */
   recurringAmount?: number;
-  /** Visual variant flags. */
-  isCurrent?: boolean;
+  /** Whether this cell is the current month (shows a small dot indicator). */
+  isCurrentMonth?: boolean;
   /** Whether this cell is the focused cell in the year grid. */
   isFocused?: boolean;
+  /** Deviation indicator for the planned-vs-actual comparison. */
+  deviation?: Deviation;
+  /** When false, deviation badges/highlights are hidden. Default true. */
+  showDeviation?: boolean;
+  /** Stripe background for alternating rows (ignored when isCurrentMonth). */
+  stripeBg?: string;
+  /** True for months that end a quarter (Mar, Jun, Sep) — adds a stronger right border. */
+  quarterEnd?: boolean;
   /**
    * True when the cell's planned value comes from (or is augmented
    * by) a `one_month` budget rule — i.e. a per-month override on
@@ -86,8 +97,12 @@ export function EditableBudgetCell({
   pillar,
   liveAmount,
   recurringAmount = 0,
-  isCurrent = false,
+  isCurrentMonth = false,
   isFocused = false,
+  deviation,
+  showDeviation = true,
+  stripeBg,
+  quarterEnd = false,
   hasOneMonth = false,
   onPencilEdit,
   onMove,
@@ -324,6 +339,8 @@ export function EditableBudgetCell({
       })
     : null;
 
+  const isBadge = showDeviation && (deviation === 'favorable' || deviation === 'unfavorable');
+
   return (
     <View
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -332,19 +349,27 @@ export function EditableBudgetCell({
         styles.cell,
         {
           width,
-          backgroundColor: colors.card,
-          borderColor: isFocused
-            ? colors.primary
-            : isCurrent
-              ? colors.primary
-              : colors.border,
-          borderLeftWidth: isFocused ? 2 : isCurrent ? 2 : 1,
-          borderRightWidth: isFocused ? 2 : isCurrent ? 2 : 1,
-          borderTopWidth: isFocused ? 2 : 1,
-          borderBottomWidth: isFocused ? 2 : 1,
+          backgroundColor: stripeBg ?? colors.card,
+          borderColor: colors.border,
+          borderRightWidth: quarterEnd ? 2.5 : 1,
+          outlineStyle: 'none',
         },
       ]}
     >
+      {isCurrentMonth ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: colors.primary,
+            opacity: 0.1,
+            pointerEvents: 'none',
+          }}
+        />
+      ) : null}
       <Pressable
         onPress={beginEdit}
         style={styles.cellPressable}
@@ -355,9 +380,44 @@ export function EditableBudgetCell({
           .replace('{amount}', formatCellAmount(liveAmount))}
       >
         <View style={styles.cellInner}>
-          <Body align="center" style={styles.cellText}>
-            {formatCellAmount(displayAmount)}
-          </Body>
+          {isBadge ? (
+            <View
+              style={[
+                styles.badge,
+                {
+                  backgroundColor:
+                    deviation === 'favorable'
+                      ? colors.success + '24'
+                      : colors.danger + '1F',
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.deviationArrow,
+                  { color: deviation === 'favorable' ? colors.success : colors.danger },
+                ]}
+              >
+                {deviation === 'favorable' ? '\u2197' : '\u2198'}
+              </Text>
+              <Body
+                align="center"
+                numberOfLines={1}
+                style={{ color: deviation === 'favorable' ? colors.success : colors.danger, fontWeight: '600', fontVariant: ['tabular-nums'] as any }}
+              >
+                {formatCellAmount(displayAmount)}
+              </Body>
+            </View>
+          ) : (
+            <Body
+              align="center"
+              color="subtext"
+              numberOfLines={1}
+              style={{ fontVariant: ['tabular-nums'] as any }}
+            >
+              {formatCellAmount(displayAmount)}
+            </Body>
+          )}
           {recurringAmount > 0 ? (
             <Micro align="center" color="subtext" numberOfLines={1}>
               {t(RECURRING_PREFIX)} {formatCellAmount(recurringAmount)}
@@ -365,6 +425,15 @@ export function EditableBudgetCell({
           ) : null}
         </View>
       </Pressable>
+      {isFocused ? (
+        <View
+          style={[
+            styles.focusOverlay,
+            { borderColor: colors.primary },
+          ]}
+          pointerEvents="none"
+        />
+      ) : null}
       {hasOneMonth ? (
         <Pressable
           onPress={onPencilEdit ?? beginEdit}
@@ -414,11 +483,32 @@ const styles = StyleSheet.create({
   cellText: {
     fontVariant: ['tabular-nums'],
   },
+  focusOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderWidth: 2,
+    borderRadius: 2,
+    pointerEvents: 'none',
+  },
   cellOneMonthIcon: {
     position: 'absolute',
     top: 2,
     right: 3,
     padding: 2,
+  },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+  },
+  deviationArrow: {
+    fontSize: 12,
+    marginRight: 4,
   },
   input: {
     minHeight: 32,
