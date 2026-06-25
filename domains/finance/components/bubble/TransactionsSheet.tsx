@@ -538,6 +538,18 @@ function PendingRecurringRow({
   else if (freq === 'intervalYears')
     freqLabel = t('finance.every_n_years').replace('N', String(item.interval ?? 2));
 
+  let dayLabel = '';
+  if (freq === 'monthly' || freq === 'intervalMonths') {
+    dayLabel = item.dayOfMonth === 0 ? ' \u00B7 \u00DAltimo d\u00EDa' : ` \u00B7 D\u00EDa ${item.dayOfMonth}`;
+  } else if (freq === 'semiMonthly' && item.daysOfMonth && item.daysOfMonth.length >= 2) {
+    const d1 = item.daysOfMonth[0] === 0 ? '\u00FAltimo' : item.daysOfMonth[0];
+    const d2 = item.daysOfMonth[1] === 0 ? '\u00FAltimo' : item.daysOfMonth[1];
+    dayLabel = ` \u00B7 D\u00EDas ${d1}, ${d2}`;
+  } else if (freq === 'yearly' || freq === 'intervalYears') {
+    dayLabel = item.dayOfMonth === 0 ? ' \u00B7 \u00DAltimo d\u00EDa' : ` \u00B7 D\u00EDa ${item.dayOfMonth}`;
+  }
+
+  const subtitle = freqLabel + dayLabel;
   const badge = accountName ? { label: accountName, tone: 'neutral' as const } : undefined;
 
   if (!isActionable) {
@@ -545,7 +557,7 @@ function PendingRecurringRow({
       <DataCard
         density="compact"
         title={item.name}
-        subtitle={freqLabel}
+        subtitle={subtitle}
         badge={badge}
         headerValue={{
           value: `${isIncome ? '+' : '-'}${formatFinanceAmount(pendingAmount)}`,
@@ -569,7 +581,7 @@ function PendingRecurringRow({
       <DataCard
         density="compact"
         title={item.name}
-        subtitle={freqLabel}
+        subtitle={subtitle}
         badge={badge}
         headerValue={{
           value: `${isIncome ? '+' : '-'}${formatFinanceAmount(pendingAmount)}`,
