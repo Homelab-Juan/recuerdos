@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { getItem, setItem } from '@/lib/mmkv';
 
-export type PresupuestoViewMode = 'bubble' | 'list' | 'grid';
+export type PresupuestoViewMode = 'bubble' | 'list' | 'table';
 
 const VIEW_MODE_KEY = 'finance:presupuesto:view-mode:v1';
 
 function coerceViewMode(value: unknown): PresupuestoViewMode {
-  if (value === 'bubble' || value === 'list' || value === 'grid') {
+  if (value === 'bubble' || value === 'list' || value === 'table') {
     return value;
   }
   return 'bubble';

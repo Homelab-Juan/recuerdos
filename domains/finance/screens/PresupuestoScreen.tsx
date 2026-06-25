@@ -12,17 +12,21 @@ import { Alert, Platform, Pressable, StyleSheet, TouchableOpacity, View } from '
 
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { type Id, api } from '@/lib/convex/queries';
-import { GlobalCreateFab, PillarListView, YearGridView } from '../components';
+import { GlobalCreateFab, PillarListView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
 import { PlanificacionTabContent } from '../components/presupuesto/PlanificacionTabContent';
 import { PresupuestoTabContent } from '../components/presupuesto/PresupuestoTabContent';
+import { BudgetSwitcher } from '../components/presupuesto/BudgetSwitcher';
+import { PlanningYearGrid } from '../components/presupuesto/PlanningYearGrid';
 import {
   useBudgetTree,
+  useBudgetYearGrid,
   useEditBudgetRuleForm,
   useFinanceScope,
   usePresupuestoActiveTab,
   usePresupuestoViewMode,
+  useRecurringYearGrid,
   type PresupuestoViewMode,
 } from '../hooks';
 import { flattenCategoryTree, formatFinanceMonthLabel } from '../utils';
@@ -33,21 +37,21 @@ function toMonthKey(date: Date): string {
 
 const formatMonthLabel = (monthKey: string) => formatFinanceMonthLabel(monthKey, 'picker');
 
-/** Tablet/web cutoff for the year-grid view. The "useResponsiveLayout"
+/** Tablet/web cutoff for the table/planning view. The "useResponsiveLayout"
  *  hook reports `compact: true` below 380px width. We use a
  *  separate constant (768px) so a small phone in landscape still
  *  gets the bubbles/list toggle only. */
-const GRID_MIN_WIDTH = 768;
+const TABLE_MIN_WIDTH = 768;
 
 type ViewMode = PresupuestoViewMode;
 
 function ViewToggleGroup({
   value,
-  showGrid,
+  showTable,
   onChange,
 }: {
   value: ViewMode;
-  showGrid: boolean;
+  showTable: boolean;
   onChange: (next: ViewMode) => void;
 }) {
   const { colors } = useTheme();
@@ -55,8 +59,8 @@ function ViewToggleGroup({
     { key: 'bubble', icon: LayoutGrid, label: t('finance.budget_view_bubble') },
     { key: 'list', icon: List, label: t('finance.budget_view_list') },
   ];
-  if (showGrid) {
-    options.push({ key: 'grid', icon: Table, label: t('finance.budget_view_grid') });
+  if (showTable) {
+    options.push({ key: 'table', icon: Table, label: t('finance.budget_view_table') });
   }
   return (
     <View
@@ -161,10 +165,13 @@ export function PresupuestoScreen() {
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
+  const [tableYear, setTableYear] = useState<number>(new Date().getFullYear());
   const { tree } = useBudgetTree(selectedMonthKey);
   const { viewMode, setViewMode } = usePresupuestoViewMode();
   const { width } = useResponsiveLayout();
-  const showGridOption = width >= GRID_MIN_WIDTH;
+  const showTableOption = width >= TABLE_MIN_WIDTH;
+  const tableGrid = useBudgetYearGrid(tableYear);
+  const tableRecurring = useRecurringYearGrid(tableYear);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
 
@@ -267,6 +274,9 @@ export function PresupuestoScreen() {
     setSelectedMonthKey(toMonthKey(new Date(y, m, 1)));
   }, [selectedMonthKey]);
 
+  const goToPrevYear = useCallback(() => setTableYear((y) => y - 1), []);
+  const goToNextYear = useCallback(() => setTableYear((y) => y + 1), []);
+
   const handleDateChange = useCallback((_event: any, newDate?: Date) => {
     if (Platform.OS !== 'ios') setShowDatePicker(false);
     if (newDate) {
@@ -287,56 +297,89 @@ export function PresupuestoScreen() {
     <>
       <SubTabStrip active={tab} onChange={setTab} />
 
-      <View style={styles.toolbarRow}>
-        <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
-            <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
-          </Pressable>
-          <Pressable onPress={() => setShowDatePicker(true)} style={styles.monthLabelContainer}>
-            <Body style={styles.monthLabel} numberOfLines={1}>{monthLabel}</Body>
-          </Pressable>
-          <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
-            <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
-          </Pressable>
-        </View>
-        <ViewToggleGroup
-          value={viewMode}
-          showGrid={showGridOption}
-          onChange={setViewMode}
-        />
-      </View>
+      {viewMode === 'table' ? (
+        <>
+          <View style={styles.toolbarRow}>
+            <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <Pressable onPress={goToPrevYear} style={styles.arrowButton}>
+                <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
+              </Pressable>
+              <View style={styles.monthLabelContainer}>
+                <Body style={styles.monthLabel} numberOfLines={1}>{tableYear}</Body>
+              </View>
+              <Pressable onPress={goToNextYear} style={styles.arrowButton}>
+                <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
+              </Pressable>
+            </View>
+            <BudgetSwitcher />
+            <ViewToggleGroup
+              value={viewMode}
+              showTable={showTableOption}
+              onChange={setViewMode}
+            />
+          </View>
+          {tableGrid.grid ? (
+            <PlanningYearGrid year={tableYear} grid={tableGrid.grid} recurring={tableRecurring.recurring} />
+          ) : (
+            <Body color="subtext" align="center" style={{ paddingVertical: 60 }}>
+              {t('common.loading')}
+            </Body>
+          )}
+        </>
+      ) : (
+        <>
+          <View style={styles.toolbarRow}>
+            <View style={[styles.monthPicker, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
+                <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
+              </Pressable>
+              <Pressable onPress={() => setShowDatePicker(true)} style={styles.monthLabelContainer}>
+                <Body style={styles.monthLabel} numberOfLines={1}>{monthLabel}</Body>
+              </Pressable>
+              <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
+                <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
+              </Pressable>
+            </View>
+            <ViewToggleGroup
+              value={viewMode}
+              showTable={showTableOption}
+              onChange={setViewMode}
+            />
+          </View>
 
-      {showDatePicker ? (
-        <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <DateTimePicker
-            value={selectedDate}
-            mode="date"
-            display={Platform.OS === 'ios' ? 'inline' : 'default'}
-            themeVariant="light"
-            accentColor={colors.primary}
-            style={styles.calendarPicker}
-            onChange={handleDateChange}
-          />
-          {Platform.OS === 'ios' ? (
-            <Pressable
-              style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
-              onPress={() => setShowDatePicker(false)}
-            >
-              <Body style={{ fontWeight: '700' }}>OK</Body>
-            </Pressable>
+          {showDatePicker ? (
+            <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <DateTimePicker
+                value={selectedDate}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                themeVariant="light"
+                accentColor={colors.primary}
+                style={styles.calendarPicker}
+                onChange={handleDateChange}
+              />
+              {Platform.OS === 'ios' ? (
+                <Pressable
+                  style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
+                  onPress={() => setShowDatePicker(false)}
+                >
+                  <Body style={{ fontWeight: '700' }}>OK</Body>
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
-        </View>
-      ) : null}
 
-      {tree && tree.isEmpty ? (
-        emptyEngineState
-      ) : tree ? (
-        viewMode === 'bubble' ? (
-          <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />
-        ) : (
-          <PillarListView monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />
-        )
-      ) : null}
+          {tree && tree.isEmpty ? (
+            emptyEngineState
+          ) : tree ? (
+            viewMode === 'bubble' ? (
+              <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />
+            ) : (
+              <PillarListView monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />
+            )
+          ) : null}
+        </>
+      )}
     </>
   );
 
@@ -404,6 +447,8 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 4,
     marginBottom: 12,
+    position: 'relative',
+    zIndex: 100,
   },
   viewToggleGroup: {
     flexDirection: 'row',

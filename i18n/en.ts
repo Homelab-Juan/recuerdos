@@ -601,6 +601,7 @@ const en = {
     budget_view_bubble: "Bubble view",
     budget_view_list: "List view",
     budget_view_grid: "Year view",
+    budget_view_table: "Planning",
     budget_back: "Back",
     budget_p: "P",
     budget_r: "R",

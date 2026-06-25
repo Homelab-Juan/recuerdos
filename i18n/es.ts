@@ -602,6 +602,7 @@ const es = {
     budget_view_bubble: "Vista burbujas",
     budget_view_list: "Vista lista",
     budget_view_grid: "Vista anual",
+    budget_view_table: "Planificación",
     budget_back: "Volver",
     budget_p: "P",
     budget_r: "R",

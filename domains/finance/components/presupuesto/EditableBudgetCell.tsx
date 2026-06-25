@@ -74,6 +74,8 @@ export type EditableBudgetCellProps = {
   onMove?: (direction: 'left' | 'right' | 'up' | 'down') => void;
   /** Enter on an idle, focused cell (Phase 4b) — opens edit. */
   onEnter?: () => void;
+  /** Cell width (defaults to 86). */
+  width?: number;
 };
 
 const RECURRING_PREFIX = 'finance.year_grid_recurring_prefix';
@@ -90,6 +92,7 @@ export function EditableBudgetCell({
   onPencilEdit,
   onMove,
   onEnter,
+  width = 86,
 }: EditableBudgetCellProps) {
   const { colors } = useTheme();
   const { scope, groupId, getScopeQueryParams } = useFinanceScope();
@@ -249,7 +252,7 @@ export function EditableBudgetCell({
         style={[
           styles.cellEditing,
           {
-            width: 86,
+            width,
             height: 44,
             borderColor: colors.primary,
             backgroundColor: colors.card,
@@ -328,10 +331,7 @@ export function EditableBudgetCell({
       style={[
         styles.cell,
         {
-          // Card surface so the data row reads as a band
-          // against the page background. The section header
-          // and subtotal rows use `colors.card` already; the
-          // data row was the only piece without it.
+          width,
           backgroundColor: colors.card,
           borderColor: isFocused
             ? colors.primary
