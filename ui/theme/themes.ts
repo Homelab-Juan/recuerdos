@@ -91,6 +91,7 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       accentSoft: M.secondaryContainer,
       background: M.surface,
       card: M.surfaceContainerLow,
+      cardAlt: M.surfaceContainer,
       border: M.outlineVariant,
       navbar: M.surfaceBright,
       text: M.onSurface,
