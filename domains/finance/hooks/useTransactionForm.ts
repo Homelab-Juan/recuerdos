@@ -40,6 +40,8 @@ type TransactionFormState = {
   amountText: string;
   toAccountId: Id<'finance_accounts'> | undefined;
   storeId: Id<'finance_stores'> | undefined;
+  recurringId: Id<'finance_recurring'> | undefined;
+  loanId: Id<'finance_loans'> | undefined;
   // Wall-clock time-of-day (HH:mm in device tz). Empty string = user
   // cleared the field. On create, the empty string is sent as
   // `undefined`; on update, the empty string is sent as `null` to
@@ -73,6 +75,8 @@ const initialFormState: TransactionFormState = {
   amountText: '',
   toAccountId: undefined,
   storeId: undefined,
+  recurringId: undefined,
+  loanId: undefined,
   // The lazy initializer in useState() overrides this with the
   // current device HH:mm on first mount. We use the empty string
   // here as a stable type-friendly default; the override happens
@@ -95,6 +99,8 @@ export type UseTransactionFormReturn = {
   splitGroupId: string;
   // Wall-clock time-of-day (HH:mm). Empty string = user cleared.
   transactionTime: string;
+  recurringId: Id<'finance_recurring'> | undefined;
+  loanId: Id<'finance_loans'> | undefined;
 
   // Derived values
   selectedAccount: { id: Id<'finance_accounts'>; name: string } | undefined;
@@ -120,6 +126,8 @@ export type UseTransactionFormReturn = {
   setToAccountId: (id: Id<'finance_accounts'> | undefined) => void;
   setStoreId: (id: Id<'finance_stores'> | undefined) => void;
   setTransactionTime: (value: string) => void;
+  setRecurringId: (id: Id<'finance_recurring'> | undefined) => void;
+  setLoanId: (id: Id<'finance_loans'> | undefined) => void;
 
   // Actions
   setEditingTransaction: (tx: FinanceTransactionRowItem) => void;
@@ -194,6 +202,14 @@ export function useTransactionForm(
     setFormState((prev) => ({ ...prev, transactionTime: value }));
   }, []);
 
+  const setRecurringId = useCallback((id: Id<'finance_recurring'> | undefined) => {
+    setFormState((prev) => ({ ...prev, recurringId: id }));
+  }, []);
+
+  const setLoanId = useCallback((id: Id<'finance_loans'> | undefined) => {
+    setFormState((prev) => ({ ...prev, loanId: id }));
+  }, []);
+
   const resetForm = useCallback(() => {
     setFormState(initialFormState);
     setError(null);
@@ -243,6 +259,8 @@ export function useTransactionForm(
       amountText: String(tx.tx.amount),
       toAccountId: tx.tx.toAccountId,
       storeId: tx.tx.storeId,
+      recurringId: tx.tx.recurringId,
+      loanId: tx.tx.loanId,
       transactionTime: tx.tx.transactionTime ?? '',
     });
   }, []);
@@ -296,6 +314,8 @@ export function useTransactionForm(
         groupId,
         ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
         ...(formState.storeId ? { storeId: formState.storeId } : {}),
+        ...(formState.recurringId ? { recurringId: formState.recurringId } : {}),
+        ...(formState.loanId ? { loanId: formState.loanId } : {}),
         // TransactionTime: empty + create → omitted; empty + update →
         // null (clears the doc field); non-empty → set to the value.
         ...(trimmedTime
@@ -368,6 +388,8 @@ export function useTransactionForm(
     storeId: formState.storeId,
     splitGroupId: '',
     transactionTime: formState.transactionTime,
+    recurringId: formState.recurringId,
+    loanId: formState.loanId,
     selectedAccount,
     selectedCategory,
     parentCategories,
@@ -384,6 +406,8 @@ export function useTransactionForm(
     setToAccountId,
     setStoreId,
     setTransactionTime,
+    setRecurringId,
+    setLoanId,
     setEditingTransaction,
     resetForm,
     onSubmit,

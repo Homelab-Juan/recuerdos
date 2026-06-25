@@ -29,7 +29,7 @@ import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import { useTheme } from '@/ui/theme';
 import { useCallback, useMemo, useState } from 'react';
-import { Pencil, Trash2 } from 'lucide-react-native';
+import { Pencil, Trash2, ChevronRight } from 'lucide-react-native';
 import { Pressable } from 'react-native';
 import { SectionList, StyleSheet, View } from 'react-native';
 
@@ -50,6 +50,7 @@ import {
   formatFinanceDayHeaderLabel,
   flattenCategoryTree,
 } from '../../utils';
+import { toMonthKey } from '../../hooks/useFinanceDashboard';
 import { FinanceTransactionEditorModal } from '../transactions/FinanceTransactionEditorModal';
 import { FinanceTransactionRow } from '../transactions/FinanceTransactionRow';
 
@@ -147,6 +148,14 @@ export function TransactionsSheet({
     [accounts],
   );
 
+  const accountNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const acc of accounts) {
+      map.set(acc.id, acc.name);
+    }
+    return map;
+  }, [accounts]);
+
   const parentCategoriesForSelector = useMemo(
     () => flattenCategoryTree((categories ?? []) as any[]),
     [categories],
@@ -159,6 +168,27 @@ export function TransactionsSheet({
     [stores],
   );
   const form = useTransactionForm(accountList, parentCategoriesForSelector, storeList, groupId);
+
+  const currentMonthKey = toMonthKey(new Date());
+  const isPastMonth = monthKey < currentMonthKey;
+
+  const handleCreateFromRecurring = useCallback((item: typeof pendingRecurring[0]) => {
+    form.resetForm();
+    form.setAmountText(String(item.amount));
+    form.setCategoryId(item.categoryId);
+    form.setAccountId(item.accountId);
+    form.setKind(item.kind as 'income' | 'expense' | 'transfer' | 'initial_balance');
+    form.setName(item.name);
+
+    const [year, month] = monthKey.split('-').map(Number);
+    let day = item.dayOfMonth;
+    if (day === 0) day = new Date(year, month, 0).getDate();
+    form.setDayKey(`${monthKey}-${String(day).padStart(2, '0')}`);
+
+    form.setRecurringId(item.recurringId as any);
+    if (item.loanId) form.setLoanId(item.loanId as any);
+    setIsEditorOpen(true);
+  }, [form, monthKey]);
 
   const accountTypeMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -261,6 +291,9 @@ export function TransactionsSheet({
       interval: r.interval,
       monthOfYear: r.monthOfYear,
       kind: r.kind,
+      accountId: r.accountId,
+      loanId: r.loanId,
+      categoryId: r.categoryId,
     }));
   }, [categoryId, aggregate, targetCategoryIds, recurringStatus, pillar]);
 
@@ -440,6 +473,9 @@ export function TransactionsSheet({
                         <PendingRecurringRow
                           key={item.recurringId}
                           item={item}
+                          onPress={handleCreateFromRecurring}
+                          accountName={accountNameMap.get(item.accountId)}
+                          isActionable={isPastMonth}
                         />
                       ))}
                     </SheetSection>
@@ -460,22 +496,33 @@ export function TransactionsSheet({
   );
 }
 
+type PendingRecurringItem = {
+  recurringId: string;
+  name: string;
+  amount: number;
+  actualAmount: number;
+  dayOfMonth: number;
+  frequency: string;
+  dayOfWeek: number;
+  daysOfMonth: number[];
+  interval: number;
+  monthOfYear: number;
+  kind: string;
+  accountId: string;
+  loanId: string | undefined;
+  categoryId: string;
+};
+
 function PendingRecurringRow({
   item,
+  onPress,
+  accountName,
+  isActionable,
 }: {
-  item: {
-    recurringId: string;
-    name: string;
-    amount: number;
-    actualAmount: number;
-    dayOfMonth: number;
-    frequency?: string;
-    dayOfWeek?: number;
-    daysOfMonth?: number[];
-    interval?: number;
-    monthOfYear?: number;
-    kind: string;
-  };
+  item: PendingRecurringItem;
+  onPress: (item: PendingRecurringItem) => void;
+  accountName?: string;
+  isActionable: boolean;
 }) {
   const isIncome = item.kind === 'income';
   const pendingAmount = item.amount - item.actualAmount;
@@ -491,18 +538,50 @@ function PendingRecurringRow({
   else if (freq === 'intervalYears')
     freqLabel = t('finance.every_n_years').replace('N', String(item.interval ?? 2));
 
+  const badge = accountName ? { label: accountName, tone: 'neutral' as const } : undefined;
+
+  if (!isActionable) {
+    return (
+      <DataCard
+        density="compact"
+        title={item.name}
+        subtitle={freqLabel}
+        badge={badge}
+        headerValue={{
+          value: `${isIncome ? '+' : '-'}${formatFinanceAmount(pendingAmount)}`,
+          valueColor: isIncome ? 'success' : 'danger',
+        }}
+        style={{ opacity: 0.7 }}
+        accessibilityLabel={item.name}
+      />
+    );
+  }
+
   return (
-    <DataCard
-      density="compact"
-      title={item.name}
-      subtitle={freqLabel}
-      headerValue={{
-        value: `${isIncome ? '+' : '-'}${formatFinanceAmount(pendingAmount)}`,
-        valueColor: isIncome ? 'success' : 'danger',
-      }}
-      style={{ opacity: 0.7 }}
-      accessibilityLabel={item.name}
-    />
+    <Pressable
+      onPress={() => onPress(item)}
+      style={({ pressed }) => [
+        styles.pendingCard,
+        { backgroundColor: pressed ? '#f5f5f5' : 'transparent' },
+      ]}
+      accessibilityLabel={t('finance.create_transaction_from_recurring', { name: item.name })}
+    >
+      <DataCard
+        density="compact"
+        title={item.name}
+        subtitle={freqLabel}
+        badge={badge}
+        headerValue={{
+          value: `${isIncome ? '+' : '-'}${formatFinanceAmount(pendingAmount)}`,
+          valueColor: isIncome ? 'success' : 'danger',
+        }}
+        trailing={
+          <View style={styles.chevron}>
+            <ChevronRight size={18} color="#999" />
+          </View>
+        }
+      />
+    </Pressable>
   );
 }
 
@@ -558,5 +637,9 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 12,
+  },
+  pendingCard: {},
+  chevron: {
+    marginLeft: 8,
   },
 });
