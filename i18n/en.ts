@@ -732,6 +732,10 @@ const en = {
     delete_store_title: "Delete store",
     delete_store_confirm: "This will delete the store. This cannot be undone.",
     delete_store_action: "Delete store",
+
+    scheduled_transactions_one: "1 scheduled transaction",
+    scheduled_transactions_other: "{count} scheduled transactions",
+    create_transaction_from_scheduled: "Create transaction from {name}",
   },
   configuration: {
     title: "Configuration",

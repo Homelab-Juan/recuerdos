@@ -12,9 +12,11 @@ import {
   FiltersSheet,
   FinanceTransactionEditorModal,
   FinanceTransactionRow,
+  MovimientosScreenUpcoming,
   SplitTransactionSheet,
   SplitTransactionConflictModal,
   type FiltersSheetState,
+  type UpcomingRecurringEntry,
 } from '../components';
 import type { FinanceTransactionFilter } from '../hooks';
 import { useFinanceScope, useFinanceTransactions } from '../hooks';
@@ -90,6 +92,10 @@ export function MovimientosScreen() {
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
   const hasTransactions = useCachedQuery((api as any)['finance/dashboard'].hasAnyTransactions, scopeQueryParams);
+  const upcomingRecurring = useCachedQuery(
+    (api as any)['finance/recurring'].getUpcomingRecurring,
+    scopeQueryParams,
+  );
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [isFiltersSheetOpen, setIsFiltersSheetOpen] = useState(false);
   const [filtersState, setFiltersState] = useState<FiltersSheetState>(EMPTY_FILTERS);
@@ -119,6 +125,22 @@ export function MovimientosScreen() {
     form.resetForm();
     setIsTransactionModalOpen(false);
   }, [form]);
+
+  const handleCreateFromRecurring = useCallback(
+    (item: UpcomingRecurringEntry) => {
+      form.resetForm();
+      form.setAmountText(String(item.amount));
+      form.setCategoryId(item.categoryId as any);
+      form.setAccountId(item.accountId as any);
+      form.setKind(item.kind as 'income' | 'expense' | 'transfer' | 'initial_balance');
+      form.setName(item.name);
+      form.setDayKey(item.nextDayKey);
+      form.setRecurringId(item.recurringId as any);
+      if (item.loanId) form.setLoanId(item.loanId as any);
+      setIsTransactionModalOpen(true);
+    },
+    [form],
+  );
 
   // Build a SplitParentSnapshot from the editor's snapshot. The
   // editor passes us the just-confirmed form values via the second
@@ -199,6 +221,11 @@ export function MovimientosScreen() {
     return count;
   }, [filtersState]);
 
+  const upcomingEntries = useMemo(
+    () => (upcomingRecurring?.upcoming ?? []) as UpcomingRecurringEntry[],
+    [upcomingRecurring],
+  );
+
   const renderHeader = useCallback(
     () => {
       return (
@@ -227,6 +254,11 @@ export function MovimientosScreen() {
               <FilterActiveBadge count={activeFilterCount} />
             </Chip>
           </ScrollableNav>
+          <MovimientosScreenUpcoming
+            entries={upcomingEntries}
+            accountNameMap={accountMap}
+            onCreateFromRecurring={handleCreateFromRecurring}
+          />
           <View style={styles.actionsRow}>
             <Button
               label={t('finance.add_transaction')}
@@ -238,7 +270,10 @@ export function MovimientosScreen() {
         </View>
       );
     },
-    [filter, setFilter, openNewTransaction, activeFilterCount, filterFadeColor],
+    [
+      filter, setFilter, openNewTransaction, activeFilterCount, filterFadeColor,
+      upcomingEntries, accountMap, handleCreateFromRecurring,
+    ],
   );
 
   const renderFooter = useCallback(() => {

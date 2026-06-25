@@ -47,4 +47,6 @@ export { RuleTypePickerModal } from './create/RuleTypePickerModal';
 export { BudgetRuleFormModal } from './create/BudgetRuleFormModal';
 export { GoalFormModal } from './create/GoalFormModal';
 export { GlobalCreateFab } from './create/GlobalCreateFab';
+export { MovimientosScreenUpcoming } from './MovimientosScreenUpcoming';
+export type { UpcomingRecurringEntry } from './MovimientosScreenUpcoming';
 

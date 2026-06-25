@@ -8,6 +8,7 @@ import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibilit
 import { listFinanceTransactionsInMonth, requireAccessibleAccount } from "./transactionHelpers";
 import { expectedOccurrencesInMonth } from "./presupuestoEngine";
 import { monthsInYear } from "./monthKeys";
+import { toDayKey } from "../shared/dateUtils";
 
 const RECURRING_KINDS = ["income", "expense"] as const;
 const RECURRING_KIND_SET = new Set<string>(RECURRING_KINDS);
@@ -26,6 +27,83 @@ const RECURRING_FREQUENCY_SET = new Set<string>(RECURRING_FREQUENCIES);
 
 export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
 
+export function getLastDayOfMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+export function resolveDayOfMonth(dayOfMonth: number, year: number, month: number): number {
+  if (dayOfMonth === 0) return getLastDayOfMonth(year, month);
+  return Math.min(dayOfMonth, getLastDayOfMonth(year, month));
+}
+
+/**
+ * Returns all day-of-month numbers in the given (year, month) on which
+ * this recurring fires, based purely on its frequency configuration.
+ * Does NOT check whether a transaction already exists for that date.
+ */
+export function getDueDatesInMonth(
+  r: {
+    frequency: string;
+    dayOfMonth: number;
+    daysOfMonth?: number[];
+    dayOfWeek?: number;
+    interval?: number;
+    monthOfYear?: number;
+    createdAt: number;
+  },
+  year: number,
+  month: number,
+): number[] {
+  switch (r.frequency) {
+    case "daily": {
+      const lastDay = getLastDayOfMonth(year, month);
+      const dates: number[] = [];
+      for (let d = 1; d <= lastDay; d++) dates.push(d);
+      return dates;
+    }
+    case "weekly": {
+      if (r.dayOfWeek === undefined) return [];
+      const lastDay = getLastDayOfMonth(year, month);
+      const dates: number[] = [];
+      for (let d = 1; d <= lastDay; d++) {
+        if (new Date(Date.UTC(year, month - 1, d)).getUTCDay() === r.dayOfWeek) {
+          dates.push(d);
+        }
+      }
+      return dates;
+    }
+    case "semiMonthly": {
+      if (!r.daysOfMonth || r.daysOfMonth.length === 0) return [];
+      const dates = r.daysOfMonth.map((d) => resolveDayOfMonth(d, year, month));
+      return [...new Set(dates)].sort((a, b) => a - b);
+    }
+    case "monthly": {
+      return [resolveDayOfMonth(r.dayOfMonth, year, month)];
+    }
+    case "intervalMonths": {
+      const interval = r.interval ?? 1;
+      const created = new Date(r.createdAt);
+      const createdMonth = created.getUTCFullYear() * 12 + created.getUTCMonth();
+      const currentMonth = year * 12 + (month - 1);
+      if ((currentMonth - createdMonth) % interval !== 0) return [];
+      return [resolveDayOfMonth(r.dayOfMonth, year, month)];
+    }
+    case "yearly": {
+      if (r.monthOfYear !== month) return [];
+      return [resolveDayOfMonth(r.dayOfMonth, year, month)];
+    }
+    case "intervalYears": {
+      if (r.monthOfYear !== month) return [];
+      const interval = r.interval ?? 1;
+      const created = new Date(r.createdAt);
+      if ((year - created.getUTCFullYear()) % interval !== 0) return [];
+      return [resolveDayOfMonth(r.dayOfMonth, year, month)];
+    }
+    default:
+      return [];
+  }
+}
+
 export type FinanceRecurringData = {
   name: string;
   amount: number;
@@ -41,6 +119,24 @@ export type FinanceRecurringData = {
   categoryId: Id<"finance_categories">;
   loanId?: Id<"finance_loans">;
   groupId?: Id<"finance_groups">;
+};
+
+export type UpcomingRecurringEntry = {
+  recurringId: Id<"finance_recurring">;
+  name: string;
+  amount: number;
+  kind: "income" | "expense";
+  frequency: string;
+  dayOfMonth: number;
+  daysOfMonth?: number[];
+  dayOfWeek?: number;
+  interval?: number;
+  monthOfYear?: number;
+  hour: number | undefined;
+  accountId: Id<"finance_accounts">;
+  categoryId: Id<"finance_categories">;
+  loanId?: Id<"finance_loans">;
+  nextDayKey: string;
 };
 
 export function getMonthlyAmount(r: { frequency: RecurringFrequency; amount: number; interval?: number }): number {
@@ -529,5 +625,251 @@ export const getRecurringYearProjection = query({
     }
 
     return { byCategoryMonth, yearTotalByCategory };
+  },
+});
+
+function isDueOn(
+  r: {
+    frequency: string;
+    dayOfMonth: number;
+    dayOfWeek?: number;
+    daysOfMonth?: number[];
+    interval?: number;
+    monthOfYear?: number;
+    createdAt: number;
+  },
+  date: Date,
+): boolean {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + 1;
+  const day = date.getUTCDate();
+  const dow = date.getUTCDay();
+
+  switch (r.frequency) {
+    case "daily":
+      return true;
+    case "weekly":
+      return r.dayOfWeek === dow;
+    case "semiMonthly": {
+      if (!r.daysOfMonth || r.daysOfMonth.length !== 2) return false;
+      const d1 = resolveDayOfMonth(r.daysOfMonth[0], year, month);
+      const d2 = resolveDayOfMonth(r.daysOfMonth[1], year, month);
+      return day === d1 || day === d2;
+    }
+    case "monthly": {
+      const targetDay = resolveDayOfMonth(r.dayOfMonth, year, month);
+      return day === targetDay;
+    }
+    case "intervalMonths": {
+      const targetDay = resolveDayOfMonth(r.dayOfMonth, year, month);
+      if (day !== targetDay) return false;
+      const interval = r.interval ?? 1;
+      const created = new Date(r.createdAt);
+      const createdMonth = created.getUTCFullYear() * 12 + created.getUTCMonth();
+      const currentMonth = year * 12 + (month - 1);
+      return (currentMonth - createdMonth) % interval === 0;
+    }
+    case "yearly": {
+      if (r.monthOfYear !== month) return false;
+      const targetDay = resolveDayOfMonth(r.dayOfMonth, year, month);
+      return day === targetDay;
+    }
+    case "intervalYears": {
+      if (r.monthOfYear !== month) return false;
+      const targetDay = resolveDayOfMonth(r.dayOfMonth, year, month);
+      if (day !== targetDay) return false;
+      const interval = r.interval ?? 1;
+      const created = new Date(r.createdAt);
+      return (year - created.getUTCFullYear()) % interval === 0;
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * Finds the next upcoming occurrence(s) for a single recurring.
+ *
+ * - daily / weekly: scans day-by-day (14 / 56 days ahead)
+ * - semiMonthly: scans month-by-month, collecting all due dates in the
+ *   first month that has any (user wants "all for the month")
+ * - monthly / intervalMonths / yearly / intervalYears: scans up to 12
+ *   months, returns a single date (the very next occurrence)
+ */
+function findNextDueDates(
+  r: {
+    _id: Id<"finance_recurring">;
+    frequency: string;
+    dayOfMonth: number;
+    daysOfMonth?: number[];
+    dayOfWeek?: number;
+    interval?: number;
+    monthOfYear?: number;
+    createdAt: number;
+  },
+  today: Date,
+  todayDayKey: string,
+  existingKeys: Set<string>,
+  coveredMonths: Set<string>,
+  maxMonths: number,
+): string[] {
+  const recurringId = r._id;
+
+  if (r.frequency === "daily") {
+    const keys: string[] = [];
+    for (let offset = 0; offset < 14; offset++) {
+      const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + offset));
+      const dayKey = toDayKey(d);
+      if (!existingKeys.has(`${recurringId}:${dayKey}`)) {
+        keys.push(dayKey);
+      }
+    }
+    return keys;
+  }
+
+  if (r.frequency === "weekly") {
+    const keys: string[] = [];
+    for (let offset = 0; offset < 56; offset++) {
+      const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + offset));
+      if (isDueOn(r, d)) {
+        const dayKey = toDayKey(d);
+        if (!existingKeys.has(`${recurringId}:${dayKey}`)) {
+          keys.push(dayKey);
+        }
+      }
+    }
+    return keys;
+  }
+
+  // semiMonthly, monthly, intervalMonths, yearly, intervalYears → month-by-month scan
+  const isMonthlyPlus =
+    r.frequency === "monthly" || r.frequency === "intervalMonths" ||
+    r.frequency === "yearly" || r.frequency === "intervalYears";
+  const keys: string[] = [];
+
+  for (let offset = 0; offset < maxMonths; offset++) {
+    const targetYear = today.getUTCFullYear() + Math.floor((today.getUTCMonth() + offset) / 12);
+    const targetMonth = ((today.getUTCMonth() + offset) % 12) + 1;
+    const monthKey = `${targetYear}-${String(targetMonth).padStart(2, "0")}`;
+
+    // For monthly+ frequencies use month-level dedup so a manual tx on
+    // a different day of the same month prevents showing a duplicate
+    // upcoming entry (e.g. user creates June 27 manually → June 28 not
+    // shown → next is July 28). SemiMonthly keeps exact-day dedup.
+    if (isMonthlyPlus && coveredMonths.has(`${recurringId}:${monthKey}`)) {
+      continue;
+    }
+
+    const dueDays = getDueDatesInMonth(r, targetYear, targetMonth);
+    for (const day of dueDays) {
+      const dayKey = `${targetYear}-${String(targetMonth).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      if (dayKey >= todayDayKey) {
+        if (isMonthlyPlus) {
+          // Already checked coveredMonths above; no further dedup needed
+          keys.push(dayKey);
+        } else {
+          // semiMonthly: exact-day dedup
+          if (!existingKeys.has(`${recurringId}:${dayKey}`)) {
+            keys.push(dayKey);
+          }
+        }
+      }
+    }
+
+    if (keys.length > 0) {
+      if (isMonthlyPlus) {
+        // monthly+ → take only the first found date and stop
+        return [keys[0]];
+      }
+      // semiMonthly → take all dates in this month, stop
+      return keys;
+    }
+  }
+
+  return [];
+}
+
+export const getUpcomingRecurring = query({
+  args: {
+    scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
+    groupId: v.optional(v.id("finance_groups")),
+    maxMonths: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    if (!userId) return { upcoming: [] };
+
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    const scopeArgs = { scope: args.scope, groupId: args.groupId };
+    const maxMonths = args.maxMonths ?? 12;
+
+    const recurrings = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs);
+    const active = recurrings.filter((r) => !r.isDeleted && r.isActive && r.kind !== "billing_cycle");
+
+    // Collect existing (recurringId, dayKey) for exact-day dedup (daily,
+    // weekly, semiMonthly) and (recurringId, monthKey) for month-level
+    // dedup (monthly+). The by_recurringId index only contains documents
+    // where recurringId is defined, so iterating it gives us exactly the
+    // set we need.
+    const existingKeys = new Set<string>();
+    const coveredMonths = new Set<string>();
+    const txs = await ctx.db
+      .query("finance_transactions")
+      .withIndex("by_recurringId")
+      .collect();
+    for (const tx of txs) {
+      if (tx.deletedAt === undefined && tx.recurringId && tx.dayKey) {
+        existingKeys.add(`${tx.recurringId}:${tx.dayKey}`);
+        coveredMonths.add(`${tx.recurringId}:${tx.dayKey.slice(0, 7)}`);
+      }
+    }
+
+    const today = new Date();
+    const todayDayKey = toDayKey(today);
+    const entries: UpcomingRecurringEntry[] = [];
+
+    for (const r of active) {
+      const data = readRecurringData(r);
+      const dueKeys = findNextDueDates(
+        {
+          _id: r._id,
+          frequency: data.frequency,
+          dayOfMonth: data.dayOfMonth,
+          daysOfMonth: data.daysOfMonth,
+          dayOfWeek: data.dayOfWeek,
+          interval: data.interval,
+          monthOfYear: data.monthOfYear,
+          createdAt: r.createdAt,
+        },
+        today,
+        todayDayKey,
+        existingKeys,
+        coveredMonths,
+        maxMonths,
+      );
+
+      for (const dayKey of dueKeys) {
+        entries.push({
+          recurringId: r._id,
+          name: data.name,
+          amount: data.amount,
+          kind: data.kind,
+          frequency: data.frequency,
+          dayOfMonth: data.dayOfMonth,
+          daysOfMonth: data.daysOfMonth,
+          dayOfWeek: data.dayOfWeek,
+          interval: data.interval,
+          monthOfYear: data.monthOfYear,
+          hour: data.hour,
+          accountId: data.accountId,
+          categoryId: data.categoryId,
+          loanId: data.loanId,
+          nextDayKey: dayKey,
+        });
+      }
+    }
+
+    entries.sort((a, b) => a.nextDayKey.localeCompare(b.nextDayKey));
+    return { upcoming: entries.slice(0, 50) };
   },
 });

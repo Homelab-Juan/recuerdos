@@ -25,15 +25,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import { toDayKey } from "../shared/dateUtils";
-
-function getLastDayOfMonth(year: number, month: number): number {
-  return new Date(Date.UTC(year, month, 0)).getUTCDate();
-}
-
-function resolveDayOfMonth(dayOfMonth: number, year: number, month: number): number {
-  if (dayOfMonth === 0) return getLastDayOfMonth(year, month);
-  return Math.min(dayOfMonth, getLastDayOfMonth(year, month));
-}
+import { getLastDayOfMonth, resolveDayOfMonth } from "./recurring";
 
 function isDueToday(
   r: { frequency: string; dayOfMonth: number; dayOfWeek?: number; daysOfMonth?: number[]; interval?: number; monthOfYear?: number; createdAt: number },
@@ -115,11 +107,29 @@ export const processRecurringDueDates = internalMutation({
       if (r.kind === "billing_cycle") continue;
       if (!isDueToday(r, today)) continue;
 
-      const existing = await ctx.db
-        .query("finance_transactions")
-        .withIndex("by_recurringId_dayKey", (q) => q.eq("recurringId", r._id).eq("dayKey", dayKey))
-        .first();
-      if (existing) continue;
+      // Monthly+ frequencies use month-level dedup so a manual
+      // transaction created on a different day of the same month
+      // prevents the cron from creating a duplicate. Daily / weekly /
+      // semiMonthly keep exact-day dedup (multiple per month are
+      // legitimate).
+      const isSubMonthly = r.frequency === "daily" || r.frequency === "weekly" || r.frequency === "semiMonthly";
+      const existing = isSubMonthly
+        ? await ctx.db
+            .query("finance_transactions")
+            .withIndex("by_recurringId_dayKey", (q) => q.eq("recurringId", r._id).eq("dayKey", dayKey))
+            .collect()
+        : await ctx.db
+            .query("finance_transactions")
+            .withIndex("by_recurringId_dayKey", (q) =>
+              q.eq("recurringId", r._id)
+               .gte("dayKey", `${dayKey.slice(0, 7)}-01`)
+               .lte("dayKey", `${dayKey.slice(0, 7)}-31`))
+            .collect();
+      // Skip only if a non-deleted transaction exists — soft-deleted
+      // ones are treated as removed so the cron re-creates the slot
+      // (e.g. user deletes a manual pre-emptive tx → cron should
+      // still fire).
+      if (existing.some((tx) => tx.deletedAt === undefined)) continue;
 
       // ── Loan-specific: prorated first installment ───────────────
       // If the recurring is linked to a loan and the first installment

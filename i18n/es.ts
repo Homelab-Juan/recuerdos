@@ -733,6 +733,10 @@ const es = {
     delete_store_title: "Eliminar",
     delete_store_confirm: "Esto eliminará la tienda. No se puede deshacer.",
     delete_store_action: "Eliminar",
+
+    scheduled_transactions_one: "1 movimiento programado",
+    scheduled_transactions_other: "{count} movimientos programados",
+    create_transaction_from_scheduled: "Crear movimiento desde {name}",
   },
   configuration: {
     title: "Configuración",
