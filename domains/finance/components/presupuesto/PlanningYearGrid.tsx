@@ -8,15 +8,24 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { ChevronDown, ChevronRight } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react-native';
 import { t } from '@/i18n';
+import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { api, type Id } from '@/lib/convex/queries';
 import { Body, Caption, Micro } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import type { BudgetYearGrid } from '../../hooks/useBudgetYearGrid';
 import type { RecurringYearGrid } from '../../hooks/useRecurringYearGrid';
-import { formatCellAmount, formatFinanceMonthLabel } from '../../utils';
+import { useFinanceScope } from '../../hooks/useFinanceScope';
+import { useBudgetRuleForm } from '../../hooks/useBudgetRuleForm';
+import { useGoalForm } from '../../hooks/useGoalForm';
+import { useYearGridCreate } from '../../hooks/useYearGridCreate';
+import { formatCellAmount, flattenCategoryTree, formatFinanceMonthLabel } from '../../utils';
+import { BudgetRuleFormModal } from '../create/BudgetRuleFormModal';
+import { GoalFormModal } from '../create/GoalFormModal';
+import { RuleTypePickerModal } from '../create/RuleTypePickerModal';
 import { EditableBudgetCell } from './EditableBudgetCell';
 import { buildRowLayout } from './yearGridLayout';
 import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
@@ -145,6 +154,55 @@ export function PlanningYearGrid({ year, grid, recurring, showDeviation }: Plann
 
   const currentMonthKey = grid.today.slice(0, 7);
 
+  // ── Pillar-scoped `+` create flow ─────────────────────────────────
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = useMemo(
+    () => getScopeQueryParams(),
+    [getScopeQueryParams],
+  );
+  const create = useYearGridCreate();
+
+  const categories = useCachedQuery(
+    api['finance/categories'].listCategories,
+    scopeQueryParams,
+  ) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[]; isLeaf: boolean }[] | undefined;
+
+  const categoryTree = useMemo(
+    () => flattenCategoryTree(
+      (categories ?? []) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[] }[],
+    ),
+    [categories],
+  );
+
+  const firstLeafId = useMemo(
+    () => (categories ?? []).find((c) => c.isLeaf)?.id,
+    [categories],
+  );
+
+  const incomeForm = useBudgetRuleForm('income', firstLeafId);
+  const expenseForm = useBudgetRuleForm('expense', firstLeafId);
+  const savingsForm = useBudgetRuleForm('savings', firstLeafId);
+  const investmentForm = useBudgetRuleForm('investment', firstLeafId);
+  const goalSavingsForm = useGoalForm('savings');
+  const goalInvestmentForm = useGoalForm('investment');
+
+  const activeBudgetForm =
+    create.step.kind === 'fixed-form'
+      ? create.step.pillar === 'income'
+        ? incomeForm
+        : create.step.pillar === 'expense'
+          ? expenseForm
+          : create.step.pillar === 'savings'
+            ? savingsForm
+            : investmentForm
+      : null;
+  const activeGoalForm =
+    create.step.kind === 'goal-form'
+      ? create.step.pillar === 'savings'
+        ? goalSavingsForm
+        : goalInvestmentForm
+      : null;
+
   return (
     <View style={styles.container} onLayout={onContainerLayout}>
       <ScrollView
@@ -208,13 +266,27 @@ export function PlanningYearGrid({ year, grid, recurring, showDeviation }: Plann
                           { backgroundColor: PILLAR_COLORS[section.pillar] },
                         ]}
                       />
-                      <Body
-                        style={styles.sectionHeaderText}
-                        numberOfLines={1}
-                      >
-                        {expanded ? '\u25BE' : '\u25B8'} {pillarSectionLabel(section.pillar)}
-                      </Body>
-                    </View>
+                    <Body
+                      style={styles.sectionHeaderText}
+                      numberOfLines={1}
+                    >
+                      {expanded ? '\u25BE' : '\u25B8'} {pillarSectionLabel(section.pillar)}
+                    </Body>
+                  </View>
+                  <Pressable
+                    onPress={() => create.openPillarScoped(section.pillar)}
+                    hitSlop={8}
+                    style={styles.sectionHeaderAdd}
+                    accessibilityRole="button"
+                    accessibilityLabel={t(
+                      `finance.year_grid_add_aria_${section.pillar}`,
+                    )}
+                  >
+                    <Plus
+                      size={18}
+                      color={PILLAR_COLORS[section.pillar]}
+                    />
+                  </Pressable>
                   </Pressable>
                   {expanded
                     ? section.nodes.map(({ node, depth }, idx) => {
@@ -392,6 +464,39 @@ export function PlanningYearGrid({ year, grid, recurring, showDeviation }: Plann
           </View>
         </View>
       </ScrollView>
+
+      {create.step.kind === 'type' ? (
+        <RuleTypePickerModal
+          visible
+          pillar={create.step.pillar}
+          onClose={create.close}
+          onPick={create.chooseType}
+        />
+      ) : null}
+
+      {activeBudgetForm ? (
+        <BudgetRuleFormModal
+          visible
+          onClose={create.close}
+          onSuccess={create.close}
+          form={activeBudgetForm}
+          categories={categoryTree.map((c) => ({ id: c.id, name: c.name, depth: c.depth }))}
+        />
+      ) : null}
+
+      {activeGoalForm && create.step.kind === 'goal-form' ? (
+        <GoalFormModal
+          visible
+          onClose={create.close}
+          onSuccess={create.close}
+          form={activeGoalForm}
+          initialPillar={
+            create.step.pillar === 'savings' || create.step.pillar === 'investment'
+              ? create.step.pillar
+              : 'savings'
+          }
+        />
+      ) : null}
     </View>
   );
 }
@@ -701,6 +806,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  sectionHeaderAdd: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sectionHeaderInner: {
     flexDirection: 'row',

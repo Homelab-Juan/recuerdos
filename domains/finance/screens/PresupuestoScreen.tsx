@@ -436,7 +436,7 @@ export function PresupuestoScreen() {
         </Screen>
       )}
 
-      {tab === 'bubbles' ? <GlobalCreateFab /> : null}
+      {tab === 'bubbles' && viewMode !== 'table' ? <GlobalCreateFab /> : null}
 
       {editingRuleId ? (
         <BudgetRuleFormModal
