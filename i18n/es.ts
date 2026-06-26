@@ -160,7 +160,6 @@ const es = {
     history_edit_injection_date: "Editar",
     history_date_label: "Fecha",
     history_datetime_label: "Fecha y hora",
-    select_date: "Seleccionar fecha",
     history_empty_weights: "Aún no hay registros de peso.",
     history_empty_measurements: "Aún no hay registros de mediciones.",
     history_empty_constants: "Aún no hay constantes registradas.",
@@ -260,7 +259,6 @@ const es = {
     // (fecha) en el formulario de movimiento. Solo informativo;
     // el cálculo del ciclo de facturación usa la fecha.
     transaction_time: "Hora",
-    transaction_time_placeholder: "HH:mm",
     transaction_time_now: "Ahora",
     transaction_time_format_hint: "Formato: HH:mm (24h)",
     kind_income: "Ingreso",

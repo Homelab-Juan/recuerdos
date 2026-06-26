@@ -160,7 +160,6 @@ const en = {
     history_edit_injection_date: "Edit injection date",
     history_date_label: "Date",
     history_datetime_label: "Date and time",
-    select_date: "Select date",
     history_empty_weights: "No weight entries yet.",
     history_empty_measurements: "No measurements entries yet.",
     history_empty_constants: "No health measurements yet.",
@@ -260,7 +259,6 @@ const en = {
     // `day_key` (date) on the transaction form. Informational only;
     // the billing-cycle math keys off the date.
     transaction_time: "Time",
-    transaction_time_placeholder: "HH:mm",
     transaction_time_now: "Now",
     transaction_time_format_hint: "Format: HH:mm (24h)",
     kind_income: "income",
