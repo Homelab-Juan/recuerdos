@@ -197,7 +197,7 @@ function RecurringRowItem({
   );
 }
 
-export function PlanificacionTabContent() {
+export function PlanningTabContent() {
   const { isLoading, loanRows, recurringRows, leafCategories, categoryTreeForSelector, accounts } = useFinancePlanningData();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;

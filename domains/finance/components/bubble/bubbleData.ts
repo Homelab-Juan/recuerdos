@@ -11,7 +11,7 @@
 // pillar view renders them as a flat list.
 //
 // This file is the bubble view's data layer — the bubble-side
-// counterpart of `domains/finance/components/presupuesto/pillarListLogic.ts`.
+// counterpart of `domains/finance/components/budget/pillarListLogic.ts`.
 // The two modules have parallel APIs:
 //   - `dataNodesInPillar` ↔ `getVisibleLeafNodes` (filter by pillar)
 //   - `computeLeafROverridesByPillar` ↔ `leafRByPillar` (per-pillar R)

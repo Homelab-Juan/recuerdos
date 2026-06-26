@@ -54,7 +54,7 @@ function getSubtitle(item: UpcomingRecurringEntry): string {
   return `${freqLabel} · ${formatDayKey(item.nextDayKey)}`;
 }
 
-export function MovimientosScreenUpcoming({ entries, accountNameMap, onCreateFromRecurring }: Props) {
+export function TransactionsUpcomingSection({ entries, accountNameMap, onCreateFromRecurring }: Props) {
   const [expanded, setExpanded] = useState(false);
   const { colors } = useTheme();
 

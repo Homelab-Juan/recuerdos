@@ -15,17 +15,17 @@ import { type Id, api } from '@/lib/convex/queries';
 import { GlobalCreateFab, PillarListView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
-import { PlanificacionTabContent } from '../components/presupuesto/PlanificacionTabContent';
-import { PresupuestoTabContent } from '../components/presupuesto/PresupuestoTabContent';
-import { BudgetSwitcher } from '../components/presupuesto/BudgetSwitcher';
-import { PlanningYearGrid } from '../components/presupuesto/PlanningYearGrid';
+import { PlanningTabContent } from '../components/budget/PlanningTabContent';
+import { BudgetTabContent } from '../components/budget/BudgetTabContent';
+import { BudgetSwitcher } from '../components/budget/BudgetSwitcher';
+import { PlanningYearGrid } from '../components/budget/PlanningYearGrid';
 import {
   useBudgetTree,
   useBudgetYearGrid,
   useEditBudgetRuleForm,
   useFinanceScope,
-  usePresupuestoActiveTab,
-  usePresupuestoViewMode,
+  useBudgetActiveTab,
+  useBudgetViewMode,
   useRecurringYearGrid,
   type PresupuestoViewMode,
 } from '../hooks';
@@ -165,7 +165,7 @@ export function BudgetScreen() {
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
   const [tableYear, setTableYear] = useState<number>(new Date().getFullYear());
   const { tree } = useBudgetTree(selectedMonthKey);
-  const { viewMode, setViewMode } = usePresupuestoViewMode();
+  const { viewMode, setViewMode } = useBudgetViewMode();
   const { width } = useResponsiveLayout();
   const showTableOption = width >= TABLE_MIN_WIDTH;
   const tableGrid = useBudgetYearGrid(tableYear);
@@ -194,7 +194,7 @@ export function BudgetScreen() {
   ) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[] }[] | undefined;
   const editForm = useEditBudgetRuleForm(editingRuleId);
 
-  const { tab, setTab } = usePresupuestoActiveTab();
+  const { tab, setTab } = useBudgetActiveTab();
 
   const [showDeviation, setShowDeviation] = useState(false);
   const toggleShowDeviation = useCallback(() => setShowDeviation((p) => !p), []);
@@ -376,14 +376,14 @@ export function BudgetScreen() {
   const planningContent = (
     <>
       <SubTabStrip active={tab} onChange={setTab} />
-      <PlanificacionTabContent />
+      <PlanningTabContent />
     </>
   );
 
   const presupuestoContent = (
     <>
       <SubTabStrip active={tab} onChange={setTab} />
-      <PresupuestoTabContent />
+      <BudgetTabContent />
     </>
   );
 

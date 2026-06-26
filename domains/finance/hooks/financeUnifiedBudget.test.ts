@@ -13,8 +13,8 @@ function read(rel: string): string {
 }
 
 describe('financeUnifiedPresupuesto: file-content contracts', () => {
-  it('usePresupuestoActiveTab exports a hook with MMKV persistence', () => {
-    const src = read('domains/finance/hooks/usePresupuestoActiveTab.ts');
+  it('useBudgetActiveTab exports a hook with MMKV persistence', () => {
+    const src = read('domains/finance/hooks/useBudgetActiveTab.ts');
     expect(src).toContain('getItem');
     expect(src).toContain('setItem');
     expect(src).toContain('finance:presupuesto:active-tab');
@@ -22,7 +22,7 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
   });
 
   it('PillarListView implements the 2-level state machine (pillars / category-list)', () => {
-    const src = read('domains/finance/components/presupuesto/PillarListView.tsx');
+    const src = read('domains/finance/components/budget/PillarListView.tsx');
     expect(src).toContain("kind: 'pillars'");
     expect(src).toContain("kind: 'category-list'");
     expect(src).toContain('PillarCardsView');
@@ -31,12 +31,12 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
   });
 
   it('SharedBadge reads t(finance.shared_badge)', () => {
-    const src = read('domains/finance/components/presupuesto/SharedBadge.tsx');
+    const src = read('domains/finance/components/budget/SharedBadge.tsx');
     expect(src).toContain("t('finance.shared_badge')");
   });
 
   it('PillarCardsView references the four pillars in canonical order', () => {
-    const src = read('domains/finance/components/presupuesto/PillarCardsView.tsx');
+    const src = read('domains/finance/components/budget/PillarCardsView.tsx');
     expect(src).toContain("'income'");
     expect(src).toContain("'expense'");
     expect(src).toContain("'savings'");
@@ -53,7 +53,7 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
   });
 
   it('PillarCategoryList implements recursive drill-in via getDrillInRows', () => {
-    const src = read('domains/finance/components/presupuesto/PillarCategoryList.tsx');
+    const src = read('domains/finance/components/budget/PillarCategoryList.tsx');
     // The filter + drill-in logic lives in `pillarListLogic.ts`
     // (tested separately in `pillarListLogic.test.ts`); the
     // component just wires the pillar + the engine's pillar
@@ -77,7 +77,7 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).toContain("t('finance.tab_bubbles')");
     expect(src).toContain("t('finance.tab_planning')");
     expect(src).not.toContain("t('finance.tab_accounts')");
-    expect(src).toContain('PlanificacionTabContent');
+    expect(src).toContain('PlanningTabContent');
     expect(src).not.toContain('CuentasTabContent');
   });
 

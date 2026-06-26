@@ -1221,7 +1221,7 @@ describe("finance.loans: recordAmortization", () => {
     expect(status.loans).toHaveLength(1);
     const row = status.loans[0];
     // Both fields surface on the list row so the list-row edit
-    // affordance (in PlanificacionTabContent) can pre-select the
+    // affordance (in PlanningTabContent) can pre-select the
     // category and pre-fill the override without a second round-trip.
     expect(row.categoryId).toBe(categoryId);
     expect(row.firstInstallmentOverride).toBe(73.1);

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 
-import type { Pillar } from '../components/presupuesto/pillarColors';
+import type { Pillar } from '../components/budget/pillarColors';
 
 /**
  * The four pillars exposed by the year-grid `+` entry

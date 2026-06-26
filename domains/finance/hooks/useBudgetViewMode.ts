@@ -24,7 +24,7 @@ function coerceViewMode(value: unknown): PresupuestoViewMode {
  * no view-mode persistence (the old `useState` in
  * BudgetScreen) start fresh with the default.
  */
-export function usePresupuestoViewMode(): {
+export function useBudgetViewMode(): {
   viewMode: PresupuestoViewMode;
   setViewMode: (next: PresupuestoViewMode) => void;
 } {

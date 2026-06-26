@@ -32,20 +32,20 @@ export { LoanInterestByYearChart } from './loan/LoanInterestByYearChart';
 export { LoanReviewBanner } from './loan/LoanReviewBanner';
 
 // Goal-oriented engine components (PR 4+).
-export { PillarBubbleView } from './presupuesto/PillarBubbleView';
-export { PillarListView } from './presupuesto/PillarListView';
-export { RealPlannedBar } from './presupuesto/PillarRowItem';
-export { PillarCardsView } from './presupuesto/PillarCardsView';
-export { YearGridView } from './presupuesto/YearGridView';
-export { PillarCategoryList } from './presupuesto/PillarCategoryList';
-export { PlanificacionTabContent } from './presupuesto/PlanificacionTabContent';
-export { BudgetDetailModal } from './presupuesto/BudgetDetailModal';
-export { SharedBadge } from './presupuesto/SharedBadge';
+export { PillarBubbleView } from './budget/PillarBubbleView';
+export { PillarListView } from './budget/PillarListView';
+export { RealPlannedBar } from './budget/PillarRowItem';
+export { PillarCardsView } from './budget/PillarCardsView';
+export { YearGridView } from './budget/YearGridView';
+export { PillarCategoryList } from './budget/PillarCategoryList';
+export { PlanningTabContent } from './budget/PlanningTabContent';
+export { BudgetDetailModal } from './budget/BudgetDetailModal';
+export { SharedBadge } from './budget/SharedBadge';
 export { PillarPickerModal } from './create/PillarPickerModal';
 export { RuleTypePickerModal } from './create/RuleTypePickerModal';
 export { BudgetRuleFormModal } from './create/BudgetRuleFormModal';
 export { GoalFormModal } from './create/GoalFormModal';
 export { GlobalCreateFab } from './create/GlobalCreateFab';
-export { MovimientosScreenUpcoming } from './MovimientosScreenUpcoming';
-export type { UpcomingRecurringEntry } from './MovimientosScreenUpcoming';
+export { TransactionsUpcomingSection } from './TransactionsUpcomingSection';
+export type { UpcomingRecurringEntry } from './TransactionsUpcomingSection';
 

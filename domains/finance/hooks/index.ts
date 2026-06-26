@@ -52,8 +52,8 @@ export type {
   PillarViewRow,
   UsePillarBubbleViewResult,
 } from './usePillarBubbleView';
-export { usePresupuestoActiveTab } from './usePresupuestoActiveTab';
-export type { PresupuestoActiveTab } from './usePresupuestoActiveTab';
+export { useBudgetActiveTab } from './useBudgetActiveTab';
+export type { PresupuestoActiveTab } from './useBudgetActiveTab';
 export {
   useActiveBudgetRow,
   useArchiveBudget,
@@ -63,8 +63,8 @@ export {
   useUpdateBudget,
   type BudgetRow,
 } from './useBudgets';
-export { usePresupuestoViewMode } from './usePresupuestoViewMode';
-export type { PresupuestoViewMode } from './usePresupuestoViewMode';
+export { useBudgetViewMode } from './useBudgetViewMode';
+export type { PresupuestoViewMode } from './useBudgetViewMode';
 export { useRecurringForm } from './useRecurringForm';
 export { useLoanForm } from './useLoanForm';
 export { useTransactions } from './useTransactions';

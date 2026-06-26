@@ -12,7 +12,7 @@ import {
   FiltersSheet,
   FinanceTransactionEditorModal,
   FinanceTransactionRow,
-  MovimientosScreenUpcoming,
+  TransactionsUpcomingSection,
   SplitTransactionSheet,
   SplitTransactionConflictModal,
   type FiltersSheetState,
@@ -254,7 +254,7 @@ export function TransactionsScreen() {
               <FilterActiveBadge count={activeFilterCount} />
             </Chip>
           </ScrollableNav>
-          <MovimientosScreenUpcoming
+          <TransactionsUpcomingSection
             entries={upcomingEntries}
             accountNameMap={accountMap}
             onCreateFromRecurring={handleCreateFromRecurring}

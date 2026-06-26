@@ -10,7 +10,7 @@ const LOAN_DETAIL_SCREEN = path.resolve(
 );
 const PLANIFICACION = path.resolve(
   __dirname,
-  "../components/presupuesto/PlanificacionTabContent.tsx",
+  "../components/budget/PlanningTabContent.tsx",
 );
 
 describe("useLoanForm pre-fill contract (Bug 3)", () => {
@@ -50,7 +50,7 @@ describe("useLoanForm pre-fill contract (Bug 3)", () => {
     expect(content).toMatch(/originalPrincipal:\s*detail\.originalPrincipal/);
   });
 
-  it("PlanificacionTabContent.openEditLoanModal does NOT pass loan.remainingPrincipal as the form's principal", () => {
+  it("PlanningTabContent.openEditLoanModal does NOT pass loan.remainingPrincipal as the form's principal", () => {
     // The old buggy call was `principal: loan.remainingPrincipal`,
     // which silently corrupted the disbursement. The fix
     // passes `originalPrincipal: loan.originalPrincipal`.

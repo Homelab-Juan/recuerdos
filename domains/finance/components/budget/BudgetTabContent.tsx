@@ -148,7 +148,7 @@ function BudgetSettingsModal({
   );
 }
 
-export function PresupuestoTabContent() {
+export function BudgetTabContent() {
   const { colors } = useTheme();
   const viewer = useViewer();
   const { budgets } = useBudgets();

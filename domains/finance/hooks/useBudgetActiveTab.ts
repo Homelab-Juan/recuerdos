@@ -24,7 +24,7 @@ function coerceTab(value: unknown): PresupuestoActiveTab {
  * last-selected tab was `accounts` fall back to `bubbles` cleanly
  * instead of being stuck on a missing subtab.
  */
-export function usePresupuestoActiveTab(): {
+export function useBudgetActiveTab(): {
   tab: PresupuestoActiveTab;
   setTab: (next: PresupuestoActiveTab) => void;
 } {
