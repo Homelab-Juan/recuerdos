@@ -197,7 +197,11 @@ function RecurringRowItem({
   );
 }
 
-export function PlanningTabContent() {
+export function PlanningTabContent({
+  section,
+}: {
+  section?: 'recurring' | 'loans';
+} = {}) {
   const { isLoading, loanRows, recurringRows, leafCategories, categoryTreeForSelector, accounts } = useFinancePlanningData();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
@@ -293,83 +297,86 @@ export function PlanningTabContent() {
 
   return (
     <>
-      <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 16 }]}>
-        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
-        <Button label={t('finance.manage_categories')} variant="secondary" fullWidth={false} onPress={() => router.push('/finance/categories')} />
-      </View>
+      {(section === undefined || section === 'recurring') && (
+        <>
+          <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 16 }]}>
+            <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring').toUpperCase()}</Micro>
+            <Button label={`+ ${t('finance.add_recurring')}`} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
+          </View>
 
-      <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>
-        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring').toUpperCase()}</Micro>
-        <Button label={`+ ${t('finance.add_recurring')}`} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
-      </View>
+          {recurringRows.length === 0 && (
+            <View style={styles.emptyContainer}>
+              <EmptyState title={t('finance.no_recurring')} actionLabel={t('finance.add_recurring')} onAction={openRecurringModal} />
+            </View>
+          )}
 
-      {recurringRows.length === 0 && (
-        <View style={styles.emptyContainer}>
-          <EmptyState title={t('finance.no_recurring')} actionLabel={t('finance.add_recurring')} onAction={openRecurringModal} />
-        </View>
+          {recurringRows.map((recurring: RecurringRow) => {
+            const isShared = currentUserId !== null && recurring.userId !== currentUserId;
+            return (
+              <RecurringRowItem
+                key={recurring.recurringId}
+                recurring={recurring}
+                isShared={isShared}
+                onEdit={() => openEditRecurringModal(recurring)}
+              />
+            );
+          })}
+        </>
       )}
 
-      {recurringRows.map((recurring: RecurringRow) => {
-        const isShared = currentUserId !== null && recurring.userId !== currentUserId;
-        return (
-          <RecurringRowItem
-            key={recurring.recurringId}
-            recurring={recurring}
-            isShared={isShared}
-            onEdit={() => openEditRecurringModal(recurring)}
-          />
-        );
-      })}
+      {(section === undefined || section === 'loans') && (
+        <>
+          <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>
+            <Micro color="subtext" style={styles.sectionTitle}>{t('finance.loans').toUpperCase()}</Micro>
+            <Button label={`+ ${t('finance.add_loan')}`} variant="secondary" fullWidth={false} onPress={openLoanModal} />
+          </View>
 
-      <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>
-        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.loans').toUpperCase()}</Micro>
-        <Button label={`+ ${t('finance.add_loan')}`} variant="secondary" fullWidth={false} onPress={openLoanModal} />
-      </View>
+          {loanRows.length === 0 && (
+            <View style={styles.emptyContainer}>
+              <EmptyState title={t('finance.no_loans')} actionLabel={t('finance.add_loan')} onAction={openLoanModal} />
+            </View>
+          )}
 
-      {loanRows.length === 0 && (
-        <View style={styles.emptyContainer}>
-          <EmptyState title={t('finance.no_loans')} actionLabel={t('finance.add_loan')} onAction={openLoanModal} />
-        </View>
-      )}
-
-      {(() => {
-        const activeLoans = loanRows.filter((l: LoanRow) => !l.isDeleted);
-        const archivedLoans = loanRows.filter((l: LoanRow) => l.isDeleted);
-        return (
-          <>
-            {activeLoans.map((loan: LoanRow) => {
-              const isShared = currentUserId !== null && loan.userId !== currentUserId;
-              return (
-                <LoanProgressRow
-                  key={loan.loanId}
-                  loan={loan}
-                  isShared={isShared}
-                  onEdit={() => openEditLoanModal(loan)}
-                />
-              );
-            })}
-            {archivedLoans.length > 0 && (
+          {(() => {
+            const activeLoans = loanRows.filter((l: LoanRow) => !l.isDeleted);
+            const archivedLoans = loanRows.filter((l: LoanRow) => l.isDeleted);
+            return (
               <>
-                <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>
-                  <Micro color="subtext" style={styles.sectionTitle}>{t('common.archived').toUpperCase()}</Micro>
-                </View>
-                {archivedLoans.map((loan: LoanRow) => {
+                {activeLoans.map((loan: LoanRow) => {
                   const isShared = currentUserId !== null && loan.userId !== currentUserId;
                   return (
-                    <View key={loan.loanId} style={{ opacity: 0.5 }}>
-                      <LoanProgressRow
-                        loan={loan}
-                        isShared={isShared}
-                        onEdit={() => openEditLoanModal(loan)}
-                      />
-                    </View>
+                    <LoanProgressRow
+                      key={loan.loanId}
+                      loan={loan}
+                      isShared={isShared}
+                      onEdit={() => openEditLoanModal(loan)}
+                    />
                   );
                 })}
+                {archivedLoans.length > 0 && (
+                  <>
+                    <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>
+                      <Micro color="subtext" style={styles.sectionTitle}>{t('common.archived').toUpperCase()}</Micro>
+                    </View>
+                    {archivedLoans.map((loan: LoanRow) => {
+                      const isShared = currentUserId !== null && loan.userId !== currentUserId;
+                      return (
+                        <View key={loan.loanId} style={{ opacity: 0.5 }}>
+                          <LoanProgressRow
+                            loan={loan}
+                            isShared={isShared}
+                            onEdit={() => openEditLoanModal(loan)}
+                          />
+                        </View>
+                      );
+                    })}
+                  </>
+                )}
               </>
-            )}
-          </>
-        );
-      })()}
+            );
+          })()}
+        </>
+      )}
 
       <View style={{ height: 24 }} />
       <RecurringFormModal

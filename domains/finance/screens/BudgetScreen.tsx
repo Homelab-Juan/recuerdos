@@ -97,17 +97,18 @@ function SubTabStrip({
   active,
   onChange,
 }: {
-  active: 'bubbles' | 'planning' | 'presupuesto';
-  onChange: (next: 'bubbles' | 'planning' | 'presupuesto') => void;
+  active: 'bubbles' | 'recurrentes' | 'prestamos' | 'plantillas';
+  onChange: (next: 'bubbles' | 'recurrentes' | 'prestamos' | 'plantillas') => void;
 }) {
   const { colors, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const fadeColor = isModern ? colors.background : colors.card;
 
-  const tabs: { key: 'bubbles' | 'planning' | 'presupuesto'; label: string }[] = [
+  const tabs: { key: 'bubbles' | 'recurrentes' | 'prestamos' | 'plantillas'; label: string }[] = [
     { key: 'bubbles', label: t('finance.tab_bubbles') },
-    { key: 'planning', label: t('finance.tab_planning') },
-    { key: 'presupuesto', label: t('finance.tab_budgets') },
+    { key: 'recurrentes', label: t('finance.tab_recurrentes') },
+    { key: 'prestamos', label: t('finance.tab_prestamos') },
+    { key: 'plantillas', label: t('finance.tab_plantillas') },
   ];
 
   return (
@@ -288,7 +289,7 @@ export function BudgetScreen() {
       title={t('finance.no_active_budget')}
       description={t('finance.no_active_budget_hint')}
       actionLabel={t('finance.no_active_budget_cta_go')}
-      onAction={() => setTab('presupuesto')}
+      onAction={() => setTab('plantillas')}
     />
   );
 
@@ -378,14 +379,21 @@ export function BudgetScreen() {
     </>
   );
 
-  const planningContent = (
+  const recurrentesContent = (
     <>
       <SubTabStrip active={tab} onChange={setTab} />
-      <PlanningTabContent />
+      <PlanningTabContent section="recurring" />
     </>
   );
 
-  const presupuestoContent = (
+  const prestamosContent = (
+    <>
+      <SubTabStrip active={tab} onChange={setTab} />
+      <PlanningTabContent section="loans" />
+    </>
+  );
+
+  const plantillasContent = (
     <>
       <SubTabStrip active={tab} onChange={setTab} />
       <BudgetTabContent />
@@ -402,13 +410,17 @@ export function BudgetScreen() {
         >
           {bubblesContent}
         </Screen>
-      ) : tab === 'presupuesto' ? (
+      ) : tab === 'recurrentes' ? (
         <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
-          {presupuestoContent}
+          {recurrentesContent}
+        </Screen>
+      ) : tab === 'prestamos' ? (
+        <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
+          {prestamosContent}
         </Screen>
       ) : (
         <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
-          {planningContent}
+          {plantillasContent}
         </Screen>
       )}
 

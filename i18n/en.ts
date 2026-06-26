@@ -403,8 +403,8 @@ const en = {
     yesterday: "Yesterday",
     total: "Total",
     total_balance: "Total balance",
-    balance_checking: "Checking",
-    balance_checking_net: "Net cash",
+    balance_checking: "Current balance",
+    balance_checking_net: "Available",
     balance_savings: "Savings",
     balance_investments: "Investments",
     today_expenses: "Today",
@@ -739,9 +739,10 @@ const en = {
     year_grid_one_month_edit_a11y: "Edit one-month override for {month}: {amount}",
 
     // Sub-tabs inside BudgetScreen.
-    tab_bubbles: "Planification",
-    tab_planning: "Fijos",
-    tab_budgets: "Presupuesto",
+    tab_bubbles: "Budget",
+    tab_recurrentes: "Recurring",
+    tab_prestamos: "Loans",
+    tab_plantillas: "Templates",
     tab_accounts: "Cuentas",
 
     // Pillar list view (drill-down).

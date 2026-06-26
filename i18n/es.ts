@@ -404,8 +404,8 @@ const es = {
     yesterday: "Ayer",
     total: "Total",
     total_balance: "Saldo total",
-    balance_checking: "Corriente",
-    balance_checking_net: "Real",
+    balance_checking: "Saldo actual",
+    balance_checking_net: "Disponible",
     balance_savings: "Ahorros",
     balance_investments: "Inversiones",
     today_expenses: "Hoy",
@@ -740,9 +740,10 @@ const es = {
     year_grid_one_month_edit_a11y: "Editar excepción mensual de {month}: {amount}",
 
     // Sub-tabs inside BudgetScreen.
-    tab_bubbles: "Planificación",
-    tab_planning: "Fijos",
-    tab_budgets: "Presupuesto",
+    tab_bubbles: "Presupuesto",
+    tab_recurrentes: "Recurrentes",
+    tab_prestamos: "Préstamos",
+    tab_plantillas: "Plantillas",
     tab_accounts: "Cuentas",
 
     // Pillar list view (drill-down).
