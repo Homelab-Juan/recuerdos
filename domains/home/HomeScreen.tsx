@@ -8,7 +8,7 @@ import { Alert, View } from 'react-native';
 import { t } from '@/i18n';
 import '../../global.css';
 
-function HomeScreen() {
+function HomeScreenContent() {
   const router = useRouter();
   const { domainCards } = useHomeData();
   const { singleColumn } = useResponsiveLayout();
@@ -54,10 +54,10 @@ function HomeScreen() {
   );
 }
 
-export default function HomeRoute() {
+export function HomeScreen() {
   return (
     <ProtectedRoute>
-      <HomeScreen />
+      <HomeScreenContent />
     </ProtectedRoute>
   );
 }
