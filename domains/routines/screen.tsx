@@ -1,5 +1,5 @@
 import type { Exercise, Routine } from '@/domains/routines/types/routine.types';
-import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/domains/workouts/components/ExerciseForm';
+import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/domains/workouts';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useFontScale } from '@/hooks';
 import { t } from '@/i18n';

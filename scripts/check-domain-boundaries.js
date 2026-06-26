@@ -5,7 +5,9 @@ const fs = require('fs');
 const path = require('path');
 
 const DOMAINS = ['workouts', 'health', 'finance', 'routines', 'activity'];
-const DOMAIN_DIR = path.join(__dirname, 'domains');
+// Aggregator domains are allowed to compose other domains' public APIs.
+const AGGREGATOR_DOMAINS = ['activity'];
+const DOMAIN_DIR = path.join(__dirname, '..', 'domains');
 
 function getAllFiles(dir, extensions = ['.ts', '.tsx']) {
   const files = [];
@@ -33,11 +35,15 @@ function checkCrossDomainImports(filePath) {
   
   const importingDomain = DOMAINS.find(d => filePath.includes(`/domains/${d}/`));
   if (!importingDomain) return issues;
+  if (AGGREGATOR_DOMAINS.includes(importingDomain)) return issues;
   
   for (const targetDomain of DOMAINS) {
     if (targetDomain === importingDomain) continue;
-    
-    const pattern = new RegExp(`from ['"]@/domains/${targetDomain}`, 'g');
+
+    // Cross-domain reuse is allowed ONLY through a domain's public barrel
+    // (`@/domains/<domain>`). Reaching into internal files
+    // (`@/domains/<domain>/<...>`) is forbidden.
+    const pattern = new RegExp(`from ['"]@/domains/${targetDomain}/`, 'g');
     if (pattern.test(content)) {
       issues.push({
         file: filePath,

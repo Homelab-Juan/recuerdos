@@ -1,6 +1,5 @@
 import type { Exercise } from '@/domains/routines/types/routine.types';
-import type { ExerciseFormValues } from '@/domains/workouts/components/ExerciseForm';
-import { ExerciseForm } from '@/domains/workouts/components/ExerciseForm';
+import { ExerciseForm, type ExerciseFormValues } from '@/domains/workouts';
 import { t } from '@/i18n';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import React from 'react';
