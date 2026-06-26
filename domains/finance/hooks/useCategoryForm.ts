@@ -18,7 +18,7 @@ import { api, type Id } from '@/lib/convex/queries';
 // - convex/finance/shareTraversal.ts (listCategoriesByParentId filter)
 // - convex/finance/transactionHelpers.ts (isLeafCategory)
 // - convex/finance/dashboard.ts (defensive parentIds iteration)
-// - convex/finance/presupuestoEngine.ts (already collapses to [0])
+// - convex/finance/budgetEngine.ts (already collapses to [0])
 // - convex/finance/migrateToGoals.ts (seed path)
 // - convex/finance/migrations.ts (historical context; was parentId → parentIds[])
 // - domains/finance/hooks/useCategoryForm.ts (this file; remove TODO + array type)

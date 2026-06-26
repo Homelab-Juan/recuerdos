@@ -12,7 +12,7 @@ type ConfigItem = {
   id: string;
   label: string;
   description: string;
-  href: '/finance/cuentas' | '/finance/categorias' | '/finance/tiendas';
+  href: '/finance/accounts' | '/finance/categories' | '/finance/stores';
   Icon: typeof Building2;
 };
 
@@ -21,21 +21,21 @@ const CONFIG_ITEMS: ConfigItem[] = [
     id: 'cuentas',
     label: t('configuration.cuentas'),
     description: t('configuration.cuentas_description'),
-    href: '/finance/cuentas',
+    href: '/finance/accounts',
     Icon: Building2,
   },
   {
     id: 'categorias',
     label: t('configuration.categorias'),
     description: t('configuration.categorias_description'),
-    href: '/finance/categorias',
+    href: '/finance/categories',
     Icon: FolderTree,
   },
   {
     id: 'tiendas',
     label: t('configuration.tiendas'),
     description: t('configuration.tiendas_description'),
-    href: '/finance/tiendas',
+    href: '/finance/stores',
     Icon: Store,
   },
 ];

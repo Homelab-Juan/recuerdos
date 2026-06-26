@@ -109,7 +109,7 @@ function LoanProgressRow({
       // and an explicit edit button). Edit is intentionally a
       // separate action so the card itself stays a navigation entry
       // point rather than a mutation launcher.
-      onPress={() => router.push(`/finance/prestamos/${loan.loanId}`)}
+      onPress={() => router.push(`/finance/loans/${loan.loanId}`)}
       actions={[
         {
           icon: <Pencil size={18} />,
@@ -295,7 +295,7 @@ export function PlanningTabContent() {
     <>
       <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 16 }]}>
         <Micro color="subtext" style={styles.sectionTitle}>{t('finance.categories').toUpperCase()}</Micro>
-        <Button label={t('finance.manage_categories')} variant="secondary" fullWidth={false} onPress={() => router.push('/finance/categorias')} />
+        <Button label={t('finance.manage_categories')} variant="secondary" fullWidth={false} onPress={() => router.push('/finance/categories')} />
       </View>
 
       <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>

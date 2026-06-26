@@ -81,21 +81,21 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).not.toContain('CuentasTabContent');
   });
 
-  it('finance nav items dropped /finance/planificacion and /finance/cuentas', () => {
+  it('finance nav items dropped /finance/planificacion and /finance/accounts', () => {
     const src = read('domains/finance/constants/navItems.ts');
     expect(src).not.toContain("/finance/planificacion");
-    expect(src).not.toContain("/finance/cuentas");
-    expect(src).toContain("/finance/presupuesto");
+    expect(src).not.toContain("/finance/accounts");
+    expect(src).toContain("/finance/budget");
   });
 
   it('app/finance/ no longer has the standalone planificacion route (cuentas stays for Configuracion menu)', () => {
     expect(existsSync(resolve(ROOT, 'app/finance/planificacion.tsx'))).toBe(false);
-    // app/finance/cuentas.tsx remains: it is the destination of the
+    // app/finance/accounts.tsx remains: it is the destination of the
     // "Cuentas" card inside ConfigurationScreen, not a standalone navbar
-    // entry. The navbar exposes /finance/configuracion which links to it.
-    expect(existsSync(resolve(ROOT, 'app/finance/cuentas.tsx'))).toBe(true);
-    expect(existsSync(resolve(ROOT, 'app/finance/configuracion.tsx'))).toBe(true);
-    expect(existsSync(resolve(ROOT, 'app/finance/tiendas.tsx'))).toBe(true);
+    // entry. The navbar exposes /finance/configuration which links to it.
+    expect(existsSync(resolve(ROOT, 'app/finance/accounts.tsx'))).toBe(true);
+    expect(existsSync(resolve(ROOT, 'app/finance/configuration.tsx'))).toBe(true);
+    expect(existsSync(resolve(ROOT, 'app/finance/stores.tsx'))).toBe(true);
   });
 
   it('i18n keys are present in both locales', () => {
