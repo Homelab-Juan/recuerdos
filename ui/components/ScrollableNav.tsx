@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -90,13 +91,11 @@ export function ScrollableNav({
             { left: edgeOffset, width: edgeWidth, opacity: leftOpacity },
           ]}
         >
-          <View
-            style={[
-              styles.arrowFadeGradient,
-              {
-                background: `linear-gradient(to right, ${fadeColor}CC, ${fadeColor}66, ${fadeColor}00)`,
-              },
-            ]}
+          <LinearGradient
+            colors={[`${fadeColor}CC`, `${fadeColor}66`, `${fadeColor}00`]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.arrowFadeGradient}
             pointerEvents="none"
           />
           <TouchableOpacity style={[styles.arrowButton, { height: arrowSize }]} onPress={scrollLeft}>
@@ -124,13 +123,11 @@ export function ScrollableNav({
             { right: edgeOffset, width: edgeWidth, opacity: rightOpacity },
           ]}
         >
-          <View
-            style={[
-              styles.arrowFadeGradient,
-              {
-                background: `linear-gradient(to right, ${fadeColor}00, ${fadeColor}66, ${fadeColor}CC)`,
-              },
-            ]}
+          <LinearGradient
+            colors={[`${fadeColor}00`, `${fadeColor}66`, `${fadeColor}CC`]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.arrowFadeGradient}
             pointerEvents="none"
           />
           <TouchableOpacity style={[styles.arrowButton, { height: arrowSize }]} onPress={scrollRight}>
