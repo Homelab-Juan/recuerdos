@@ -1,4 +1,12 @@
 const es = {
+  errors: {
+    generic: "Algo salió mal. Inténtalo de nuevo.",
+    unauthenticated: "Debes iniciar sesión.",
+    not_found: "No se encontró el recurso solicitado.",
+    no_access: "No tienes acceso a este recurso.",
+    save_failed: "No se pudo guardar.",
+    delete_failed: "No se pudo eliminar.",
+  },
   common: {
     save: "Guardar",
     create: "Crear",

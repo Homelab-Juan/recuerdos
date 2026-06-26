@@ -1,4 +1,12 @@
 const en = {
+  errors: {
+    generic: "Something went wrong. Please try again.",
+    unauthenticated: "You must be signed in.",
+    not_found: "The requested resource was not found.",
+    no_access: "You don't have access to this resource.",
+    save_failed: "Couldn't save.",
+    delete_failed: "Couldn't delete.",
+  },
   common: {
     save: "Save",
     create: "Create",
