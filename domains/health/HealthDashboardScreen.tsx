@@ -6,7 +6,7 @@ import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { devHealthLog } from './devLog';
-import { EntryEditModal } from './editors/EntryEditModal';
+import { EntryEditModal } from './components/editors/EntryEditModal';
 import { HealthDashboardSection } from './components/dashboard/HealthDashboardSection';
 import { HealthQuickActionsCard } from './components/dashboard/HealthQuickActionsCard';
 import { toDayKey } from '@/shared/utils/dateUtils';

@@ -11,7 +11,7 @@ import {
   healthMeasurementTypeLabel,
   formatHealthMeasurementValue,
   optionLabel,
-} from '../../utils';
+} from '../../healthFormatting';
 
 type HistoryListItem = {
   id: string;

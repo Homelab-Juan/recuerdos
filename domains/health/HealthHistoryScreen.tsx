@@ -17,13 +17,13 @@ import {
 } from './components/history/HistoryList';
 import { InjectionCycleCard } from './components/history/InjectionCycleCard';
 import { devHealthLog } from './devLog';
-import { EntryEditModal } from './editors/EntryEditModal';
-import { InjectionDayEditor } from './editors/InjectionDayEditor';
+import { EntryEditModal } from './components/editors/EntryEditModal';
+import { InjectionDayEditor } from './components/editors/InjectionDayEditor';
 import { useHealthTimeline } from './hooks/useHealthTimeline';
 import { useInjectionCycle } from './hooks/useInjectionCycle';
 import type { HealthHistoryTab } from './types/health.types';
 import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants';
-import { measurementCountLabel } from './utils';
+import { measurementCountLabel } from './healthFormatting';
 
 export function HealthHistoryScreen() {
   const router = useRouter();
