@@ -150,6 +150,7 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
         value: c.id,
         label: c.name,
         depth: c.depth,
+        leadingDotColor: c.color,
       })),
     [categories],
   );

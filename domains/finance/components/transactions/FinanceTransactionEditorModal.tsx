@@ -192,6 +192,7 @@ export function FinanceTransactionEditorModal({
     value: c.id,
     label: c.name,
     depth: c.depth,
+    leadingDotColor: c.color,
   }));
   const storeBaseOptions = form.stores.map((s) => ({ value: s.id, label: s.name }));
   // Merge base + optimistic extra options, deduping by value.

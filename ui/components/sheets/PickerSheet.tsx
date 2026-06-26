@@ -153,14 +153,16 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
         showsVerticalScrollIndicator={false}
       >
         {filteredOptions.length === 0 && !hasAddNew ? (
-          <View style={{ padding: 12 }}>
+          <View style={{ padding: 16 }}>
             <Micro style={{ opacity: 0.7 }}>{props.noResultsLabel ?? 'Sin resultados'}</Micro>
           </View>
         ) : (
-          <View style={{ padding: 4, gap: 2 }}>
-            {filteredOptions.map((option) => {
+          <View>
+            {filteredOptions.map((option, index) => {
               const selected = selectedSet.has(option.value);
               const depth = option.depth ?? 0;
+              const isChild = depth > 0;
+              const isLast = index === filteredOptions.length - 1;
               return (
                 <Pressable
                   key={String(option.value)}
@@ -168,111 +170,122 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
+                    justifyContent: 'space-between',
                     gap: SHEET_FIELD_GAP,
-                    paddingLeft: 8 + depth * 18,
-                    paddingRight: 8,
-                    paddingVertical: 10,
-                    borderRadius: tokens.radius.sm,
+                    paddingLeft: 16 + depth * 16,
+                    paddingRight: 16,
+                    paddingVertical: 12,
                     backgroundColor: selected ? colors.primarySoft : 'transparent',
+                    borderBottomWidth: isLast ? 0 : 1,
+                    borderBottomColor: colors.border,
                   }}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                 >
-                  {option.leadingDotColor ? (
-                    <View
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: 5,
-                        backgroundColor: option.leadingDotColor,
-                      }}
-                    />
-                  ) : null}
-                  <Caption
-                    numberOfLines={1}
+                  <View
                     style={{
                       flex: 1,
-                      fontWeight: selected ? '700' : '500',
-                      color: selected ? colors.primary : colors.text,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: SHEET_FIELD_GAP,
                     }}
                   >
-                    {option.label}
-                  </Caption>
-                  {selected ? <Check size={14} color={colors.primary} /> : null}
+                    {option.leadingDotColor ? (
+                      <View
+                        style={{
+                          width: 4,
+                          height: 16,
+                          borderRadius: 2,
+                          backgroundColor: option.leadingDotColor,
+                        }}
+                      />
+                    ) : null}
+                    <Caption
+                      numberOfLines={1}
+                      style={{
+                        flex: 1,
+                        fontWeight: selected ? '700' : isChild ? '400' : '600',
+                        color: selected ? colors.primary : isChild ? colors.subtext : colors.text,
+                      }}
+                    >
+                      {option.label}
+                    </Caption>
+                  </View>
+                  {selected ? <Check size={16} color={colors.primary} /> : null}
                 </Pressable>
               );
             })}
           </View>
         )}
-        {hasAddNew ? (
-          <Pressable
-            onPress={props.onAddNew}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: SHEET_FIELD_GAP,
-              paddingHorizontal: 8,
-              paddingVertical: 12,
-              borderTopWidth: 1,
-              borderTopColor: colors.border,
-              marginTop: 4,
-            }}
-            accessibilityRole="button"
-          >
-            <Plus size={16} color={colors.primary ?? colors.text} />
-            <Caption
-              style={{
-                fontWeight: '600',
-                color: colors.primary ?? colors.text,
-              }}
-            >
-              {props.addLabel}
-            </Caption>
-          </Pressable>
-        ) : null}
-        {isMulti ? (
-          <View
-            style={{
-              flexDirection: 'row',
-              borderTopWidth: 1,
-              borderColor: colors.border,
-              padding: 8,
-              gap: SHEET_FIELD_GAP,
-              marginTop: 4,
-            }}
-          >
-            <Pressable
-              onPress={handleClear}
-              style={{
-                flex: 1,
-                paddingVertical: 10,
-                alignItems: 'center',
-                borderRadius: tokens.radius.md,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.background,
-              }}
-            >
-              <Caption style={{ fontWeight: '600' }}>Limpiar</Caption>
-            </Pressable>
-            <Pressable
-              onPress={props.onClose}
-              style={{
-                flex: 1,
-                paddingVertical: 10,
-                alignItems: 'center',
-                borderRadius: tokens.radius.md,
-                borderWidth: 1,
-                borderColor: colors.primary,
-                backgroundColor: colors.primarySoft,
-              }}
-            >
-              <Caption style={{ fontWeight: '700' }}>Listo</Caption>
-            </Pressable>
-          </View>
-        ) : null}
-        <View style={{ height: 8 }} />
       </ScrollView>
+
+      {hasAddNew ? (
+        <Pressable
+          onPress={props.onAddNew}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: SHEET_FIELD_GAP,
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+            borderTopWidth: 1,
+            borderTopColor: colors.border,
+          }}
+          accessibilityRole="button"
+        >
+          <Plus size={16} color={colors.primary ?? colors.text} />
+          <Caption
+            style={{
+              fontWeight: '600',
+              color: colors.primary ?? colors.text,
+            }}
+          >
+            {props.addLabel}
+          </Caption>
+        </Pressable>
+      ) : null}
+
+      {isMulti ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            borderTopWidth: 1,
+            borderTopColor: colors.border,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            gap: SHEET_FIELD_GAP,
+          }}
+        >
+          <Pressable
+            onPress={handleClear}
+            style={{
+              flex: 1,
+              paddingVertical: 10,
+              alignItems: 'center',
+              borderRadius: tokens.radius.md,
+              borderWidth: 1,
+              borderColor: colors.border,
+              backgroundColor: colors.background,
+            }}
+          >
+            <Caption style={{ fontWeight: '600' }}>Limpiar</Caption>
+          </Pressable>
+          <Pressable
+            onPress={props.onClose}
+            style={{
+              flex: 1,
+              paddingVertical: 10,
+              alignItems: 'center',
+              borderRadius: tokens.radius.md,
+              borderWidth: 1,
+              borderColor: colors.primary,
+              backgroundColor: colors.primarySoft,
+            }}
+          >
+            <Caption style={{ fontWeight: '700' }}>Listo</Caption>
+          </Pressable>
+        </View>
+      ) : null}
     </Sheet>
   );
 }
