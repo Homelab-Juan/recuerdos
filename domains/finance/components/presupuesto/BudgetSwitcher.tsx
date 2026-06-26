@@ -2,8 +2,8 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ChevronDown } from 'lucide-react-native';
 import { t } from '@/i18n';
-import { Body, Button, Micro } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body, Button, Micro } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 import {
   useActiveBudgetRow,
   useBudgets,

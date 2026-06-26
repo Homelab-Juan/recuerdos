@@ -1,8 +1,8 @@
 import { t } from '@/i18n';
-import { Body, Input } from '@/ui/components';
-import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { Body, Input } from '@/shared/ui/components';
+import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import React from 'react';
 
 import type { UseRateReviewFormReturn } from '../../hooks/useRateReviewForm';

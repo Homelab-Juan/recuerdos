@@ -7,7 +7,7 @@
 
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { type Id, api } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 
 export type BudgetRow = {
   _id: Id<'finance_budgets'>;

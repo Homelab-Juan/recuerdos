@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
-import { Caption } from '@/ui/components';
-import { DataCard, DataCardSection } from '@/ui/components/DataCard';
+import { Caption } from '@/shared/ui/components';
+import { DataCard, DataCardSection } from '@/shared/ui/components/DataCard';
 import React from 'react';
 import { View } from 'react-native';
 

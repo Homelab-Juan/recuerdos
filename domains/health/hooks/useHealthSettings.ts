@@ -1,8 +1,8 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
-import { toDayKey } from '@/utils/dateUtils';
-import { parseLocalizedDecimal } from '@/utils/numberUtils';
+import { toDayKey } from '@/shared/utils/dateUtils';
+import { parseLocalizedDecimal } from '@/shared/utils/numberUtils';
 import { useCallback, useEffect, useState } from 'react';
 
 const DEFAULT_MEDICATIONS = [

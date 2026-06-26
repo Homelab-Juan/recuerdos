@@ -1,11 +1,11 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import { useViewer } from '@/hooks/useViewer';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
+import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from '@/i18n';
-import { Body, EmptyState, ScrollableNav } from '@/ui/components';
-import { Screen } from '@/ui/layout';
-import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
-import { useTheme } from '@/ui/theme';
+import { Body, EmptyState, ScrollableNav } from '@/shared/ui/components';
+import { Screen } from '@/shared/ui/layout';
+import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
+import { useTheme } from '@/shared/ui/theme';
 import { Eye, EyeOff, LayoutGrid, List, Table } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';

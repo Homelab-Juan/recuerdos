@@ -1,9 +1,9 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, EmptyState, ThemedCard, TitleM } from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
-import { Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { Body, EmptyState, ThemedCard, TitleM } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { Stack } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
 import { Trash2, User } from 'lucide-react-native';
 import { Image, View } from 'react-native';
 

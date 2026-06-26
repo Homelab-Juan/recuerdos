@@ -11,7 +11,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],
-      include: ['hooks/**/*.ts', 'domains/**/hooks/**/*.ts'],
+      include: ['shared/hooks/**/*.ts', 'domains/**/hooks/**/*.ts'],
     },
   },
   resolve: {

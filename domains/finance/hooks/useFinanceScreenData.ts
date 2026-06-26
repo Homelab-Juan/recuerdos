@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
-import { getTodayKey } from '@/utils/dateUtils';
+import { getTodayKey } from '@/shared/utils/dateUtils';
 
 import type { FinanceCategory, FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
 import {

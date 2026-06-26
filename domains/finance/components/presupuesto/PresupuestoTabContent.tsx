@@ -14,10 +14,10 @@
 // The "Mi presupuesto" default is shown as the default name in
 // the CreateBudgetModal prefill, localized at the call site.
 
-import { Body, Button, Micro } from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { useTheme } from '@/ui/theme';
+import { Body, Button, Micro } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { useTheme } from '@/shared/ui/theme';
 import { Circle, CircleCheck, Edit2, Share2, Trash2 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -31,7 +31,7 @@ import {
   useUpdateBudget,
   type BudgetRow,
 } from '../../hooks';
-import { useViewer } from '@/hooks/useViewer';
+import { useViewer } from '@/shared/hooks/useViewer';
 import { CreateBudgetModal } from '../create/CreateBudgetModal';
 import { ShareEntitySheet } from '../forms/ShareEntitySheet';
 

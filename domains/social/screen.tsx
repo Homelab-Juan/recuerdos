@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
-import { Body, ScreenHeader, ThemedFrame } from '@/ui/components';
-import { Screen, Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { Body, ScreenHeader, ThemedFrame } from '@/shared/ui/components';
+import { Screen, Stack } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
 import { View } from 'react-native';
 import { AddFriendCard } from './components/AddFriendCard';
 import { FriendsListCard } from './components/FriendsListCard';

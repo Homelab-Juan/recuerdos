@@ -31,10 +31,10 @@ domains/finance → any other domain
 
 ```bash
 # YES - domains may import from:
-domains/* → hooks/
-domains/* → ui/
+domains/* → shared/hooks/
+domains/* → shared/ui/
 domains/* → lib/
-domains/* → utils/
+domains/* → shared/utils/
 
 # NO - domains MUST NOT import from other domains:
 domains/* → domains/*
@@ -61,7 +61,7 @@ Common scripts:
 
 ### Component Ownership
 
-- UI primitives: `ui/components/` - visual only, no business logic
+- UI primitives: `shared/ui/components/` - visual only, no business logic
 - App-level: `components/ui/` - shared but domain-agnostic
 - Domain: `domains/*/components/` - domain-specific
 

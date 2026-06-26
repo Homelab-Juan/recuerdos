@@ -1,4 +1,4 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
 
 export function useActivityDay(selectedDayKey: string, limit = 800, historyDays = 365) {

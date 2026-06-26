@@ -1,7 +1,7 @@
-import { Badge, Body, Input } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
-import { V } from '@/ui/theme/victorianTokens';
-import { parseLocalizedDecimal } from '@/utils/numberUtils';
+import { Badge, Body, Input } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
+import { V } from '@/shared/ui/theme/victorianTokens';
+import { parseLocalizedDecimal } from '@/shared/utils/numberUtils';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';

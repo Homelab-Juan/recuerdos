@@ -24,8 +24,8 @@ When rules conflict, follow this order:
 - The app is layered and additive. Boundaries are strict.
 - Route files under `app/*` are orchestration wrappers, not feature implementations.
 - Domain behavior lives in `domains/*` and backend logic in `convex/*`.
-- Shared UI primitives live in `ui/components/*` and must remain domain-agnostic.
-- Theme behavior is centralized in `ui/theme/*` and consumed through `useTheme()`.
+- Shared UI primitives live in `shared/ui/components/*` and must remain domain-agnostic.
+- Theme behavior is centralized in `shared/ui/theme/*` and consumed through `useTheme()`.
 - Data reads must use the shared stale-while-revalidate hook `useCachedQuery` unless a proven exception exists.
 
 ---
@@ -46,12 +46,12 @@ When rules conflict, follow this order:
 - MUST contain feature screens, hooks, and domain-specific components.
 - MUST own domain orchestration (queries, batching, mutations, derived state).
 - MUST isolate domain logic from other domains unless explicitly shared.
-- MUST move reusable logic to `ui/*`, `hooks/*`, or `utils/*`.
+- MUST move reusable logic to `shared/ui/*`, `shared/hooks/*`, or `shared/utils/*`.
 - MUST NOT contain generic reusable UI primitives.
 
 ---
 
-### 3) Shared UI Layer (`ui/components/*`, `ui/layout/*`, `components/ui/*`)
+### 3) Shared UI Layer (`shared/ui/components/*`, `shared/ui/layout/*`, `components/ui/*`)
 - MUST be domain-agnostic and reusable.
 - MUST use `useTheme()` for all styling.
 - MUST encapsulate reusable visual and interaction patterns.
@@ -60,7 +60,7 @@ When rules conflict, follow this order:
 
 ---
 
-### 4) Theme Layer (`ui/theme/*`, `ui/victorian/*`, `ui/modern/*`)
+### 4) Theme Layer (`shared/ui/theme/*`, `shared/ui/victorian/*`, `shared/ui/modern/*`)
 - MUST define all tokens (colors, fonts, spacing, depth).
 - MUST expose theme via `ThemeProvider` and `useTheme()`.
 - MUST isolate theme-specific components inside their theme folders.
@@ -89,14 +89,14 @@ When rules conflict, follow this order:
    → `domains/<domain>/*`
 
 3. Is it reusable UI with no domain logic?
-   → `ui/components/*` or `ui/layout/*`
+   → `shared/ui/components/*` or `shared/ui/layout/*`
 
 4. Is it data logic?
    - Client → domain hooks
    - Server → `convex/*`
 
 5. Is it shared utility?
-   → `utils/*` or `hooks/*`
+   → `shared/utils/*` or `shared/hooks/*`
 
 ---
 
@@ -171,11 +171,11 @@ const isModern = themeName === 'modern';
 ### Strict placement
 
 - Victorian tokens ONLY allowed in:
-  - `ui/theme/*`
-  - `ui/victorian/*`
+  - `shared/ui/theme/*`
+  - `shared/ui/victorian/*`
 
 - NEVER allowed in:
-  - `ui/components/*`
+  - `shared/ui/components/*`
   - `domains/*`
 
 ---

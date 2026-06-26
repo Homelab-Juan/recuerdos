@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
-import { Body, Button, Section, ThemedCard, ThemedFrame } from '@/ui/components';
-import { Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { Body, Button, Section, ThemedCard, ThemedFrame } from '@/shared/ui/components';
+import { Stack } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
 import { ScrollView, View } from 'react-native';
 import { IngestionSecretCard } from './components/IngestionSecretCard';
 import { ProfileCard } from './components/ProfileCard';

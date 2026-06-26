@@ -1,5 +1,5 @@
 import { api, type Id } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useMemo } from 'react';
 
 export function useInjectionCycle(

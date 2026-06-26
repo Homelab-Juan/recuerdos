@@ -1,10 +1,10 @@
 import { t } from '@/i18n';
-import { Input } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Input } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 import React, { useState } from 'react';
 
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 
 type CreateRoutineModalProps = {
   visible: boolean;

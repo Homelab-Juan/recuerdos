@@ -28,8 +28,8 @@ import { Pencil } from 'lucide-react-native';
 import { t } from '@/i18n';
 import { useOptimisticConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
-import { Body, Micro } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body, Micro } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 
 import { useFinanceScope } from '../../hooks/useFinanceScope';
 import { formatCellAmount } from '../../utils';

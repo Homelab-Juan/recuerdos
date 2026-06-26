@@ -1,4 +1,4 @@
-import type { ThemeColors } from '@/ui/theme/themes';
+import type { ThemeColors } from '@/shared/ui/theme/themes';
 import { StyleSheet } from 'react-native';
 
 export function makeHealthSharedStyles(colors: ThemeColors) {

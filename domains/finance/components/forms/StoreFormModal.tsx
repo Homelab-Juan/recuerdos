@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body, Button, Input, SharedEditorModal } from '@/ui/components';
+import { Body, Button, Input, SharedEditorModal } from '@/shared/ui/components';
 import { Alert, useWindowDimensions, View } from 'react-native';
 
 import type { Id } from '@/lib/convex/queries';

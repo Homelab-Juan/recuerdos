@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useConvexMutation } from "@/lib/convex/mutations";
-import { useCachedQuery } from "@/hooks/useCachedQuery";
+import { useCachedQuery } from "@/shared/hooks/useCachedQuery";
 import { api, type Id } from "@/lib/convex/queries";
 
 import type { BudgetRuleFormKind } from "./useBudgetRuleForm";

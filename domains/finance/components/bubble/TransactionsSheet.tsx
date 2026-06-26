@@ -16,18 +16,18 @@
 // filter to all descendants and tags each row with the source
 // subcategory name in the subtitle.
 
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
 import {
   Body,
   EmptyState,
   Micro,
-} from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { SheetSection } from '@/ui/components/sheets/SheetSection';
-import { useTheme } from '@/ui/theme';
+} from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import { useTheme } from '@/shared/ui/theme';
 import { useCallback, useMemo, useState } from 'react';
 import { Pencil, Trash2, ChevronRight } from 'lucide-react-native';
 import { Pressable } from 'react-native';

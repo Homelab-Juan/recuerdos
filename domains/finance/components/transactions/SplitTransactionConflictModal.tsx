@@ -6,8 +6,8 @@
 // if they save without reloading).
 
 import { t } from "@/i18n";
-import { Body, Button } from "@/ui/components";
-import { Sheet } from "@/ui/components/sheets/Sheet";
+import { Body, Button } from "@/shared/ui/components";
+import { Sheet } from "@/shared/ui/components/sheets/Sheet";
 import React from "react";
 
 type SplitTransactionConflictModalProps = {

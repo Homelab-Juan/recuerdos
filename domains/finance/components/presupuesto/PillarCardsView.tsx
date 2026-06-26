@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { DataCard } from '@/ui/components/DataCard';
+import { DataCard } from '@/shared/ui/components/DataCard';
 
 import type { BudgetTree } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';

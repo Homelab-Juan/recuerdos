@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api, type Id } from '@/lib/convex/queries';
 
 import { useFinanceScope } from './useFinanceScope';

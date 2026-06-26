@@ -1,7 +1,7 @@
 import { usePaginatedQuery } from 'convex/react';
 import { useMemo } from 'react';
 
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
 
 import type { FinanceTransaction } from '../types/finance.types';

@@ -1,9 +1,9 @@
 import type { Routine } from '@/domains/workouts/types/workout.types';
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Button, EmptyState, IconButton } from '@/ui/components';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { useTheme } from '@/ui/theme';
+import { Body, Button, EmptyState, IconButton } from '@/shared/ui/components';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { useTheme } from '@/shared/ui/theme';
 import { X } from 'lucide-react-native';
 import React from 'react';
 import { ActivityIndicator, FlatList, Pressable, useWindowDimensions } from 'react-native';

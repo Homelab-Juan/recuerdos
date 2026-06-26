@@ -1,6 +1,6 @@
 import type { Routine } from '@/domains/routines/types/routine.types';
-import { Body, Chip, IconButton } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body, Chip, IconButton } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 import { Plus } from 'lucide-react-native';
 import type { Id } from '@/lib/convex/queries';
 import { ScrollView } from 'react-native';

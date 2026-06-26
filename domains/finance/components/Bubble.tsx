@@ -3,7 +3,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import Svg, { Circle, Text as SvgText } from 'react-native-svg';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import type { ThemeColors } from '@/ui/theme/themes';
+import type { ThemeColors } from '@/shared/ui/theme/themes';
 import { formatFinanceAmount } from '../utils';
 import { t } from '@/i18n';
 

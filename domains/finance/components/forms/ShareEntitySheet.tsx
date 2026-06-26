@@ -1,7 +1,7 @@
 import { getLocale, t } from '@/i18n';
-import { Body, EmptyState, Micro } from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
-import { useTheme } from '@/ui/theme';
+import { Body, EmptyState, Micro } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { useTheme } from '@/shared/ui/theme';
 import { Circle, CircleCheck, Trash2, User } from 'lucide-react-native';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 
@@ -9,8 +9,8 @@ import { useShareAccountModal, type FriendRow, type UseShareAccountModalReturn }
 import { useShareBudgetModal, type UseShareBudgetModalReturn } from '../../hooks/useShareBudgetModal';
 import { useShareCategoryModal, type UseShareCategoryModalReturn } from '../../hooks/useShareCategoryModal';
 import { useShareStoreModal, type UseShareStoreModalReturn } from '../../hooks/useShareStoreModal';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 
 type Id<T extends string> = string & { __tableName: T };
 

@@ -1,8 +1,8 @@
 import { t } from '@/i18n';
-import { Body, Button, Caption } from '@/ui/components';
-import { Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
-import { themes, type ThemeName } from '@/ui/theme/themes';
+import { Body, Button, Caption } from '@/shared/ui/components';
+import { Stack } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
+import { themes, type ThemeName } from '@/shared/ui/theme/themes';
 import { View } from 'react-native';
 
 interface ThemeSelectorProps {

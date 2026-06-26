@@ -1,8 +1,8 @@
 import { t } from '@/i18n';
-import { Body, Button, Chip, Input } from '@/ui/components';
-import { Body as Text } from '@/ui/components/Typography';
-import { useTheme } from '@/ui/theme';
-import { useViewer } from '@/hooks/useViewer';
+import { Body, Button, Chip, Input } from '@/shared/ui/components';
+import { Body as Text } from '@/shared/ui/components/Typography';
+import { useTheme } from '@/shared/ui/theme';
+import { useViewer } from '@/shared/hooks/useViewer';
 import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
 import type { Id } from '@/convex/_generated/dataModel';
 import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
@@ -10,13 +10,13 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import type { RecurringFrequency, UseRecurringFormReturn } from '../../hooks/useRecurringForm';
-import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
-import { EntityPickerField } from '@/ui/components/sheets/EntityPickerField';
-import { FieldRow } from '@/ui/components/sheets/FieldRow';
-import { PickerField } from '@/ui/components/sheets/PickerField';
-import { PickerSheet } from '@/ui/components/sheets/PickerSheet';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
+import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
+import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
+import { PickerField } from '@/shared/ui/components/sheets/PickerField';
+import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 
 type RecurringFormModalProps = {
   visible: boolean;

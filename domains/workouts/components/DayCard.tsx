@@ -1,7 +1,7 @@
-import { useResponsiveLayout } from '@/hooks';
-import { useTheme } from '@/ui/theme';
-import { V } from '@/ui/theme/victorianTokens';
-import { toDayKey } from '@/utils/dateUtils';
+import { useResponsiveLayout } from '@/shared/hooks';
+import { useTheme } from '@/shared/ui/theme';
+import { V } from '@/shared/ui/theme/victorianTokens';
+import { toDayKey } from '@/shared/utils/dateUtils';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 

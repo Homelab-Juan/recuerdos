@@ -1,9 +1,9 @@
 import { useActivityDay } from './useActivityDay';
 import type { Exercise, Log, NoteDoc, Routine } from '@/domains/workouts/types/workout.types';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
-import { toDayKey } from '@/utils/dateUtils';
+import { toDayKey } from '@/shared/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 // ─── Dev telemetry (dev-only, no-op in prod) ──────────────────────────────────

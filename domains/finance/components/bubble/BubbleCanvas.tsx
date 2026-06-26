@@ -29,9 +29,9 @@ import {
 } from 'react-native-reanimated';
 
 import { t } from '@/i18n';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
-import { Body } from '@/ui/components';
+import { Body } from '@/shared/ui/components';
 
 import { useFinanceScope, useTransactions } from '../../hooks';
 import { useBudgetTree, type BudgetTreeNode } from '../../hooks/useBudgetTree';

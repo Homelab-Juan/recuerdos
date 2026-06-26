@@ -1,14 +1,14 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
-import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
-import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
-import { EntityPickerField } from '@/ui/components/sheets/EntityPickerField';
-import { FieldRow } from '@/ui/components/sheets/FieldRow';
-import { PickerSheet } from '@/ui/components/sheets/PickerSheet';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { SheetSection } from '@/ui/components/sheets/SheetSection';
-import { Input } from '@/ui/components/Input';
+import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
+import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
+import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
+import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
+import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import { Input } from '@/shared/ui/components/Input';
 import React from 'react';
 
 import { useAccountForm } from '../../hooks/useAccountForm';

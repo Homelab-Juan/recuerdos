@@ -1,14 +1,14 @@
 import { makeHealthSharedStyles } from '@/domains/health/styles/health.styles';
 import { t } from '@/i18n';
-import { Chip } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
-import { dayKeyToDate, toDayKey } from '@/utils/dateUtils';
-import { parseLocalizedDecimal } from '@/utils/numberUtils';
-import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
-import { TimePickerField } from '@/ui/components/sheets/TimePickerField';
+import { Chip } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
+import { dayKeyToDate, toDayKey } from '@/shared/utils/dateUtils';
+import { parseLocalizedDecimal } from '@/shared/utils/numberUtils';
+import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
+import { TimePickerField } from '@/shared/ui/components/sheets/TimePickerField';
 import React from 'react';
 import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { Sheet } from '@/ui/components/sheets/Sheet';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 
 type SideEffectEntry = {
   effect: string;

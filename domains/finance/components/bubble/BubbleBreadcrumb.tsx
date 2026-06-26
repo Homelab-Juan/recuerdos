@@ -8,8 +8,8 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { Body, Caption } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body, Caption } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 
 import { formatFinanceAmount } from '../../utils';
 

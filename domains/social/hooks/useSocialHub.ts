@@ -1,5 +1,5 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
-import { useViewer } from '@/hooks/useViewer';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { useViewer } from '@/shared/hooks/useViewer';
 import { getLocale, t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';

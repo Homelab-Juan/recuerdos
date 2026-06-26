@@ -8,9 +8,9 @@ console.log('🔍 Verifying module structure...\n');
 
 const files = {
   hooks: [
-    'hooks/useCachedQuery.ts',
-    'hooks/useViewer.ts',
-    'hooks/index.ts',
+    'shared/hooks/useCachedQuery.ts',
+    'shared/hooks/useViewer.ts',
+    'shared/hooks/index.ts',
   ],
   domains: [
     'domains/index.ts',

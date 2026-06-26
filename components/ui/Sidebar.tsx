@@ -1,4 +1,4 @@
-import { useTheme } from '@/ui/theme';
+import { useTheme } from '@/shared/ui/theme';
 import { t } from '@/i18n';
 import React, { useEffect, useMemo, useRef } from 'react';
 import {

@@ -1,7 +1,7 @@
-import { useViewer } from '@/hooks/useViewer';
-import { useTheme } from '@/ui/theme';
-import { themes } from '@/ui/theme/themes';
-import { V } from '@/ui/theme/victorianTokens';
+import { useViewer } from '@/shared/hooks/useViewer';
+import { useTheme } from '@/shared/ui/theme';
+import { themes } from '@/shared/ui/theme/themes';
+import { V } from '@/shared/ui/theme/victorianTokens';
 import { useRouter } from 'expo-router';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
 import { t } from '@/i18n';

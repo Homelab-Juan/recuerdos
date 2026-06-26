@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
-import { toDayKey } from '@/utils/dateUtils';
+import { toDayKey } from '@/shared/utils/dateUtils';
 
 export type AmortizationType = 'partial' | 'full';
 export type AmortizationStrategy = 'reduce_installment' | 'reduce_term';

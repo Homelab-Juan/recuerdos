@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
-import { Caption, TitleL, TitleM } from '@/ui/components';
-import { OvalFrame } from '@/ui/victorian';
+import { Caption, TitleL, TitleM } from '@/shared/ui/components';
+import { OvalFrame } from '@/shared/ui/victorian';
 import { Image, View } from 'react-native';
 
 interface ProfileCardProps {

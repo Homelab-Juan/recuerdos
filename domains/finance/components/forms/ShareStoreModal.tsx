@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { SharedEditorModal } from '@/ui/components';
+import { SharedEditorModal } from '@/shared/ui/components';
 
 import { useShareStoreModal } from '../../hooks/useShareStoreModal';
 import { ShareEntitySheet } from './ShareEntitySheet';

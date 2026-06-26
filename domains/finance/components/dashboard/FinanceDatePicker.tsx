@@ -1,8 +1,8 @@
 import { getLocale } from '@/i18n';
-import { Body } from '@/ui/components';
-import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
-import { useTheme } from '@/ui/theme';
-import { dayKeyToDate, toDayKey } from '@/utils/dateUtils';
+import { Body } from '@/shared/ui/components';
+import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
+import { useTheme } from '@/shared/ui/theme';
+import { dayKeyToDate, toDayKey } from '@/shared/utils/dateUtils';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 

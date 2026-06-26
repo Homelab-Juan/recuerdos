@@ -5,7 +5,7 @@
 import { t } from "@/i18n";
 import { View, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 
-import { useTheme } from "@/ui/theme";
+import { useTheme } from "@/shared/ui/theme";
 
 type SplitBadgeProps = {
   count?: number;

@@ -1,7 +1,7 @@
 import type { Exercise } from '@/domains/routines/types/routine.types';
 import { ExerciseForm, type ExerciseFormValues } from '@/domains/workouts';
 import { t } from '@/i18n';
-import { Sheet } from '@/ui/components/sheets/Sheet';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import React from 'react';
 
 type EditExerciseModalProps = {

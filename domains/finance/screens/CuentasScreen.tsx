@@ -1,10 +1,10 @@
-import { useViewer } from '@/hooks/useViewer';
+import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
-import { Body, Button, EmptyState, Micro } from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
-import { Screen } from '@/ui/layout';
+import { Body, Button, EmptyState, Micro } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { Screen } from '@/shared/ui/layout';
 import { useCallback, useState } from 'react';
 import { Share2 } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';

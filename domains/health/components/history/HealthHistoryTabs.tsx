@@ -1,4 +1,4 @@
-import { Button } from '@/ui/components';
+import { Button } from '@/shared/ui/components';
 import React from "react";
 import { View } from "react-native";
 

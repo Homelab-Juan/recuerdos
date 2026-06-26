@@ -1,6 +1,6 @@
 import { useActivityOverview } from '@/domains/activity';
-import { getTodayKey } from '@/utils/dateUtils';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { getTodayKey } from '@/shared/utils/dateUtils';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
 import { useMemo } from 'react';
 import { t } from '@/i18n';

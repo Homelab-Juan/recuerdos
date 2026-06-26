@@ -1,6 +1,6 @@
 import { useMemo, useCallback, useState } from 'react';
 
-import { getTodayKey, toDayKey } from '@/utils/dateUtils';
+import { getTodayKey, toDayKey } from '@/shared/utils/dateUtils';
 
 import { formatFinanceMonthLabel } from '../utils';
 import { useFinanceDashboardAsOf } from './useFinanceDashboardAsOf';

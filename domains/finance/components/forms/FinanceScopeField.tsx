@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
-import { Caption, Chip } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Caption, Chip } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 import { View } from 'react-native';
 
 import { useFinanceScope } from '../../hooks';

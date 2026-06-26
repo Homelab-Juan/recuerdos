@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 
-import { useViewer } from '@/hooks/useViewer';
+import { useViewer } from '@/shared/hooks/useViewer';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
-import { toDayKey } from '@/utils/dateUtils';
+import { toDayKey } from '@/shared/utils/dateUtils';
 
 export type LoanRateType = 'fixed' | 'variable' | 'mixed';
 

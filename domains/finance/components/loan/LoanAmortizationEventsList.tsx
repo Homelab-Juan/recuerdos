@@ -1,7 +1,7 @@
 import { getLocale, t } from '@/i18n';
-import { Body, Micro } from '@/ui/components';
-import { Card } from '@/ui/components/Card';
-import { useTheme } from '@/ui/theme';
+import { Body, Micro } from '@/shared/ui/components';
+import { Card } from '@/shared/ui/components/Card';
+import { useTheme } from '@/shared/ui/theme';
 import React from 'react';
 import { View } from 'react-native';
 

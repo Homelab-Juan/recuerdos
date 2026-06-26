@@ -2,9 +2,9 @@ import { useCallback, useMemo } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { Plus } from "lucide-react-native";
 
-import { useCachedQuery } from "@/hooks/useCachedQuery";
+import { useCachedQuery } from "@/shared/hooks/useCachedQuery";
 import { api, type Id } from "@/lib/convex/queries";
-import { useTheme } from "@/ui/theme";
+import { useTheme } from "@/shared/ui/theme";
 
 import { useFinanceScope } from "../../hooks/useFinanceScope";
 import {

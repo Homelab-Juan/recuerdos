@@ -1,7 +1,7 @@
-import { useViewer } from '@/hooks/useViewer';
+import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from '@/i18n';
-import { Body } from '@/ui/components';
-import { Screen } from '@/ui/layout';
+import { Body } from '@/shared/ui/components';
+import { Screen } from '@/shared/ui/layout';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 

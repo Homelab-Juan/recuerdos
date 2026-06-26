@@ -1,7 +1,7 @@
 import { useHealthSettings } from '@/domains/health/hooks/useHealthSettings';
 import { t } from '@/i18n';
-import { Body, ScreenHeader } from '@/ui/components';
-import { Screen, Stack } from '@/ui/layout';
+import { Body, ScreenHeader } from '@/shared/ui/components';
+import { Screen, Stack } from '@/shared/ui/layout';
 import { HealthSetupCard } from './components/setup/HealthSetupCard';
 import { View } from 'react-native';
 

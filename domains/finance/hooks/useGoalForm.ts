@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 
 import { useConvexMutation } from "@/lib/convex/mutations";
 import { api } from "@/lib/convex/queries";
-import { toDayKey } from "@/utils/dateUtils";
+import { toDayKey } from "@/shared/utils/dateUtils";
 
 export type UseGoalFormReturn = {
   name: string;

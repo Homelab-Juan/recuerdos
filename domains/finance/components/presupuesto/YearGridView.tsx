@@ -30,10 +30,10 @@ import {
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react-native';
 
 import { t } from '@/i18n';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api, type Id } from '@/lib/convex/queries';
-import { Body, Caption, Micro } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body, Caption, Micro } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { useBudgetYearGrid } from '../../hooks/useBudgetYearGrid';

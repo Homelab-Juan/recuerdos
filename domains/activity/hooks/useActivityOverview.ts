@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 
 import { useHealthTimeline } from '@/domains/health';
 import { useWorkoutDay } from '@/domains/workouts';
-import { formatDisplayDate } from '@/utils/dateUtils';
+import { formatDisplayDate } from '@/shared/utils/dateUtils';
 import { t } from '@/i18n';
 
 import type { ActivityCard, SummaryMetric } from '../types/activity.types';

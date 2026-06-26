@@ -1,7 +1,7 @@
-import { DataCard } from '@/ui/components/DataCard';
-import { EmptyState } from '@/ui/components/EmptyState';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { EmptyState } from '@/shared/ui/components/EmptyState';
 import { t } from '@/i18n';
-import { Stack } from '@/ui/layout';
+import { Stack } from '@/shared/ui/layout';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import React from 'react';
 

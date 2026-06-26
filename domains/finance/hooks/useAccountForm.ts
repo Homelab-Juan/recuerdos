@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-import { useViewer } from '@/hooks/useViewer';
+import { useViewer } from '@/shared/hooks/useViewer';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { isPaymentDayBeforeResetDay, PAYMENT_DAY_BEFORE_RESET_DAY_KEY } from '@/lib/finance/cycleValidation';

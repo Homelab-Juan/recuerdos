@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
-import { DataCard } from '@/ui/components/DataCard';
-import { Body, Micro } from '@/ui/components/Typography';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { Body, Micro } from '@/shared/ui/components/Typography';
 import { Pencil } from 'lucide-react-native';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 

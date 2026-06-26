@@ -1,12 +1,12 @@
 import { t } from '@/i18n';
-import { Body, Section, ThemedCard, ThemedFrame } from '@/ui/components';
-import { Screen, Stack } from '@/ui/layout';
+import { Body, Section, ThemedCard, ThemedFrame } from '@/shared/ui/components';
+import { Screen, Stack } from '@/shared/ui/layout';
 import { useRouter } from 'expo-router';
 import { Building2, ChevronRight, FolderTree, Store } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 
-import type { ThemeColors } from '@/ui/theme';
-import { useTheme } from '@/ui/theme';
+import type { ThemeColors } from '@/shared/ui/theme';
+import { useTheme } from '@/shared/ui/theme';
 
 type ConfigItem = {
   id: string;

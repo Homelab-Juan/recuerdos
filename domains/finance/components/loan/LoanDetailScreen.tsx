@@ -1,14 +1,14 @@
 import { getLocale, t } from '@/i18n';
-import { Body, DataCard, DataCardSection, StatCard, StatIcon } from '@/ui/components';
-import { Screen } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { Body, DataCard, DataCardSection, StatCard, StatIcon } from '@/shared/ui/components';
+import { Screen } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
 import { Pencil } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { toDayKey } from '@/utils/dateUtils';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { toDayKey } from '@/shared/utils/dateUtils';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api, type Id } from '@/lib/convex/queries';
 
 import { LoanFormModal } from '../forms/LoanFormModal';
@@ -30,7 +30,7 @@ import { LoanAmortizationEventsList } from './LoanAmortizationEventsList';
 import { LoanInterestByYearChart } from './LoanInterestByYearChart';
 import { LoanRatePeriodsList } from './LoanRatePeriodsList';
 import { LoanReviewBanner } from './LoanReviewBanner';
-import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
 import { flattenCategoryTree } from '../../utils';
 import type { FinanceCategory } from '../../types/finance.types';
 

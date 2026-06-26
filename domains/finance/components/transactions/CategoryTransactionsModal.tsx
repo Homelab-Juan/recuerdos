@@ -1,8 +1,8 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
-import { Body, EmptyState, Micro } from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
+import { Body, EmptyState, Micro } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
 import React, { useCallback, useMemo, useState } from 'react';
 import { SectionList, View } from 'react-native';
 
@@ -10,8 +10,8 @@ import { useFinanceScope, useStores, useTransactions, useVisibleAccounts } from 
 import { useTransactionForm } from '../../hooks/useTransactionForm';
 import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../../types/finance.types';
 import { formatFinanceAmount, formatFinanceDayHeaderLabel, flattenCategoryTree } from '../../utils';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { FinanceTransactionEditorModal } from './FinanceTransactionEditorModal';
 import { FinanceTransactionRow } from './FinanceTransactionRow';
 

@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
-import { Caption } from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
-import { useTheme } from '@/ui/theme';
+import { Caption } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { useTheme } from '@/shared/ui/theme';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, View } from 'react-native';

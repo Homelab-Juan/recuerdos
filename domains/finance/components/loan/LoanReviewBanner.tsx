@@ -1,6 +1,6 @@
 import { getLocale, t } from '@/i18n';
-import { Body, Button } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body, Button } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 import { AlertTriangle, Bell } from 'lucide-react-native';
 import React from 'react';
 import { View } from 'react-native';

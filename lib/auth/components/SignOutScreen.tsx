@@ -1,7 +1,7 @@
 import { useAuthClient } from '@/lib/auth/authClient';
 import { t } from '@/i18n';
-import { Body } from '@/ui/components';
-import { Screen } from '@/ui/layout';
+import { Body } from '@/shared/ui/components';
+import { Screen } from '@/shared/ui/layout';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 

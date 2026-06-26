@@ -1,9 +1,9 @@
-import { useResponsiveLayout } from '@/hooks';
+import { useResponsiveLayout } from '@/shared/hooks';
 import { t } from '@/i18n';
-import { Body, StatCard, StatIcon } from '@/ui/components';
-import { DataCardSection } from '@/ui/components/DataCard';
-import { Screen } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { Body, StatCard, StatIcon } from '@/shared/ui/components';
+import { DataCardSection } from '@/shared/ui/components/DataCard';
+import { Screen } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FinanceDatePicker } from '../components';

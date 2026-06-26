@@ -1,6 +1,6 @@
 import { t, getLocale } from '@/i18n';
-import { Body, DataCard } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body, DataCard } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { LayoutAnimation, Platform, Pressable, StyleSheet, UIManager, View } from 'react-native';

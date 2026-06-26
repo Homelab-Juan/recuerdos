@@ -1,8 +1,8 @@
 import { t } from "@/i18n";
 import type { Id } from "@/lib/convex/queries";
-import { Body, Caption } from "@/ui/components";
-import { DataCard } from "@/ui/components/DataCard";
-import { useTheme } from "@/ui/theme";
+import { Body, Caption } from "@/shared/ui/components";
+import { DataCard } from "@/shared/ui/components/DataCard";
+import { useTheme } from "@/shared/ui/theme";
 import { useCallback, useMemo } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 

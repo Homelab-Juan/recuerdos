@@ -1,6 +1,6 @@
 import { t } from "@/i18n";
-import { Body, Button, SharedEditorModal } from "@/ui/components";
-import { useTheme } from "@/ui/theme";
+import { Body, Button, SharedEditorModal } from "@/shared/ui/components";
+import { useTheme } from "@/shared/ui/theme";
 import { useWindowDimensions, Pressable, StyleSheet, View } from "react-native";
 
 import type { CreateKind, CreatePillar } from "../../hooks/useGlobalCreate";

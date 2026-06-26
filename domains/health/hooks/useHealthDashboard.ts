@@ -1,7 +1,7 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
-import { toDayKey } from '@/utils/dateUtils';
+import { toDayKey } from '@/shared/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import type { HealthQuickAction } from '../types/health.types';

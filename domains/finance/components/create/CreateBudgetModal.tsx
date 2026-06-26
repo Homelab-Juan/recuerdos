@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
 import { t, getLocale } from '@/i18n';
-import { Body, Button } from '@/ui/components';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { useTheme } from '@/ui/theme';
+import { Body, Button } from '@/shared/ui/components';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { useTheme } from '@/shared/ui/theme';
 import { useCreateBudget, useSetActiveBudget } from '../../hooks';
 
 const DEFAULT_BUDGET_NAME_ES = 'Mi presupuesto';

@@ -1,15 +1,15 @@
 import type { Id } from '@/convex/_generated/dataModel';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
-import { convertKJToKcal, formatDuration } from '@/utils/numberUtils';
+import { convertKJToKcal, formatDuration } from '@/shared/utils/numberUtils';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, useWindowDimensions, View } from 'react-native';
-import { Body, Button, Input } from '../../../../ui/components';
-import { Sheet } from '../../../../ui/components/sheets/Sheet';
-import { SheetSection } from '../../../../ui/components/sheets/SheetSection';
-import { useTheme } from '../../../../ui/theme';
+import { Body, Button, Input } from '@/shared/ui/components';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import { useTheme } from '@/shared/ui/theme';
 
 interface WorkoutDetailModalProps {
   visible: boolean;

@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
-import { Body, Button, Caption } from '@/ui/components';
-import { Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { Body, Button, Caption } from '@/shared/ui/components';
+import { Stack } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
 import { View } from 'react-native';
 
 interface IngestionSecretCardProps {

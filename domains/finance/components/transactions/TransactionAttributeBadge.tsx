@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
-import { Body } from '@/ui/components/Typography';
-import { useTheme } from '@/ui/theme';
+import { Body } from '@/shared/ui/components/Typography';
+import { useTheme } from '@/shared/ui/theme';
 import { View } from 'react-native';
 
 type Props = {

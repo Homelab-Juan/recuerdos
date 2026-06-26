@@ -1,5 +1,5 @@
-import { Body } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 import { TextInput, View } from 'react-native';
 import { devFinanceLog } from '../../devLog';
 

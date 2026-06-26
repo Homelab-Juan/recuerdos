@@ -1,8 +1,8 @@
 import { t } from '@/i18n';
-import { Badge, Body, Button, Caption, Card, ChartCard, Section, StatCard, ThemedCard, TitleL, TitleM } from '@/ui/components';
-import { Grid, Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
-import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
+import { Badge, Body, Button, Caption, Card, ChartCard, Section, StatCard, ThemedCard, TitleL, TitleM } from '@/shared/ui/components';
+import { Grid, Stack } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
+import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/shared/utils/dateUtils';
 import { Pencil } from 'lucide-react-native';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';

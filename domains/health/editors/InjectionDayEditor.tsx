@@ -1,15 +1,15 @@
 import { t } from '@/i18n';
-import { Body, Input } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body, Input } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 import { Trash2 } from 'lucide-react-native';
 import React from 'react';
 import { View } from 'react-native';
 
-import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
-import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
-import { DestructiveConfirmButton } from '@/ui/components/sheets/DestructiveConfirmButton';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
+import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
+import { DestructiveConfirmButton } from '@/shared/ui/components/sheets/DestructiveConfirmButton';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 
 type SideEffectEntry = {
   effect: string;

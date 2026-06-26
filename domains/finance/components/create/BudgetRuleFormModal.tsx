@@ -1,14 +1,14 @@
-import { useViewer } from '@/hooks/useViewer';
+import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from "@/i18n";
 import type { Id } from "@/lib/convex/queries";
-import { Body, Input } from "@/ui/components";
-import { useTheme } from "@/ui/theme";
-import { ChipGroup } from "@/ui/components/sheets/ChipGroup";
-import { DatePickerField } from "@/ui/components/sheets/DatePickerField";
-import { EntityPickerField } from "@/ui/components/sheets/EntityPickerField";
-import { PickerSheet } from "@/ui/components/sheets/PickerSheet";
-import { Sheet } from "@/ui/components/sheets/Sheet";
-import { SheetSection } from "@/ui/components/sheets/SheetSection";
+import { Body, Input } from "@/shared/ui/components";
+import { useTheme } from "@/shared/ui/theme";
+import { ChipGroup } from "@/shared/ui/components/sheets/ChipGroup";
+import { DatePickerField } from "@/shared/ui/components/sheets/DatePickerField";
+import { EntityPickerField } from "@/shared/ui/components/sheets/EntityPickerField";
+import { PickerSheet } from "@/shared/ui/components/sheets/PickerSheet";
+import { Sheet } from "@/shared/ui/components/sheets/Sheet";
+import { SheetSection } from "@/shared/ui/components/sheets/SheetSection";
 import React from "react";
 
 import { useCategoryForm } from "../../hooks/useCategoryForm";

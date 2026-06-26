@@ -1,5 +1,5 @@
 import { api } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 
 export function useHealthTimeline(
   enabled: boolean,

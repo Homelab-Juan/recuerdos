@@ -1,8 +1,8 @@
 import type { HealthQuickAction } from '@/domains/health/types/health.types';
 import { t } from '@/i18n';
-import { QuickActionCard, Section } from '@/ui/components';
-import { Grid } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { QuickActionCard, Section } from '@/shared/ui/components';
+import { Grid } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
 import { Activity, Droplets, HeartPulse, Scale, Stethoscope, Syringe } from 'lucide-react-native';
 import React from 'react';
 

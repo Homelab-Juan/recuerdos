@@ -9,11 +9,11 @@ import {
   HEALTH_NAV_ITEMS,
   WORKOUT_NAV_ITEMS,
 } from '@/lib/navigation';
-import { BottomNav } from '@/ui/components/BottomNav';
-import { useTheme } from '@/ui/theme';
-import { themes } from '@/ui/theme/themes';
-import { V, VFont } from '@/ui/theme/victorianTokens';
-import { WallpaperBackground } from '@/ui/victorian';
+import { BottomNav } from '@/shared/ui/components/BottomNav';
+import { useTheme } from '@/shared/ui/theme';
+import { themes } from '@/shared/ui/theme/themes';
+import { V, VFont } from '@/shared/ui/theme/victorianTokens';
+import { WallpaperBackground } from '@/shared/ui/victorian';
 import { DefaultTheme, ThemeProvider as NavThemeProvider } from "expo-router/react-navigation";
 import { Authenticated } from 'convex/react';
 import { Stack, usePathname, useRouter } from 'expo-router';

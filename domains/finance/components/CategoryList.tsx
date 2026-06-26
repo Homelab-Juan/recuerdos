@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
-import { Button, EmptyState, Micro } from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
-import { useTheme } from '@/ui/theme';
+import { Button, EmptyState, Micro } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { useTheme } from '@/shared/ui/theme';
 import { Share2 } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 

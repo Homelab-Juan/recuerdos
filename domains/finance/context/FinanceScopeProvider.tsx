@@ -1,4 +1,4 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api, type Id } from '@/lib/convex/queries';
 import { getItem, setItem } from '@/lib/mmkv';
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';

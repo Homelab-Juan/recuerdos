@@ -1,11 +1,11 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
-import { formatDuration } from '@/utils/numberUtils';
+import { formatDuration } from '@/shared/utils/numberUtils';
 import { ActivityIndicator, FlatList, View } from 'react-native';
-import { Body, EmptyState, ThemedCard, TitleM } from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
-import { useTheme } from '@/ui/theme';
+import { Body, EmptyState, ThemedCard, TitleM } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { useTheme } from '@/shared/ui/theme';
 
 type WorkoutsCardProps = {
   dayKey?: string;

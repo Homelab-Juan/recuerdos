@@ -1,5 +1,5 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
-import { useViewer } from '@/hooks/useViewer';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { useViewer } from '@/shared/hooks/useViewer';
 import { useAuthClient } from '@/lib/auth/authClient';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';

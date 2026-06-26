@@ -1,7 +1,7 @@
 import { useAuthClient } from '@/lib/auth/authClient';
 import { t } from '@/i18n';
-import { Button, Card, TitleL } from '@/ui/components';
-import { Screen, Stack } from '@/ui/layout';
+import { Button, Card, TitleL } from '@/shared/ui/components';
+import { Screen, Stack } from '@/shared/ui/layout';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 

@@ -1,6 +1,6 @@
 import { t } from '@/i18n';
-import { Body, Button, Card, Chip, Input } from '@/ui/components';
-import { Stack } from '@/ui/layout';
+import { Body, Button, Card, Chip, Input } from '@/shared/ui/components';
+import { Stack } from '@/shared/ui/layout';
 import React from 'react';
 import { View } from 'react-native';
 

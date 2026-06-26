@@ -1,10 +1,10 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
-import { Body, Button, Chip, EmptyState, Micro, ScrollableNav } from '@/ui/components';
-import { FilterActiveBadge } from '@/ui/components/sheets/FilterActiveBadge';
-import { Screen } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { Body, Button, Chip, EmptyState, Micro, ScrollableNav } from '@/shared/ui/components';
+import { FilterActiveBadge } from '@/shared/ui/components/sheets/FilterActiveBadge';
+import { Screen } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, SectionList, StyleSheet, View } from 'react-native';
 import {

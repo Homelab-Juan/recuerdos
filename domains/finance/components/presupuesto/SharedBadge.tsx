@@ -2,7 +2,7 @@ import { Users } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { useTheme } from '@/ui/theme';
+import { useTheme } from '@/shared/ui/theme';
 
 export type SharedBadgeProps = {
   compact?: boolean;

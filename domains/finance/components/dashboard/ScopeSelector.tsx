@@ -2,9 +2,9 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 
 import { t } from '@/i18n';
-import { Caption, Chip, ThemedCard, TitleM } from '@/ui/components';
-import { Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { Caption, Chip, ThemedCard, TitleM } from '@/shared/ui/components';
+import { Stack } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
 
 import { useFinanceScope } from '../../hooks';
 import type { FinanceScope } from '../../types/finance.types';

@@ -1,16 +1,16 @@
 import { t } from '@/i18n';
-import { Body, Button, Input, Micro, ThemedCard } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body, Button, Input, Micro, ThemedCard } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 import { ChevronRight } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 
 import type { Id } from '@/lib/convex/queries';
 import type { UseCategoryFormReturn } from '../../hooks/useCategoryForm';
-import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
-import { ColorPickerField } from '@/ui/components/sheets/ColorPickerField';
-import { Sheet } from '@/ui/components/sheets/Sheet';
-import { SheetSection } from '@/ui/components/sheets/SheetSection';
+import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
+import { ColorPickerField } from '@/shared/ui/components/sheets/ColorPickerField';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 
 type CategoryOption = {
   id: Id<'finance_categories'>;

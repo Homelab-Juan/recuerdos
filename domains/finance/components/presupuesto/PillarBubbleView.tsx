@@ -2,8 +2,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { Body } from '@/ui/components';
-import { useTheme } from '@/ui/theme';
+import { Body } from '@/shared/ui/components';
+import { useTheme } from '@/shared/ui/theme';
 
 import type { PillarView, PillarViewRow } from '../../hooks/usePillarBubbleView';
 import { Bubble } from '../Bubble';

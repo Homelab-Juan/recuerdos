@@ -1,21 +1,21 @@
 import type { Exercise, Routine } from '@/domains/routines/types/routine.types';
 import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/domains/workouts';
-import { useCachedQuery } from '@/hooks/useCachedQuery';
-import { useFontScale } from '@/hooks';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { useFontScale } from '@/shared/hooks';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
-import { Button, EmptyState, ScreenHeader, ThemedCard, ThemedFrame, TitleM, Input } from '@/ui/components';
+import { Button, EmptyState, ScreenHeader, ThemedCard, ThemedFrame, TitleM, Input } from '@/shared/ui/components';
 import { View , Alert } from 'react-native';
-import { Screen, Stack } from '@/ui/layout';
-import { useTheme } from '@/ui/theme';
+import { Screen, Stack } from '@/shared/ui/layout';
+import { useTheme } from '@/shared/ui/theme';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import { RoutineRail } from './components/RoutineRail';
 import { ExerciseRow } from './components/ExerciseRow';
 import { CreateRoutineModal } from './components/CreateRoutineModal';
 import { EditExerciseModal } from './components/EditExerciseModal';
-import { SortableList } from '@/ui/components/SortableList';
+import { SortableList } from '@/shared/ui/components/SortableList';
 
 const EXERCISE_HEIGHT = 76;
 

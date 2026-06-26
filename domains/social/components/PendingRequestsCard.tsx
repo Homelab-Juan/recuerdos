@@ -1,8 +1,8 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Button, EmptyState, ThemedCard, TitleM } from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
-import { Stack } from '@/ui/layout';
+import { Body, Button, EmptyState, ThemedCard, TitleM } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { Stack } from '@/shared/ui/layout';
 import { View } from 'react-native';
 
 type PendingRow = {

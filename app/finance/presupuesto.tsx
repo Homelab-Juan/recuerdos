@@ -1,4 +1,4 @@
-import { RouteErrorBoundary } from '@/ui/components/RouteErrorBoundary';
+import { RouteErrorBoundary } from '@/shared/ui/components/RouteErrorBoundary';
 import { PresupuestoScreen } from '@/domains/finance';
 import { t } from '@/i18n';
 

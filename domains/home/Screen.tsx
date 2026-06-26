@@ -1,8 +1,8 @@
 import { useHomeData } from './hooks/useHomeData';
-import { useResponsiveLayout } from '@/hooks';
+import { useResponsiveLayout } from '@/shared/hooks';
 import { ProtectedRoute } from '@/lib/auth/authClient';
-import { DataCard } from '@/ui/components/DataCard';
-import { Screen, Stack } from '@/ui/layout';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { Screen, Stack } from '@/shared/ui/layout';
 import { useRouter } from 'expo-router';
 import { Alert, View } from 'react-native';
 import { t } from '@/i18n';

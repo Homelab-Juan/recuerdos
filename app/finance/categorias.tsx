@@ -1,6 +1,6 @@
 import { CategoriasScreen } from '@/domains/finance';
 import { t } from '@/i18n';
-import { RouteErrorBoundary } from '@/ui/components/RouteErrorBoundary';
+import { RouteErrorBoundary } from '@/shared/ui/components/RouteErrorBoundary';
 
 export default function FinanceCategoriasRoute() {
   return (

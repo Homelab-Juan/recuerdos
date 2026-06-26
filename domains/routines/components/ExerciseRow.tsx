@@ -1,6 +1,6 @@
 import type { Exercise } from '@/domains/routines/types/routine.types';
-import { DataCard } from '@/ui/components/DataCard';
-import { useTheme } from '@/ui/theme';
+import { DataCard } from '@/shared/ui/components/DataCard';
+import { useTheme } from '@/shared/ui/theme';
 import { GripVertical, Pencil, Trash2 } from 'lucide-react-native';
 import React from 'react';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';

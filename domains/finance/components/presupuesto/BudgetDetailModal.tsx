@@ -1,12 +1,12 @@
 import { t } from '@/i18n';
-import { Body, Button, Caption } from '@/ui/components';
-import { DataCard } from '@/ui/components/DataCard';
+import { Body, Button, Caption } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
 import { Pencil } from 'lucide-react-native';
 import { useMemo } from 'react';
 
 import type { Id } from '@/lib/convex/queries';
 import { formatFinanceAmount } from '../../utils';
-import { Sheet } from '@/ui/components/sheets/Sheet';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SharedBadge } from './SharedBadge';
 import type { Pillar } from './pillarColors';
 import type { PillarViewRow } from '../../hooks/usePillarBubbleView';

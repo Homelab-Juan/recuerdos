@@ -1,13 +1,13 @@
-import { useCachedQuery } from '@/hooks/useCachedQuery';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
-import { toDayKey } from '@/utils/dateUtils';
+import { toDayKey } from '@/shared/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, ScrollView, View } from 'react-native';
-import { Body, Card, EmptyState, ScreenHeader, ThemedCard } from '@/ui/components';
-import { Stack } from '@/ui/layout';
+import { Body, Card, EmptyState, ScreenHeader, ThemedCard } from '@/shared/ui/components';
+import { Stack } from '@/shared/ui/layout';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
 import {
   HistoryList,

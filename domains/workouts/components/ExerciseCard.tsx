@@ -1,9 +1,9 @@
 import type { Exercise, Log } from '@/domains/workouts/types/workout.types';
-import { useFontScale } from '@/hooks';
+import { useFontScale } from '@/shared/hooks';
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Caption, Card, Divider, Input, TitleM } from '@/ui/components';
-import { Stack } from '@/ui/layout';
+import { Body, Caption, Card, Divider, Input, TitleM } from '@/shared/ui/components';
+import { Stack } from '@/shared/ui/layout';
 import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';

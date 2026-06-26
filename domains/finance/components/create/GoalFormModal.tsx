@@ -1,10 +1,10 @@
 import { t } from "@/i18n";
-import { Input } from "@/ui/components";
-import { useTheme } from "@/ui/theme";
-import { ChipGroup } from "@/ui/components/sheets/ChipGroup";
-import { FieldRow } from "@/ui/components/sheets/FieldRow";
-import { Sheet } from "@/ui/components/sheets/Sheet";
-import { SheetSection } from "@/ui/components/sheets/SheetSection";
+import { Input } from "@/shared/ui/components";
+import { useTheme } from "@/shared/ui/theme";
+import { ChipGroup } from "@/shared/ui/components/sheets/ChipGroup";
+import { FieldRow } from "@/shared/ui/components/sheets/FieldRow";
+import { Sheet } from "@/shared/ui/components/sheets/Sheet";
+import { SheetSection } from "@/shared/ui/components/sheets/SheetSection";
 import React from "react";
 
 import type { UseGoalFormReturn } from "../../hooks/useGoalForm";
