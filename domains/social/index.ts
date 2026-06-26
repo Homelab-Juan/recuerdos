@@ -1,2 +1,3 @@
-export { SocialHubScreen } from './screen';
-export { useSocialHub } from './hooks/useSocialHub';
+export * from './components';
+export * from './hooks';
+export { SocialHubScreen } from './SocialHubScreen';
