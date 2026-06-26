@@ -21,7 +21,7 @@ export type UseStoreFormReturn = {
   editingStoreId: Id<'finance_stores'> | null;
   resetForm: () => void;
   loadForEditing: (store: StoreFormData) => void;
-  handleSubmit: () => Promise<boolean>;
+  handleSubmit: () => Promise<{ id: Id<'finance_stores'> } | false | null>;
   handleDelete: () => Promise<boolean>;
 };
 
@@ -73,17 +73,17 @@ export function useStoreForm(currentUserId?: Id<'users'> | null): UseStoreFormRe
           name: name.trim(),
         });
         resetForm();
-        return true;
+        return { id: editingStoreId };
       }
 
-      await createStoreMutation({
+      const result = await createStoreMutation({
         name: name.trim(),
-      });
+      }) as { id: Id<'finance_stores'> };
       resetForm();
-      return true;
+      return result;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar la tienda');
-      return false;
+      return null;
     } finally {
       setIsSubmitting(false);
     }

@@ -80,7 +80,7 @@ export type UseAccountFormReturn = {
   isOwned: boolean;
   resetForm: () => void;
   loadForEditing: (account: AccountFormAccount) => void;
-  handleSubmit: () => Promise<boolean>;
+  handleSubmit: () => Promise<{ id: Id<'finance_accounts'> } | false | null>;
   handleDelete: () => Promise<boolean>;
 };
 
@@ -280,10 +280,10 @@ export function useAccountForm(): UseAccountFormReturn {
         if (response?.cycleConfigChangedMidCycle === true) {
           setCycleConfigChangedMidCycle(true);
         }
-        return true;
+        return { id: editingAccountId };
       }
 
-      await createAccountMutation({
+      const result = await createAccountMutation({
         name: name.trim(),
         type,
         currency,
@@ -296,13 +296,13 @@ export function useAccountForm(): UseAccountFormReturn {
         interestRate: parsedInterestRate,
         closingTime: resolvedClosingTime || undefined,
         timezone: resolvedTimezone,
-      });
+      }) as { id: Id<'finance_accounts'> };
 
       resetForm();
-      return true;
+      return result;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar la cuenta');
-      return false;
+      return null;
     } finally {
       setIsSubmitting(false);
     }

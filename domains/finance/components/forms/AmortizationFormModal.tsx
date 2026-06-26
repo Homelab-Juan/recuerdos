@@ -2,11 +2,15 @@ import { getLocale, t } from '@/i18n';
 import { Body, Input } from '@/ui/components';
 import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
-import { PickerField } from '@/ui/components/sheets/PickerField';
+import { EntityPickerField } from '@/ui/components/sheets/EntityPickerField';
+import { PickerSheet } from '@/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import { useTheme } from '@/ui/theme';
-import React from 'react';
+import { useAccountForm } from '@/domains/finance/hooks';
+import type { Id } from '@/convex/_generated/dataModel';
+import { AccountFormModal } from '@/domains/finance/components/forms';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import type { UseAmortizationFormReturn } from '../../hooks/useAmortizationForm';
@@ -80,13 +84,61 @@ export function AmortizationFormModal({
     return form.feeType === 'percentage' ? (amount * value) / 100 : value;
   })();
 
+  // ── Inline account creation ──────────────────────────────────────
+  const accountForm = useAccountForm();
+  const [accountExtraOptions, setAccountExtraOptions] = useState<
+    { value: Id<'finance_accounts'>; label: string }[]
+  >([]);
+  const accountOptions = useMemo(
+    () =>
+      (accounts ?? []).map((a) => ({ value: a.id as Id<'finance_accounts'>, label: a.name })),
+    [accounts],
+  );
+  const mergedAccountOptions = useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of accountOptions) seen.add(String(o.value));
+    const extras = accountExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...accountOptions, ...extras];
+  }, [accountOptions, accountExtraOptions]);
+  const selectedAccountLabel = useMemo(() => {
+    if (!form.accountId) return null;
+    const found = mergedAccountOptions.find((o) => o.value === form.accountId);
+    return found?.label ?? null;
+  }, [mergedAccountOptions, form.accountId]);
+
+  const [showAccountPicker, setShowAccountPicker] = useState(false);
+  const [showAccountForm, setShowAccountForm] = useState(false);
+  const accountJustSavedRef = useRef(false);
+
+  const handleAddNewAccount = useCallback(() => {
+    setShowAccountPicker(false);
+    requestAnimationFrame(() => setShowAccountForm(true));
+  }, []);
+
+  const handleAccountFormClose = useCallback(() => {
+    setShowAccountForm(false);
+    if (!accountJustSavedRef.current) setShowAccountPicker(true);
+    accountJustSavedRef.current = false;
+  }, []);
+
+  const handleAccountSaved = useCallback(
+    (item: { id: Id<'finance_accounts'>; name: string }) => {
+      accountJustSavedRef.current = true;
+      setAccountExtraOptions((prev) => [...prev, { value: item.id, label: item.name }]);
+      form.setAccountId(item.id as any);
+      setShowAccountForm(false);
+    },
+    [form],
+  );
+
   return (
-    <Sheet
-      visible={visible}
-      onClose={() => {
-        form.resetForm();
-        onClose();
-      }}
+    <>
+      <Sheet
+        visible={visible}
+        onClose={() => {
+          form.resetForm();
+          onClose();
+        }}
       mode="edit"
       title={t('finance.loan_add_amortization')}
       error={form.error ?? null}
@@ -165,10 +217,11 @@ export function AmortizationFormModal({
 
       {accounts && accounts.length > 0 ? (
         <SheetSection label={t('finance.account')}>
-          <PickerField<string>
-            options={accounts.map((acc) => ({ value: acc.id, label: acc.name }))}
-            value={form.accountId}
-            onChange={(value) => form.setAccountId(value as any)}
+          <EntityPickerField
+            selectedLabel={selectedAccountLabel}
+            placeholder={t('finance.select_account')}
+            onPress={() => setShowAccountPicker(true)}
+            onClear={() => form.setAccountId(undefined as any)}
           />
         </SheetSection>
       ) : null}
@@ -192,5 +245,27 @@ export function AmortizationFormModal({
         </Body>
       </View>
     </Sheet>
+
+      <PickerSheet<Id<'finance_accounts'>>
+        visible={showAccountPicker}
+        onClose={() => setShowAccountPicker(false)}
+        title={t('finance.account')}
+        options={mergedAccountOptions}
+        value={form.accountId as Id<'finance_accounts'> | undefined}
+        onChange={(value) => {
+          form.setAccountId(value as any);
+          setShowAccountPicker(false);
+        }}
+        addLabel={accounts && accounts.length > 0 ? `+ ${t('finance.add_account')}` : undefined}
+        onAddNew={accounts && accounts.length > 0 ? handleAddNewAccount : undefined}
+      />
+
+      <AccountFormModal
+        visible={showAccountForm}
+        onClose={handleAccountFormClose}
+        form={accountForm}
+        onSaved={handleAccountSaved}
+      />
+    </>
   );
 }

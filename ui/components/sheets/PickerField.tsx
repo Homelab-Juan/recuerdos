@@ -153,7 +153,7 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
           borderWidth: isModern ? 1 : 1.5,
           borderColor: colors.border,
           borderRadius: tokens.radius.md,
-          backgroundColor: colors.card,
+          backgroundColor: colors.inputBg,
           paddingHorizontal: 12,
           paddingVertical: 11,
           minHeight: 44,
@@ -197,7 +197,7 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
             borderWidth: 1,
             borderColor: colors.border,
             borderRadius: tokens.radius.md,
-            backgroundColor: colors.card,
+            backgroundColor: colors.inputBg,
             overflow: 'hidden',
           }}
         >

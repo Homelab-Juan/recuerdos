@@ -24,7 +24,9 @@ export function Input({ label, hint, error, rightAddon, className, style, ...pro
           borderWidth: isModern ? 1 : 2,
           borderColor: error ? colors.danger : isModern ? colors.primary : colors.border,
           borderRadius: tokens.radius.md,
-          backgroundColor: colors.card,
+          backgroundColor: colors.inputBg,
+          overflow: 'hidden',
+          position: 'relative',
         }}
       >
         <TextInput
@@ -53,6 +55,17 @@ export function Input({ label, hint, error, rightAddon, className, style, ...pro
             </Caption>
           </View>
         ) : null}
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 3,
+            backgroundColor: 'rgba(0,0,0,0.04)',
+            pointerEvents: 'none',
+          }}
+        />
       </View>
       {error ? <Body color="danger">{error}</Body> : hint ? <Caption color="subtext">{hint}</Caption> : null}
     </View>

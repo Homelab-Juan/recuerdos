@@ -2,13 +2,19 @@ import { t } from '@/i18n';
 import { Body, Button, Chip, Input } from '@/ui/components';
 import { Body as Text } from '@/ui/components/Typography';
 import { useTheme } from '@/ui/theme';
-import React from 'react';
+import { useViewer } from '@/hooks/useViewer';
+import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
+import type { Id } from '@/convex/_generated/dataModel';
+import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import type { RecurringFrequency, UseRecurringFormReturn } from '../../hooks/useRecurringForm';
 import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
+import { EntityPickerField } from '@/ui/components/sheets/EntityPickerField';
 import { FieldRow } from '@/ui/components/sheets/FieldRow';
 import { PickerField } from '@/ui/components/sheets/PickerField';
+import { PickerSheet } from '@/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
 
@@ -66,6 +72,111 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
   const accentColor = form.kind === 'income' ? colors.successSoft : colors.actionEdit;
   const showDelete = form.isEditing && form.isOwned;
 
+  // ── Inline category creation ──────────────────────────────────────
+  const viewer = useViewer();
+  const categoryForm = useCategoryForm(viewer?._id ?? null);
+  const [categoryExtraOptions, setCategoryExtraOptions] = useState<
+    { value: Id<'finance_categories'>; label: string; depth: number }[]
+  >([]);
+  const categoryOptions = useMemo(
+    () =>
+      (categories ?? []).map((cat) => ({
+        value: cat.id as Id<'finance_categories'>,
+        label: cat.name,
+        depth: cat.depth ?? 0,
+      })),
+    [categories],
+  );
+  const mergedCategoryOptions = useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of categoryOptions) seen.add(String(o.value));
+    const extras = categoryExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...categoryOptions, ...extras];
+  }, [categoryOptions, categoryExtraOptions]);
+  const catParentOptions = useMemo(
+    () => (categories ?? []).map((c) => ({ id: c.id as Id<'finance_categories'>, name: c.name })),
+    [categories],
+  );
+  const selectedCategoryLabel = useMemo(() => {
+    if (!form.categoryId) return null;
+    const found = mergedCategoryOptions.find((o) => o.value === form.categoryId);
+    return found?.label ?? null;
+  }, [mergedCategoryOptions, form.categoryId]);
+
+  const [showCategoryPicker, setShowCategoryPicker] = useState(false);
+  const [showCategoryForm, setShowCategoryForm] = useState(false);
+  const categoryJustSavedRef = useRef(false);
+
+  const handleAddNewCategory = useCallback(() => {
+    setShowCategoryPicker(false);
+    requestAnimationFrame(() => setShowCategoryForm(true));
+  }, []);
+
+  const handleCategoryFormClose = useCallback(() => {
+    setShowCategoryForm(false);
+    if (!categoryJustSavedRef.current) {
+      setShowCategoryPicker(true);
+    }
+    categoryJustSavedRef.current = false;
+  }, []);
+
+  const handleCategorySaved = useCallback(
+    (item: { id: Id<'finance_categories'>; name: string }) => {
+      categoryJustSavedRef.current = true;
+      setCategoryExtraOptions((prev) => [...prev, { value: item.id, label: item.name, depth: 0 }]);
+      form.setCategoryId(item.id as any);
+      setShowCategoryForm(false);
+    },
+    [form],
+  );
+
+  // ── Inline account creation ──────────────────────────────────────
+  const accountForm = useAccountForm();
+  const [accountExtraOptions, setAccountExtraOptions] = useState<
+    { value: Id<'finance_accounts'>; label: string }[]
+  >([]);
+  const accountOptions = useMemo(
+    () =>
+      (accounts ?? []).map((a) => ({ value: a.id as Id<'finance_accounts'>, label: a.name })),
+    [accounts],
+  );
+  const mergedAccountOptions = useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of accountOptions) seen.add(String(o.value));
+    const extras = accountExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...accountOptions, ...extras];
+  }, [accountOptions, accountExtraOptions]);
+  const selectedAccountLabel = useMemo(() => {
+    if (!form.accountId) return null;
+    const found = mergedAccountOptions.find((o) => o.value === form.accountId);
+    return found?.label ?? null;
+  }, [mergedAccountOptions, form.accountId]);
+
+  const [showAccountPicker, setShowAccountPicker] = useState(false);
+  const [showAccountForm, setShowAccountForm] = useState(false);
+  const accountJustSavedRef = useRef(false);
+
+  const handleAddNewAccount = useCallback(() => {
+    setShowAccountPicker(false);
+    requestAnimationFrame(() => setShowAccountForm(true));
+  }, []);
+
+  const handleAccountFormClose = useCallback(() => {
+    setShowAccountForm(false);
+    if (!accountJustSavedRef.current) setShowAccountPicker(true);
+    accountJustSavedRef.current = false;
+  }, []);
+
+  const handleAccountSaved = useCallback(
+    (item: { id: Id<'finance_accounts'>; name: string }) => {
+      accountJustSavedRef.current = true;
+      setAccountExtraOptions((prev) => [...prev, { value: item.id, label: item.name }]);
+      form.setAccountId(item.id as any);
+      setShowAccountForm(false);
+    },
+    [form],
+  );
+
   const getTitle = () => {
     if (!form.isEditing) return t('finance.add_recurring');
     if (!!form.loanId) return t('finance.loan_recurring');
@@ -80,39 +191,40 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
   const needsMonthOfYear = ['yearly', 'intervalYears'].includes(form.frequency);
 
   return (
-    <Sheet
-      visible={visible}
-      onClose={() => {
-        form.resetForm();
-        onClose();
-      }}
-      mode="edit"
-      title={getTitle()}
-      error={form.error ?? null}
-      footerActions={{
-        cancel: { onPress: onClose },
-        ...(isReadOnly
-          ? {}
-          : {
-              save: {
-                onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
-                label: form.isEditing ? t('common.save') : t('common.create'),
-                disabled: form.isSubmitting,
-                variant: 'primary',
-              },
-            }),
-        ...(showDelete
-          ? {
-              destructive: {
-                onPress: () => void form.handleDelete().then((ok) => ok && onClose()),
-                label: form.isDeleting ? t('common.loading') : t('finance.delete_recurring_action'),
-                disabled: form.isDeleting,
-              },
-            }
-          : {}),
-      }}
-    >
-      <SheetSection label={t('finance.recurring_name')}>
+    <>
+      <Sheet
+        visible={visible}
+        onClose={() => {
+          form.resetForm();
+          onClose();
+        }}
+        mode="edit"
+        title={getTitle()}
+        error={form.error ?? null}
+        footerActions={{
+          cancel: { onPress: onClose },
+          ...(isReadOnly
+            ? {}
+            : {
+                save: {
+                  onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
+                  label: form.isEditing ? t('common.save') : t('common.create'),
+                  disabled: form.isSubmitting,
+                  variant: 'primary',
+                },
+              }),
+          ...(showDelete
+            ? {
+                destructive: {
+                  onPress: () => void form.handleDelete().then((ok) => ok && onClose()),
+                  label: form.isDeleting ? t('common.loading') : t('finance.delete_recurring_action'),
+                  disabled: form.isDeleting,
+                },
+              }
+            : {}),
+        }}
+      >
+        <SheetSection label={t('finance.recurring_name')}>
         <Input
           value={form.name}
           onChangeText={form.setName}
@@ -244,27 +356,69 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
 
       {accounts && accounts.length > 0 ? (
         <SheetSection label={t('finance.account')}>
-          <PickerField<string>
-            options={accounts.map((acc) => ({ value: acc.id, label: acc.name }))}
-            value={form.accountId}
-            onChange={(value) => form.setAccountId(value as any)}
+          <EntityPickerField
+            selectedLabel={selectedAccountLabel}
+            placeholder={t('finance.select_account')}
+            onPress={() => setShowAccountPicker(true)}
+            onClear={() => form.setAccountId(undefined as any)}
           />
         </SheetSection>
       ) : null}
 
       {categories && categories.length > 0 ? (
         <SheetSection label={t('finance.category')}>
-          <PickerField<string>
-            options={categories.map((cat) => ({
-              value: cat.id,
-              label: cat.name,
-              depth: cat.depth ?? 0,
-            }))}
-            value={form.categoryId}
-            onChange={(value) => form.setCategoryId(value as any)}
+          <EntityPickerField
+            selectedLabel={selectedCategoryLabel}
+            placeholder={t('finance.select_category')}
+            onPress={() => setShowCategoryPicker(true)}
+            onClear={() => form.setCategoryId(undefined as any)}
           />
         </SheetSection>
       ) : null}
     </Sheet>
+
+      <PickerSheet<Id<'finance_categories'>>
+        visible={showCategoryPicker}
+        onClose={() => setShowCategoryPicker(false)}
+        title={t('finance.category')}
+        options={mergedCategoryOptions}
+        value={form.categoryId as Id<'finance_categories'> | undefined}
+        onChange={(value) => {
+          form.setCategoryId(value as any);
+          setShowCategoryPicker(false);
+        }}
+        addLabel={categories && categories.length > 0 ? `+ ${t('finance.add_category')}` : undefined}
+        onAddNew={categories && categories.length > 0 ? handleAddNewCategory : undefined}
+      />
+
+      <PickerSheet<Id<'finance_accounts'>>
+        visible={showAccountPicker}
+        onClose={() => setShowAccountPicker(false)}
+        title={t('finance.account')}
+        options={mergedAccountOptions}
+        value={form.accountId as Id<'finance_accounts'> | undefined}
+        onChange={(value) => {
+          form.setAccountId(value as any);
+          setShowAccountPicker(false);
+        }}
+        addLabel={accounts && accounts.length > 0 ? `+ ${t('finance.add_account')}` : undefined}
+        onAddNew={accounts && accounts.length > 0 ? handleAddNewAccount : undefined}
+      />
+
+      <AccountFormModal
+        visible={showAccountForm}
+        onClose={handleAccountFormClose}
+        form={accountForm}
+        onSaved={handleAccountSaved}
+      />
+
+      <CategoryFormModal
+        visible={showCategoryForm}
+        onClose={handleCategoryFormClose}
+        form={categoryForm}
+        parentOptions={catParentOptions}
+        onSaved={handleCategorySaved}
+      />
+    </>
   );
 }

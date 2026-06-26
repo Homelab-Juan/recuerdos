@@ -93,7 +93,8 @@ export function ChipGroup<T>(props: ChipGroupProps<T>) {
   const chipPaddingHorizontal = size === 'md' ? 14 : 10;
   const chipPaddingVertical = size === 'md' ? 8 : 6;
 
-  const baseSelectedTint = selectedTint ?? colors.primarySoft ?? colors.card;
+  const hasSelectedTint = selectedTint !== undefined;
+  const baseSelectedTint = selectedTint;
   const baseSelectedBorder = selectedBorderColor ?? selectedTint ?? colors.primary;
 
   return (
@@ -125,15 +126,43 @@ export function ChipGroup<T>(props: ChipGroupProps<T>) {
                   borderRadius: 999,
                   borderWidth: 1.5,
                   borderColor: selected ? baseSelectedBorder : colors.border,
-                  backgroundColor: selected ? baseSelectedTint : colors.card,
+                  backgroundColor: colors.card,
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexDirection: 'row',
                   gap: 6,
+                  overflow: 'hidden',
                 }}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
               >
+                {selected && !hasSelectedTint ? (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      backgroundColor: colors.primary,
+                      opacity: 0.12,
+                    }}
+                    pointerEvents="none"
+                  />
+                ) : null}
+                {selected && hasSelectedTint ? (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      backgroundColor: baseSelectedTint,
+                    }}
+                    pointerEvents="none"
+                  />
+                ) : null}
                 {option.leadingDotColor ? (
                   <View
                     style={{

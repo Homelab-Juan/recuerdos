@@ -3,18 +3,21 @@ import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
 import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
+import { EntityPickerField } from '@/ui/components/sheets/EntityPickerField';
 import { FieldRow } from '@/ui/components/sheets/FieldRow';
-import { PickerField } from '@/ui/components/sheets/PickerField';
+import { PickerSheet } from '@/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import { Input } from '@/ui/components/Input';
 import React from 'react';
 
+import { useAccountForm } from '../../hooks/useAccountForm';
 import { useFinanceScope } from '../../hooks/useFinanceScope';
 import { useStores } from '../../hooks/useStores';
 import type { FinanceTransactionFilter } from '../../hooks/useFinanceScreenData';
 import type { FinanceCategory } from '../../types/finance.types';
 import { flattenCategoryTree } from '../../utils';
+import { AccountFormModal } from '../forms/AccountFormModal';
 
 export type FiltersSheetState = {
   kind: FinanceTransactionFilter;
@@ -81,6 +84,10 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
   // Local state mirrors the parent filter state; flushed on Apply.
   const [local, setLocal] = React.useState<FiltersSheetState>(filters);
   const [open, setOpen] = React.useState(false);
+  const [showAccountPicker, setShowAccountPicker] = React.useState(false);
+  const [showAccountForm, setShowAccountForm] = React.useState(false);
+  const [showCategoryPicker, setShowCategoryPicker] = React.useState(false);
+  const [showStorePicker, setShowStorePicker] = React.useState(false);
 
   // Re-sync local state when the sheet is opened (parent may have changed).
   React.useEffect(() => {
@@ -92,9 +99,49 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
     }
   }, [visible, filters]);
 
-  const accountOptions = React.useMemo(
+  const accountOptionBase = React.useMemo(
     () => (accounts ?? []).map((a: { id: Id<'finance_accounts'>; name: string }) => ({ value: a.id, label: a.name })),
     [accounts],
+  );
+  const accountForm = useAccountForm();
+  const [accountExtraOptions, setAccountExtraOptions] = React.useState<
+    { value: Id<'finance_accounts'>; label: string }[]
+  >([]);
+  React.useEffect(() => {
+    if (visible) setAccountExtraOptions([]);
+  }, [visible]);
+  const mergedAccountOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of accountOptionBase) seen.add(String(o.value));
+    const extras = accountExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...accountOptionBase, ...extras];
+  }, [accountOptionBase, accountExtraOptions]);
+  const selectedAccountLabel = React.useMemo(() => {
+    if (!local.accountId) return null;
+    const found = mergedAccountOptions.find((o) => o.value === local.accountId);
+    return found?.label ?? null;
+  }, [mergedAccountOptions, local.accountId]);
+  const accountJustSavedRef = React.useRef(false);
+
+  const handleAddNewAccount = React.useCallback(() => {
+    setShowAccountPicker(false);
+    requestAnimationFrame(() => setShowAccountForm(true));
+  }, []);
+
+  const handleAccountFormClose = React.useCallback(() => {
+    setShowAccountForm(false);
+    if (!accountJustSavedRef.current) setShowAccountPicker(true);
+    accountJustSavedRef.current = false;
+  }, []);
+
+  const handleAccountSaved = React.useCallback(
+    (item: { id: Id<'finance_accounts'>; name: string }) => {
+      accountJustSavedRef.current = true;
+      setAccountExtraOptions((prev) => [...prev, { value: item.id, label: item.name }]);
+      setLocal((prev) => ({ ...prev, accountId: item.id }));
+      setShowAccountForm(false);
+    },
+    [],
   );
 
   const categoryOptions = React.useMemo(
@@ -115,6 +162,24 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
       })),
     [stores],
   );
+
+  const selectedCategoryLabel = React.useMemo(() => {
+    if (local.categoryIds.length === 0) return null;
+    if (local.categoryIds.length === 1) {
+      const found = categoryOptions.find((o) => o.value === local.categoryIds[0]);
+      return found?.label ?? null;
+    }
+    return `${local.categoryIds.length} seleccionados`;
+  }, [local.categoryIds, categoryOptions]);
+
+  const selectedStoreLabel = React.useMemo(() => {
+    if (local.storeIds.length === 0) return null;
+    if (local.storeIds.length === 1) {
+      const found = storeOptions.find((o) => o.value === local.storeIds[0]);
+      return found?.label ?? null;
+    }
+    return `${local.storeIds.length} seleccionados`;
+  }, [local.storeIds, storeOptions]);
 
   // Resolve descendants: if a parent category is selected, expand to include
   // all its leaves. This is a UI helper so the filter naturally captures
@@ -179,102 +244,137 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
   if (!open) return null;
 
   return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      mode="filter"
-      title={t('finance.filter_title')}
-      sheetPosition="bottom"
-      footerActions={{
-        primary: { label: applyLabel, onPress: handleApply, disabled: false },
-        secondary: { label: t('finance.filter_clear_all'), onPress: handleClear, disabled: activeCount === 0 },
-      }}
-    >
-      <SheetSection label={t('finance.filter_type')}>
+    <>
+      <Sheet
+        visible={visible}
+        onClose={onClose}
+        mode="filter"
+        title={t('finance.filter_title')}
+        sheetPosition="bottom"
+        footerActions={{
+          primary: { label: applyLabel, onPress: handleApply, disabled: false },
+          secondary: { label: t('finance.filter_clear_all'), onPress: handleClear, disabled: activeCount === 0 },
+        }}
+      >
+        <SheetSection label={t('finance.filter_type')}>
+          {/*
+            NOTE: "Tipo" is a fixed 4-item option set, so per the plan's Q4
+            clarification it is a ChipGroup, NOT a PickerField dropdown. The
+            chip group is always visible inline.
+          */}
+          <ChipGroup<FinanceTransactionFilter>
+            options={[...KIND_OPTIONS]}
+            value={local.kind}
+            onChange={(value) => setLocal((prev) => ({ ...prev, kind: value }))}
+          />
+        </SheetSection>
+
         {/*
-          NOTE: "Tipo" is a fixed 4-item option set, so per the plan's Q4
-          clarification it is a ChipGroup, NOT a PickerField dropdown. The
-          chip group is always visible inline.
+          NOTE: "Categoría" is multi-select with OR semantics; selected
+          categories automatically include their descendants (BFS over
+          parentIds) so picking a parent matches its subcategories. This
+          is intentionally DIFFERENT from CategoryFormModal's single-select
+          parent-picker, which assigns one parent to a category. Don't merge
+          these two multi/single decisions.
         */}
-        <ChipGroup<FinanceTransactionFilter>
-          options={[...KIND_OPTIONS]}
-          value={local.kind}
-          onChange={(value) => setLocal((prev) => ({ ...prev, kind: value }))}
-        />
-      </SheetSection>
-
-      {/*
-        NOTE: "Categoría" is multi-select with OR semantics; selected
-        categories automatically include their descendants (BFS over
-        parentIds) so picking a parent matches its subcategories. This
-        is intentionally DIFFERENT from CategoryFormModal's single-select
-        parent-picker, which assigns one parent to a category. Don't merge
-        these two multi/single decisions.
-      */}
-      <SheetSection label={t('finance.filter_category')}>
-        <PickerField<Id<'finance_categories'>>
-          options={categoryOptions}
-          multiValue={local.categoryIds}
-          onMultiChange={(values) => setLocal((prev) => ({ ...prev, categoryIds: values }))}
-          placeholder={t('finance.filter_all_categories')}
-          emptyLabel={t('finance.filter_no_categories')}
-          includeDescendantIds={includeDescendantIds}
-        />
-      </SheetSection>
-
-      <SheetSection label={t('finance.filter_account')}>
-        <PickerField<Id<'finance_accounts'>>
-          options={accountOptions}
-          value={local.accountId}
-          onChange={(value) => setLocal((prev) => ({ ...prev, accountId: value as Id<'finance_accounts'> | undefined }))}
-          placeholder={t('finance.filter_all_accounts')}
-          emptyLabel={t('finance.filter_no_accounts')}
-        />
-      </SheetSection>
-
-      <SheetSection label={t('finance.filter_store')}>
-        <PickerField<Id<'finance_stores'>>
-          options={storeOptions}
-          multiValue={local.storeIds}
-          onMultiChange={(values) => setLocal((prev) => ({ ...prev, storeIds: values }))}
-          placeholder={t('finance.filter_all_stores')}
-          emptyLabel={t('finance.filter_no_stores')}
-        />
-      </SheetSection>
-
-      <SheetSection label={t('finance.filter_date_range')}>
-        <FieldRow>
-          <DatePickerField
-            label={t('finance.filter_min')}
-            value={local.dateFrom}
-            onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateFrom: dayKey }))}
+        <SheetSection label={t('finance.filter_category')}>
+          <EntityPickerField
+            selectedLabel={selectedCategoryLabel}
+            placeholder={t('finance.filter_all_categories')}
+            onPress={() => setShowCategoryPicker(true)}
+            onClear={() => setLocal((prev) => ({ ...prev, categoryIds: [] }))}
           />
-          <DatePickerField
-            label={t('finance.filter_max')}
-            value={local.dateTo}
-            onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateTo: dayKey }))}
-          />
-        </FieldRow>
-      </SheetSection>
+        </SheetSection>
 
-      <SheetSection label={t('finance.filter_amount_range')}>
-        <FieldRow>
-          <Input
-            label={t('finance.filter_min')}
-            value={local.amountMin ?? ''}
-            onChangeText={(text) => setLocal((prev) => ({ ...prev, amountMin: text }))}
-            placeholder="0"
-            keyboardType="decimal-pad"
+        <SheetSection label={t('finance.filter_account')}>
+          <EntityPickerField
+            selectedLabel={selectedAccountLabel}
+            placeholder={t('finance.filter_all_accounts')}
+            onPress={() => setShowAccountPicker(true)}
+            onClear={() => setLocal((prev) => ({ ...prev, accountId: undefined }))}
           />
-          <Input
-            label={t('finance.filter_max')}
-            value={local.amountMax ?? ''}
-            onChangeText={(text) => setLocal((prev) => ({ ...prev, amountMax: text }))}
-            placeholder="0"
-            keyboardType="decimal-pad"
+        </SheetSection>
+
+        <SheetSection label={t('finance.filter_store')}>
+          <EntityPickerField
+            selectedLabel={selectedStoreLabel}
+            placeholder={t('finance.filter_all_stores')}
+            onPress={() => setShowStorePicker(true)}
+            onClear={() => setLocal((prev) => ({ ...prev, storeIds: [] }))}
           />
-        </FieldRow>
-      </SheetSection>
-    </Sheet>
+        </SheetSection>
+
+        <SheetSection label={t('finance.filter_date_range')}>
+          <FieldRow>
+            <DatePickerField
+              label={t('finance.filter_min')}
+              value={local.dateFrom}
+              onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateFrom: dayKey }))}
+            />
+            <DatePickerField
+              label={t('finance.filter_max')}
+              value={local.dateTo}
+              onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateTo: dayKey }))}
+            />
+          </FieldRow>
+        </SheetSection>
+
+        <SheetSection label={t('finance.filter_amount_range')}>
+          <FieldRow>
+            <Input
+              label={t('finance.filter_min')}
+              value={local.amountMin ?? ''}
+              onChangeText={(text) => setLocal((prev) => ({ ...prev, amountMin: text }))}
+              placeholder="0"
+              keyboardType="decimal-pad"
+            />
+            <Input
+              label={t('finance.filter_max')}
+              value={local.amountMax ?? ''}
+              onChangeText={(text) => setLocal((prev) => ({ ...prev, amountMax: text }))}
+              placeholder="0"
+              keyboardType="decimal-pad"
+            />
+          </FieldRow>
+        </SheetSection>
+      </Sheet>
+
+      <PickerSheet<Id<'finance_categories'>>
+        visible={showCategoryPicker}
+        onClose={() => setShowCategoryPicker(false)}
+        title={t('finance.filter_category')}
+        options={categoryOptions}
+        multiValue={local.categoryIds}
+        onMultiChange={(values) => setLocal((prev) => ({ ...prev, categoryIds: values }))}
+        includeDescendantIds={includeDescendantIds}
+      />
+
+      <PickerSheet<Id<'finance_stores'>>
+        visible={showStorePicker}
+        onClose={() => setShowStorePicker(false)}
+        title={t('finance.filter_store')}
+        options={storeOptions}
+        multiValue={local.storeIds}
+        onMultiChange={(values) => setLocal((prev) => ({ ...prev, storeIds: values }))}
+      />
+
+      <PickerSheet<Id<'finance_accounts'>>
+        visible={showAccountPicker}
+        onClose={() => setShowAccountPicker(false)}
+        title={t('finance.account')}
+        options={mergedAccountOptions}
+        value={local.accountId}
+        onChange={(value) => setLocal((prev) => ({ ...prev, accountId: value }))}
+        addLabel={`+ ${t('finance.add_account')}`}
+        onAddNew={handleAddNewAccount}
+      />
+
+      <AccountFormModal
+        visible={showAccountForm}
+        onClose={handleAccountFormClose}
+        form={accountForm}
+        onSaved={handleAccountSaved}
+      />
+    </>
   );
 }

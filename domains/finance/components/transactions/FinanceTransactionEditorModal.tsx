@@ -1,10 +1,13 @@
+import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
 import { Body, Button, Input } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
+import { EntityPickerField } from '@/ui/components/sheets/EntityPickerField';
 import { PickerField } from '@/ui/components/sheets/PickerField';
+import { PickerSheet } from '@/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { TimePickerField } from '@/ui/components/sheets/TimePickerField';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
@@ -13,9 +16,15 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useSplitItems } from '../../hooks/useSplitTransaction';
+import { useAccountForm } from '../../hooks/useAccountForm';
+import { useCategoryForm } from '../../hooks/useCategoryForm';
+import { useStoreForm } from '../../hooks/useStoreForm';
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
 import { devFinanceLog } from '../../devLog';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
+import { AccountFormModal } from '../forms/AccountFormModal';
+import { CategoryFormModal } from '../forms/CategoryFormModal';
+import { StoreFormModal } from '../forms/StoreFormModal';
 
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
 
@@ -74,6 +83,52 @@ export function FinanceTransactionEditorModal({
   onSplit,
 }: FinanceTransactionEditorModalProps) {
   const { colors } = useTheme();
+  const viewer = useViewer();
+  const currentUserId = viewer?._id ?? null;
+
+  // ── Internal forms for inline creation ────────────────────────────
+  const accountForm = useAccountForm();
+  const categoryForm = useCategoryForm(currentUserId);
+  const storeForm = useStoreForm(currentUserId);
+
+  // ── Picker/Form visibility state ──────────────────────────────────
+  const [showAccountPicker, setShowAccountPicker] = React.useState(false);
+  const [showToAccountPicker, setShowToAccountPicker] = React.useState(false);
+  const [showAccountForm, setShowAccountForm] = React.useState(false);
+  const [showCategoryPicker, setShowCategoryPicker] = React.useState(false);
+  const [showStorePicker, setShowStorePicker] = React.useState(false);
+  const [showCategoryForm, setShowCategoryForm] = React.useState(false);
+  const [showStoreForm, setShowStoreForm] = React.useState(false);
+
+  // Optimistic extra options injected after creation (before Convex
+  // reactively updates the lists).
+  const [accountExtraOptions, setAccountExtraOptions] = React.useState<
+    { value: Id<'finance_accounts'>; label: string }[]
+  >([]);
+  const [categoryExtraOptions, setCategoryExtraOptions] = React.useState<
+    { value: Id<'finance_categories'>; label: string; depth: number }[]
+  >([]);
+  const [storeExtraOptions, setStoreExtraOptions] = React.useState<
+    { value: Id<'finance_stores'>; label: string }[]
+  >([]);
+
+  // Reset extra options when the editor modal reopens so stale
+  // optimistic entries don't accumulate across editing sessions.
+  React.useEffect(() => {
+    if (visible) {
+      setAccountExtraOptions([]);
+      setCategoryExtraOptions([]);
+      setStoreExtraOptions([]);
+    }
+  }, [visible]);
+
+  // Ref to prevent re-opening the picker when the user cancelled the
+  // creation form (as opposed to having saved a new entity).
+  const accountJustSavedRef = React.useRef(false);
+  const categoryJustSavedRef = React.useRef(false);
+  const storeJustSavedRef = React.useRef(false);
+  const pendingAccountFieldRef = React.useRef<'source' | 'to'>('source');
+
   // The editor always edits the parent transaction. When the parent
   // has split children, we switch the modal to a read-only mode that
   // shows the parent info and an "Edit split" link to open the
@@ -133,22 +188,161 @@ export function FinanceTransactionEditorModal({
     }
   }, [visible, form.editingId, form.amountText, form.kind, form.dayKey]);
 
-  const accountOptions = form.accounts.map((a) => ({ value: a.id, label: a.name }));
-  const categoryOptions = form.parentCategories.map((c) => ({
+  const categoryBaseOptions = form.parentCategories.map((c) => ({
     value: c.id,
     label: c.name,
     depth: c.depth,
   }));
-  const storeOptions = form.stores.map((s) => ({ value: s.id, label: s.name }));
-  const toAccountOptions = form.accounts
-    .filter((a) => a.id !== form.accountId)
-    .map((a) => ({ value: a.id, label: a.name }));
+  const storeBaseOptions = form.stores.map((s) => ({ value: s.id, label: s.name }));
+  // Merge base + optimistic extra options, deduping by value.
+  const mergedCategoryOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of categoryBaseOptions) seen.add(String(o.value));
+    const extras = categoryExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...categoryBaseOptions, ...extras];
+  }, [categoryBaseOptions, categoryExtraOptions]);
+  const mergedStoreOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of storeBaseOptions) seen.add(String(o.value));
+    const extras = storeExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...storeBaseOptions, ...extras];
+  }, [storeBaseOptions, storeExtraOptions]);
 
-  const showAccount = accountOptions.length > 0;
-  const showCategory = categoryOptions.length > 0 && form.kind !== 'initial_balance';
-  const showStore = storeOptions.length > 0;
-  const showToAccount = form.kind === 'transfer' && toAccountOptions.length > 0;
+  const selectedCategoryLabel = React.useMemo(() => {
+    if (!form.categoryId) return null;
+    const found = mergedCategoryOptions.find((o) => o.value === form.categoryId);
+    return found?.label ?? null;
+  }, [mergedCategoryOptions, form.categoryId]);
+  const selectedStoreLabel = React.useMemo(() => {
+    if (!form.storeId) return null;
+    const found = mergedStoreOptions.find((o) => o.value === form.storeId);
+    return found?.label ?? null;
+  }, [mergedStoreOptions, form.storeId]);
+
+  const showAccount = form.accounts.length > 0;
+  const showCategory = form.kind !== 'initial_balance';
+  const showStore = form.kind !== 'initial_balance' && form.kind !== 'transfer';
+  const showToAccount = form.kind === 'transfer' && form.accounts.filter((a) => a.id !== form.accountId).length > 0;
   const showDelete = !!form.editingId && form.kind !== 'initial_balance';
+
+  // ── Inline creation handlers ──────────────────────────────────────
+  const catParentOptions = React.useMemo(
+    () => form.parentCategories.map((c) => ({ id: c.id, name: c.name })),
+    [form.parentCategories],
+  );
+
+  const handleAddNewCategory = React.useCallback(() => {
+    setShowCategoryPicker(false);
+    // Small delay so the picker close animation starts before the form opens
+    requestAnimationFrame(() => setShowCategoryForm(true));
+  }, []);
+
+  const handleCategoryFormClose = React.useCallback(() => {
+    setShowCategoryForm(false);
+    if (!categoryJustSavedRef.current) {
+      setShowCategoryPicker(true);
+    }
+    categoryJustSavedRef.current = false;
+  }, []);
+
+  const handleCategorySaved = React.useCallback(
+    (item: { id: Id<'finance_categories'>; name: string }) => {
+      categoryJustSavedRef.current = true;
+      setCategoryExtraOptions((prev) => [
+        ...prev,
+        { value: item.id, label: item.name, depth: 0 },
+      ]);
+      form.setCategoryId(item.id);
+      setShowCategoryForm(false);
+    },
+    [form],
+  );
+
+  const handleAddNewStore = React.useCallback(() => {
+    setShowStorePicker(false);
+    requestAnimationFrame(() => setShowStoreForm(true));
+  }, []);
+
+  const handleStoreFormClose = React.useCallback(() => {
+    setShowStoreForm(false);
+    if (!storeJustSavedRef.current) {
+      setShowStorePicker(true);
+    }
+    storeJustSavedRef.current = false;
+  }, []);
+
+  const handleStoreSaved = React.useCallback(
+    (item: { id: Id<'finance_stores'>; name: string }) => {
+      storeJustSavedRef.current = true;
+      setStoreExtraOptions((prev) => [
+        ...prev,
+        { value: item.id, label: item.name },
+      ]);
+      form.setStoreId(item.id);
+      setShowStoreForm(false);
+    },
+    [form],
+  );
+
+  const accountBaseOptions = React.useMemo(
+    () => form.accounts.map((a) => ({ value: a.id, label: a.name })),
+    [form.accounts],
+  );
+  const toAccountBaseOptions = React.useMemo(
+    () => form.accounts.filter((a) => a.id !== form.accountId).map((a) => ({ value: a.id, label: a.name })),
+    [form.accounts, form.accountId],
+  );
+  const mergedAccountOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of accountBaseOptions) seen.add(String(o.value));
+    const extras = accountExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...accountBaseOptions, ...extras];
+  }, [accountBaseOptions, accountExtraOptions]);
+  const mergedToAccountOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of toAccountBaseOptions) seen.add(String(o.value));
+    const extras = accountExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...toAccountBaseOptions, ...extras];
+  }, [toAccountBaseOptions, accountExtraOptions]);
+  const selectedAccountLabel = React.useMemo(() => {
+    if (!form.accountId) return null;
+    const found = mergedAccountOptions.find((o) => o.value === form.accountId);
+    return found?.label ?? null;
+  }, [mergedAccountOptions, form.accountId]);
+  const selectedToAccountLabel = React.useMemo(() => {
+    if (!form.toAccountId) return null;
+    const found = mergedToAccountOptions.find((o) => o.value === form.toAccountId);
+    return found?.label ?? null;
+  }, [mergedToAccountOptions, form.toAccountId]);
+
+  const handleAddNewAccount = React.useCallback((field: 'source' | 'to') => {
+    pendingAccountFieldRef.current = field;
+    if (field === 'source') setShowAccountPicker(false);
+    else setShowToAccountPicker(false);
+    requestAnimationFrame(() => setShowAccountForm(true));
+  }, []);
+
+  const handleAccountFormClose = React.useCallback(() => {
+    setShowAccountForm(false);
+    if (!accountJustSavedRef.current) {
+      const field = pendingAccountFieldRef.current;
+      if (field === 'source') setShowAccountPicker(true);
+      else setShowToAccountPicker(true);
+    }
+    accountJustSavedRef.current = false;
+  }, []);
+
+  const handleAccountSaved = React.useCallback(
+    (item: { id: Id<'finance_accounts'>; name: string }) => {
+      accountJustSavedRef.current = true;
+      setAccountExtraOptions((prev) => [...prev, { value: item.id, label: item.name }]);
+      const field = pendingAccountFieldRef.current;
+      if (field === 'source') form.setAccountId(item.id);
+      else form.setToAccountId(item.id);
+      setShowAccountForm(false);
+    },
+    [form],
+  );
 
   // The split entry point is contextual:
   //  - editing an existing non-split, non-recurring, expense/income:
@@ -222,142 +416,211 @@ export function FinanceTransactionEditorModal({
   }
 
   return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      mode="edit"
-      title={title}
-      error={form.error ?? null}
-      footerActions={{
-        cancel: { onPress: onClose },
-        save: { onPress: () => void handleSubmit(), label: submitLabel, disabled: form.isSubmitting },
-        ...(showDelete
-          ? {
-              destructive: {
-                onPress: () => void form.handleDelete(),
-                label: t('common.delete'),
-                disabled: form.isSubmitting,
-              },
-            }
-          : {}),
-      }}
-    >
-      <SheetSection label={t('finance.amount').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-        <View style={styles.amountRow}>
-          <View style={styles.amountField}>
-            <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
-          </View>
-          {showSplitBodyButton ? (
-            <Pressable
-              onPress={() => {
-                if (showSaveAndSplit) {
-                  void handleSaveAndSplit();
-                } else if (form.editingId) {
-                  onSplit?.(form.editingId, captureSnapshot());
-                  onClose();
-                }
-              }}
-              disabled={form.isSubmitting}
-              accessibilityLabel={
-                showSaveAndSplit
-                  ? t('finance.save_and_split')
-                  : t('finance.split_this_transaction')
+    <>
+      <Sheet
+        visible={visible}
+        onClose={onClose}
+        mode="edit"
+        title={title}
+        error={form.error ?? null}
+        footerActions={{
+          cancel: { onPress: onClose },
+          save: { onPress: () => void handleSubmit(), label: submitLabel, disabled: form.isSubmitting },
+          ...(showDelete
+            ? {
+                destructive: {
+                  onPress: () => void form.handleDelete(),
+                  label: t('common.delete'),
+                  disabled: form.isSubmitting,
+                },
               }
-              style={({ pressed }) => [
-                styles.splitButton,
-                { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
-              ]}
-            >
-              <Split size={20} color={colors.primary ?? colors.text} />
-            </Pressable>
-          ) : null}
-        </View>
-      </SheetSection>
+            : {}),
+        }}
+      >
+        <SheetSection label={t('finance.amount').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+          <View style={styles.amountRow}>
+            <View style={styles.amountField}>
+              <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
+            </View>
+            {showSplitBodyButton ? (
+              <Pressable
+                onPress={() => {
+                  if (showSaveAndSplit) {
+                    void handleSaveAndSplit();
+                  } else if (form.editingId) {
+                    onSplit?.(form.editingId, captureSnapshot());
+                    onClose();
+                  }
+                }}
+                disabled={form.isSubmitting}
+                accessibilityLabel={
+                  showSaveAndSplit
+                    ? t('finance.save_and_split')
+                    : t('finance.split_this_transaction')
+                }
+                style={({ pressed }) => [
+                  styles.splitButton,
+                  { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
+                <Split size={20} color={colors.primary ?? colors.text} />
+              </Pressable>
+            ) : null}
+          </View>
+        </SheetSection>
 
-      <SheetSection label={t('finance.name').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-        <Input
-          value={form.name}
-          onChangeText={form.setName}
-          placeholder={t('finance.name')}
-          placeholderTextColor={colors.subtext}
-        />
-      </SheetSection>
-
-      <SheetSection label={t('finance.kind').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-        <ChipGroup<FinanceKindFull>
-          options={ALL_KINDS.filter((kind) => kind !== 'initial_balance' || allowInitialBalance).map((kind) => ({
-            value: kind,
-            label: getKindLabel(kind),
-          }))}
-          value={form.kind}
-          onChange={(value) => form.setKind(value)}
-        />
-      </SheetSection>
-
-      <SheetSection label={t('finance.day_key').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-        <DatePickerField
-          value={form.dayKey}
-          onChange={form.setDayKey}
-        />
-      </SheetSection>
-
-      {/*
-        Wall-clock time-of-day (HH:mm). Sits right under the day
-        picker so the date+time pair reads as a single "when did
-        this happen?" control. Uses @react-native-community/
-        datetimepicker in mode="time" — the picker defaults to the
-        current device time, so the most common case (a
-        just-happened transaction) needs zero typing (just open
-        and tap Done). Editing pre-fills the stored value.
-      */}
-      <SheetSection label={t('finance.transaction_time').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-        <TimePickerField
-          value={form.transactionTime}
-          onChange={form.setTransactionTime}
-        />
-      </SheetSection>
-
-      {showAccount ? (
-        <SheetSection label={t('finance.account').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-          <PickerField<Id<'finance_accounts'>>
-            options={accountOptions}
-            value={form.accountId}
-            onChange={(value) => form.setAccountId(value as Id<'finance_accounts'> | undefined)}
+        <SheetSection label={t('finance.name').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+          <Input
+            value={form.name}
+            onChangeText={form.setName}
+            placeholder={t('finance.name')}
+            placeholderTextColor={colors.subtext}
           />
         </SheetSection>
-      ) : null}
+
+        <SheetSection label={t('finance.kind').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+          <ChipGroup<FinanceKindFull>
+            options={ALL_KINDS.filter((kind) => kind !== 'initial_balance' || allowInitialBalance).map((kind) => ({
+              value: kind,
+              label: getKindLabel(kind),
+            }))}
+            value={form.kind}
+            onChange={(value) => form.setKind(value)}
+          />
+        </SheetSection>
+
+        <SheetSection label={t('finance.day_key').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+          <DatePickerField
+            value={form.dayKey}
+            onChange={form.setDayKey}
+          />
+        </SheetSection>
+
+        <SheetSection label={t('finance.transaction_time').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+          <TimePickerField
+            value={form.transactionTime}
+            onChange={form.setTransactionTime}
+          />
+        </SheetSection>
+
+        {showAccount ? (
+          <SheetSection label={t('finance.account').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+            <EntityPickerField
+              selectedLabel={selectedAccountLabel}
+              placeholder={t('finance.select_account')}
+              onPress={() => setShowAccountPicker(true)}
+              onClear={() => form.setAccountId(undefined)}
+            />
+          </SheetSection>
+        ) : null}
+
+        {showCategory ? (
+          <SheetSection label={t('finance.category').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+            <EntityPickerField
+              selectedLabel={selectedCategoryLabel}
+              onPress={() => setShowCategoryPicker(true)}
+              onClear={() => form.setCategoryId(undefined)}
+            />
+          </SheetSection>
+        ) : null}
+
+        {showStore ? (
+          <SheetSection label={t('finance.store').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+            <EntityPickerField
+              selectedLabel={selectedStoreLabel}
+              placeholder={t('finance.no_store')}
+              onPress={() => setShowStorePicker(true)}
+              onClear={() => form.setStoreId(undefined)}
+            />
+          </SheetSection>
+        ) : null}
+
+        {showToAccount ? (
+          <SheetSection label={t('finance.to_account').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+            <EntityPickerField
+              selectedLabel={selectedToAccountLabel}
+              placeholder={t('finance.select_account')}
+              onPress={() => setShowToAccountPicker(true)}
+              onClear={() => form.setToAccountId(undefined)}
+            />
+          </SheetSection>
+        ) : null}
+      </Sheet>
 
       {showCategory ? (
-        <SheetSection label={t('finance.category').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-          <PickerField<Id<'finance_categories'>>
-            options={categoryOptions}
-            value={form.categoryId}
-            onChange={(value) => form.setCategoryText(value as Id<'finance_categories'> | undefined)}
-          />
-        </SheetSection>
+        <PickerSheet<Id<'finance_categories'>>
+          visible={showCategoryPicker}
+          onClose={() => setShowCategoryPicker(false)}
+          title={t('finance.category')}
+          options={mergedCategoryOptions}
+          value={form.categoryId}
+          onChange={(value) => form.setCategoryId(value)}
+          addLabel={`+ ${t('finance.add_category')}`}
+          onAddNew={handleAddNewCategory}
+        />
       ) : null}
 
       {showStore ? (
-        <SheetSection label={t('finance.store').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-          <PickerField<Id<'finance_stores'>>
-            options={storeOptions}
-            value={form.storeId}
-            onChange={form.setStoreId}
-            placeholder={t('finance.no_store')}
-          />
-        </SheetSection>
+        <PickerSheet<Id<'finance_stores'>>
+          visible={showStorePicker}
+          onClose={() => setShowStorePicker(false)}
+          title={t('finance.store')}
+          options={mergedStoreOptions}
+          value={form.storeId}
+          onChange={(value) => form.setStoreId(value)}
+          addLabel={`+ ${t('finance.add_store')}`}
+          onAddNew={handleAddNewStore}
+        />
+      ) : null}
+
+      {showAccount ? (
+        <PickerSheet<Id<'finance_accounts'>>
+          visible={showAccountPicker}
+          onClose={() => setShowAccountPicker(false)}
+          title={t('finance.account')}
+          options={mergedAccountOptions}
+          value={form.accountId}
+          onChange={(value) => { form.setAccountId(value); setShowAccountPicker(false); }}
+          addLabel={`+ ${t('finance.add_account')}`}
+          onAddNew={() => handleAddNewAccount('source')}
+        />
       ) : null}
 
       {showToAccount ? (
-        <SheetSection label={t('finance.to_account').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-          <PickerField<Id<'finance_accounts'>>
-            options={toAccountOptions}
-            value={form.toAccountId}
-            onChange={(value) => form.setToAccountId(value as Id<'finance_accounts'> | undefined)}
-          />
-        </SheetSection>
+        <PickerSheet<Id<'finance_accounts'>>
+          visible={showToAccountPicker}
+          onClose={() => setShowToAccountPicker(false)}
+          title={t('finance.to_account')}
+          options={mergedToAccountOptions}
+          value={form.toAccountId}
+          onChange={(value) => { form.setToAccountId(value); setShowToAccountPicker(false); }}
+          addLabel={`+ ${t('finance.add_account')}`}
+          onAddNew={() => handleAddNewAccount('to')}
+        />
       ) : null}
-    </Sheet>
+
+      <AccountFormModal
+        visible={showAccountForm}
+        onClose={handleAccountFormClose}
+        form={accountForm}
+        onSaved={handleAccountSaved}
+      />
+
+      <CategoryFormModal
+        visible={showCategoryForm}
+        onClose={handleCategoryFormClose}
+        form={categoryForm}
+        parentOptions={catParentOptions}
+        onSaved={handleCategorySaved}
+      />
+
+      <StoreFormModal
+        visible={showStoreForm}
+        onClose={handleStoreFormClose}
+        form={storeForm}
+        onSaved={handleStoreSaved}
+      />
+    </>
   );
 }
 

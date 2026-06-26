@@ -3,11 +3,17 @@ import { Body, Input, Caption } from '@/ui/components';
 import { ChipGroup } from '@/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
 import { PickerField } from '@/ui/components/sheets/PickerField';
+import { EntityPickerField } from '@/ui/components/sheets/EntityPickerField';
+import { PickerSheet } from '@/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 import { SheetSection } from '@/ui/components/sheets/SheetSection';
 import { useTheme } from '@/ui/theme';
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useViewer } from '@/hooks/useViewer';
+import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
+import type { Id } from '@/convex/_generated/dataModel';
+import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, View, type TextStyle, type ViewStyle } from 'react-native';
 
 import { dayDiff } from '../../../../convex/shared/dateUtils';
 import { frenchInstallment, proratedFirstInstallment } from '../../../../convex/finance/loanMath';
@@ -144,6 +150,111 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
 
   const showDelete = form.isEditing && form.isOwned;
 
+  // ── Inline category creation ──────────────────────────────────────
+  const viewer = useViewer();
+  const categoryForm = useCategoryForm(viewer?._id ?? null);
+  const [categoryExtraOptions, setCategoryExtraOptions] = useState<
+    { value: Id<'finance_categories'>; label: string; depth: number }[]
+  >([]);
+  const categoryOptions = useMemo(
+    () =>
+      (categories ?? []).map((cat) => ({
+        value: cat.id as Id<'finance_categories'>,
+        label: cat.name,
+        depth: cat.depth ?? 0,
+      })),
+    [categories],
+  );
+  const mergedCategoryOptions = useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of categoryOptions) seen.add(String(o.value));
+    const extras = categoryExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...categoryOptions, ...extras];
+  }, [categoryOptions, categoryExtraOptions]);
+  const catParentOptions = useMemo(
+    () => (categories ?? []).map((c) => ({ id: c.id as Id<'finance_categories'>, name: c.name })),
+    [categories],
+  );
+  const selectedCategoryLabel = useMemo(() => {
+    if (!form.categoryId) return null;
+    const found = mergedCategoryOptions.find((o) => o.value === form.categoryId);
+    return found?.label ?? null;
+  }, [mergedCategoryOptions, form.categoryId]);
+
+  const [showCategoryPicker, setShowCategoryPicker] = useState(false);
+  const [showCategoryForm, setShowCategoryForm] = useState(false);
+  const categoryJustSavedRef = useRef(false);
+
+  const handleAddNewCategory = useCallback(() => {
+    setShowCategoryPicker(false);
+    requestAnimationFrame(() => setShowCategoryForm(true));
+  }, []);
+
+  const handleCategoryFormClose = useCallback(() => {
+    setShowCategoryForm(false);
+    if (!categoryJustSavedRef.current) {
+      setShowCategoryPicker(true);
+    }
+    categoryJustSavedRef.current = false;
+  }, []);
+
+  const handleCategorySaved = useCallback(
+    (item: { id: Id<'finance_categories'>; name: string }) => {
+      categoryJustSavedRef.current = true;
+      setCategoryExtraOptions((prev) => [...prev, { value: item.id, label: item.name, depth: 0 }]);
+      form.setCategoryId(item.id as any);
+      setShowCategoryForm(false);
+    },
+    [form],
+  );
+
+  // ── Inline account creation ──────────────────────────────────────
+  const accountForm = useAccountForm();
+  const [accountExtraOptions, setAccountExtraOptions] = useState<
+    { value: Id<'finance_accounts'>; label: string }[]
+  >([]);
+  const accountOptions = useMemo(
+    () =>
+      (accounts ?? []).map((a) => ({ value: a.id as Id<'finance_accounts'>, label: a.name })),
+    [accounts],
+  );
+  const mergedAccountOptions = useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of accountOptions) seen.add(String(o.value));
+    const extras = accountExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...accountOptions, ...extras];
+  }, [accountOptions, accountExtraOptions]);
+  const selectedAccountLabel = useMemo(() => {
+    if (!form.accountId) return null;
+    const found = mergedAccountOptions.find((o) => o.value === form.accountId);
+    return found?.label ?? null;
+  }, [mergedAccountOptions, form.accountId]);
+
+  const [showAccountPicker, setShowAccountPicker] = useState(false);
+  const [showAccountForm, setShowAccountForm] = useState(false);
+  const accountJustSavedRef = useRef(false);
+
+  const handleAddNewAccount = useCallback(() => {
+    setShowAccountPicker(false);
+    requestAnimationFrame(() => setShowAccountForm(true));
+  }, []);
+
+  const handleAccountFormClose = useCallback(() => {
+    setShowAccountForm(false);
+    if (!accountJustSavedRef.current) setShowAccountPicker(true);
+    accountJustSavedRef.current = false;
+  }, []);
+
+  const handleAccountSaved = useCallback(
+    (item: { id: Id<'finance_accounts'>; name: string }) => {
+      accountJustSavedRef.current = true;
+      setAccountExtraOptions((prev) => [...prev, { value: item.id, label: item.name }]);
+      form.setAccountId(item.id as any);
+      setShowAccountForm(false);
+    },
+    [form],
+  );
+
   // Conditional fields per rate type (see §4.2 of the plan).
   // - mixedFixedMonths: only when rateType === 'mixed'.
   // - First-installment override: only when there's a proration
@@ -186,129 +297,170 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   const hasStoredOverride =
     form.firstInstallmentOverride !== '' && form.isEditing;
 
+  // ── UI constants: label style, card group, cuota highlight ─────────
+  const labelStyle = useMemo<TextStyle>(
+    () => ({
+      fontSize: 14,
+      fontWeight: '700',
+      color: colors.text,
+      letterSpacing: 0.8,
+      textTransform: 'uppercase',
+    }),
+    [colors.text],
+  );
+
+  const cardStyle = useMemo<ViewStyle>(
+    () => ({
+      backgroundColor: colors.cardAlt,
+      borderRadius: tokens.radius.md,
+      padding: 16,
+      gap: 16,
+      ...tokens.shadows.sm,
+    }),
+    [colors.cardAlt, tokens.radius.md, tokens.shadows.sm],
+  );
+
+  const cuotaStyle = useMemo<ViewStyle>(
+    () => ({
+      backgroundColor: colors.primaryContainer ?? colors.primarySoft,
+      borderRadius: tokens.radius.lg,
+      padding: 20,
+      borderLeftWidth: 4,
+      borderLeftColor: colors.primary,
+      alignItems: 'center',
+      gap: 4,
+      marginVertical: 12,
+      ...tokens.shadows.md,
+    }),
+    [colors.primaryContainer, colors.primarySoft, tokens.radius.lg, colors.primary, tokens.shadows.md],
+  );
+
   return (
-    <Sheet
-      visible={visible}
-      onClose={() => {
-        form.resetForm();
-        onClose();
-      }}
-      mode="edit"
-      title={getTitle()}
-      error={form.error ?? null}
-      footerActions={{
-        cancel: { onPress: onClose },
-        ...(isReadOnly
-          ? {}
-          : {
-              save: {
-                onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
-                label: form.isEditing ? t('common.save') : t('common.create'),
-                disabled: form.isSubmitting,
-              },
-            }),
-        ...(showDelete
-          ? {
-              destructive: {
-                onPress: () => void form.handleDelete().then((ok) => ok && onClose()),
-                label: form.isDeleting ? t('common.loading') : t('finance.delete_loan_action'),
-                disabled: form.isDeleting,
-              },
-            }
-          : {}),
-      }}
-    >
-      <SheetSection label={t('finance.loan_name')}>
-        <Input
-          value={form.name}
-          onChangeText={form.setName}
-          placeholder={t('finance.loan_name')}
-          editable={!isReadOnly}
-        />
-      </SheetSection>
+    <>
+      <Sheet
+        visible={visible}
+        onClose={() => {
+          form.resetForm();
+          onClose();
+        }}
+        mode="edit"
+        title={getTitle()}
+        error={form.error ?? null}
+        footerActions={{
+          cancel: { onPress: onClose },
+          ...(isReadOnly
+            ? {}
+            : {
+                save: {
+                  onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
+                  label: form.isEditing ? t('common.save') : t('common.create'),
+                  disabled: form.isSubmitting,
+                },
+              }),
+          ...(showDelete
+            ? {
+                destructive: {
+                  onPress: () => void form.handleDelete().then((ok) => ok && onClose()),
+                  label: form.isDeleting ? t('common.loading') : t('finance.delete_loan_action'),
+                  disabled: form.isDeleting,
+                },
+              }
+            : {}),
+        }}
+      >
+        <View style={cardStyle}>
+          <SheetSection label={t('finance.loan_name')} labelStyle={labelStyle}>
+            <Input
+              value={form.name}
+              onChangeText={form.setName}
+              placeholder={t('finance.loan_name')}
+              editable={!isReadOnly}
+            />
+          </SheetSection>
 
-      <SheetSection label={t('finance.principal')}>
-        <Input
-          value={formatNumberInput(form.principal)}
-          onChangeText={(text) => {
-            const locale = getLocale();
-            const cleaned = text.replace(/[^0-9.,]/g, '');
-            const normalized =
-              locale === 'es'
-                ? cleaned.replace(/\./g, '').replace(',', '.')
-                : cleaned.replace(/,/g, '');
-            form.setPrincipal(normalized);
-            setPreviewTouched(true);
-          }}
-          placeholder="10000"
-          keyboardType="decimal-pad"
-          editable={!isReadOnly}
-          rightAddon="€"
-        />
-      </SheetSection>
+          <SheetSection label={t('finance.principal')} labelStyle={labelStyle}>
+            <Input
+              value={formatNumberInput(form.principal)}
+              onChangeText={(text) => {
+                const locale = getLocale();
+                const cleaned = text.replace(/[^0-9.,]/g, '');
+                const normalized =
+                  locale === 'es'
+                    ? cleaned.replace(/\./g, '').replace(',', '.')
+                    : cleaned.replace(/,/g, '');
+                form.setPrincipal(normalized);
+                setPreviewTouched(true);
+              }}
+              placeholder="10000"
+              keyboardType="decimal-pad"
+              editable={!isReadOnly}
+              rightAddon="€"
+            />
+          </SheetSection>
 
-      <SheetSection label={t('finance.loan_interest_rate')}>
-        <Input
-          value={form.initialRate}
-          onChangeText={(text) => {
-            form.setInitialRate(text);
-            setPreviewTouched(true);
-          }}
-          placeholder="5"
-          keyboardType="decimal-pad"
-          editable={!isReadOnly}
-          rightAddon="%"
-        />
-      </SheetSection>
+          <SheetSection label={t('finance.loan_interest_rate')} labelStyle={labelStyle}>
+            <Input
+              value={form.initialRate}
+              onChangeText={(text) => {
+                form.setInitialRate(text);
+                setPreviewTouched(true);
+              }}
+              placeholder="5"
+              keyboardType="decimal-pad"
+              editable={!isReadOnly}
+              rightAddon="%"
+            />
+          </SheetSection>
 
-      <SheetSection label={t('finance.term_months')}>
-        <Input
-          value={form.termMonths}
-          onChangeText={(text) => {
-            form.setTermMonths(text);
-            setPreviewTouched(true);
-          }}
-          placeholder="60"
-          keyboardType="number-pad"
-          editable={!isReadOnly}
-        />
-      </SheetSection>
+          <SheetSection label={t('finance.term_months')} labelStyle={labelStyle}>
+            <Input
+              value={form.termMonths}
+              onChangeText={(text) => {
+                form.setTermMonths(text);
+                setPreviewTouched(true);
+              }}
+              placeholder="60"
+              keyboardType="number-pad"
+              editable={!isReadOnly}
+            />
+          </SheetSection>
 
-      <SheetSection label={t('finance.start_date')}>
-        <DatePickerField
-          value={form.startDate}
-          onChange={(value) => {
-            form.setStartDate(value);
-            setPreviewTouched(true);
-          }}
-          disabled={isReadOnly}
-        />
-      </SheetSection>
+          <SheetSection label={t('finance.start_date')} labelStyle={labelStyle}>
+            <DatePickerField
+              value={form.startDate}
+              onChange={(value) => {
+                form.setStartDate(value);
+                setPreviewTouched(true);
+              }}
+              disabled={isReadOnly}
+            />
+          </SheetSection>
 
-      <SheetSection label={t('finance.loan_payment_day')}>
-        <Input
-          value={form.paymentDay}
-          onChangeText={(text) => {
-            form.setPaymentDay(text);
-            setPreviewTouched(true);
-          }}
-          placeholder="1-31"
-          keyboardType="number-pad"
-          editable={!isReadOnly}
-        />
-      </SheetSection>
+          <SheetSection label={t('finance.loan_payment_day')} labelStyle={labelStyle}>
+            <Input
+              value={form.paymentDay}
+              onChangeText={(text) => {
+                form.setPaymentDay(text);
+                setPreviewTouched(true);
+              }}
+              placeholder="1-31"
+              keyboardType="number-pad"
+              editable={!isReadOnly}
+            />
+          </SheetSection>
+        </View>
 
-      <SheetSection label={t('finance.loan_type')}>
-        <ChipGroup<UseLoanFormReturn['rateType']>
-          options={RATE_TYPE_OPTIONS}
-          value={form.rateType}
-          onChange={(value) => form.setRateType(value)}
-          selectedTint={colors.actionEdit}
-        />
-      </SheetSection>
+        <SheetSection label={t('finance.loan_type')} labelStyle={labelStyle}>
+          <ChipGroup<UseLoanFormReturn['rateType']>
+            options={RATE_TYPE_OPTIONS}
+            value={form.rateType}
+            onChange={(value) => form.setRateType(value)}
+            selectedTint={colors.actionEdit}
+          />
+        </SheetSection>
 
       {showMixedMonths ? (
-        <SheetSection label={t('finance.loan_mixed_fixed_months')}>
+        <SheetSection label={t('finance.loan_mixed_fixed_months')} labelStyle={labelStyle}>
           <Input
             value={form.mixedFixedMonths}
             onChangeText={form.setMixedFixedMonths}
@@ -320,25 +472,23 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
       ) : null}
 
       {accounts && accounts.length > 0 ? (
-        <SheetSection label={t('finance.account')}>
-          <PickerField<string>
-            options={accounts.map((acc) => ({ value: acc.id, label: acc.name }))}
-            value={form.accountId}
-            onChange={(value) => form.setAccountId(value as any)}
+        <SheetSection label={t('finance.account')} labelStyle={labelStyle}>
+          <EntityPickerField
+            selectedLabel={selectedAccountLabel}
+            placeholder={t('finance.select_account')}
+            onPress={() => setShowAccountPicker(true)}
+            onClear={() => form.setAccountId(undefined as any)}
           />
         </SheetSection>
       ) : null}
 
       {categories && categories.length > 0 ? (
-        <SheetSection label={t('finance.category')}>
-          <PickerField<string>
-            options={categories.map((cat) => ({
-              value: cat.id,
-              label: cat.name,
-              depth: cat.depth ?? 0,
-            }))}
-            value={form.categoryId}
-            onChange={(value) => form.setCategoryId(value as any)}
+        <SheetSection label={t('finance.category')} labelStyle={labelStyle}>
+          <EntityPickerField
+            selectedLabel={selectedCategoryLabel}
+            placeholder={t('finance.select_category')}
+            onPress={() => setShowCategoryPicker(true)}
+            onClear={() => form.setCategoryId(undefined as any)}
           />
         </SheetSection>
       ) : null}
@@ -355,47 +505,21 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           opening the form must never trigger a silent
           recompute, only actual user-driven changes do. */}
       {preview && (previewTouched || !form.isEditing) ? (
-        <View
-          style={{
-            backgroundColor: colors.primarySoft,
-            borderRadius: tokens.radius.md,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            borderWidth: 1,
-            borderColor: colors.border,
-            alignItems: 'center',
-            gap: 2,
-            marginTop: 8,
-            marginBottom: 10,
-          }}
-        >
-          <Body style={{ fontWeight: '600', opacity: 0.9 }}>
+        <View style={cuotaStyle}>
+          <Body style={{ fontWeight: '600', color: colors.primary }}>
             {t('finance.loan_current_installment')}
           </Body>
-          <Body style={{ fontWeight: '700', fontSize: 18, color: colors.text }}>
+          <Body style={{ fontWeight: '800', fontSize: 22, color: colors.text }}>
             {formatCurrency(preview.regularInstallment)}
           </Body>
         </View>
       ) : null}
       {form.isEditing && !previewTouched && initialInstallment !== undefined ? (
-        <View
-          style={{
-            backgroundColor: colors.card,
-            borderRadius: tokens.radius.md,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            borderWidth: 1,
-            borderColor: colors.border,
-            alignItems: 'center',
-            gap: 2,
-            marginTop: 8,
-            marginBottom: 10,
-          }}
-        >
-          <Body style={{ fontWeight: '600', opacity: 0.9 }}>
+        <View style={cuotaStyle}>
+          <Body style={{ fontWeight: '600', color: colors.primary }}>
             {t('finance.loan_current_installment')}
           </Body>
-          <Body style={{ fontWeight: '700', fontSize: 18, color: colors.text }}>
+          <Body style={{ fontWeight: '800', fontSize: 22, color: colors.text }}>
             {formatCurrency(initialInstallment)}
           </Body>
         </View>
@@ -521,5 +645,49 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
         </View>
       ) : null}
     </Sheet>
+
+      <PickerSheet<Id<'finance_categories'>>
+        visible={showCategoryPicker}
+        onClose={() => setShowCategoryPicker(false)}
+        title={t('finance.category')}
+        options={mergedCategoryOptions}
+        value={form.categoryId as Id<'finance_categories'> | undefined}
+        onChange={(value) => {
+          form.setCategoryId(value as any);
+          setShowCategoryPicker(false);
+        }}
+        addLabel={categories && categories.length > 0 ? `+ ${t('finance.add_category')}` : undefined}
+        onAddNew={categories && categories.length > 0 ? handleAddNewCategory : undefined}
+      />
+
+      <PickerSheet<Id<'finance_accounts'>>
+        visible={showAccountPicker}
+        onClose={() => setShowAccountPicker(false)}
+        title={t('finance.account')}
+        options={mergedAccountOptions}
+        value={form.accountId as Id<'finance_accounts'> | undefined}
+        onChange={(value) => {
+          form.setAccountId(value as any);
+          setShowAccountPicker(false);
+        }}
+        addLabel={accounts && accounts.length > 0 ? `+ ${t('finance.add_account')}` : undefined}
+        onAddNew={accounts && accounts.length > 0 ? handleAddNewAccount : undefined}
+      />
+
+      <AccountFormModal
+        visible={showAccountForm}
+        onClose={handleAccountFormClose}
+        form={accountForm}
+        onSaved={handleAccountSaved}
+      />
+
+      <CategoryFormModal
+        visible={showCategoryForm}
+        onClose={handleCategoryFormClose}
+        form={categoryForm}
+        parentOptions={catParentOptions}
+        onSaved={handleCategorySaved}
+      />
+    </>
   );
 }

@@ -19,9 +19,9 @@ export const MODAL_FOOTER_TOP_PADDING = 10;
 
 export const MODAL_TITLE_STYLE = {
   marginBottom: 0,
-  fontSize: 28,
-  lineHeight: 32,
-  fontWeight: '700' as const,
+  fontSize: 30,
+  lineHeight: 36,
+  fontWeight: '800' as const,
 };
 
 export const MODAL_SUBTITLE_STYLE = {

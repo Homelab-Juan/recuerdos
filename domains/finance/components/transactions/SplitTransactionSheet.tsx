@@ -1,7 +1,9 @@
+import { useViewer } from '@/hooks/useViewer';
 import { t } from "@/i18n";
 import { type Id } from "@/lib/convex/queries";
 import { Body, Button, Input } from "@/ui/components";
-import { PickerField } from "@/ui/components/sheets/PickerField";
+import { EntityPickerField } from "@/ui/components/sheets/EntityPickerField";
+import { PickerSheet } from "@/ui/components/sheets/PickerSheet";
 import { Sheet } from "@/ui/components/sheets/Sheet";
 import { SheetSection } from "@/ui/components/sheets/SheetSection";
 import { useTheme } from "@/ui/theme";
@@ -9,14 +11,12 @@ import { Trash2 } from "lucide-react-native";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { useCategoryForm } from "../../hooks/useCategoryForm";
+import { useSplitItems, useSplitTransaction, SplitConflictError } from "../../hooks/useSplitTransaction";
+import type { SplitInputItem } from "../../hooks/useSplitTransaction";
 import { formatFinanceTransactionAmount } from "../../utils";
 import { FinanceAmountField } from "../forms/FinanceAmountField";
-import {
-  SplitConflictError,
-  useSplitItems,
-  useSplitTransaction,
-  type SplitInputItem,
-} from "../../hooks/useSplitTransaction";
+import { CategoryFormModal } from "../forms/CategoryFormModal";
 
 const MAX_SPLIT_ITEMS = 50;
 const AMOUNT_TOLERANCE = 0.005;
@@ -103,6 +103,67 @@ export function SplitTransactionSheet({
   onSaved,
 }: SplitTransactionSheetProps) {
   const { colors } = useTheme();
+
+  // ── Inline category creation ──────────────────────────────────────
+  const viewer = useViewer();
+  const categoryForm = useCategoryForm(viewer?._id ?? null);
+  const categoryBaseOptions = React.useMemo(
+    () => parentCategories.map((c) => ({ value: c.id, label: c.name, depth: c.depth })),
+    [parentCategories],
+  );
+  const [categoryExtraOptions, setCategoryExtraOptions] = React.useState<
+    { value: Id<'finance_categories'>; label: string; depth: number }[]
+  >([]);
+  const mergedOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of categoryBaseOptions) seen.add(String(o.value));
+    const extras = categoryExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...categoryBaseOptions, ...extras];
+  }, [categoryBaseOptions, categoryExtraOptions]);
+  const catParentOptions = React.useMemo(
+    () => parentCategories.map((c) => ({ id: c.id, name: c.name })),
+    [parentCategories],
+  );
+
+  // Which draft line's category picker is open. Only one at a time.
+  const [pickingLineKey, setPickingLineKey] = React.useState<string | null>(null);
+  const pendingLineKeyRef = React.useRef<string | null>(null);
+  const [showCategoryForm, setShowCategoryForm] = React.useState(false);
+  const categoryJustSavedRef = React.useRef(false);
+
+  const handleAddNewCategory = React.useCallback(() => {
+    // Save which line we were picking for, so we can auto-select after creation
+    setPickingLineKey((prev) => {
+      pendingLineKeyRef.current = prev;
+      return null;
+    });
+    requestAnimationFrame(() => setShowCategoryForm(true));
+  }, []);
+
+  const handleCategoryFormClose = React.useCallback(() => {
+    setShowCategoryForm(false);
+    if (!categoryJustSavedRef.current && pendingLineKeyRef.current) {
+      setPickingLineKey(pendingLineKeyRef.current);
+    }
+    categoryJustSavedRef.current = false;
+  }, []);
+
+  const handleCategorySaved = React.useCallback(
+    (item: { id: Id<'finance_categories'>; name: string }) => {
+      categoryJustSavedRef.current = true;
+      const newOpt = { value: item.id, label: item.name, depth: 0 };
+      setCategoryExtraOptions((prev) => [...prev, newOpt]);
+      const lineKey = pendingLineKeyRef.current;
+      if (lineKey) {
+        setDrafts((prev) =>
+          prev.map((d) => (d.key === lineKey ? { ...d, categoryId: item.id } : d)),
+        );
+      }
+      setShowCategoryForm(false);
+    },
+    [],
+  );
+
   const items = useSplitItems(visible ? parent.id : null);
   const isEditing = (items?.length ?? 0) > 0;
   const { splitTransaction, updateSplitTransaction, unSplitTransaction } = useSplitTransaction();
@@ -245,102 +306,126 @@ export function SplitTransactionSheet({
   const subtitle = `${parent.accountName} · ${parent.dayKey} · ${formatAmountForRemaining(parent.amount)}`;
 
   return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      mode="edit"
-      title={title}
-      subtitle={subtitle}
-      error={error}
-      footerActions={{
-        cancel: { onPress: onClose },
-        save: { onPress: () => void handleSave(), label: t("common.save"), disabled: !canSubmit || isSubmitting, loading: isSubmitting },
-        ...(isEditing
-          ? {
-              destructive: {
-                onPress: () => void handleUnSplit(),
-                label: t("finance.un_split"),
-                disabled: isSubmitting,
-              },
-            }
-          : {}),
-      }}
-    >
-      <SheetSection label={t("finance.amount").toUpperCase()}>
-        <Body color="subtext" style={styles.parentAmount}>
-          {formatAmountForRemaining(parent.amount)} · {parent.name ?? t("finance.transaction_singular")}
-        </Body>
-      </SheetSection>
-
-      {drafts.map((d, index) => (
-        <SheetSection
-          key={d.key}
-          label={`${t("finance.amount").toUpperCase()} · ${index + 1}`}
-        >
-          <FinanceAmountField
-            value={d.amountText}
-            onChangeText={(text) => updateDraft(d.key, { amountText: text })}
-          />
-          <PickerField<Id<"finance_categories">>
-            options={parentCategories.map((c) => ({ value: c.id, label: c.name, depth: c.depth }))}
-            value={d.categoryId}
-            onChange={(value) => updateDraft(d.key, { categoryId: value as Id<"finance_categories"> | undefined })}
-            placeholder={t("finance.split_line_category_placeholder")}
-          />
-          <Input
-            value={d.note}
-            onChangeText={(text) => updateDraft(d.key, { note: text })}
-            placeholder={t("finance.split_line_note_placeholder")}
-            placeholderTextColor={colors.subtext}
-          />
-          {drafts.length > 2 ? (
-            <Pressable
-              onPress={() => removeLine(d.key)}
-              style={({ pressed }) => [styles.deleteLine, { opacity: pressed ? 0.6 : 1 }]}
-              accessibilityLabel={t("finance.split_delete_line")}
-            >
-              <Trash2 size={16} color={colors.danger ?? colors.text} />
-              <Body color="danger" style={styles.deleteLineLabel}>
-                {t("finance.split_delete_line")}
-              </Body>
-            </Pressable>
-          ) : null}
-        </SheetSection>
-      ))}
-
-      <View style={styles.addRow}>
-        <Button
-          label={t("finance.split_add_line")}
-          variant="standard"
-          fullWidth={false}
-          onPress={addLine}
-          disabled={drafts.length >= MAX_SPLIT_ITEMS}
-        />
-      </View>
-
-      <SheetSection label={t("finance.split_distribute_remaining").toUpperCase()}>
-        <View style={styles.remainingRow}>
-          <Body
-            color={isBalanced ? "success" : "danger"}
-            style={styles.remainingLabel}
-          >
-            {t("finance.split_remaining").replace("{amount}", formatAmountForRemaining(remaining))}
+    <>
+      <Sheet
+        visible={visible}
+        onClose={onClose}
+        mode="edit"
+        title={title}
+        subtitle={subtitle}
+        error={error}
+        footerActions={{
+          cancel: { onPress: onClose },
+          save: { onPress: () => void handleSave(), label: t("common.save"), disabled: !canSubmit || isSubmitting, loading: isSubmitting },
+          ...(isEditing
+            ? {
+                destructive: {
+                  onPress: () => void handleUnSplit(),
+                  label: t("finance.un_split"),
+                  disabled: isSubmitting,
+                },
+              }
+            : {}),
+        }}
+      >
+        <SheetSection label={t("finance.amount").toUpperCase()}>
+          <Body color="subtext" style={styles.parentAmount}>
+            {formatAmountForRemaining(parent.amount)} · {parent.name ?? t("finance.transaction_singular")}
           </Body>
+        </SheetSection>
+
+        {drafts.map((d, index) => (
+          <SheetSection
+            key={d.key}
+            label={`${t("finance.amount").toUpperCase()} · ${index + 1}`}
+          >
+            <FinanceAmountField
+              value={d.amountText}
+              onChangeText={(text) => updateDraft(d.key, { amountText: text })}
+            />
+            <EntityPickerField
+              selectedLabel={d.categoryId ? (mergedOptions.find((o) => o.value === d.categoryId)?.label ?? null) : null}
+              placeholder={t("finance.split_line_category_placeholder")}
+              onPress={() => setPickingLineKey(d.key)}
+              onClear={() => updateDraft(d.key, { categoryId: undefined })}
+            />
+            <Input
+              value={d.note}
+              onChangeText={(text) => updateDraft(d.key, { note: text })}
+              placeholder={t("finance.split_line_note_placeholder")}
+              placeholderTextColor={colors.subtext}
+            />
+            {drafts.length > 2 ? (
+              <Pressable
+                onPress={() => removeLine(d.key)}
+                style={({ pressed }) => [styles.deleteLine, { opacity: pressed ? 0.6 : 1 }]}
+                accessibilityLabel={t("finance.split_delete_line")}
+              >
+                <Trash2 size={16} color={colors.danger ?? colors.text} />
+                <Body color="danger" style={styles.deleteLineLabel}>
+                  {t("finance.split_delete_line")}
+                </Body>
+              </Pressable>
+            ) : null}
+          </SheetSection>
+        ))}
+
+        <View style={styles.addRow}>
           <Button
-            label={t("finance.split_distribute_remaining")}
+            label={t("finance.split_add_line")}
             variant="standard"
             fullWidth={false}
-            onPress={handleAutoDistribute}
-            disabled={drafts.length < 2}
+            onPress={addLine}
+            disabled={drafts.length >= MAX_SPLIT_ITEMS}
           />
         </View>
-        {Math.abs(remaining) > AMOUNT_TOLERANCE ? (
-          <Body color="subtext" style={styles.helpText}>
-            {t("finance.split_sum_mismatch")}
-          </Body>
-        ) : null}
-      </SheetSection>
-    </Sheet>
+
+        <SheetSection label={t("finance.split_distribute_remaining").toUpperCase()}>
+          <View style={styles.remainingRow}>
+            <Body
+              color={isBalanced ? "success" : "danger"}
+              style={styles.remainingLabel}
+            >
+              {t("finance.split_remaining").replace("{amount}", formatAmountForRemaining(remaining))}
+            </Body>
+            <Button
+              label={t("finance.split_distribute_remaining")}
+              variant="standard"
+              fullWidth={false}
+              onPress={handleAutoDistribute}
+              disabled={drafts.length < 2}
+            />
+          </View>
+          {Math.abs(remaining) > AMOUNT_TOLERANCE ? (
+            <Body color="subtext" style={styles.helpText}>
+              {t("finance.split_sum_mismatch")}
+            </Body>
+          ) : null}
+        </SheetSection>
+      </Sheet>
+
+      <PickerSheet<Id<"finance_categories">>
+        visible={pickingLineKey !== null}
+        onClose={() => setPickingLineKey(null)}
+        title={t("finance.category")}
+        options={mergedOptions}
+        value={drafts.find((d) => d.key === pickingLineKey)?.categoryId}
+        onChange={(value) => {
+          if (pickingLineKey) updateDraft(pickingLineKey, { categoryId: value });
+          setPickingLineKey(null);
+        }}
+        addLabel={`+ ${t("finance.add_category")}`}
+        onAddNew={handleAddNewCategory}
+      />
+
+      <CategoryFormModal
+        visible={showCategoryForm}
+        onClose={handleCategoryFormClose}
+        form={categoryForm}
+        parentOptions={catParentOptions}
+        onSaved={handleCategorySaved}
+      />
+    </>
   );
 }
 

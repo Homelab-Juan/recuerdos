@@ -25,9 +25,10 @@ type CategoryFormModalProps = {
   parentOptions: CategoryOption[];
   onEditSubcategory?: (categoryId: Id<'finance_categories'>) => void;
   onAddSubcategory?: () => void;
+  onSaved?: (category: { id: Id<'finance_categories'>; name: string }) => void;
 };
 
-export function CategoryFormModal({ visible, onClose, form, parentOptions, onEditSubcategory, onAddSubcategory }: CategoryFormModalProps) {
+export function CategoryFormModal({ visible, onClose, form, parentOptions, onEditSubcategory, onAddSubcategory, onSaved }: CategoryFormModalProps) {
   const { colors } = useTheme();
   const isReadOnly = form.isEditing && !form.isOwned;
   const showDelete = form.isEditing && form.isOwned;
@@ -73,7 +74,12 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
           ? {}
           : {
               save: {
-                onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
+                onPress: () => void form.handleSubmit().then((result) => {
+                  if (result) {
+                    onSaved?.({ id: result.id, name: form.name });
+                    onClose();
+                  }
+                }),
                 label: form.isEditing ? t('common.save') : t('common.create'),
                 disabled: form.isSubmitting,
               },

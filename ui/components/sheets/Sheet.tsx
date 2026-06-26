@@ -81,7 +81,7 @@ export function Sheet(props: SheetProps) {
 
   const bodyContentContainerStyle = React.useMemo(
     () => ({
-      gap: 16,
+      gap: 20,
       padding: props.bodyPadding ?? 16,
     }),
     [props.bodyPadding],

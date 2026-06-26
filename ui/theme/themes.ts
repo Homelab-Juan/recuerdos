@@ -13,6 +13,7 @@ export type ThemeColors = {
   background: string;
   card: string;
   cardAlt?: string;
+  inputBg: string;
   border: string;
   navbar: string;
   text: string;
@@ -65,6 +66,7 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       background: V.cream,
       card: V.creamLight,
       cardAlt: V.creamDark,
+      inputBg: '#EDE8DC',
       border: V.gold,
       navbar: V.creamLight,
       text: V.text,
@@ -92,6 +94,7 @@ export const themes: Record<ThemeName, ThemeDefinition> = {
       background: M.surface,
       card: M.surfaceContainerLow,
       cardAlt: M.surfaceContainer,
+      inputBg: '#F0EFEC',
       border: M.outlineVariant,
       navbar: M.surfaceBright,
       text: M.onSurface,

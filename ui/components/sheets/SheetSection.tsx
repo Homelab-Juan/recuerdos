@@ -1,6 +1,7 @@
-import { Micro } from '@/ui/components/Typography';
+import { Body, Caption } from '@/ui/components/Typography';
+import { useTheme } from '@/ui/theme';
 import React from 'react';
-import { View, type ViewStyle } from 'react-native';
+import { View, type TextStyle, type ViewStyle } from 'react-native';
 
 import { SHEET_FIELD_GAP, SHEET_LABEL_LETTER_SPACING } from './tokens';
 
@@ -21,23 +22,32 @@ type SheetSectionProps = {
    * the gap between the label and its children.
    */
   topGap?: number;
+  /** Override label typography (deep-merged into the default Body style). */
+  labelStyle?: TextStyle;
   style?: ViewStyle;
 };
 
-export function SheetSection({ label, hint, children, gap, topGap, style }: SheetSectionProps) {
+export function SheetSection({ label, hint, children, gap, topGap, labelStyle, style }: SheetSectionProps) {
+  const { colors } = useTheme();
   return (
     <View style={[{ gap: gap ?? SHEET_FIELD_GAP, marginTop: topGap ?? 0 }, style]}>
       {label ? (
-        <Micro
-          style={{
-            letterSpacing: SHEET_LABEL_LETTER_SPACING,
-          }}
+        <Body
+          style={[
+            {
+              letterSpacing: SHEET_LABEL_LETTER_SPACING,
+              textTransform: 'uppercase',
+              fontWeight: '700',
+              color: colors.text,
+            },
+            labelStyle,
+          ]}
         >
           {label}
-        </Micro>
+        </Body>
       ) : null}
       {children}
-      {hint ? <Micro style={{ opacity: 0.8 }}>{hint}</Micro> : null}
+      {hint ? <Caption style={{ opacity: 0.8 }}>{hint}</Caption> : null}
     </View>
   );
 }

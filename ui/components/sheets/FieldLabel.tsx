@@ -1,4 +1,4 @@
-import { Micro } from '@/ui/components/Typography';
+import { Caption } from '@/ui/components/Typography';
 import React from 'react';
 
 import { SHEET_LABEL_LETTER_SPACING } from './tokens';
@@ -8,5 +8,5 @@ type FieldLabelProps = {
 };
 
 export function FieldLabel({ children }: FieldLabelProps) {
-  return <Micro style={{ letterSpacing: SHEET_LABEL_LETTER_SPACING }}>{children}</Micro>;
+  return <Caption style={{ letterSpacing: SHEET_LABEL_LETTER_SPACING }}>{children}</Caption>;
 }

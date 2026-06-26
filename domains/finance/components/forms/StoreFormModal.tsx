@@ -2,15 +2,17 @@ import { t } from '@/i18n';
 import { Body, Button, Input, SharedEditorModal } from '@/ui/components';
 import { Alert, useWindowDimensions, View } from 'react-native';
 
+import type { Id } from '@/lib/convex/queries';
 import type { UseStoreFormReturn } from '../../hooks/useStoreForm';
 
 type StoreFormModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseStoreFormReturn;
+  onSaved?: (store: { id: Id<'finance_stores'>; name: string }) => void;
 };
 
-export function StoreFormModal({ visible, onClose, form }: StoreFormModalProps) {
+export function StoreFormModal({ visible, onClose, form, onSaved }: StoreFormModalProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
   const verticalPadding = 12;
@@ -66,7 +68,12 @@ export function StoreFormModal({ visible, onClose, form }: StoreFormModalProps) 
               <Button
                 label={form.isEditing ? t('common.save') : t('common.create')}
                 variant="primary"
-                onPress={() => void form.handleSubmit().then((ok) => ok && onClose())}
+                onPress={() => void form.handleSubmit().then((result) => {
+                  if (result) {
+                    onSaved?.({ id: result.id, name: form.name });
+                    onClose();
+                  }
+                })}
                 disabled={form.isSubmitting}
                 fullWidth
               />

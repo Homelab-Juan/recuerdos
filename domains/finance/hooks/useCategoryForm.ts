@@ -48,7 +48,7 @@ export type UseCategoryFormReturn = {
   editingCategoryId: Id<'finance_categories'> | null;
   resetForm: () => void;
   loadForEditing: (category: CategoryFormData) => void;
-  handleSubmit: () => Promise<boolean>;
+  handleSubmit: () => Promise<{ id: Id<'finance_categories'> } | false | null>;
   handleDelete: () => Promise<boolean>;
 };
 
@@ -110,19 +110,19 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
           color: color ?? null,
         });
         resetForm();
-        return true;
+        return { id: editingCategoryId };
       }
 
-      await createCategoryMutation({
+      const result = await createCategoryMutation({
         name: name.trim(),
         ...(parentIds.length > 0 ? { parentIds } : {}),
         ...(color ? { color } : {}),
-      });
+      }) as { id: Id<'finance_categories'> };
       resetForm();
-      return true;
+      return result;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar la categoría');
-      return false;
+      return null;
     } finally {
       setIsSubmitting(false);
     }

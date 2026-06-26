@@ -49,7 +49,7 @@ export function ColorPickerField({
             borderRadius: 18,
             borderWidth: 2,
             borderColor: selected === undefined ? colors.primary : colors.border,
-            backgroundColor: colors.card,
+            backgroundColor: colors.inputBg,
             alignItems: 'center',
             justifyContent: 'center',
           }}

@@ -21,6 +21,7 @@ type AccountFormModalProps = {
   onClose: () => void;
   form: UseAccountFormReturn;
   availableAccounts?: AccountOption[];
+  onSaved?: (account: { id: Id<'finance_accounts'>; name: string }) => void;
 };
 
 const ACCOUNT_TYPE_OPTIONS = [
@@ -70,7 +71,7 @@ function buildTimezoneOptions(): ReadonlyArray<{ value: string; label: string }>
 
 const TIMEZONE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = buildTimezoneOptions();
 
-export function AccountFormModal({ visible, onClose, form, availableAccounts = [] }: AccountFormModalProps) {
+export function AccountFormModal({ visible, onClose, form, availableAccounts = [], onSaved }: AccountFormModalProps) {
   const { colors } = useTheme();
 
   const isReadOnly = form.isEditing && !form.isOwned;
@@ -109,7 +110,12 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
     return {
       ...base,
       save: {
-        onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
+        onPress: () => void form.handleSubmit().then((result) => {
+          if (result) {
+            onSaved?.({ id: result.id, name: form.name });
+            onClose();
+          }
+        }),
         label: form.isEditing ? t('common.save') : t('common.create'),
         // Phase E: disable save when the form has a
         // paymentDayError. The server will also reject the
@@ -119,7 +125,7 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
       },
       ...(destructiveAction ? { destructive: destructiveAction } : {}),
     };
-  }, [isReadOnly, showDelete, form.isDeleting, form.isSubmitting, form.isEditing, onClose, form, handleDeletePress, form.paymentDayError]);
+  }, [isReadOnly, showDelete, form.isDeleting, form.isSubmitting, form.isEditing, onClose, form, handleDeletePress, form.paymentDayError, onSaved]);
 
   return (
     <Sheet

@@ -1,20 +1,24 @@
+import { useViewer } from '@/hooks/useViewer';
 import { t } from "@/i18n";
 import type { Id } from "@/lib/convex/queries";
 import { Body, Input } from "@/ui/components";
 import { useTheme } from "@/ui/theme";
 import { ChipGroup } from "@/ui/components/sheets/ChipGroup";
 import { DatePickerField } from "@/ui/components/sheets/DatePickerField";
-import { PickerField } from "@/ui/components/sheets/PickerField";
+import { EntityPickerField } from "@/ui/components/sheets/EntityPickerField";
+import { PickerSheet } from "@/ui/components/sheets/PickerSheet";
 import { Sheet } from "@/ui/components/sheets/Sheet";
 import { SheetSection } from "@/ui/components/sheets/SheetSection";
 import React from "react";
 
+import { useCategoryForm } from "../../hooks/useCategoryForm";
 import type {
   BudgetRuleFormKind,
   UseBudgetRuleFormReturn,
 } from "../../hooks/useBudgetRuleForm";
 import type { UseEditBudgetRuleFormReturn } from "../../hooks/useEditBudgetRuleForm";
 import type { RecurringFrequency } from "../../hooks/useRecurringForm";
+import { CategoryFormModal } from "../forms/CategoryFormModal";
 
 export type BudgetRuleFormModalProps = {
   visible: boolean;
@@ -70,6 +74,58 @@ export function BudgetRuleFormModal({
     [categories],
   );
 
+  // ── Inline category creation ──────────────────────────────────────
+  const viewer = useViewer();
+  const categoryForm = useCategoryForm(viewer?._id ?? null);
+  const [categoryExtraOptions, setCategoryExtraOptions] = React.useState<
+    { value: Id<'finance_categories'>; label: string; depth: number }[]
+  >([]);
+  const mergedCategoryOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    for (const o of categoryOptions) seen.add(String(o.value));
+    const extras = categoryExtraOptions.filter((o) => !seen.has(String(o.value)));
+    return [...categoryOptions, ...extras];
+  }, [categoryOptions, categoryExtraOptions]);
+  const catParentOptions = React.useMemo(
+    () => categories.map((c) => ({ id: c.id, name: c.name })),
+    [categories],
+  );
+
+  const currentCategoryId =
+    "categoryId" in form && form.categoryId ? form.categoryId : undefined;
+  const selectedCategoryLabel = React.useMemo(() => {
+    if (!currentCategoryId) return null;
+    const found = mergedCategoryOptions.find((o) => o.value === currentCategoryId);
+    return found?.label ?? null;
+  }, [mergedCategoryOptions, currentCategoryId]);
+
+  const [showCategoryPicker, setShowCategoryPicker] = React.useState(false);
+  const [showCategoryForm, setShowCategoryForm] = React.useState(false);
+  const categoryJustSavedRef = React.useRef(false);
+
+  const handleAddNewCategory = React.useCallback(() => {
+    setShowCategoryPicker(false);
+    requestAnimationFrame(() => setShowCategoryForm(true));
+  }, []);
+
+  const handleCategoryFormClose = React.useCallback(() => {
+    setShowCategoryForm(false);
+    if (!categoryJustSavedRef.current) {
+      setShowCategoryPicker(true);
+    }
+    categoryJustSavedRef.current = false;
+  }, []);
+
+  const handleCategorySaved = React.useCallback(
+    (item: { id: Id<'finance_categories'>; name: string }) => {
+      categoryJustSavedRef.current = true;
+      setCategoryExtraOptions((prev) => [...prev, { value: item.id, label: item.name, depth: 0 }]);
+      (form as UseBudgetRuleFormReturn).setCategoryId(item.id);
+      setShowCategoryForm(false);
+    },
+    [form],
+  );
+
   const kindOptions = React.useMemo(
     () => [
       { value: "one_month" as const, label: t("finance.budget_kind_one_month") },
@@ -78,104 +134,123 @@ export function BudgetRuleFormModal({
     [],
   );
 
-  const currentCategoryId =
-    "categoryId" in form && form.categoryId ? form.categoryId : undefined;
   const currentKind: BudgetRuleFormKind = form.kind;
   const pillar = "pillar" in form ? form.pillar : undefined;
 
   return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      mode="edit"
-      title={isEdit ? t("finance.budget_rules_edit") : t("finance.budget_rules_add_fixed")}
-      error={form.error ?? null}
-      footerActions={{
-        cancel: { onPress: onClose },
-        save: {
-          onPress: () =>
-            void form.handleSubmit().then((ok) => {
-              if (ok) {
-                onSuccess?.();
-                onClose();
+    <>
+      <Sheet
+        visible={visible}
+        onClose={onClose}
+        mode="edit"
+        title={isEdit ? t("finance.budget_rules_edit") : t("finance.budget_rules_add_fixed")}
+        error={form.error ?? null}
+        footerActions={{
+          cancel: { onPress: onClose },
+          save: {
+            onPress: () =>
+              void form.handleSubmit().then((ok) => {
+                if (ok) {
+                  onSuccess?.();
+                  onClose();
+                }
+              }),
+            label: isEdit ? t("common.save") : t("common.create"),
+            disabled: form.isSubmitting,
+          },
+          ...(isEdit && onArchive && editForm
+            ? {
+                destructive: {
+                  onPress: () => void onArchive(),
+                  label: t("common.delete"),
+                  disabled: form.isSubmitting,
+                },
               }
-            }),
-          label: isEdit ? t("common.save") : t("common.create"),
-          disabled: form.isSubmitting,
-        },
-        ...(isEdit && onArchive && editForm
-          ? {
-              destructive: {
-                onPress: () => void onArchive(),
-                label: t("common.delete"),
-                disabled: form.isSubmitting,
-              },
-            }
-          : {}),
-      }}
-    >
-      {categoryOptions.length === 0 ? (
-        <SheetSection label={t("finance.budget_rules_choose_category")}>
-          <Body color="subtext">{t("finance.budget_rules_no_categories")}</Body>
-        </SheetSection>
-      ) : isEdit ? (
-        <SheetSection label={t("finance.budget_rules_choose_category")}>
-          <Body style={{ fontWeight: '600' }}>
-            {categoryOptions.find((c) => c.value === currentCategoryId)?.label ?? ''}
-          </Body>
-        </SheetSection>
-      ) : (
-        <SheetSection label={t("finance.budget_rules_choose_category")}>
-          <PickerField<Id<"finance_categories">>
-            options={categoryOptions}
-            value={currentCategoryId}
-            onChange={(value) => {
-              (form as UseBudgetRuleFormReturn).setCategoryId(value as Id<"finance_categories"> | undefined);
-            }}
+            : {}),
+        }}
+      >
+        {isEdit ? (
+          <SheetSection label={t("finance.budget_rules_choose_category")}>
+            <Body style={{ fontWeight: '600' }}>
+              {mergedCategoryOptions.find((c) => c.value === currentCategoryId)?.label ?? ''}
+            </Body>
+          </SheetSection>
+        ) : (
+          <SheetSection label={t("finance.budget_rules_choose_category")}>
+            <EntityPickerField
+              selectedLabel={selectedCategoryLabel}
+              placeholder={t("finance.budget_rules_choose_category")}
+              onPress={() => setShowCategoryPicker(true)}
+              onClear={() => (form as UseBudgetRuleFormReturn).setCategoryId(undefined)}
+            />
+          </SheetSection>
+        )}
+
+        <SheetSection label={t("finance.amount")}>
+          <Input
+            value={form.amount}
+            onChangeText={form.setAmount}
+            placeholder={t("finance.budget_rules_amount_placeholder")}
+            keyboardType="decimal-pad"
           />
         </SheetSection>
-      )}
 
-      <SheetSection label={t("finance.amount")}>
-        <Input
-          value={form.amount}
-          onChangeText={form.setAmount}
-          placeholder={t("finance.budget_rules_amount_placeholder")}
-          keyboardType="decimal-pad"
+        {pillar === "income" || pillar === "expense" ? (
+          <SheetSection label={t("finance.budget_kind_label")}>
+            <ChipGroup<BudgetRuleFormKind>
+              options={kindOptions}
+              value={currentKind}
+              onChange={(value) => form.setKind(value)}
+              selectedTint={colors.primary}
+            />
+          </SheetSection>
+        ) : null}
+
+        {currentKind === "fixed" ? (
+          <SheetSection label={t("finance.frequency")}>
+            <ChipGroup<RecurringFrequency>
+              options={FREQUENCY_OPTIONS}
+              value={form.frequency}
+              onChange={(value) => form.setFrequency(value)}
+              selectedTint={colors.primary}
+            />
+          </SheetSection>
+        ) : null}
+
+        {currentKind === "fixed" && form.frequency === "yearly" && "monthOfYearDayKey" in form ? (
+          <SheetSection label={t("finance.month_of_year")}>
+            <DatePickerField
+              value={form.monthOfYearDayKey}
+              onChange={(dayKey) => form.setMonthOfYearDayKey(dayKey)}
+              placeholder={t("finance.select_month")}
+            />
+          </SheetSection>
+        ) : null}
+      </Sheet>
+
+      {!isEdit ? (
+        <PickerSheet<Id<"finance_categories">>
+          visible={showCategoryPicker}
+          onClose={() => setShowCategoryPicker(false)}
+          title={t("finance.category")}
+          options={mergedCategoryOptions}
+          value={currentCategoryId}
+          onChange={(value) => {
+            (form as UseBudgetRuleFormReturn).setCategoryId(value as Id<"finance_categories"> | undefined);
+            setShowCategoryPicker(false);
+          }}
+          addLabel={`+ ${t("finance.add_category")}`}
+          onAddNew={handleAddNewCategory}
         />
-      </SheetSection>
-
-      {pillar === "income" || pillar === "expense" ? (
-        <SheetSection label={t("finance.budget_kind_label")}>
-          <ChipGroup<BudgetRuleFormKind>
-            options={kindOptions}
-            value={currentKind}
-            onChange={(value) => form.setKind(value)}
-            selectedTint={colors.primary}
-          />
-        </SheetSection>
       ) : null}
 
-      {currentKind === "fixed" ? (
-        <SheetSection label={t("finance.frequency")}>
-          <ChipGroup<RecurringFrequency>
-            options={FREQUENCY_OPTIONS}
-            value={form.frequency}
-            onChange={(value) => form.setFrequency(value)}
-            selectedTint={colors.primary}
-          />
-        </SheetSection>
-      ) : null}
-
-      {currentKind === "fixed" && form.frequency === "yearly" && "monthOfYearDayKey" in form ? (
-        <SheetSection label={t("finance.month_of_year")}>
-          <DatePickerField
-            value={form.monthOfYearDayKey}
-            onChange={(dayKey) => form.setMonthOfYearDayKey(dayKey)}
-            placeholder={t("finance.select_month")}
-          />
-        </SheetSection>
-      ) : null}
-    </Sheet>
+      <CategoryFormModal
+        visible={showCategoryForm}
+        onClose={handleCategoryFormClose}
+        form={categoryForm}
+        parentOptions={catParentOptions}
+        onSaved={handleCategorySaved}
+      />
+    </>
   );
 }
