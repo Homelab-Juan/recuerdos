@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useState } from 'react';
 
 import { useViewer } from '@/shared/hooks/useViewer';
@@ -169,7 +170,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
       resetForm();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo eliminar');
+      setError(resolveErrorMessage(err));
       return false;
     } finally {
       setIsDeleting(false);
@@ -266,7 +267,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
       resetForm();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar');
+      setError(resolveErrorMessage(err));
       return false;
     } finally {
       setIsSubmitting(false);

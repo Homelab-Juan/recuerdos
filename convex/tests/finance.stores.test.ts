@@ -104,7 +104,7 @@ describe("finance/stores CRUD", () => {
 
     await expect(
       asUser.mutation(api.finance.stores.createStore, { name: "  " }),
-    ).rejects.toThrow(/El nombre es obligatorio/);
+    ).rejects.toThrow(/finance_name_required/);
   });
 
   it("rejects an update from a non-owner", async () => {
@@ -123,7 +123,7 @@ describe("finance/stores CRUD", () => {
         storeId: created.id,
         name: "Hijacked",
       }),
-    ).rejects.toThrow(/Elemento no encontrado/);
+    ).rejects.toThrow(/not_found/);
 
     const stores = await asUser.query(api.finance.stores.listStores, {
       scope: "personal",

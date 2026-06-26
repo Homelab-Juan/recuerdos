@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
@@ -15,7 +15,7 @@ import { loadUserVisibleStoreIds } from "./visibilityLoader";
 function normalizeName(value: string): string {
   const name = value.trim();
   if (!name) {
-    throw new Error("El nombre es obligatorio");
+    throw new ConvexError({ code: "finance_name_required" });
   }
   return name;
 }
@@ -33,7 +33,7 @@ function assertUserHasAccess(
 ): void {
   if (record.userId === userId) return;
   if (record.groupId && userGroupIds.includes(record.groupId)) return;
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 async function requireOwnedStore(
@@ -44,7 +44,7 @@ async function requireOwnedStore(
 ): Promise<Doc<"finance_stores">> {
   const store = await ctx.db.get(storeId);
   if (!store || store.isDeleted) {
-    throw new Error("Elemento no encontrado");
+    throw new ConvexError({ code: "not_found" });
   }
   assertUserHasAccess(store, userId, userGroupIds);
   return store;
@@ -209,7 +209,7 @@ export const updateStore = mutation({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const store = await requireAccessibleStore(ctx, userId, userGroupIds, args.storeId);
     if (args.groupId !== undefined && args.groupId !== store.groupId) {
-      throw new Error("No se permite mover tiendas entre scopes");
+      throw new ConvexError({ code: "finance_scope_move_forbidden" });
     }
 
     await ctx.db.patch(store._id, {

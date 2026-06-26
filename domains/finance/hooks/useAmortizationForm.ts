@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useState } from 'react';
 
 import { useConvexMutation } from '@/lib/convex/mutations';
@@ -101,7 +102,7 @@ export function useAmortizationForm(
       resetForm();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo registrar la amortización');
+      setError(resolveErrorMessage(err));
       return false;
     } finally {
       setIsSubmitting(false);

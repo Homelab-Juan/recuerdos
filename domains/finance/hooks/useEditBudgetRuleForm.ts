@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useEffect, useState } from "react";
 
 import { useConvexMutation } from "@/lib/convex/mutations";
@@ -210,7 +211,7 @@ export function useEditBudgetRuleForm(
       }
       return true;
     } catch (e) {
-      const message = e instanceof Error ? e.message : "No se pudo guardar";
+      const message = resolveErrorMessage(e);
       setError(message);
       return false;
     } finally {
@@ -226,7 +227,7 @@ export function useEditBudgetRuleForm(
       await archiveRule({ ruleId: rule.ruleId });
       return true;
     } catch (e) {
-      const message = e instanceof Error ? e.message : "No se pudo eliminar";
+      const message = resolveErrorMessage(e);
       setError(message);
       return false;
     } finally {

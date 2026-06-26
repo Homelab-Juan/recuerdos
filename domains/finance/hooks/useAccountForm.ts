@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 
 import { useViewer } from '@/shared/hooks/useViewer';
 import { useConvexMutation } from '@/lib/convex/mutations';
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { api, type Id } from '@/lib/convex/queries';
 import { isPaymentDayBeforeResetDay, PAYMENT_DAY_BEFORE_RESET_DAY_KEY } from '@/lib/finance/cycleValidation';
 
@@ -183,7 +184,7 @@ export function useAccountForm(): UseAccountFormReturn {
       resetForm();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo eliminar la cuenta');
+      setError(resolveErrorMessage(err));
       return false;
     } finally {
       setIsDeleting(false);
@@ -301,7 +302,7 @@ export function useAccountForm(): UseAccountFormReturn {
       resetForm();
       return result;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar la cuenta');
+      setError(resolveErrorMessage(err));
       return null;
     } finally {
       setIsSubmitting(false);

@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
@@ -207,7 +207,7 @@ async function requireOwnedRecurring(
 ): Promise<Doc<"finance_recurring">> {
   const recurring = await ctx.db.get(recurringId);
   if (!recurring || recurring.isDeleted) {
-    throw new Error("Elemento no encontrado");
+    throw new ConvexError({ code: "not_found" });
   }
   // The recurring's own userId / groupId check (the grantee
   // who created it, or any group member).
@@ -229,7 +229,7 @@ async function requireOwnedRecurring(
       // not-found error below.
     }
   }
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 function readRecurringData(item: Doc<"finance_recurring">): FinanceRecurringData {
@@ -379,7 +379,7 @@ export const createRecurring = mutation({
 
     await requireAccessibleAccount(ctx, userId, userGroupIds, args.accountId);
     const recurringCat = await ctx.db.get(args.categoryId);
-    if (!recurringCat) throw new Error("Elemento no encontrado");
+    if (!recurringCat) throw new ConvexError({ code: "not_found" });
 
     const now = Date.now();
     const id = await ctx.db.insert("finance_recurring", {

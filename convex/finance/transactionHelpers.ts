@@ -1,5 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { ConvexError } from "convex/values";
 import {
     getScopedRows,
     matchesScope,
@@ -90,7 +91,7 @@ export async function requireOwnedItem(
   itemId: Id<"finance_accounts">,
 ): Promise<Doc<"finance_accounts">> {
   const item = await ctx.db.get(itemId);
-  if (!item || item.isDeleted) throw new Error("Elemento no encontrado");
+  if (!item || item.isDeleted) throw new ConvexError({ code: "not_found" });
   assertUserHasAccess(item, userId, userGroupIds);
   return item;
 }
@@ -121,7 +122,7 @@ export async function requireAccessibleAccount(
   accountId: Id<"finance_accounts">,
 ): Promise<SharedAccountAccess> {
   const account = await ctx.db.get(accountId);
-  if (!account || account.isDeleted) throw new Error("Elemento no encontrado");
+  if (!account || account.isDeleted) throw new ConvexError({ code: "not_found" });
 
   if (account.userId === userId) {
     return { account, isShared: false, ownerId: userId };
@@ -145,7 +146,7 @@ export async function requireAccessibleAccount(
     return { account, isShared: true, ownerId: account.userId };
   }
 
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 export async function requireOwnedCategory(
@@ -155,7 +156,7 @@ export async function requireOwnedCategory(
   categoryId: Id<"finance_categories">,
 ): Promise<Doc<"finance_categories">> {
   const category = await ctx.db.get(categoryId);
-  if (!category || category.isDeleted) throw new Error("Elemento no encontrado");
+  if (!category || category.isDeleted) throw new ConvexError({ code: "not_found" });
   assertUserHasAccess(category, userId, userGroupIds);
   return category;
 }
@@ -177,7 +178,7 @@ export async function requireAccessibleCategory(
   categoryId: Id<"finance_categories">,
 ): Promise<SharedCategoryAccess> {
   const category = await ctx.db.get(categoryId);
-  if (!category || category.isDeleted) throw new Error("Elemento no encontrado");
+  if (!category || category.isDeleted) throw new ConvexError({ code: "not_found" });
 
   if (category.userId === userId) {
     return { category, isShared: false, ownerId: userId };
@@ -201,7 +202,7 @@ export async function requireAccessibleCategory(
     return { category, isShared: true, ownerId: category.userId };
   }
 
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 export async function requireAccessibleStore(
@@ -211,7 +212,7 @@ export async function requireAccessibleStore(
   storeId: Id<"finance_stores">,
 ): Promise<Doc<"finance_stores">> {
   const store = await ctx.db.get(storeId);
-  if (!store || store.isDeleted) throw new Error("Elemento no encontrado");
+  if (!store || store.isDeleted) throw new ConvexError({ code: "not_found" });
 
   if (store.userId === userId) {
     return store;
@@ -237,7 +238,7 @@ export async function requireAccessibleStore(
     return store;
   }
 
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 export async function requireOwnedLoan(
@@ -247,7 +248,7 @@ export async function requireOwnedLoan(
   loanId: Id<"finance_loans">,
 ): Promise<Doc<"finance_loans">> {
   const loan = await ctx.db.get(loanId);
-  if (!loan || loan.isDeleted) throw new Error("Elemento no encontrado");
+  if (!loan || loan.isDeleted) throw new ConvexError({ code: "not_found" });
   assertUserHasAccess(loan, userId, userGroupIds);
   return loan;
 }
@@ -259,7 +260,7 @@ export async function requireOwnedSaving(
   savingId: Id<"finance_savings">,
 ): Promise<Doc<"finance_savings">> {
   const saving = await ctx.db.get(savingId);
-  if (!saving || saving.isDeleted) throw new Error("Elemento no encontrado");
+  if (!saving || saving.isDeleted) throw new ConvexError({ code: "not_found" });
   assertUserHasAccess(saving, userId, userGroupIds);
   return saving;
 }
@@ -271,7 +272,7 @@ export function assertUserHasAccess(
 ): void {
   if (record.userId === userId) return;
   if (record.groupId && userGroupIds.includes(record.groupId)) return;
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 /**
@@ -326,7 +327,7 @@ export async function assertUserCanWrite<
     ) {
       return row;
     }
-    throw new Error("Elemento no encontrado");
+    throw new ConvexError({ code: "not_found" });
   }
   // PR — dedicated budgets: a budget-root grant on the row's
   // owner exposes the row to the grantee. The cascade is
@@ -346,7 +347,7 @@ export async function assertUserCanWrite<
     if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
       return row;
     }
-    throw new Error("Elemento no encontrado");
+    throw new ConvexError({ code: "not_found" });
   }
   const grants = await ctx.db
     .query("social_share_grants")
@@ -358,7 +359,7 @@ export async function assertUserCanWrite<
     )
     .take(1);
   if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) return row;
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 /**

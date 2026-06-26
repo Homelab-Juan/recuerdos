@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useState } from 'react';
 
 import { useConvexMutation } from '@/lib/convex/mutations';
@@ -346,7 +347,7 @@ export function useTransactionForm(
       return result?.id ?? null;
     } catch (e) {
       devFinanceLog('form_submit_fail', { ms: Date.now() - t0, error: String(e) });
-      const errorMessage = e instanceof Error ? e.message : (typeof e === 'object' && e !== null && 'message' in e ? String(e.message) : 'Failed to save transaction');
+      const errorMessage = resolveErrorMessage(e);
       const userFriendlyMessage = errorMessage.includes('mismo scope')
         ? 'La cuenta y la categoría deben ser del mismo ámbito (personal o grupo)'
         : errorMessage.includes('no encontrado')
@@ -371,7 +372,7 @@ export function useTransactionForm(
       return formState.editingId;
     } catch (e) {
       devFinanceLog('form_delete_fail', { error: String(e) });
-      const errorMessage = e instanceof Error ? e.message : 'Failed to delete transaction';
+      const errorMessage = resolveErrorMessage(e);
       setError(errorMessage);
       return null;
     } finally {

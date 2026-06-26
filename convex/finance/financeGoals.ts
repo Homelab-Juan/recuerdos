@@ -15,7 +15,7 @@
 //   - estimatedGoalDayKey, if present, must be YYYY-MM-DD
 //   - userMonthlyPace, if present, must be > 0
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
@@ -47,7 +47,7 @@ function assertUserHasAccess(
 ): void {
   if (record.userId === userId) return;
   if (record.groupId && userGroupIds.includes(record.groupId)) return;
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 function pillarMatchesAccountType(

@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useState } from 'react';
 
 import { useViewer } from '@/shared/hooks/useViewer';
@@ -178,7 +179,7 @@ export function useLoanForm(): UseLoanFormReturn {
       resetForm();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo eliminar el préstamo');
+      setError(resolveErrorMessage(err));
       return false;
     } finally {
       setIsDeleting(false);
@@ -272,7 +273,7 @@ export function useLoanForm(): UseLoanFormReturn {
       resetForm();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar el préstamo');
+      setError(resolveErrorMessage(err));
       return false;
     } finally {
       setIsSubmitting(false);

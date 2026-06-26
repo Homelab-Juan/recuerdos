@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
@@ -11,7 +11,7 @@ import { requireAccessibleCategory } from "./transactionHelpers";
 function normalizeName(value: string): string {
   const name = value.trim();
   if (!name) {
-    throw new Error("El nombre es obligatorio");
+    throw new ConvexError({ code: "finance_name_required" });
   }
   return name;
 }
@@ -32,7 +32,7 @@ function assertUserHasAccess(
 ): void {
   if (record.userId === userId) return;
   if (record.groupId && userGroupIds.includes(record.groupId)) return;
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 function assertSameScope(
@@ -41,7 +41,7 @@ function assertSameScope(
   actualGroupId: Id<"finance_groups"> | undefined,
 ): void {
   if (expectedGroupId === actualGroupId) return;
-  throw new Error(`${entityLabel} debe pertenecer al mismo scope`);
+  throw new ConvexError({ code: "finance_same_scope_required" });
 }
 
 async function requireOwnedCategory(
@@ -52,7 +52,7 @@ async function requireOwnedCategory(
 ): Promise<Doc<"finance_categories">> {
   const category = await ctx.db.get(categoryId);
   if (!category || category.isDeleted) {
-    throw new Error("Elemento no encontrado");
+    throw new ConvexError({ code: "not_found" });
   }
   assertUserHasAccess(category, userId, userGroupIds);
   return category;
@@ -259,7 +259,7 @@ export const updateCategory = mutation({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const { category } = await requireAccessibleCategory(ctx, userId, userGroupIds, args.categoryId);
     if (args.groupId !== undefined && args.groupId !== category.groupId) {
-      throw new Error("No se permite mover categorias entre scopes");
+      throw new ConvexError({ code: "finance_scope_move_forbidden" });
     }
 
     let nextParentIds: Id<"finance_categories">[] | undefined = category.parentIds;
@@ -269,7 +269,7 @@ export const updateCategory = mutation({
       } else {
         const selfRef = args.parentIds.find((pid) => pid === category._id);
         if (selfRef) {
-          throw new Error("Una categoria no puede ser su propio padre");
+          throw new ConvexError({ code: "finance_category_self_parent" });
         }
         for (const parentId of args.parentIds) {
           const parent = await requireOwnedCategory(ctx, userId, userGroupIds, parentId);
@@ -277,7 +277,7 @@ export const updateCategory = mutation({
         }
         const hasCycle = await wouldCreateCycle(ctx, category._id, args.parentIds);
         if (hasCycle) {
-          throw new Error("La jerarquia de categorias no puede contener ciclos");
+          throw new ConvexError({ code: "finance_category_cycle" });
         }
         nextParentIds = args.parentIds;
       }
@@ -314,7 +314,7 @@ export const deleteCategory = mutation({
     );
 
     if (children.length > 0) {
-      throw new Error("No se puede eliminar una categoría con subcategorías. Elimina primero las subcategorías.");
+      throw new ConvexError({ code: "finance_category_has_subcategories" });
     }
 
     await ctx.db.patch(category._id, {

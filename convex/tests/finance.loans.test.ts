@@ -938,7 +938,7 @@ describe("finance.loans: createLoan", () => {
           rateType: "fixed",
           initialRate: 5,
         }),
-    ).rejects.toThrow(/Elemento no encontrado/);
+    ).rejects.toThrow(/not_found/);
   });
 
   it("ceils currentInstallment and firstInstallment to 2 decimal digits (Spanish bank convention)", async () => {

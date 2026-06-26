@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 
 import { useConvexMutation } from '@/lib/convex/mutations';
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { api, type Id } from '@/lib/convex/queries';
 
 // TODO(data-model): migrate parentIds: Id[] → parentId?: Id<"finance_categories">.
@@ -121,7 +122,7 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
       resetForm();
       return result;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar la categoría');
+      setError(resolveErrorMessage(err));
       return null;
     } finally {
       setIsSubmitting(false);
@@ -137,7 +138,7 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
       resetForm();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo eliminar la categoría');
+      setError(resolveErrorMessage(err));
       return false;
     } finally {
       setIsDeleting(false);

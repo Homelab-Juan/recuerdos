@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
@@ -52,7 +53,7 @@ function buildGrantRoot(accountId: Id<'finance_accounts'>): FinanceGrantRoot {
 
 function extractErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
+    return resolveErrorMessage(error);
   }
 
   return fallback;

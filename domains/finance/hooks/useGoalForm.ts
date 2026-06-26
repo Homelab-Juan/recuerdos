@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 
 import { useConvexMutation } from "@/lib/convex/mutations";
 import { api } from "@/lib/convex/queries";
+import { resolveErrorMessage } from "@/shared/utils/resolveErrorMessage";
 import { toDayKey } from "@/shared/utils/dateUtils";
 
 export type UseGoalFormReturn = {
@@ -85,8 +86,7 @@ export function useGoalForm(
       resetForm();
       return true;
     } catch (e) {
-      const message = e instanceof Error ? e.message : "No se pudo guardar";
-      setError(message);
+      setError(resolveErrorMessage(e));
       return false;
     } finally {
       setIsSubmitting(false);

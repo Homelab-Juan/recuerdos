@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 
 import { useViewer } from '@/shared/hooks/useViewer';
 import { useConvexMutation } from '@/lib/convex/mutations';
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { api, type Id } from '@/lib/convex/queries';
 
 type StoreFormData = {
@@ -82,7 +83,7 @@ export function useStoreForm(currentUserId?: Id<'users'> | null): UseStoreFormRe
       resetForm();
       return result;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar la tienda');
+      setError(resolveErrorMessage(err));
       return null;
     } finally {
       setIsSubmitting(false);
@@ -98,7 +99,7 @@ export function useStoreForm(currentUserId?: Id<'users'> | null): UseStoreFormRe
       resetForm();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo eliminar la tienda');
+      setError(resolveErrorMessage(err));
       return false;
     } finally {
       setIsDeleting(false);

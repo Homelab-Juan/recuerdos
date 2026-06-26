@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useState } from "react";
 
 import { useConvexMutation } from "@/lib/convex/mutations";
@@ -126,7 +127,7 @@ export function useBudgetRuleForm(
       resetForm();
       return true;
     } catch (e) {
-      const message = e instanceof Error ? e.message : "No se pudo guardar";
+      const message = resolveErrorMessage(e);
       setError(message);
       return false;
     } finally {

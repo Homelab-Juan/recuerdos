@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from "@/i18n";
 import { type Id } from "@/lib/convex/queries";
@@ -265,7 +266,7 @@ export function SplitTransactionSheet({
         onConflict(e.currentUpdatedAt);
         setError(t("finance.split_conflict_body"));
       } else if (e instanceof Error) {
-        setError(e.message);
+        setError(resolveErrorMessage(e));
       } else {
         setError(t("common.error_generic"));
       }
@@ -293,7 +294,7 @@ export function SplitTransactionSheet({
         onConflict(e.currentUpdatedAt);
         setError(t("finance.split_conflict_body"));
       } else if (e instanceof Error) {
-        setError(e.message);
+        setError(resolveErrorMessage(e));
       } else {
         setError(t("common.error_generic"));
       }

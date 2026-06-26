@@ -1,5 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
@@ -97,7 +97,7 @@ async function requireGoalOwnership(
 ): Promise<Doc<"trackerGoals">> {
   const goal = await ctx.db.get(goalId);
   if (!goal || goal.userId !== userId) {
-    throw new Error("Objetivo no encontrado");
+    throw new ConvexError({ code: "finance_goal_not_found" });
   }
   return goal;
 }
@@ -192,7 +192,7 @@ export const createGoal = mutation({
     const userId = await requireAuth(ctx);
 
     if (!(args.targetValue > 0)) {
-      throw new Error("El objetivo debe ser mayor que cero");
+      throw new ConvexError({ code: "finance_goal_amount_positive" });
     }
 
     const title = normalizeText(args.title, "El titulo");
@@ -244,7 +244,7 @@ export const updateGoal = mutation({
     }
     if (args.targetValue !== undefined) {
       if (!(args.targetValue > 0)) {
-        throw new Error("El objetivo debe ser mayor que cero");
+        throw new ConvexError({ code: "finance_goal_amount_positive" });
       }
       updates.targetValue = args.targetValue;
     }

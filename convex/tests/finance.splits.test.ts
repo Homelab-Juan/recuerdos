@@ -181,7 +181,7 @@ describe("splitTransaction", () => {
           { amount: 25, categoryId: categoryBooks },
         ],
       }),
-    ).rejects.toThrow(/no encontrado/i);
+    ).rejects.toThrow(/not_found/i);
   });
 
   it("rejects splitting a transfer or initial_balance transaction", async () => {

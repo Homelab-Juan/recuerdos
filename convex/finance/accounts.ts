@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
@@ -19,7 +19,7 @@ import {
 function normalizeName(value: string): string {
   const name = value.trim();
   if (!name) {
-    throw new Error("El nombre es obligatorio");
+    throw new ConvexError({ code: "finance_name_required" });
   }
   return name;
 }
@@ -29,7 +29,7 @@ const CLOSING_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 function validateClosingTime(value: string | undefined): void {
   if (value === undefined) return;
   if (!CLOSING_TIME_REGEX.test(value)) {
-    throw new Error("La hora de cierre debe tener el formato HH:mm (24h)");
+    throw new ConvexError({ code: "finance_time_format" });
   }
 }
 
@@ -38,7 +38,7 @@ function validateTimezone(value: string | undefined): void {
   try {
     new Intl.DateTimeFormat(undefined, { timeZone: value });
   } catch {
-    throw new Error("Zona horaria no válida");
+    throw new ConvexError({ code: "finance_timezone_invalid" });
   }
 }
 
@@ -103,7 +103,7 @@ function assertUserHasAccess(
 ): void {
   if (record.userId === userId) return;
   if (record.groupId && userGroupIds.includes(record.groupId)) return;
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 async function requireOwnedAccount(
@@ -114,7 +114,7 @@ async function requireOwnedAccount(
 ): Promise<Doc<"finance_accounts">> {
   const account = await ctx.db.get(accountId);
   if (!account || account.isDeleted) {
-    throw new Error("Elemento no encontrado");
+    throw new ConvexError({ code: "not_found" });
   }
   assertUserHasAccess(account, userId, userGroupIds);
   return account;
@@ -242,18 +242,18 @@ export const createAccount = mutation({
     if (args.groupId) {
       await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
     }
-    if (!ACCOUNT_TYPE_SET.has(args.type)) throw new Error("Tipo de cuenta invalido");
+    if (!ACCOUNT_TYPE_SET.has(args.type)) throw new ConvexError({ code: "finance_account_type_invalid" });
 
     if (args.type === "credit" && !args.parentAccountId) {
-      throw new Error("Las cuentas de crédito requieren una cuenta principal");
+      throw new ConvexError({ code: "finance_credit_needs_parent" });
     }
 
     if (args.paymentDay !== undefined && (args.paymentDay < 0 || args.paymentDay > 31)) {
-      throw new Error("El día de pago debe ser entre 1 y 31, o 0 para último día");
+      throw new ConvexError({ code: "finance_payment_day_range" });
     }
 
     if (args.resetDay !== undefined && (args.resetDay < 0 || args.resetDay > 31)) {
-      throw new Error("El día de reset debe ser entre 1 y 31, o 0 para último día");
+      throw new ConvexError({ code: "finance_reset_day_range" });
     }
 
     // Phase E: paymentDay must be >= resetDay (in the cycle's end
@@ -272,11 +272,11 @@ export const createAccount = mutation({
     }
 
     if (args.installmentMonths !== undefined && args.installmentMonths < 1) {
-      throw new Error("Los meses de pago a plazos deben ser al menos 1");
+      throw new ConvexError({ code: "finance_installment_months_min" });
     }
 
     if (args.interestRate !== undefined && args.interestRate < 0) {
-      throw new Error("El tipo de interés no puede ser negativo");
+      throw new ConvexError({ code: "finance_interest_negative" });
     }
 
     validateClosingTime(args.closingTime);
@@ -375,7 +375,7 @@ export const updateAccount = mutation({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const { account } = await requireAccessibleAccount(ctx, userId, userGroupIds, args.accountId);
     if (args.groupId !== undefined && args.groupId !== account.groupId) {
-      throw new Error("No se permite mover cuentas entre scopes");
+      throw new ConvexError({ code: "finance_scope_move_forbidden" });
     }
     const nextName = args.name !== undefined ? normalizeName(args.name) : account.name;
     const nextType = args.type ?? account.type;
@@ -390,15 +390,15 @@ export const updateAccount = mutation({
     const nextTimezone = args.timezone ?? account.timezone;
 
     if (nextType === "credit" && !nextParentAccountId) {
-      throw new Error("Las cuentas de crédito requieren una cuenta principal");
+      throw new ConvexError({ code: "finance_credit_needs_parent" });
     }
 
     if (nextPaymentDay !== undefined && (nextPaymentDay < 0 || nextPaymentDay > 31)) {
-      throw new Error("El día de pago debe ser entre 1 y 31, o 0 para último día");
+      throw new ConvexError({ code: "finance_payment_day_range" });
     }
 
     if (nextResetDay !== undefined && (nextResetDay < 0 || nextResetDay > 31)) {
-      throw new Error("El día de reset debe ser entre 1 y 31, o 0 para último día");
+      throw new ConvexError({ code: "finance_reset_day_range" });
     }
 
     // Phase E: see the matching block in createAccount above.
@@ -412,11 +412,11 @@ export const updateAccount = mutation({
     }
 
     if (nextInstallmentMonths !== undefined && nextInstallmentMonths < 1) {
-      throw new Error("Los meses de pago a plazos deben ser al menos 1");
+      throw new ConvexError({ code: "finance_installment_months_min" });
     }
 
     if (nextInterestRate !== undefined && nextInterestRate < 0) {
-      throw new Error("El tipo de interés no puede ser negativo");
+      throw new ConvexError({ code: "finance_interest_negative" });
     }
 
     validateClosingTime(nextClosingTime);

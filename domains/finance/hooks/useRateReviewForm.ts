@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useState } from 'react';
 
 import { useConvexMutation } from '@/lib/convex/mutations';
@@ -57,7 +58,7 @@ export function useRateReviewForm(loanId: Id<'finance_loans'>): UseRateReviewFor
       resetForm();
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo registrar la revisión');
+      setError(resolveErrorMessage(err));
       return false;
     } finally {
       setIsSubmitting(false);

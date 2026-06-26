@@ -21,7 +21,7 @@
 // must NOT silently inherit whatever the recurring's category
 // happens to be today.
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, mutation, query } from "../_generated/server";
@@ -70,7 +70,7 @@ async function requireOwnedLoan(
 ): Promise<Doc<"finance_loans">> {
   const loan = await ctx.db.get(loanId);
   if (!loan || loan.isDeleted) {
-    throw new Error("Elemento no encontrado");
+    throw new ConvexError({ code: "not_found" });
   }
   if (loan.userId === userId) return loan;
   if (loan.groupId && userGroupIds.includes(loan.groupId)) return loan;
@@ -91,7 +91,7 @@ async function requireOwnedLoan(
       // not-found error below.
     }
   }
-  throw new Error("Elemento no encontrado");
+  throw new ConvexError({ code: "not_found" });
 }
 
 /**
@@ -1549,7 +1549,7 @@ export const dismissLoanNotification = mutation({
     const userId = await requireAuth(ctx);
     const n = await ctx.db.get(args.notificationId);
     if (!n) throw new Error("Notificación no encontrada");
-    if (n.userId !== userId) throw new Error("Elemento no encontrado");
+    if (n.userId !== userId) throw new ConvexError({ code: "not_found" });
     await ctx.db.patch(n._id, { dismissedAt: Date.now() });
     return { ok: true };
   },
