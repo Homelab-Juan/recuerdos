@@ -1,4 +1,5 @@
 export * from './components';
+export { FINANCE_NAV_ITEMS } from './constants/navItems';
 export { FinanceScopeProvider } from './context/FinanceScopeProvider';
 export { devFinanceLog } from './devLog';
 export { FinanceShell } from './FinanceShell';

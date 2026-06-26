@@ -4,11 +4,9 @@ import {
   HeaderMenuButton,
   HeaderRightActions,
 } from '@/components/layout/Header';
-import {
-  FINANCE_NAV_ITEMS,
-  HEALTH_NAV_ITEMS,
-  WORKOUT_NAV_ITEMS,
-} from '@/lib/navigation';
+import { FINANCE_NAV_ITEMS } from '@/domains/finance';
+import { HEALTH_NAV_ITEMS } from '@/domains/health';
+import { WORKOUT_NAV_ITEMS } from '@/domains/workouts';
 import { BottomNav } from '@/shared/ui/components/BottomNav';
 import { useTheme } from '@/shared/ui/theme';
 import { themes } from '@/shared/ui/theme/themes';

@@ -81,8 +81,8 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).not.toContain('CuentasTabContent');
   });
 
-  it('lib/navigation.ts dropped /finance/planificacion and /finance/cuentas', () => {
-    const src = read('lib/navigation.ts');
+  it('finance nav items dropped /finance/planificacion and /finance/cuentas', () => {
+    const src = read('domains/finance/constants/navItems.ts');
     expect(src).not.toContain("/finance/planificacion");
     expect(src).not.toContain("/finance/cuentas");
     expect(src).toContain("/finance/presupuesto");
