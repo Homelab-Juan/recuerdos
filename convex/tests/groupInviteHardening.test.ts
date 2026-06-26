@@ -81,7 +81,7 @@ describe("group invite hardening", () => {
       asUser(t, userB).mutation(api.social.groups.redeemGroupInviteToken, {
         token: `${inviteToken}x`,
       }),
-    ).rejects.toThrow("Invite token is invalid");
+    ).rejects.toThrow("social_invite_token_invalid");
   });
 
   it("redeems invite tokens once and rejects replay attempts", async () => {

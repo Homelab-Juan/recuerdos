@@ -74,7 +74,7 @@ describe("friendship mutations", () => {
       sender.mutation(api.social.friendRequests.sendFriendRequest, {
         toUserId: userA,
       }),
-    ).rejects.toThrow("Cannot send a friend request to yourself");
+    ).rejects.toThrow(/social_friend_request_self/);
   });
 
   it("prevents duplicate active requests", async () => {
@@ -137,7 +137,7 @@ describe("friendship mutations", () => {
       receiver.mutation(api.social.friendRequests.sendFriendRequest, {
         toUserId: userA,
       }),
-    ).rejects.toThrow("A friend request is already pending for this pair");
+    ).rejects.toThrow(/social_request_already_pending/);
   });
 
   it("stores canonical ordering when a request is accepted", async () => {

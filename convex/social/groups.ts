@@ -1,5 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
@@ -14,7 +14,7 @@ const GROUP_INVITE_TTL_MS = 72 * 60 * 60 * 1000;
 function normalizeGroupName(value: string): string {
   const name = value.trim();
   if (!name) {
-    throw new Error("Group name is required");
+    throw new ConvexError({ code: "social_group_name_required" });
   }
   return name;
 }
@@ -219,7 +219,7 @@ async function requireAcceptedMember(
 ): Promise<Doc<"social_group_members">> {
   const membership = await loadMembershipByGroupAndUser(ctx, groupId, userId);
   if (!membership || membership.status !== "accepted") {
-    throw new Error("Not authorized");
+    throw new ConvexError({ code: "no_access" });
   }
 
   return membership;
@@ -232,7 +232,7 @@ async function requireOwnerMembership(
 ): Promise<Doc<"social_group_members">> {
   const membership = await requireAcceptedMember(ctx, groupId, userId);
   if (membership.role !== "owner") {
-    throw new Error("Not authorized");
+    throw new ConvexError({ code: "no_access" });
   }
 
   return membership;
@@ -274,7 +274,7 @@ export const createGroup = mutation({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
 
     const now = Date.now();
@@ -308,12 +308,12 @@ export const inviteToGroup = mutation({
   handler: async (ctx, args) => {
     const requesterId = await getAuthUserId(ctx);
     if (!requesterId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
 
     const group = await loadGroup(ctx, args.groupId);
     if (!group) {
-      throw new Error("Group not found");
+      throw new ConvexError({ code: "not_found" });
     }
 
     await requireOwnerMembership(ctx, group._id, requesterId);
@@ -393,17 +393,17 @@ export const acceptGroupInvite = mutation({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
 
     const group = await loadGroup(ctx, args.groupId);
     if (!group) {
-      throw new Error("Group not found");
+      throw new ConvexError({ code: "not_found" });
     }
 
     const membership = await loadMembershipByGroupAndUser(ctx, group._id, userId);
     if (!membership) {
-      throw new Error("Group invite not found");
+      throw new ConvexError({ code: "not_found" });
     }
 
     const invite = await loadInviteByMembership(ctx, membership._id);
@@ -416,7 +416,7 @@ export const acceptGroupInvite = mutation({
         };
       }
 
-      throw new Error("Group invite is no longer valid");
+      throw new ConvexError({ code: "social_invite_invalid" });
     }
 
     if (membership.status === "accepted") {
@@ -432,11 +432,11 @@ export const acceptGroupInvite = mutation({
     }
 
     if (membership.status !== "invited") {
-      throw new Error("Group invite is no longer pending");
+      throw new ConvexError({ code: "social_invite_not_pending" });
     }
 
     if (!invite) {
-      throw new Error("Group invite is no longer valid");
+      throw new ConvexError({ code: "social_invite_invalid" });
     }
 
     const now = Date.now();
@@ -444,7 +444,7 @@ export const acceptGroupInvite = mutation({
       await ctx.db.patch(invite._id, {
         status: "expired",
       });
-      throw new Error("Group invite has expired");
+      throw new ConvexError({ code: "social_invite_expired" });
     }
 
     await acceptInviteMembership(ctx, membership, now);
@@ -465,12 +465,12 @@ export const redeemGroupInviteToken = mutation({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
 
     const tokenPayload = await verifySignedGroupInviteToken(args.token);
     if (!tokenPayload) {
-      throw new Error("Invite token is invalid");
+      throw new ConvexError({ code: "social_invite_token_invalid" });
     }
 
     if (tokenPayload.userId !== userId) {
@@ -510,12 +510,12 @@ export const redeemGroupInviteToken = mutation({
 
     const group = await loadGroup(ctx, invite.groupId);
     if (!group) {
-      throw new Error("Group not found");
+      throw new ConvexError({ code: "not_found" });
     }
 
     const membership = await loadMembershipByGroupAndUser(ctx, group._id, userId);
     if (!membership || membership._id !== invite.membershipId) {
-      throw new Error("Group invite not found");
+      throw new ConvexError({ code: "not_found" });
     }
 
     if (membership.status === "accepted") {
@@ -528,7 +528,7 @@ export const redeemGroupInviteToken = mutation({
     }
 
     if (membership.status !== "invited") {
-      throw new Error("Group invite is no longer pending");
+      throw new ConvexError({ code: "social_invite_not_pending" });
     }
 
     const now = Date.now();
@@ -594,12 +594,12 @@ export const removeGroupMember = mutation({
   handler: async (ctx, args) => {
     const requesterId = await getAuthUserId(ctx);
     if (!requesterId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
 
     const group = await loadGroup(ctx, args.groupId);
     if (!group) {
-      throw new Error("Group not found");
+      throw new ConvexError({ code: "not_found" });
     }
 
     await requireOwnerMembership(ctx, group._id, requesterId);
@@ -637,7 +637,7 @@ export const listGroups = query({
   handler: async (ctx) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
 
     const memberships = await ctx.db
@@ -680,12 +680,12 @@ export const listGroupMembers = query({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
 
     const group = await loadGroup(ctx, args.groupId);
     if (!group) {
-      throw new Error("Group not found");
+      throw new ConvexError({ code: "not_found" });
     }
 
     await requireAcceptedMember(ctx, group._id, userId);

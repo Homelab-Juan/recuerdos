@@ -1,5 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -84,7 +84,7 @@ function isFinanceGrantRoot(root: {
 async function requireCurrentUser(ctx: QueryCtx | MutationCtx): Promise<Id<"users">> {
   const userId = await getAuthUserId(ctx);
   if (!userId) {
-    throw new Error("Not authenticated");
+    throw new ConvexError({ code: "unauthenticated" });
   }
 
   return userId;
@@ -175,36 +175,36 @@ export const createFinanceGrant = mutation({
     const ownerId = await requireCurrentUser(ctx);
 
     if (!isFinanceGrantRoot(args.root)) {
-      throw new Error("Finance grants can only target account, budget, category, or store roots");
+      throw new ConvexError({ code: "social_grant_invalid_target" });
     }
 
     if (args.granteeId === ownerId) {
-      throw new Error("Cannot create a grant for yourself");
+      throw new ConvexError({ code: "social_grant_self" });
     }
 
     if (isFinanceAccountRoot(args.root)) {
       const accountId = args.root.entityId as Id<"finance_accounts">;
       const account = await loadFinanceAccount(ctx, accountId);
       if (!account || account.userId !== ownerId) {
-        throw new Error("Not authorized");
+        throw new ConvexError({ code: "no_access" });
       }
     } else if (isFinanceCategoryRoot(args.root)) {
       const categoryId = args.root.entityId as Id<"finance_categories">;
       const category = await loadFinanceCategory(ctx, categoryId);
       if (!category || category.userId !== ownerId) {
-        throw new Error("Not authorized");
+        throw new ConvexError({ code: "no_access" });
       }
     } else if (isFinanceStoreRoot(args.root)) {
       const storeId = args.root.entityId as Id<"finance_stores">;
       const store = await loadFinanceStore(ctx, storeId);
       if (!store || store.userId !== ownerId) {
-        throw new Error("Not authorized");
+        throw new ConvexError({ code: "no_access" });
       }
     } else if (isFinanceBudgetRoot(args.root)) {
       const budgetId = args.root.entityId as Id<"finance_budgets">;
       const budget = await loadFinanceBudget(ctx, budgetId);
       if (!budget || budget.userId !== ownerId) {
-        throw new Error("Not authorized");
+        throw new ConvexError({ code: "no_access" });
       }
     }
 
@@ -257,32 +257,32 @@ export const listGrantsForFinanceEntity = query({
     const ownerId = await requireCurrentUser(ctx);
 
     if (!isFinanceGrantRoot(args.root)) {
-      throw new Error("Finance grants can only target account, budget, category, or store roots");
+      throw new ConvexError({ code: "social_grant_invalid_target" });
     }
 
     if (isFinanceAccountRoot(args.root)) {
       const accountId = args.root.entityId as Id<"finance_accounts">;
       const account = await loadFinanceAccount(ctx, accountId);
       if (!account || account.userId !== ownerId) {
-        throw new Error("Not authorized");
+        throw new ConvexError({ code: "no_access" });
       }
     } else if (isFinanceCategoryRoot(args.root)) {
       const categoryId = args.root.entityId as Id<"finance_categories">;
       const category = await loadFinanceCategory(ctx, categoryId);
       if (!category || category.userId !== ownerId) {
-        throw new Error("Not authorized");
+        throw new ConvexError({ code: "no_access" });
       }
     } else if (isFinanceStoreRoot(args.root)) {
       const storeId = args.root.entityId as Id<"finance_stores">;
       const store = await loadFinanceStore(ctx, storeId);
       if (!store || store.userId !== ownerId) {
-        throw new Error("Not authorized");
+        throw new ConvexError({ code: "no_access" });
       }
     } else if (isFinanceBudgetRoot(args.root)) {
       const budgetId = args.root.entityId as Id<"finance_budgets">;
       const budget = await loadFinanceBudget(ctx, budgetId);
       if (!budget || budget.userId !== ownerId) {
-        throw new Error("Not authorized");
+        throw new ConvexError({ code: "no_access" });
       }
     }
 

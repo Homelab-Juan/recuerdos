@@ -1,5 +1,6 @@
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { ConvexError } from "convex/values";
 
 type ReadCtx = QueryCtx | MutationCtx;
 
@@ -13,7 +14,7 @@ export async function requireRoutineOwner(
   userId: Id<"users">,
 ) {
   const routine = await ctx.db.get(routineId);
-  if (!routine || routine.userId !== userId) throw new Error("Not authorized");
+  if (!routine || routine.userId !== userId) throw new ConvexError({ code: "no_access" });
   return routine;
 }
 
@@ -28,8 +29,8 @@ export async function requireExerciseOwner(
   userId: Id<"users">,
 ) {
   const exercise = await ctx.db.get(exerciseId);
-  if (!exercise || exercise.deletedAt) throw new Error("Exercise not found");
+  if (!exercise || exercise.deletedAt) throw new ConvexError({ code: "not_found" });
   const routine = await ctx.db.get(exercise.routineId);
-  if (!routine || routine.userId !== userId) throw new Error("Not authorized");
+  if (!routine || routine.userId !== userId) throw new ConvexError({ code: "no_access" });
   return { exercise, routine };
 }

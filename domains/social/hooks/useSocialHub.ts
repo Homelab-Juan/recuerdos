@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useViewer } from '@/shared/hooks/useViewer';
 import { getLocale, t } from '@/i18n';
@@ -22,10 +23,7 @@ function formatDate(timestamp: number): string {
 }
 
 function extractMessage(error: unknown): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-  return t('social.operation_failed_fallback');
+  return resolveErrorMessage(error);
 }
 
 export function useSocialHub() {

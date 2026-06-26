@@ -1,3 +1,4 @@
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import type { Exercise, Routine } from '@/domains/routines/types/routine.types';
 import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/domains/workouts';
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
@@ -105,7 +106,7 @@ export function RoutinesScreen() {
       });
       setEditingId(null);
     } catch (error) {
-      Alert.alert(t('routines.cannot_update_title'), error instanceof Error ? error.message : t('routines.cannot_update_fallback'));
+      Alert.alert(t('routines.cannot_update_title'), resolveErrorMessage(error));
     }
   };
 

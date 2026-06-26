@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 
@@ -89,11 +89,11 @@ export const updateWorkoutUserMetadata = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    if (!userId) throw new Error("Unauthorized");
+    if (!userId) throw new ConvexError({ code: "no_access" });
 
     const workout = await ctx.db.get(args.workoutId);
     if (!workout || workout.userId !== userId || workout.deletedAt) {
-      throw new Error("Workout not found");
+      throw new ConvexError({ code: "not_found" });
     }
 
     await ctx.db.patch(args.workoutId, {
@@ -114,11 +114,11 @@ export const deleteWorkout = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    if (!userId) throw new Error("Unauthorized");
+    if (!userId) throw new ConvexError({ code: "no_access" });
 
     const workout = await ctx.db.get(args.workoutId);
     if (!workout || workout.userId !== userId) {
-      throw new Error("Workout not found");
+      throw new ConvexError({ code: "not_found" });
     }
 
     // Soft delete

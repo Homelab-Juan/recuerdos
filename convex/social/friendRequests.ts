@@ -1,5 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -48,15 +48,15 @@ export const sendFriendRequest = mutation({
   handler: async (ctx, args) => {
     const fromUserId = await getAuthUserId(ctx);
     if (!fromUserId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
     if (fromUserId === args.toUserId) {
-      throw new Error("Cannot send a friend request to yourself");
+      throw new ConvexError({ code: "social_friend_request_self" });
     }
 
     const existingFriendship = await loadFriendship(ctx, fromUserId, args.toUserId);
     if (existingFriendship) {
-      throw new Error("Users are already friends");
+      throw new ConvexError({ code: "social_already_friends" });
     }
 
     const existingLock = await loadFriendRequestLockByPair(ctx, fromUserId, args.toUserId);
@@ -77,7 +77,7 @@ export const sendFriendRequest = mutation({
             created: false,
           };
         } else {
-          throw new Error("A friend request is already pending for this pair");
+          throw new ConvexError({ code: "social_request_already_pending" });
         }
       }
     }
@@ -114,15 +114,15 @@ export const acceptFriendRequest = mutation({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
 
     const request = await ctx.db.get(args.requestId);
     if (!request) {
-      throw new Error("Friend request not found");
+      throw new ConvexError({ code: "not_found" });
     }
     if (request.toUserId !== userId) {
-      throw new Error("Not authorized to accept this request");
+      throw new ConvexError({ code: "no_access" });
     }
 
     const existingFriendship = await loadFriendship(ctx, request.fromUserId, request.toUserId);
@@ -135,7 +135,7 @@ export const acceptFriendRequest = mutation({
     }
 
     if (request.status !== "pending") {
-      throw new Error("Friend request is no longer pending");
+      throw new ConvexError({ code: "social_request_not_pending" });
     }
 
     const now = Date.now();
@@ -172,15 +172,15 @@ export const rejectFriendRequest = mutation({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
 
     const request = await ctx.db.get(args.requestId);
     if (!request) {
-      throw new Error("Friend request not found");
+      throw new ConvexError({ code: "not_found" });
     }
     if (request.toUserId !== userId) {
-      throw new Error("Not authorized to reject this request");
+      throw new ConvexError({ code: "no_access" });
     }
 
     if (request.status === "pending") {
@@ -230,10 +230,10 @@ export const removeFriend = mutation({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError({ code: "unauthenticated" });
     }
     if (userId === args.friendUserId) {
-      throw new Error("Cannot remove yourself as a friend");
+      throw new ConvexError({ code: "social_remove_self" });
     }
 
     const friendship = await loadFriendship(ctx, userId, args.friendUserId);

@@ -123,7 +123,7 @@ describe("finance sharing grants", () => {
         granteeId: owner,
         root: grantRoot,
       }),
-    ).rejects.toThrow(/yourself/i);
+    ).rejects.toThrow(/social_grant_self/i);
   });
 
   it("rejects grants from non-owners", async () => {
@@ -135,7 +135,7 @@ describe("finance sharing grants", () => {
         granteeId: owner,
         root: grantRoot,
       }),
-    ).rejects.toThrow(/not authorized/i);
+    ).rejects.toThrow(/no_access/i);
   });
 
   it("lists only active grants and excludes revoked rows", async () => {
