@@ -1,4 +1,3 @@
-import { KeyboardToolbar, KeyboardToolbarProvider } from '@/ui/components/KeyboardToolbar';
 import { AppShell } from '@/components/layout/AppShell';
 import { convexClient } from '@/lib/convex/client';
 import { secureStorage } from '@/lib/mmkv';
@@ -15,10 +14,7 @@ export default function RootLayout() {
         <KeyboardProvider>
           <ConvexAuthProvider client={convexClient} storage={secureStorage}>
             <ThemeProvider>
-              <KeyboardToolbarProvider>
-                <AppShell />
-                <KeyboardToolbar />
-              </KeyboardToolbarProvider>
+              <AppShell />
             </ThemeProvider>
           </ConvexAuthProvider>
         </KeyboardProvider>

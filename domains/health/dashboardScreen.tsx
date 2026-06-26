@@ -1,5 +1,4 @@
 import { useHealthDashboard } from '@/domains/health/hooks/useHealthDashboard';
-import { useKeyboardAction } from '@/ui/components/KeyboardToolbar';
 import { t } from '@/i18n';
 import { Body, Button, EmptyState, ScreenHeader, ThemedCard, ThemedFrame } from '@/ui/components';
 import { Sheet } from '@/ui/components/sheets/Sheet';
@@ -45,7 +44,6 @@ export function HealthDashboardScreen() {
     navigateToHistory,
   } = useHealthDashboard();
 
-  useKeyboardAction(t('keyboard.done'), () => {});
 
   useEffect(() => {
     if (!__DEV__) return;

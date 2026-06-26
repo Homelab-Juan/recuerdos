@@ -1,4 +1,3 @@
-import { KeyboardToolbar } from '@/ui/components/KeyboardToolbar';
 import { makeHealthSharedStyles } from '@/domains/health/styles/health.styles';
 import { t } from '@/i18n';
 import { Chip } from '@/ui/components';
@@ -540,7 +539,6 @@ export function EntryEditModal({
               </>
             ) : null}
       </Sheet>
-      {visible ? <KeyboardToolbar /> : null}
     </>
   );
 }

@@ -1,5 +1,4 @@
 import { DayPlannerModal } from '@/domains/workouts/components/DayPlannerModal';
-import { useKeyboardAction } from '@/ui/components/KeyboardToolbar';
 import { WorkoutsCard } from '@/domains/workouts/components/WorkoutsCard';
 import { DayStripDatePicker } from '@/domains/workouts/components/DayStripDatePicker';
 import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
@@ -12,7 +11,7 @@ import { Screen, Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import { formatNumber } from '@/utils/numberUtils';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Keyboard, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 function getWeekOffsetFromDayKey(dayKey: string): number {
   const selected = dayKeyToDate(dayKey);
@@ -65,14 +64,6 @@ export function WorkoutsScreen() {
     handleUnassignDay,
     resetDayOpenProbe,
   } = useWorkoutDay(selectedDayKey, plannerVisible, weekOffset);
-
-  useKeyboardAction(t('common.save'), () => {
-    if (editingStepsGoal) {
-      handleSaveStepsGoal(stepsGoalEditValue);
-    } else {
-      Keyboard.dismiss();
-    }
-  });
 
   useEffect(() => {
     const syncCurrentDay = () => {

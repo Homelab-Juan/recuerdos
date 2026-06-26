@@ -1,10 +1,9 @@
-import { useKeyboardAction } from '@/ui/components/KeyboardToolbar';
 import { t } from '@/i18n';
 import { Body, Button, Input } from '@/ui/components';
 import { Stack } from '@/ui/layout';
 import { useTheme } from '@/ui/theme';
 import React, { useState } from 'react';
-import { Keyboard, Switch, View } from 'react-native';
+import { Switch, View } from 'react-native';
 
 export type ExerciseFormValues = {
   name: string;
@@ -60,11 +59,6 @@ export function ExerciseForm({
   const [notes, setNotes] = useState(initialValues.notes);
 
   const submit = () => onSubmit({ name, sets, reps, trackSides, notes });
-
-  useKeyboardAction(t('common.save'), () => {
-    Keyboard.dismiss();
-    submit();
-  });
 
   return (
     <Stack space={12}>
