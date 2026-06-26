@@ -86,7 +86,7 @@ describe("presupuesto engine (PR 3)", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-06",
         scope: "personal",
       });
@@ -135,7 +135,7 @@ describe("presupuesto engine (PR 3)", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-06",
         scope: "personal",
       });
@@ -220,7 +220,7 @@ describe("presupuesto engine (PR 3)", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-06",
         scope: "personal",
       });
@@ -297,7 +297,7 @@ describe("presupuesto engine (PR 3)", () => {
 
     const result = await t
       .withIdentity({ subject: granteeId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-06",
         scope: "shared",
       });
@@ -325,7 +325,7 @@ describe("presupuesto engine (PR 3)", () => {
 
     const june = await t
       .withIdentity({ subject: userId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-06",
         scope: "personal",
       });
@@ -336,7 +336,7 @@ describe("presupuesto engine (PR 3)", () => {
 
     const july = await t
       .withIdentity({ subject: userId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-07",
         scope: "personal",
       });
@@ -415,7 +415,7 @@ describe("presupuesto engine (PR 3)", () => {
 
     const view = await t
       .withIdentity({ subject: userId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-06",
         scope: "personal",
       });
@@ -518,7 +518,7 @@ describe("getPillarBubbleView — shared scope dedup", () => {
 
     const view = await t
       .withIdentity({ subject: granteeId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-06",
         scope: "shared",
       });

@@ -17,16 +17,16 @@ export { createTransaction, listTransactions, softDeleteTransaction, updateTrans
 export { listVisibleAccounts, listVisibleDashboardData, listVisibleTransactions } from "./visibility";
 
 // Goal-oriented engine (PR 1-3): pillar bubble view, goal math helpers.
-export { getPillarBubbleView } from "./presupuestoEngine";
-export type { PillarBubbleView, PillarRow } from "./presupuestoEngine";
+export { getPillarBubbleView } from "./budgetEngine";
+export type { PillarBubbleView, PillarRow } from "./budgetEngine";
 
-// Bubble redesign: category-tree engine (sibling of presupuestoEngine;
+// Bubble redesign: category-tree engine (sibling of budgetEngine;
 // consumed only by the new `BubbleCanvas`). Pending-recurring
 // occurrences are folded into `R` here (not into a separate `pending`
 // field) per the bubble redesign spec.
 export { getBudgetTree, getBudgetTreeForYear, computePlannedForRule } from "./budgetTree";
 export type { BudgetTree, BudgetTreeNode, BudgetYearGrid } from "./budgetTree";
-export { expectedOccurrencesInMonth } from "./presupuestoEngine";
+export { expectedOccurrencesInMonth } from "./budgetEngine";
 export {
   planMonthlyContribution,
   realizedForRule,

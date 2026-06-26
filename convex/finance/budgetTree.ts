@@ -2,7 +2,7 @@
 //
 // Read-side surface for the redesigned budget bubble view. Returns a
 // category tree with computed `planned` (P) and `realized` (R) per
-// node for a given month. Sibling to `presupuestoEngine.ts` — that
+// node for a given month. Sibling to `budgetEngine.ts` — that
 // file is rule-centric and is consumed by the existing list view
 // (`PillarListView` / `PillarCardsView`); this file is category-tree-
 // centric and is consumed by the new `BubbleCanvas`.
@@ -42,7 +42,7 @@ import {
   loadSharedFinanceSnapshots,
   type SharedFinanceSnapshot,
 } from "./sharedVisibility";
-import { expectedOccurrencesInMonth } from "./presupuestoEngine";
+import { expectedOccurrencesInMonth } from "./budgetEngine";
 import type { Doc, Id } from "../_generated/dataModel";
 import { enumerateMonths } from "./monthKeys";
 import { loadUserVisibleAccountIds, loadUserVisibleCategoryIds } from "./visibilityLoader";
@@ -826,7 +826,7 @@ async function loadActiveRules(
 ): Promise<Doc<"finance_budget_rules">[]> {
   // Owner-side visibility: include rules whose target category
   // is in the visible-category set. Mirrors the
-  // presupuestoEngine + listBudgetRules fixes.
+  // budgetEngine + listBudgetRules fixes.
   //
   // Active-budget filter: a rule surfaces if its `budgetId`
   // matches the active budget. A rule with `budgetId === null`
@@ -864,7 +864,7 @@ async function loadActiveGoals(
 ): Promise<Doc<"finance_goals">[]> {
   // Owner-side visibility: include goals whose categoryId is
   // in the visible-category set. Mirrors the
-  // presupuestoEngine fix.
+  // budgetEngine fix.
   const visibleCategoryIds = await loadUserVisibleCategoryIds(
     ctx,
     userId,

@@ -70,7 +70,7 @@ export function usePillarBubbleView(
 
   const resolvedMonthKey = monthKey ?? defaultMonthKey();
 
-  const view = useCachedQuery(api['finance/presupuestoEngine'].getPillarBubbleView, {
+  const view = useCachedQuery(api['finance/budgetEngine'].getPillarBubbleView, {
     monthKey: resolvedMonthKey,
     ...scopeQueryParams,
   }) as PillarView | undefined;

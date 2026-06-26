@@ -174,7 +174,7 @@ describe("finance share contract: budget_rule + goal extension", () => {
 
     const asGrantee = t.withIdentity({ subject: granteeId });
     const view = await asGrantee.query(
-      api.finance.presupuestoEngine.getPillarBubbleView,
+      api.finance.budgetEngine.getPillarBubbleView,
       { monthKey: "2026-01", scope: "shared" },
     );
     const sharedRows = view.rows.filter((r: any) => r.isShared);

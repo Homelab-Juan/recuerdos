@@ -133,7 +133,7 @@ async function insertTransaction(
   );
 }
 
-describe("presupuestoEngine loaders: owner-side visibility (PR 5)", () => {
+describe("budgetEngine loaders: owner-side visibility (PR 5)", () => {
   it("a grantee's recurring on the shared account contributes to the owner's pending (loadRecurring fix)", async () => {
     // The engine's bubble rows are emitted per rule. A recurring
     // by itself doesn't produce a row — it adds to the `pending`
@@ -194,7 +194,7 @@ describe("presupuestoEngine loaders: owner-side visibility (PR 5)", () => {
     });
 
     const view = await asOwner.query(
-      api.finance.presupuestoEngine.getPillarBubbleView,
+      api.finance.budgetEngine.getPillarBubbleView,
       {
         monthKey: "2026-06",
         scope: "all",
@@ -254,7 +254,7 @@ describe("presupuestoEngine loaders: owner-side visibility (PR 5)", () => {
 
     const asOwner = t.withIdentity({ subject: ownerId });
     const view = await asOwner.query(
-      api.finance.presupuestoEngine.getPillarBubbleView,
+      api.finance.budgetEngine.getPillarBubbleView,
       {
         monthKey: "2026-06",
         scope: "all",
@@ -267,7 +267,7 @@ describe("presupuestoEngine loaders: owner-side visibility (PR 5)", () => {
 
     // The grantee sees the rule in their own view.
     const granteeView = await asGrantee.query(
-      api.finance.presupuestoEngine.getPillarBubbleView,
+      api.finance.budgetEngine.getPillarBubbleView,
       { monthKey: "2026-06", scope: "all" },
     );
     const nominaRows = granteeView.rows.filter(

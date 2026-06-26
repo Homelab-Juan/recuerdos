@@ -17,7 +17,7 @@
 //     .note?
 //
 // Aggregators (dashboards, account balances, category breakdowns,
-// presupuestoEngine, list queries) should call `expandSplits` to
+// budgetEngine, list queries) should call `expandSplits` to
 // convert a list of parent transactions into a list of `ExpandedLine`s
 // where each split parent is replaced by N child lines.
 //

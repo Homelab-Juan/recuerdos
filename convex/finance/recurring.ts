@@ -6,7 +6,7 @@ import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
 import { listFinanceTransactionsInMonth, requireAccessibleAccount } from "./transactionHelpers";
-import { expectedOccurrencesInMonth } from "./presupuestoEngine";
+import { expectedOccurrencesInMonth } from "./budgetEngine";
 import { monthsInYear } from "./monthKeys";
 import { toDayKey } from "../shared/dateUtils";
 

@@ -98,7 +98,7 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-06",
         scope: "personal",
       });
@@ -129,7 +129,7 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-06",
         scope: "personal",
       });
@@ -174,7 +174,7 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .query(api.finance.presupuestoEngine.getPillarBubbleView, {
+      .query(api.finance.budgetEngine.getPillarBubbleView, {
         monthKey: "2026-06",
         scope: "personal",
       });
