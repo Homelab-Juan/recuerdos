@@ -22,7 +22,6 @@ export function FinanceAmountField({ value, onChangeText, placeholder = '0,00', 
 
   return (
     <View style={styles.row}>
-      <Body color="subtext" style={[styles.currencySymbol, { color: colors.subtext }]}>€</Body>
       <TextInput
         value={value}
         onChangeText={handleChangeText}
@@ -33,6 +32,7 @@ export function FinanceAmountField({ value, onChangeText, placeholder = '0,00', 
         inputMode="decimal"
         style={[styles.input, { color: colors.text, opacity: editable ? 1 : 0.6 }]}
       />
+      <Body color="subtext" style={[styles.currencySymbol, { color: colors.subtext }]}>€</Body>
     </View>
   );
 }

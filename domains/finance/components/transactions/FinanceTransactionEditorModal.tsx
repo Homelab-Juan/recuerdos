@@ -437,34 +437,38 @@ export function FinanceTransactionEditorModal({
             : {}),
         }}
       >
-        <SheetSection label={t('finance.amount').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+        <SheetSection topGap={EDITOR_SECTION_GAP}>
           <View style={styles.amountRow}>
-            <View style={styles.amountField}>
-              <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
+            <View style={styles.amountFieldWrapper}>
+              <View style={styles.amountField}>
+                <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
+              </View>
             </View>
             {showSplitBodyButton ? (
-              <Pressable
-                onPress={() => {
-                  if (showSaveAndSplit) {
-                    void handleSaveAndSplit();
-                  } else if (form.editingId) {
-                    onSplit?.(form.editingId, captureSnapshot());
-                    onClose();
+              <View style={styles.splitButtonWrapper}>
+                <Pressable
+                  onPress={() => {
+                    if (showSaveAndSplit) {
+                      void handleSaveAndSplit();
+                    } else if (form.editingId) {
+                      onSplit?.(form.editingId, captureSnapshot());
+                      onClose();
+                    }
+                  }}
+                  disabled={form.isSubmitting}
+                  accessibilityLabel={
+                    showSaveAndSplit
+                      ? t('finance.save_and_split')
+                      : t('finance.split_this_transaction')
                   }
-                }}
-                disabled={form.isSubmitting}
-                accessibilityLabel={
-                  showSaveAndSplit
-                    ? t('finance.save_and_split')
-                    : t('finance.split_this_transaction')
-                }
-                style={({ pressed }) => [
-                  styles.splitButton,
-                  { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
-                ]}
-              >
-                <Split size={20} color={colors.primary ?? colors.text} />
-              </Pressable>
+                  style={({ pressed }) => [
+                    styles.splitButton,
+                    { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
+                  ]}
+                >
+                  <Split size={20} color={colors.primary ?? colors.text} />
+                </Pressable>
+              </View>
             ) : null}
           </View>
         </SheetSection>
@@ -629,11 +633,26 @@ const EDITOR_SECTION_GAP = 14;
 const styles = StyleSheet.create({
   amountRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     gap: 8,
+    position: 'relative' as const,
+    minHeight: 64,
   },
-  amountField: {
-    flex: 1,
+  amountFieldWrapper: {
+    position: 'absolute' as const,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  amountField: {},
+  splitButtonWrapper: {
+    position: 'absolute' as const,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
   },
   splitButton: {
     width: 48,
