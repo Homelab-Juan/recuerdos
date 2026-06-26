@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 
-import { useHealthTimeline } from '@/domains/health/hooks/useHealthTimeline';
-import { useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
+import { useHealthTimeline } from '@/domains/health';
+import { useWorkoutDay } from '@/domains/workouts';
 import { formatDisplayDate } from '@/utils/dateUtils';
 import { t } from '@/i18n';
 
-import type { ActivityCard, SummaryMetric } from '@/domains/activity/types/activity.types';
+import type { ActivityCard, SummaryMetric } from '../types/activity.types';
 
 export function useActivityOverview(selectedDayKey: string): readonly ActivityCard[] {
   const workoutDay = useWorkoutDay(selectedDayKey, false, 0);

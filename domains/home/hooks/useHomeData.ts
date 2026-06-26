@@ -1,4 +1,4 @@
-import { useActivityOverview } from '@/hooks/useActivityOverview';
+import { useActivityOverview } from '@/domains/activity';
 import { getTodayKey } from '@/utils/dateUtils';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';

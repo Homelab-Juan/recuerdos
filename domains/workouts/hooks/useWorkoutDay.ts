@@ -1,4 +1,4 @@
-import { useActivityDay } from '@/hooks/useActivityDay';
+import { useActivityDay } from './useActivityDay';
 import type { Exercise, Log, NoteDoc, Routine } from '@/domains/workouts/types/workout.types';
 import { useCachedQuery } from '@/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';

@@ -1,5 +1,4 @@
-export { useHomeData } from '@/domains/home/hooks/useHomeData';
-export type { DomainCard } from '@/domains/home/hooks/useHomeData';
-export { useUserSettings } from '@/domains/settings/hooks/useUserSettings';
+// Root hooks barrel: generic, domain-agnostic hooks only.
+// Feature hooks live inside their own domain folder.
 export { useFontScale } from './useFontScale';
 export { useResponsiveLayout } from './useResponsiveLayout';

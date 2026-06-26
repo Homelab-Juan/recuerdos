@@ -68,10 +68,14 @@ describe('Hook exports', () => {
     expect(content).toContain('export function useUserSettings');
   });
 
-  it('hooks/index exports barrel', () => {
+  it('hooks/index exports only generic shared hooks (no domain leakage)', () => {
     const content = fs.readFileSync(path.join(PROJECT_ROOT, 'hooks/index.ts'), 'utf-8');
-    expect(content).toContain("export { useHomeData }");
-    expect(content).toContain("export { useUserSettings }");
+    expect(content).toContain("export { useFontScale }");
+    expect(content).toContain("export { useResponsiveLayout }");
+    // The shared barrel must not re-export feature/domain hooks.
+    expect(content).not.toContain('useHomeData');
+    expect(content).not.toContain('useUserSettings');
+    expect(content).not.toContain('@/domains/');
   });
 });
 

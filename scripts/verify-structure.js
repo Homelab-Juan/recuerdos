@@ -8,15 +8,17 @@ console.log('🔍 Verifying module structure...\n');
 
 const files = {
   hooks: [
-    'hooks/useHomeData.ts',
-    'hooks/useUserSettings.ts', 
+    'hooks/useCachedQuery.ts',
+    'hooks/useViewer.ts',
     'hooks/index.ts',
   ],
   domains: [
     'domains/index.ts',
+    'domains/home/hooks/useHomeData.ts',
+    'domains/settings/hooks/useUserSettings.ts',
   ],
   components: [
-    'components/ui/ExerciseForm.tsx',
+    'domains/workouts/components/ExerciseForm.tsx',
   ],
 };
 
