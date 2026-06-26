@@ -294,6 +294,70 @@ export const createBudget = mutation({
 });
 
 /**
+ * Duplicates a budget (including all its rules) into a new budget
+ * with "(copia)" appended to the name. The new budget is NOT set
+ * as active — the user can activate it manually from the list.
+ *
+ * Only the owner can duplicate. Shared budgets cannot be cloned
+ * by grantees (they don't own the rules).
+ */
+export const duplicateBudget = mutation({
+  args: { budgetId: v.id("finance_budgets") },
+  handler: async (ctx, args): Promise<Id<"finance_budgets">> => {
+    const userId = await requireAuth(ctx);
+    const source = await ctx.db.get(args.budgetId);
+    if (!source || source.isDeleted) {
+      throw new Error("Presupuesto no encontrado");
+    }
+    if (source.userId !== userId) {
+      throw new Error("Solo el propietario puede duplicar un presupuesto");
+    }
+
+    const now = Date.now();
+    const copiasCount = (source.name.match(/\(copia\)/g) || []).length;
+    const newName = copiasCount > 0 ? `${source.name.replace(/\(copia\)$/, '')} (copia ${copiasCount + 1})` : `${source.name} (copia)`;
+
+    const newBudgetId = await ctx.db.insert("finance_budgets", {
+      userId,
+      groupId: source.groupId,
+      name: newName,
+      isDeleted: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // Copy all budget rules to the new budget.
+    const rules = await ctx.db
+      .query("finance_budget_rules")
+      .withIndex("by_budget", (q) => q.eq("budgetId", args.budgetId))
+      .collect();
+
+    for (const rule of rules) {
+      if (rule.isDeleted) continue;
+      await ctx.db.insert("finance_budget_rules", {
+        userId,
+        groupId: rule.groupId,
+        categoryId: rule.categoryId,
+        budgetId: newBudgetId,
+        pillar: rule.pillar,
+        kind: rule.kind,
+        amount: rule.amount,
+        frequency: rule.frequency,
+        goalId: rule.goalId,
+        monthKey: rule.monthKey,
+        monthOfYear: rule.monthOfYear,
+        isActive: true,
+        isDeleted: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    return newBudgetId;
+  },
+});
+
+/**
  * Renames a budget. Only the owner can rename.
  */
 export const updateBudget = mutation({

@@ -18,7 +18,7 @@ import { Body, Button, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { useTheme } from '@/shared/ui/theme';
-import { Circle, CircleCheck, Edit2, Share2, Trash2 } from 'lucide-react-native';
+import { Circle, CircleCheck, Copy, Edit2, Share2, Trash2 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
@@ -27,6 +27,7 @@ import {
   useActiveBudgetRow,
   useArchiveBudget,
   useBudgets,
+  useDuplicateBudget,
   useSetActiveBudget,
   useUpdateBudget,
   type BudgetRow,
@@ -158,6 +159,7 @@ export function BudgetTabContent() {
   const [editingBudget, setEditingBudget] = useState<BudgetRow | null>(null);
   const [sharingBudget, setSharingBudget] = useState<BudgetRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const { duplicateBudget } = useDuplicateBudget();
 
   const handleSetActive = useCallback(
     async (budget: BudgetRow) => {
@@ -172,6 +174,35 @@ export function BudgetTabContent() {
       }
     },
     [busy, setActiveBudget],
+  );
+
+  const handleDuplicate = useCallback(
+    async (budget: BudgetRow) => {
+      Alert.alert(
+        t('finance.budget_duplicate'),
+        t('finance.budget_duplicate_confirm'),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('finance.budget_duplicate'),
+            style: 'default',
+            onPress: async () => {
+              if (busy) return;
+              setBusy(true);
+              try {
+                const newId = await duplicateBudget({ budgetId: budget._id });
+                await setActiveBudget({ budgetId: newId });
+              } catch (e) {
+                Alert.alert(t('common.error'), String(e));
+              } finally {
+                setBusy(false);
+              }
+            },
+          },
+        ],
+      );
+    },
+    [busy, duplicateBudget, setActiveBudget],
   );
 
   const items = budgets ?? [];
@@ -234,6 +265,11 @@ export function BudgetTabContent() {
                           icon: <Edit2 size={16} />,
                           onPress: () => setEditingBudget(b),
                           accessibilityLabel: t('finance.budget_rename'),
+                        },
+                        {
+                          icon: <Copy size={16} />,
+                          onPress: () => handleDuplicate(b),
+                          accessibilityLabel: t('finance.budget_duplicate'),
                         },
                         {
                           icon: <Share2 size={16} />,

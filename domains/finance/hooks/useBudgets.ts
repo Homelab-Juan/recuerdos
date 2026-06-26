@@ -91,3 +91,14 @@ export function useSetActiveBudget(): {
     isPending: false,
   };
 }
+
+export function useDuplicateBudget(): {
+  duplicateBudget: (args: { budgetId: Id<'finance_budgets'> }) => Promise<Id<'finance_budgets'>>;
+  isPending: boolean;
+} {
+  const mut = useConvexMutation(api['finance/budgets'].duplicateBudget);
+  return {
+    duplicateBudget: (args) => mut(args) as Promise<Id<'finance_budgets'>>,
+    isPending: false,
+  };
+}

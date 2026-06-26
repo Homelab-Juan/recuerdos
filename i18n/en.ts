@@ -656,6 +656,8 @@ const en = {
     budget_rename: "Rename",
     budget_archive: "Archive",
     budget_archive_confirm: "This budget will be archived and its rules detached. Continue?",
+    budget_duplicate: "Duplicate",
+    budget_duplicate_confirm: "A copy of this budget will be created with all its rules. Continue?",
     budget_set_active: "Set active",
     budget_active_badge: "Active",
     budget_owned_by_you: "Owned by you",

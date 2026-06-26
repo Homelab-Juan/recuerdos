@@ -657,6 +657,8 @@ const es = {
     budget_rename: "Renombrar",
     budget_archive: "Archivar",
     budget_archive_confirm: "Este presupuesto se archivará y sus reglas se desvincularán. ¿Continuar?",
+    budget_duplicate: "Duplicar",
+    budget_duplicate_confirm: "Se creará una copia de este presupuesto con todas sus reglas. ¿Continuar?",
     budget_set_active: "Activar",
     budget_active_badge: "Activo",
     budget_owned_by_you: "Tuyo",

@@ -61,6 +61,7 @@ export {
   useCreateBudget,
   useSetActiveBudget,
   useUpdateBudget,
+  useDuplicateBudget,
   type BudgetRow,
 } from './useBudgets';
 export { useBudgetViewMode } from './useBudgetViewMode';
