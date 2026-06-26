@@ -18,6 +18,7 @@ type DatePickerFieldProps = {
   placeholder?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  inline?: boolean;
 };
 
 export function DatePickerField({
@@ -28,6 +29,7 @@ export function DatePickerField({
   placeholder,
   open: controlledOpen,
   onOpenChange,
+  inline = true,
 }: DatePickerFieldProps) {
   const { colors, tokens, themeName } = useTheme();
   const isModern = themeName === 'modern';
@@ -54,38 +56,42 @@ export function DatePickerField({
   const handleDone = () => setOpen(false);
   const handleCancel = () => setOpen(false);
 
+  const showButton = inline || open;
+
   return (
     <View style={{ gap: SHEET_FIELD_GAP }}>
-      {label ? <FieldLabel>{label}</FieldLabel> : null}
-      <Pressable
-        onPress={() => !disabled && setOpen(true)}
-        disabled={disabled}
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          borderWidth: isModern ? 1 : 1.5,
-          borderColor: colors.border,
-          borderRadius: tokens.radius.md,
-          backgroundColor: colors.inputBg,
-          paddingHorizontal: 12,
-          paddingVertical: 11,
-          minHeight: 44,
-          opacity: disabled ? 0.6 : 1,
-        }}
-        accessibilityRole="button"
-      >
-        <Caption
-          numberOfLines={1}
+      {label && inline ? <FieldLabel>{label}</FieldLabel> : null}
+      {showButton ? (
+        <Pressable
+          onPress={() => !disabled && setOpen(true)}
+          disabled={disabled}
           style={{
-            flex: 1,
-            color: value ? colors.text : colors.subtext,
-            fontWeight: value ? '600' : '500',
+            flexDirection: 'row',
+            alignItems: 'center',
+            borderWidth: isModern ? 1 : 1.5,
+            borderColor: colors.border,
+            borderRadius: tokens.radius.md,
+            backgroundColor: colors.inputBg,
+            paddingHorizontal: 12,
+            paddingVertical: 11,
+            minHeight: 44,
+            opacity: disabled ? 0.6 : 1,
           }}
+          accessibilityRole="button"
         >
-          {value ? formatDisplayDate(value) : (placeholder ?? t('common.select_date'))}
-        </Caption>
-        <Calendar size={18} color={colors.subtext} />
-      </Pressable>
+          <Caption
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              color: value ? colors.text : colors.subtext,
+              fontWeight: value ? '600' : '500',
+            }}
+          >
+            {value ? formatDisplayDate(value) : (placeholder ?? t('common.select_date'))}
+          </Caption>
+          <Calendar size={18} color={colors.subtext} />
+        </Pressable>
+      ) : null}
 
       {open ? (
         <Modal transparent animationType="fade" onRequestClose={handleCancel}>

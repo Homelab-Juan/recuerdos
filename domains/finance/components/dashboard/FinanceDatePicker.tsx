@@ -105,6 +105,7 @@ export function FinanceDatePicker({
         }}
         open={showDatePicker}
         onOpenChange={setShowDatePicker}
+        inline={false}
       />
     </>
   );
