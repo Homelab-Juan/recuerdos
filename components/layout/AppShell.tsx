@@ -14,7 +14,7 @@ import { useTheme } from '@/ui/theme';
 import { themes } from '@/ui/theme/themes';
 import { V, VFont } from '@/ui/theme/victorianTokens';
 import { WallpaperBackground } from '@/ui/victorian';
-import { DefaultTheme, ThemeProvider as NavThemeProvider } from 'expo-router/react-navigation';
+import { DefaultTheme, ThemeProvider as NavThemeProvider } from '@react-navigation/native';
 import { Authenticated } from 'convex/react';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';

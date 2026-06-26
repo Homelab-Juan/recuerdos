@@ -16,7 +16,7 @@ This document covers:
 
 `Dockerfile` is a two-stage build:
 
-- **Stage 1 — `node:22-alpine`**: runs `pnpm install --frozen-lockfile` then `npx expo export --platform web --output-dir dist`. The Convex URL is baked in at build time via the `EXPO_PUBLIC_CONVEX_URL` build argument.
+- **Stage 1 — `node:22-alpine`**: runs `npm ci` then `npx expo export --platform web --output-dir dist`. The Convex URL is baked in at build time via the `EXPO_PUBLIC_CONVEX_URL` build argument.
 - **Stage 2 — `nginxinc/nginx-unprivileged:1.29-alpine`**: copies the `dist/` folder, ships a custom `nginx.conf` configured for SPA fallback, immutable cache for `/_expo/static/`, no-cache for `index.html`, gzip, security headers, and a `/healthz` endpoint for Kubernetes probes.
 
 The image:
@@ -113,19 +113,19 @@ When GH Actions is too slow — or you want to iterate on the Dockerfile or ngin
 ```sh
 # Build for your local arch and load the image into the local Docker daemon.
 # Output: ghcr.io/<owner>/recuerdos-web:sha-<short-sha>
-pnpm run local:build --
+npm run local:build --
 
 # Build and push to ghcr.io. Also pushes :latest when on a clean main branch.
-pnpm run local:build:push
+npm run local:build:push
 
 # Custom tag
-pnpm run local:build -- --tag=my-feature
+npm run local:build -- --tag=my-feature
 
 # Apple Silicon
-pnpm run local:build -- --platform=arm64
+npm run local:build -- --platform=arm64
 
 # Cold build, no layer cache
-pnpm run local:build -- --no-cache
+npm run local:build -- --no-cache
 ```
 
 **How it picks the tag**
@@ -168,29 +168,29 @@ The image bakes its Convex deployment URL at build time, so dev and prod images 
 .env.local       - default profile (no --env flag), gitignored
 ```
 
-The profile-specific files (`.env.dev` / `.env.prod`) are the **only** files the dev/prod pnpm scripts read. They are gitignored, so each developer fills them in once on their machine and they never touch git. `.env.local` is left alone — it's the fallback for `pnpm run local:build` (no profile flag).
+The profile-specific files (`.env.dev` / `.env.prod`) are the **only** files the dev/prod npm scripts read. They are gitignored, so each developer fills them in once on their machine and they never touch git. `.env.local` is left alone — it's the fallback for `npm run local:build` (no profile flag).
 
 To set up the dev profile (one time):
 
 ```sh
-pnpm run local:env:dev       # cp .env.example .env.dev if missing
+npm run local:env:dev       # cp .env.example .env.dev if missing
 $EDITOR .env.dev            # fill in the real dev Convex URLs
-pnpm run local:build:dev:push
+npm run local:build:dev:push
 ```
 
 To set up the prod profile (one time):
 
 ```sh
-pnpm run local:env:prod      # cp .env.example .env.prod if missing
+npm run local:env:prod      # cp .env.example .env.prod if missing
 $EDITOR .env.prod           # fill in the real prod Convex URLs
-pnpm run local:build:prod:push
+npm run local:build:prod:push
 ```
 
-After that, `pnpm run local:build:dev:push` and `pnpm run local:build:prod:push` just work — they read `.env.dev` and `.env.prod` directly.
+After that, `npm run local:build:dev:push` and `npm run local:build:prod:push` just work — they read `.env.dev` and `.env.prod` directly.
 
 **Why the profile files are gitignored**
 
-- A fresh clone has no `.env.dev` / `.env.prod`. Running `pnpm run local:env:dev` or `:prod` creates them from `.env.example`.
+- A fresh clone has no `.env.dev` / `.env.prod`. Running `npm run local:env:dev` or `:prod` creates them from `.env.example`.
 - Real Convex URLs never enter git, even by accident. You can `git add .` without thinking.
 - The local build script refuses to push a URL that still contains `YOUR_` or `REPLACE_ME`, so a copy-paste mistake can't ship a broken image.
 
