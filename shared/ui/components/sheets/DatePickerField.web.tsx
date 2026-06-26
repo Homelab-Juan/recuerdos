@@ -72,7 +72,7 @@ export function DatePickerField({
               fontWeight: value ? '600' : '500',
             }}
           >
-            {value ? formatDisplayDate(value) : (placeholder ?? t('health.select_date'))}
+            {value ? formatDisplayDate(value) : (placeholder ?? t('common.select_date'))}
           </Caption>
           <Calendar size={18} color={colors.subtext} />
         </Pressable>

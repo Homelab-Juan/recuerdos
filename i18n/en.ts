@@ -11,6 +11,8 @@ const en = {
     retry: "Retry",
     loading: "Loading...",
     apply: "Apply",
+    select_date: "Select date",
+    select_time: "HH:mm",
     day_today: "Today",
     none: "None",
     notes: "Notes",

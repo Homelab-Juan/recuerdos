@@ -42,7 +42,7 @@ export function TimePickerField({
     }
   };
 
-  const displayText = value || (placeholder ?? t('finance.transaction_time_placeholder'));
+  const displayText = value || (placeholder ?? t('common.select_time'));
 
   return (
     <View style={{ gap: SHEET_FIELD_GAP }}>
