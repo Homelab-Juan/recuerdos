@@ -1,2 +1,3 @@
-export { SettingsScreen } from './settingsScreen';
-export { useUserSettings } from './hooks/useUserSettings';
+export * from './components';
+export * from './hooks';
+export { SettingsScreen } from './SettingsScreen';
