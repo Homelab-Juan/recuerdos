@@ -56,7 +56,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   innerInsetGlow: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderWidth: VDepth.innerBorder,
     borderColor: V.goldDark,
     opacity: 0.3,

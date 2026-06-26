@@ -89,7 +89,7 @@ const victorianStyles = StyleSheet.create({
     position: 'relative',
   },
   innerInsetGlow: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderWidth: VDepth.innerBorder,
     opacity: 0.3,
     margin: 2,

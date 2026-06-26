@@ -47,11 +47,11 @@ export function WallpaperBackground() {
 
 const styles = StyleSheet.create({
   root: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: V.cream,
   },
   patternLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: V.cream,
   },
   grid: {
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
   frostLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: V.creamLight,
     opacity: 0.25,
   },

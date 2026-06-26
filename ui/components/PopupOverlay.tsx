@@ -78,7 +78,7 @@ export function PopupOverlay({
       {/* Absolute fill backdrop that catches outer clicks */}
       <Pressable
         style={{
-          ...StyleSheet.absoluteFillObject,
+          ...StyleSheet.absoluteFill,
           backgroundColor: withAlpha(colors.onSurface ?? colors.text, resolvedBackdropOpacity),
         }}
         onPress={onClose}

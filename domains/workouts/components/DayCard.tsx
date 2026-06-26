@@ -70,7 +70,7 @@ export const DayCard = React.memo(function DayCard({
     <View
       pointerEvents="none"
       style={{
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         borderWidth: 1,
         borderColor: midBorderColor,
         borderRadius: BORDER_RADIUS - 2,
@@ -82,7 +82,7 @@ export const DayCard = React.memo(function DayCard({
       <View
         pointerEvents="none"
         style={{
-          ...StyleSheet.absoluteFillObject,
+          ...StyleSheet.absoluteFill,
           borderWidth: 1,
           borderColor: midBorderColor,
           borderRadius: BORDER_RADIUS - 2,
@@ -92,7 +92,7 @@ export const DayCard = React.memo(function DayCard({
       <View
         pointerEvents="none"
         style={{
-          ...StyleSheet.absoluteFillObject,
+          ...StyleSheet.absoluteFill,
           borderWidth: 1,
           borderColor: innerBorderColor,
           borderRadius: BORDER_RADIUS - 4,
@@ -126,7 +126,7 @@ export const DayCard = React.memo(function DayCard({
     <View
       pointerEvents="none"
       style={{
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
         borderWidth: 1,
         borderColor: modernAccent,
         borderRadius: BORDER_RADIUS - 2,
