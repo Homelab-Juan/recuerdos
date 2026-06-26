@@ -1,6 +1,6 @@
 export { ChipGroup, type ChipGroupProps, type ChipOption } from './ChipGroup';
 export { ColorPickerField } from './ColorPickerField';
-export { DatePickerField } from './DatePickerField';
+export { DatePickerField, DatePickerModal, type DatePickerModalProps } from './DatePickerField';
 export { TimePickerField } from './TimePickerField';
 export { DestructiveConfirmButton } from './DestructiveConfirmButton';
 export { FieldLabel } from './FieldLabel';

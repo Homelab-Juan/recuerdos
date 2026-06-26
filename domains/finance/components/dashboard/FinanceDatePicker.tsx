@@ -1,6 +1,6 @@
 import { getLocale } from '@/i18n';
 import { Body } from '@/shared/ui/components';
-import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
+import { DatePickerModal } from '@/shared/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/shared/ui/theme';
 import { dayKeyToDate, toDayKey } from '@/shared/utils/dateUtils';
 import { useMemo, useState } from 'react';
@@ -97,7 +97,7 @@ export function FinanceDatePicker({
         </Pressable>
       </View>
 
-      <DatePickerField
+      <DatePickerModal
         value={toDayKey(selectedDate)}
         onChange={(dayKey) => {
           setShowDatePicker(false);
@@ -105,7 +105,6 @@ export function FinanceDatePicker({
         }}
         open={showDatePicker}
         onOpenChange={setShowDatePicker}
-        inline={false}
       />
     </>
   );
