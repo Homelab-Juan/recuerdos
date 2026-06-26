@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { ChevronDown } from 'lucide-react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ChevronDown, RefreshCw } from 'lucide-react-native';
 import { t } from '@/i18n';
 import { Body, Button, Micro } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
+import { useConvexMutation } from '@/lib/convex/mutations';
+import { api } from '@/lib/convex/queries';
 import {
   useActiveBudgetRow,
   useBudgets,
@@ -16,9 +18,11 @@ export function BudgetSwitcher() {
   const { budgets } = useBudgets();
   const { active } = useActiveBudgetRow();
   const { setActiveBudget } = useSetActiveBudget();
+  const syncBudget = useConvexMutation(api['finance/budgets'].syncBudgetWithRecurrings);
   const [showCreate, setShowCreate] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const handleSelect = useCallback(
     async (budgetId: string) => {
@@ -34,6 +38,19 @@ export function BudgetSwitcher() {
     },
     [busy, setActiveBudget],
   );
+
+  const handleSync = useCallback(async () => {
+    if (syncing || !active) return;
+    setSyncing(true);
+    try {
+      await syncBudget({ budgetId: active._id as any });
+      Alert.alert(t('finance.budget_sync_title'), t('finance.budget_sync_success'));
+    } catch (e) {
+      Alert.alert(t('common.error'), String(e));
+    } finally {
+      setSyncing(false);
+    }
+  }, [syncing, syncBudget, active, t]);
 
   const items = budgets ?? [];
 
@@ -54,6 +71,14 @@ export function BudgetSwitcher() {
         fullWidth={false}
         onPress={() => setShowCreate(true)}
       />
+      <Pressable
+        onPress={handleSync}
+        disabled={syncing || !active}
+        style={[styles.syncButton, { borderColor: colors.border, backgroundColor: colors.card, opacity: syncing || !active ? 0.5 : 1 }]}
+        accessibilityLabel={t('finance.budget_sync')}
+      >
+        <RefreshCw size={16} color={colors.subtext} />
+      </Pressable>
       {showPicker ? (
         <View style={[styles.pickerDropdown, { borderColor: colors.border, backgroundColor: colors.card }]}>
           {items.length === 0 ? (
@@ -112,6 +137,14 @@ const styles = StyleSheet.create({
   },
   switcherLabel: {
     flex: 1,
+  },
+  syncButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   pickerDropdown: {
     position: 'absolute',

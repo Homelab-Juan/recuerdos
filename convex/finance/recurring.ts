@@ -382,12 +382,54 @@ export const createRecurring = mutation({
     if (!recurringCat) throw new ConvexError({ code: "not_found" });
 
     const now = Date.now();
+
+    // Resolve the user's active budget for the linked rule.
+    let budgetId: Id<"finance_budgets"> | null = null;
+    const user = await ctx.db.get(userId);
+    budgetId = user?.activeBudgetId ?? null;
+
+    // Derive pillar from recurring kind.
+    const pillar = args.kind === "income" ? "income" : "expense";
+
+    // Check if a budget rule already exists for this category.
+    const existingRule = await ctx.db.query("finance_budget_rules")
+      .withIndex("by_user_category", (q) => q.eq("userId", userId).eq("categoryId", args.categoryId))
+      .first();
+
+    let budgetRuleId: Id<"finance_budget_rules"> | undefined;
+
+    if (existingRule) {
+      // Rule exists — link to it if it's active and matches pillar.
+      if (existingRule.isActive && existingRule.pillar === pillar && !existingRule.isDeleted) {
+        budgetRuleId = existingRule._id;
+      }
+    } else if (budgetId) {
+      // No rule exists — create a linked fixed budget rule.
+      const ruleId = await ctx.db.insert("finance_budget_rules", {
+        userId,
+        groupId: args.groupId,
+        categoryId: args.categoryId,
+        budgetId,
+        pillar,
+        kind: "fixed",
+        amount: args.amount,
+        frequency: args.frequency,
+        monthOfYear: args.monthOfYear,
+        isActive: true,
+        isDeleted: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+      budgetRuleId = ruleId;
+    }
+
     const id = await ctx.db.insert("finance_recurring", {
       userId,
       groupId: args.groupId,
       accountId: args.accountId,
       categoryId: args.categoryId,
       loanId: args.loanId,
+      budgetRuleId,
       name: args.name.trim(),
       amount: args.amount,
       kind: args.kind,
@@ -465,6 +507,31 @@ export const updateRecurring = mutation({
 
     const now = Date.now();
 
+    // Derive pillar from the (possibly updated) kind.
+    const nextPillar = nextKind === "income" ? "income" : "expense";
+
+    // Sync the linked budget rule if amount, frequency, category, or monthOfYear changed.
+    if (recurring.budgetRuleId) {
+      const rule = await ctx.db.get(recurring.budgetRuleId);
+      if (rule && rule.isActive && !rule.isDeleted) {
+        const amountChanged = args.amount !== undefined && args.amount !== recurring.amount;
+        const frequencyChanged = args.frequency !== undefined && args.frequency !== recurring.frequency;
+        const categoryChanged = args.categoryId !== undefined && args.categoryId !== recurring.categoryId;
+        const monthOfYearChanged = args.monthOfYear !== undefined && args.monthOfYear !== recurring.monthOfYear;
+
+        if (amountChanged || frequencyChanged || categoryChanged || monthOfYearChanged) {
+          await ctx.db.patch(recurring.budgetRuleId, {
+            amount: nextAmount,
+            frequency: nextFrequency,
+            categoryId: args.categoryId ?? recurring.categoryId,
+            pillar: nextPillar,
+            monthOfYear: nextMonthOfYear,
+            updatedAt: now,
+          });
+        }
+      }
+    }
+
     await ctx.db.patch(recurring._id, {
       groupId: args.groupId ?? recurring.groupId,
       accountId: args.accountId ?? recurring.accountId,
@@ -501,6 +568,18 @@ export const deleteRecurring = mutation({
     }
 
     const now = Date.now();
+
+    // Delete the linked budget rule if it exists.
+    if (recurring.budgetRuleId) {
+      const rule = await ctx.db.get(recurring.budgetRuleId);
+      if (rule && !rule.isDeleted) {
+        await ctx.db.patch(recurring.budgetRuleId, {
+          isDeleted: true,
+          isActive: false,
+          updatedAt: now,
+        });
+      }
+    }
 
     await ctx.db.patch(recurring._id, {
       isDeleted: true,

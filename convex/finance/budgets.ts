@@ -217,6 +217,11 @@ export const createBudget = mutation({
   args: {
     name: v.string(),
     groupId: v.optional(v.id("finance_groups")),
+    /**
+     * When true, skip auto-creating budget rules from existing
+     * recurrings. Use this when the user wants a blank slate.
+     */
+    skipAutoCreate: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<Id<"finance_budgets">> => {
     const userId = await requireAuth(ctx);
@@ -236,6 +241,48 @@ export const createBudget = mutation({
       createdAt: now,
       updatedAt: now,
     });
+
+    // Auto-create budget rules from existing recurrings (unless skipped).
+    if (!args.skipAutoCreate) {
+      const recurrings = await ctx.db
+        .query("finance_recurring")
+        .withIndex("by_userId_isDeleted", (q) =>
+          q.eq("userId", userId).eq("isDeleted", false),
+        )
+        .filter((q) => q.eq(q.field("isActive"), true))
+        .collect();
+
+      for (const recurring of recurrings) {
+        if (recurring.budgetRuleId) {
+          // Recurring already has a linked budget rule — move it to the new budget.
+          const rule = await ctx.db.get(recurring.budgetRuleId);
+          if (rule && rule.isActive && !rule.isDeleted) {
+            await ctx.db.patch(recurring.budgetRuleId, { budgetId, updatedAt: now });
+          }
+        } else {
+          // No budget rule exists — create a linked fixed budget rule.
+          const pillar = recurring.kind === "income" ? "income" : "expense";
+          const ruleId = await ctx.db.insert("finance_budget_rules", {
+            userId,
+            groupId: recurring.groupId,
+            categoryId: recurring.categoryId,
+            budgetId,
+            pillar,
+            kind: "fixed",
+            amount: recurring.amount,
+            frequency: recurring.frequency,
+            monthOfYear: recurring.monthOfYear,
+            isActive: true,
+            isDeleted: false,
+            createdAt: now,
+            updatedAt: now,
+          });
+          // Link the recurring to the new budget rule.
+          await ctx.db.patch(recurring._id, { budgetRuleId: ruleId, updatedAt: now });
+        }
+      }
+    }
+
     // First-budget-becomes-active: skip the empty state for users
     // who just signed up.
     const user = await ctx.db.get(userId);
@@ -466,5 +513,83 @@ export const devWipeAllFinanceData = mutation({
     deleted["users.activeBudgetId reset"] = userPages;
 
     return { deleted };
+  },
+});
+
+/**
+ * Syncs budget rules for the given budget with current recurring amounts.
+ * Queries all active recurrings, then creates/updates/moves their linked
+ * budget rules to match the recurring's current amount and frequency.
+ */
+export const syncBudgetWithRecurrings = mutation({
+  args: {
+    budgetId: v.id("finance_budgets"),
+  },
+  handler: async (ctx, args): Promise<void> => {
+    const userId = await requireAuth(ctx);
+    const budget = await ctx.db.get(args.budgetId);
+    if (!budget || budget.isDeleted) {
+      throw new Error("Presupuesto no encontrado");
+    }
+    if (budget.userId !== userId) {
+      throw new Error("Sin acceso al presupuesto");
+    }
+
+    const now = Date.now();
+
+    // Find all active recurrings for this user.
+    const recurrings = await ctx.db
+      .query("finance_recurring")
+      .withIndex("by_userId_isDeleted", (q) =>
+        q.eq("userId", userId).eq("isDeleted", false),
+      )
+      .filter((q) => q.eq(q.field("isActive"), true))
+      .collect();
+
+    for (const recurring of recurrings) {
+      let ruleId = recurring.budgetRuleId;
+
+      if (ruleId) {
+        // Rule exists — move it to this budget if needed.
+        const rule = await ctx.db.get(ruleId);
+        if (!rule || rule.isDeleted || !rule.isActive) {
+          // Rule doesn't exist or is inactive — create a new one.
+          ruleId = undefined;
+        } else if (rule.budgetId !== args.budgetId) {
+          // Rule is on a different budget — move it.
+          await ctx.db.patch(ruleId, { budgetId: args.budgetId });
+        }
+      }
+
+      if (!ruleId) {
+        // No valid rule — create a new fixed budget rule.
+        const pillar = recurring.kind === "income" ? "income" : "expense";
+        ruleId = await ctx.db.insert("finance_budget_rules", {
+          userId,
+          groupId: recurring.groupId,
+          categoryId: recurring.categoryId,
+          budgetId: args.budgetId,
+          pillar,
+          kind: "fixed",
+          amount: recurring.amount,
+          frequency: recurring.frequency,
+          monthOfYear: recurring.monthOfYear,
+          isActive: true,
+          isDeleted: false,
+          createdAt: now,
+          updatedAt: now,
+        });
+        // Link the recurring to the new budget rule.
+        await ctx.db.patch(recurring._id, { budgetRuleId: ruleId, updatedAt: now });
+      } else {
+        // Update the rule to match the recurring.
+        await ctx.db.patch(ruleId, {
+          amount: recurring.amount,
+          frequency: recurring.frequency,
+          monthOfYear: recurring.monthOfYear,
+          updatedAt: now,
+        });
+      }
+    }
   },
 });

@@ -232,30 +232,23 @@ describe("getBudgetTree (bubble redesign)", () => {
     const { userId, accountId } = await setup(t);
     const nominaId = await insertCategory(t, { userId, name: "Nomina" });
 
-    // Active fixed recurring rule: 3200 monthly, day 30.
-    const recurringId = await t.run(async (ctx) =>
-      ctx.db.insert("finance_recurring", {
-        userId,
+    // Use the createRecurring mutation which auto-creates a linked budget rule.
+    const result = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.recurring.createRecurring, {
+        name: "Nómina",
         accountId,
         categoryId: nominaId,
-        name: "Nómina",
         amount: 3200,
         kind: "income",
         frequency: "monthly",
         dayOfMonth: 30,
         hour: 9,
-        isActive: true,
-        isDeleted: false,
-        createdAt: 0,
-        updatedAt: 0,
-      }),
-    );
+      });
+    const recurringId = result.id;
 
-    // Before materialization: the recurring contributes +3200 to BOTH
-    // R (pending-recurring, "as if already realized") and P (the
-    // recurring schedule IS the user's plan for the category — this is
-    // the Ingresos-P-correctness contract: a non-loan income recurring
-    // must show a non-zero P on its bubble, matching R).
+    // Before materialization: the linked budget rule contributes +3200 to P,
+    // and the pending-recurring contributes +3200 to R ("as if already realized").
     const before = await t
       .withIdentity({ subject: userId })
       .query(api.finance.budgetTree.getBudgetTree, {
@@ -295,10 +288,10 @@ describe("getBudgetTree (bubble redesign)", () => {
       });
     const afterNode = after.byCategoryId[nominaId];
     expect(afterNode!.realized).toBe(3200);
-    // P stays +3200 after materialization: the recurring schedule is
+    // P stays +3200 after materialization: the linked budget rule is
     // the user's plan, independent of whether the cron has posted the
     // real tx this month. (The `materializedByRecurring` gate is
-    // intentionally NOT applied to the recurring→P loop — only R
+    // intentionally NOT applied to the budget rule → P — only R
     // swaps from pending to realized; the budget envelope stays.)
     expect(afterNode!.planned).toBe(3200);
   });
@@ -613,28 +606,24 @@ describe("getBudgetTree (bubble redesign)", () => {
   // P=0 (while R=3175.34) without this. Loan-linked recurrings went
   // through the old loan-only auto-budget block; the new loop treats
   // every active recurring as the user's plan for its category.
-  it("a non-loan income recurring contributes to P (Ingresos regression)", async () => {
+  it("a non-loan income recurring contributes to P via linked budget rule (Ingresos regression)", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId } = await setup(t);
     const nominaId = await insertCategory(t, { userId, name: "Nomina J" });
 
-    await t.run(async (ctx) =>
-      ctx.db.insert("finance_recurring", {
-        userId,
+    // Use the createRecurring mutation which auto-creates a linked budget rule.
+    await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.recurring.createRecurring, {
+        name: "Nomina J",
         accountId,
         categoryId: nominaId,
-        name: "Nomina J",
         amount: 3175.34,
         kind: "income",
         frequency: "monthly",
         dayOfMonth: 28,
         hour: 9,
-        isActive: true,
-        isDeleted: false,
-        createdAt: 0,
-        updatedAt: 0,
-      }),
-    );
+      });
 
     const result = await t
       .withIdentity({ subject: userId })
@@ -645,39 +634,31 @@ describe("getBudgetTree (bubble redesign)", () => {
 
     const node = result.byCategoryId[nominaId];
     expect(node).toBeTruthy();
-    // P equals the recurring's amount (one occurrence), matching R.
+    // P equals the linked budget rule's amount (monthly), matching R.
     expect(node!.planned).toBeCloseTo(3175.34, 2);
     expect(node!.realized).toBeCloseTo(3175.34, 2);
     // The category enters the income set so the Ingresos anchor sums it.
     expect(result.incomeCategoryIds).toContain(nominaId);
   });
 
-  // Regression: a non-loan EXPENSE recurring (e.g. "Hipoteca") with no
-  // budget rule must contribute its (negated) amount to P. Previously
-  // only loan-linked expense recurrings fed P; a plain expense recurring
-  // rendered P=0 even though its R was non-zero.
-  it("a non-loan expense recurring contributes to P", async () => {
+  it("a non-loan expense recurring contributes to P via linked budget rule", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId } = await setup(t);
     const hipotecaId = await insertCategory(t, { userId, name: "Hipoteca Cuenca" });
 
-    await t.run(async (ctx) =>
-      ctx.db.insert("finance_recurring", {
-        userId,
+    // Use the createRecurring mutation which auto-creates a linked budget rule.
+    await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.recurring.createRecurring, {
+        name: "Hipoteca Cuenca",
         accountId,
         categoryId: hipotecaId,
-        name: "Hipoteca Cuenca",
         amount: 210.92,
         kind: "expense",
         frequency: "monthly",
         dayOfMonth: 31,
         hour: 9,
-        isActive: true,
-        isDeleted: false,
-        createdAt: 0,
-        updatedAt: 0,
-      }),
-    );
+      });
 
     const result = await t
       .withIdentity({ subject: userId })
@@ -688,15 +669,16 @@ describe("getBudgetTree (bubble redesign)", () => {
 
     const node = result.byCategoryId[hipotecaId];
     expect(node).toBeTruthy();
+    // P equals the linked budget rule's amount (negated for expense), matching R.
     expect(node!.planned).toBeCloseTo(-210.92, 2);
     expect(node!.realized).toBeCloseTo(-210.92, 2);
     expect(result.expenseCategoryIds).toContain(hipotecaId);
   });
 
-  // A category with BOTH a budget rule and a recurring gets the
-  // additive P (rule + recurring). Locks the additive contract so a
-  // future refactor doesn't silently switch to a max/override model.
-  it("composes rule + recurring additively into P", async () => {
+  // A category with a budget rule gets P from the rule. A recurring
+  // without a linked budget rule does NOT contribute to P — only
+  // linked budget rules feed P.
+  it("only budget rules contribute to P, recurrings without linked rules do not", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId } = await setup(t);
     const catId = await insertCategory(t, { userId, name: "Gasolina" });
@@ -740,8 +722,9 @@ describe("getBudgetTree (bubble redesign)", () => {
         scope: "personal",
       });
 
-    // -100 (rule) + -50 (recurring) = -150.
-    expect(result.byCategoryId[catId]!.planned).toBe(-150);
+    // Only the rule contributes: -100. The recurring has no linked
+    // budget rule so it does NOT add to P.
+    expect(result.byCategoryId[catId]!.planned).toBe(-100);
   });
 
   // Regression: the engine must produce the right sign in `R`
@@ -1328,7 +1311,7 @@ describe("getBudgetTree (bubble redesign)", () => {
   // the real transaction).
   it("loan-linked recurrings contribute to P, PENDIENTE, and (after the cron) R of their category and ancestors", async () => {
     const t = convexTest({ schema, modules });
-    const { userId, accountId } = await setup(t);
+    const { userId, accountId, budgetId } = await setup(t);
     // Parent "coche" + child "Prestamo coche" (the loan's
     // category). The coche bubble should aggregate the loan's
     // cuota into both P and PENDIENTE.
@@ -1374,6 +1357,23 @@ describe("getBudgetTree (bubble redesign)", () => {
         frequency: "monthly",
         dayOfMonth: 1,
         hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    // Loan-linked recurrings can't use the createRecurring mutation,
+    // so we manually create a linked budget rule.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: prestamoId,
+        budgetId: budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 232.11,
+        frequency: "monthly",
         isActive: true,
         isDeleted: false,
         createdAt: 0,

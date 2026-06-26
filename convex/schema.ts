@@ -609,6 +609,7 @@ const schema = defineSchema({
     accountId: v.id("finance_accounts"),
     categoryId: v.id("finance_categories"),
     loanId: v.optional(v.id("finance_loans")),
+    budgetRuleId: v.optional(v.id("finance_budget_rules")),
     name: v.string(),
     amount: v.number(),
     // "billing_cycle" is a bookkeeping kind for credit-card cycle

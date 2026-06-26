@@ -275,12 +275,19 @@ export const getPillarBubbleView = query({
       let goalStatus: "on_track" | "behind" | "ahead" | undefined;
 
       if (rule.kind === "fixed" && rule.amount != null && rule.frequency) {
-        const monthly = getMonthlyAmount({
-          frequency: rule.frequency as RecurringFrequency,
-          amount: rule.amount,
-          interval: undefined,
-        });
-        planned = monthly;
+        const freq = rule.frequency as RecurringFrequency;
+        if (freq === "yearly" || freq === "intervalYears") {
+          const ruleMonth = rule.monthOfYear ?? new Date(rule.createdAt).getUTCMonth() + 1;
+          const currentMonth = Number(args.monthKey.slice(5, 7));
+          planned = ruleMonth === currentMonth ? rule.amount : 0;
+        } else {
+          const monthly = getMonthlyAmount({
+            frequency: freq,
+            amount: rule.amount,
+            interval: undefined,
+          });
+          planned = monthly;
+        }
         realized = realizedByCategory.get(`${rule.pillar}::${rule.categoryId}`) ?? 0;
         pending =
           (pendingByCategory.get(`${rule.pillar}::${rule.categoryId}`) ?? 0) +
@@ -417,12 +424,21 @@ export const getPillarBubbleView = query({
           if (rule.pillar !== pillar) continue;
           if (!childCategoryIds.includes(rule.categoryId)) continue;
           if (rule.kind === "fixed" && rule.amount != null && rule.frequency) {
-            const monthly = getMonthlyAmount({
-              frequency: rule.frequency as RecurringFrequency,
-              amount: rule.amount,
-              interval: undefined,
-            });
-            planned += monthly;
+            const freq = rule.frequency as RecurringFrequency;
+            if (freq === "yearly" || freq === "intervalYears") {
+              const ruleMonth = rule.monthOfYear ?? new Date(rule.createdAt).getUTCMonth() + 1;
+              const currentMonth = Number(args.monthKey.slice(5, 7));
+              if (ruleMonth === currentMonth) {
+                planned += rule.amount;
+              }
+            } else {
+              const monthly = getMonthlyAmount({
+                frequency: freq,
+                amount: rule.amount,
+                interval: undefined,
+              });
+              planned += monthly;
+            }
           } else if (rule.kind === "goal") {
             // Goal rules carry their own logic; skip in aggregate.
             continue;
@@ -464,12 +480,19 @@ export const getPillarBubbleView = query({
       let goalStatus: "on_track" | "behind" | "ahead" | undefined;
 
       if (rule.kind === "fixed" && rule.amount != null && rule.frequency) {
-        const monthly = getMonthlyAmount({
-          frequency: rule.frequency as RecurringFrequency,
-          amount: rule.amount,
-          interval: undefined,
-        });
-        planned = monthly;
+        const freq = rule.frequency as RecurringFrequency;
+        if (freq === "yearly" || freq === "intervalYears") {
+          const ruleMonth = rule.monthOfYear ?? new Date(rule.createdAt).getUTCMonth() + 1;
+          const currentMonth = Number(args.monthKey.slice(5, 7));
+          planned = ruleMonth === currentMonth ? rule.amount : 0;
+        } else {
+          const monthly = getMonthlyAmount({
+            frequency: freq,
+            amount: rule.amount,
+            interval: undefined,
+          });
+          planned = monthly;
+        }
         realized = realizedByCategory.get(`${rule.pillar}::${rule.categoryId}`) ?? 0;
         pending = pendingByCategory.get(`${rule.pillar}::${rule.categoryId}`) ?? 0;
       } else if (rule.kind === "goal" && rule.goalId) {

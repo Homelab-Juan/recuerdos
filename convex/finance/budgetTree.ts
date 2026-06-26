@@ -42,7 +42,7 @@ import {
   loadSharedFinanceSnapshots,
   type SharedFinanceSnapshot,
 } from "./sharedVisibility";
-import { expectedOccurrencesInMonth } from "./budgetEngine";
+
 import type { Doc, Id } from "../_generated/dataModel";
 import { enumerateMonths } from "./monthKeys";
 import { loadUserVisibleAccountIds, loadUserVisibleCategoryIds } from "./visibilityLoader";
@@ -541,50 +541,6 @@ function buildTreeForMonth(
     pendingByCategory.set(
       r.categoryId,
       (pendingByCategory.get(r.categoryId) ?? 0) + amount,
-    );
-  }
-
-  // Recurring → planned (P) contribution. An active recurring
-  // is the user's scheduled plan for its category: the recurring
-  // schedule IS the budget. So every active recurring's amount
-  // contributes to P for its category (and, via the descendant
-  // aggregate below, to its parent) — not only loan-linked
-  // recurrings. A recurring without a budget rule (e.g. a
-  // monthly "Nómina" income or "Hipoteca" expense with no
-  // `finance_budget_rules` doc) must still show a non-zero P on
-  // its bubble, matching the PRUEBA's R (computed by the
-  // pending block above) so the Ingresos anchor's P equals its R.
-  //
-  // The `materializedByRecurring` gate is intentionally NOT
-  // applied here. P is the user's BUDGET for the recurring —
-  // it doesn't change when the cron materializes the tx. Only R
-  // changes (realized replaces pending). Skipping materialized
-  // recurrings here would make P drop to 0 the moment the cron
-  // writes the real transaction, which is wrong: the user's
-  // plan for the recurring stands for the rest of the term, and
-  // the budget envelope should reflect that.
-  //
-  // Loan-linked recurrings are no longer special-cased: they go
-  // through this same loop. The previous loan-only auto-budget
-  // block is subsumed here.
-  //
-  // Uses `r.amount` (one occurrence) to pair with the pending-R
-  // block (`pendingByCategory` above), so a recurring-only
-  // category's P equals its R. Non-monthly normalization
-  // (`getMonthlyAmount`) is a separate pending-R concern and is
-  // intentionally NOT applied here.
-  //
-  // Runs BEFORE the aggregate computation so the coche
-  // bubble's `planned` (the sum of `plannedByCategory` over
-  // the descendant set) already includes the loan's cuota.
-  for (const r of allRecurrings) {
-    if (r.isDeleted || !r.isActive) continue;
-    if (!accountTypeMap.has(r.accountId)) continue;
-    if (r.kind !== "income" && r.kind !== "expense") continue;
-    const amount = r.kind === "income" ? r.amount : -r.amount;
-    plannedByCategory.set(
-      r.categoryId,
-      (plannedByCategory.get(r.categoryId) ?? 0) + amount,
     );
   }
 
