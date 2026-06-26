@@ -1,24 +1,22 @@
 import { Caption } from '@/ui/components/Typography';
 import { t } from '@/i18n';
 import { useTheme } from '@/ui/theme';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { Clock } from 'lucide-react-native';
 import React from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Modal, Platform, Pressable, View } from 'react-native';
 
 import { FieldLabel } from './FieldLabel';
 import { SHEET_FIELD_GAP } from './tokens';
 
 type TimePickerFieldProps = {
-  /**
-   * Optional label rendered above the input. Omit when the field is
-   * already wrapped in a SheetSection that supplies the label.
-   */
   label?: string;
   value: string | undefined | null;
   onChange: (hhmm: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 function getCurrentHHMM(): Date {
@@ -47,10 +45,23 @@ export function TimePickerField({
   onChange,
   disabled,
   placeholder,
+  open: controlledOpen,
+  onOpenChange,
 }: TimePickerFieldProps) {
   const { colors, tokens, themeName } = useTheme();
   const isModern = themeName === 'modern';
-  const [open, setOpen] = React.useState(false);
+  const [internalOpen, setInternalOpen] = React.useState(false);
+
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (!isControlled) setInternalOpen(next);
+      onOpenChange?.(next);
+    },
+    [isControlled, onOpenChange],
+  );
 
   const handleChange = (event: unknown, selected?: Date) => {
     if (Platform.OS !== 'ios') setOpen(false);
@@ -59,13 +70,16 @@ export function TimePickerField({
     }
   };
 
+  const handleDone = () => setOpen(false);
+  const handleCancel = () => setOpen(false);
+
   const displayText = value || (placeholder ?? t('finance.transaction_time_placeholder'));
 
   return (
     <View style={{ gap: SHEET_FIELD_GAP }}>
       {label ? <FieldLabel>{label}</FieldLabel> : null}
       <Pressable
-        onPress={() => !disabled && setOpen((v) => !v)}
+        onPress={() => !disabled && setOpen(true)}
         disabled={disabled}
         style={{
           flexDirection: 'row',
@@ -93,49 +107,63 @@ export function TimePickerField({
         </Caption>
         <Clock size={18} color={colors.subtext} />
       </Pressable>
+
       {open ? (
-        <View
-          style={{
-            borderRadius: tokens.radius.md,
-            borderWidth: 1.5,
-            borderColor: colors.border,
-            backgroundColor: colors.card,
-            overflow: 'hidden',
-            paddingBottom: 8,
-            alignItems: 'center',
-          }}
-        >
-          <DateTimePicker
-            value={hhmmToDate(value)}
-            mode="time"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            is24Hour
-            themeVariant="light"
-            accentColor={colors.primary}
-            style={{ width: '100%' }}
-            onChange={handleChange}
-          />
-          {Platform.OS === 'ios' ? (
+        <Modal transparent animationType="fade" onRequestClose={handleCancel}>
+          <Pressable
+            style={{
+              flex: 1,
+              justifyContent: 'center',
+              alignItems: 'center',
+              backgroundColor: 'rgba(0,0,0,0.4)',
+            }}
+            onPress={handleCancel}
+          >
             <Pressable
-              onPress={() => setOpen(false)}
+              onPress={() => {}}
               style={{
-                alignSelf: 'flex-end',
+                borderRadius: tokens.radius.md,
                 borderWidth: 1.5,
                 borderColor: colors.border,
-                backgroundColor: colors.background,
-                borderRadius: 999,
-                paddingHorizontal: 20,
-                paddingVertical: 8,
-                marginTop: 4,
-                marginRight: 12,
+                backgroundColor: colors.card,
+                overflow: 'hidden',
+                paddingBottom: 8,
+                alignItems: 'center',
+                width: '90%',
+                maxWidth: 400,
               }}
             >
-              <Caption style={{ color: colors.text, fontWeight: '700' }}>
-                {t('keyboard.done')}
-              </Caption>
+              <DateTimePicker
+                value={hhmmToDate(value)}
+                mode="time"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                is24Hour
+                themeVariant="light"
+                accentColor={colors.primary}
+                style={{ width: '100%' }}
+                onChange={handleChange}
+              />
+              <Pressable
+                onPress={handleDone}
+                style={{
+                  alignSelf: 'flex-end',
+                  borderWidth: 1.5,
+                  borderColor: colors.border,
+                  backgroundColor: colors.background,
+                  borderRadius: 999,
+                  paddingHorizontal: 20,
+                  paddingVertical: 8,
+                  marginTop: 4,
+                  marginRight: 12,
+                }}
+              >
+                <Caption style={{ color: colors.text, fontWeight: '700' }}>
+                  {t('keyboard.done')}
+                </Caption>
+              </Pressable>
             </Pressable>
-          ) : null}
-        </View>
+          </Pressable>
+        </Modal>
       ) : null}
     </View>
   );

@@ -3,11 +3,12 @@ import { makeHealthSharedStyles } from '@/domains/health/styles/health.styles';
 import { t } from '@/i18n';
 import { Chip } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
-import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/utils/dateUtils';
+import { dayKeyToDate, toDayKey } from '@/utils/dateUtils';
 import { parseLocalizedDecimal } from '@/utils/numberUtils';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
+import { TimePickerField } from '@/ui/components/sheets/TimePickerField';
 import React from 'react';
-import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Sheet } from '@/ui/components/sheets/Sheet';
 
 type SideEffectEntry = {
@@ -25,15 +26,6 @@ type EntryEditMode =
   | 'injection'
   | 'health_measurement'
   | 'date_only';
-
-function formatDisplayTime(timestamp: number): string {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleTimeString(undefined, {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 function mergeDatePart(timestamp: number, nextDate: Date): number {
   const current = new Date(timestamp);
@@ -176,8 +168,6 @@ export function EntryEditModal({
   }, [healthMeasurementType]);
 
   const [dayKey, setDayKey] = React.useState(initialDayKey ?? '');
-  const [showDatePicker, setShowDatePicker] = React.useState(false);
-  const [showTimePicker, setShowTimePicker] = React.useState(false);
   const [occurredAtValue, setOccurredAtValue] = React.useState(defaultOccurredAt);
   const [weightValue, setWeightValue] = React.useState(initialWeight ?? '');
   const [stepsValue, setStepsValue] = React.useState(initialSteps ?? '');
@@ -191,11 +181,7 @@ export function EntryEditModal({
   const [severityMap, setSeverityMap] = React.useState<Record<string, string>>({});
 
   React.useEffect(() => {
-    if (!visible) {
-      setShowDatePicker(false);
-      setShowTimePicker(false);
-      return;
-    }
+    if (!visible) return;
 
     setDayKey(dateFieldMode === 'locked' ? (lockedDateValue ?? initialDayKey ?? '') : (initialDayKey ?? ''));
     setOccurredAtValue(defaultOccurredAt);
@@ -374,123 +360,30 @@ export function EntryEditModal({
               <>
                 <Text style={shared.label}>{t('health.history_datetime_label')}</Text>
                 <View style={styles.dateTimeRow}>
-                  <TouchableOpacity
-                    style={[shared.input, styles.dateTimeBtn]}
-                    onPress={() => {
-                      setShowTimePicker(false);
-                      setShowDatePicker((value) => !value);
+                  <DatePickerField
+                    value={toDayKey(new Date(occurredAtValue))}
+                    onChange={(dayKey) => {
+                      setOccurredAtValue((current) => mergeDatePart(current, dayKeyToDate(dayKey)));
                     }}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={{ color: colors.text, fontSize: 15 }}>{formatDisplayDate(toDayKey(new Date(occurredAtValue)))}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[shared.input, styles.dateTimeBtn]}
-                    onPress={() => {
-                      setShowDatePicker(false);
-                      setShowTimePicker((value) => !value);
+                  />
+                  <TimePickerField
+                    value={`${String(new Date(occurredAtValue).getHours()).padStart(2, '0')}:${String(new Date(occurredAtValue).getMinutes()).padStart(2, '0')}`}
+                    onChange={(hhmm) => {
+                      const [h, m] = hhmm.split(':').map(Number);
+                      const timeDate = new Date();
+                      timeDate.setHours(h, m, 0, 0);
+                      setOccurredAtValue((current) => mergeTimePart(current, timeDate));
                     }}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={{ color: colors.text, fontSize: 15 }}>{formatDisplayTime(occurredAtValue)}</Text>
-                  </TouchableOpacity>
+                  />
                 </View>
-
-                {showDatePicker ? (
-                  <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-                    <DateTimePicker
-                      value={new Date(occurredAtValue)}
-                      mode="date"
-                      display={Platform.OS === 'ios' ? 'inline' : 'default'}
-                      themeVariant="light"
-                      accentColor={colors.primary}
-                      style={styles.calendarPicker}
-                      onChange={(event, selected) => {
-                        if (Platform.OS !== 'ios') setShowDatePicker(false);
-                        if (selected && event.type !== 'dismissed') {
-                          setOccurredAtValue((current) => mergeDatePart(current, selected));
-                        }
-                      }}
-                    />
-                    {Platform.OS === 'ios' ? (
-                      <TouchableOpacity
-                        style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
-                        onPress={() => setShowDatePicker(false)}
-                      >
-                        <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>{t('keyboard.done')}</Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                ) : null}
-
-                {showTimePicker ? (
-                  <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-                    <DateTimePicker
-                      value={new Date(occurredAtValue)}
-                      mode="time"
-                      display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                      themeVariant="light"
-                      accentColor={colors.primary}
-                      style={styles.calendarPicker}
-                      onChange={(event, selected) => {
-                        if (Platform.OS !== 'ios') setShowTimePicker(false);
-                        if (selected && event.type !== 'dismissed') {
-                          setOccurredAtValue((current) => mergeTimePart(current, selected));
-                        }
-                      }}
-                    />
-                    {Platform.OS === 'ios' ? (
-                      <TouchableOpacity
-                        style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
-                        onPress={() => setShowTimePicker(false)}
-                      >
-                        <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>{t('keyboard.done')}</Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                ) : null}
               </>
             ) : showDateField ? (
-              <>
-                <Text style={shared.label}>{t('health.history_date_label')}</Text>
-                <TouchableOpacity
-                  style={[shared.input, dateLocked ? { opacity: 0.75 } : undefined]}
-                  onPress={() => {
-                    if (!dateLocked) setShowDatePicker((v) => !v);
-                  }}
-                  activeOpacity={dateLocked ? 1 : 0.75}
-                >
-                  <Text style={{ color: dayKey ? colors.text : colors.subtext, fontSize: 15 }}>
-                    {dayKey ? formatDisplayDate(dayKey) : t('health.select_date')}
-                  </Text>
-                </TouchableOpacity>
-                {showDatePicker ? (
-                  <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-                    <DateTimePicker
-                      value={dayKey ? dayKeyToDate(dayKey) : new Date()}
-                      mode="date"
-                      display={Platform.OS === 'ios' ? 'inline' : 'default'}
-                      themeVariant="light"
-                      accentColor={colors.primary}
-                      style={styles.calendarPicker}
-                      onChange={(event, selected) => {
-                        if (Platform.OS !== 'ios') setShowDatePicker(false);
-                        if (selected && event.type !== 'dismissed') {
-                          setDayKey(toDayKey(selected));
-                        }
-                      }}
-                    />
-                    {Platform.OS === 'ios' ? (
-                      <TouchableOpacity
-                        style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
-                        onPress={() => setShowDatePicker(false)}
-                      >
-                        <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>{t('keyboard.done')}</Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                ) : null}
-              </>
+              <DatePickerField
+                label={t('health.history_date_label')}
+                value={dayKey}
+                onChange={setDayKey}
+                disabled={dateLocked}
+              />
             ) : null}
 
             {mode === 'weight' ? (
@@ -656,10 +549,7 @@ const styles = StyleSheet.create({
   dateTimeRow: {
     flexDirection: 'row',
     gap: 8,
-  },
-  dateTimeBtn: {
     flex: 1,
-    justifyContent: 'center',
   },
   measureRow: {
     marginTop: 8,
@@ -694,24 +584,5 @@ const styles = StyleSheet.create({
     flex: 1,
     fontWeight: '600',
     fontSize: 13,
-  },
-  pickerContainer: {
-    borderRadius: 14,
-    borderWidth: 1.5,
-    overflow: 'hidden',
-    paddingBottom: 8,
-    alignItems: 'center',
-  },
-  calendarPicker: {
-    width: '100%',
-  },
-  donePill: {
-    alignSelf: 'flex-end',
-    borderWidth: 1.5,
-    borderRadius: 20,
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    marginTop: 4,
-    marginRight: 12,
   },
 });

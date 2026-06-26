@@ -1,10 +1,10 @@
 import { getLocale } from '@/i18n';
 import { Body } from '@/ui/components';
+import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/ui/theme';
-import { toDayKey } from '@/utils/dateUtils';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { dayKeyToDate, toDayKey } from '@/utils/dateUtils';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 type FinanceDatePickerProps = {
   selectedDate: Date;
@@ -16,8 +16,6 @@ type FinanceDatePickerProps = {
   onGoToToday: () => void;
 };
 
-// "D de MMM" for the current year, "D de MMM/YY" for any other year.
-// Example: "20 de junio" today, "20 de junio/25" last year.
 function formatPillDate(date: Date, locale: string, currentYear: number): string {
   const formatted = new Intl.DateTimeFormat(locale, {
     day: 'numeric',
@@ -99,34 +97,15 @@ export function FinanceDatePicker({
         </Pressable>
       </View>
 
-      {showDatePicker ? (
-        <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <DateTimePicker
-            value={selectedDate}
-            mode="date"
-            display={Platform.OS === 'ios' ? 'inline' : 'default'}
-            themeVariant="light"
-            accentColor={colors.primary}
-            style={styles.calendarPicker}
-            onChange={(event, newDate) => {
-              if (Platform.OS !== 'ios') setShowDatePicker(false);
-              if (newDate && event.type !== 'dismissed') {
-                onDateChange(newDate);
-              }
-            }}
-          />
-          {Platform.OS === 'ios' ? (
-            <Pressable
-              style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
-              onPress={() => setShowDatePicker(false)}
-            >
-              <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>
-                OK
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
+      <DatePickerField
+        value={toDayKey(selectedDate)}
+        onChange={(dayKey) => {
+          setShowDatePicker(false);
+          onDateChange(dayKeyToDate(dayKey));
+        }}
+        open={showDatePicker}
+        onOpenChange={setShowDatePicker}
+      />
     </>
   );
 }
@@ -162,24 +141,5 @@ const styles = StyleSheet.create({
   },
   dateLabel: {
     fontWeight: '700',
-  },
-  pickerContainer: {
-    marginHorizontal: 16,
-    marginTop: -4,
-    marginBottom: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    overflow: 'hidden',
-    alignItems: 'center',
-  },
-  calendarPicker: {
-    width: '100%',
-  },
-  donePill: {
-    paddingVertical: 10,
-    paddingHorizontal: 32,
-    borderRadius: 20,
-    borderWidth: 1,
-    marginVertical: 12,
   },
 });

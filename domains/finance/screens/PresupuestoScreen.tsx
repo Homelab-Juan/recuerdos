@@ -4,11 +4,11 @@ import { useViewer } from '@/hooks/useViewer';
 import { t } from '@/i18n';
 import { Body, EmptyState, ScrollableNav } from '@/ui/components';
 import { Screen } from '@/ui/layout';
+import { DatePickerField } from '@/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/ui/theme';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { Eye, EyeOff, LayoutGrid, List, Table } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { type Id, api } from '@/lib/convex/queries';
@@ -34,8 +34,6 @@ import { flattenCategoryTree, formatFinanceMonthLabel } from '../utils';
 function toMonthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
-
-const formatMonthLabel = (monthKey: string) => formatFinanceMonthLabel(monthKey, 'picker');
 
 /** Tablet/web cutoff for the table/planning view. The "useResponsiveLayout"
  *  hook reports `compact: true` below 380px width. We use a
@@ -172,7 +170,6 @@ export function PresupuestoScreen() {
   const showTableOption = width >= TABLE_MIN_WIDTH;
   const tableGrid = useBudgetYearGrid(tableYear);
   const tableRecurring = useRecurringYearGrid(tableYear);
-  const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
 
   const { getScopeQueryParams } = useFinanceScope();
@@ -207,8 +204,6 @@ export function PresupuestoScreen() {
 
   const [ySel, mSel] = selectedMonthKey.split('-').map(Number);
   const selectedDate = useMemo(() => new Date(ySel, mSel - 1, 1), [ySel, mSel]);
-
-  const monthLabel = useMemo(() => formatMonthLabel(selectedMonthKey), [selectedMonthKey]);
 
   const handleEditBudget = useCallback(
     (categoryId: string) => {
@@ -280,11 +275,8 @@ export function PresupuestoScreen() {
   const goToPrevYear = useCallback(() => setTableYear((y) => y - 1), []);
   const goToNextYear = useCallback(() => setTableYear((y) => y + 1), []);
 
-  const handleDateChange = useCallback((_event: any, newDate?: Date) => {
-    if (Platform.OS !== 'ios') setShowDatePicker(false);
-    if (newDate) {
-      setSelectedMonthKey(toMonthKey(newDate));
-    }
+  const handleDateChange = useCallback((newDate: Date) => {
+    setSelectedMonthKey(toMonthKey(newDate));
   }, []);
 
   const emptyEngineState = (
@@ -352,9 +344,10 @@ export function PresupuestoScreen() {
               <Pressable onPress={goToPrevMonth} style={styles.arrowButton}>
                 <Body color="subtext" style={styles.arrowText}>{'\u2039'}</Body>
               </Pressable>
-              <Pressable onPress={() => setShowDatePicker(true)} style={styles.monthLabelContainer}>
-                <Body style={styles.monthLabel} numberOfLines={1}>{monthLabel}</Body>
-              </Pressable>
+              <DatePickerField
+                value={toMonthKey(selectedDate) + '-01'}
+                onChange={(dayKey) => handleDateChange(new Date(dayKey + 'T12:00:00'))}
+              />
               <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
                 <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
               </Pressable>
@@ -365,28 +358,6 @@ export function PresupuestoScreen() {
               onChange={setViewMode}
             />
           </View>
-
-          {showDatePicker ? (
-            <View style={[styles.pickerContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-              <DateTimePicker
-                value={selectedDate}
-                mode="date"
-                display={Platform.OS === 'ios' ? 'inline' : 'default'}
-                themeVariant="light"
-                accentColor={colors.primary}
-                style={styles.calendarPicker}
-                onChange={handleDateChange}
-              />
-              {Platform.OS === 'ios' ? (
-                <Pressable
-                  style={[styles.donePill, { borderColor: colors.border, backgroundColor: colors.background }]}
-                  onPress={() => setShowDatePicker(false)}
-                >
-                  <Body style={{ fontWeight: '700' }}>OK</Body>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
 
           {tree && tree.isEmpty ? (
             emptyEngineState
@@ -510,25 +481,6 @@ const styles = StyleSheet.create({
   monthLabel: {
     fontWeight: '700',
     fontSize: 15,
-  },
-  pickerContainer: {
-    marginHorizontal: 16,
-    marginTop: -4,
-    marginBottom: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    overflow: 'hidden',
-    alignItems: 'center',
-  },
-  calendarPicker: {
-    width: '100%',
-  },
-  donePill: {
-    paddingVertical: 10,
-    paddingHorizontal: 32,
-    borderRadius: 20,
-    borderWidth: 1,
-    marginVertical: 12,
   },
   subTabStripWrapper: {
     marginHorizontal: 4,
