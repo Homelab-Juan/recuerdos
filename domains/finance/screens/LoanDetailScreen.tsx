@@ -11,28 +11,28 @@ import { toDayKey } from '@/shared/utils/dateUtils';
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api, type Id } from '@/lib/convex/queries';
 
-import { LoanFormModal } from '../forms/LoanFormModal';
-import { AmortizationFormModal } from '../forms/AmortizationFormModal';
-import { RateReviewSheet } from '../forms/RateReviewSheet';
-import { useLoanForm } from '../../hooks/useLoanForm';
-import { useAmortizationForm } from '../../hooks/useAmortizationForm';
-import { useRateReviewForm } from '../../hooks/useRateReviewForm';
-import { useVisibleAccounts } from '../../hooks/useFinanceSharing';
-import { useFinanceScope } from '../../hooks/useFinanceScope';
+import { LoanFormModal } from '../components/forms/LoanFormModal';
+import { AmortizationFormModal } from '../components/forms/AmortizationFormModal';
+import { RateReviewSheet } from '../components/forms/RateReviewSheet';
+import { useLoanForm } from '../hooks/useLoanForm';
+import { useAmortizationForm } from '../hooks/useAmortizationForm';
+import { useRateReviewForm } from '../hooks/useRateReviewForm';
+import { useVisibleAccounts } from '../hooks/useFinanceSharing';
+import { useFinanceScope } from '../hooks/useFinanceScope';
 import {
   useLoanDetail,
   useSetNextReviewDate,
   type AmortizationEvent,
   type LoanDetail,
   type LoanTranche,
-} from '../../hooks/useLoanDetail';
-import { LoanAmortizationEventsList } from './LoanAmortizationEventsList';
-import { LoanInterestByYearChart } from './LoanInterestByYearChart';
-import { LoanRatePeriodsList } from './LoanRatePeriodsList';
-import { LoanReviewBanner } from './LoanReviewBanner';
+} from '../hooks/useLoanDetail';
+import { LoanAmortizationEventsList } from '../components/loan/LoanAmortizationEventsList';
+import { LoanInterestByYearChart } from '../components/loan/LoanInterestByYearChart';
+import { LoanRatePeriodsList } from '../components/loan/LoanRatePeriodsList';
+import { LoanReviewBanner } from '../components/loan/LoanReviewBanner';
 import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
-import { flattenCategoryTree } from '../../utils';
-import type { FinanceCategory } from '../../types/finance.types';
+import { flattenCategoryTree } from '../utils';
+import type { FinanceCategory } from '../types/finance.types';
 
 type LoanDetailScreenProps = {
   loanId: Id<'finance_loans'>;

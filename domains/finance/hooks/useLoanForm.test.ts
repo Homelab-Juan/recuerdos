@@ -6,7 +6,7 @@ const HOOKS_DIR = path.resolve(__dirname);
 const LOAN_FORM = path.join(HOOKS_DIR, "useLoanForm.ts");
 const LOAN_DETAIL_SCREEN = path.resolve(
   __dirname,
-  "../components/loan/LoanDetailScreen.tsx",
+  "../screens/LoanDetailScreen.tsx",
 );
 const PLANIFICACION = path.resolve(
   __dirname,

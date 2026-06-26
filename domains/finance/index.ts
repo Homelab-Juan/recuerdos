@@ -7,6 +7,7 @@ export * from './hooks';
 export { CategoriasScreen } from './screens/CategoriasScreen';
 export { ConfiguracionScreen } from './screens/ConfiguracionScreen';
 export { CuentasScreen } from './screens/CuentasScreen';
+export { LoanDetailScreen } from './screens/LoanDetailScreen';
 export { MovimientosScreen } from './screens/MovimientosScreen';
 export { OverviewScreen } from './screens/OverviewScreen';
 export { PresupuestoScreen } from './screens/PresupuestoScreen';

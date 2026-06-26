@@ -3,8 +3,8 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 
 const LOAN_DETAIL = path.resolve(__dirname, "LoanDetailScreen.tsx");
-const ES_I18N = path.resolve(__dirname, "../../../../i18n/es.ts");
-const EN_I18N = path.resolve(__dirname, "../../../../i18n/en.ts");
+const ES_I18N = path.resolve(__dirname, "../../../i18n/es.ts");
+const EN_I18N = path.resolve(__dirname, "../../../i18n/en.ts");
 
 describe("LoanDetailScreen UI contract (Stage 4 redesign)", () => {
   it("the top card is NOT wrapped in DataCardSection (no Card-in-a-Card)", () => {

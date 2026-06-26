@@ -26,7 +26,6 @@ export type { StoreListRow } from './StoreList';
 export { Bubble } from './Bubble';
 // Loan redesign (Stage 4)
 export { AmortizationFormModal, RateReviewSheet } from './forms';
-export { LoanDetailScreen } from './loan/LoanDetailScreen';
 export { LoanRatePeriodsList } from './loan/LoanRatePeriodsList';
 export { LoanAmortizationEventsList } from './loan/LoanAmortizationEventsList';
 export { LoanInterestByYearChart } from './loan/LoanInterestByYearChart';
