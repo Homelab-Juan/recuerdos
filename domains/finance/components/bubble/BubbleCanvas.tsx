@@ -68,6 +68,8 @@ export type BubbleCanvasProps = {
    * `archiveBudgetRuleFromMonth` mutation.
    */
   onDeleteForThisMonth?: (categoryId: string) => void;
+  /** All budget rules, used to determine if a rule exists for the popup category. */
+  allRules?: { categoryId: string; ruleId: string }[];
 };
 
 type ActiveNode = {
@@ -102,7 +104,7 @@ type RenderedBubble = {
     | 'center-unchanged'; // the center stays put (Ingresos drill)
 };
 
-export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth }: BubbleCanvasProps) {
+export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, allRules }: BubbleCanvasProps) {
   const { tree, isLoading } = useBudgetTree(monthKey);
   // Subscribe to the SAME data sources the popup uses
   // (TransactionsSheet), so the Ingresos center bubble's R
@@ -352,6 +354,11 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth }: B
         : 0,
     };
   }, [tree, path, rootPeers, leafROverridesByPillar, ingresosR]);
+
+  const canEditBudget = useMemo(() => {
+    if (!popup || popup.aggregate || !allRules) return false;
+    return allRules.some((r) => r.categoryId === popup.categoryId);
+  }, [popup, allRules]);
 
   // Build the bubbles to render at the current (settled) level.
   // The canvas calls this every render so each bubble has a stable
@@ -706,7 +713,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth }: B
     : active;
 
   return (
-    <View style={styles.container}>
+    <>
       <BubbleBreadcrumb
         activeName={breadcrumb.name}
         realized={breadcrumb.R}
@@ -759,15 +766,15 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth }: B
             ? { targetCategoryIds: popup.targetCategoryIds }
             : {})}
           {...(popup.pillar ? { pillar: popup.pillar } : {})}
-          {...(!popup.aggregate && onEditBudget
+          {...(!popup.aggregate && canEditBudget && onEditBudget
             ? { onEditBudget: () => onEditBudget(popup.categoryId) }
             : {})}
-          {...(!popup.aggregate && onDeleteForThisMonth
+          {...(!popup.aggregate && canEditBudget && onDeleteForThisMonth
             ? { onDeleteForThisMonth: () => onDeleteForThisMonth(popup.categoryId) }
             : {})}
         />
       ) : null}
-    </View>
+    </>
   );
 }
 

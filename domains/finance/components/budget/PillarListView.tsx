@@ -32,6 +32,8 @@ export type PillarListViewProps = {
    * `archiveBudgetRuleFromMonth` mutation.
    */
   onDeleteForThisMonth?: (categoryId: string) => void;
+  /** All budget rules, used to determine if a rule exists for the popup category. */
+  allRules?: { categoryId: string; ruleId: string }[];
 };
 
 type ListMode =
@@ -62,7 +64,7 @@ function pillarLabel(pillar: PillarKind): string {
   }
 }
 
-export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth }: PillarListViewProps) {
+export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth, allRules }: PillarListViewProps) {
   // SAME data sources as BubbleCanvas. One engine, one way.
   const { tree } = useBudgetTree(monthKey);
   const { getScopeQueryParams } = useFinanceScope();
@@ -182,6 +184,11 @@ export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth }:
     [leafRByPillar],
   );
 
+  const canEditBudget = useMemo(() => {
+    if (!popup || popup.aggregate || !allRules) return false;
+    return allRules.some((r) => r.categoryId === popup.categoryId);
+  }, [popup, allRules]);
+
   if (!tree) {
     return (
       <View style={styles.loading}>
@@ -202,10 +209,10 @@ export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth }:
       planned={popup.planned}
       aggregate={popup.aggregate}
       {...(popup.pillar ? { pillar: popup.pillar } : {})}
-      {...(!popup.aggregate && onEditBudget
+      {...(!popup.aggregate && canEditBudget && onEditBudget
         ? { onEditBudget: () => onEditBudget(popup.categoryId) }
         : {})}
-      {...(!popup.aggregate && onDeleteForThisMonth
+      {...(!popup.aggregate && canEditBudget && onDeleteForThisMonth
         ? { onDeleteForThisMonth: () => onDeleteForThisMonth(popup.categoryId) }
         : {})}
     />

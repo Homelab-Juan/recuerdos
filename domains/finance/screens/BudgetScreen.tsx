@@ -204,6 +204,10 @@ export function BudgetScreen() {
 
   const [ySel, mSel] = selectedMonthKey.split('-').map(Number);
   const selectedDate = useMemo(() => new Date(ySel, mSel - 1, 1), [ySel, mSel]);
+  const monthLabel = useMemo(
+    () => formatFinanceMonthLabel(selectedMonthKey, 'picker'),
+    [selectedMonthKey],
+  );
 
   const handleEditBudget = useCallback(
     (categoryId: string) => {
@@ -347,6 +351,7 @@ export function BudgetScreen() {
               <DatePickerField
                 value={toMonthKey(selectedDate) + '-01'}
                 onChange={(dayKey) => handleDateChange(new Date(dayKey + 'T12:00:00'))}
+                monthLabel={monthLabel}
               />
               <Pressable onPress={goToNextMonth} style={styles.arrowButton}>
                 <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
@@ -363,9 +368,9 @@ export function BudgetScreen() {
             emptyEngineState
           ) : tree ? (
             viewMode === 'bubble' ? (
-              <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />
+              <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} allRules={allRules as any} />
             ) : (
-              <PillarListView monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} />
+              <PillarListView monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} allRules={allRules as any} />
             )
           ) : null}
         </>
