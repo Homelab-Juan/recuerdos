@@ -207,7 +207,7 @@ export const updateStore = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const store = await requireOwnedStore(ctx, userId, userGroupIds, args.storeId);
+    const store = await requireAccessibleStore(ctx, userId, userGroupIds, args.storeId);
     if (args.groupId !== undefined && args.groupId !== store.groupId) {
       throw new Error("No se permite mover tiendas entre scopes");
     }
@@ -228,7 +228,7 @@ export const deleteStore = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const store = await requireOwnedStore(ctx, userId, userGroupIds, args.storeId);
+    const store = await requireAccessibleStore(ctx, userId, userGroupIds, args.storeId);
 
     await ctx.db.patch(store._id, {
       isDeleted: true,

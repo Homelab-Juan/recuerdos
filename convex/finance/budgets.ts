@@ -28,6 +28,8 @@ import { mutation, query } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
 import { loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { getUserGroupIds } from "./scope";
+import { assertUserCanWrite } from "./transactionHelpers";
 
 const MAX_USER_BUDGETS = 100;
 export const DEV_WIPE_CONFIRM_TOKEN = "DELETE_ALL_FINANCE_DATA";
@@ -172,6 +174,10 @@ export const getBudget = query({
     const budget = await ctx.db.get(args.budgetId);
     if (!budget || budget.isDeleted) return null;
     if (budget.userId === userId) return budget;
+    const userGroupIds = await getUserGroupIds(ctx, userId);
+    if (budget.groupId && userGroupIds.includes(budget.groupId)) {
+      return budget;
+    }
     // PR 3: check the budget-root share grant.
     const grants = await ctx.db
       .query("social_share_grants")
@@ -185,7 +191,13 @@ export const getBudget = query({
     if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
       return budget;
     }
-    return null;
+    // Also check via account-root grants (any active grant from owner)
+    try {
+      await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budget._id);
+      return budget;
+    } catch {
+      return null;
+    }
   },
 });
 
@@ -249,7 +261,14 @@ export const updateBudget = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
-      throw new Error("Sin acceso al presupuesto");
+      const userGroupIds = await getUserGroupIds(ctx, userId);
+      if (!budget.groupId || !userGroupIds.includes(budget.groupId)) {
+        try {
+          await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budget._id);
+        } catch {
+          throw new Error("Sin acceso al presupuesto");
+        }
+      }
     }
     const trimmed = args.name.trim();
     if (trimmed.length === 0) {
@@ -285,7 +304,14 @@ export const archiveBudget = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
-      throw new Error("Sin acceso al presupuesto");
+      const userGroupIds = await getUserGroupIds(ctx, userId);
+      if (!budget.groupId || !userGroupIds.includes(budget.groupId)) {
+        try {
+          await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budget._id);
+        } catch {
+          throw new Error("Sin acceso al presupuesto");
+        }
+      }
     }
     const now = Date.now();
     // Detach rules: this is the rule's `budgetId = null` walk. The

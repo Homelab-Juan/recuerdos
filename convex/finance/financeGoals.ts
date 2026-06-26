@@ -477,9 +477,22 @@ export const getGoal = query({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return null;
+    const userGroupIds = await getUserGroupIds(ctx, userId);
     const goal = await ctx.db.get(args.goalId);
     if (!goal || goal.isDeleted) return null;
-    if (goal.userId !== userId) return null;
+    if (goal.userId === userId) {
+      // owner
+    } else if (goal.groupId && userGroupIds.includes(goal.groupId)) {
+      // group member
+    } else if (goal.categoryId) {
+      try {
+        await assertUserCanWrite(ctx, goal, userId, userGroupIds, "category", goal.categoryId);
+      } catch {
+        return null;
+      }
+    } else {
+      return null;
+    }
     return {
       goalId: goal._id,
       name: goal.name,

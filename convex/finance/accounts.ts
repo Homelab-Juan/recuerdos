@@ -9,6 +9,7 @@ import { loadSharedFinanceSnapshots } from "./sharedVisibility";
 import {
     dayKeyToUtcMs,
     MAX_SCOPED_QUERY_ROWS,
+    requireAccessibleAccount,
 } from "./transactionHelpers";
 import {
   isPaymentDayBeforeResetDay,
@@ -372,7 +373,7 @@ export const updateAccount = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const account = await requireOwnedAccount(ctx, userId, userGroupIds, args.accountId);
+    const { account } = await requireAccessibleAccount(ctx, userId, userGroupIds, args.accountId);
     if (args.groupId !== undefined && args.groupId !== account.groupId) {
       throw new Error("No se permite mover cuentas entre scopes");
     }
@@ -448,7 +449,7 @@ export const deleteAccount = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const account = await requireOwnedAccount(ctx, userId, userGroupIds, args.accountId);
+    const { account } = await requireAccessibleAccount(ctx, userId, userGroupIds, args.accountId);
 
     const now = Date.now();
 
@@ -459,7 +460,7 @@ export const deleteAccount = mutation({
 
     const transactions = await ctx.db
       .query("finance_transactions")
-      .withIndex("by_user_account_time", (q) => q.eq("userId", userId).eq("accountId", args.accountId))
+      .withIndex("by_user_account_time", (q) => q.eq("userId", account.userId).eq("accountId", args.accountId))
       .collect();
 
     for (const tx of transactions) {

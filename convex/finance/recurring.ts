@@ -377,6 +377,10 @@ export const createRecurring = mutation({
     if (!RECURRING_KIND_SET.has(args.kind)) throw new Error("Tipo invalido");
     validateFrequencyArgs(args.frequency, args.dayOfMonth, args.dayOfWeek, args.daysOfMonth, args.interval, args.monthOfYear);
 
+    await requireAccessibleAccount(ctx, userId, userGroupIds, args.accountId);
+    const recurringCat = await ctx.db.get(args.categoryId);
+    if (!recurringCat) throw new Error("Elemento no encontrado");
+
     const now = Date.now();
     const id = await ctx.db.insert("finance_recurring", {
       userId,

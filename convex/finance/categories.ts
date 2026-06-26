@@ -6,6 +6,7 @@ import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { loadSharedCategorySnapshots, loadSharedFinanceSnapshots } from "./sharedVisibility";
 import { loadUserVisibleCategoryIds } from "./visibilityLoader";
+import { requireAccessibleCategory } from "./transactionHelpers";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -256,7 +257,7 @@ export const updateCategory = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const category = await requireOwnedCategory(ctx, userId, userGroupIds, args.categoryId);
+    const { category } = await requireAccessibleCategory(ctx, userId, userGroupIds, args.categoryId);
     if (args.groupId !== undefined && args.groupId !== category.groupId) {
       throw new Error("No se permite mover categorias entre scopes");
     }
@@ -301,7 +302,7 @@ export const deleteCategory = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const category = await requireOwnedCategory(ctx, userId, userGroupIds, args.categoryId);
+    const { category } = await requireAccessibleCategory(ctx, userId, userGroupIds, args.categoryId);
 
     const allCategories = await ctx.db
       .query("finance_categories")

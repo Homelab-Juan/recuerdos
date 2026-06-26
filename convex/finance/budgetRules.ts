@@ -241,7 +241,7 @@ export const createBudgetRule = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
-      throw new Error("Sin acceso al presupuesto");
+      await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budgetId);
     }
 
     // one_month rules are anchored to a specific month. Default to
