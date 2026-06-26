@@ -14,12 +14,12 @@ function coerceTab(value: unknown): PresupuestoActiveTab {
 }
 
 /**
- * MMKV-backed sub-tab state for PresupuestoScreen.
+ * MMKV-backed sub-tab state for BudgetScreen.
  *
  *   - Burbujas (the budget engine)
  *   - Planificación (recurring rows, loan rows)
  *
- * The `accounts` subtab has moved to ConfiguracionScreen, so the hook
+ * The `accounts` subtab has moved to ConfigurationScreen, so the hook
  * no longer tracks it. The MMKV key was bumped (`v2`) so users whose
  * last-selected tab was `accounts` fall back to `bubbles` cleanly
  * instead of being stuck on a missing subtab.

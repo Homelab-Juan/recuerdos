@@ -76,7 +76,7 @@ function ConfigRow({ item, colors }: { item: ConfigItem; colors: ThemeColors }) 
   );
 }
 
-export function ConfiguracionScreen() {
+export function ConfigurationScreen() {
   const { colors } = useTheme();
 
   return (

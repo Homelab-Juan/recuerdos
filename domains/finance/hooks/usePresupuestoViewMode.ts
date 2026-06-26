@@ -14,7 +14,7 @@ function coerceViewMode(value: unknown): PresupuestoViewMode {
 }
 
 /**
- * MMKV-backed view-mode state for the PresupuestoScreen. Three
+ * MMKV-backed view-mode state for the BudgetScreen. Three
  * modes:
  *   - `bubble`: the existing bubbles canvas (default).
  *   - `list`:   the existing pillar list view.
@@ -22,7 +22,7 @@ function coerceViewMode(value: unknown): PresupuestoViewMode {
  *
  * The MMKV key was bumped to `v1` so users who previously had
  * no view-mode persistence (the old `useState` in
- * PresupuestoScreen) start fresh with the default.
+ * BudgetScreen) start fresh with the default.
  */
 export function usePresupuestoViewMode(): {
   viewMode: PresupuestoViewMode;

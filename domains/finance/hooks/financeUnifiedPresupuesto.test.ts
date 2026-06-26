@@ -71,8 +71,8 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).toContain("'child'");
   });
 
-  it('PresupuestoScreen wires the 2-way SubTabStrip (no accounts subtab)', () => {
-    const src = read('domains/finance/screens/PresupuestoScreen.tsx');
+  it('BudgetScreen wires the 2-way SubTabStrip (no accounts subtab)', () => {
+    const src = read('domains/finance/screens/BudgetScreen.tsx');
     expect(src).toContain('SubTabStrip');
     expect(src).toContain("t('finance.tab_bubbles')");
     expect(src).toContain("t('finance.tab_planning')");
@@ -91,7 +91,7 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
   it('app/finance/ no longer has the standalone planificacion route (cuentas stays for Configuracion menu)', () => {
     expect(existsSync(resolve(ROOT, 'app/finance/planificacion.tsx'))).toBe(false);
     // app/finance/cuentas.tsx remains: it is the destination of the
-    // "Cuentas" card inside ConfiguracionScreen, not a standalone navbar
+    // "Cuentas" card inside ConfigurationScreen, not a standalone navbar
     // entry. The navbar exposes /finance/configuracion which links to it.
     expect(existsSync(resolve(ROOT, 'app/finance/cuentas.tsx'))).toBe(true);
     expect(existsSync(resolve(ROOT, 'app/finance/configuracion.tsx'))).toBe(true);

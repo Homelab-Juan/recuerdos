@@ -1,6 +1,6 @@
 // ── Presupuesto tab content ────────────────────────────────────────────────
 //
-// The "Presupuesto" subtab of PresupuestoScreen. Lists the user's
+// The "Presupuesto" subtab of BudgetScreen. Lists the user's
 // budgets (own + shared via the budget-root share cascade — see
 // PR 3). Each row exposes:
 //   - Set as active (the radio on the right)

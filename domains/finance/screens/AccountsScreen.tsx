@@ -65,7 +65,7 @@ function AccountRow({
   );
 }
 
-export function CuentasScreen() {
+export function AccountsScreen() {
   const { isLoading, accounts } = useFinanceAccountsData();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;

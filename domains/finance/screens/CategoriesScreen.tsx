@@ -10,7 +10,7 @@ import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
 import { useCategoryForm, useFinancePlanningData } from '../hooks';
 
-export function CategoriasScreen() {
+export function CategoriesScreen() {
   const { isLoading, categories } = useFinancePlanningData();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;

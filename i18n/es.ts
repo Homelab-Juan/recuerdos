@@ -699,7 +699,7 @@ const es = {
     year_grid_disclose_collapse_a11y: "Contraer {category}",
     year_grid_one_month_edit_a11y: "Editar excepción mensual de {month}: {amount}",
 
-    // Sub-tabs inside PresupuestoScreen.
+    // Sub-tabs inside BudgetScreen.
     tab_bubbles: "Planificación",
     tab_planning: "Fijos",
     tab_budgets: "Presupuesto",

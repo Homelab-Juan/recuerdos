@@ -158,7 +158,7 @@ function SubTabStrip({
   );
 }
 
-export function PresupuestoScreen() {
+export function BudgetScreen() {
   const { colors } = useTheme();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;

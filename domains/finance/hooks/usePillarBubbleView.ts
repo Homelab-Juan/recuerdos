@@ -56,7 +56,7 @@ export type UsePillarBubbleViewResult = {
  * root rows include container rows for `savings` and `investment`.
  *
  * This is the read-side hook used by the new bubble/list view in
- * PresupuestoScreen. It is the only path: the engine feature flag
+ * BudgetScreen. It is the only path: the engine feature flag
  * has been removed and the legacy drill-down tree is gone.
  */
 export function usePillarBubbleView(

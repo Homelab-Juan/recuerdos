@@ -73,7 +73,7 @@ type SplitParentSnapshot = {
   kind: 'expense' | 'income';
 };
 
-export function MovimientosScreen() {
+export function TransactionsScreen() {
   const { colors, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const filterFadeColor = isModern ? colors.background : colors.card;

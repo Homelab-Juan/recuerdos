@@ -265,7 +265,7 @@ export function YearGridView({
 
   // Categories list for the form modal. Subscribed
   // here (rather than via a `useFinanceCategories` hook)
-  // to match the pattern in `PresupuestoScreen` and
+  // to match the pattern in `BudgetScreen` and
   // `GlobalCreateFab`. The form receives a flat list
   // (depth-first) so the picker can indent subcategories.
   // `scopeQueryParams` is also reused by the

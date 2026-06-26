@@ -41,7 +41,7 @@ function defaultYear(): number {
  * table scans on the server.
  *
  * Web and tablet only — mobile callers should not use this
- * hook. The PresupuestoScreen hides the year-view toggle on
+ * hook. The BudgetScreen hides the year-view toggle on
  * mobile breakpoints.
  */
 export function useBudgetYearGrid(yearArg?: number): UseBudgetYearGridResult {

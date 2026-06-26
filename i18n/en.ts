@@ -698,7 +698,7 @@ const en = {
     year_grid_disclose_collapse_a11y: "Collapse {category}",
     year_grid_one_month_edit_a11y: "Edit one-month override for {month}: {amount}",
 
-    // Sub-tabs inside PresupuestoScreen.
+    // Sub-tabs inside BudgetScreen.
     tab_bubbles: "Planification",
     tab_planning: "Fijos",
     tab_budgets: "Presupuesto",

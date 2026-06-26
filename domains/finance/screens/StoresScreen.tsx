@@ -10,7 +10,7 @@ import { StoreList, type StoreListRow } from '../components';
 import { ShareEntitySheet, StoreFormModal } from '../components/forms';
 import { useStoreForm, useStores } from '../hooks';
 
-export function TiendasScreen() {
+export function StoresScreen() {
   const { stores, isLoading } = useStores();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
