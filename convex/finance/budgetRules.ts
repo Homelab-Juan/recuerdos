@@ -812,8 +812,47 @@ export const listBudgetRules = query({
     const scope = { scope: args.scope, groupId: args.groupId };
     const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, scope);
     const sharedRules = collectSharedDocs(sharedSnapshots, (s) => s.budgetRules);
+    // Build the set of categories the grantee can see through
+    // grants. `visibleCategoryIdSet` covers owned + visible-account
+    // transactions/recurrings. We additionally include categories
+    // from account-root grant snapshots, where the share contract
+    // has already validated their visibility (e.g. via the
+    // all-rules discovery path). Categories from budget-root or
+    // category-root snapshots are excluded — they are the ones
+    // we are filtering against.
+    const accessibleCategoryIds = new Set(visibleCategoryIdSet);
+    {
+      const grantRows = await ctx.db
+        .query("social_share_grants")
+        .withIndex("by_grantee_domain", (q) =>
+          q.eq("granteeId", userId).eq("root.domainId", "finance"),
+        )
+        .take(MAX_SCOPED_QUERY_ROWS);
+      for (const g of grantRows) {
+        if (!g.isActive || g.revokedAt) continue;
+        if (g.root.entityType === "category") {
+          accessibleCategoryIds.add(g.root.entityId as Id<"finance_categories">);
+        }
+      }
+    }
+    for (const snap of sharedSnapshots) {
+      if (!snap.account) continue; // account-root only
+      for (const c of snap.categories) {
+        if (c) accessibleCategoryIds.add(c._id);
+      }
+      // Account-root grants also surface the owner's budget rules
+      // via the all-rules discovery path. Those categories may not
+      // be in snap.categories, so add them from the rules directly.
+      for (const r of snap.budgetRules) {
+        if (r && r.categoryId) accessibleCategoryIds.add(r.categoryId);
+      }
+    }
     const shared = sharedRules
       .filter((r) => !r.isDeleted)
+      .filter(
+        (r) =>
+          r.categoryId === undefined || accessibleCategoryIds.has(r.categoryId),
+      )
       .filter((r) => (args.pillar ? r.pillar === args.pillar : true))
       .filter((r) => (args.categoryId ? r.categoryId === args.categoryId : true))
       .map((r) => ({

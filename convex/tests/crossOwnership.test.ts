@@ -624,51 +624,81 @@ describe("Budget", () => {
 // ─────────────────────────────────────────────────────────────
 
 describe("Budget rules visibility — shared budget", () => {
-  it("B sees all rules of A's shared budget (plan is visible), with isShared flag", async () => {
-    const f = await createFixture();
-    const aClient = asUser(f.t, f.userA);
-    const bClient = asUser(f.t, f.userB);
+  it("B sees only rules referencing accessible categories in A's shared budget", async () => {
+    // Minimal fixture: B has budget-root + category-root grants on
+    // A's entities, but NOT an account-root grant that would
+    // cascade ALL of A's rules.
+    const t = convexTest({ schema, modules });
+    const userA = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const userB = await t.run(async (ctx) => ctx.db.insert("users", {}));
+
+    const budgetA = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budgets", {
+        userId: userA, groupId: undefined, name: "A's budget",
+        isDeleted: false, createdAt: 1, updatedAt: 1,
+      }),
+    );
+
+    const catA = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: userA, groupId: undefined, name: "A's shared cat",
+        isDeleted: false, createdAt: 1, updatedAt: 1,
+      }),
+    );
+
+    const catC = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: userA, groupId: undefined, name: "A's private cat",
+        isDeleted: false, createdAt: 1, updatedAt: 1,
+      }),
+    );
+
+    // Budget-root grant: A shares budgetA with B
+    await asUser(t, userA).mutation(api.social.grants.createFinanceGrant, {
+      granteeId: userB,
+      root: { domainId: "finance", entityType: "budget", entityId: budgetA },
+    });
+
+    // Category-root grant: A shares catA with B (but NOT catC)
+    await asUser(t, userA).mutation(api.social.grants.createFinanceGrant, {
+      granteeId: userB,
+      root: { domainId: "finance", entityType: "category", entityId: catA },
+    });
+
+    const aClient = asUser(t, userA);
+    const bClient = asUser(t, userB);
 
     // A creates 2 rules on budgetA:
-    // Rule 1 references categoryA (shared with B via category-root grant)
-    // Rule 2 references categoryC (A's private, NOT shared with B)
+    // Rule 1: catA (shared with B via category-root grant)
+    // Rule 2: catC (A's private, NOT shared with B)
     await aClient.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: f.categoryA,
-      budgetId: f.budgetA,
-      pillar: "expense",
-      kind: "fixed",
-      amount: 100,
-      frequency: "monthly",
+      categoryId: catA, budgetId: budgetA,
+      pillar: "expense", kind: "fixed", amount: 100, frequency: "monthly",
     });
     await aClient.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: f.categoryC,
-      budgetId: f.budgetA,
-      pillar: "expense",
-      kind: "fixed",
-      amount: 200,
-      frequency: "monthly",
+      categoryId: catC, budgetId: budgetA,
+      pillar: "expense", kind: "fixed", amount: 200, frequency: "monthly",
     });
 
     // A sees both rules as own
     const aRules = await aClient.query(
       api.finance.budgetRules.listBudgetRules,
-      { scope: "personal", budgetId: f.budgetA },
+      { scope: "personal", budgetId: budgetA },
     );
     expect(aRules).toHaveLength(2);
     expect(aRules.every((r: any) => r.isShared === false)).toBe(true);
 
-    // B sees both rules from the shared budget (budget-root
-    // grant cascades to all rules). The rules are marked shared
-    // and carry the original ownerId.
+    // B sees only the rule referencing catA (accessible via
+    // category-root grant). The rule for catC (A's private
+    // category) is filtered out — B has no grant to it.
     const bRules = await bClient.query(
       api.finance.budgetRules.listBudgetRules,
-      { scope: "personal", budgetId: f.budgetA },
+      { scope: "personal", budgetId: budgetA },
     );
-    expect(bRules).toHaveLength(2);
-    for (const r of bRules) {
-      expect((r as any).isShared).toBe(true);
-      expect((r as any).ownerId).toBe(f.userA);
-    }
+    expect(bRules).toHaveLength(1);
+    expect((bRules[0] as any).categoryId).toBe(catA);
+    expect((bRules[0] as any).isShared).toBe(true);
+    expect((bRules[0] as any).ownerId).toBe(userA);
   });
 });
 
