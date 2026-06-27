@@ -28,6 +28,7 @@ import { mutation, query } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
 import { loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { loadUserVisibleRecurrings } from "./visibilityLoader";
 import { getUserGroupIds } from "./scope";
 import { assertUserCanWrite } from "./transactionHelpers";
 
@@ -242,15 +243,11 @@ export const createBudget = mutation({
       updatedAt: now,
     });
 
-    // Auto-create budget rules from existing recurrings (unless skipped).
+    // Auto-create budget rules from visible recurrings (own + group + shared account).
     if (!args.skipAutoCreate) {
-      const recurrings = await ctx.db
-        .query("finance_recurring")
-        .withIndex("by_userId_isDeleted", (q) =>
-          q.eq("userId", userId).eq("isDeleted", false),
-        )
-        .filter((q) => q.eq(q.field("isActive"), true))
-        .collect();
+      const userGroupIds = await getUserGroupIds(ctx, userId);
+      const recurrings = (await loadUserVisibleRecurrings(ctx, userId, userGroupIds))
+        .filter((r) => r.isActive);
 
       for (const recurring of recurrings) {
         if (recurring.budgetRuleId) {
@@ -602,8 +599,8 @@ export const syncBudgetWithRecurrings = mutation({
     if (!budget || budget.isDeleted) {
       throw new Error("Presupuesto no encontrado");
     }
+    const userGroupIds = await getUserGroupIds(ctx, userId);
     if (budget.userId !== userId) {
-      const userGroupIds = await getUserGroupIds(ctx, userId);
       if (!budget.groupId || !userGroupIds.includes(budget.groupId)) {
         try {
           await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budget._id);
@@ -615,14 +612,9 @@ export const syncBudgetWithRecurrings = mutation({
 
     const now = Date.now();
 
-    // Find all active recurrings for this user.
-    const recurrings = await ctx.db
-      .query("finance_recurring")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
-      )
-      .filter((q) => q.eq(q.field("isActive"), true))
-      .collect();
+    // Find all active recurrings visible to this user (own + group + shared account).
+    const recurrings = (await loadUserVisibleRecurrings(ctx, userId, userGroupIds))
+      .filter((r) => r.isActive);
 
     for (const recurring of recurrings) {
       let ruleId = recurring.budgetRuleId;

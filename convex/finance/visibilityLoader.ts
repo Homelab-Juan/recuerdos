@@ -121,6 +121,86 @@ export async function loadUserVisibleBudgetIds(
 }
 
 /**
+ * Returns all recurring rows the user can see. Composed of:
+ *  - recurrings owned by the user
+ *  - recurrings reachable through any group the user belongs to
+ *  - recurrings on any account the user can see (via grants)
+ *
+ * Unlike the other `loadUserVisible*Id` helpers, this returns full
+ * docs instead of IDs because every consumer (syncBudgetWithRecurrings,
+ * createBudget) needs the full row. Callers filter by `isActive`
+ * as needed; this loader returns both active and inactive rows.
+ *
+ * Bounded by own data + group memberships + visible accounts, so
+ * it cannot grow adversarially.
+ */
+export async function loadUserVisibleRecurrings(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+): Promise<Doc<"finance_recurring">[]> {
+  const [visibleAccountIds, ownedRows, groupedRows] = await Promise.all([
+    loadUserVisibleAccountIds(ctx, userId, userGroupIds),
+    ctx.db
+      .query("finance_recurring")
+      .withIndex("by_userId_isDeleted", (q) =>
+        q.eq("userId", userId).eq("isDeleted", false),
+      )
+      .take(MAX_SCOPED_QUERY_ROWS),
+    Promise.all(
+      userGroupIds.map((groupId) =>
+        ctx.db
+          .query("finance_recurring")
+          .withIndex("by_groupId_isDeleted", (q) =>
+            q.eq("groupId", groupId).eq("isDeleted", false),
+          )
+          .take(MAX_SCOPED_QUERY_ROWS),
+      ),
+    ),
+  ]);
+
+  const seen = new Set<Id<"finance_recurring">>();
+  const result: Doc<"finance_recurring">[] = [];
+
+  for (const r of ownedRows) {
+    if (!seen.has(r._id)) {
+      seen.add(r._id);
+      result.push(r);
+    }
+  }
+  for (const rows of groupedRows) {
+    for (const r of rows) {
+      if (!seen.has(r._id)) {
+        seen.add(r._id);
+        result.push(r);
+      }
+    }
+  }
+
+  if (visibleAccountIds.length > 0) {
+    const accountRows = await Promise.all(
+      visibleAccountIds.map((id) => ctx.db.get(id)),
+    );
+    const validAccounts: Doc<"finance_accounts">[] = [];
+    for (const a of accountRows) {
+      if (a && !a.isDeleted) validAccounts.push(a);
+    }
+    const accountRecurrings = await collectRecurringsOnVisibleAccounts(
+      ctx,
+      validAccounts,
+    );
+    for (const r of accountRecurrings) {
+      if (!seen.has(r._id)) {
+        seen.add(r._id);
+        result.push(r);
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
  * Returns the set of category IDs the user can see. Composed of:
  *  - categories owned by the user
  *  - categories reachable through any group the user belongs to
@@ -388,7 +468,7 @@ async function collectTransactionsOnVisibleAccounts(
  * categories) but their categoryId is the system "Otros"
  * category, so they don't pollute the set.
  */
-async function collectRecurringsOnVisibleAccounts(
+export async function collectRecurringsOnVisibleAccounts(
   ctx: QueryCtx,
   validAccounts: Doc<"finance_accounts">[],
 ): Promise<Doc<"finance_recurring">[]> {

@@ -132,6 +132,31 @@ async function insertRule(
   );
 }
 
+async function insertActiveGrant(
+  t: ReturnType<typeof convexTest>,
+  args: {
+    ownerId: Id<"users">;
+    granteeId: Id<"users">;
+    entityType: "account" | "budget" | "category";
+    entityId: string;
+  },
+): Promise<void> {
+  await t.run(async (ctx) =>
+    ctx.db.insert("social_share_grants", {
+      ownerId: args.ownerId,
+      granterId: args.ownerId,
+      granteeId: args.granteeId,
+      root: {
+        domainId: "finance",
+        entityType: args.entityType,
+        entityId: args.entityId,
+      },
+      isActive: true,
+      grantedAt: 0,
+    }),
+  );
+}
+
 describe("finance/budgets: syncBudgetWithRecurrings", () => {
   it("creates budget rules from recurring when no rule exists", async () => {
     const t = convexTest({ schema, modules });
@@ -408,5 +433,197 @@ describe("finance/budgets: createBudget auto-create", () => {
     );
     expect(rules).toHaveLength(1);
     expect(rules[0].amount).toBe(232.11);
+  });
+});
+
+describe("finance/budgets: syncBudgetWithRecurrings — shared budget", () => {
+  it("syncs a shared budget using the owner's recurrings on a shared account", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await seedUser(t);
+    const granteeId = await seedUser(t);
+
+    // Owner creates an account, category, and recurring on that account.
+    const ownerCategoryId = await insertCategory(t, ownerId);
+    const ownerAccountId = await insertAccount(t, ownerId);
+    const ownerRecurringId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId: ownerId,
+        accountId: ownerAccountId,
+        amount: 750,
+        frequency: "monthly",
+        monthOfYear: 0,
+        categoryId: ownerCategoryId,
+        groupId: undefined,
+        kind: "expense",
+        name: "Owner recurring",
+        dayOfMonth: 1,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    const ownerBudgetId = await insertBudget(t, ownerId);
+
+    // Owner shares the account with grantee (account-root grant cascades to recurrings).
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: ownerAccountId,
+    });
+
+    // Grantee syncs the shared budget — should pick up owner's recurring.
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    await asGrantee.mutation(api.finance.budgets.syncBudgetWithRecurrings, {
+      budgetId: ownerBudgetId,
+    });
+
+    const rules = await t.run(async (ctx) =>
+      ctx.db
+        .query("finance_budget_rules")
+        .withIndex("by_budget", (q) => q.eq("budgetId", ownerBudgetId))
+        .collect(),
+    );
+    expect(rules).toHaveLength(1);
+    expect(rules[0].amount).toBe(750);
+    expect(rules[0].categoryId).toBe(ownerCategoryId);
+
+    // Recurring should be linked to the new rule.
+    const recurring = await t.run((ctx) => ctx.db.get(ownerRecurringId));
+    expect(recurring?.budgetRuleId).toBe(rules[0]._id);
+  });
+});
+
+describe("finance/budgets: createBudget auto-create — shared budget", () => {
+  it("auto-creates rules from recurrings visible through an account-root grant", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await seedUser(t);
+    const granteeId = await seedUser(t);
+
+    // Owner creates an account, category, and recurring on that account.
+    const ownerCategoryId = await insertCategory(t, ownerId);
+    const ownerAccountId = await insertAccount(t, ownerId);
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId: ownerId,
+        accountId: ownerAccountId,
+        amount: 1200,
+        frequency: "monthly",
+        monthOfYear: 0,
+        categoryId: ownerCategoryId,
+        groupId: undefined,
+        kind: "expense",
+        name: "Owner recurring",
+        dayOfMonth: 1,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    // Owner shares the account with grantee.
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: ownerAccountId,
+    });
+
+    // Grantee creates a budget — should auto-populate from owner's visible recurring.
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const newBudgetId = await asGrantee.mutation(api.finance.budgets.createBudget, {
+      name: "Grantee budget",
+    });
+
+    const rules = await t.run(async (ctx) =>
+      ctx.db
+        .query("finance_budget_rules")
+        .withIndex("by_budget", (q) => q.eq("budgetId", newBudgetId))
+        .collect(),
+    );
+    expect(rules).toHaveLength(1);
+    expect(rules[0].amount).toBe(1200);
+    expect(rules[0].categoryId).toBe(ownerCategoryId);
+  });
+
+  it("auto-creates rules from both own and shared recurrings", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await seedUser(t);
+    const granteeId = await seedUser(t);
+
+    // Grantee creates their own recurring.
+    const granteeCategoryId = await insertCategory(t, granteeId);
+    const granteeAccountId = await insertAccount(t, granteeId);
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId: granteeId,
+        accountId: granteeAccountId,
+        amount: 300,
+        frequency: "monthly",
+        monthOfYear: 0,
+        categoryId: granteeCategoryId,
+        groupId: undefined,
+        kind: "expense",
+        name: "Grantee recurring",
+        dayOfMonth: 1,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    // Owner creates an account, category, and recurring on that account.
+    const ownerCategoryId = await insertCategory(t, ownerId);
+    const ownerAccountId = await insertAccount(t, ownerId);
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId: ownerId,
+        accountId: ownerAccountId,
+        amount: 900,
+        frequency: "monthly",
+        monthOfYear: 0,
+        categoryId: ownerCategoryId,
+        groupId: undefined,
+        kind: "expense",
+        name: "Owner recurring",
+        dayOfMonth: 1,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+
+    // Owner shares the account with grantee.
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: ownerAccountId,
+    });
+
+    // Grantee creates a budget — should have rules from both recurrings.
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const newBudgetId = await asGrantee.mutation(api.finance.budgets.createBudget, {
+      name: "Combined budget",
+    });
+
+    const rules = await t.run(async (ctx) =>
+      ctx.db
+        .query("finance_budget_rules")
+        .withIndex("by_budget", (q) => q.eq("budgetId", newBudgetId))
+        .collect(),
+    );
+    expect(rules).toHaveLength(2);
+    const amounts = rules.map((r) => r.amount).sort();
+    expect(amounts).toEqual([300, 900]);
   });
 });
