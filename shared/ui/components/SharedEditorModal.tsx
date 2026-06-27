@@ -145,6 +145,7 @@ export function SharedEditorModal({
       visible={visible}
       transparent
       animationType="fade"
+      presentationStyle="overFullScreen"
       onRequestClose={onClose}
       statusBarTranslucent
       navigationBarTranslucent
