@@ -109,6 +109,40 @@ export function PlanningYearGrid({ year, grid, recurring, showDeviation }: Plann
   const cellWidth = containerWidth > 0 ? Math.max(MIN_CELL_WIDTH, Math.floor(idealCellWidth)) : MIN_CELL_WIDTH;
   const nameWidth = containerWidth > 0 && cellWidth > MIN_CELL_WIDTH ? availableWidth - cellWidth * 13 : MIN_NAME_WIDTH;
 
+  // ── Pillar-scoped `+` create flow ─────────────────────────────────
+  // NOTE: all hooks MUST sit before the early-return branch below so
+  // the hook call-count stays stable across renders.
+  const { getScopeQueryParams } = useFinanceScope();
+  const scopeQueryParams = useMemo(
+    () => getScopeQueryParams(),
+    [getScopeQueryParams],
+  );
+  const create = useYearGridCreate();
+
+  const categories = useCachedQuery(
+    api['finance/categories'].listCategories,
+    scopeQueryParams,
+  ) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[]; isLeaf: boolean }[] | undefined;
+
+  const categoryTree = useMemo(
+    () => flattenCategoryTree(
+      (categories ?? []) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[] }[],
+    ),
+    [categories],
+  );
+
+  const firstLeafId = useMemo(
+    () => (categories ?? []).find((c) => c.isLeaf)?.id,
+    [categories],
+  );
+
+  const incomeForm = useBudgetRuleForm('income', firstLeafId);
+  const expenseForm = useBudgetRuleForm('expense', firstLeafId);
+  const savingsForm = useBudgetRuleForm('savings', firstLeafId);
+  const investmentForm = useBudgetRuleForm('investment', firstLeafId);
+  const goalSavingsForm = useGoalForm('savings');
+  const goalInvestmentForm = useGoalForm('investment');
+
   // Shape month: the month with the most planned categories.
   let shapeTree = grid.byMonth[grid.months[0]];
   let shapeNodes: BudgetTreeNode[] = [];
@@ -153,38 +187,6 @@ export function PlanningYearGrid({ year, grid, recurring, showDeviation }: Plann
   });
 
   const currentMonthKey = grid.today.slice(0, 7);
-
-  // ── Pillar-scoped `+` create flow ─────────────────────────────────
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
-  const create = useYearGridCreate();
-
-  const categories = useCachedQuery(
-    api['finance/categories'].listCategories,
-    scopeQueryParams,
-  ) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[]; isLeaf: boolean }[] | undefined;
-
-  const categoryTree = useMemo(
-    () => flattenCategoryTree(
-      (categories ?? []) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[] }[],
-    ),
-    [categories],
-  );
-
-  const firstLeafId = useMemo(
-    () => (categories ?? []).find((c) => c.isLeaf)?.id,
-    [categories],
-  );
-
-  const incomeForm = useBudgetRuleForm('income', firstLeafId);
-  const expenseForm = useBudgetRuleForm('expense', firstLeafId);
-  const savingsForm = useBudgetRuleForm('savings', firstLeafId);
-  const investmentForm = useBudgetRuleForm('investment', firstLeafId);
-  const goalSavingsForm = useGoalForm('savings');
-  const goalInvestmentForm = useGoalForm('investment');
 
   const activeBudgetForm =
     create.step.kind === 'fixed-form'
