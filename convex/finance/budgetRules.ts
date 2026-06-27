@@ -354,6 +354,69 @@ export const updateBudgetRule = mutation({
       throw new Error("Mes inválido (1-12) para una regla anual");
     }
 
+    // ── Freeze past months when a fixed rule's amount changes ──
+    // When the user edits a fixed rule's amount, past months
+    // are frozen as one_month rules with the old amount. The
+    // current + future months use the new amount from the
+    // updated fixed rule.
+    if (
+      args.amount !== undefined &&
+      rule.amount !== undefined &&
+      args.amount !== rule.amount &&
+      rule.kind === "fixed"
+    ) {
+      const now = Date.now();
+      const today = new Date();
+      const currentYear = today.getFullYear();
+      const currentMonth = String(today.getMonth() + 1).padStart(2, "0");
+      const boundaryKey = `${currentYear}-${currentMonth}`;
+      const startDate = new Date(rule.createdAt);
+      const startKey = `${startDate.getUTCFullYear()}-${String(startDate.getUTCMonth() + 1).padStart(2, "0")}`;
+
+      if (startKey < boundaryKey) {
+        let pastKeys = enumerateMonths(startKey, boundaryKey);
+        if (pastKeys.length > MAX_PAST_MONTHS_TO_PRESERVE) {
+          pastKeys = pastKeys.slice(-MAX_PAST_MONTHS_TO_PRESERVE);
+        }
+
+        // Skip months that already have a one_month override.
+        const existing = await ctx.db
+          .query("finance_budget_rules")
+          .withIndex("by_user_pillar_active", (q: any) =>
+            q.eq("userId", userId).eq("pillar", rule.pillar).eq("isActive", true),
+          )
+          .take(MAX_SCOPED_QUERY_ROWS);
+        const existingByMonth = new Set(
+          existing
+            .filter(
+              (r: any) =>
+                r.kind === "one_month" &&
+                r.categoryId === rule.categoryId &&
+                r.monthKey,
+            )
+            .map((r: any) => r.monthKey),
+        );
+
+        for (const pastKey of pastKeys) {
+          if (existingByMonth.has(pastKey)) continue;
+          await ctx.db.insert("finance_budget_rules", {
+            userId,
+            groupId: rule.groupId,
+            categoryId: rule.categoryId,
+            pillar: rule.pillar,
+            kind: "one_month",
+            amount: rule.amount,
+            monthKey: pastKey,
+            budgetId: rule.budgetId,
+            isActive: true,
+            isDeleted: false,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+    }
+
     await ctx.db.patch(args.ruleId, {
       ...(args.amount !== undefined ? { amount: args.amount } : {}),
       ...(args.frequency !== undefined ? { frequency: args.frequency } : {}),
