@@ -75,3 +75,52 @@ export function useMyIssuedGrants() {
     isLoading: grants === undefined,
   };
 }
+
+// ── Entity visibility check ────────────────────────────────────────────
+
+export type CascadeSourceInfo = {
+  grantId: Id<'social_share_grants'>;
+  rootEntityType: string;
+  rootEntityId: string;
+  rootEntityName: string;
+};
+
+export type FriendVisibilityInfo = {
+  friendUserId: Id<'users'>;
+  hasDirectGrant: boolean;
+  directGrantId?: Id<'social_share_grants'>;
+  cascadeSources: CascadeSourceInfo[];
+  effectiveAccess: boolean;
+};
+
+type EntityType = 'account' | 'category' | 'store' | 'budget';
+
+export function useEntityVisibility(
+  entityType: EntityType,
+  entityId: string | undefined,
+  visible: boolean,
+) {
+  const queryArgs = useMemo(
+    () => (entityId ? { entityType, entityId } : ('skip' as const)),
+    [entityType, entityId],
+  );
+  const data = useCachedQuery(
+    api['finance/visibilityCheck'].checkEntityEffectiveVisibility,
+    visible && entityId ? queryArgs : 'skip',
+  );
+
+  const friendVisibilityMap = useMemo(() => {
+    if (!data) return {} as Record<string, FriendVisibilityInfo>;
+    const map: Record<string, FriendVisibilityInfo> = {};
+    for (const item of data) {
+      map[item.friendUserId] = item;
+    }
+    return map;
+  }, [data]);
+
+  return {
+    entityVisibility: (data ?? []) as FriendVisibilityInfo[],
+    friendVisibilityMap,
+    isLoading: data === undefined,
+  };
+}

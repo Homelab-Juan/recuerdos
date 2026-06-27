@@ -182,6 +182,79 @@ describe("finance share contract: budget_rule + goal extension", () => {
     expect(sharedRows[0]?.ownerId).toBe(ownerId);
   });
 
+  it("category on a shared account is visible via account-root cascade", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+
+    // Both users need an active budget (required by budget engine).
+    await t.run(async (ctx) => {
+      const ob = await ctx.db.insert("finance_budgets", {
+        userId: ownerId, name: "OB", isDeleted: false, createdAt: 0, updatedAt: 0,
+      });
+      await ctx.db.patch(ownerId, { activeBudgetId: ob });
+      const gb = await ctx.db.insert("finance_budgets", {
+        userId: granteeId, name: "GB", isDeleted: false, createdAt: 0, updatedAt: 0,
+      });
+      await ctx.db.patch(granteeId, { activeBudgetId: gb });
+    });
+
+    // Create an account (like Sabadell), a category (like Nomina),
+    // and a transaction linking them.
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId: ownerId, name: "Sabadell", type: "checking",
+        currency: "EUR", initialBalance: 0, currentBalance: 0,
+        isDeleted: false, createdAt: 0, updatedAt: 0,
+      }),
+    );
+    const categoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: ownerId, name: "Nomina",
+        isDeleted: false, createdAt: 0, updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId: ownerId, accountId, categoryId,
+        occurredAt: 0, dayKey: "2026-01-01", amount: 1000,
+        kind: "income", source: "manual",
+        createdAt: 0, updatedAt: 0,
+      }),
+    );
+
+    // Friendship between owner and grantee (required for visibility check).
+    const [userLow, userHigh] = [ownerId, granteeId].sort();
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_friends", { userLow, userHigh, friendSince: 0 }),
+    );
+
+    // Grant on the account (no direct grant on the category).
+    await t.run(async (ctx) =>
+      ctx.db.insert("social_share_grants", {
+        ownerId, granterId: ownerId, granteeId,
+        root: { domainId: "finance", entityType: "account", entityId: accountId },
+        isActive: true, grantedAt: 0,
+      }),
+    );
+
+    // As the owner, check effective visibility for the category.
+    const asOwner = t.withIdentity({ subject: ownerId });
+    const result = await asOwner.query(
+      api['finance/visibilityCheck'].checkEntityEffectiveVisibility,
+      { entityType: "category", entityId: categoryId },
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].friendUserId).toBe(granteeId);
+    expect(result[0].hasDirectGrant).toBe(false);
+    expect(result[0].effectiveAccess).toBe(true);
+    expect(result[0].cascadeSources).toHaveLength(1);
+    expect(result[0].cascadeSources[0].rootEntityType).toBe("account");
+    expect(result[0].cascadeSources[0].rootEntityId).toBe(accountId);
+    expect(result[0].cascadeSources[0].rootEntityName).toBe("Sabadell");
+  });
+
   it("category-root grant exposes rules for that category", async () => {
     const t = convexTest({ schema, modules });
     const { ownerId, granteeId, categoryId } = await setupCategoryGrantFixture(t);

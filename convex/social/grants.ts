@@ -133,7 +133,7 @@ async function loadMatchingGrantRows(
     .take(LOOKUP_LIMIT);
 }
 
-async function loadOwnerGrantRows(
+export async function loadOwnerGrantRows(
   ctx: QueryCtx | MutationCtx,
   ownerId: Id<"users">,
 ): Promise<Doc<"social_share_grants">[]> {

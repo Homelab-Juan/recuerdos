@@ -372,20 +372,8 @@ async function resolveBudgetRootVisibleEntities(
     if (r.kind === "goal" && r.goalId) goalIds.add(r.goalId);
   }
 
-  // Pull the categories (deduped) and the goals (deduped). The
-  // category walk is shallow — we don't recursively surface
-  // children of a rule's category. The rule's category is what
-  // B needs to see to understand the rule; the parent chain is
-  // walked by the engine's loadUserVisibleCategoryIds helper,
-  // not by the share contract.
-  const categoryDocs = categoryIds.size > 0
-    ? await lookup.listCategoriesByIds(Array.from(categoryIds), maxFanout)
-    : [];
-  const categoryRefs = categoryDocs
-    .filter((c) => categoryIds.has(c._id) && !c.isDeleted)
-    .slice(0, maxFanout)
-    .map(coerceCategoryRef);
-
+  // Categories are intentionally NOT shared through a budget-root
+  // grant (see return below). Skip loading them entirely.
   const goalDocs = goalIds.size > 0
     ? await lookup.listGoalsByIds(Array.from(goalIds), maxFanout)
     : [];
@@ -401,10 +389,16 @@ async function resolveBudgetRootVisibleEntities(
   // linked recurrings") would use it.
   void maxDepth;
 
+  // Note: categories intentionally omitted. Budget-root grants share
+  // the budget structure (rules, goals) but NOT the categories those
+  // rules reference — categories belong to accounts the grantee may
+  // not have access to. The budget engine and tree load categories
+  // through the grantee's own visible set + account/category-root
+  // grants instead.
   return {
     account: null,
     transactions: [],
-    categories: dedupeRefs(categoryRefs),
+    categories: [],
     loans: [],
     recurring: [],
     budgetRules: dedupeRefs(ruleRefs),

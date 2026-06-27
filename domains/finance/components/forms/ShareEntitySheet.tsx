@@ -2,13 +2,14 @@ import { getLocale, t } from '@/i18n';
 import { Body, EmptyState, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { useTheme } from '@/shared/ui/theme';
-import { Circle, CircleCheck, Trash2, User } from 'lucide-react-native';
+import { Circle, CircleCheck, Info, Trash2, User } from 'lucide-react-native';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 
 import { useShareAccountModal, type FriendRow, type UseShareAccountModalReturn } from '../../hooks/useShareAccountModal';
 import { useShareBudgetModal, type UseShareBudgetModalReturn } from '../../hooks/useShareBudgetModal';
 import { useShareCategoryModal, type UseShareCategoryModalReturn } from '../../hooks/useShareCategoryModal';
 import { useShareStoreModal, type UseShareStoreModalReturn } from '../../hooks/useShareStoreModal';
+import type { CascadeSourceInfo, FriendVisibilityInfo } from '../../hooks/useFinanceSharing';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 
@@ -21,7 +22,12 @@ type ShareEntityTarget = {
 
 type ShareEntityType = 'account' | 'budget' | 'category' | 'store';
 
-type ShareEntityState = UseShareAccountModalReturn | UseShareBudgetModalReturn | UseShareCategoryModalReturn | UseShareStoreModalReturn;
+type ShareEntityState = (UseShareAccountModalReturn | UseShareBudgetModalReturn | UseShareCategoryModalReturn | UseShareStoreModalReturn) & {
+  entityVisibility: FriendVisibilityInfo[];
+  friendVisibilityMap: Record<string, FriendVisibilityInfo>;
+};
+
+type FriendSelectorVisibility = 'none' | 'direct' | 'cascade';
 
 type ShareEntitySheetProps = {
   visible: boolean;
@@ -52,17 +58,29 @@ function getFriendDisplayName(friend: FriendRow): string {
 function FriendSelectorItem({
   friend,
   isSelected,
+  visibilityState,
+  cascadeSources,
   onSelect,
 }: {
   friend: FriendRow;
   isSelected: boolean;
+  visibilityState: FriendSelectorVisibility;
+  cascadeSources: CascadeSourceInfo[];
   onSelect: () => void;
 }) {
   const { colors } = useTheme();
 
+  const isDisabled = visibilityState !== 'none';
+  const cascadeLabel =
+    visibilityState === 'cascade' && cascadeSources.length > 0
+      ? t('finance.visible_via', {
+          name: cascadeSources.map((s) => s.rootEntityName).join(', '),
+        })
+      : undefined;
+
   return (
     <Pressable
-      onPress={onSelect}
+      onPress={isDisabled ? undefined : onSelect}
       style={({ pressed }) => [
         {
           flexDirection: 'row',
@@ -72,8 +90,12 @@ function FriendSelectorItem({
           paddingHorizontal: 12,
           paddingVertical: 10,
           backgroundColor: isSelected ? colors.primarySoft : colors.card,
-          borderColor: isSelected ? colors.primary : colors.border,
-          opacity: pressed ? 0.75 : 1,
+          borderColor: isSelected
+            ? colors.primary
+            : visibilityState === 'cascade'
+              ? colors.accent
+            : colors.border,
+          opacity: pressed && !isDisabled ? 0.75 : isDisabled ? 0.65 : 1,
         },
       ]}
     >
@@ -105,20 +127,54 @@ function FriendSelectorItem({
           <User size={18} color={colors.primary} />
         </View>
       )}
-      <Body
-        numberOfLines={1}
-        style={{ flex: 1, fontWeight: '600' }}
-      >
-        {getFriendDisplayName(friend)}
-      </Body>
+      <View style={{ flex: 1 }}>
+        <Body
+          numberOfLines={1}
+          style={{ fontWeight: '600' }}
+        >
+          {getFriendDisplayName(friend)}
+        </Body>
+        {cascadeLabel && (
+          <Micro style={{ color: colors.subtext, marginTop: 2 }}>
+            {cascadeLabel}
+          </Micro>
+        )}
+      </View>
       <View style={{ minWidth: 28, alignItems: 'center', justifyContent: 'center' }}>
-        {isSelected ? (
+        {visibilityState === 'direct' ? (
+          <CircleCheck size={22} color={colors.primary} fill={colors.primary} fillOpacity={0.2} />
+        ) : visibilityState === 'cascade' ? (
+          <Info size={22} color={colors.subtext} />
+        ) : isSelected ? (
           <CircleCheck size={22} color={colors.primary} fill={colors.primary} fillOpacity={0.2} />
         ) : (
           <Circle size={22} color={colors.border} />
         )}
       </View>
     </Pressable>
+  );
+}
+
+function CascadedGrantRow({
+  friendName,
+  cascadeSources,
+}: {
+  friendName: string;
+  cascadeSources: CascadeSourceInfo[];
+}) {
+  const { colors } = useTheme();
+  const subtitle = cascadeSources
+    .map((s) => s.rootEntityName)
+    .join(', ');
+
+  return (
+    <DataCard
+      density="compact"
+      title={friendName}
+      subtitle={t('finance.visible_via', { name: subtitle })}
+      trailing={<Info size={16} color={colors.subtext} />}
+      accessibilityLabel={`${friendName} — ${t('finance.visible_via', { name: subtitle })}`}
+    />
   );
 }
 
@@ -237,17 +293,26 @@ export function ShareEntitySheet({ visible, onClose, entity, entityType }: Share
             contentContainerStyle={{ gap: 8 }}
             showsVerticalScrollIndicator={false}
           >
-            {shareState.friends.map((friend) => (
-              <FriendSelectorItem
-                key={friend.friendUserId}
-                friend={friend}
-                isSelected={shareState.selectedFriendId === friend.friendUserId}
-                onSelect={() => {
-                  shareState.setSelectedFriendId(friend.friendUserId);
-                  shareState.clearMessages();
-                }}
-              />
-            ))}
+            {shareState.friends.map((friend) => {
+              const vis = shareState.friendVisibilityMap[friend.friendUserId];
+              const visibilityState: FriendSelectorVisibility =
+                vis?.hasDirectGrant ? 'direct'
+                : vis?.effectiveAccess ? 'cascade'
+                : 'none';
+              return (
+                <FriendSelectorItem
+                  key={friend.friendUserId}
+                  friend={friend}
+                  isSelected={shareState.selectedFriendId === friend.friendUserId}
+                  visibilityState={visibilityState}
+                  cascadeSources={vis?.cascadeSources ?? []}
+                  onSelect={() => {
+                    shareState.setSelectedFriendId(friend.friendUserId);
+                    shareState.clearMessages();
+                  }}
+                />
+              );
+            })}
           </ScrollView>
         )}
       </SheetSection>
@@ -255,23 +320,56 @@ export function ShareEntitySheet({ visible, onClose, entity, entityType }: Share
       <SheetSection label={t('finance.active_grants')}>
         {shareState.isLoading ? (
           <Body>{t('common.loading')}</Body>
-        ) : shareState.activeGrants.length === 0 ? (
-          <EmptyState
-            title={t('finance.no_active_grants')}
-            description={t('finance.no_active_grants_description')}
-          />
         ) : (
-          <View style={{ gap: 10 }}>
-            {shareState.activeGrants.map((grant) => (
-              <GrantRow
-                key={grant.grantId}
-                grant={grant}
-                granteeNames={shareState.granteeNames}
-                isRevoking={shareState.revokingGrantId === grant.grantId}
-                onRevoke={() => void shareState.revokeGrant(grant.grantId)}
-              />
-            ))}
-          </View>
+          (() => {
+            const directGrants = shareState.activeGrants;
+            const cascadedEntries = shareState.entityVisibility
+              .filter((v) => !v.hasDirectGrant && v.effectiveAccess)
+              .map((v) => ({
+                friendUserId: v.friendUserId,
+                cascadeSources: v.cascadeSources,
+              }));
+            const hasAny =
+              directGrants.length > 0 || cascadedEntries.length > 0;
+
+            if (!hasAny) {
+              return (
+                <EmptyState
+                  title={t('finance.no_active_grants')}
+                  description={t('finance.no_active_grants_description')}
+                />
+              );
+            }
+
+            return (
+              <View style={{ gap: 10 }}>
+                {directGrants.map((grant) => (
+                  <GrantRow
+                    key={grant.grantId}
+                    grant={grant}
+                    granteeNames={shareState.granteeNames}
+                    isRevoking={shareState.revokingGrantId === grant.grantId}
+                    onRevoke={() => void shareState.revokeGrant(grant.grantId)}
+                  />
+                ))}
+                {cascadedEntries.map((entry) => {
+                  const name =
+                    shareState.granteeNames[entry.friendUserId] ??
+                    shareState.friends.find(
+                      (f) => f.friendUserId === entry.friendUserId,
+                    )?.name ??
+                    entry.friendUserId;
+                  return (
+                    <CascadedGrantRow
+                      key={`cascade-${entry.friendUserId}`}
+                      friendName={name}
+                      cascadeSources={entry.cascadeSources}
+                    />
+                  );
+                })}
+              </View>
+            );
+          })()
         )}
       </SheetSection>
     </Sheet>

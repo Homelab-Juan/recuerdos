@@ -514,6 +514,8 @@ const es = {
     share_grantee_required: "Selecciona un amigo para continuar.",
     share_grant_failed: "No se pudo añadir el permiso.",
     share_revoke_failed: "No se pudo revocar el permiso.",
+    visible_via: "Visible a través de {name}",
+    cascaded_access: "Acceso en cascada",
     monthly: "Mensual",
     yearly: "Anual",
     custom: "Personalizado",

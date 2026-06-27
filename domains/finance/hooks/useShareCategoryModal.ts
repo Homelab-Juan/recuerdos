@@ -6,7 +6,7 @@ import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 
-import type { FinanceGrantListItem } from './useFinanceSharing';
+import { useEntityVisibility, type FinanceGrantListItem, type FriendVisibilityInfo } from './useFinanceSharing';
 
 type UseShareCategoryModalArgs = {
   categoryId: Id<'finance_categories'>;
@@ -41,6 +41,8 @@ export type UseShareCategoryModalReturn = {
   revokeGrant: (grantId: Id<'social_share_grants'>) => Promise<void>;
   clearMessages: () => void;
   reset: () => void;
+  entityVisibility: FriendVisibilityInfo[];
+  friendVisibilityMap: Record<string, FriendVisibilityInfo>;
 };
 
 function buildGrantRoot(categoryId: Id<'finance_categories'>): FinanceGrantRoot {
@@ -90,6 +92,12 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
     visible && friendIds.length > 0 ? { userIds: friendIds } : 'skip',
   );
 
+  const {
+    entityVisibility,
+    friendVisibilityMap,
+    isLoading: isVisibilityLoading,
+  } = useEntityVisibility('category', categoryId, visible);
+
   const activeGrants = useMemo(() => (grants ?? []) as FinanceGrantListItem[], [grants]);
   const granteeIds = useMemo(
     () => activeGrants.map((g) => g.granteeId),
@@ -120,7 +128,7 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
     return names;
   }, [activeGrants, granteeProfiles]);
 
-  const isLoading = grants === undefined || rawFriends === undefined;
+  const isLoading = grants === undefined || rawFriends === undefined || isVisibilityLoading;
   const isFriendProfilesLoading = visible && friendIds.length > 0 && friendProfiles === undefined;
 
   const reset = useCallback(() => {
@@ -206,5 +214,7 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
     revokeGrant,
     clearMessages,
     reset,
+    entityVisibility,
+    friendVisibilityMap,
   };
 }

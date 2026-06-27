@@ -513,6 +513,8 @@ const en = {
     share_grantee_required: "Select a friend to continue.",
     share_grant_failed: "Could not add the grant.",
     share_revoke_failed: "Could not revoke the grant.",
+    visible_via: "Visible via {name}",
+    cascaded_access: "Cascaded access",
     monthly: "Monthly",
     yearly: "Yearly",
     custom: "Custom",

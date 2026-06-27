@@ -114,15 +114,27 @@ export async function getFinanceCategories(
   );
 
   if (normalizedScope.scope === "shared") {
-    // Grantee-side path: the snapshot already gives us the
-    // owner's categories reachable through account-root and
-    // category-root grants. The visible-derived set is for the
-    // owner side, not the grantee side, so it isn't needed here.
-    const [accountSnapshots, categorySnapshots] = await Promise.all([
+    // Grantee-side path: the snapshot gives us categories from all
+    // grant types (account, category, budget, store). Budget-root
+    // grant categories must be excluded — they belong to accounts
+    // the grantee may not have access to. Use the visible-derived
+    // set as a filter: categories from account-root and category-root
+    // grants are already in the set (via transactions/recurrings on
+    // visible accounts), while budget-root categories are not.
+    const [accountSnapshots, categorySnapshots, visibleCategoryIds] = await Promise.all([
       loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
       loadSharedCategorySnapshots(ctx, userId, normalizedScope),
+      loadUserVisibleCategoryIds(ctx, userId, userGroupIds),
     ]);
-    const accountCategories = accountSnapshots.flatMap((s) => s.categories ?? []);
+    const visibleSet = new Set(visibleCategoryIds);
+    // accountSnapshots come from loadSharedFinanceSnapshots which
+    // includes ALL grant types (account, budget, store). Filter out
+    // budget-root categories — only keep those the grantee can see
+    // through own + account-root visibility. categorySnapshots are
+    // direct category-root grants, so they're always included.
+    const accountCategories = accountSnapshots
+      .flatMap((s) => s.categories ?? [])
+      .filter((c) => visibleSet.has(c._id));
     const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
     return [...accountCategories, ...sharedCategories];
   }

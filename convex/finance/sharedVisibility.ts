@@ -92,7 +92,7 @@ function createAccessDependencies(ctx: QueryCtx) {
   };
 }
 
-function createFinanceTraversalLookup(
+export function createFinanceTraversalLookup(
   ctx: QueryCtx,
   account: Doc<"finance_accounts">,
 ): FinanceShareTraversalLookup {
@@ -301,7 +301,7 @@ export async function loadSharedCategorySnapshots(
   return snapshots;
 }
 
-function createStoreRootTraversalLookup(
+export function createStoreRootTraversalLookup(
   ctx: QueryCtx,
   store: Doc<"finance_stores">,
 ): FinanceShareTraversalLookup {
@@ -332,7 +332,7 @@ function createStoreRootTraversalLookup(
  * listBudgetRulesByBudgetId (the new PR-3 capabilities); returns
  * empty for everything else (the budget root cascade is shallow).
  */
-function createBudgetRootTraversalLookup(
+export function createBudgetRootTraversalLookup(
   ctx: QueryCtx,
   budget: Doc<"finance_budgets">,
 ): FinanceShareTraversalLookup {
@@ -428,7 +428,7 @@ export async function loadSharedStoreSnapshots(
   return snapshots;
 }
 
-function createCategoryTraversalLookup(
+export function createCategoryTraversalLookup(
   ctx: QueryCtx,
   category: Doc<"finance_categories">,
 ): FinanceShareTraversalLookup {
