@@ -259,18 +259,18 @@ export function BudgetTabContent() {
                   </Pressable>
                 }
                 actions={[
+                  {
+                    icon: <Edit2 size={16} />,
+                    onPress: () => setEditingBudget(b),
+                    accessibilityLabel: t('finance.budget_rename'),
+                  },
+                  {
+                    icon: <Copy size={16} />,
+                    onPress: () => handleDuplicate(b),
+                    accessibilityLabel: t('finance.budget_duplicate'),
+                  },
                   ...(isOwn
                     ? [
-                        {
-                          icon: <Edit2 size={16} />,
-                          onPress: () => setEditingBudget(b),
-                          accessibilityLabel: t('finance.budget_rename'),
-                        },
-                        {
-                          icon: <Copy size={16} />,
-                          onPress: () => handleDuplicate(b),
-                          accessibilityLabel: t('finance.budget_duplicate'),
-                        },
                         {
                           icon: <Share2 size={16} />,
                           onPress: () => setSharingBudget(b),
@@ -278,31 +278,27 @@ export function BudgetTabContent() {
                         },
                       ]
                     : []),
-                  ...(isOwn
-                    ? [
-                        {
-                          icon: <Trash2 size={16} />,
-                          tone: 'danger' as const,
-                          onPress: () => {
-                            Alert.alert(
-                              t('finance.budget_archive'),
-                              t('finance.budget_archive_confirm'),
-                              [
-                                { text: t('common.cancel'), style: 'cancel' },
-                                {
-                                  text: t('finance.budget_archive'),
-                                  style: 'destructive',
-                                  onPress: () => {
-                                    setEditingBudget(b);
-                                  },
-                                },
-                              ],
-                            );
+                  {
+                    icon: <Trash2 size={16} />,
+                    tone: 'danger' as const,
+                    onPress: () => {
+                      Alert.alert(
+                        t('finance.budget_archive'),
+                        t('finance.budget_archive_confirm'),
+                        [
+                          { text: t('common.cancel'), style: 'cancel' },
+                          {
+                            text: t('finance.budget_archive'),
+                            style: 'destructive',
+                            onPress: () => {
+                              setEditingBudget(b);
+                            },
                           },
-                          accessibilityLabel: t('finance.budget_archive'),
-                        },
-                      ]
-                    : []),
+                        ],
+                      );
+                    },
+                    accessibilityLabel: t('finance.budget_archive'),
+                  },
                 ]}
               />
             );

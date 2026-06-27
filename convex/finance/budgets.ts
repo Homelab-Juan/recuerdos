@@ -310,7 +310,14 @@ export const duplicateBudget = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (source.userId !== userId) {
-      throw new Error("Solo el propietario puede duplicar un presupuesto");
+      const userGroupIds = await getUserGroupIds(ctx, userId);
+      if (!source.groupId || !userGroupIds.includes(source.groupId)) {
+        try {
+          await assertUserCanWrite(ctx, source, userId, userGroupIds, "budget", source._id);
+        } catch {
+          throw new Error("Solo el propietario puede duplicar un presupuesto");
+        }
+      }
     }
 
     const now = Date.now();
