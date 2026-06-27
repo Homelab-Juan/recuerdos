@@ -241,7 +241,7 @@ describe("finance share contract: budget_rule + goal extension", () => {
     // As the owner, check effective visibility for the category.
     const asOwner = t.withIdentity({ subject: ownerId });
     const result = await asOwner.query(
-      api['finance/visibilityCheck'].checkEntityEffectiveVisibility,
+      api.finance.visibilityCheck.checkEntityEffectiveVisibility,
       { entityType: "category", entityId: categoryId },
     );
 

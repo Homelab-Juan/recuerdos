@@ -390,6 +390,27 @@ function buildTreeForMonth(
     );
   }
 
+  // Collect rule IDs that are linked to recurrings. Auto-created
+  // fixed rules from recurrings should only fill current & future
+  // years — past years stay empty.
+  const recurringLinkedRuleIds = new Set<Id<"finance_budget_rules">>();
+  for (const r of allRecurrings) {
+    if (r.budgetRuleId) recurringLinkedRuleIds.add(r.budgetRuleId);
+  }
+  const currentYear = today.getUTCFullYear();
+  const targetYear = Number(monthKey.slice(0, 4));
+
+  // Build set of (categoryId, pillar) pairs that have a one_month
+  // override for this month. A one_month rule replaces the fixed/goal
+  // rule's contribution for that (category, pillar) entirely.
+  const overriddenPairs = new Set<string>();
+  for (const r of allRules) {
+    if (r.isDeleted || !r.isActive) continue;
+    if (r.kind === "one_month" && r.monthKey === monthKey) {
+      overriddenPairs.add(`${r.categoryId}::${r.pillar}`);
+    }
+  }
+
   // Pillar per category: rules are the primary source. When a
   // category has no rule, we classify it from the most recent
   // transaction (by `dayKey`). Using the most recent — not the
@@ -451,6 +472,19 @@ function buildTreeForMonth(
   const plannedByCategory = new Map<Id<"finance_categories">, number>();
   for (const r of allRules) {
     if (r.isDeleted || !r.isActive) continue;
+
+    // A one_month rule for this (category, pillar, month) replaces
+    // the fixed/goal rule's contribution entirely for this month.
+    if (r.kind !== "one_month" && overriddenPairs.has(`${r.categoryId}::${r.pillar}`)) {
+      continue;
+    }
+
+    // Recurring-linked fixed rules only fill current & future years.
+    // Past years remain empty so the user sees a clean slate.
+    if (r.kind === "fixed" && targetYear < currentYear && recurringLinkedRuleIds.has(r._id)) {
+      continue;
+    }
+
     const planned = computePlannedForRule(r, goalById, today, monthKey);
     if (planned > 0) {
       const sign = r.pillar === "expense" ? -1 : 1;
