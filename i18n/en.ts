@@ -498,6 +498,8 @@ const en = {
     category_leaf: "No subcategories",
     add_plan: "Add plan",
     add_loan: "Add",
+    add_loan_button: "+ Loan",
+    add_recurring_button: "+ Recurring",
     share_account: "Share account",
     share_budget: "Share budget",
     share_category: "Share category",

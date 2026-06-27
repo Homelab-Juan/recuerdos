@@ -71,13 +71,13 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).toContain("'child'");
   });
 
-  it('BudgetScreen wires the 4-way SubTabStrip (no accounts subtab)', () => {
+  it('BudgetScreen wires the 3-way SubTabStrip (no accounts/prestamos subtab)', () => {
     const src = read('domains/finance/screens/BudgetScreen.tsx');
     expect(src).toContain('SubTabStrip');
     expect(src).toContain("t('finance.tab_bubbles')");
     expect(src).toContain("t('finance.tab_recurrentes')");
-    expect(src).toContain("t('finance.tab_prestamos')");
     expect(src).toContain("t('finance.tab_plantillas')");
+    expect(src).not.toContain("t('finance.tab_prestamos')");
     expect(src).not.toContain("t('finance.tab_planning')");
     expect(src).not.toContain("t('finance.tab_budgets')");
     expect(src).not.toContain("t('finance.tab_accounts')");
@@ -88,14 +88,15 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
   it('BudgetScreen renders each sub-tab content independently', () => {
     const src = read('domains/finance/screens/BudgetScreen.tsx');
     // Each tab key must map to exactly one content variable.
-    // recurrentes and prestamos must NOT share the same content block.
-    expect(src).toContain('section="recurring"');
-    expect(src).toContain('section="loans"');
-    // Ensure the render chain has four distinct branches.
+    // Recurrentes now shows both recurring and loans together (no section prop).
+    expect(src).not.toContain('section="recurring"');
+    expect(src).not.toContain('section="loans"');
+    expect(src).not.toContain('prestamosContent');
+    expect(src).not.toContain("tab === 'prestamos'");
+    // Ensure the render chain has three distinct branches.
     const branches = [
       "tab === 'bubbles'",
       "tab === 'recurrentes'",
-      "tab === 'prestamos'",
       "plantillasContent",
     ];
     for (const b of branches) {
@@ -125,7 +126,6 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
       const src = read(`i18n/${locale}.ts`);
       expect(src).toContain('tab_bubbles:');
       expect(src).toContain('tab_recurrentes:');
-      expect(src).toContain('tab_prestamos:');
       expect(src).toContain('tab_plantillas:');
       expect(src).not.toContain('tab_planning:');
       expect(src).not.toContain('tab_budgets:');

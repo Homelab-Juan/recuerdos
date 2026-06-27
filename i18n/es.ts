@@ -499,6 +499,8 @@ const es = {
     category_leaf: "Sin subcategorías",
     add_plan: "Añadir",
     add_loan: "Añadir",
+    add_loan_button: "+ Préstamo",
+    add_recurring_button: "+ Recurrente",
     share_account: "Compartir cuenta",
     share_budget: "Compartir presupuesto",
     share_category: "Compartir categoría",

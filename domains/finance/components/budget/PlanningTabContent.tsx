@@ -5,7 +5,7 @@ import { DataCard } from '@/shared/ui/components/DataCard';
 import { useViewer } from '@/shared/hooks/useViewer';
 import { useRouter } from 'expo-router';
 import { Pencil } from 'lucide-react-native';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { LoanFormModal, RecurringFormModal } from '../forms';
@@ -13,6 +13,155 @@ import { SharedBadge } from './SharedBadge';
 import { useFinancePlanningData, useRecurringForm } from '../../hooks';
 import { useLoanForm } from '../../hooks/useLoanForm';
 import { formatFinanceAmount } from '../../utils';
+
+type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+function clampDay(day: number, daysInMonth: number): number {
+  return Math.max(1, Math.min(day, daysInMonth));
+}
+
+function nextOccurrenceForRecurring(recurring: RecurringRow): Date {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const today = now.getDate();
+
+  const freq = recurring.frequency;
+
+  if (freq === 'daily') {
+    return new Date(year, month, today + 1);
+  }
+
+  if (freq === 'weekly') {
+    const targetDay = recurring.dayOfWeek as DayOfWeek;
+    const currentDay = now.getDay() as DayOfWeek;
+    let daysUntil = (targetDay - currentDay + 7) % 7;
+    if (daysUntil <= 0) daysUntil += 7;
+    return new Date(year, month, today + daysUntil);
+  }
+
+  if (freq === 'semiMonthly') {
+    const days = recurring.daysOfMonth ?? [1, 15];
+    for (const d of days) {
+      if (d > today) return new Date(year, month, d);
+    }
+    const nextMonthFirstDay = days[0] ?? 1;
+    return new Date(year, month + 1, nextMonthFirstDay);
+  }
+
+  if (freq === 'monthly') {
+    const day = recurring.dayOfMonth;
+    if (day === 0) {
+      const lastDay = new Date(year, month + 1, 0).getDate();
+      if (today <= lastDay) return new Date(year, month, lastDay);
+      return new Date(year, month + 1, lastDay);
+    }
+    if (day > today) return new Date(year, month, day);
+    return new Date(year, month + 1, day);
+  }
+
+  if (freq === 'intervalMonths') {
+    const interval = recurring.interval ?? 1;
+    const day = recurring.dayOfMonth;
+    let m = month;
+    let y = year;
+    while (true) {
+      const daysInThisMonth = new Date(y, m + 1, 0).getDate();
+      const targetDay = clampDay(day, daysInThisMonth);
+      if (targetDay > today || (targetDay === today && m > month)) {
+        return new Date(y, m, targetDay);
+      }
+      m += interval;
+      while (m >= 12) { y++; m -= 12; }
+    }
+  }
+
+  if (freq === 'yearly') {
+    const targetMonth = (recurring.monthOfYear as number) - 1;
+    const day = recurring.dayOfMonth;
+    if (targetMonth > month) {
+      return new Date(year, targetMonth, clampDay(day, new Date(year, targetMonth + 1, 0).getDate()));
+    }
+    if (targetMonth === month) {
+      const d = clampDay(day, new Date(year, targetMonth + 1, 0).getDate());
+      if (d > today) return new Date(year, targetMonth, d);
+    }
+    return new Date(year + 1, targetMonth, clampDay(day, new Date(year + 1, targetMonth + 1, 0).getDate()));
+  }
+
+  if (freq === 'intervalYears') {
+    const interval = recurring.interval ?? 1;
+    const targetMonth = (recurring.monthOfYear as number) - 1;
+    const day = recurring.dayOfMonth;
+    let y = year;
+    while (true) {
+      const targetYear = y;
+      const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+      const d = clampDay(day, daysInTargetMonth);
+      if (targetYear > year || (targetYear === year && (targetMonth > month || (targetMonth === month && d >= today)))) {
+        return new Date(targetYear, targetMonth, d);
+      }
+      y += interval;
+    }
+  }
+
+  return new Date(year, month + 1, recurring.dayOfMonth || 1);
+}
+
+function nextOccurrenceForLoan(loan: LoanRow): Date {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const today = now.getDate();
+  const paymentDay = loan.paymentDay;
+
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const day = clampDay(paymentDay, daysInMonth);
+
+  if (day > today) return new Date(year, month, day);
+  return new Date(year, month + 1, day);
+}
+
+type UnifiedItem = {
+  type: 'recurring' | 'loan';
+  nextOccurrence: Date;
+  recurring?: RecurringRow;
+  loan?: LoanRow;
+  isShared: boolean;
+};
+
+function buildUnifiedList(
+  recurringRows: RecurringRow[],
+  loanRows: LoanRow[],
+  currentUserId: string | null,
+): UnifiedItem[] {
+  const items: UnifiedItem[] = [];
+
+  for (const recurring of recurringRows) {
+    if (recurring.loanId) continue;
+    const isShared = currentUserId !== null && recurring.userId !== currentUserId;
+    items.push({
+      type: 'recurring',
+      nextOccurrence: nextOccurrenceForRecurring(recurring),
+      recurring,
+      isShared,
+    });
+  }
+
+  for (const loan of loanRows) {
+    if (loan.isDeleted) continue;
+    const isShared = currentUserId !== null && loan.userId !== currentUserId;
+    items.push({
+      type: 'loan',
+      nextOccurrence: nextOccurrenceForLoan(loan),
+      loan,
+      isShared,
+    });
+  }
+
+  items.sort((a, b) => a.nextOccurrence.getTime() - b.nextOccurrence.getTime());
+  return items;
+}
 
 type LoanRow = {
   loanId: string;
@@ -197,11 +346,7 @@ function RecurringRowItem({
   );
 }
 
-export function PlanningTabContent({
-  section,
-}: {
-  section?: 'recurring' | 'loans';
-} = {}) {
+export function PlanningTabContent() {
   const { isLoading, loanRows, recurringRows, leafCategories, categoryTreeForSelector, accounts } = useFinancePlanningData();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
@@ -217,6 +362,11 @@ export function PlanningTabContent({
   >(undefined);
   const loanForm = useLoanForm();
   const recurringForm = useRecurringForm();
+
+  const unifiedList = useMemo(
+    () => buildUnifiedList(recurringRows, loanRows, currentUserId),
+    [recurringRows, loanRows, currentUserId],
+  );
 
   const openLoanModal = () => {
     loanForm.resetForm();
@@ -295,88 +445,46 @@ export function PlanningTabContent({
     );
   }
 
+  const hasAnyItems = unifiedList.length > 0;
+
   return (
     <>
-      {(section === undefined || section === 'recurring') && (
-        <>
-          <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 16 }]}>
-            <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring').toUpperCase()}</Micro>
-            <Button label={`+ ${t('finance.add_recurring')}`} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
-          </View>
+      <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 16 }]}>
+        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.recurring').toUpperCase()}</Micro>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button label={t('finance.add_recurring_button')} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
+          <Button label={t('finance.add_loan_button')} variant="secondary" fullWidth={false} onPress={openLoanModal} />
+        </View>
+      </View>
 
-          {recurringRows.length === 0 && (
-            <View style={styles.emptyContainer}>
-              <EmptyState title={t('finance.no_recurring')} actionLabel={t('finance.add_recurring')} onAction={openRecurringModal} />
-            </View>
-          )}
-
-          {recurringRows.map((recurring: RecurringRow) => {
-            const isShared = currentUserId !== null && recurring.userId !== currentUserId;
-            return (
-              <RecurringRowItem
-                key={recurring.recurringId}
-                recurring={recurring}
-                isShared={isShared}
-                onEdit={() => openEditRecurringModal(recurring)}
-              />
-            );
-          })}
-        </>
+      {!hasAnyItems && (
+        <View style={styles.emptyContainer}>
+          <EmptyState title={t('finance.no_recurring')} actionLabel={t('finance.add_recurring')} onAction={openRecurringModal} />
+        </View>
       )}
 
-      {(section === undefined || section === 'loans') && (
-        <>
-          <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>
-            <Micro color="subtext" style={styles.sectionTitle}>{t('finance.loans').toUpperCase()}</Micro>
-            <Button label={`+ ${t('finance.add_loan')}`} variant="secondary" fullWidth={false} onPress={openLoanModal} />
-          </View>
-
-          {loanRows.length === 0 && (
-            <View style={styles.emptyContainer}>
-              <EmptyState title={t('finance.no_loans')} actionLabel={t('finance.add_loan')} onAction={openLoanModal} />
-            </View>
-          )}
-
-          {(() => {
-            const activeLoans = loanRows.filter((l: LoanRow) => !l.isDeleted);
-            const archivedLoans = loanRows.filter((l: LoanRow) => l.isDeleted);
-            return (
-              <>
-                {activeLoans.map((loan: LoanRow) => {
-                  const isShared = currentUserId !== null && loan.userId !== currentUserId;
-                  return (
-                    <LoanProgressRow
-                      key={loan.loanId}
-                      loan={loan}
-                      isShared={isShared}
-                      onEdit={() => openEditLoanModal(loan)}
-                    />
-                  );
-                })}
-                {archivedLoans.length > 0 && (
-                  <>
-                    <View style={[styles.sectionHeader, singleColumn && styles.sectionHeaderStacked, { marginTop: 24 }]}>
-                      <Micro color="subtext" style={styles.sectionTitle}>{t('common.archived').toUpperCase()}</Micro>
-                    </View>
-                    {archivedLoans.map((loan: LoanRow) => {
-                      const isShared = currentUserId !== null && loan.userId !== currentUserId;
-                      return (
-                        <View key={loan.loanId} style={{ opacity: 0.5 }}>
-                          <LoanProgressRow
-                            loan={loan}
-                            isShared={isShared}
-                            onEdit={() => openEditLoanModal(loan)}
-                          />
-                        </View>
-                      );
-                    })}
-                  </>
-                )}
-              </>
-            );
-          })()}
-        </>
-      )}
+      {unifiedList.map((item) => {
+        if (item.type === 'recurring') {
+          const recurring = item.recurring as RecurringRow;
+          return (
+            <RecurringRowItem
+              key={recurring.recurringId}
+              recurring={recurring}
+              isShared={item.isShared}
+              onEdit={() => openEditRecurringModal(recurring)}
+            />
+          );
+        }
+        const loan = item.loan as LoanRow;
+        return (
+          <LoanProgressRow
+            key={loan.loanId}
+            loan={loan}
+            isShared={item.isShared}
+            onEdit={() => openEditLoanModal(loan)}
+          />
+        );
+      })}
 
       <View style={{ height: 24 }} />
       <RecurringFormModal

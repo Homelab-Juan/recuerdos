@@ -97,17 +97,16 @@ function SubTabStrip({
   active,
   onChange,
 }: {
-  active: 'bubbles' | 'recurrentes' | 'prestamos' | 'plantillas';
-  onChange: (next: 'bubbles' | 'recurrentes' | 'prestamos' | 'plantillas') => void;
+  active: 'bubbles' | 'recurrentes' | 'plantillas';
+  onChange: (next: 'bubbles' | 'recurrentes' | 'plantillas') => void;
 }) {
   const { colors, themeName } = useTheme();
   const isModern = themeName === 'modern';
   const fadeColor = isModern ? colors.background : colors.card;
 
-  const tabs: { key: 'bubbles' | 'recurrentes' | 'prestamos' | 'plantillas'; label: string }[] = [
+  const tabs: { key: 'bubbles' | 'recurrentes' | 'plantillas'; label: string }[] = [
     { key: 'bubbles', label: t('finance.tab_bubbles') },
     { key: 'recurrentes', label: t('finance.tab_recurrentes') },
-    { key: 'prestamos', label: t('finance.tab_prestamos') },
     { key: 'plantillas', label: t('finance.tab_plantillas') },
   ];
 
@@ -382,14 +381,7 @@ export function BudgetScreen() {
   const recurrentesContent = (
     <>
       <SubTabStrip active={tab} onChange={setTab} />
-      <PlanningTabContent section="recurring" />
-    </>
-  );
-
-  const prestamosContent = (
-    <>
-      <SubTabStrip active={tab} onChange={setTab} />
-      <PlanningTabContent section="loans" />
+      <PlanningTabContent />
     </>
   );
 
@@ -413,10 +405,6 @@ export function BudgetScreen() {
       ) : tab === 'recurrentes' ? (
         <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
           {recurrentesContent}
-        </Screen>
-      ) : tab === 'prestamos' ? (
-        <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
-          {prestamosContent}
         </Screen>
       ) : (
         <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
