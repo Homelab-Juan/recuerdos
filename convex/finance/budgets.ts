@@ -603,7 +603,14 @@ export const syncBudgetWithRecurrings = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
-      throw new Error("Sin acceso al presupuesto");
+      const userGroupIds = await getUserGroupIds(ctx, userId);
+      if (!budget.groupId || !userGroupIds.includes(budget.groupId)) {
+        try {
+          await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budget._id);
+        } catch {
+          throw new Error("Sin acceso al presupuesto");
+        }
+      }
     }
 
     const now = Date.now();
