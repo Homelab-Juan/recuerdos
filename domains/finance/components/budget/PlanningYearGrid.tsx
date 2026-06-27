@@ -150,7 +150,7 @@ export function PlanningYearGrid({ year, grid, recurring, showDeviation }: Plann
         collapsedParents as any,
       ),
     };
-  }).filter((s) => s.nodes.length > 0);
+  });
 
   const currentMonthKey = grid.today.slice(0, 7);
 
