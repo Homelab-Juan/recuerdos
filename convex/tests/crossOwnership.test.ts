@@ -30,6 +30,7 @@ interface Fixture {
   categoryB: Id<"finance_categories">;
   storeA: Id<"finance_stores">;
   storeB: Id<"finance_stores">;
+  categoryC: Id<"finance_categories">; // A's private category, NOT shared
   budgetA: Id<"finance_budgets">;
   budgetB: Id<"finance_budgets">;
 }
@@ -125,6 +126,17 @@ async function createFixture(): Promise<Fixture> {
       userId: userB,
       groupId: undefined,
       name: "B's cat",
+      isDeleted: false,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
+
+  const categoryC = await t.run(async (ctx) =>
+    ctx.db.insert("finance_categories", {
+      userId: userA,
+      groupId: undefined,
+      name: "A's private cat",
       isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
@@ -227,6 +239,7 @@ async function createFixture(): Promise<Fixture> {
     categoryB,
     storeA,
     storeB,
+    categoryC,
     budgetA,
     budgetB,
   };
@@ -601,6 +614,60 @@ describe("Budget", () => {
     } else {
       const result = await call();
       expect(result).toBeNull();
+    }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+// Edge case: budget rules visibility — grantee sees only rules
+// referencing categories they have access to
+// ─────────────────────────────────────────────────────────────
+
+describe("Budget rules visibility — shared budget", () => {
+  it("B sees all rules of A's shared budget (plan is visible), with isShared flag", async () => {
+    const f = await createFixture();
+    const aClient = asUser(f.t, f.userA);
+    const bClient = asUser(f.t, f.userB);
+
+    // A creates 2 rules on budgetA:
+    // Rule 1 references categoryA (shared with B via category-root grant)
+    // Rule 2 references categoryC (A's private, NOT shared with B)
+    await aClient.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId: f.categoryA,
+      budgetId: f.budgetA,
+      pillar: "expense",
+      kind: "fixed",
+      amount: 100,
+      frequency: "monthly",
+    });
+    await aClient.mutation(api.finance.budgetRules.createBudgetRule, {
+      categoryId: f.categoryC,
+      budgetId: f.budgetA,
+      pillar: "expense",
+      kind: "fixed",
+      amount: 200,
+      frequency: "monthly",
+    });
+
+    // A sees both rules as own
+    const aRules = await aClient.query(
+      api.finance.budgetRules.listBudgetRules,
+      { scope: "personal", budgetId: f.budgetA },
+    );
+    expect(aRules).toHaveLength(2);
+    expect(aRules.every((r: any) => r.isShared === false)).toBe(true);
+
+    // B sees both rules from the shared budget (budget-root
+    // grant cascades to all rules). The rules are marked shared
+    // and carry the original ownerId.
+    const bRules = await bClient.query(
+      api.finance.budgetRules.listBudgetRules,
+      { scope: "personal", budgetId: f.budgetA },
+    );
+    expect(bRules).toHaveLength(2);
+    for (const r of bRules) {
+      expect((r as any).isShared).toBe(true);
+      expect((r as any).ownerId).toBe(f.userA);
     }
   });
 });
