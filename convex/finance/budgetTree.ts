@@ -821,12 +821,12 @@ async function loadActiveRules(
   // Active-budget filter: a rule surfaces if its `budgetId`
   // matches the active budget. A rule with `budgetId === null`
   // (explicitly unbudgeted — e.g. its budget was archived via
-  // `archiveBudget`) is invisible. A rule with `budgetId ===
-  // undefined` (legacy data, pre-feature) is also surfaced: the
-  // field is optional and not every existing row has it; the
-  // migration-friendly behavior is to keep showing such rows
-  // until they're explicitly assigned. The filter below is the
-  // single source of truth for this semantic.
+  // `archiveBudget`) is invisible. one_month rules with
+  // `budgetId === undefined` are excluded — they are legacy
+  // overrides that were created before `setBudgetForMonth` was
+  // scoped to a budget, and they'd leak across budgets. Fixed
+  // and goal rules with `budgetId === undefined` are still
+  // surfaced for backward compat with legacy data.
   const visibleCategoryIds = await loadUserVisibleCategoryIds(
     ctx,
     userId,
@@ -839,7 +839,8 @@ async function loadActiveRules(
     (r: Doc<"finance_budget_rules">) =>
       !r.isDeleted &&
       r.isActive &&
-      (r.budgetId === undefined || r.budgetId === budgetId) &&
+      (r.budgetId === budgetId ||
+        (r.budgetId === undefined && r.kind !== "one_month")) &&
       (r.userId === userId ||
         (r.groupId && userGroupIds.includes(r.groupId)) ||
         (r.categoryId !== undefined && visibleCategorySet.has(r.categoryId))),

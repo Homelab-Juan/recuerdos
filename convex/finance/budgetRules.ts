@@ -439,6 +439,22 @@ export const setBudgetForMonth = mutation({
       throw new Error("one_month solo aplica a income/expense");
     }
 
+    // Resolve the active budget so the one_month rule is scoped
+    // to it. Without budgetId, the rule would leak across budgets
+    // (loadActiveRules includes budgetId === undefined).
+    let budgetId: Id<"finance_budgets"> | null = null;
+    const user = await ctx.db.get(userId);
+    budgetId = user?.activeBudgetId ?? null;
+    if (!budgetId) {
+      throw new Error(
+        "No tienes un presupuesto activo. Activa uno antes de editar.",
+      );
+    }
+    const budget = await ctx.db.get(budgetId);
+    if (!budget || budget.isDeleted) {
+      throw new Error("Presupuesto no encontrado");
+    }
+
     // Ownership check on the category. Reuse the share-aware
     // helper that the other write paths (`createBudgetRule`,
     // `updateBudgetRule`, `archiveBudgetRule`, `archiveBudgetRuleFromMonth`)
@@ -464,8 +480,7 @@ export const setBudgetForMonth = mutation({
     );
 
     // Find an existing active one_month rule for this
-    // (user, category, pillar, monthKey). The list scan
-    // matches the existing patterns in the file.
+    // (user, category, pillar, monthKey) within the active budget.
     const all = await ctx.db
       .query("finance_budget_rules")
       .withIndex("by_user_pillar_active", (q) =>
@@ -476,7 +491,8 @@ export const setBudgetForMonth = mutation({
       (r) =>
         r.kind === "one_month" &&
         r.monthKey === args.monthKey &&
-        r.categoryId === args.categoryId,
+        r.categoryId === args.categoryId &&
+        (r.budgetId === undefined || r.budgetId === budgetId),
     );
 
     const now = Date.now();
@@ -485,6 +501,7 @@ export const setBudgetForMonth = mutation({
       await ctx.db.patch(existing._id, {
         amount: args.amount,
         updatedAt: now,
+        ...(existing.budgetId === undefined ? { budgetId } : {}),
       });
       return { ruleId: existing._id, created: false };
     }
@@ -496,6 +513,7 @@ export const setBudgetForMonth = mutation({
       kind: "one_month",
       amount: args.amount,
       monthKey: args.monthKey,
+      budgetId,
       isActive: true,
       isDeleted: false,
       createdAt: now,
@@ -784,10 +802,14 @@ export const listBudgetRules = query({
       )
       // Active-budget filter: only rules in the requested
       // budget are surfaced. Rules with `budgetId === null`
-      // (unbudgeted) are invisible; rules with `budgetId ===
-      // undefined` (legacy data, pre-feature) are surfaced for
+      // (unbudgeted) are invisible. one_month rules with
+      // `budgetId === undefined` are excluded — legacy overrides
+      // that were created before `setBudgetForMonth` was scoped
+      // would leak across budgets. Fixed/goal rules with
+      // `budgetId === undefined` are still surfaced for
       // backward-compat (matches `getBudgetTree`).
-      .filter((r) => r.budgetId === undefined || r.budgetId === budgetIdFilter)
+      .filter((r) => r.budgetId === budgetIdFilter ||
+        (r.budgetId === undefined && r.kind !== "one_month"))
       .filter((r) => (args.pillar ? r.pillar === args.pillar : true))
       .filter((r) => (args.categoryId ? r.categoryId === args.categoryId : true))
       .map((r) => ({
