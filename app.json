@@ -3,13 +3,14 @@
     "name": "recuerdos",
     "slug": "recuerdos",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "recuerdos",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.recuerdos.app"
+      "bundleIdentifier": "com.recuerdos.app",
+      "supportedOrientations": ["portrait", "landscape", "landscapeLeft", "landscapeRight"]
     },
     "android": {
       "package": "com.recuerdos.app",
@@ -19,7 +20,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "screenOrientation": "default"
     },
     "web": {
       "output": "static",
@@ -27,6 +29,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-screen-orientation",
       [
         "expo-splash-screen",
         {
