@@ -57,8 +57,6 @@ function createTransaction(
     deletedAt: undefined,
     createdAt: 0,
     updatedAt: 0,
-    ...overrides,
-    _creationTime: overrides._creationTime ?? 0,
     participants: undefined,
     tags: undefined,
     receiptPath: undefined,
@@ -69,6 +67,8 @@ function createTransaction(
     splitGroupId: undefined,
     splitStatus: undefined,
     externalRef: undefined,
+    ...overrides,
+    _creationTime: overrides._creationTime ?? 0,
   } as Doc<"finance_transactions">;
 }
 

@@ -116,10 +116,9 @@ npm run lint              # expo lint + domain-boundary check
 npm run check-domains     # boundary check only
 ```
 
-- **Test baseline:** a few convex tests are environually flaky. Expect ~3
-  pre-existing failures (`finance.contract`, `useTransactionForm` time setter,
-  `shareAccountModal`); a rotating 4th convex failure is flaky — re-run once to
-  confirm it returns to baseline. A *new, stable* failure is a real regression.
+- **Test baseline:** all 1086 tests should pass. A rotating convex failure
+  (typically a scheduling race in `finance.cycleClose`) is flaky — re-run once
+  to confirm it returns to baseline. A *new, stable* failure is a real regression.
 - **Renaming a route file changes its URL** (typed routes, `app.json`
   `typedRoutes: true`). Update every `router.push`/`href`, regenerate types with
   `npx expo export --platform web` (or start the dev server), and fix structure

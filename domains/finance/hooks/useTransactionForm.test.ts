@@ -40,7 +40,8 @@ describe('useTransactionForm — transactionTime contract', () => {
   });
 
   it('exposes a setTransactionTime setter on the hook return', () => {
-    expect(FORM_SOURCE).toMatch(/setTransactionTime,\s*\n\s*setEditingTransaction/);
+    expect(FORM_SOURCE).toMatch(/setTransactionTime,\s*\n\s*setRecurringId/);
+    expect(FORM_SOURCE).toMatch(/setEditingTransaction/);
   });
 
   it('loads transactionTime from the tx in setEditingTransaction', () => {

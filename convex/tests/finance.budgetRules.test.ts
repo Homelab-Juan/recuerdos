@@ -1247,6 +1247,20 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       }),
     );
 
+    // Grant the grantee an active budget so setBudgetForMonth accepts
+    // the one_month rule.
+    const granteeBudgetId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("finance_budgets", {
+        userId: granteeId,
+        name: "Grantee budget",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      });
+      await ctx.db.patch(granteeId, { activeBudgetId: id });
+      return id;
+    });
+
     const asGrantee = t.withIdentity({ subject: granteeId });
     const { ruleId, created } = await asGrantee.mutation(
       api.finance.budgetRules.setBudgetForMonth,
@@ -1346,6 +1360,20 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       }),
     );
 
+    // Grant the grantee an active budget so setBudgetForMonth accepts
+    // the one_month rule.
+    const granteeBudgetId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("finance_budgets", {
+        userId: granteeId,
+        name: "Grantee budget",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      });
+      await ctx.db.patch(granteeId, { activeBudgetId: id });
+      return id;
+    });
+
     const asGrantee = t.withIdentity({ subject: granteeId });
     const { ruleId, created } = await asGrantee.mutation(
       api.finance.budgetRules.setBudgetForMonth,
@@ -1398,6 +1426,20 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
         grantedAt: 0,
       }),
     );
+
+    // Grant the grantee an active budget so setBudgetForMonth accepts
+    // the one_month rule.
+    const granteeBudgetId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("finance_budgets", {
+        userId: granteeId,
+        name: "Grantee budget",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      });
+      await ctx.db.patch(granteeId, { activeBudgetId: id });
+      return id;
+    });
 
     const asGrantee = t.withIdentity({ subject: granteeId });
     const { ruleId, created } = await asGrantee.mutation(
