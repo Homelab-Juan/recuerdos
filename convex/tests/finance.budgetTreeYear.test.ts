@@ -204,7 +204,7 @@ describe("getBudgetTreeForYear", () => {
 
   it("projects a one_month rule into its anchored month only", async () => {
     const t = convexTest({ schema, modules });
-    const { userId } = await setup(t);
+    const { userId, budgetId } = await setup(t);
     const catId = await insertCategory(t, { userId, name: "Regalo" });
 
     await t.run(async (ctx) =>
@@ -215,6 +215,7 @@ describe("getBudgetTreeForYear", () => {
         kind: "one_month",
         amount: 75,
         monthKey: "2026-12",
+        budgetId,
         isActive: true,
         isDeleted: false,
         createdAt: 0,

@@ -1478,3 +1478,5 @@ describe("getBudgetTree (bubble redesign)", () => {
     expect(result.expenseCategoryIds).not.toContain(cocheId);
   });
 });
+
+

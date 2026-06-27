@@ -1589,3 +1589,359 @@ describe("updateBudgetRule (Editar form): shared cascade", () => {
     expect(loaded).toBeNull();
   });
 });
+
+describe("updateBudgetRule: freeze past months on amount change", () => {
+  it("does not freeze when the amount is unchanged", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId, budgetId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+    const createdAt = Date.UTC(2026, 0, 1); // Jan 2026
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt,
+        updatedAt: createdAt,
+      }),
+    );
+
+    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId,
+      amount: 100, // same
+    });
+
+    const allRules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").collect(),
+    );
+    expect(allRules).toHaveLength(1);
+    expect(allRules[0].kind).toBe("fixed");
+    expect(allRules[0].amount).toBe(100);
+  });
+
+  it("freezes past months with the old amount when a fixed rule amount increases", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId, budgetId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+    const createdAt = Date.UTC(2026, 0, 1); // Jan 2026
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt,
+        updatedAt: createdAt,
+      }),
+    );
+
+    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId,
+      amount: 200,
+      freezeUpToKey: "2026-06",
+    });
+
+    const fixedRule = await t.run(async (ctx) => ctx.db.get(ruleId));
+    expect(fixedRule?.amount).toBe(200);
+    expect(fixedRule?.kind).toBe("fixed");
+
+    const allRules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").collect(),
+    );
+    const oneMonths = allRules.filter((r) => r.kind === "one_month");
+    expect(oneMonths).toHaveLength(5);
+    const monthKeys = oneMonths.map((r) => r.monthKey!).sort();
+    expect(monthKeys).toEqual([
+      "2026-01", "2026-02", "2026-03", "2026-04", "2026-05",
+    ]);
+    for (const m of oneMonths) {
+      expect(m.amount).toBe(100);
+      expect(m.categoryId).toBe(categoryId);
+      expect(m.pillar).toBe("expense");
+      expect(m.budgetId).toBe(budgetId);
+    }
+  });
+
+  it("freezes past months when amount decreases", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId, budgetId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+    const createdAt = Date.UTC(2026, 0, 1);
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3000,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt,
+        updatedAt: createdAt,
+      }),
+    );
+
+    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId,
+      amount: 2500,
+      freezeUpToKey: "2026-04",
+    });
+
+    const fixedRule = await t.run(async (ctx) => ctx.db.get(ruleId));
+    expect(fixedRule?.amount).toBe(2500);
+
+    const oneMonths = await t.run(async (ctx) =>
+      (await ctx.db.query("finance_budget_rules").collect())
+        .filter((r) => r.kind === "one_month"),
+    );
+    expect(oneMonths).toHaveLength(3);
+    const keys = oneMonths.map((r) => r.monthKey!).sort();
+    expect(keys).toEqual(["2026-01", "2026-02", "2026-03"]);
+    for (const m of oneMonths) expect(m.amount).toBe(3000);
+  });
+
+  it("does not freeze for a one_month rule", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId, budgetId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "one_month",
+        amount: 100,
+        monthKey: "2026-04",
+        isActive: true,
+        isDeleted: false,
+        createdAt: Date.UTC(2026, 3, 1),
+        updatedAt: Date.UTC(2026, 3, 1),
+      }),
+    );
+
+    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId,
+      amount: 200,
+      freezeUpToKey: "2026-06",
+    });
+
+    const allRules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").collect(),
+    );
+    expect(allRules).toHaveLength(1);
+    expect(allRules[0].amount).toBe(200);
+    expect(allRules[0].kind).toBe("one_month");
+  });
+
+  it("skips months that already have a one_month override", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId, budgetId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+    const createdAt = Date.UTC(2026, 0, 1);
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt,
+        updatedAt: createdAt,
+      }),
+    );
+    // Create a manual one_month override for March
+    const existingMonthKey = "2026-03";
+    const existingOverrideId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "one_month",
+        amount: 999,
+        monthKey: existingMonthKey,
+        isActive: true,
+        isDeleted: false,
+        createdAt: Date.UTC(2026, 2, 1),
+        updatedAt: Date.UTC(2026, 2, 1),
+      }),
+    );
+
+    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId,
+      amount: 200,
+      freezeUpToKey: "2026-06",
+    });
+
+    // The manual override should still be 999
+    const override = await t.run(async (ctx) => ctx.db.get(existingOverrideId));
+    expect(override?.amount).toBe(999);
+
+    // Other past months should have one_month rules with the old amount (100)
+    const allRules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").collect(),
+    );
+    const frozen = allRules.filter(
+      (r) => r.kind === "one_month" && r._id !== existingOverrideId,
+    );
+    expect(frozen).toHaveLength(4);
+    const monthKeys = frozen.map((r) => r.monthKey!).sort();
+    expect(monthKeys).toEqual([
+      "2026-01", "2026-02", "2026-04", "2026-05",
+    ]);
+    for (const f of frozen) expect(f.amount).toBe(100);
+  });
+
+  it("does not affect rules for other categories", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId: catA, budgetId } = await setup(t);
+    const catB = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId,
+        name: "Transporte",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const asUser = t.withIdentity({ subject: userId });
+    const createdAt = Date.UTC(2026, 0, 1);
+    const ruleA = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: catA,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt,
+        updatedAt: createdAt,
+      }),
+    );
+    const ruleB = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: catB,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 50,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt,
+        updatedAt: createdAt,
+      }),
+    );
+
+    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId: ruleA,
+      amount: 200,
+      freezeUpToKey: "2026-06",
+    });
+
+    // ruleB should be untouched
+    const b = await t.run(async (ctx) => ctx.db.get(ruleB));
+    expect(b?.amount).toBe(50);
+
+    // Frozen one_month rules should only be for catA
+    const allRules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").collect(),
+    );
+    const frozen = allRules.filter((r) => r.kind === "one_month");
+    for (const f of frozen) expect(f.categoryId).toBe(catA);
+  });
+
+  it("creates no one_month rules when the rule starts after the boundary", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId, budgetId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: Date.UTC(2026, 6, 1), // July 2026
+        updatedAt: Date.UTC(2026, 6, 1),
+      }),
+    );
+
+    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId,
+      amount: 200,
+      freezeUpToKey: "2026-06",
+    });
+
+    const allRules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").collect(),
+    );
+    expect(allRules).toHaveLength(1);
+    expect(allRules[0].amount).toBe(200);
+  });
+
+  it("caps frozen months at MAX_PAST_MONTHS_TO_PRESERVE (60)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, categoryId, budgetId } = await setup(t);
+    const asUser = t.withIdentity({ subject: userId });
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        isDeleted: false,
+        createdAt: Date.UTC(2015, 0, 1), // Jan 2015 — very old
+        updatedAt: Date.UTC(2015, 0, 1),
+      }),
+    );
+
+    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
+      ruleId,
+      amount: 200,
+      freezeUpToKey: "2026-06",
+    });
+
+    const allRules = await t.run(async (ctx) =>
+      ctx.db.query("finance_budget_rules").collect(),
+    );
+    const frozen = allRules.filter((r) => r.kind === "one_month");
+    expect(frozen.length).toBeLessThanOrEqual(60);
+    // Should have exactly 60, sorted descending — the most recent 60 months
+    expect(frozen).toHaveLength(60);
+    const keys = frozen.map((r) => r.monthKey!).sort();
+    // The 60 months before 2026-06 = 2021-06 through 2026-05
+    expect(keys[0]).toBe("2021-06");
+    expect(keys[keys.length - 1]).toBe("2026-05");
+  });
+});

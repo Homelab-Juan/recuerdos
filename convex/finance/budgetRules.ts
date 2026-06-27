@@ -307,6 +307,12 @@ export const updateBudgetRule = mutation({
      */
     monthOfYear: v.optional(v.number()),
     isActive: v.optional(v.boolean()),
+    /**
+     * Override the freeze boundary for testing. When provided,
+     * months before this key are frozen as one_month rules with
+     * the old amount. Omit for production (uses the current month).
+     */
+    freezeUpToKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -365,11 +371,18 @@ export const updateBudgetRule = mutation({
       args.amount !== rule.amount &&
       rule.kind === "fixed"
     ) {
+      if (args.freezeUpToKey !== undefined) {
+        validateMonthKeyShape(args.freezeUpToKey);
+      }
       const now = Date.now();
-      const today = new Date();
-      const currentYear = today.getFullYear();
-      const currentMonth = String(today.getMonth() + 1).padStart(2, "0");
-      const boundaryKey = `${currentYear}-${currentMonth}`;
+      const boundaryKey =
+        args.freezeUpToKey ??
+        (() => {
+          const today = new Date();
+          const y = today.getFullYear();
+          const m = String(today.getMonth() + 1).padStart(2, "0");
+          return `${y}-${m}`;
+        })();
       const startDate = new Date(rule.createdAt);
       const startKey = `${startDate.getUTCFullYear()}-${String(startDate.getUTCMonth() + 1).padStart(2, "0")}`;
 
@@ -768,6 +781,7 @@ export const archiveBudgetRuleFromMonth = mutation({
         kind: "one_month",
         amount: rule.amount,
         monthKey: pastMonthKey,
+        budgetId: rule.budgetId,
         isActive: true,
         isDeleted: false,
         createdAt: now,
@@ -785,6 +799,7 @@ export const archiveBudgetRuleFromMonth = mutation({
       kind: "one_month",
       amount: fromAmount,
       monthKey: args.fromMonthKey,
+      budgetId: rule.budgetId,
       isActive: true,
       isDeleted: false,
       createdAt: now,
