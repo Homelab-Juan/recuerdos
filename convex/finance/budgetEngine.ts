@@ -149,6 +149,17 @@ export const getPillarBubbleView = query({
       sharedRulesToRender.push(rule);
     }
 
+    // No rules + no goals = empty budget. Skip building the tree
+    // entirely — the UI shows the "no rules" empty state.
+    if (
+      rules.length === 0 &&
+      goals.length === 0 &&
+      sharedRulesToRender.length === 0 &&
+      sharedGoals.length === 0
+    ) {
+      return emptyView(args.monthKey);
+    }
+
     // Merge owned + shared categories/goals/rules for lookups.
     const categoryById = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
     for (const c of categories) categoryById.set(c._id, c);

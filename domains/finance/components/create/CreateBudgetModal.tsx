@@ -23,7 +23,7 @@ export function CreateBudgetModal({ visible, onClose }: CreateBudgetModalProps) 
   const { createBudget } = useCreateBudget();
   const { setActiveBudget } = useSetActiveBudget();
   const [name, setName] = useState(defaultBudgetName());
-  const [skipAutoCreate, setSkipAutoCreate] = useState(false);
+  const [skipAutoCreate, setSkipAutoCreate] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const handleCreate = useCallback(async () => {

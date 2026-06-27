@@ -160,6 +160,9 @@ export const getBudgetTree = query({
     if (!budgetId) return emptyTree(args.monthKey);
 
     const data = await loadTreeData(ctx, userId, userGroupIds, scope, budgetId);
+    if (data.rules.length === 0 && data.goals.length === 0) {
+      return emptyTree(args.monthKey);
+    }
     return buildTreeForMonth(data, args.monthKey, today, todayKey);
   },
 });
@@ -215,6 +218,15 @@ export const getBudgetTreeForYear = query({
     }
 
     const data = await loadTreeData(ctx, userId, userGroupIds, scope, budgetId);
+
+    if (data.rules.length === 0 && data.goals.length === 0) {
+      return {
+        year: args.year,
+        today: todayKey,
+        months,
+        byMonth: Object.fromEntries(months.map((m) => [m, emptyTree(m)])),
+      };
+    }
 
     const byMonth: Record<string, BudgetTree> = {};
     for (const monthKey of months) {
