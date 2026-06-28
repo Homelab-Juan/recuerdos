@@ -5,7 +5,7 @@ import { Body, Button, Caption, EmptyState, Micro } from '@/shared/ui/components
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { Screen } from '@/shared/ui/layout';
 import { useCallback, useState } from 'react';
-import { Share2 } from 'lucide-react-native';
+import { Pencil, Share2 } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import { AccountFormModal, ShareAccountModal } from '../components/forms';
@@ -73,13 +73,10 @@ function AccountRow({
       headerValue={{ value: formatFinanceAmount(account.balance) }}
       onPress={onPress}
       actions={[
-        {
-          icon: <Share2 size={16} />,
-          tone: 'neutral',
-          onPress: onShare,
-          accessibilityLabel: t('finance.share_account'),
-        },
+        { icon: <Pencil size={16} />, tone: 'edit', onPress: onPress ?? (() => {}), accessibilityLabel: t('finance.edit_account') },
+        { icon: <Share2 size={16} />, tone: 'neutral', onPress: onShare, accessibilityLabel: t('finance.share_account') },
       ]}
+      actionsDirection="row"
       accessibilityLabel={account.name}
     >
       {isCredit && creditLimit !== undefined ? (
