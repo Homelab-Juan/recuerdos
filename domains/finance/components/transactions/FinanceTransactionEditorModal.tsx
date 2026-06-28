@@ -550,81 +550,81 @@ export function FinanceTransactionEditorModal({
             />
           </SheetSection>
         ) : null}
+
+        {showCategory ? (
+          <PickerSheet<Id<'finance_categories'>>
+            visible={showCategoryPicker}
+            onClose={() => setShowCategoryPicker(false)}
+            title={t('finance.category')}
+            options={mergedCategoryOptions}
+            value={form.categoryId}
+            onChange={(value) => form.setCategoryId(value)}
+            addLabel={`+ ${t('finance.add_category')}`}
+            onAddNew={handleAddNewCategory}
+          />
+        ) : null}
+
+        {showStore ? (
+          <PickerSheet<Id<'finance_stores'>>
+            visible={showStorePicker}
+            onClose={() => setShowStorePicker(false)}
+            title={t('finance.store')}
+            options={mergedStoreOptions}
+            value={form.storeId}
+            onChange={(value) => form.setStoreId(value)}
+            addLabel={`+ ${t('finance.add_store')}`}
+            onAddNew={handleAddNewStore}
+          />
+        ) : null}
+
+        {showAccount ? (
+          <PickerSheet<Id<'finance_accounts'>>
+            visible={showAccountPicker}
+            onClose={() => setShowAccountPicker(false)}
+            title={t('finance.account')}
+            options={mergedAccountOptions}
+            value={form.accountId}
+            onChange={(value) => { form.setAccountId(value); setShowAccountPicker(false); }}
+            addLabel={`+ ${t('finance.add_account')}`}
+            onAddNew={() => handleAddNewAccount('source')}
+          />
+        ) : null}
+
+        {showToAccount ? (
+          <PickerSheet<Id<'finance_accounts'>>
+            visible={showToAccountPicker}
+            onClose={() => setShowToAccountPicker(false)}
+            title={t('finance.to_account')}
+            options={mergedToAccountOptions}
+            value={form.toAccountId}
+            onChange={(value) => { form.setToAccountId(value); setShowToAccountPicker(false); }}
+            addLabel={`+ ${t('finance.add_account')}`}
+            onAddNew={() => handleAddNewAccount('to')}
+          />
+        ) : null}
+
+        <AccountFormModal
+          visible={showAccountForm}
+          onClose={handleAccountFormClose}
+          form={accountForm}
+          onSaved={handleAccountSaved}
+        />
+
+        <CategoryFormModal
+          visible={showCategoryForm}
+          onClose={handleCategoryFormClose}
+          form={categoryForm}
+          parentOptions={catParentOptions}
+          onSaved={handleCategorySaved}
+        />
+
+        <StoreFormModal
+          visible={showStoreForm}
+          onClose={handleStoreFormClose}
+          form={storeForm}
+          onSaved={handleStoreSaved}
+        />
       </Sheet>
-
-      {showCategory ? (
-        <PickerSheet<Id<'finance_categories'>>
-          visible={showCategoryPicker}
-          onClose={() => setShowCategoryPicker(false)}
-          title={t('finance.category')}
-          options={mergedCategoryOptions}
-          value={form.categoryId}
-          onChange={(value) => form.setCategoryId(value)}
-          addLabel={`+ ${t('finance.add_category')}`}
-          onAddNew={handleAddNewCategory}
-        />
-      ) : null}
-
-      {showStore ? (
-        <PickerSheet<Id<'finance_stores'>>
-          visible={showStorePicker}
-          onClose={() => setShowStorePicker(false)}
-          title={t('finance.store')}
-          options={mergedStoreOptions}
-          value={form.storeId}
-          onChange={(value) => form.setStoreId(value)}
-          addLabel={`+ ${t('finance.add_store')}`}
-          onAddNew={handleAddNewStore}
-        />
-      ) : null}
-
-      {showAccount ? (
-        <PickerSheet<Id<'finance_accounts'>>
-          visible={showAccountPicker}
-          onClose={() => setShowAccountPicker(false)}
-          title={t('finance.account')}
-          options={mergedAccountOptions}
-          value={form.accountId}
-          onChange={(value) => { form.setAccountId(value); setShowAccountPicker(false); }}
-          addLabel={`+ ${t('finance.add_account')}`}
-          onAddNew={() => handleAddNewAccount('source')}
-        />
-      ) : null}
-
-      {showToAccount ? (
-        <PickerSheet<Id<'finance_accounts'>>
-          visible={showToAccountPicker}
-          onClose={() => setShowToAccountPicker(false)}
-          title={t('finance.to_account')}
-          options={mergedToAccountOptions}
-          value={form.toAccountId}
-          onChange={(value) => { form.setToAccountId(value); setShowToAccountPicker(false); }}
-          addLabel={`+ ${t('finance.add_account')}`}
-          onAddNew={() => handleAddNewAccount('to')}
-        />
-      ) : null}
-
-      <AccountFormModal
-        visible={showAccountForm}
-        onClose={handleAccountFormClose}
-        form={accountForm}
-        onSaved={handleAccountSaved}
-      />
-
-      <CategoryFormModal
-        visible={showCategoryForm}
-        onClose={handleCategoryFormClose}
-        form={categoryForm}
-        parentOptions={catParentOptions}
-        onSaved={handleCategorySaved}
-      />
-
-      <StoreFormModal
-        visible={showStoreForm}
-        onClose={handleStoreFormClose}
-        form={storeForm}
-        onSaved={handleStoreSaved}
-      />
     </>
   );
 }

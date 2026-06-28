@@ -226,31 +226,31 @@ export function BudgetRuleFormModal({
             />
           </SheetSection>
         ) : null}
-      </Sheet>
 
-      {!isEdit ? (
-        <PickerSheet<Id<"finance_categories">>
-          visible={showCategoryPicker}
-          onClose={() => setShowCategoryPicker(false)}
-          title={t("finance.category")}
-          options={mergedCategoryOptions}
-          value={currentCategoryId}
-          onChange={(value) => {
-            (form as UseBudgetRuleFormReturn).setCategoryId(value as Id<"finance_categories"> | undefined);
-            setShowCategoryPicker(false);
-          }}
-          addLabel={`+ ${t("finance.add_category")}`}
-          onAddNew={handleAddNewCategory}
+        {!isEdit ? (
+          <PickerSheet<Id<"finance_categories">>
+            visible={showCategoryPicker}
+            onClose={() => setShowCategoryPicker(false)}
+            title={t("finance.category")}
+            options={mergedCategoryOptions}
+            value={currentCategoryId}
+            onChange={(value) => {
+              (form as UseBudgetRuleFormReturn).setCategoryId(value as Id<"finance_categories"> | undefined);
+              setShowCategoryPicker(false);
+            }}
+            addLabel={`+ ${t("finance.add_category")}`}
+            onAddNew={handleAddNewCategory}
+          />
+        ) : null}
+
+        <CategoryFormModal
+          visible={showCategoryForm}
+          onClose={handleCategoryFormClose}
+          form={categoryForm}
+          parentOptions={catParentOptions}
+          onSaved={handleCategorySaved}
         />
-      ) : null}
-
-      <CategoryFormModal
-        visible={showCategoryForm}
-        onClose={handleCategoryFormClose}
-        form={categoryForm}
-        parentOptions={catParentOptions}
-        onSaved={handleCategorySaved}
-      />
+      </Sheet>
     </>
   );
 }

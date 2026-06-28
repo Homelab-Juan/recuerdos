@@ -302,44 +302,44 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
             />
           </FieldRow>
         </SheetSection>
+
+        <PickerSheet<Id<'finance_categories'>>
+          visible={showCategoryPicker}
+          onClose={() => setShowCategoryPicker(false)}
+          title={t('finance.filter_category')}
+          options={categoryOptions}
+          multiValue={local.categoryIds}
+          onMultiChange={(values) => setLocal((prev) => ({ ...prev, categoryIds: values }))}
+          includeDescendantIds={includeDescendantIds}
+        />
+
+        <PickerSheet<Id<'finance_stores'>>
+          visible={showStorePicker}
+          onClose={() => setShowStorePicker(false)}
+          title={t('finance.filter_store')}
+          options={storeOptions}
+          multiValue={local.storeIds}
+          onMultiChange={(values) => setLocal((prev) => ({ ...prev, storeIds: values }))}
+        />
+
+        <PickerSheet<Id<'finance_accounts'>>
+          visible={showAccountPicker}
+          onClose={() => setShowAccountPicker(false)}
+          title={t('finance.account')}
+          options={mergedAccountOptions}
+          value={local.accountId}
+          onChange={(value) => setLocal((prev) => ({ ...prev, accountId: value }))}
+          addLabel={`+ ${t('finance.add_account')}`}
+          onAddNew={handleAddNewAccount}
+        />
+
+        <AccountFormModal
+          visible={showAccountForm}
+          onClose={handleAccountFormClose}
+          form={accountForm}
+          onSaved={handleAccountSaved}
+        />
       </Sheet>
-
-      <PickerSheet<Id<'finance_categories'>>
-        visible={showCategoryPicker}
-        onClose={() => setShowCategoryPicker(false)}
-        title={t('finance.filter_category')}
-        options={categoryOptions}
-        multiValue={local.categoryIds}
-        onMultiChange={(values) => setLocal((prev) => ({ ...prev, categoryIds: values }))}
-        includeDescendantIds={includeDescendantIds}
-      />
-
-      <PickerSheet<Id<'finance_stores'>>
-        visible={showStorePicker}
-        onClose={() => setShowStorePicker(false)}
-        title={t('finance.filter_store')}
-        options={storeOptions}
-        multiValue={local.storeIds}
-        onMultiChange={(values) => setLocal((prev) => ({ ...prev, storeIds: values }))}
-      />
-
-      <PickerSheet<Id<'finance_accounts'>>
-        visible={showAccountPicker}
-        onClose={() => setShowAccountPicker(false)}
-        title={t('finance.account')}
-        options={mergedAccountOptions}
-        value={local.accountId}
-        onChange={(value) => setLocal((prev) => ({ ...prev, accountId: value }))}
-        addLabel={`+ ${t('finance.add_account')}`}
-        onAddNew={handleAddNewAccount}
-      />
-
-      <AccountFormModal
-        visible={showAccountForm}
-        onClose={handleAccountFormClose}
-        form={accountForm}
-        onSaved={handleAccountSaved}
-      />
     </>
   );
 }

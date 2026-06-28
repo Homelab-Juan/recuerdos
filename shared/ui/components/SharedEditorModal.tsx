@@ -1,7 +1,7 @@
 import { useTheme } from '@/shared/ui/theme';
 import { X } from 'lucide-react-native';
 import React from 'react';
-import { Keyboard, Modal, Platform, ScrollView, StyleProp, Text, View, ViewStyle, useWindowDimensions } from 'react-native';
+import { Keyboard, Modal, Platform, ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconButton } from './IconButton';
@@ -16,6 +16,64 @@ import {
     MODAL_TITLE_STYLE,
     getModalSurfaceStyle,
 } from './modalStyles';
+
+type PortalItem = {
+  id: string;
+  node: React.ReactNode;
+};
+
+const PortalContext = React.createContext<{
+  register: (id: string, node: React.ReactNode) => void;
+  update: (id: string, node: React.ReactNode) => void;
+  unregister: (id: string) => void;
+} | null>(null);
+
+export function PortalProvider({ children }: { children: React.ReactNode }) {
+  const [items, setItems] = React.useState<PortalItem[]>([]);
+
+  const register = React.useCallback((id: string, node: React.ReactNode) => {
+    setItems((prev) => [...prev, { id, node }]);
+  }, []);
+
+  const update = React.useCallback((id: string, node: React.ReactNode) => {
+    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, node } : item)));
+  }, []);
+
+  const unregister = React.useCallback((id: string) => {
+    setItems((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  return (
+    <PortalContext.Provider value={{ register, update, unregister }}>
+      {children}
+      {items.map((item) => (
+        <React.Fragment key={item.id}>{item.node}</React.Fragment>
+      ))}
+    </PortalContext.Provider>
+  );
+}
+
+export function Portal({ children }: { children: React.ReactNode }) {
+  const context = React.useContext(PortalContext);
+  if (!context) {
+    return <>{children}</>;
+  }
+
+  const id = React.useRef(Math.random().toString(36).substring(2)).current;
+
+  React.useEffect(() => {
+    context.register(id, children);
+    return () => {
+      context.unregister(id);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    context.update(id, children);
+  }, [children]);
+
+  return null;
+}
 
 /**
  * @deprecated Use `Sheet` from `@/shared/ui/components/sheets` instead. This
@@ -140,6 +198,129 @@ export function SharedEditorModal({
 
   const isBottom = sheetPosition === 'bottom';
 
+  const portalContext = React.useContext(PortalContext);
+  const isNested = portalContext !== null;
+
+  const innerContent = (
+    <PopupOverlay
+      onClose={onClose}
+      preset={isBottom ? 'bottom-sheet' : 'center'}
+      align={isBottom ? 'bottom' : 'center'}
+      horizontalPadding={isBottom ? 0 : horizontalPadding}
+      verticalPadding={isBottom ? 0 : verticalPadding}
+    >
+      <Animated.View
+        onLayout={(event) => {
+          const h = Math.ceil(event.nativeEvent.layout.height);
+          if (Math.abs(sheetHeight - h) > 3) {
+            setSheetHeight(h);
+          }
+          if (!onSheetLayout) return;
+          onSheetLayout(h);
+        }}
+        style={[
+          getModalSurfaceStyle(colors),
+          isBottom
+            ? { width: '100%', maxWidth: undefined, borderRadius: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight) }
+            : { width: effectiveSheetWidth, maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight) },
+          animatedKeyboardStyle,
+          animatedStyle,
+        ]}
+      >
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            borderBottomWidth: 1,
+            borderColor: colors.border,
+            paddingHorizontal: MODAL_HEADER_HORIZONTAL_PADDING,
+            paddingVertical: MODAL_HEADER_VERTICAL_PADDING,
+          }}
+        >
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <Text
+              style={[MODAL_TITLE_STYLE, { color: colors.text }]}
+              numberOfLines={titleNumberOfLines}
+            >
+              {title}
+            </Text>
+            {subtitle ? (
+              <Text
+                style={[MODAL_SUBTITLE_STYLE, { color: colors.subtext }]}
+                numberOfLines={1}
+              >
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
+          {headerRight ?? (
+            <IconButton icon={<X size={18} color={colors.subtext} />} tone="neutral" onPress={onClose} />
+          )}
+        </View>
+
+        {bodyScrollable ? (
+          <ScrollView
+            keyboardShouldPersistTaps="always"
+            keyboardDismissMode="none"
+            bounces={false}
+            nestedScrollEnabled
+            // flexShrink: 1 lets the body shrink when the surface's
+            // maxHeight caps the total height. minHeight: 0 overrides
+            // the CSS-flex default `min-height: auto` (which prevents
+            // shrinking below the content's natural height on
+            // react-native-web). Without minHeight: 0, tall body
+            // content on web pushes the footer below the surface's
+            // maxHeight and the surface's overflow:hidden clips it.
+            // Yoga's native default is minHeight: 0, so this is a
+            // no-op on iOS/Android.
+            style={{ flexShrink: 1, minHeight: 0 }}
+            contentContainerStyle={[MODAL_BODY_CONTENT_STYLE, bodyContentContainerStyle]}
+            showsVerticalScrollIndicator={false}
+          >
+            <View>{children}</View>
+          </ScrollView>
+        ) : (
+          <View style={[{ flexShrink: 1, minHeight: 0 }, bodyContentContainerStyle]}>
+            {children}
+          </View>
+        )}
+
+        {footer ? (
+          <View
+            style={{
+              borderTopWidth: 1,
+              borderTopColor: colors.border,
+              paddingHorizontal: MODAL_FOOTER_HORIZONTAL_PADDING,
+              paddingTop: MODAL_FOOTER_TOP_PADDING,
+              paddingBottom: Math.max(10, insets.bottom + 2),
+              backgroundColor: colors.card,
+            }}
+          >
+            {footer}
+          </View>
+        ) : null}
+      </Animated.View>
+    </PopupOverlay>
+  );
+
+  const renderedContent = (
+    <PortalProvider>
+      {innerContent}
+    </PortalProvider>
+  );
+
+  if (Platform.OS === 'ios' && isNested) {
+    if (!visible) return null;
+    return (
+      <Portal>
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          {renderedContent}
+        </View>
+      </Portal>
+    );
+  }
+
   return (
     <Modal
       visible={visible}
@@ -150,106 +331,7 @@ export function SharedEditorModal({
       statusBarTranslucent
       navigationBarTranslucent
     >
-      <PopupOverlay
-        onClose={onClose}
-        preset={isBottom ? 'bottom-sheet' : 'center'}
-        align={isBottom ? 'bottom' : 'center'}
-        horizontalPadding={isBottom ? 0 : horizontalPadding}
-        verticalPadding={isBottom ? 0 : verticalPadding}
-      >
-        <Animated.View
-          onLayout={(event) => {
-            const h = Math.ceil(event.nativeEvent.layout.height);
-            if (Math.abs(sheetHeight - h) > 3) {
-              setSheetHeight(h);
-            }
-            if (!onSheetLayout) return;
-            onSheetLayout(h);
-          }}
-          style={[
-            getModalSurfaceStyle(colors),
-            isBottom
-              ? { width: '100%', maxWidth: undefined, borderRadius: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight) }
-              : { width: effectiveSheetWidth, maxHeight: Math.min(maxHeight, keyboardAwareMaxHeight) },
-            animatedKeyboardStyle,
-            animatedStyle,
-          ]}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'flex-start',
-              justifyContent: 'space-between',
-              borderBottomWidth: 1,
-              borderColor: colors.border,
-              paddingHorizontal: MODAL_HEADER_HORIZONTAL_PADDING,
-              paddingVertical: MODAL_HEADER_VERTICAL_PADDING,
-            }}
-          >
-            <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text
-                style={[MODAL_TITLE_STYLE, { color: colors.text }]}
-                numberOfLines={titleNumberOfLines}
-              >
-                {title}
-              </Text>
-              {subtitle ? (
-                <Text
-                  style={[MODAL_SUBTITLE_STYLE, { color: colors.subtext }]}
-                  numberOfLines={1}
-                >
-                  {subtitle}
-                </Text>
-              ) : null}
-            </View>
-            {headerRight ?? (
-              <IconButton icon={<X size={18} color={colors.subtext} />} tone="neutral" onPress={onClose} />
-            )}
-          </View>
-
-          {bodyScrollable ? (
-            <ScrollView
-              keyboardShouldPersistTaps="always"
-              keyboardDismissMode="none"
-              bounces={false}
-              nestedScrollEnabled
-              // flexShrink: 1 lets the body shrink when the surface's
-              // maxHeight caps the total height. minHeight: 0 overrides
-              // the CSS-flex default `min-height: auto` (which prevents
-              // shrinking below the content's natural height on
-              // react-native-web). Without minHeight: 0, tall body
-              // content on web pushes the footer below the surface's
-              // maxHeight and the surface's overflow:hidden clips it.
-              // Yoga's native default is minHeight: 0, so this is a
-              // no-op on iOS/Android.
-              style={{ flexShrink: 1, minHeight: 0 }}
-              contentContainerStyle={[MODAL_BODY_CONTENT_STYLE, bodyContentContainerStyle]}
-              showsVerticalScrollIndicator={false}
-            >
-              <View>{children}</View>
-            </ScrollView>
-          ) : (
-            <View style={[{ flexShrink: 1, minHeight: 0 }, bodyContentContainerStyle]}>
-              {children}
-            </View>
-          )}
-
-          {footer ? (
-            <View
-              style={{
-                borderTopWidth: 1,
-                borderTopColor: colors.border,
-                paddingHorizontal: MODAL_FOOTER_HORIZONTAL_PADDING,
-                paddingTop: MODAL_FOOTER_TOP_PADDING,
-                paddingBottom: Math.max(10, insets.bottom + 2),
-                backgroundColor: colors.card,
-              }}
-            >
-              {footer}
-            </View>
-          ) : null}
-        </Animated.View>
-      </PopupOverlay>
+      {renderedContent}
     </Modal>
   );
 }

@@ -644,50 +644,50 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           </Caption>
         </View>
       ) : null}
-    </Sheet>
 
-      <PickerSheet<Id<'finance_categories'>>
-        visible={showCategoryPicker}
-        onClose={() => setShowCategoryPicker(false)}
-        title={t('finance.category')}
-        options={mergedCategoryOptions}
-        value={form.categoryId as Id<'finance_categories'> | undefined}
-        onChange={(value) => {
-          form.setCategoryId(value as any);
-          setShowCategoryPicker(false);
-        }}
-        addLabel={categories && categories.length > 0 ? `+ ${t('finance.add_category')}` : undefined}
-        onAddNew={categories && categories.length > 0 ? handleAddNewCategory : undefined}
-      />
+        <PickerSheet<Id<'finance_categories'>>
+          visible={showCategoryPicker}
+          onClose={() => setShowCategoryPicker(false)}
+          title={t('finance.category')}
+          options={mergedCategoryOptions}
+          value={form.categoryId as Id<'finance_categories'> | undefined}
+          onChange={(value) => {
+            form.setCategoryId(value as any);
+            setShowCategoryPicker(false);
+          }}
+          addLabel={categories && categories.length > 0 ? `+ ${t('finance.add_category')}` : undefined}
+          onAddNew={categories && categories.length > 0 ? handleAddNewCategory : undefined}
+        />
 
-      <PickerSheet<Id<'finance_accounts'>>
-        visible={showAccountPicker}
-        onClose={() => setShowAccountPicker(false)}
-        title={t('finance.account')}
-        options={mergedAccountOptions}
-        value={form.accountId as Id<'finance_accounts'> | undefined}
-        onChange={(value) => {
-          form.setAccountId(value as any);
-          setShowAccountPicker(false);
-        }}
-        addLabel={accounts && accounts.length > 0 ? `+ ${t('finance.add_account')}` : undefined}
-        onAddNew={accounts && accounts.length > 0 ? handleAddNewAccount : undefined}
-      />
+        <PickerSheet<Id<'finance_accounts'>>
+          visible={showAccountPicker}
+          onClose={() => setShowAccountPicker(false)}
+          title={t('finance.account')}
+          options={mergedAccountOptions}
+          value={form.accountId as Id<'finance_accounts'> | undefined}
+          onChange={(value) => {
+            form.setAccountId(value as any);
+            setShowAccountPicker(false);
+          }}
+          addLabel={accounts && accounts.length > 0 ? `+ ${t('finance.add_account')}` : undefined}
+          onAddNew={accounts && accounts.length > 0 ? handleAddNewAccount : undefined}
+        />
 
-      <AccountFormModal
-        visible={showAccountForm}
-        onClose={handleAccountFormClose}
-        form={accountForm}
-        onSaved={handleAccountSaved}
-      />
+        <AccountFormModal
+          visible={showAccountForm}
+          onClose={handleAccountFormClose}
+          form={accountForm}
+          onSaved={handleAccountSaved}
+        />
 
-      <CategoryFormModal
-        visible={showCategoryForm}
-        onClose={handleCategoryFormClose}
-        form={categoryForm}
-        parentOptions={catParentOptions}
-        onSaved={handleCategorySaved}
-      />
+        <CategoryFormModal
+          visible={showCategoryForm}
+          onClose={handleCategoryFormClose}
+          form={categoryForm}
+          parentOptions={catParentOptions}
+          onSaved={handleCategorySaved}
+        />
+      </Sheet>
     </>
   );
 }

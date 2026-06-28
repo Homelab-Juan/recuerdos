@@ -403,29 +403,29 @@ export function SplitTransactionSheet({
             </Body>
           ) : null}
         </SheetSection>
+
+        <PickerSheet<Id<"finance_categories">>
+          visible={pickingLineKey !== null}
+          onClose={() => setPickingLineKey(null)}
+          title={t("finance.category")}
+          options={mergedOptions}
+          value={drafts.find((d) => d.key === pickingLineKey)?.categoryId}
+          onChange={(value) => {
+            if (pickingLineKey) updateDraft(pickingLineKey, { categoryId: value });
+            setPickingLineKey(null);
+          }}
+          addLabel={`+ ${t("finance.add_category")}`}
+          onAddNew={handleAddNewCategory}
+        />
+
+        <CategoryFormModal
+          visible={showCategoryForm}
+          onClose={handleCategoryFormClose}
+          form={categoryForm}
+          parentOptions={catParentOptions}
+          onSaved={handleCategorySaved}
+        />
       </Sheet>
-
-      <PickerSheet<Id<"finance_categories">>
-        visible={pickingLineKey !== null}
-        onClose={() => setPickingLineKey(null)}
-        title={t("finance.category")}
-        options={mergedOptions}
-        value={drafts.find((d) => d.key === pickingLineKey)?.categoryId}
-        onChange={(value) => {
-          if (pickingLineKey) updateDraft(pickingLineKey, { categoryId: value });
-          setPickingLineKey(null);
-        }}
-        addLabel={`+ ${t("finance.add_category")}`}
-        onAddNew={handleAddNewCategory}
-      />
-
-      <CategoryFormModal
-        visible={showCategoryForm}
-        onClose={handleCategoryFormClose}
-        form={categoryForm}
-        parentOptions={catParentOptions}
-        onSaved={handleCategorySaved}
-      />
     </>
   );
 }

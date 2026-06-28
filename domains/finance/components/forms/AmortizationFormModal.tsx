@@ -244,7 +244,6 @@ export function AmortizationFormModal({
           {t('finance.loan_remaining_principal')}: {formatCurrency(remainingPrincipal)}
         </Body>
       </View>
-    </Sheet>
 
       <PickerSheet<Id<'finance_accounts'>>
         visible={showAccountPicker}
@@ -266,6 +265,7 @@ export function AmortizationFormModal({
         form={accountForm}
         onSaved={handleAccountSaved}
       />
-    </>
-  );
+    </Sheet>
+  </>
+);
 }

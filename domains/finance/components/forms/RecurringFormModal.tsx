@@ -375,7 +375,6 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
           />
         </SheetSection>
       ) : null}
-    </Sheet>
 
       <PickerSheet<Id<'finance_categories'>>
         visible={showCategoryPicker}
@@ -419,6 +418,7 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
         parentOptions={catParentOptions}
         onSaved={handleCategorySaved}
       />
-    </>
+    </Sheet>
+  </>
   );
 }
