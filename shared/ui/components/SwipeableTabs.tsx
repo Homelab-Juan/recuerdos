@@ -239,6 +239,18 @@ function SwipeableTabsMain({
         onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}
         accessibilityRole="tablist"
       >
+        {/* Animated active-tab sliding indicator line (outside ScrollView to avoid coordinate mismatch) */}
+        {layouts.length === totalTabs && (
+          <Animated.View
+            style={[
+              isModern ? mStyles.indicator : vStyles.indicator,
+              { backgroundColor: isModern ? colors.primary : undefined },
+              indicatorStyle,
+            ]}
+            testID="tab-indicator"
+          />
+        )}
+
         <ScrollView
           ref={headerScrollRef}
           horizontal
@@ -248,18 +260,6 @@ function SwipeableTabsMain({
             { justifyContent: totalTabs < 4 ? 'space-around' : 'flex-start' },
           ]}
         >
-          {/* Animated active-tab sliding indicator line */}
-          {layouts.length === totalTabs && (
-            <Animated.View
-              style={[
-                isModern ? mStyles.indicator : vStyles.indicator,
-                { backgroundColor: isModern ? colors.primary : undefined },
-                indicatorStyle,
-              ]}
-              testID="tab-indicator"
-            />
-          )}
-
           {screens.map((screen, index) => {
             const isActive = activeIndex === index;
             return (
