@@ -3,7 +3,7 @@ import { Body, Chip, IconButton } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 import { Plus } from 'lucide-react-native';
 import type { Id } from '@/lib/convex/queries';
-import { ScrollView } from 'react-native';
+import { View } from 'react-native';
 
 type RoutineRailProps = {
   routines: Routine[];
@@ -15,7 +15,7 @@ type RoutineRailProps = {
 export function RoutineRail({ routines, selectedId, onSelect, onAdd }: RoutineRailProps) {
   const { colors } = useTheme();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 4, gap: 10 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 4 }}>
       <IconButton icon={<Plus size={18} color={colors.text} />} onPress={onAdd} />
       {routines.map((routine) => {
         const active = routine._id === selectedId;
@@ -30,6 +30,6 @@ export function RoutineRail({ routines, selectedId, onSelect, onAdd }: RoutineRa
           </Chip>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
