@@ -1,7 +1,7 @@
 import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
-import { Body, Button, EmptyState, Micro } from '@/shared/ui/components';
+import { Body, Button, Caption, EmptyState, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { Screen } from '@/shared/ui/layout';
 import { useCallback, useState } from 'react';
@@ -68,8 +68,9 @@ function AccountRow({
     <DataCard
       title={account.name}
       shared={isShared}
+      density="compact"
       meta={meta}
-      amount={{ label: t('finance.current_balance'), value: formatFinanceAmount(account.balance) }}
+      headerValue={{ value: formatFinanceAmount(account.balance) }}
       onPress={onPress}
       actions={[
         {
@@ -82,32 +83,32 @@ function AccountRow({
       accessibilityLabel={account.name}
     >
       {isCredit && creditLimit !== undefined ? (
-        <View style={{ gap: 2, marginTop: 4 }}>
+        <View style={{ gap: 2 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Body color="subtext" style={{ fontSize: 12 }}>{t('finance.credit_limit')}</Body>
-            <Body style={{ fontSize: 12, fontWeight: '600' }}>{formatFinanceAmount(creditLimit)}</Body>
+            <Caption color="subtext">{t('finance.credit_limit')}</Caption>
+            <Caption style={{ fontWeight: '600' }}>{formatFinanceAmount(creditLimit)}</Caption>
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Body color="danger" style={{ fontSize: 12 }}>{t('finance.spent')}</Body>
-            <Body color="danger" style={{ fontSize: 12, fontWeight: '600' }}>{formatFinanceAmount(spent)}</Body>
+            <Caption color="danger">{t('finance.spent')}</Caption>
+            <Caption color="danger" style={{ fontWeight: '600' }}>{formatFinanceAmount(spent)}</Caption>
           </View>
           {availableCredit !== null ? (
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Body color="success" style={{ fontSize: 12 }}>{t('finance.available_credit')}</Body>
-              <Body color="success" style={{ fontSize: 12, fontWeight: '600' }}>{formatFinanceAmount(availableCredit)}</Body>
+              <Caption color="success">{t('finance.available_credit')}</Caption>
+              <Caption color="success" style={{ fontWeight: '600' }}>{formatFinanceAmount(availableCredit)}</Caption>
             </View>
           ) : null}
         </View>
       ) : null}
       {!isCredit && remainingAfterCredit !== null ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
-          <Body color="subtext" style={{ fontSize: 12 }}>{t('finance.available_after_credit')}</Body>
-          <Body
-            style={{ fontSize: 12, fontWeight: '600' }}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Caption color="subtext">{t('finance.available_after_credit')}</Caption>
+          <Caption
+            style={{ fontWeight: '600' }}
             color={remainingAfterCredit >= 0 ? 'text' : 'danger'}
           >
             {formatFinanceAmount(remainingAfterCredit)}
-          </Body>
+          </Caption>
         </View>
       ) : null}
     </DataCard>
