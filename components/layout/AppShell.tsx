@@ -23,7 +23,7 @@ function BottomNavigation() {
   const pathname = usePathname();
   const router = useRouter();
 
-  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social')) {
+  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social') || pathname.startsWith('/workouts')) {
     return null;
   }
 
@@ -90,7 +90,6 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
         <Stack.Screen name="auth/signin" options={{ headerShown: false }} />
         <Stack.Screen name="auth/signout" options={{ headerShown: false }} />
         <Stack.Screen name="workouts" options={sharedHeaderOptions} />
-        <Stack.Screen name="routines" options={sharedHeaderOptions} />
         <Stack.Screen name="health" options={sharedHeaderOptions} />
         <Stack.Screen name="finance" options={sharedHeaderOptions} />
         <Stack.Screen name="social" options={sharedHeaderOptions} />

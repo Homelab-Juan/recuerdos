@@ -80,9 +80,9 @@ describe('Hook exports', () => {
 });
 
 describe('Route patterns', () => {
-  it('app/workouts/index.tsx wraps WorkoutsScreen', () => {
+  it('app/workouts/index.tsx wraps WorkoutsRoutinesScreen (merged workouts + routines)', () => {
     const content = fs.readFileSync(path.join(PROJECT_ROOT, 'app/workouts/index.tsx'), 'utf-8');
-    expect(content).toContain("import { WorkoutsScreen } from '@/domains/workouts'");
+    expect(content).toContain("import { WorkoutsRoutinesScreen } from '@/domains/activity'");
   });
 
   it('app/health/index.tsx wraps HealthDashboardScreen', () => {
@@ -98,6 +98,11 @@ describe('Route patterns', () => {
   it('app/finance/transactions.tsx no longer exists (merged into SwipeableTabs)', () => {
     expect(fs.existsSync(path.join(PROJECT_ROOT, 'app/finance/transactions.tsx'))).toBe(false);
   });
+
+  it('app/routines/ no longer exists (merged into WorkoutsRoutinesScreen)', () => {
+    expect(fs.existsSync(path.join(PROJECT_ROOT, 'app/routines/index.tsx'))).toBe(false);
+    expect(fs.existsSync(path.join(PROJECT_ROOT, 'app/routines/_layout.tsx'))).toBe(false);
+  });
 });
 
 describe('Screen complexity', () => {
@@ -107,9 +112,7 @@ describe('Screen complexity', () => {
     expect(lines).toBeLessThan(15);
   });
 
-  it('app/routines/index.tsx is thin (under 15 lines)', () => {
-    const content = fs.readFileSync(path.join(PROJECT_ROOT, 'app/routines/index.tsx'), 'utf-8');
-    const lines = content.split('\n').filter(l => l.trim()).length;
-    expect(lines).toBeLessThan(15);
+  it('app/routines/ no longer has a standalone route (merged into WorkoutsRoutinesScreen)', () => {
+    expect(fs.existsSync(path.join(PROJECT_ROOT, 'app/routines/index.tsx'))).toBe(false);
   });
 });

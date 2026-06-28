@@ -22,7 +22,6 @@ import {
   interpolateIndicator,
   TabHeaderLayout,
 } from '@/shared/ui/components/swipeableTabsUtils';
-import { BlurView } from 'expo-blur';
 
 // Re-export so callers can import from SwipeableTabs directly
 export { interpolateIndicator } from '@/shared/ui/components/swipeableTabsUtils';
@@ -228,13 +227,12 @@ function SwipeableTabsMain({
       }}
     >
       {/* ─── TAB HEADERS BAR ─── */}
-      <BlurView
-        intensity={70}
-        tint={isModern ? 'systemMaterial' : 'light'}
+      <View
         style={[
           isModern ? mStyles.tabBarContainer : vStyles.tabBarContainer,
           {
             borderColor: isModern ? colors.border : V.gold,
+            backgroundColor: isModern ? colors.background : V.creamLight,
           },
           tabBarContainerStyle,
         ]}
@@ -303,7 +301,7 @@ function SwipeableTabsMain({
             );
           })}
         </ScrollView>
-      </BlurView>
+      </View>
 
       {/*
        * ─── TAB SCREENS CAROUSEL ───

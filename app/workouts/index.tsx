@@ -1,5 +1,5 @@
-import { WorkoutsScreen } from '@/domains/workouts';
+import { WorkoutsRoutinesScreen } from '@/domains/activity';
 
 export default function WorkoutsRoute() {
-  return <WorkoutsScreen />;
+  return <WorkoutsRoutinesScreen />;
 }
