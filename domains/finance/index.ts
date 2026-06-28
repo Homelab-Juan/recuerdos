@@ -12,6 +12,7 @@ export { TransactionsScreen } from './screens/TransactionsScreen';
 export { OverviewScreen } from './screens/OverviewScreen';
 export { ResumenMovimientosScreen } from './screens/ResumenMovimientosScreen';
 export { BudgetScreen } from './screens/BudgetScreen';
+export { RecurrentesScreen } from './screens/RecurrentesScreen';
 export { StoresScreen } from './screens/StoresScreen';
 export * from './types/finance.types';
 

@@ -16,7 +16,6 @@ import { type Id, api } from '@/lib/convex/queries';
 import { GlobalCreateFab, PillarListView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
-import { PlanningTabContent } from '../components/budget/PlanningTabContent';
 import { BudgetTabContent } from '../components/budget/BudgetTabContent';
 import { BudgetSwitcher } from '../components/budget/BudgetSwitcher';
 import { PlanningYearGrid } from '../components/budget/PlanningYearGrid';
@@ -360,12 +359,10 @@ export function BudgetScreen() {
     </>
   );
 
-  const recurrentesContent = <PlanningTabContent />;
-
   const plantillasContent = <BudgetTabContent />;
 
   const TAB_INDEX: Record<PresupuestoActiveTab, number> = { bubbles: 0, recurrentes: 1, plantillas: 2 };
-  const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'recurrentes', 2: 'plantillas' };
+  const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'plantillas' };
 
   return (
     <>
@@ -382,12 +379,6 @@ export function BudgetScreen() {
             >
               <CategoriesStoresBar />
               {bubblesContent}
-            </Screen>
-          </SwipeableTabs.Screen>
-          <SwipeableTabs.Screen title={t('finance.tab_recurrentes')}>
-            <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
-              <CategoriesStoresBar />
-              {recurrentesContent}
             </Screen>
           </SwipeableTabs.Screen>
           <SwipeableTabs.Screen title={t('finance.tab_plantillas')}>
