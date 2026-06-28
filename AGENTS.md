@@ -105,6 +105,46 @@ talks to Convex. Keep that chain intact.
   (`budgetCalculations.ts`, not `utils.ts`/`helpers.ts`); **all file names and
   code identifiers in English** (user-facing copy may be Spanish).
 
+## Convex Dev DB queries
+
+Query the dev deployment directly from CLI (most reliable way to debug):
+
+```bash
+# Inline query (no auth needed — runs as admin):
+npx convex run --deployment dev --inline-query '
+  const txs = await ctx.db.query("finance_transactions").take(20);
+  return txs.length;
+'
+
+# With userId filter (simulate auth):
+npx convex run --deployment dev --inline-query '
+  const userId = "k17ed979pchh074bpyya7rwpsh8199cb";
+  const txs = await ctx.db.query("finance_transactions")
+    .withIndex("by_user_time", (q) => q.eq("userId", userId))
+    .order("desc").take(20);
+  return txs.filter(t => !t.deletedAt).map(t => ({ name: t.name, dayKey: t.dayKey }));
+'
+
+# Call an exported query function (⚠️ getAuthUserId() returns null from CLI):
+npx convex run --deployment dev 'finance/listTransactions:listTransactions' '{"scope":"personal"}'
+
+# If function requires auth, write a temp debug query taking userId param:
+# 1. Create convex/finance/debugQuery.ts with query that uses the param directly
+# 2. Push + run: npx convex run --deployment dev --push '<module>:<fn>' '{"userId":"..."}'
+# 3. Delete the file after debugging
+
+# Push latest code to dev before running:
+npx convex run --deployment dev --push '<module>:<fn>' '<args>'
+```
+
+Key facts:
+- **Dev deployment**: `joyous-goldfinch-620` (set via `CONVEX_DEPLOYMENT=dev:joyous-goldfinch-620` in `.env.local`)
+- **Prod deployment**: `mild-echidna-341` (via `.env.prod`). **Never deploy to prod by accident.**
+- `npx convex dev` runs auto-sync (port 3210 not needed — syncs to cloud dev deployment)
+- Default `npx convex run` (no `--deployment`) targets **prod** — always add `--deployment dev`
+- `npx convex deploy` targets **prod** — use `npx convex deploy --deployment dev` for dev
+- `npx convex codegen` regenerates `convex/_generated/` types (run after renaming/adding files)
+
 ## Validation & Gotchas
 
 Run after any change (and before considering work done):

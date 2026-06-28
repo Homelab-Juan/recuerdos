@@ -208,7 +208,6 @@ export function TransactionsScreen() {
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
-    if (filtersState.kind !== 'all') count += 1;
     if (filtersState.categoryIds.length > 0) count += 1;
     if (filtersState.accountId) count += 1;
     if (filtersState.storeIds.length > 0) count += 1;

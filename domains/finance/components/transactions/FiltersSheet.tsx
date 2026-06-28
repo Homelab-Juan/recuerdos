@@ -1,7 +1,6 @@
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
-import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
 import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
@@ -14,13 +13,11 @@ import React from 'react';
 import { useAccountForm } from '../../hooks/useAccountForm';
 import { useFinanceScope } from '../../hooks/useFinanceScope';
 import { useStores } from '../../hooks/useStores';
-import type { FinanceTransactionFilter } from '../../hooks/useFinanceScreenData';
 import type { FinanceCategory } from '../../types/finance.types';
 import { flattenCategoryTree } from '../../utils';
 import { AccountFormModal } from '../forms/AccountFormModal';
 
 export type FiltersSheetState = {
-  kind: FinanceTransactionFilter;
   categoryIds: Id<'finance_categories'>[];
   accountId?: Id<'finance_accounts'>;
   storeIds: Id<'finance_stores'>[];
@@ -31,7 +28,6 @@ export type FiltersSheetState = {
 };
 
 export const EMPTY_FILTERS: FiltersSheetState = {
-  kind: 'all',
   categoryIds: [],
   storeIds: [],
   dateFrom: undefined,
@@ -43,35 +39,11 @@ export const EMPTY_FILTERS: FiltersSheetState = {
 export type FiltersSheetProps = {
   visible: boolean;
   onClose: () => void;
-  /**
-   * Current filter state. The sheet uses this to populate initial values
-   * and to compute the active-filter count.
-   */
   filters: FiltersSheetState;
-  /**
-   * Apply button handler. The sheet has UI only; query wiring is a follow-up.
-   * The full new filter set is passed in.
-   */
   onApply: (next: FiltersSheetState) => void;
-  /**
-   * Clear-all handler. Same signature as onApply; called when the user taps
-   * "Limpiar todo".
-   */
   onClear: () => void;
-  /**
-   * Estimated result count for the footer ("Ver N resultados"). Computed by
-   * the caller (the query is a follow-up PR). When undefined, the footer
-   * shows a generic "Aplicar".
-   */
   resultCount?: number;
 };
-
-const KIND_OPTIONS: ReadonlyArray<{ value: FinanceTransactionFilter; label: string }> = [
-  { value: 'all', label: t('finance.filter_all') },
-  { value: 'expense', label: t('finance.filter_expense') },
-  { value: 'income', label: t('finance.filter_income') },
-  { value: 'transfer', label: t('finance.filter_transfer') },
-];
 
 export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resultCount }: FiltersSheetProps) {
   const { getScopeQueryParams } = useFinanceScope();
@@ -216,7 +188,6 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
 
   const activeCount = React.useMemo(() => {
     let count = 0;
-    if (local.kind && local.kind !== 'all') count += 1;
     if (local.categoryIds.length > 0) count += 1;
     if (local.accountId) count += 1;
     if (local.storeIds.length > 0) count += 1;
@@ -257,19 +228,6 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
           secondary: { label: t('finance.filter_clear_all'), onPress: handleClear, disabled: activeCount === 0 },
         }}
       >
-        <SheetSection label={t('finance.filter_type')}>
-          {/*
-            NOTE: "Tipo" is a fixed 4-item option set, so per the plan's Q4
-            clarification it is a ChipGroup, NOT a PickerField dropdown. The
-            chip group is always visible inline.
-          */}
-          <ChipGroup<FinanceTransactionFilter>
-            options={[...KIND_OPTIONS]}
-            value={local.kind}
-            onChange={(value) => setLocal((prev) => ({ ...prev, kind: value }))}
-          />
-        </SheetSection>
-
         {/*
           NOTE: "Categoría" is multi-select with OR semantics; selected
           categories automatically include their descendants (BFS over
