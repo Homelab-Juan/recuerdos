@@ -228,23 +228,19 @@ function SwipeableTabsMain({
       }}
     >
       {/* ─── TAB HEADERS BAR ─── */}
-      <View
+      <BlurView
+        intensity={70}
+        tint={isModern ? 'systemMaterial' : 'light'}
         style={[
           isModern ? mStyles.tabBarContainer : vStyles.tabBarContainer,
           {
             borderColor: isModern ? colors.border : V.gold,
-            backgroundColor: 'transparent',
           },
           tabBarContainerStyle,
         ]}
         onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}
         accessibilityRole="tablist"
       >
-        <BlurView
-          intensity={70}
-          tint={isModern ? 'systemMaterial' : 'light'}
-          style={StyleSheet.absoluteFill}
-        />
         {/* Animated active-tab sliding indicator line (outside ScrollView to avoid coordinate mismatch) */}
         {layouts.length === totalTabs && (
           <Animated.View
@@ -307,7 +303,7 @@ function SwipeableTabsMain({
             );
           })}
         </ScrollView>
-      </View>
+      </BlurView>
 
       {/*
        * ─── TAB SCREENS CAROUSEL ───
