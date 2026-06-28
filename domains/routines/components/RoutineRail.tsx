@@ -1,9 +1,10 @@
 import type { Routine } from '@/domains/routines/types/routine.types';
-import { Body, Chip, IconButton } from '@/shared/ui/components';
+import { Body, ThemedCard } from '@/shared/ui/components';
+import { t } from '@/i18n';
 import { useTheme } from '@/shared/ui/theme';
-import { Plus } from 'lucide-react-native';
+import { ChevronDown } from 'lucide-react-native';
 import type { Id } from '@/lib/convex/queries';
-import { View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 
 type RoutineRailProps = {
   routines: Routine[];
@@ -14,22 +15,30 @@ type RoutineRailProps = {
 
 export function RoutineRail({ routines, selectedId, onSelect, onAdd }: RoutineRailProps) {
   const { colors } = useTheme();
+  const selected = routines.find((r) => r._id === selectedId);
+
+  const openPicker = () => {
+    const options = routines.map((r) => ({
+      text: r.name,
+      onPress: () => onSelect(r._id),
+    }));
+    Alert.alert(t('routines.select_routine'), '', [
+      ...options,
+      { text: t('routines.new_routine'), onPress: onAdd },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 4 }}>
-      <IconButton icon={<Plus size={18} color={colors.text} />} onPress={onAdd} />
-      {routines.map((routine) => {
-        const active = routine._id === selectedId;
-        return (
-          <Chip
-            key={routine._id}
-            selected={active}
-            onPress={() => onSelect(routine._id)}
-            style={{ maxWidth: 160, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999 }}
-          >
-            <Body style={{ color: colors.text }} numberOfLines={1}>{routine.name}</Body>
-          </Chip>
-        );
-      })}
-    </View>
+    <Pressable onPress={openPicker}>
+      <ThemedCard>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Body style={{ color: colors.text, fontWeight: '600' }} numberOfLines={1}>
+            {selected ? selected.name : t('routines.select_routine')}
+          </Body>
+          <ChevronDown size={18} color={colors.subtext} />
+        </View>
+      </ThemedCard>
+    </Pressable>
   );
 }
