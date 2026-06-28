@@ -177,21 +177,42 @@ export function TransactionsScreen() {
 
   const sections = useMemo<FinanceTransactionSection[]>(
     () => {
-      const storeIds = filtersState.storeIds;
-      const filteredGroups = storeIds.length === 0
-        ? groupedTransactions
-        : groupedTransactions
-            .map((group) => ({
-              ...group,
-              items: group.items.filter((item) => item.tx.storeId && storeIds.includes(item.tx.storeId)),
-            }))
-            .filter((group) => group.items.length > 0);
+      const { categoryIds, accountId, storeIds, dateFrom, dateTo, amountMin, amountMax } = filtersState;
+      const hasCategory = categoryIds.length > 0;
+      const hasAccount = !!accountId;
+      const hasStore = storeIds.length > 0;
+      const hasDate = !!dateFrom || !!dateTo;
+      const hasAmount = !!amountMin || !!amountMax;
+
+      const passesFilters = (item: FinanceTransactionRowItem) => {
+        const tx = item.tx;
+        if (hasCategory && !categoryIds.includes(tx.categoryId ?? '' as any)) return false;
+        if (hasAccount && tx.accountId !== accountId) return false;
+        if (hasStore && !(tx.storeId && storeIds.includes(tx.storeId))) return false;
+        if (hasDate) {
+          if (dateFrom && tx.dayKey < dateFrom) return false;
+          if (dateTo && tx.dayKey > dateTo) return false;
+        }
+        if (hasAmount) {
+          if (amountMin && tx.amount < Number(amountMin)) return false;
+          if (amountMax && tx.amount > Number(amountMax)) return false;
+        }
+        return true;
+      };
+
+      const filteredGroups = groupedTransactions
+        .map((group) => ({
+          ...group,
+          items: group.items.filter(passesFilters),
+        }))
+        .filter((group) => group.items.length > 0);
+
       return filteredGroups.map((group) => ({
         title: group.label,
         data: group.items.map((item) => ({ ...item, dayKey: group.dayKey, label: group.label })),
       }));
     },
-    [groupedTransactions, filtersState.storeIds],
+    [groupedTransactions, filtersState],
   );
 
   useEffect(() => {
