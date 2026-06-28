@@ -5,7 +5,7 @@ import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
 import { getTodayKey , dayKeyToDate } from '@/shared/utils/dateUtils';
 import { useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { t } from '@/i18n';
-import { Badge, Body, Button, Caption, Card, Input, ScreenHeader, ThemedCard, TitleM } from '@/shared/ui/components';
+import { Badge, Body, Button, Caption, Card, Input, ThemedCard, TitleM } from '@/shared/ui/components';
 import { Pencil } from 'lucide-react-native';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
@@ -108,7 +108,6 @@ export function WorkoutsScreen() {
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
         <Stack space={16}>
-          <ScreenHeader title={t('tabs.workouts')} variant="title" />
           <DayStripDatePicker
             selectedDayKey={selectedDayKey}
             stepsReachedByDayKey={stepsReachedByDayKey}
