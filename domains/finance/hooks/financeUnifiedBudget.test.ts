@@ -71,9 +71,10 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).toContain("'child'");
   });
 
-  it('BudgetScreen wires the 3-way SubTabStrip (no accounts/prestamos subtab)', () => {
+  it('BudgetScreen wires the 3-way SwipeableTabs (no accounts/prestamos subtab)', () => {
     const src = read('domains/finance/screens/BudgetScreen.tsx');
-    expect(src).toContain('SubTabStrip');
+    expect(src).toContain('SwipeableTabs');
+    expect(src).toContain('SwipeableTabs.Screen');
     expect(src).toContain("t('finance.tab_bubbles')");
     expect(src).toContain("t('finance.tab_recurrentes')");
     expect(src).toContain("t('finance.tab_plantillas')");
@@ -85,23 +86,15 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).not.toContain('CuentasTabContent');
   });
 
-  it('BudgetScreen renders each sub-tab content independently', () => {
+  it('BudgetScreen renders each SwipeableTabs screen with its content', () => {
     const src = read('domains/finance/screens/BudgetScreen.tsx');
-    // Each tab key must map to exactly one content variable.
-    // Recurrentes now shows both recurring and loans together (no section prop).
     expect(src).not.toContain('section="recurring"');
     expect(src).not.toContain('section="loans"');
     expect(src).not.toContain('prestamosContent');
     expect(src).not.toContain("tab === 'prestamos'");
-    // Ensure the render chain has three distinct branches.
-    const branches = [
-      "tab === 'bubbles'",
-      "tab === 'recurrentes'",
-      "plantillasContent",
-    ];
-    for (const b of branches) {
-      expect(src).toContain(b);
-    }
+    expect(src).toContain('bubblesContent');
+    expect(src).toContain('recurrentesContent');
+    expect(src).toContain('plantillasContent');
   });
 
   it('finance nav items dropped /finance/planificacion and /finance/accounts', () => {

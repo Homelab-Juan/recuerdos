@@ -2,7 +2,7 @@ import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
 import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from '@/i18n';
-import { Body, EmptyState, ScrollableNav } from '@/shared/ui/components';
+import { Body, EmptyState, SwipeableTabs } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/shared/ui/theme';
@@ -27,6 +27,7 @@ import {
   useBudgetActiveTab,
   useBudgetViewMode,
   useRecurringYearGrid,
+  type PresupuestoActiveTab,
   type PresupuestoViewMode,
 } from '../hooks';
 import { flattenCategoryTree, formatFinanceMonthLabel } from '../utils';
@@ -89,71 +90,6 @@ function ViewToggleGroup({
           </TouchableOpacity>
         );
       })}
-    </View>
-  );
-}
-
-function SubTabStrip({
-  active,
-  onChange,
-}: {
-  active: 'bubbles' | 'recurrentes' | 'plantillas';
-  onChange: (next: 'bubbles' | 'recurrentes' | 'plantillas') => void;
-}) {
-  const { colors, themeName } = useTheme();
-  const isModern = themeName === 'modern';
-  const fadeColor = isModern ? colors.background : colors.card;
-
-  const tabs: { key: 'bubbles' | 'recurrentes' | 'plantillas'; label: string }[] = [
-    { key: 'bubbles', label: t('finance.tab_bubbles') },
-    { key: 'recurrentes', label: t('finance.tab_recurrentes') },
-    { key: 'plantillas', label: t('finance.tab_plantillas') },
-  ];
-
-  return (
-    <View style={styles.subTabStripWrapper}>
-      <ScrollableNav
-        contentStyle={styles.subTabStripContainer}
-        fadeColor={fadeColor}
-        edgeOffset={4}
-        edgeWidth={40}
-        arrowSize={36}
-      >
-        <View
-          style={[
-            styles.subTabStrip,
-            { borderColor: colors.border, backgroundColor: colors.card },
-          ]}
-        >
-          {tabs.map((tab) => {
-            const isActive = active === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => onChange(tab.key)}
-                style={[
-                  styles.subTab,
-                  isActive
-                    ? { backgroundColor: colors.primary }
-                    : { backgroundColor: 'transparent' },
-                ]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: isActive }}
-              >
-                <Body
-                  numberOfLines={1}
-                  style={[
-                    styles.subTabLabel,
-                    { color: isActive ? '#fff' : colors.text },
-                  ]}
-                >
-                  {tab.label}
-                </Body>
-              </Pressable>
-            );
-          })}
-        </View>
-      </ScrollableNav>
     </View>
   );
 }
@@ -294,8 +230,6 @@ export function BudgetScreen() {
 
   const bubblesContent = (
     <>
-      <SubTabStrip active={tab} onChange={setTab} />
-
       {viewMode === 'table' ? (
         <>
           <View style={styles.toolbarRow}>
@@ -378,41 +312,42 @@ export function BudgetScreen() {
     </>
   );
 
-  const recurrentesContent = (
-    <>
-      <SubTabStrip active={tab} onChange={setTab} />
-      <PlanningTabContent />
-    </>
-  );
+  const recurrentesContent = <PlanningTabContent />;
 
-  const plantillasContent = (
-    <>
-      <SubTabStrip active={tab} onChange={setTab} />
-      <BudgetTabContent />
-    </>
-  );
+  const plantillasContent = <BudgetTabContent />;
+
+  const TAB_INDEX: Record<PresupuestoActiveTab, number> = { bubbles: 0, recurrentes: 1, plantillas: 2 };
+  const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'recurrentes', 2: 'plantillas' };
 
   return (
     <>
-      {tab === 'bubbles' ? (
-        <Screen
-          safeAreaEdges={['left', 'right']}
-          scrollable
-          contentClassName="px-2"
+      <View style={{ flex: 1 }}>
+        <SwipeableTabs
+          initialIndex={TAB_INDEX[tab]}
+          onChangeTab={(index) => setTab(INDEX_TAB[index])}
         >
-          {bubblesContent}
-        </Screen>
-      ) : tab === 'recurrentes' ? (
-        <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
-          {recurrentesContent}
-        </Screen>
-      ) : (
-        <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
-          {plantillasContent}
-        </Screen>
-      )}
-
-      {tab === 'bubbles' && viewMode !== 'table' ? <GlobalCreateFab /> : null}
+          <SwipeableTabs.Screen title={t('finance.tab_bubbles')}>
+            <Screen
+              safeAreaEdges={['left', 'right']}
+              scrollable
+              contentClassName="px-2"
+            >
+              {bubblesContent}
+            </Screen>
+          </SwipeableTabs.Screen>
+          <SwipeableTabs.Screen title={t('finance.tab_recurrentes')}>
+            <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
+              {recurrentesContent}
+            </Screen>
+          </SwipeableTabs.Screen>
+          <SwipeableTabs.Screen title={t('finance.tab_plantillas')}>
+            <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
+              {plantillasContent}
+            </Screen>
+          </SwipeableTabs.Screen>
+        </SwipeableTabs>
+        {tab === 'bubbles' && viewMode !== 'table' ? <GlobalCreateFab /> : null}
+      </View>
 
       {editingRuleId ? (
         <BudgetRuleFormModal
@@ -486,31 +421,6 @@ const styles = StyleSheet.create({
   monthLabel: {
     fontWeight: '700',
     fontSize: 15,
-  },
-  subTabStripWrapper: {
-    marginHorizontal: 4,
-    marginBottom: 12,
-  },
-  subTabStripContainer: {
-    flexGrow: 1,
-  },
-  subTabStrip: {
-    flexDirection: 'row',
-    borderRadius: 12,
-    borderWidth: 1,
-    overflow: 'hidden',
-    flex: 1,
-  },
-  subTab: {
-    minWidth: 110,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  subTabLabel: {
-    fontWeight: '600',
-    fontSize: 13,
   },
 });
 
