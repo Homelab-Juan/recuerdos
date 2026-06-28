@@ -35,7 +35,7 @@ export function RoutineRail({ routines, selectedId, onSelect, onAdd }: RoutineRa
         <ThemedCard>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Body style={{ color: colors.text, fontWeight: '600' }} numberOfLines={1}>
-              {selected ? selected.name : t('routines.select_routine')}
+              {selected ? selected.name : t('day_planner.select_routine')}
             </Body>
             <ChevronDown size={18} color={colors.subtext} />
           </View>
@@ -50,7 +50,7 @@ export function RoutineRail({ routines, selectedId, onSelect, onAdd }: RoutineRa
       >
         <Pressable style={styles.overlay} onPress={() => setVisible(false)}>
           <Pressable style={[styles.sheet, { backgroundColor: colors.card }]}>
-            <Body style={[styles.title, { color: colors.text }]}>{t('routines.select_routine')}</Body>
+            <Body style={[styles.title, { color: colors.text }]}>{t('day_planner.select_routine')}</Body>
             <ScrollView style={styles.list}>
               {routines.map((routine) => {
                 const active = routine._id === selectedId;
