@@ -6,9 +6,10 @@ import { Body, EmptyState, SwipeableTabs } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/shared/ui/theme';
-import { Eye, EyeOff, LayoutGrid, List, Table } from 'lucide-react-native';
+import { Eye, EyeOff, FolderTree, LayoutGrid, List, Store, Table } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { type Id, api } from '@/lib/convex/queries';
@@ -90,6 +91,53 @@ function ViewToggleGroup({
           </TouchableOpacity>
         );
       })}
+    </View>
+  );
+}
+
+function CategoriesStoresBar() {
+  const { colors, tokens } = useTheme();
+  const router = useRouter();
+  return (
+    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10, paddingHorizontal: 4 }}>
+      <Pressable
+        onPress={() => router.navigate('/finance/categories')}
+        style={({ pressed }) => ({
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingVertical: 8,
+          paddingHorizontal: 12,
+          borderRadius: tokens.radius.md,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: pressed ? colors.card : 'transparent',
+          opacity: pressed ? 0.7 : 1,
+        })}
+      >
+        <FolderTree size={16} color={colors.primary} />
+        <Body color="subtext" style={{ fontSize: 13, fontWeight: '600' }}>{t('configuration.categorias')}</Body>
+      </Pressable>
+      <Pressable
+        onPress={() => router.navigate('/finance/stores')}
+        style={({ pressed }) => ({
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          paddingVertical: 8,
+          paddingHorizontal: 12,
+          borderRadius: tokens.radius.md,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: pressed ? colors.card : 'transparent',
+          opacity: pressed ? 0.7 : 1,
+        })}
+      >
+        <Store size={16} color={colors.primary} />
+        <Body color="subtext" style={{ fontSize: 13, fontWeight: '600' }}>{t('configuration.tiendas')}</Body>
+      </Pressable>
     </View>
   );
 }
@@ -332,16 +380,19 @@ export function BudgetScreen() {
               scrollable
               contentClassName="px-2"
             >
+              <CategoriesStoresBar />
               {bubblesContent}
             </Screen>
           </SwipeableTabs.Screen>
           <SwipeableTabs.Screen title={t('finance.tab_recurrentes')}>
             <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
+              <CategoriesStoresBar />
               {recurrentesContent}
             </Screen>
           </SwipeableTabs.Screen>
           <SwipeableTabs.Screen title={t('finance.tab_plantillas')}>
             <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
+              <CategoriesStoresBar />
               {plantillasContent}
             </Screen>
           </SwipeableTabs.Screen>

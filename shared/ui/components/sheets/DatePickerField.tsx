@@ -1,4 +1,4 @@
-import { Caption } from '@/shared/ui/components/Typography';
+import { Body, Caption } from '@/shared/ui/components/Typography';
 import { t } from '@/i18n';
 import { useTheme } from '@/shared/ui/theme';
 import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/shared/utils/dateUtils';
@@ -76,13 +76,13 @@ export function DatePickerField({
             borderRadius: tokens.radius.md,
             backgroundColor: colors.inputBg,
             paddingHorizontal: 10,
-            paddingVertical: 2,
-            minHeight: 24,
+            paddingVertical: 6,
+            minHeight: 34,
             opacity: disabled ? 0.6 : 1,
           }}
           accessibilityRole="button"
         >
-          <Caption
+          <Body
             numberOfLines={1}
             style={{
               flex: 1,
@@ -91,7 +91,7 @@ export function DatePickerField({
             }}
           >
             {monthLabel ?? (value ? formatDisplayDate(value) : (placeholder ?? t('common.select_date')))}
-          </Caption>
+          </Body>
           <Calendar size={18} color={colors.subtext} />
         </Pressable>
       ) : null}
