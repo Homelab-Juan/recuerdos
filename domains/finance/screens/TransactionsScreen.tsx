@@ -1,10 +1,9 @@
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
-import { Body, Button, Chip, EmptyState, Micro, ScrollableNav } from '@/shared/ui/components';
+import { Body, Button, Caption, Chip, EmptyState, Micro } from '@/shared/ui/components';
 import { FilterActiveBadge } from '@/shared/ui/components/sheets/FilterActiveBadge';
 import { Screen } from '@/shared/ui/layout';
-import { useTheme } from '@/shared/ui/theme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, SectionList, StyleSheet, View } from 'react-native';
 import {
@@ -74,9 +73,6 @@ type SplitParentSnapshot = {
 };
 
 export function TransactionsScreen() {
-  const { colors, themeName } = useTheme();
-  const isModern = themeName === 'modern';
-  const filterFadeColor = isModern ? colors.background : colors.card;
   const {
     isLoading,
     isLoadingMore,
@@ -230,14 +226,7 @@ export function TransactionsScreen() {
     () => {
       return (
         <View>
-          <ScrollableNav
-            contentStyle={styles.filterScrollContent}
-            fadeColor={filterFadeColor}
-            edgeOffset={0}
-            edgeWidth={40}
-            arrowSize={32}
-            arrowOpacity={0.7}
-          >
+          <View style={styles.filterWrap}>
             {FILTERS.map((f) => (
               <FilterChip
                 key={f}
@@ -253,7 +242,7 @@ export function TransactionsScreen() {
             >
               <FilterActiveBadge count={activeFilterCount} />
             </Chip>
-          </ScrollableNav>
+          </View>
           <TransactionsUpcomingSection
             entries={upcomingEntries}
             accountNameMap={accountMap}
@@ -271,7 +260,7 @@ export function TransactionsScreen() {
       );
     },
     [
-      filter, setFilter, openNewTransaction, activeFilterCount, filterFadeColor,
+      filter, setFilter, openNewTransaction, activeFilterCount,
       upcomingEntries, accountMap, handleCreateFromRecurring,
     ],
   );
@@ -300,9 +289,9 @@ export function TransactionsScreen() {
 
   const renderSectionHeader = useCallback(
     ({ section }: { section: FinanceTransactionSection }) => (
-      <Micro color="subtext" style={styles.dayHeader}>
+      <Caption color="subtext" style={styles.dayHeader}>
         {section.title}
-      </Micro>
+      </Caption>
     ),
     [],
   );
@@ -391,12 +380,14 @@ const styles = StyleSheet.create({
   contentContainer: {
     paddingBottom: 16,
   },
-  filterScrollContent: {
+  filterWrap: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    paddingHorizontal: 8,
     gap: 10,
     marginBottom: 16,
+    marginTop: 8,
+    paddingHorizontal: 8,
   },
   filterChip: {
     paddingHorizontal: 8,
@@ -413,6 +404,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     paddingHorizontal: 8,
     paddingVertical: 10,
+    fontSize: 16,
+    fontWeight: '700',
   },
   txList: {
     marginHorizontal: 4,

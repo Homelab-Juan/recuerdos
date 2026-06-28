@@ -835,6 +835,12 @@ export async function listSharedFinanceTransactions(
     lines = lines.filter((line) => line.kind === filter.kind);
   }
 
-  lines.sort((a, b) => b.occurredAt - a.occurredAt);
+  lines.sort((a, b) => {
+    const byTime = b.occurredAt - a.occurredAt;
+    if (byTime !== 0) return byTime;
+    const ta = a.transactionTime ?? '';
+    const tb = b.transactionTime ?? '';
+    return tb.localeCompare(ta);
+  });
   return lines.slice(0, MAX_LIST_TRANSACTIONS);
 }

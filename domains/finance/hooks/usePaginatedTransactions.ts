@@ -35,6 +35,14 @@ export function usePaginatedTransactions() {
     { initialNumItems: PAGE_SIZE },
   );
 
+  // Reactive subscription that picks up newly inserted items the
+  // paginated query may miss (cursor-based pagination with order("desc")
+  // doesn't include items inserted after the cursor).
+  const allTx = useCachedQuery(
+    api['finance/transactions'].listTransactions,
+    paginatedArgs,
+  );
+
   const groupTx = useCachedQuery(
     isAll ? api['finance/transactions'].listGroupTransactions : 'skip',
     isAll ? GROUP_SCOPE_ARGS : 'skip',
@@ -50,7 +58,16 @@ export function usePaginatedTransactions() {
       return ((sharedTx ?? []) as FinanceTransaction[]);
     }
 
-    let merged: FinanceTransaction[] = [...(ownedResults ?? [])] as FinanceTransaction[];
+    let merged: FinanceTransaction[] = [];
+
+    // allTx is the reactive source; ownedResults supplements when
+    // the non-paginated query hits its cap (300).
+    if (allTx) {
+      merged = [...(allTx as FinanceTransaction[])];
+    }
+    if (ownedResults) {
+      merged = [...merged, ...(ownedResults as FinanceTransaction[])];
+    }
 
     if (isAll && groupTx) {
       merged = [...merged, ...(groupTx as FinanceTransaction[])];
@@ -67,12 +84,21 @@ export function usePaginatedTransactions() {
         seen.add(tx.id);
         return true;
       })
-      .sort((a, b) => b.occurredAt - a.occurredAt);
-  }, [ownedResults, groupTx, sharedTx, isAll, rawScope]);
+      .sort((a, b) => {
+        const byTime = b.occurredAt - a.occurredAt;
+        if (byTime !== 0) return byTime;
+        // within same day, sort by transactionTime descending
+        const ta = a.transactionTime ?? '';
+        const tb = b.transactionTime ?? '';
+        return tb.localeCompare(ta);
+      });
+  }, [allTx, ownedResults, groupTx, sharedTx, isAll, rawScope]);
 
   const hasMore = rawScope === 'shared' ? false : status !== 'Exhausted';
   const isLoadingFirst = isLoading;
   const isLoadingMore = status === 'LoadingMore';
+  // Treat as loading if we haven't received the reactive source yet
+  const isLoadingFirstWithFallback = isLoadingFirst && allTx === undefined;
 
   const loadMore = () => {
     if (hasMore && status === 'CanLoadMore') {
@@ -83,7 +109,7 @@ export function usePaginatedTransactions() {
   return {
     transactions,
     loadMore,
-    isLoadingFirst,
+    isLoadingFirst: isLoadingFirstWithFallback,
     isLoadingMore,
     hasMore,
   };

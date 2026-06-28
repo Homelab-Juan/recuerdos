@@ -59,6 +59,7 @@ export type ExpandedLine = {
   goalAllocations?: GoalAllocation[];
   isSplitChild: boolean;
   parentName?: string;
+  name?: string;
   // ── Parent-only fields, copied to every child line so aggregators
   // can iterate `ExpandedLine[]` without re-fetching the parent doc.
   loanId?: Id<"finance_loans">;
@@ -147,6 +148,7 @@ export function expandSplits(
       ...(p.deletedAt !== undefined ? { deletedAt: p.deletedAt } : {}),
       ...(p.cycleAttributionStatus ? { cycleAttributionStatus: p.cycleAttributionStatus } : {}),
       ...(p.transactionTime ? { transactionTime: p.transactionTime } : {}),
+      ...(p.name ? { name: p.name } : {}),
     };
     if (p.isSplit === true) {
       if (!items || items.length === 0) continue;

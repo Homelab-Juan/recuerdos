@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import { DataCard } from '@/shared/ui/components/DataCard';
-import { Body, Micro } from '@/shared/ui/components/Typography';
+import { Body, Caption } from '@/shared/ui/components/Typography';
+import { useTheme } from '@/shared/ui/theme';
 import { Pencil } from 'lucide-react-native';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -33,6 +34,7 @@ export function FinanceTransactionRow({
   splitCount,
   pending,
 }: FinanceTransactionRowProps) {
+  const { colors } = useTheme();
   const title = tx.isSplitChild
     ? tx.parentName?.trim() || categoryName || t('finance.transaction_singular')
     : tx.name?.trim()
@@ -41,30 +43,35 @@ export function FinanceTransactionRow({
   const isIncome = tx.kind === 'income';
   const isExpense = tx.kind === 'expense';
   const valueColor = isIncome
-    ? ('success' as const)
+    ? colors.success
     : isExpense
-      ? ('danger' as const)
-      : ('text' as const);
+      ? colors.danger
+      : colors.text;
+  const amountDisplay = formatFinanceTransactionAmount(tx.amount, tx.kind);
 
   const subtitle = tx.isSplitChild
     ? t('finance.split_subtitle').replace('{category}', categoryName)
     : tx.name?.trim()
       ? storeName
-        ? `${categoryName} · ${storeName}`
+        ? `${categoryName}\n${storeName}`
         : categoryName
       : storeName;
 
   return (
     <View style={style}>
+      {tx.transactionTime ? (
+        <View style={timeStyles.row}>
+          <View style={timeStyles.chip}>
+            <Body style={timeStyles.text}>
+              {tx.transactionTime}
+            </Body>
+          </View>
+        </View>
+      ) : null}
       <DataCard
         density="compact"
         title={title}
         subtitle={subtitle}
-        badge={accountName ? { label: accountName, tone: 'neutral' } : undefined}
-        headerValue={{
-          value: formatFinanceTransactionAmount(tx.amount, tx.kind),
-          valueColor,
-        }}
         onPress={onEdit}
         accessibilityLabel={title}
         actions={
@@ -80,27 +87,35 @@ export function FinanceTransactionRow({
             : undefined
         }
         trailing={
-          pending ? (
-            <View style={pendingStyles.tag}>
-              <Body style={pendingStyles.tagText}>
-                {t('finance.budget_pending')}
-              </Body>
-            </View>
-          ) : null
+          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+            {accountName ? (
+              <Caption color="subtext" style={{ fontSize: 12, lineHeight: 16 }}>
+                {accountName}
+              </Caption>
+            ) : null}
+            <Body
+              style={{
+                fontWeight: '700',
+                fontSize: 18,
+                color: valueColor,
+                textAlign: 'right',
+              }}
+            >
+              {amountDisplay}
+            </Body>
+            {pending ? (
+              <View style={pendingStyles.tag}>
+                <Body style={pendingStyles.tagText}>
+                  {t('finance.budget_pending')}
+                </Body>
+              </View>
+            ) : null}
+          </View>
         }
       />
       {tx.isSplitChild || splitCount ? (
         <View style={{ position: 'absolute', top: 8, right: 8 }}>
           <SplitBadge count={splitCount} />
-        </View>
-      ) : null}
-      {tx.transactionTime ? (
-        <View style={timeChipStyles.row}>
-          <View style={timeChipStyles.chip}>
-            <Micro style={timeChipStyles.text}>
-              {tx.transactionTime}
-            </Micro>
-          </View>
         </View>
       ) : null}
       {tx.excludeFromBudget || tx.cycleAttributionStatus ? (
@@ -112,22 +127,19 @@ export function FinanceTransactionRow({
   );
 }
 
-const timeChipStyles = {
+const timeStyles = {
   row: {
-    flexDirection: 'row' as const,
     paddingHorizontal: 12,
-    paddingTop: 4,
-    gap: 6,
-  },
+    paddingBottom: 2,
+  } as const,
   chip: {
-    backgroundColor: 'rgba(0,0,0,0.04)',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    alignSelf: 'flex-start' as const,
   },
   text: {
     fontVariant: ['tabular-nums'] as Array<'tabular-nums'>,
-    opacity: 0.75,
+    fontSize: 14,
+    fontWeight: '600' as const,
+    opacity: 0.6,
   },
 };
 

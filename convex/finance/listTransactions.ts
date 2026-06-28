@@ -40,6 +40,7 @@ type TransactionListRow = {
   kind: FinanceTransactionKind;
   pillar?: "income" | "expense" | "savings" | "investment";
   parentName?: string;
+  name?: string;
   storeId?: Id<"finance_stores">;
   loanId?: Id<"finance_loans">;
   savingId?: Id<"finance_goals"> | Id<"finance_savings">;
@@ -67,6 +68,7 @@ function lineToRow(line: ExpandedLine): TransactionListRow {
     kind: line.kind,
     ...(line.pillar ? { pillar: line.pillar } : {}),
     ...(line.parentName ? { parentName: line.parentName } : {}),
+    ...(line.name ? { name: line.name } : {}),
     ...(line.storeId ? { storeId: line.storeId } : {}),
     ...(line.loanId ? { loanId: line.loanId } : {}),
     ...(line.savingId ? { savingId: line.savingId } : {}),
@@ -169,7 +171,13 @@ export const listTransactions = query({
     });
 
     const rows = filtered
-      .sort((a, b) => b.occurredAt - a.occurredAt)
+      .sort((a, b) => {
+        const byTime = b.occurredAt - a.occurredAt;
+        if (byTime !== 0) return byTime;
+        const ta = a.transactionTime ?? '';
+        const tb = b.transactionTime ?? '';
+        return tb.localeCompare(ta);
+      })
       .slice(0, MAX_LIST_TRANSACTIONS);
 
     console.log(
@@ -296,7 +304,13 @@ export const listGroupTransactions = query({
 
     const itemsByParent = await batchLoadSplitItems(ctx, parents.map((r) => r._id));
     const lines = expandSplits(parents, itemsByParent)
-      .sort((a, b) => b.occurredAt - a.occurredAt);
+      .sort((a, b) => {
+        const byTime = b.occurredAt - a.occurredAt;
+        if (byTime !== 0) return byTime;
+        const ta = a.transactionTime ?? '';
+        const tb = b.transactionTime ?? '';
+        return tb.localeCompare(ta);
+      });
     return lines.map(lineToRow);
   },
 });

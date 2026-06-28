@@ -481,7 +481,13 @@ function filterVisibleTransactions(
     rows = rows.filter((row) => row.occurredAt >= startMs && row.occurredAt < endMsExclusive);
   }
 
-  rows = rows.slice().sort((a, b) => b.occurredAt - a.occurredAt);
+  rows = rows.slice().sort((a, b) => {
+    const byTime = b.occurredAt - a.occurredAt;
+    if (byTime !== 0) return byTime;
+    const ta = a.transactionTime ?? '';
+    const tb = b.transactionTime ?? '';
+    return tb.localeCompare(ta);
+  });
   return rows.slice(0, MAX_VISIBLE_ROWS);
 }
 
