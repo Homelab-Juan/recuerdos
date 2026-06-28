@@ -30,7 +30,7 @@ export function ExerciseRow({ exercise, isDragging, showDivider, onEdit, onDelet
       <DataCard
         density="compact"
         title={exercise.name}
-        subtitle={`${exercise.sets} ${t('routines.sets_x_reps')} ${exercise.reps}${exercise.notes ? ` • ${exercise.notes}` : ''}`}
+        subtitle={`${exercise.sets} ${t('routines.sets_x_reps')} ${exercise.reps}${exercise.notes ? `\n${exercise.notes}` : ''}`}
         badge={exercise.trackSides ? { label: t('routines.sides_badge'), tone: 'primary' } : undefined}
         leading={<GripVertical size={18} color={colors.subtext} />}
         actions={[

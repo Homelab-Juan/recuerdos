@@ -60,6 +60,7 @@ const es = {
     week: "semana",
     value_not_available: "--",
     archived: "Archivado",
+    select_hint: "Selecciona una opción",
   },
   tabs: {
     home: "Hogar",

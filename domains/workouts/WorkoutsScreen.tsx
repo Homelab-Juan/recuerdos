@@ -5,13 +5,13 @@ import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
 import { getTodayKey , dayKeyToDate } from '@/shared/utils/dateUtils';
 import { useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { t } from '@/i18n';
-import { Badge, Body, Button, Caption, Card, Input, ThemedCard, TitleM } from '@/shared/ui/components';
-import { Pencil } from 'lucide-react-native';
+import { Badge, Body, Button, Caption, Card, IconButton, Input, ThemedCard, TitleM } from '@/shared/ui/components';
+import { Pencil, X } from 'lucide-react-native';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { formatNumber } from '@/shared/utils/numberUtils';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 function getWeekOffsetFromDayKey(dayKey: string): number {
   const selected = dayKeyToDate(dayKey);
@@ -146,13 +146,10 @@ export function WorkoutsScreen() {
                   <Caption color="subtext">{t('health.set_monthly_goal')}</Caption>
                   <TitleM>{(goalForMonth ?? defaultDailyGoalSteps) ? formatNumber(goalForMonth ?? defaultDailyGoalSteps!) : '--'}</TitleM>
                 </View>
-                <Button
-                  variant="edit"
-                  fullWidth={false}
-                  label=""
-                  rightIcon={<Pencil size={14} color={colors.text} />}
+                <IconButton
+                  icon={<Pencil size={16} />}
+                  tone="edit"
                   onPress={handleStartEditingStepsGoal}
-                  style={{ paddingHorizontal: 10, paddingVertical: 6 }}
                 />
               </View>
             </ThemedCard>
@@ -215,13 +212,20 @@ export function WorkoutsScreen() {
           ) : null}
 
           {!isLoading && displayContext ? (
-            <Button
-              label={displayContext.routine.name}
-              fullWidth={false}
-              onPress={() => setPlannerVisible(true)}
-              variant="edit"
-              style={{ paddingHorizontal: 14, paddingVertical: 9, alignSelf: 'center', maxWidth: '100%' }}
-            />
+            <ThemedCard>
+              <Pressable onPress={() => setPlannerVisible(true)}>
+                <View className="flex-row items-center justify-between">
+                  <View style={{ flex: 1, flexShrink: 1 }}>
+                    <Body style={{ fontWeight: '600' }}>{displayContext.routine.name}</Body>
+                  </View>
+                  <IconButton
+                    icon={<X size={18} />}
+                    tone="danger"
+                    onPress={() => void handleUnassignDay()}
+                  />
+                </View>
+              </Pressable>
+            </ThemedCard>
           ) : null}
 
           <WorkoutsCard dayKey={selectedDayKey} hideWhenEmpty />

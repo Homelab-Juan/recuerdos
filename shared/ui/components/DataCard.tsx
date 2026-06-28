@@ -174,7 +174,7 @@ export function DataCard({
         gap: isCompact ? 8 : 12,
       }}
     >
-      <View className="flex-row flex-wrap items-start gap-3">
+      <View className="flex-row flex-wrap items-center gap-3">
         {leadingColor ? (
           <View
             style={{
@@ -230,8 +230,7 @@ export function DataCard({
 
         {(headerValue || trailing || (actions && actions.length > 0)) ? (
           <View
-            className="flex-row items-center gap-2"
-            style={{ marginLeft: 'auto', rowGap: 6, columnGap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}
+            style={{ marginLeft: 'auto', flexShrink: 0, gap: 6 }}
           >
             {headerValue ? (
               <View style={{ flexShrink: 1, alignItems: 'flex-end' }}>
@@ -253,16 +252,18 @@ export function DataCard({
               </View>
             ) : null}
             {actions && actions.length > 0 ? (
-              actions.map((action, idx) => (
-                <IconButton
-                  key={`${action.accessibilityLabel}-${idx}`}
-                  icon={action.icon}
-                  tone={action.tone ?? 'neutral'}
-                  accessibilityLabel={action.accessibilityLabel}
-                  onPress={action.onPress}
-                  style={{ width: 34, height: 34 }}
-                />
-              ))
+              <View style={{ flexDirection: 'column', gap: 4, flexShrink: 0, alignItems: 'center' }}>
+                {actions.map((action, idx) => (
+                  <IconButton
+                    key={`${action.accessibilityLabel}-${idx}`}
+                    icon={action.icon}
+                    tone={action.tone ?? 'neutral'}
+                    accessibilityLabel={action.accessibilityLabel}
+                    onPress={action.onPress}
+                    style={{ width: 34, height: 34 }}
+                  />
+                ))}
+              </View>
             ) : null}
           </View>
         ) : null}

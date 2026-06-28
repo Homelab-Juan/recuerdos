@@ -6,8 +6,8 @@ import { useFontScale } from '@/shared/hooks';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
-import { Button, EmptyState, ThemedCard, ThemedFrame, TitleM, Input } from '@/shared/ui/components';
-import { View , Alert } from 'react-native';
+import { IconButton, EmptyState, ThemedCard, ThemedFrame, TitleM, Input } from '@/shared/ui/components';
+import { Alert, View } from 'react-native';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -128,7 +128,34 @@ export function RoutinesScreen() {
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
       <Stack space={16}>
-        <RoutineRail routines={routines} selectedId={selectedId} onSelect={setSelectedId} onAdd={() => setCreateModalVisible(true)} />
+        <RoutineRail routines={routines} selectedId={selectedId} onSelect={setSelectedId} onAdd={() => setCreateModalVisible(true)}>
+          {selectedRoutine ? (
+            <>
+              <IconButton
+                icon={<Pencil size={18} />}
+                tone="edit"
+                onPress={startRename}
+              />
+              <IconButton
+                icon={<Trash2 size={18} />}
+                tone="danger"
+                onPress={handleDelete}
+              />
+            </>
+          ) : null}
+        </RoutineRail>
+        {renamingRoutine ? (
+          <Input
+            value={renameText}
+            onChangeText={setRenameText}
+            autoFocus
+            returnKeyType="done"
+            onSubmitEditing={commitRename}
+            onBlur={commitRename}
+            selectTextOnFocus
+            style={{ borderColor: colors.border, backgroundColor: colors.card }}
+          />
+        ) : null}
         <CreateRoutineModal visible={createModalVisible} onCreate={handleCreate} onClose={() => setCreateModalVisible(false)} />
         <EditExerciseModal
           visible={Boolean(editingExercise)}
@@ -139,46 +166,6 @@ export function RoutinesScreen() {
 
         {routines.length === 0 ? <EmptyState title={t('routines.no_routines')} /> : null}
 
-        {selectedRoutine ? (
-          <ThemedCard>
-            <Stack space={12}>
-              <View style={{ width: '100%' }}>
-                <TitleM numberOfLines={3} style={{ flexShrink: 1 }}>{selectedRoutine.name}</TitleM>
-              </View>
-              <View className="flex-row items-center gap-2" style={{ flexWrap: 'wrap' }}>
-                <Button
-                  label={t('common.rename')}
-                  leftIcon={<Pencil size={16} />}
-                  onPress={startRename}
-                  fullWidth={false}
-                  className="px-3"
-                  variant="edit"
-                />
-                <Button
-                  label={t('common.delete')}
-                  leftIcon={<Trash2 size={16} />}
-                  onPress={handleDelete}
-                  fullWidth={false}
-                  className="px-3"
-                  variant="danger"
-                />
-              </View>
-              {renamingRoutine ? (
-                <Input
-                  value={renameText}
-                  onChangeText={setRenameText}
-                  autoFocus
-                  returnKeyType="done"
-                  onSubmitEditing={commitRename}
-                  onBlur={commitRename}
-                  selectTextOnFocus
-                  style={{ borderColor: colors.border, backgroundColor: colors.card }}
-                />
-              ) : null}
-            </Stack>
-          </ThemedCard>
-        ) : null}
-
         {exercises && exercises.length > 0 ? (
           <ThemedFrame contentStyle={{ paddingHorizontal: 8, paddingVertical: 4 }}>
             <SortableList
@@ -187,13 +174,15 @@ export function RoutinesScreen() {
               keyExtractor={(exercise) => exercise._id}
               onReorder={handleReorder}
               renderItem={(exercise, isDragging, index, count) => (
-                <ExerciseRow
-                  exercise={exercise}
-                  isDragging={isDragging}
-                  showDivider={index < count - 1}
-                  onEdit={() => setEditingId(exercise._id)}
-                  onDelete={() => handleDeleteExercise(exercise)}
-                />
+                <View style={{ paddingVertical: 6 }}>
+                  <ExerciseRow
+                    exercise={exercise}
+                    isDragging={isDragging}
+                    showDivider={index < count - 1}
+                    onEdit={() => setEditingId(exercise._id)}
+                    onDelete={() => handleDeleteExercise(exercise)}
+                  />
+                </View>
               )}
             />
           </ThemedFrame>

@@ -6,7 +6,7 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { useTheme } from '@/shared/ui/theme';
 import { X } from 'lucide-react-native';
 import React from 'react';
-import { ActivityIndicator, FlatList, Pressable, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 
 export function DayPlannerModal({
   visible,
@@ -72,21 +72,19 @@ export function DayPlannerModal({
       ) : routines.length === 0 ? (
         <EmptyState title={t('day_planner.no_routines')} />
       ) : (
-        <FlatList
-          data={routines}
-          keyExtractor={(item) => item._id}
+        <ScrollView
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 12 }}
-          ListHeaderComponent={
-            <Body color="subtext" style={{ paddingTop: 4, paddingBottom: 8 }}>
-              {t('day_planner.select_routine')}
-            </Body>
-          }
-          renderItem={({ item }) => {
+        >
+          <Body color="subtext" style={{ paddingTop: 4, paddingBottom: 8 }}>
+            {t('day_planner.select_routine')}
+          </Body>
+          {routines.map((item) => {
             const isActive = item._id === currentRoutineId;
             return (
               <Pressable
+                key={item._id}
                 onPress={() => void handleSelect(item._id)}
                 style={{
                   flexDirection: 'row',
@@ -104,15 +102,10 @@ export function DayPlannerModal({
                 <Body style={{ color: isActive ? colors.primary : colors.text, fontWeight: isActive ? '700' : '500' }}>
                   {item.name}
                 </Body>
-                {isActive ? (
-                  <Body color="primary" style={{ fontWeight: '700' }}>
-                    OK
-                  </Body>
-                ) : null}
               </Pressable>
             );
-          }}
-        />
+          })}
+        </ScrollView>
       )}
     </Sheet>
   );
