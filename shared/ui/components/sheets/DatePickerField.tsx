@@ -75,9 +75,9 @@ export function DatePickerField({
             borderColor: colors.border,
             borderRadius: tokens.radius.md,
             backgroundColor: colors.inputBg,
-            paddingHorizontal: 12,
-            paddingVertical: 11,
-            minHeight: 44,
+            paddingHorizontal: 10,
+            paddingVertical: 2,
+            minHeight: 24,
             opacity: disabled ? 0.6 : 1,
           }}
           accessibilityRole="button"

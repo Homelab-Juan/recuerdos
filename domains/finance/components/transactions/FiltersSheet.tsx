@@ -8,6 +8,8 @@ import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { Input } from '@/shared/ui/components/Input';
+import { SHEET_FIELD_GAP } from '@/shared/ui/components/sheets/tokens';
+import { View } from 'react-native';
 import React from 'react';
 
 import { useAccountForm } from '../../hooks/useAccountForm';
@@ -264,18 +266,22 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
         </SheetSection>
 
         <SheetSection label={t('finance.filter_date_range')}>
-          <FieldRow>
-            <DatePickerField
-              label={t('finance.filter_min')}
-              value={local.dateFrom}
-              onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateFrom: dayKey }))}
-            />
-            <DatePickerField
-              label={t('finance.filter_max')}
-              value={local.dateTo}
-              onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateTo: dayKey }))}
-            />
-          </FieldRow>
+          <View style={{ flexDirection: 'row', gap: SHEET_FIELD_GAP + 2 }}>
+            <View style={{ flex: 1 }}>
+              <DatePickerField
+                placeholder={t('finance.filter_min')}
+                value={local.dateFrom}
+                onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateFrom: dayKey }))}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <DatePickerField
+                placeholder={t('finance.filter_max')}
+                value={local.dateTo}
+                onChange={(dayKey) => setLocal((prev) => ({ ...prev, dateTo: dayKey }))}
+              />
+            </View>
+          </View>
         </SheetSection>
 
         <SheetSection label={t('finance.filter_amount_range')}>
