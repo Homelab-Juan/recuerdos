@@ -1,6 +1,5 @@
 import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from '@/i18n';
-import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { Body, Button, EmptyState, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
@@ -32,15 +31,35 @@ function getAccountTypeLabel(type: string) {
 
 function AccountRow({
   account,
+  allAccounts,
   isShared,
   onPress,
   onShare,
 }: {
   account: DashboardAccountRow;
+  allAccounts: DashboardAccountRow[];
   isShared: boolean;
   onPress?: () => void;
   onShare: () => void;
 }) {
+  const isCredit = account.type === 'credit';
+  const creditLimit = (account as any).creditLimit;
+  const spent = isCredit && account.balance !== undefined ? Math.abs(account.balance) : 0;
+  const availableCredit = isCredit && creditLimit !== undefined
+    ? Math.max(0, creditLimit - spent)
+    : null;
+
+  const childCreditAccounts = allAccounts.filter(
+    (a) => (a as any).parentAccountId === account.accountId && a.type === 'credit',
+  );
+  const totalCreditDebt = childCreditAccounts.reduce(
+    (sum, a) => sum + Math.abs(a.balance ?? 0),
+    0,
+  );
+  const remainingAfterCredit = totalCreditDebt > 0
+    ? account.balance - totalCreditDebt
+    : null;
+
   const meta: { label: string; value: string; valueColor?: 'text' | 'subtext' | 'primary' | 'danger' | 'success' }[] = [
     { label: t('finance.account_type').toUpperCase(), value: getAccountTypeLabel(account.type ?? 'checking') },
   ];
@@ -61,7 +80,37 @@ function AccountRow({
         },
       ]}
       accessibilityLabel={account.name}
-    />
+    >
+      {isCredit && creditLimit !== undefined ? (
+        <View style={{ gap: 2, marginTop: 4 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Body color="subtext" style={{ fontSize: 12 }}>{t('finance.credit_limit')}</Body>
+            <Body style={{ fontSize: 12, fontWeight: '600' }}>{formatFinanceAmount(creditLimit)}</Body>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Body color="danger" style={{ fontSize: 12 }}>{t('finance.spent')}</Body>
+            <Body color="danger" style={{ fontSize: 12, fontWeight: '600' }}>{formatFinanceAmount(spent)}</Body>
+          </View>
+          {availableCredit !== null ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Body color="success" style={{ fontSize: 12 }}>{t('finance.available_credit')}</Body>
+              <Body color="success" style={{ fontSize: 12, fontWeight: '600' }}>{formatFinanceAmount(availableCredit)}</Body>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {!isCredit && remainingAfterCredit !== null ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+          <Body color="subtext" style={{ fontSize: 12 }}>{t('finance.available_after_credit')}</Body>
+          <Body
+            style={{ fontSize: 12, fontWeight: '600' }}
+            color={remainingAfterCredit >= 0 ? 'text' : 'danger'}
+          >
+            {formatFinanceAmount(remainingAfterCredit)}
+          </Body>
+        </View>
+      ) : null}
+    </DataCard>
   );
 }
 
@@ -137,6 +186,7 @@ export function AccountsScreen() {
               <AccountRow
                 key={account.accountId}
                 account={account}
+                allAccounts={accounts}
                 isShared={isShared}
                 onPress={isOwned ? () => openEditAccountModal(account) : undefined}
                 onShare={() => openShareModal(account)}
