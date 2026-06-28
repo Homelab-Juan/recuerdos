@@ -131,10 +131,6 @@ export function useHealthDashboard() {
     });
   });
 
-  const navigateToSettings = useCallback(() => {
-    router.push('/health/settings');
-  }, [router]);
-
   const showSetup = !setup?.isConfigured;
   const showDashboardLoading = !showSetup && dashboard === undefined;
   const showDashboardEmpty = !showSetup && dashboard === null;
@@ -162,7 +158,5 @@ export function useHealthDashboard() {
     handleLogEffects,
     handleLogMeasurements,
     handleCreateHealthMeasurement,
-    navigateToSettings,
-    navigateToHistory: () => router.push('/health/history'),
   };
 }

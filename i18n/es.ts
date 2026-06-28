@@ -178,7 +178,7 @@ const es = {
     settings: "Configuración",
     history_title: "Historial",
     history_requires_setup: "Completa la configuración de salud primero para gestionar el historial.",
-    history_tab_weights: "Pesos",
+    history_tab_weights: "Peso",
     history_tab_measurements: "Mediciones",
     history_tab_constants: "Constantes",
     history_tab_blood_pressure: "Tensión",

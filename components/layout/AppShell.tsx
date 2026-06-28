@@ -23,7 +23,7 @@ function BottomNavigation() {
   const pathname = usePathname();
   const router = useRouter();
 
-  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social') || pathname.startsWith('/workouts')) {
+  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social') || pathname.startsWith('/workouts') || pathname.startsWith('/health')) {
     return null;
   }
 

@@ -1,6 +1,6 @@
 import { useHealthSettings } from '@/domains/health/hooks/useHealthSettings';
 import { t } from '@/i18n';
-import { Body, ScreenHeader } from '@/shared/ui/components';
+import { Body } from '@/shared/ui/components';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { HealthSetupCard } from './components/setup/HealthSetupCard';
 import { View } from 'react-native';
@@ -42,7 +42,6 @@ export function HealthSettingsScreen() {
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']} padded={false} contentClassName="px-4 pt-4 pb-7">
       <Stack space={16}>
-        <ScreenHeader title={t('health.settings')} variant="title" />
         <HealthSetupCard
           currentWeight={currentWeight}
           onChangeCurrentWeight={setCurrentWeight}

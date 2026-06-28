@@ -1,5 +1,5 @@
-import { HealthDashboardScreen } from '@/domains/health';
+import { HealthScreen } from '@/domains/health';
 
 export default function HealthRoute() {
-  return <HealthDashboardScreen />;
+  return <HealthScreen />;
 }

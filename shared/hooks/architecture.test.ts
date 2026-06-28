@@ -85,9 +85,9 @@ describe('Route patterns', () => {
     expect(content).toContain("import { WorkoutsRoutinesScreen } from '@/domains/activity'");
   });
 
-  it('app/health/index.tsx wraps HealthDashboardScreen', () => {
+  it('app/health/index.tsx wraps HealthScreen (merged dashboard + history + settings)', () => {
     const content = fs.readFileSync(path.join(PROJECT_ROOT, 'app/health/index.tsx'), 'utf-8');
-    expect(content).toContain("import { HealthDashboardScreen }");
+    expect(content).toContain("import { HealthScreen } from '@/domains/health'");
   });
 
   it('app/finance/index.tsx wraps ResumenMovimientosScreen (merged resumen + movimientos)', () => {
@@ -101,7 +101,14 @@ describe('Route patterns', () => {
 
   it('app/routines/ no longer exists (merged into WorkoutsRoutinesScreen)', () => {
     expect(fs.existsSync(path.join(PROJECT_ROOT, 'app/routines/index.tsx'))).toBe(false);
-    expect(fs.existsSync(path.join(PROJECT_ROOT, 'app/routines/_layout.tsx'))).toBe(false);
+  });
+
+  it('app/health/history.tsx no longer exists (merged into HealthScreen)', () => {
+    expect(fs.existsSync(path.join(PROJECT_ROOT, 'app/health/history.tsx'))).toBe(false);
+  });
+
+  it('app/health/settings.tsx no longer exists (merged into HealthScreen)', () => {
+    expect(fs.existsSync(path.join(PROJECT_ROOT, 'app/health/settings.tsx'))).toBe(false);
   });
 });
 

@@ -1,6 +1,6 @@
 import { useHealthDashboard } from '@/domains/health/hooks/useHealthDashboard';
 import { t } from '@/i18n';
-import { Body, Button, EmptyState, ScreenHeader, ThemedCard, ThemedFrame } from '@/shared/ui/components';
+import { Body, Button, EmptyState, ThemedCard, ThemedFrame } from '@/shared/ui/components';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { Screen, Stack } from '@/shared/ui/layout';
@@ -18,7 +18,11 @@ function optionLabel(domain: 'medication' | 'effects' | 'measurements' | 'inject
   return t(`${domain}.${value}`);
 }
 
-export function HealthDashboardScreen() {
+type HealthDashboardScreenProps = {
+  onChangeTab?: (tab: number) => void;
+};
+
+export function HealthDashboardScreen({ onChangeTab }: HealthDashboardScreenProps) {
   const { colors } = useTheme();
   const {
     isLoading,
@@ -40,9 +44,10 @@ export function HealthDashboardScreen() {
     handleLogEffects,
     handleLogMeasurements,
     handleCreateHealthMeasurement,
-    navigateToSettings,
-    navigateToHistory,
   } = useHealthDashboard();
+
+  const navigateToHistory = onChangeTab ? () => onChangeTab(1) : () => {};
+  const navigateToSettings = onChangeTab ? () => onChangeTab(2) : () => {};
 
 
   useEffect(() => {
@@ -76,7 +81,6 @@ export function HealthDashboardScreen() {
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']} padded={false} contentClassName="px-4 pt-4 pb-7">
         <Stack space={16}>
-          <ScreenHeader title={t('tabs.health')} variant="title" />
           {showSetup ? (
             <EmptyState
               title={t('health.dashboard_empty_title')}

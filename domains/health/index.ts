@@ -1,3 +1,4 @@
+export { HealthScreen } from './HealthScreen';
 export { HealthDashboardScreen } from './HealthDashboardScreen';
 export { HealthSettingsScreen } from './HealthSettingsScreen';
 export { HealthHistoryScreen } from './HealthHistoryScreen';

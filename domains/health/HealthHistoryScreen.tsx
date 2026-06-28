@@ -6,7 +6,7 @@ import { toDayKey } from '@/shared/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, ScrollView, View } from 'react-native';
-import { Body, Card, EmptyState, ScreenHeader, ThemedCard } from '@/shared/ui/components';
+import { Body, Card, EmptyState, ThemedCard } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
 import {
@@ -25,7 +25,11 @@ import type { HealthHistoryTab } from './types/health.types';
 import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants';
 import { measurementCountLabel } from './healthFormatting';
 
-export function HealthHistoryScreen() {
+type HealthHistoryScreenProps = {
+  onChangeTab?: (tab: number) => void;
+};
+
+export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const router = useRouter();
   const todayKey = toDayKey(new Date());
   const setup = useCachedQuery(api["health/dashboard"].getSetupState, {});
@@ -140,7 +144,7 @@ export function HealthHistoryScreen() {
         <EmptyState
           title={t('health.history_requires_setup')}
           actionLabel={t('tabs.health')}
-          onAction={() => router.replace('/health')}
+          onAction={() => onChangeTab ? onChangeTab(0) : router.replace('/health')}
         />
       </View>
     );
@@ -257,7 +261,6 @@ export function HealthHistoryScreen() {
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }}
           keyboardShouldPersistTaps="handled"
         >
-          <ScreenHeader title={t('health.history_title')} variant="title" />
           <View>
             <ThemedCard>
               <Stack space={16}>
