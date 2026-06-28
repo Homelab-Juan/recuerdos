@@ -11,7 +11,7 @@ import {
     type AccessResolutionResult
 } from "../shared/social";
 import { findBilateralGrants, findGroupGrants, isGroupMember } from "../social/grantLookups";
-import { getFinanceAccounts, loadUserAccountOrdersFromVisibility, readAccountData } from "./accounts";
+import { getFinanceAccounts, readAccountData } from "./accounts";
 import { getFinanceCategories } from "./categories";
 import { getFinanceLoans } from "./loans";
 import { getFinanceSavings } from "./savings";
@@ -500,14 +500,12 @@ export const listVisibleAccounts = query({
     const userId = await requireAuth(ctx);
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = createScopeArgs(args);
-    const userOrders = await loadUserAccountOrdersFromVisibility(ctx, userId);
     if (scopeArgs.scope === "shared") {
       return (await getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs))
         .filter((account) => !account.isDeleted)
         .map((account) => ({
           id: account._id,
           groupId: account.groupId,
-          order: userOrders.get(account._id) ?? null,
           ...readAccountData(account),
         }));
     }
@@ -521,7 +519,6 @@ export const listVisibleAccounts = query({
       .map((account) => ({
         id: account._id,
         groupId: account.groupId,
-        order: userOrders.get(account._id) ?? null,
         ...readAccountData(account),
       }));
 

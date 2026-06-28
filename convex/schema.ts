@@ -561,15 +561,6 @@ const schema = defineSchema({
     .index("by_userId_type", ["userId", "type"])
     .index("by_parentAccountId", ["parentAccountId"]),
 
-  finance_account_orders: defineTable({
-    userId: v.id("users"),
-    accountId: v.id("finance_accounts"),
-    order: v.number(),
-  })
-    .index("by_userId", ["userId"])
-    .index("by_userId_accountId", ["userId", "accountId"])
-    .index("by_userId_order", ["userId", "order"]),
-
   finance_categories: defineTable({
     userId: v.id("users"),
     groupId: v.optional(v.id("finance_groups")),

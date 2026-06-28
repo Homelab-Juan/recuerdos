@@ -54,7 +54,7 @@ export const DEV_WIPE_CONFIRM_TOKEN = "DELETE_ALL_FINANCE_DATA";
  */
 export const listBudgets = query({
   args: {},
-  handler: async (ctx): Promise<Array<Doc<"finance_budgets"> & { isShared: boolean; sharedFrom?: Id<"users"> }>> => {
+  handler: async (ctx): Promise<Array<Doc<"finance_budgets"> & { isShared: boolean; sharedFrom?: Id<"users">; sharedFromName?: string }>> => {
     const userId = await requireAuth(ctx);
     const [ownedRows, sharedSnapshots] = await Promise.all([
       ctx.db
@@ -81,13 +81,25 @@ export const listBudgets = query({
     }
     // Filter out budgets the user already owns (a self-share is
     // possible but should not surface as "shared").
-    const sharedBudgets = Array.from(sharedBudgetsById.values())
-      .filter((b) => b.userId !== userId)
-      .map((b) => ({
-        ...b,
-        isShared: true as const,
-        sharedFrom: b.userId,
-      }));
+    const rawSharedBudgets = Array.from(sharedBudgetsById.values()).filter(
+      (b) => b.userId !== userId,
+    );
+
+    // Resolve owner names in a single parallel batch.
+    const ownerIds = [...new Set(rawSharedBudgets.map((b) => b.userId))];
+    const ownerDocs = await Promise.all(ownerIds.map((id) => ctx.db.get(id)));
+    const ownerNameById = new Map<Id<"users">, string>();
+    for (let i = 0; i < ownerIds.length; i++) {
+      const doc = ownerDocs[i];
+      if (doc) ownerNameById.set(ownerIds[i], doc.name ?? doc.email ?? ownerIds[i]);
+    }
+
+    const sharedBudgets = rawSharedBudgets.map((b) => ({
+      ...b,
+      isShared: true as const,
+      sharedFrom: b.userId,
+      sharedFromName: ownerNameById.get(b.userId),
+    }));
 
     return [...ownBudgets, ...sharedBudgets].sort(
       (a, b) => a.createdAt - b.createdAt || (a._id < b._id ? -1 : 1),
@@ -521,7 +533,6 @@ export const devWipeAllFinanceData = mutation({
     void userId;
 
     const tables: Array<
-      | "finance_account_orders"
       | "finance_accounts"
       | "finance_budget_rules"
       | "finance_budgets"
@@ -539,7 +550,6 @@ export const devWipeAllFinanceData = mutation({
       | "finance_stores"
       | "finance_transactions"
     > = [
-      "finance_account_orders",
       "finance_accounts",
       "finance_budget_rules",
       "finance_budgets",

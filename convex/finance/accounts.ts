@@ -120,28 +120,6 @@ async function requireOwnedAccount(
   return account;
 }
 
-async function loadUserAccountOrders(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-): Promise<Map<Id<"finance_accounts">, number>> {
-  const rows = await ctx.db
-    .query("finance_account_orders")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .take(MAX_SCOPED_QUERY_ROWS);
-  const map = new Map<Id<"finance_accounts">, number>();
-  for (const row of rows) {
-    map.set(row.accountId, row.order);
-  }
-  return map;
-}
-
-export async function loadUserAccountOrdersFromVisibility(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-): Promise<Map<Id<"finance_accounts">, number>> {
-  return loadUserAccountOrders(ctx, userId);
-}
-
 export function readAccountData(item: Doc<"finance_accounts">): FinanceAccountData {
   return {
     name: item.name,
@@ -211,13 +189,7 @@ export async function getFinanceAccounts(
   ]);
 
   const sharedAccounts = sharedSnapshots.flatMap((s) => (s.account ? [s.account] : []));
-  const allAccounts = dedupeById([...ownedRows, ...sharedAccounts]);
-  const userOrders = await loadUserAccountOrders(ctx, userId);
-  return allAccounts.sort((a, b) => {
-    const orderA = userOrders.get(a._id) ?? 999999;
-    const orderB = userOrders.get(b._id) ?? 999999;
-    return orderA - orderB;
-  });
+  return dedupeById([...ownedRows, ...sharedAccounts]);
 }
 
 export const createAccount = mutation({
@@ -286,13 +258,6 @@ export const createAccount = mutation({
     const name = normalizeName(args.name);
     const requestedInitialBalance = args.initialBalance ?? 0;
 
-    const existingAccountOrders = await ctx.db
-      .query("finance_account_orders")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .collect();
-    const maxOrder = existingAccountOrders.reduce((max, a) => Math.max(max, a.order), -1);
-    const order = maxOrder + 1;
-
     const id = await ctx.db.insert("finance_accounts", {
       userId,
       groupId: args.groupId,
@@ -312,12 +277,6 @@ export const createAccount = mutation({
       interestRate: args.interestRate,
       closingTime: args.closingTime,
       timezone: args.timezone,
-    });
-
-    await ctx.db.insert("finance_account_orders", {
-      userId,
-      accountId: id,
-      order,
     });
 
     if (requestedInitialBalance !== 0 && args.type !== "credit") {
@@ -493,29 +452,5 @@ export const listAccounts = query({
         groupId: item.groupId,
         ...readAccountData(item),
       }));
-  },
-});
-
-export const reorderAccounts = mutation({
-  args: {
-    accounts: v.array(v.object({ id: v.id("finance_accounts"), order: v.number() })),
-  },
-  handler: async (ctx, { accounts }) => {
-    const userId = await requireAuth(ctx);
-    for (const { id, order } of accounts) {
-      const existing = await ctx.db
-        .query("finance_account_orders")
-        .withIndex("by_userId_accountId", (q) => q.eq("userId", userId).eq("accountId", id))
-        .unique();
-      if (existing) {
-        await ctx.db.patch(existing._id, { order });
-      } else {
-        await ctx.db.insert("finance_account_orders", {
-          userId,
-          accountId: id,
-          order,
-        });
-      }
-    }
   },
 });
