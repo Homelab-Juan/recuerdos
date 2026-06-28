@@ -90,9 +90,13 @@ describe('Route patterns', () => {
     expect(content).toContain("import { HealthDashboardScreen }");
   });
 
-  it('app/finance/index.tsx wraps OverviewScreen', () => {
+  it('app/finance/index.tsx wraps ResumenMovimientosScreen (merged resumen + movimientos)', () => {
     const content = fs.readFileSync(path.join(PROJECT_ROOT, 'app/finance/index.tsx'), 'utf-8');
-    expect(content).toContain("import { OverviewScreen } from '@/domains/finance'");
+    expect(content).toContain("import { ResumenMovimientosScreen } from '@/domains/finance'");
+  });
+
+  it('app/finance/transactions.tsx no longer exists (merged into SwipeableTabs)', () => {
+    expect(fs.existsSync(path.join(PROJECT_ROOT, 'app/finance/transactions.tsx'))).toBe(false);
   });
 });
 

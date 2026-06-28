@@ -10,6 +10,7 @@ export { AccountsScreen } from './screens/AccountsScreen';
 export { LoanDetailScreen } from './screens/LoanDetailScreen';
 export { TransactionsScreen } from './screens/TransactionsScreen';
 export { OverviewScreen } from './screens/OverviewScreen';
+export { ResumenMovimientosScreen } from './screens/ResumenMovimientosScreen';
 export { BudgetScreen } from './screens/BudgetScreen';
 export { StoresScreen } from './screens/StoresScreen';
 export * from './types/finance.types';
