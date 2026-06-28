@@ -22,6 +22,7 @@ import {
   interpolateIndicator,
   TabHeaderLayout,
 } from '@/shared/ui/components/swipeableTabsUtils';
+import { BlurView } from 'expo-blur';
 
 // Re-export so callers can import from SwipeableTabs directly
 export { interpolateIndicator } from '@/shared/ui/components/swipeableTabsUtils';
@@ -232,13 +233,18 @@ function SwipeableTabsMain({
           isModern ? mStyles.tabBarContainer : vStyles.tabBarContainer,
           {
             borderColor: isModern ? colors.border : V.gold,
-            backgroundColor: isModern ? colors.background : V.creamLight,
+            backgroundColor: 'transparent',
           },
           tabBarContainerStyle,
         ]}
         onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}
         accessibilityRole="tablist"
       >
+        <BlurView
+          intensity={70}
+          tint={isModern ? 'systemMaterial' : 'light'}
+          style={StyleSheet.absoluteFill}
+        />
         {/* Animated active-tab sliding indicator line (outside ScrollView to avoid coordinate mismatch) */}
         {layouts.length === totalTabs && (
           <Animated.View
