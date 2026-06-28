@@ -13,12 +13,12 @@ function read(rel: string): string {
 }
 
 describe('financeUnifiedPresupuesto: file-content contracts', () => {
-  it('useBudgetActiveTab exports a hook with MMKV persistence', () => {
+  it('useBudgetActiveTab defaults to bubbles without MMKV persistence', () => {
     const src = read('domains/finance/hooks/useBudgetActiveTab.ts');
-    expect(src).toContain('getItem');
-    expect(src).toContain('setItem');
-    expect(src).toContain('finance:presupuesto:active-tab');
-    expect(src).toContain("return 'bubbles'");
+    // MMKV persistence intentionally removed for swipe-based design
+    expect(src).not.toContain('getItem');
+    expect(src).not.toContain('setItem');
+    expect(src).toContain("'bubbles'");
   });
 
   it('PillarListView implements the 2-level state machine (pillars / category-list)', () => {

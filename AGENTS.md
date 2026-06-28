@@ -302,7 +302,7 @@ Icon buttons for actions (edit, share, delete) inside DataCard. Always use the `
 />
 ```
 
-Tones: `'edit'` (pencil, edit), `'danger'` (trash, delete), `'neutral'` (share, info).
+Tones: `'edit'` (pencil, edit), `'danger'` (trash, delete), `'neutral'` (info), `'primary'` (share).
 
 - When only one action exists, keep the default `actionsDirection="column"`.
 - When two or more actions exist (e.g. edit + share, edit + delete), set `actionsDirection="row"`.
@@ -333,7 +333,7 @@ For **list-item cards** (transactions, accounts, categories, stores, history, wo
 - `amount` — "label + value" summary at the bottom of the card. Use for cards where the label context matters.
 - `trailing` — custom content in the header area (right side). Used when you need more than bold text (e.g. account name + amount + pending tag in transaction rows).
 - `shared={true}` — shows Users icon next to the title. Don't add a separate Share action if the item is shared.
-- `actions` — array of `{ icon, tone, onPress, accessibilityLabel }`. Renders as `IconButton` internally. Tones: `'edit'` (pencil), `'danger'` (trash), `'neutral'` (share/info).
+- `actions` — array of `{ icon, tone, onPress, accessibilityLabel }`. Renders as `IconButton` internally. Tones: `'edit'` (pencil), `'danger'` (trash), `'neutral'` (info), `'primary'` (share).
 - `children` — additional custom content below the built-in sections (e.g. credit details inside account cards, day-status buttons in injection cycle cards).
 - `onPress` — always present when the card is tappable (opens edit modal/navigation).
 - `badge` — pills with tone (`'success'`, `'danger'`, `'primary'`, `'neutral'`). Use sparingly (loans, status indicators).

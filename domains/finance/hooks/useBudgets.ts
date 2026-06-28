@@ -19,6 +19,7 @@ export type BudgetRow = {
   updatedAt: number;
   isShared: boolean;
   sharedFrom?: Id<'users'>;
+  sharedFromName?: string;
 };
 
 export function useBudgets(): {

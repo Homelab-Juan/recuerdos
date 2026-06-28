@@ -14,7 +14,7 @@
 // The "Mi presupuesto" default is shown as the default name in
 // the CreateBudgetModal prefill, localized at the call site.
 
-import { Body, Button, Micro } from '@/shared/ui/components';
+import { Body, Button, IconButton, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { useTheme } from '@/shared/ui/theme';
@@ -210,21 +210,17 @@ export function BudgetTabContent() {
 
   return (
     <View style={styles.container}>
-      <Body color="subtext" style={styles.headerHint}>
-        {active
-          ? t('finance.presupuesto_active_summary').replace('{name}', active.name)
-          : t('finance.no_active_budget')}
-      </Body>
-
+      <View style={styles.sectionHeader}>
+        <Button
+          variant="secondary"
+          label={`+ ${t('finance.budget_create')}`}
+          onPress={() => setCreateOpen(true)}
+          fullWidth={false}
+        />
+      </View>
       {isEmpty ? (
         <View style={styles.emptyState}>
           <Micro color="subtext">{t('finance.no_budgets')}</Micro>
-          <Button
-            variant="primary"
-            label={t('finance.budget_create')}
-            onPress={() => setCreateOpen(true)}
-            fullWidth={false}
-          />
         </View>
       ) : (
         <View style={styles.list}>
@@ -235,12 +231,13 @@ export function BudgetTabContent() {
               <DataCard
                 key={b._id}
                 title={b.name}
+                density="compact"
                 subtitle={
                   isActive
                     ? t('finance.budget_active_badge')
                     : isOwn
                       ? t('finance.budget_owned_by_you')
-                      : t('finance.budget_owned_by').replace('{name}', b.sharedFrom ?? '')
+                      : t('finance.budget_owned_by').replace('{name}', b.sharedFromName ?? b.sharedFrom ?? '')
                 }
                 trailing={
                   <Pressable
@@ -258,57 +255,60 @@ export function BudgetTabContent() {
                     )}
                   </Pressable>
                 }
-                actions={[
-                  {
-                    icon: <Edit2 size={16} />,
-                    onPress: () => setEditingBudget(b),
-                    accessibilityLabel: t('finance.budget_rename'),
-                  },
-                  {
-                    icon: <Copy size={16} />,
-                    onPress: () => handleDuplicate(b),
-                    accessibilityLabel: t('finance.budget_duplicate'),
-                  },
-                  ...(isOwn
-                    ? [
-                        {
-                          icon: <Share2 size={16} />,
-                          onPress: () => setSharingBudget(b),
-                          accessibilityLabel: t('finance.budget_share'),
-                        },
-                      ]
-                    : []),
-                  {
-                    icon: <Trash2 size={16} />,
-                    tone: 'danger' as const,
-                    onPress: () => {
-                      Alert.alert(
-                        t('finance.budget_archive'),
-                        t('finance.budget_archive_confirm'),
-                        [
-                          { text: t('common.cancel'), style: 'cancel' },
-                          {
-                            text: t('finance.budget_archive'),
-                            style: 'destructive',
-                            onPress: () => {
-                              setEditingBudget(b);
+              >
+                {/* Two rows of 2 actions each */}
+                <View style={styles.actionRows}>
+                  <View style={styles.actionRow}>
+                    <IconButton
+                      icon={<Edit2 size={16} />}
+                      tone="edit"
+                      onPress={() => setEditingBudget(b)}
+                      accessibilityLabel={t('finance.budget_rename')}
+                      style={styles.actionBtn}
+                    />
+                    <IconButton
+                      icon={<Copy size={16} />}
+                      tone="neutral"
+                      onPress={() => handleDuplicate(b)}
+                      accessibilityLabel={t('finance.budget_duplicate')}
+                      style={styles.actionBtn}
+                    />
+                  </View>
+                  <View style={styles.actionRow}>
+                    {isOwn && (
+                      <IconButton
+                        icon={<Share2 size={16} />}
+                        tone="primary"
+                        onPress={() => setSharingBudget(b)}
+                        accessibilityLabel={t('finance.budget_share')}
+                        style={styles.actionBtn}
+                      />
+                    )}
+                    <IconButton
+                      icon={<Trash2 size={16} />}
+                      tone="danger"
+                      onPress={() =>
+                        Alert.alert(
+                          t('finance.budget_archive'),
+                          t('finance.budget_archive_confirm'),
+                          [
+                            { text: t('common.cancel'), style: 'cancel' },
+                            {
+                              text: t('finance.budget_archive'),
+                              style: 'destructive',
+                              onPress: () => setEditingBudget(b),
                             },
-                          },
-                        ],
-                      );
-                    },
-                    accessibilityLabel: t('finance.budget_archive'),
-                  },
-                ]}
-              />
+                          ],
+                        )
+                      }
+                      accessibilityLabel={t('finance.budget_archive')}
+                      style={styles.actionBtn}
+                    />
+                  </View>
+                </View>
+              </DataCard>
             );
           })}
-          <Button
-            variant="primary"
-            label={t('finance.budget_create')}
-            onPress={() => setCreateOpen(true)}
-            fullWidth={false}
-          />
         </View>
       )}
 
@@ -336,11 +336,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     gap: 12,
   },
-  headerHint: {
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     paddingHorizontal: 8,
   },
   list: {
     gap: 10,
+  },
+  actionRows: {
+    gap: 4,
+    alignSelf: 'flex-end',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  actionBtn: {
+    width: 34,
+    height: 34,
   },
   emptyState: {
     paddingVertical: 24,
