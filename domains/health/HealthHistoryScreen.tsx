@@ -6,7 +6,7 @@ import { toDayKey } from '@/shared/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, ScrollView, View } from 'react-native';
-import { Body, Card, EmptyState, ThemedCard } from '@/shared/ui/components';
+import { Body, Card, EmptyState } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
 import {
@@ -261,13 +261,9 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }}
           keyboardShouldPersistTaps="handled"
         >
-          <View>
-            <ThemedCard>
-              <Stack space={16}>
-                <HealthHistoryTabs activeTab={activeTab} onSelectTab={setActiveTab} labels={tabLabels} tabs={visibleTabs} />
-                {renderTabContent()}
-              </Stack>
-            </ThemedCard>
+          <View style={{ gap: 12 }}>
+            <HealthHistoryTabs activeTab={activeTab} onSelectTab={setActiveTab} labels={tabLabels} tabs={visibleTabs} />
+            {renderTabContent()}
           </View>
         </ScrollView>
       </View>

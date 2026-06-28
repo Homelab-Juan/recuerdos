@@ -12,8 +12,8 @@ export const MAX_TRACKER_ROWS_HEALTH = 100;
 export const MAX_TRACKER_EVENT_ROWS_HEALTH = 300;
 export const INJECTION_CYCLE_LENGTH = 28;
 export const MEASUREMENT_FIELDS = ["body_fat", "waist", "hips", "chest", "arms", "thighs", "calves", "neck"] as const;
-export const SIDE_EFFECT_OPTIONS: string[] = [];
-export const MEDICATION_OPTIONS: string[] = [];
+export const SIDE_EFFECT_OPTIONS = ["nausea", "fatigue", "headache", "constipation", "diarrhea", "bloating", "none"] as const;
+export const MEDICATION_OPTIONS = ["mounjaro", "ozempic", "wegovy", "zepbound", "semaglutide", "tirzepatide", "none"] as const;
 
 // Finance domain
 export const TRANSACTION_KINDS = ["income", "expense", "transfer", "initial_balance"] as const;

@@ -30,7 +30,6 @@ export function HealthSettingsScreen() {
     handleSaveSetup,
   } = useHealthSettings();
 
-
   if (isLoading) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }}>

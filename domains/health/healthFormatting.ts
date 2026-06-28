@@ -7,15 +7,23 @@ export function optionLabel(domain: 'medication' | 'effects' | 'measurements' | 
 export function formatDate(dayKey: string): string {
   const d = new Date(`${dayKey}T12:00:00`);
   if (Number.isNaN(d.getTime())) return dayKey;
-  return d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
+  try {
+    return new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
+  } catch {
+    return dayKey;
+  }
 }
 
 export function formatDateTime(timestamp: number): string {
   const d = new Date(timestamp);
   if (Number.isNaN(d.getTime())) return '';
-  const datePart = d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
-  const timePart = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-  return `${datePart} - ${timePart}`;
+  try {
+    const datePart = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
+    const timePart = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    return `${datePart} - ${timePart}`;
+  } catch {
+    return '';
+  }
 }
 
 export function measurementCountLabel(count: number): string {

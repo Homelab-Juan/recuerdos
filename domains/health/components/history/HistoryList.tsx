@@ -49,6 +49,8 @@ export function HistoryList({
       {items.map((item) => (
         <DataCard
           key={item.id}
+          density="compact"
+          actionsDirection="row"
           title={item.title}
           subtitle={item.subtitle}
           meta={item.meta}

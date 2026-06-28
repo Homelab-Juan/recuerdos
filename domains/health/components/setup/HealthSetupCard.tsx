@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import { Body, Button, Card, Chip, Input } from '@/shared/ui/components';
+import { Body, Card, Chip, Input } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import React from 'react';
 import { View } from 'react-native';
@@ -23,8 +23,6 @@ type HealthSetupCardProps = {
   onSave: () => void;
   optionLabel: (domain: "medication" | "measurements", value: string) => string;
 };
-
-
 
 export function HealthSetupCard({
   currentWeight,
@@ -52,6 +50,7 @@ export function HealthSetupCard({
           label={`${t("health.current_weight")} (${t("common.unit_kg")})`}
           value={currentWeight}
           onChangeText={onChangeCurrentWeight}
+          onBlur={onSave}
           keyboardType="decimal-pad"
           placeholder="88"
         />
@@ -60,6 +59,7 @@ export function HealthSetupCard({
           label={t("health.daily_calorie_goal")}
           value={dailyCaloriesGoal}
           onChangeText={onChangeDailyCaloriesGoal}
+          onBlur={onSave}
           keyboardType="number-pad"
           placeholder="2000"
         />
@@ -68,6 +68,7 @@ export function HealthSetupCard({
           label={`${t("health.goal_weight")} (${t("common.unit_kg")})`}
           value={goalWeight}
           onChangeText={onChangeGoalWeight}
+          onBlur={onSave}
           keyboardType="decimal-pad"
           placeholder="50"
         />
@@ -76,7 +77,7 @@ export function HealthSetupCard({
           <Body>{t("health.medication")}</Body>
           <View className="flex-row flex-wrap gap-2">
             {medications.map((item) => (
-              <Chip key={item} selected={medication === item} onPress={() => onSelectMedication(item)}>
+              <Chip key={item} selected={medication === item} onPress={() => { onSelectMedication(item); onSave(); }}>
                 {optionLabel('medication', item)}
               </Chip>
             ))}
@@ -87,7 +88,7 @@ export function HealthSetupCard({
           <Body>{t("health.track_measurements")}</Body>
           <View className="flex-row flex-wrap gap-2">
             {availableMeasurements.map((field) => (
-              <Chip key={field} selected={measurementFields.includes(field)} onPress={() => onToggleMeasurementField(field)}>
+              <Chip key={field} selected={measurementFields.includes(field)} onPress={() => { onToggleMeasurementField(field); onSave(); }}>
                 {optionLabel('measurements', field)}
               </Chip>
             ))}
@@ -96,15 +97,12 @@ export function HealthSetupCard({
 
         <Input
           label={`${t("health.weekly_target")} (${t("common.unit_kg")}/${t("common.week")})`}
-        value={lossRate}
-        onChangeText={onChangeLossRate}
-        keyboardType="decimal-pad"
-        placeholder="0.5"
-      />
-
-        <View className="flex-row items-center justify-between">
-          <Button label={savingSetup ? `${t("common.save")}...` : t("common.save")} onPress={onSave} disabled={savingSetup} fullWidth={false} variant="edit" />
-        </View>
+          value={lossRate}
+          onChangeText={onChangeLossRate}
+          onBlur={onSave}
+          keyboardType="decimal-pad"
+          placeholder="0.5"
+        />
       </Stack>
     </Card>
   );

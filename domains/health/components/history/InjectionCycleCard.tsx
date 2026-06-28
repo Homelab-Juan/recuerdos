@@ -37,14 +37,20 @@ export function InjectionCycleCard({
   isTodayCycle = false,
 }: InjectionCycleCardProps) {
   const { colors, tokens } = useTheme();
-  const dateText = new Date(`${cycle.injection.dayKey}T12:00:00`).toLocaleDateString(undefined, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
+  const dateText = (() => {
+    try {
+      return new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' }).format(
+        new Date(`${cycle.injection.dayKey}T12:00:00`),
+      );
+    } catch {
+      return cycle.injection.dayKey;
+    }
+  })();
 
   return (
     <DataCard
+      density="compact"
+      actionsDirection="row"
       title={dateText}
       subtitle={optionLabel("medication", cycle.injection.medication)}
       meta={[

@@ -103,6 +103,7 @@ type DataCardProps = {
   leadingColor?: string;
   trailing?: React.ReactNode;
   actions?: DataCardAction[];
+  actionsDirection?: 'row' | 'column';
   density?: 'normal' | 'compact';
   onPress?: () => void;
   accessibilityLabel?: string;
@@ -144,6 +145,7 @@ export function DataCard({
   leadingColor,
   trailing,
   actions,
+  actionsDirection = 'column',
   density = 'normal',
   onPress,
   accessibilityLabel,
@@ -169,9 +171,9 @@ export function DataCard({
   const content = (
     <View
       style={{
-        paddingHorizontal: isCompact ? 12 : 14,
-        paddingVertical: isCompact ? 10 : 14,
-        gap: isCompact ? 8 : 12,
+        paddingHorizontal: isCompact ? 10 : 14,
+        paddingVertical: isCompact ? 8 : 14,
+        gap: isCompact ? 6 : 12,
       }}
     >
       <View className="flex-row flex-wrap items-center gap-3">
@@ -252,7 +254,7 @@ export function DataCard({
               </View>
             ) : null}
             {actions && actions.length > 0 ? (
-              <View style={{ flexDirection: 'column', gap: 4, flexShrink: 0, alignItems: 'center' }}>
+              <View style={{ flexDirection: actionsDirection, gap: 4, flexShrink: 0, alignItems: 'center' }}>
                 {actions.map((action, idx) => (
                   <IconButton
                     key={`${action.accessibilityLabel}-${idx}`}

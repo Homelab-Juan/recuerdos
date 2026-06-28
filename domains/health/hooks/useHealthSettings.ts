@@ -64,17 +64,15 @@ export function useHealthSettings() {
     const cw = parseLocalizedDecimal(currentWeight);
     const gw = parseLocalizedDecimal(goalWeight);
     const rate = parseLocalizedDecimal(lossRate);
-    const parsedDailyCaloriesGoal = dailyCaloriesGoal.trim()
-      ? Number.parseInt(dailyCaloriesGoal.trim(), 10)
+    const raw = dailyCaloriesGoal.trim();
+    const parsedDailyCaloriesGoal = raw
+      ? (() => {
+          const n = Number.parseInt(raw, 10);
+          return Number.isNaN(n) || n <= 0 ? null : n;
+        })()
       : null;
 
     if (Number.isNaN(cw) || Number.isNaN(gw) || Number.isNaN(rate)) return;
-    if (
-      parsedDailyCaloriesGoal !== null &&
-      (Number.isNaN(parsedDailyCaloriesGoal) || parsedDailyCaloriesGoal <= 0)
-    ) {
-      return;
-    }
 
     setSavingSetup(true);
     try {
