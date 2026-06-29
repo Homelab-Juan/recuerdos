@@ -782,6 +782,12 @@ const schema = defineSchema({
     // principal otherwise (the bank's interpretation).
     firstInstallmentOverride: v.optional(v.number()),
 
+    // When true, the first payment is interest-only even when
+    // startDate already aligns with paymentDay (bank adds an
+    // extra initial interest-only payment before the regular
+    // French schedule). Defaults to false/absent.
+    hasProrating: v.optional(v.boolean()),
+
     // shared
     recurringId: v.optional(v.id("finance_recurring")),
     counterpartyId: v.optional(v.id("users")),

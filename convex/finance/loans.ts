@@ -441,6 +441,10 @@ export const createLoan = mutation({
     // Useful when the bank applies a value-date lag or other
     // nuances that don't match the simple-interest formula.
     firstInstallmentOverride: v.optional(v.number()),
+    // When true, forces the prorated interest-only first payment
+    // even when startDate aligns with paymentDay (bank adds an
+    // extra initial payment). e.g. 96-month loan → 97 payments.
+    hasProrating: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -531,6 +535,7 @@ export const createLoan = mutation({
         ...(args.firstInstallmentOverride !== undefined
           ? { override: args.firstInstallmentOverride }
           : {}),
+        forceProrating: args.hasProrating === true,
       });
     const regularInstallment = ceilToCents(rawRegularInstallment);
     // The override, if set, is the exact bank amount — don't ceil
@@ -582,6 +587,9 @@ export const createLoan = mutation({
       // already the override-resolved value.
       ...(args.firstInstallmentOverride !== undefined
         ? { firstInstallmentOverride: args.firstInstallmentOverride }
+        : {}),
+      ...(args.hasProrating !== undefined
+        ? { hasProrating: args.hasProrating }
         : {}),
       // firstInstallmentConsumedAt is UNSET on creation — the cron
       // sets it on the first tick (see autoRecurring.ts).
@@ -659,6 +667,10 @@ export const updateLoan = mutation({
     //               TIN/365 × days value.
     //   number    → set the override to this positive amount.
     firstInstallmentOverride: v.optional(v.union(v.number(), v.null())),
+    // When true, the first payment is interest-only even when
+    // startDate aligns with paymentDay (extra initial payment).
+    // Optional — omit to leave the stored value unchanged.
+    hasProrating: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -681,7 +693,8 @@ export const updateLoan = mutation({
       args.termMonths !== undefined ||
       args.initialRate !== undefined ||
       args.paymentDay !== undefined ||
-      args.firstInstallmentOverride !== undefined;
+      args.firstInstallmentOverride !== undefined ||
+      args.hasProrating !== undefined;
 
     const nextStartDate = args.startDate ?? loan.startDate;
     ensureDayKey(nextStartDate);
@@ -750,6 +763,10 @@ export const updateLoan = mutation({
         ...(nextFirstInstallmentOverride !== undefined
           ? { override: nextFirstInstallmentOverride }
           : {}),
+        forceProrating:
+          args.hasProrating !== undefined
+            ? args.hasProrating
+            : loan.hasProrating === true,
       });
       regularInstallment = ceilToCents(rawRegularInstallment);
       firstInstallmentDayKey = rawFirstInstallmentDayKey;
@@ -803,6 +820,10 @@ export const updateLoan = mutation({
         ? nextFirstInstallmentOverride !== undefined
           ? { firstInstallmentOverride: nextFirstInstallmentOverride }
           : { firstInstallmentOverride: undefined }
+        : {}),
+      // Persist the hasProrating flag when the caller touched it.
+      ...(args.hasProrating !== undefined
+        ? { hasProrating: args.hasProrating }
         : {}),
       updatedAt: now,
     });

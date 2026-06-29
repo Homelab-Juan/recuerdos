@@ -542,6 +542,7 @@ const es = {
     loan_first_installment_helper: "Calculado por el motor ({days} días · TIN/365): {amount}. Modifícalo si tu banco aplica otro importe.",
     loan_first_installment_helper_saved: "Tu valor guardado. El motor calcula {engineAmount} ({days} días · TIN/365).",
     loan_first_installment_reset: "Restablecer",
+    loan_has_prorrating: "Primer mes solo intereses (cuota extra)",
     loan_current_installment: "Cuota actual",
     loan_remaining_principal: "Capital pendiente",
     loan_original_principal: "Principal original",

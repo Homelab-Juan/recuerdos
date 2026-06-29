@@ -266,6 +266,14 @@ export function proratedFirstInstallment(args: {
   termMonths: number;
   startDate: string;
   paymentDay: number;
+  /**
+   * When true, forces the prorated interest-only calculation even
+   * when startDate already aligns with paymentDay. This is used
+   * for banks that add an extra interest-only first payment
+   * regardless of date alignment (e.g. 96-month loan → 97
+   * payments, first is interest-only).
+   */
+  forceProrating?: boolean;
 }): { amount: number; firstInstallmentDayKey: string; regularInstallment: number } {
   const regularInstallment = frenchInstallment(
     args.principal,
@@ -273,7 +281,7 @@ export function proratedFirstInstallment(args: {
     args.termMonths,
   );
 
-  if (isSamePaymentDay(args.startDate, args.paymentDay)) {
+  if (!args.forceProrating && isSamePaymentDay(args.startDate, args.paymentDay)) {
     return {
       amount: regularInstallment,
       firstInstallmentDayKey: args.startDate,
@@ -335,6 +343,7 @@ export function resolveFirstInstallment(args: {
   startDate: string;
   paymentDay: number;
   override?: number;
+  forceProrating?: boolean;
 }): { amount: number; firstInstallmentDayKey: string; regularInstallment: number; isOverridden: boolean } {
   const base = proratedFirstInstallment({
     principal: args.principal,
@@ -342,6 +351,7 @@ export function resolveFirstInstallment(args: {
     termMonths: args.termMonths,
     startDate: args.startDate,
     paymentDay: args.paymentDay,
+    forceProrating: args.forceProrating,
   });
 
   if (args.override === undefined) {

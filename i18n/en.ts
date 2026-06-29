@@ -541,6 +541,7 @@ const en = {
     loan_first_installment_helper: "Computed by the engine ({days} days · TIN/365): {amount}. Edit if your bank uses a different amount.",
     loan_first_installment_helper_saved: "Your saved value. The engine computes {engineAmount} ({days} days · TIN/365).",
     loan_first_installment_reset: "Reset",
+    loan_has_prorrating: "First month interest-only (extra payment)",
     loan_current_installment: "Current installment",
     loan_remaining_principal: "Remaining principal",
     loan_original_principal: "Original principal",

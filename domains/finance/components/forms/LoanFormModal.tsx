@@ -13,7 +13,7 @@ import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
 import type { Id } from '@/convex/_generated/dataModel';
 import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, View, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, Switch, View, type TextStyle, type ViewStyle } from 'react-native';
 
 import type { CategoryPickerCategory } from '../../types/finance.types';
 
@@ -127,6 +127,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
         termMonths: term,
         startDate: form.startDate,
         paymentDay: day,
+        forceProrating: form.hasProrating,
       });
       const regular = frenchInstallment(principal, rate, term);
       const partialDays = prorated.firstInstallmentDayKey
@@ -142,7 +143,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
     } catch {
       return null;
     }
-  }, [form.principal, form.initialRate, form.termMonths, form.paymentDay, form.startDate]);
+  }, [form.principal, form.initialRate, form.termMonths, form.paymentDay, form.startDate, form.hasProrating]);
 
   const getTitle = () => {
     if (!form.isEditing) return t('finance.add_loan');
@@ -265,7 +266,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   //   to the engine's TIN/365 × days estimate and is user-editable
   //   for cases like value-date lag.
   const showMixedMonths = form.rateType === 'mixed';
-  const showProratedPreview = preview?.prorated === true;
+  const showProratedPreview = preview?.prorated === true || form.hasProrating;
 
   // The override input's displayed value:
   //   - When the user has typed (overrideTouched): the form's value.
@@ -451,6 +452,26 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
               editable={!isReadOnly}
             />
           </SheetSection>
+        </View>
+
+        <View style={cardStyle}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
+              <Body style={{ fontWeight: '600' }}>
+                {t('finance.loan_has_prorrating')}
+              </Body>
+            </View>
+            <Switch
+              value={form.hasProrating}
+              onValueChange={(v) => {
+                form.setHasProrating(v);
+                setPreviewTouched(true);
+              }}
+              disabled={isReadOnly}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={form.hasProrating ? colors.primary : colors.text}
+            />
+          </View>
         </View>
 
         <SheetSection label={t('finance.loan_type')} labelStyle={labelStyle}>

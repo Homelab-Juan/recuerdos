@@ -38,6 +38,8 @@ type LoanFormLoan = {
    * nuances. Leave blank to clear the stored override.
    */
   firstInstallmentOverride?: number;
+  /** When true, forces an extra interest-only first payment. */
+  hasProrating?: boolean;
 };
 
 export type UseLoanFormReturn = {
@@ -64,6 +66,10 @@ export type UseLoanFormReturn = {
   // calculation, OR clear an existing override on save when editing.
   firstInstallmentOverride: string;
   setFirstInstallmentOverride: (v: string) => void;
+  // When true, forces an extra interest-only first payment even
+  // when startDate aligns with paymentDay.
+  hasProrating: boolean;
+  setHasProrating: (v: boolean) => void;
   // shared
   accountId: Id<'finance_accounts'> | undefined;
   setAccountId: (v: Id<'finance_accounts'> | undefined) => void;
@@ -91,6 +97,7 @@ const INITIAL = {
   initialRate: '',
   mixedFixedMonths: '',
   firstInstallmentOverride: '',
+  hasProrating: false,
   accountId: undefined as Id<'finance_accounts'> | undefined,
   categoryId: undefined as Id<'finance_categories'> | undefined,
 };
@@ -113,6 +120,7 @@ export function useLoanForm(): UseLoanFormReturn {
   const [firstInstallmentOverride, setFirstInstallmentOverride] = useState(
     INITIAL.firstInstallmentOverride,
   );
+  const [hasProrating, setHasProrating] = useState(INITIAL.hasProrating);
   const [accountId, setAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL.accountId);
   const [categoryId, setCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL.categoryId);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +142,7 @@ export function useLoanForm(): UseLoanFormReturn {
     setInitialRate(INITIAL.initialRate);
     setMixedFixedMonths(INITIAL.mixedFixedMonths);
     setFirstInstallmentOverride(INITIAL.firstInstallmentOverride);
+    setHasProrating(INITIAL.hasProrating);
     setAccountId(INITIAL.accountId);
     setCategoryId(INITIAL.categoryId);
     setEditingLoanId(null);
@@ -163,6 +172,7 @@ export function useLoanForm(): UseLoanFormReturn {
         ? String(loan.firstInstallmentOverride)
         : '',
     );
+    setHasProrating(loan.hasProrating ?? false);
     setAccountId(loan.accountId);
     setCategoryId(loan.categoryId);
     setEditingLoanId(loan.loanId);
@@ -264,6 +274,7 @@ export function useLoanForm(): UseLoanFormReturn {
           : parsedOverride !== undefined
             ? { firstInstallmentOverride: parsedOverride }
             : {}),
+        ...(hasProrating ? { hasProrating: true } : {}),
       };
       if (editingLoanId) {
         await updateLoanMutation({ loanId: editingLoanId, ...baseArgs });
@@ -290,6 +301,7 @@ export function useLoanForm(): UseLoanFormReturn {
     initialRate,
     mixedFixedMonths,
     firstInstallmentOverride,
+    hasProrating,
     accountId,
     categoryId,
     editingLoanId,
@@ -315,6 +327,8 @@ export function useLoanForm(): UseLoanFormReturn {
     setMixedFixedMonths,
     firstInstallmentOverride,
     setFirstInstallmentOverride,
+    hasProrating,
+    setHasProrating,
     accountId,
     setAccountId,
     categoryId,
