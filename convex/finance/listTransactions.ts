@@ -1,6 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
 import { query } from "../_generated/server";
 import {
     getUserGroupIds,
@@ -8,16 +9,15 @@ import {
     requireGroupMembership,
     type FinanceScope
 } from "./scope";
+import { batchLoadSplitItems, expandSplits } from "./splitExpansion";
+import { MAX_LIST_TRANSACTIONS } from "./transactionHelpers";
 import {
-    listFinanceTransactionsInMonth,
     listAllFinanceTransactions,
+    listFinanceTransactionsInMonth,
     listSharedFinanceTransactions,
     type ExpandedLine,
     type FinanceTransactionKind,
 } from "./transactions";
-import { batchLoadSplitItems, expandSplits } from "./splitExpansion";
-import { MAX_LIST_TRANSACTIONS } from "./transactionHelpers";
-import type { Id } from "../_generated/dataModel";
 
 // ── Public row shape returned to the client. ──────────────────────────────
 //
@@ -242,7 +242,7 @@ export const paginatedListTransactions = query({
         .order("desc")
         .paginate(args.paginationOpts);
       const parents = result.page.filter((row) => !row.deletedAt);
-      const itemsByParent = await batchLoadSplitItems(ctx, parents.map((r) => r._id));
+      const itemsByParent = await batchLoadSplitItems(ctx, parents.filter((r) => r.isSplit).map((r) => r._id));
       const lines = expandSplits(parents, itemsByParent);
       return {
         page: lines.map(lineToRow),
@@ -259,7 +259,7 @@ export const paginatedListTransactions = query({
       .order("desc")
       .paginate(args.paginationOpts);
     const parents = result.page.filter((row) => !row.deletedAt);
-    const itemsByParent = await batchLoadSplitItems(ctx, parents.map((r) => r._id));
+    const itemsByParent = await batchLoadSplitItems(ctx, parents.filter((r) => r.isSplit).map((r) => r._id));
     const lines = expandSplits(parents, itemsByParent);
     return {
       page: lines.map(lineToRow),
@@ -302,7 +302,7 @@ export const listGroupTransactions = query({
     });
     if (parents.length === 0) return [];
 
-    const itemsByParent = await batchLoadSplitItems(ctx, parents.map((r) => r._id));
+    const itemsByParent = await batchLoadSplitItems(ctx, parents.filter((r) => r.isSplit).map((r) => r._id));
     const lines = expandSplits(parents, itemsByParent)
       .sort((a, b) => {
         const byTime = b.occurredAt - a.occurredAt;

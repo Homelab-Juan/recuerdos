@@ -1,6 +1,6 @@
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { ConvexError } from "convex/values";
 import {
     getScopedRows,
     matchesScope,
@@ -745,7 +745,7 @@ async function loadOwnedExpandedLinesInRange(
     .filter((doc) => !isDraftSplit(doc));
 
   if (ownedRows.length === 0) return [];
-  const itemsByParent = await batchLoadSplitItems(ctx, ownedRows.map((r) => r._id));
+  const itemsByParent = await batchLoadSplitItems(ctx, ownedRows.filter((r) => r.isSplit).map((r) => r._id));
   return expandSplits(
     ownedRows as unknown as ReadonlyArray<Doc<"finance_transactions">>,
     itemsByParent,
@@ -822,7 +822,7 @@ export async function listSharedFinanceTransactions(
   }
   if (deduped.length === 0) return [];
 
-  const itemsByParent = await batchLoadSplitItems(ctx, deduped.map((r) => r._id));
+  const itemsByParent = await batchLoadSplitItems(ctx, deduped.filter((r) => r.isSplit).map((r) => r._id));
   let lines = expandSplits(
     deduped as unknown as ReadonlyArray<Doc<"finance_transactions">>,
     itemsByParent,

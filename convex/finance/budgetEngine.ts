@@ -17,30 +17,29 @@
 // table; callers (UI hooks) subscribe via useQuery.
 
 import { v } from "convex/values";
+import type { Doc, Id } from "../_generated/dataModel";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { getUserGroupIds, type ScopeArgs } from "./scope";
 import {
-  type FinancePillar,
-  financePillarValidator,
-} from "./validators";
-import {
-  planMonthlyContribution,
-  realizedForRule,
-  type GoalAllocation,
+    planMonthlyContribution,
+    realizedForRule
 } from "./goalMath";
 import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
-import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
+import { getUserGroupIds, type ScopeArgs } from "./scope";
 import {
-  collectSharedDocs,
-  loadSharedFinanceSnapshots,
+    collectSharedDocs,
+    loadSharedFinanceSnapshots,
 } from "./sharedVisibility";
+import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 import { isBudgetedTransaction } from "./transactionHelpers";
 import {
-  loadUserVisibleAccountIds,
-  loadUserVisibleCategoryIds,
+    financePillarValidator,
+    type FinancePillar,
+} from "./validators";
+import {
+    loadUserVisibleAccountIds,
+    loadUserVisibleCategoryIds,
 } from "./visibilityLoader";
-import type { Doc, Id } from "../_generated/dataModel";
 
 // ── Public types ───────────────────────────────────────────────────────────
 
@@ -758,7 +757,7 @@ async function loadMonthTransactions(
   if (parents.length === 0) return [];
   const itemsByParent = await batchLoadSplitItems(
     ctx,
-    parents.map((r: Doc<"finance_transactions">) => r._id),
+    parents.filter((r: Doc<"finance_transactions">) => r.isSplit).map((r: Doc<"finance_transactions">) => r._id),
   );
   return expandSplits(parents, itemsByParent);
 }

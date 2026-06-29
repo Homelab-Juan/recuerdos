@@ -26,12 +26,12 @@
 // children contributes nothing — used as the "mid-edit, hide parent"
 // behaviour.
 
+import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { v } from "convex/values";
-import { AMOUNT_TOLERANCE, type FinanceTransactionKind } from "./transactionHelpers";
-import { goalAllocationsValidator, type FinancePillar } from "./validators";
 import type { GoalAllocation } from "./goalMath";
+import { AMOUNT_TOLERANCE, type FinanceTransactionKind } from "./transactionHelpers";
+import { type FinancePillar } from "./validators";
 
 export const MAX_SPLIT_ITEMS_PER_PARENT = 50;
 
@@ -99,20 +99,22 @@ export async function batchLoadSplitItems(
   parentIds: ReadonlyArray<Id<"finance_transactions">>,
 ): Promise<Map<Id<"finance_transactions">, Doc<"finance_split_items">[]>> {
   const out = new Map<Id<"finance_transactions">, Doc<"finance_split_items">[]>();
-  for (const parentId of parentIds) {
-    const items = await ctx.db
-      .query("finance_split_items")
-      .withIndex("by_transaction_order", (q) => q.eq("transactionId", parentId))
-      .take(MAX_SPLIT_ITEMS_PER_PARENT + 1);
-    if (items.length > MAX_SPLIT_ITEMS_PER_PARENT) {
-      // Defensive: the mutation cap should prevent this, but if a legacy
-      // write slipped through, truncate to the cap and log.
-      console.warn(
-        `LOG  [finance] splitItems_over_cap parentId=${parentId} count=${items.length}`,
-      );
-    }
-    out.set(parentId, items.slice(0, MAX_SPLIT_ITEMS_PER_PARENT));
-  }
+  await Promise.all(
+    parentIds.map(async (parentId) => {
+      const items = await ctx.db
+        .query("finance_split_items")
+        .withIndex("by_transaction_order", (q) => q.eq("transactionId", parentId))
+        .take(MAX_SPLIT_ITEMS_PER_PARENT + 1);
+      if (items.length > MAX_SPLIT_ITEMS_PER_PARENT) {
+        // Defensive: the mutation cap should prevent this, but if a legacy
+        // write slipped through, truncate to the cap and log.
+        console.warn(
+          `LOG  [finance] splitItems_over_cap parentId=${parentId} count=${items.length}`,
+        );
+      }
+      out.set(parentId, items.slice(0, MAX_SPLIT_ITEMS_PER_PARENT));
+    }),
+  );
   return out;
 }
 

@@ -31,17 +31,17 @@
 import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { getUserGroupIds, type ScopeArgs } from "./scope";
-import type { FinancePillar } from "./validators";
 import { planMonthlyContribution, realizedForRule } from "./goalMath";
 import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
+import { getUserGroupIds, type ScopeArgs } from "./scope";
+import {
+    collectSharedDocs,
+    loadSharedFinanceSnapshots,
+    type SharedFinanceSnapshot,
+} from "./sharedVisibility";
 import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 import { isBudgetedTransaction } from "./transactionHelpers";
-import {
-  collectSharedDocs,
-  loadSharedFinanceSnapshots,
-  type SharedFinanceSnapshot,
-} from "./sharedVisibility";
+import type { FinancePillar } from "./validators";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { enumerateMonths } from "./monthKeys";
@@ -910,7 +910,7 @@ async function loadAllTransactions(
   if (scoped.length === 0) return [];
   const itemsByParent = await batchLoadSplitItems(
     ctx,
-    scoped.map((r: Doc<"finance_transactions">) => r._id),
+    scoped.filter((r: Doc<"finance_transactions">) => r.isSplit).map((r: Doc<"finance_transactions">) => r._id),
   );
   return expandSplits(scoped, itemsByParent);
 }
