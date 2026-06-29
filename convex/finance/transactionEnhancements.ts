@@ -12,38 +12,38 @@
 // helper builds the transaction row directly.
 
 import { v } from "convex/values";
-import { mutation } from "./functions";
 import type { Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
-import { applyTransactionToCreditCardCycle, applyTransactionDiffToCycles } from "./cycleAccumulation";
+import { applyTransactionDiffToCycles, applyTransactionToCreditCardCycle } from "./cycleAccumulation";
+import { mutation } from "./functions";
 import {
-  getUserGroupIds,
-  normalizeScopeArgs,
-  requireGroupMembership,
-  type ScopeArgs,
+    validateGoalAllocations,
+    type GoalAllocation,
+    type GoalSnapshot,
+    type RuleSnapshot,
+} from "./goalMath";
+import {
+    getUserGroupIds,
+    normalizeScopeArgs,
+    requireGroupMembership,
+    type ScopeArgs,
 } from "./scope";
 import {
-  assertSameScope,
-  MAX_SCOPED_QUERY_ROWS,
-  type FinanceTransactionKind,
-  TRANSACTION_KIND_SET,
-  requireAccessibleAccount,
-  requireAccessibleCategory,
-  requireAccessibleStore,
-  requireOwnedLoan,
-  sanitizeTags,
-  normalizeExternalRef,
-  normalizeParticipants,
-  validateParticipants,
-  dayKeyToUtcMs,
+    assertSameScope,
+    dayKeyToUtcMs,
+    MAX_SCOPED_QUERY_ROWS,
+    normalizeExternalRef,
+    normalizeParticipants,
+    requireAccessibleAccount,
+    requireAccessibleCategory,
+    requireAccessibleStore,
+    requireOwnedLoan,
+    sanitizeTags,
+    TRANSACTION_KIND_SET,
+    validateParticipants,
+    type FinanceTransactionKind,
 } from "./transactionHelpers";
 import { goalAllocationsValidator, isValidHHMM } from "./validators";
-import {
-  validateGoalAllocations,
-  type GoalAllocation,
-  type RuleSnapshot,
-  type GoalSnapshot,
-} from "./goalMath";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

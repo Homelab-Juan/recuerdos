@@ -3,14 +3,14 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 import {
-  financePillarValidator,
-  goalAllocationsValidator,
-  recurringFrequencyValidator,
+    financePillarValidator,
+    goalAllocationsValidator,
+    recurringFrequencyValidator,
 } from "./finance/validators";
 import { entityRootValidator } from "./shared/social/validators";
 import {
-  workoutActiveEnergyDataValidator,
-  workoutHeartRateDataValidator,
+    workoutActiveEnergyDataValidator,
+    workoutHeartRateDataValidator,
 } from "./shared/workoutData";
 
 const healthWeightEventDataValidator = v.object({

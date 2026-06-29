@@ -22,41 +22,41 @@
 // happens to be today.
 
 import { ConvexError, v } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
-import { internalMutation, mutation } from "./functions";
-import { internal } from "../_generated/api";
 import { requireAuth } from "../authHelpers";
 import { ensureDayKey, toDayKey } from "../shared/dateUtils";
+import { internalMutation, mutation } from "./functions";
 import {
-  applyAmortization,
-  ceilToCents,
-  computeInterestBreakdown,
-  expectedPaymentsUpToNow,
-  findActiveTranche,
-  frenchInstallment,
-  mergeRealAndExpectedPayments,
-  RECONCILIATION_TOLERANCE_CENTS,
-  resolveFirstInstallment,
-  type InterestBreakdown,
-  type ReconciliationWarning,
-  type Tranche,
+    applyAmortization,
+    ceilToCents,
+    computeInterestBreakdown,
+    expectedPaymentsUpToNow,
+    findActiveTranche,
+    frenchInstallment,
+    mergeRealAndExpectedPayments,
+    RECONCILIATION_TOLERANCE_CENTS,
+    resolveFirstInstallment,
+    type InterestBreakdown,
+    type ReconciliationWarning,
+    type Tranche,
 } from "./loanMath";
 import { monthKeyFromDate, monthsInYear } from "./monthKeys";
 import {
-  collectSharedDocs,
-  loadSharedFinanceSnapshots,
-} from "./sharedVisibility";
-import {
-  getUserGroupIds,
-  normalizeScopeArgs,
-  requireGroupMembership,
-  type ScopeArgs,
+    getUserGroupIds,
+    normalizeScopeArgs,
+    requireGroupMembership,
+    type ScopeArgs,
 } from "./scope";
 import {
-  requireAccessibleAccount,
-  requireAccessibleCategory,
+    collectSharedDocs,
+    loadSharedFinanceSnapshots,
+} from "./sharedVisibility";
+import {
+    requireAccessibleAccount,
+    requireAccessibleCategory,
 } from "./transactionHelpers";
 
 const MAX_SCOPED_QUERY_ROWS = 300;

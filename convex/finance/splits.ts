@@ -24,21 +24,21 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
-import { mutation } from "./functions";
 import { requireAuth } from "../authHelpers";
+import { mutation } from "./functions";
 import { getUserGroupIds } from "./scope";
 import {
-  MAX_SCOPED_QUERY_ROWS,
-  requireAccessibleAccount,
-  requireAccessibleCategory,
-  type FinanceTransactionKind,
-} from "./transactionHelpers";
-import {
-  batchLoadSplitItems,
-  MAX_SPLIT_ITEMS_PER_PARENT,
-  validateSplitItemsShape,
-  type ExpandedLine,
+    batchLoadSplitItems,
+    MAX_SPLIT_ITEMS_PER_PARENT,
+    validateSplitItemsShape,
+    type ExpandedLine,
 } from "./splitExpansion";
+import {
+    MAX_SCOPED_QUERY_ROWS,
+    requireAccessibleAccount,
+    requireAccessibleCategory,
+    type FinanceTransactionKind,
+} from "./transactionHelpers";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -440,7 +440,6 @@ export const listSplitItemsForTransaction = query({
 });
 
 // Re-export the helper + ETag code for tests and the index file.
-export { MAX_SPLIT_ITEMS_PER_PARENT, batchLoadSplitItems };
-export type { ExpandedLine };
-export { SPLIT_CONFLICT_CODE };
-export type { SplitConflictData };
+export { batchLoadSplitItems, MAX_SPLIT_ITEMS_PER_PARENT, SPLIT_CONFLICT_CODE };
+export type { ExpandedLine, SplitConflictData };
+

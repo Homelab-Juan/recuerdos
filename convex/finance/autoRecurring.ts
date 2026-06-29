@@ -23,9 +23,9 @@
 // test advance time deterministically; production callers omit it.
 
 import { v } from "convex/values";
-import { internalMutation } from "./functions";
 import { toDayKey } from "../shared/dateUtils";
-import { getLastDayOfMonth, resolveDayOfMonth } from "./recurring";
+import { internalMutation } from "./functions";
+import { resolveDayOfMonth } from "./recurring";
 
 function isDueToday(
   r: { frequency: string; dayOfMonth: number; dayOfWeek?: number; daysOfMonth?: number[]; interval?: number; monthOfYear?: number; createdAt: number },

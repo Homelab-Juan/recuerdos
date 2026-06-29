@@ -16,32 +16,31 @@
 // active rule. Re-creating the same shape returns the existing id.
 
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { toDayKey } from "../shared/dateUtils";
 import {
-  getUserGroupIds,
-  normalizeScopeArgs,
-  requireGroupMembership,
-  type ScopeArgs,
+    enumerateMonths,
+    enumerateYearlyMonths,
+    validateMonthKeyShape
+} from "./monthKeys";
+import {
+    getUserGroupIds,
+    normalizeScopeArgs,
+    requireGroupMembership,
+    type ScopeArgs,
 } from "./scope";
 import {
-  financePillarValidator,
-  recurringFrequencyValidator,
-} from "./validators";
-import {
-  collectSharedDocs,
-  loadSharedFinanceSnapshots,
+    collectSharedDocs,
+    loadSharedFinanceSnapshots,
 } from "./sharedVisibility";
 import { assertUserCanWrite } from "./transactionHelpers";
-import { loadUserVisibleCategoryIds } from "./visibilityLoader";
 import {
-  enumerateMonths,
-  enumerateYearlyMonths,
-  shiftMonth,
-  validateMonthKeyShape,
-} from "./monthKeys";
+    financePillarValidator,
+    recurringFrequencyValidator,
+} from "./validators";
+import { loadUserVisibleCategoryIds } from "./visibilityLoader";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
 

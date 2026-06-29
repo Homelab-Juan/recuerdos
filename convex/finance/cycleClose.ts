@@ -119,13 +119,13 @@
 // branch handles both cases defensively.
 
 import { v } from "convex/values";
-import { internalAction, type MutationCtx } from "../_generated/server";
-import { internalMutation } from "./functions";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { internalAction, type MutationCtx } from "../_generated/server";
 import { computePaymentAtMs, dayKeyToUtcMsInTz } from "./billingCycles";
 import { findOrCreateCreditCardPaymentCategory } from "./creditCardPaymentCategory";
 import { openBillingCycle } from "./cycleOpen";
+import { internalMutation } from "./functions";
 
 /**
  * Shared helper: create the auto-generated payment transaction in

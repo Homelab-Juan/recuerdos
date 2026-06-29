@@ -3,10 +3,9 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getFinanceAccounts } from "./accounts";
-import { getMonthlyAmount } from "./recurring";
 import { getFinanceCategories } from "./categories";
 import { getFinanceLoans } from "./loans";
-import { getFinanceRecurring } from "./recurring";
+import { getFinanceRecurring, getMonthlyAmount } from "./recurring";
 import { getFinanceSavings } from "./savings";
 import { getUserGroupIds } from "./scope";
 import {
@@ -14,8 +13,7 @@ import {
     listAllFinanceTransactionsUpTo,
     listFinanceTransactionsInMonth,
     listFinanceTransactionsInMonthUpTo,
-    type FinanceTransactionData,
-    type FinanceTransactionKind,
+    type FinanceTransactionKind
 } from "./transactions";
 
 function parseMonthKey(monthKey: string): { year: number; month: number } {
