@@ -193,7 +193,12 @@ async function computeLoanMetricsForLoan(
           )
           .take(MAX_SCOPED_QUERY_ROWS)
       )
-        .filter((tx) => !tx.deletedAt && tx.kind === "expense")
+        .filter((tx) => {
+          if (tx.deletedAt || tx.kind !== "expense") return false;
+          const isProratedFirst = tx.dayKey === loan.firstInstallmentDayKey && loan.firstInstallmentDayKey !== loan.startDate;
+          if (isProratedFirst && tx.dayKey > opts.today) return false;
+          return true;
+        })
         .map((tx) => ({ dayKey: tx.dayKey, amount: tx.amount }))
     : [];
   const expectedPayments = expectedPaymentsUpToNow({
@@ -300,7 +305,7 @@ async function computeLoanMetricsForLoan(
   // already covers. The count is capped at zero so a
   // never-going-below-zero residual doesn't go negative.
   const hasProrated =
-    loan.firstInstallmentDayKey !== loan.startDate;
+    loan.firstInstallmentDayKey !== loan.startDate || loan.hasProrating === true;
   const totalInstallments =
     loan.termMonths + (hasProrated ? 1 : 0);
   const installmentsRemaining = Math.max(
@@ -633,6 +638,26 @@ export const createLoan = mutation({
     });
     await ctx.db.patch(loanId, { recurringId, updatedAt: now });
 
+    if (args.hasProrating) {
+      await ctx.db.insert("finance_transactions", {
+        userId,
+        groupId: args.groupId,
+        accountId: args.accountId,
+        categoryId: args.categoryId,
+        recurringId,
+        loanId,
+        name,
+        amount: firstInstallment,
+        kind: "expense",
+        dayKey: firstInstallmentDayKey,
+        occurredAt: now,
+        source: "auto",
+        deletedAt: undefined,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
     return { id: loanId, recurringId };
   },
 });
@@ -827,6 +852,72 @@ export const updateLoan = mutation({
         : {}),
       updatedAt: now,
     });
+
+    // ── Reconcile the eagerly-created prorated first-installment transaction ──
+    if (engineAffectingChanged && loan.recurringId) {
+      const oldDayKey = loan.firstInstallmentDayKey;
+      const newDayKey = firstInstallmentDayKey;
+      const newAmount = firstInstallment;
+      const today = toDayKey(new Date(now));
+
+      const newHasPratingValue = args.hasProrating !== undefined
+        ? args.hasProrating
+        : loan.hasProrating === true;
+      const oldHasProrated = oldDayKey !== loan.startDate || loan.hasProrating === true;
+      const newHasProrated = newDayKey !== loan.startDate || newHasPratingValue;
+      const hasProrated = oldHasProrated || newHasProrated;
+
+      if (!hasProrated) {
+        // Neither old nor new loan has prorating — nothing to reconcile.
+      } else if (oldDayKey === newDayKey) {
+        const existing = await ctx.db
+          .query("finance_transactions")
+          .withIndex("by_recurringId_dayKey", (q) =>
+            q.eq("recurringId", loan.recurringId!).eq("dayKey", newDayKey),
+          )
+          .first();
+        if (existing && existing.amount !== newAmount) {
+          await ctx.db.patch(existing._id, { amount: newAmount, updatedAt: now });
+        }
+      } else {
+        const existing = await ctx.db
+          .query("finance_transactions")
+          .withIndex("by_recurringId_dayKey", (q) =>
+            q.eq("recurringId", loan.recurringId!).eq("dayKey", oldDayKey),
+          )
+          .first();
+        if (existing) {
+          if (oldDayKey >= today) {
+            await ctx.db.patch(existing._id, {
+              dayKey: newDayKey,
+              amount: newAmount,
+              updatedAt: now,
+            });
+          }
+        } else if (newDayKey >= today) {
+          const recurring = await ctx.db.get(loan.recurringId!);
+          if (recurring) {
+            await ctx.db.insert("finance_transactions", {
+              userId,
+              groupId: loan.groupId,
+              accountId: recurring.accountId,
+              categoryId: recurring.categoryId,
+              recurringId: loan.recurringId!,
+              loanId: loan._id,
+              name: loan.name,
+              amount: newAmount,
+              kind: "expense",
+              dayKey: newDayKey,
+              occurredAt: now,
+              source: "auto",
+              deletedAt: undefined,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+        }
+      }
+    }
 
     // If a new account was given, validate + propagate. Shared
     // accounts are writable per design (e.g. a partner-shared

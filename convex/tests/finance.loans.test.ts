@@ -1949,3 +1949,314 @@ describe("finance.loans: getYearlyLoansProjection — combined mid-year rate rev
     expect(Math.abs(after!.currentInstallment - beforeInstallment)).toBeGreaterThan(0.5);
   });
 });
+
+// ── Eager prorated first-installment transaction ──────────────────────────
+//
+// Covers the eager-creation flow (createLoan inserts the prorated
+// transaction immediately) and the reconciliation block in updateLoan.
+// The cron's dedup must find the eagerly-created transaction and skip it.
+// The metrics layer must exclude the future prorated from merged payments
+// until its due date arrives, then include it after.
+
+describe("finance.loans: eager prorated first-installment transaction", () => {
+  it("createLoan with hasProrating inserts a prorated transaction at firstInstallmentDayKey", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const { id: loanId, recurringId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.createLoan, {
+        name: "Prorated",
+        accountId,
+        categoryId,
+        principal: 18_000,
+        startDate: "2026-01-15",
+        termMonths: 96,
+        paymentDay: 1,
+        rateType: "fixed",
+        initialRate: 5.49,
+        hasProrating: true,
+      });
+
+    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    expect(loan!.firstInstallmentConsumedAt).toBeUndefined();
+
+    const txRows = await t.run((ctx) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId", (q) => q.eq("recurringId", recurringId))
+        .collect(),
+    );
+    expect(txRows).toHaveLength(1);
+    expect(txRows[0].amount).toBeCloseTo(loan!.firstInstallment, 2);
+    expect(txRows[0].dayKey).toBe(loan!.firstInstallmentDayKey);
+    expect(txRows[0].kind).toBe("expense");
+    expect(txRows[0].source).toBe("auto");
+    expect(txRows[0].recurringId).toBe(recurringId);
+    expect(txRows[0].loanId).toBe(loanId);
+    expect(txRows[0].deletedAt).toBeUndefined();
+  });
+
+  it("createLoan without hasProrating does NOT insert an extra transaction", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const { recurringId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.createLoan, {
+        name: "No Prorate",
+        accountId,
+        categoryId,
+        principal: 18_000,
+        startDate: "2026-01-15",
+        termMonths: 96,
+        paymentDay: 1,
+        rateType: "fixed",
+        initialRate: 5.49,
+      });
+
+    const txRows = await t.run((ctx) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId", (q) => q.eq("recurringId", recurringId))
+        .collect(),
+    );
+    expect(txRows).toHaveLength(0);
+  });
+
+  it("cron dedup prevents a duplicate at the eagerly-created dayKey", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const { id: loanId, recurringId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.createLoan, {
+        name: "Prorated",
+        accountId,
+        categoryId,
+        principal: 10_000,
+        startDate: "2026-01-10",
+        termMonths: 60,
+        paymentDay: 15,
+        rateType: "fixed",
+        initialRate: 6,
+        hasProrating: true,
+      });
+
+    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const firstInstallmentDayKey = loan!.firstInstallmentDayKey;
+
+    // Cron tick on the exact day of the eagerly-created transaction.
+    const tick = dayKeyToMs(firstInstallmentDayKey);
+    await t.run(async (ctx) => {
+      await ctx.runMutation(
+        internal.finance.autoRecurring.processRecurringDueDates,
+        { _nowMs: tick },
+      );
+    });
+
+    const txRows = await t.run((ctx) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId", (q) => q.eq("recurringId", recurringId))
+        .collect(),
+    );
+    // Still only the eagerly-created one — cron dedup skipped.
+    expect(txRows).toHaveLength(1);
+    expect(txRows[0].amount).toBeCloseTo(loan!.firstInstallment, 2);
+  });
+
+  it("computeLoanMetricsForLoan excludes future prorated from merged payments, includes it after due date", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const { id: loanId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.createLoan, {
+        name: "Prorated",
+        accountId,
+        categoryId,
+        principal: 18_000,
+        startDate: "2026-01-15",
+        termMonths: 96,
+        paymentDay: 1,
+        rateType: "fixed",
+        initialRate: 5.49,
+        hasProrating: true,
+      });
+
+    const firstInstallment = (await t.run((ctx) => ctx.db.get(loanId)))!.firstInstallment;
+
+    // Before the firstInstallmentDayKey, the eagerly-created transaction is
+    // excluded from realPayments by the narrow filter.
+    vi.setSystemTime(new Date("2026-01-20T12:00:00Z"));
+    const detailBefore = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.loans.getLoanDetail, { loanId });
+    expect(detailBefore!.totalPaid).toBe(0);
+    expect(detailBefore!.installmentsRemaining).toBe(97);
+
+    // After the due date, the prorated transaction is included in merged payments.
+    vi.setSystemTime(new Date("2026-02-15T12:00:00Z"));
+    const detailAfter = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.loans.getLoanDetail, { loanId });
+    expect(detailAfter!.totalPaid).toBeCloseTo(firstInstallment, 2);
+  });
+
+  it("installmentsRemaining shows 96 after paying only the prorated first installment", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const { id: loanId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.createLoan, {
+        name: "Prorated",
+        accountId,
+        categoryId,
+        principal: 18_000,
+        startDate: "2026-01-15",
+        termMonths: 96,
+        paymentDay: 1,
+        rateType: "fixed",
+        initialRate: 5.49,
+        hasProrating: true,
+      });
+
+    // After the firstInstallmentDayKey, the eagerly-created prorated
+    // transaction is counted as 1 paid. Total = 96 + 1 = 97, minus 1
+    // paid = 96 remaining.
+    vi.setSystemTime(new Date("2026-02-15T12:00:00Z"));
+    const detail = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.loans.getLoanDetail, { loanId });
+    expect(detail!.installmentsRemaining).toBe(96);
+  });
+
+  it("updateLoan patches the prorated amount when engine-affecting fields change (same dayKey)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const { id: loanId, recurringId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.createLoan, {
+        name: "Prorated",
+        accountId,
+        categoryId,
+        principal: 18_000,
+        startDate: "2026-01-15",
+        termMonths: 96,
+        paymentDay: 1,
+        rateType: "fixed",
+        initialRate: 5.49,
+        hasProrating: true,
+      });
+
+    const before = await t.run((ctx) => ctx.db.get(loanId));
+    const beforeFirstInstallment = before!.firstInstallment;
+    const dayKey = before!.firstInstallmentDayKey;
+
+    // Read the eagerly-created transaction.
+    let txRows = await t.run((ctx) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId_dayKey", (q) =>
+          q.eq("recurringId", recurringId).eq("dayKey", dayKey),
+        )
+        .collect(),
+    );
+    expect(txRows).toHaveLength(1);
+    expect(txRows[0].amount).toBeCloseTo(beforeFirstInstallment, 2);
+
+    // Set time before the due date so the reconciliation block
+    // (oldDayKey >= today) treats it as future and patches it.
+    vi.setSystemTime(new Date("2026-01-20T12:00:00Z"));
+
+    // Update the rate (engine-affecting, same dayKey since startDate
+    // and paymentDay are unchanged).
+    await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.updateLoan, {
+        loanId,
+        initialRate: 6.0,
+      });
+
+    const after = await t.run((ctx) => ctx.db.get(loanId));
+    const afterFirstInstallment = after!.firstInstallment;
+    expect(afterFirstInstallment).not.toBeCloseTo(beforeFirstInstallment, 2);
+
+    // The transaction's amount should have been patched.
+    txRows = await t.run((ctx) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId_dayKey", (q) =>
+          q.eq("recurringId", recurringId).eq("dayKey", dayKey),
+        )
+        .collect(),
+    );
+    expect(txRows).toHaveLength(1);
+    expect(txRows[0].amount).toBeCloseTo(afterFirstInstallment, 2);
+  });
+
+  it("updateLoan moves the prorated transaction when firstInstallmentDayKey changes (different dayKey)", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const { id: loanId, recurringId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.createLoan, {
+        name: "Prorated",
+        accountId,
+        categoryId,
+        principal: 18_000,
+        startDate: "2026-01-15",
+        termMonths: 96,
+        paymentDay: 5,
+        rateType: "fixed",
+        initialRate: 5.49,
+        hasProrating: true,
+      });
+
+    const before = await t.run((ctx) => ctx.db.get(loanId));
+    const oldDayKey = before!.firstInstallmentDayKey;
+
+    // Set time before the due date so the reconciliation block
+    // treats the old transaction as future and moves it.
+    vi.setSystemTime(new Date("2026-01-20T12:00:00Z"));
+
+    // Move paymentDay from 5 to 1, which changes firstInstallmentDayKey.
+    await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.updateLoan, {
+        loanId,
+        paymentDay: 1,
+      });
+
+    const after = await t.run((ctx) => ctx.db.get(loanId));
+    const newDayKey = after!.firstInstallmentDayKey;
+    expect(newDayKey).not.toBe(oldDayKey);
+
+    // The old transaction should have been moved to the new dayKey.
+    const txAtNew = await t.run((ctx) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId_dayKey", (q) =>
+          q.eq("recurringId", recurringId).eq("dayKey", newDayKey),
+        )
+        .collect(),
+    );
+    expect(txAtNew).toHaveLength(1);
+    expect(txAtNew[0].amount).toBeCloseTo(after!.firstInstallment, 2);
+
+    // No transaction remains at the old dayKey.
+    const txAtOld = await t.run((ctx) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId_dayKey", (q) =>
+          q.eq("recurringId", recurringId).eq("dayKey", oldDayKey),
+        )
+        .collect(),
+    );
+    expect(txAtOld).toHaveLength(0);
+  });
+});
