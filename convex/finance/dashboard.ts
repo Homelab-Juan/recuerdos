@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { query } from "../_generated/server";
+import { query, type QueryCtx } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getFinanceAccounts } from "./accounts";
 import { getFinanceCategories } from "./categories";
@@ -8,6 +8,7 @@ import { getFinanceLoans } from "./loans";
 import { getFinanceRecurring, getMonthlyAmount } from "./recurring";
 import { getFinanceSavings } from "./savings";
 import { getUserGroupIds } from "./scope";
+import { isDraftSplit } from "./transactionHelpers";
 import {
     listAllFinanceTransactions,
     listAllFinanceTransactionsUpTo,
@@ -146,6 +147,90 @@ export function buildMovementByAccount(
     movement.set(tx.accountId, (movement.get(tx.accountId) ?? 0) + delta);
   }
   return movement;
+}
+
+/**
+ * Per-account net movement read from the maintained `finance_account_balances`
+ * ledger (kept in sync by the finance_transactions trigger) instead of scanning
+ * the transaction history. Mirrors `getAccountBalances`.
+ */
+async function loadMovementByAccount(
+  ctx: QueryCtx,
+  accountIds: ReadonlyArray<Id<"finance_accounts">>,
+): Promise<Map<Id<"finance_accounts">, number>> {
+  const movement = new Map<Id<"finance_accounts">, number>();
+  await Promise.all(
+    accountIds.map(async (accountId) => {
+      const row = await ctx.db
+        .query("finance_account_balances")
+        .withIndex("by_account", (q) => q.eq("accountId", accountId))
+        .unique();
+      movement.set(accountId, row?.movement ?? 0);
+    }),
+  );
+  return movement;
+}
+
+/**
+ * Total principal paid per loan, read via the `by_loanId` index so we touch only
+ * that loan's own transactions instead of the whole history. Equivalent to
+ * summing the expanded expense lines that carry `loanId`: a split parent
+ * inherits its `loanId` and its children sum back to the parent amount, so
+ * counting the parent amount once is exact.
+ */
+async function loadPaidByLoan(
+  ctx: QueryCtx,
+  loanIds: ReadonlyArray<Id<"finance_loans">>,
+): Promise<Map<Id<"finance_loans">, number>> {
+  const paid = new Map<Id<"finance_loans">, number>();
+  await Promise.all(
+    loanIds.map(async (loanId) => {
+      let total = 0;
+      const rows = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_loanId", (q) => q.eq("loanId", loanId))
+        .collect();
+      for (const tx of rows) {
+        if (tx.deletedAt) continue;
+        if (tx.kind !== "expense") continue;
+        if (isDraftSplit(tx)) continue;
+        total += tx.amount;
+      }
+      paid.set(loanId, total);
+    }),
+  );
+  return paid;
+}
+
+/**
+ * Total saved per legacy saving, read via the `by_savingId` index. The
+ * dashboard's savings widget shows `finance_savings` rows; split items only
+ * reference `finance_goals`, so a saving's total comes solely from whole
+ * (non-split) expense transactions that link to it.
+ */
+async function loadSavedBySaving(
+  ctx: QueryCtx,
+  savingIds: ReadonlyArray<Id<"finance_savings">>,
+): Promise<Map<Id<"finance_savings">, number>> {
+  const saved = new Map<Id<"finance_savings">, number>();
+  await Promise.all(
+    savingIds.map(async (savingId) => {
+      let total = 0;
+      const rows = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_savingId", (q) => q.eq("savingId", savingId))
+        .collect();
+      for (const tx of rows) {
+        if (tx.deletedAt) continue;
+        if (tx.kind !== "expense") continue;
+        if (tx.isSplit === true) continue;
+        if (isDraftSplit(tx)) continue;
+        total += tx.amount;
+      }
+      saved.set(savingId, total);
+    }),
+  );
+  return saved;
 }
 
 export const getMonthlySummary = query({
@@ -393,11 +478,10 @@ export const getFinanceDashboard = query({
 
     const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
 
-    const [categories, monthTransactions, allTransactions, accountDocs, loanDocs, savingDocs, recurringDocs] =
+    const [categories, monthTransactions, accountDocs, loanDocs, savingDocs, recurringDocs] =
       await Promise.all([
         getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
         listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey),
-        listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs),
         getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
         getFinanceLoans(ctx, userId, userGroupIds, scopeArgs),
         getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
@@ -439,7 +523,13 @@ export const getFinanceDashboard = query({
     };
 
     const activeAccounts = accountDocs.filter((item) => !item.isDeleted);
-    const movementByAccount = buildMovementByAccount(allTransactions);
+    const activeLoanDocs = loanDocs.filter((loan) => !loan.isDeleted);
+    const activeSavingDocs = savingDocs.filter((saving) => !saving.isDeleted);
+    const [movementByAccount, paidByLoan, savedBySaving] = await Promise.all([
+      loadMovementByAccount(ctx, activeAccounts.map((a) => a._id)),
+      loadPaidByLoan(ctx, activeLoanDocs.map((l) => l._id)),
+      loadSavedBySaving(ctx, activeSavingDocs.map((s) => s._id)),
+    ]);
     const accountRows = activeAccounts.map((account) => {
       const movement = movementByAccount.get(account._id) ?? 0;
       return {
@@ -486,58 +576,41 @@ export const getFinanceDashboard = query({
       accounts: accountRows,
     };
 
-    const paidByLoan = new Map<Id<"finance_loans">, number>();
-    for (const tx of allTransactions) {
-      if (tx.kind !== "expense" || !tx.loanId) continue;
-      paidByLoan.set(tx.loanId, (paidByLoan.get(tx.loanId) ?? 0) + tx.amount);
-    }
-
     const loans = {
       currency: "EUR",
-      loans: loanDocs
-        .filter((loan) => !loan.isDeleted)
-        .map((loan) => {
-          const totalPaid = paidByLoan.get(loan._id) ?? 0;
-          // v2 schema no longer stores the "original" principal; it
-          // is reconstructible as the sum of paid + remaining.
-          const originalPrincipal = loan.remainingPrincipal + totalPaid;
-          const remainingPrincipal = loan.remainingPrincipal;
-          return {
-            loanId: loan._id,
-            name: loan.name,
-            principal: originalPrincipal,
-            interestRate: loan.initialRate,
-            termMonths: loan.termMonths,
-            startDate: loan.startDate,
-            type: loan.rateType,
-            totalPaid,
-            remainingPrincipal,
-            progress: originalPrincipal <= 0 ? 0 : Math.min(totalPaid / originalPrincipal, 1),
-          };
-        }),
+      loans: activeLoanDocs.map((loan) => {
+        const totalPaid = paidByLoan.get(loan._id) ?? 0;
+        // v2 schema no longer stores the "original" principal; it
+        // is reconstructible as the sum of paid + remaining.
+        const originalPrincipal = loan.remainingPrincipal + totalPaid;
+        const remainingPrincipal = loan.remainingPrincipal;
+        return {
+          loanId: loan._id,
+          name: loan.name,
+          principal: originalPrincipal,
+          interestRate: loan.initialRate,
+          termMonths: loan.termMonths,
+          startDate: loan.startDate,
+          type: loan.rateType,
+          totalPaid,
+          remainingPrincipal,
+          progress: originalPrincipal <= 0 ? 0 : Math.min(totalPaid / originalPrincipal, 1),
+        };
+      }),
     };
 
-    const savingsByGoal = new Map<string, number>();
-    for (const tx of allTransactions) {
-      if (tx.kind !== "expense" || !tx.savingId) continue;
-      const key = tx.savingId as unknown as string;
-      savingsByGoal.set(key, (savingsByGoal.get(key) ?? 0) + tx.amount);
-    }
-
-    const savings = savingDocs
-      .filter((saving) => !saving.isDeleted)
-      .map((saving) => {
-        const totalSaved = savingsByGoal.get(saving._id as unknown as string) ?? 0;
-        return {
-          savingId: saving._id,
-          name: saving.name,
-          targetAmount: saving.targetAmount,
-          targetDate: saving.targetDate,
-          totalSaved,
-          remaining: Math.max(saving.targetAmount - totalSaved, 0),
-          progress: saving.targetAmount > 0 ? Math.min(totalSaved / saving.targetAmount, 1) : 0,
-        };
-      });
+    const savings = activeSavingDocs.map((saving) => {
+      const totalSaved = savedBySaving.get(saving._id) ?? 0;
+      return {
+        savingId: saving._id,
+        name: saving.name,
+        targetAmount: saving.targetAmount,
+        targetDate: saving.targetDate,
+        totalSaved,
+        remaining: Math.max(saving.targetAmount - totalSaved, 0),
+        progress: saving.targetAmount > 0 ? Math.min(totalSaved / saving.targetAmount, 1) : 0,
+      };
+    });
 
     const activeLoans = loanDocs.filter((loan) => !loan.isDeleted);
     const loansTotalRemaining = activeLoans.reduce(
