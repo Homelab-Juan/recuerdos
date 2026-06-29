@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 
 import { devFinanceLog } from '../devLog';
 import { useFinanceScope } from './useFinanceScope';
@@ -23,18 +23,13 @@ export function useFinanceDashboard(monthKey?: string) {
     monthKey: resolvedMonthKey,
     ...scopeQueryParams,
   });
-  const breakdown = useCachedQuery(api["finance/dashboard"].getCategoryBreakdown, {
-    monthKey: resolvedMonthKey,
-    ...scopeQueryParams,
-  });
 
-  const isLoading = dashboard === undefined || breakdown === undefined;
+  const isLoading = dashboard === undefined;
 
   if (__DEV__) {
     devFinanceLog('dashboard_query', {
       monthKey: resolvedMonthKey,
       hasDashboard: dashboard !== undefined,
-      hasBreakdown: breakdown !== undefined,
     });
   }
 
@@ -42,6 +37,5 @@ export function useFinanceDashboard(monthKey?: string) {
     isLoading,
     monthKey: resolvedMonthKey,
     dashboard,
-    breakdown,
   };
 }
