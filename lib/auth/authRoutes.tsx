@@ -28,7 +28,7 @@ export function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
         </View>
       </AuthLoading>
       <Authenticated>
-        <Redirect href="/workouts" />
+        <Redirect href="/" />
       </Authenticated>
       <Unauthenticated>{children}</Unauthenticated>
     </>
