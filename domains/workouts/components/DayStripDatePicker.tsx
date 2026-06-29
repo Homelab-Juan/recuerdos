@@ -7,9 +7,9 @@ import { DayCard } from './DayCard';
 const CARD_WIDTH = 54;
 const CARD_GAP = 7;
 const CARD_STRIDE = CARD_WIDTH + CARD_GAP;
-const INITIAL_PAST_DAYS = 365;
+const INITIAL_PAST_DAYS = 14;
 const FUTURE_DAYS = 7;
-const PREPEND_CHUNK_DAYS = 30;
+const PREPEND_CHUNK_DAYS = 14;
 
 function shiftDays(date: Date, days: number): Date {
   const next = new Date(date);
@@ -33,6 +33,7 @@ export type DayStripDatePickerProps = {
   workoutDoneByDayKey: Record<string, boolean>;
   onSelectDay: (key: string) => void;
   onTodayPress?: () => void;
+  onExtendPast?: () => void;
 };
 
 export function DayStripDatePicker({
@@ -41,6 +42,7 @@ export function DayStripDatePicker({
   workoutDoneByDayKey,
   onSelectDay,
   onTodayPress,
+  onExtendPast,
 }: DayStripDatePickerProps) {
   const todayKey = getTodayKey();
   const [dates, setDates] = useState<Date[]>(() => {
@@ -83,6 +85,7 @@ export function DayStripDatePicker({
 
     isPrependingRef.current = true;
     const newDates = makeDateRange(shiftDays(firstDate, -PREPEND_CHUNK_DAYS), shiftDays(firstDate, -1));
+    onExtendPast?.();
 
     setDates((prev) => [...newDates, ...prev]);
     setVisibleStartIndex((prev) => {
@@ -93,7 +96,7 @@ export function DayStripDatePicker({
       });
       return next;
     });
-  }, []);
+  }, [onExtendPast]);
 
   const prependRef = useRef(prependPastDates);
   useEffect(() => {

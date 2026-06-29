@@ -39,7 +39,7 @@ function collectMonthKeys(startKey: string, endKey: string): string[] {
  * The caller (Workouts component) owns only UI-navigation state: weekOffset,
  * selectedDayKey, and plannerVisible.  Everything else lives here.
  */
-export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _weekOffset = 0) {
+export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _weekOffset = 0, pastDays = 14) {
   // ── Latency probes ──────────────────────────────────────────────────────
   const dayOpenTimeRef = useRef<number | null>(Date.now());
   const prevSessionRequestTimeRef = useRef<number | null>(null);
@@ -79,11 +79,10 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     plannerVisible ? {} : 'skip',
   );
 
-  // Cover the full day strip (365 past + 7 future) so achievement tier
-  // badges render correctly for all visible days, not just the current week.
-  // Computed once outside render — same calendar day won't cause re-subscriptions.
+  // Cover the visible day strip (lazy: pastDays back + 7 future). Older days
+  // load on demand as the user scrolls the strip, instead of a full year.
   const today = new Date();
-  const stripStartKey = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 365));
+  const stripStartKey = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - pastDays));
   const stripEndKey   = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7));
 
   const weekVolume = useCachedQuery(api.workout.workoutLogs.getVolumeForRange, {

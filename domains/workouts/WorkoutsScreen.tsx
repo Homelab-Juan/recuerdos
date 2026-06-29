@@ -32,8 +32,10 @@ export function WorkoutsScreen() {
   const [plannerVisible, setPlannerVisible] = useState(false);
   const [todayKey, setTodayKey] = useState(() => getTodayKey());
   const [stepsGoalEditValue, setStepsGoalEditValue] = useState('');
+  const [pastDays, setPastDays] = useState(14);
 
   const weekOffset = useMemo(() => getWeekOffsetFromDayKey(selectedDayKey), [selectedDayKey]);
+  const extendPast = useCallback(() => setPastDays((prev) => prev + 14), []);
 
   const {
     isLoading,
@@ -63,7 +65,7 @@ export function WorkoutsScreen() {
     handleAssignRoutine,
     handleUnassignDay,
     resetDayOpenProbe,
-  } = useWorkoutDay(selectedDayKey, plannerVisible, weekOffset);
+  } = useWorkoutDay(selectedDayKey, plannerVisible, weekOffset, pastDays);
 
   useEffect(() => {
     const syncCurrentDay = () => {
@@ -114,6 +116,7 @@ export function WorkoutsScreen() {
             workoutDoneByDayKey={workoutDoneByDayKey}
             onSelectDay={handleSelectDay}
             onTodayPress={goToToday}
+            onExtendPast={extendPast}
           />
 
           {editingStepsGoal ? (
