@@ -651,20 +651,23 @@ export async function listAllFinanceTransactions(
   scopeArgs: ScopeArgs,
 ): Promise<ExpandedLine[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
-  if (normalizedScope.scope === "shared") {
-    return await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
-  }
 
   const now = new Date();
   const startYear = now.getUTCFullYear() - 5;
   const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
   const endMsExclusive = Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
 
+  if (normalizedScope.scope === "shared") {
+    const lines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
+    return lines.filter((line) => line.occurredAt >= startMs && line.occurredAt < endMsExclusive);
+  }
+
   const [ownedLines, sharedLines] = await Promise.all([
     loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, startMs, endMsExclusive),
     listSharedFinanceTransactions(ctx, userId, scopeArgs, {}),
   ]);
-  return mergeAndDedupeLines(ownedLines, sharedLines);
+  const merged = mergeAndDedupeLines(ownedLines, sharedLines);
+  return merged.filter((line) => line.occurredAt >= startMs && line.occurredAt < endMsExclusive);
 }
 
 export async function listFinanceTransactionsInMonthUpTo(
@@ -676,18 +679,20 @@ export async function listFinanceTransactionsInMonthUpTo(
   endMsExclusive: number,
 ): Promise<ExpandedLine[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
-  if (normalizedScope.scope === "shared") {
-    return await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
-  }
-
   const monthRange = getMonthRange(monthKey);
   const effectiveEnd = Math.min(monthRange.endMsExclusive, endMsExclusive);
+
+  if (normalizedScope.scope === "shared") {
+    const lines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
+    return lines.filter((line) => line.occurredAt < effectiveEnd);
+  }
 
   const [ownedLines, sharedLines] = await Promise.all([
     loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, monthRange.startMs, effectiveEnd),
     listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey }),
   ]);
-  return mergeAndDedupeLines(ownedLines, sharedLines);
+  const merged = mergeAndDedupeLines(ownedLines, sharedLines);
+  return merged.filter((line) => line.occurredAt < effectiveEnd);
 }
 
 export async function listAllFinanceTransactionsUpTo(
@@ -698,19 +703,22 @@ export async function listAllFinanceTransactionsUpTo(
   endMsExclusive: number,
 ): Promise<ExpandedLine[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
-  if (normalizedScope.scope === "shared") {
-    return await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
-  }
 
   const endDate = new Date(endMsExclusive);
   const startYear = endDate.getUTCFullYear() - 5;
   const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
 
+  if (normalizedScope.scope === "shared") {
+    const lines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
+    return lines.filter((line) => line.occurredAt >= startMs && line.occurredAt < endMsExclusive);
+  }
+
   const [ownedLines, sharedLines] = await Promise.all([
     loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, startMs, endMsExclusive),
     listSharedFinanceTransactions(ctx, userId, scopeArgs, {}),
   ]);
-  return mergeAndDedupeLines(ownedLines, sharedLines);
+  const merged = mergeAndDedupeLines(ownedLines, sharedLines);
+  return merged.filter((line) => line.occurredAt >= startMs && line.occurredAt < endMsExclusive);
 }
 
 async function loadOwnedExpandedLinesInRange(

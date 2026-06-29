@@ -10,11 +10,11 @@ import { getFinanceSavings } from "./savings";
 import { getUserGroupIds } from "./scope";
 import { isDraftSplit } from "./transactionHelpers";
 import {
-    listAllFinanceTransactions,
-    listAllFinanceTransactionsUpTo,
-    listFinanceTransactionsInMonth,
-    listFinanceTransactionsInMonthUpTo,
-    type FinanceTransactionKind
+  listAllFinanceTransactions,
+  listAllFinanceTransactionsUpTo,
+  listFinanceTransactionsInMonth,
+  listFinanceTransactionsInMonthUpTo,
+  type FinanceTransactionKind
 } from "./transactions";
 
 function parseMonthKey(monthKey: string): { year: number; month: number } {
@@ -652,15 +652,21 @@ export const getFinanceDashboard = query({
       if (r.kind === 'income') effectiveIncome += monthly;
       if (r.kind === 'expense') effectiveExpense += monthly;
     }
+    const monthLoanPaid = new Set<Id<"finance_loans">>();
+    for (const tx of monthTransactions) {
+      if (tx.kind === "expense" && tx.loanId) {
+        monthLoanPaid.add(tx.loanId);
+      }
+    }
     for (const loan of activeLoans) {
-      if (!paidByLoan.has(loan._id)) effectiveExpense += loan.currentInstallment;
+      if (!monthLoanPaid.has(loan._id)) effectiveExpense += loan.currentInstallment;
     }
 
     const summaryWithEffective = {
       ...summary,
       effectiveIncome,
       effectiveExpense,
-      effectiveFijos: recurringEffectiveCost,
+      effectiveFijos: recurringEffectiveCost + loansTotalMonthlyPayment,
       effectiveNetBalance: effectiveIncome - effectiveExpense,
     };
 
@@ -921,15 +927,21 @@ export const getFinanceDashboardAsOf = query({
       if (r.kind === 'income') effectiveIncome += monthly;
       if (r.kind === 'expense') effectiveExpense += monthly;
     }
+    const monthLoanPaid = new Set<Id<"finance_loans">>();
+    for (const tx of monthTransactions) {
+      if (tx.kind === "expense" && tx.loanId) {
+        monthLoanPaid.add(tx.loanId);
+      }
+    }
     for (const loan of activeLoans) {
-      if (!paidByLoan.has(loan._id)) effectiveExpense += loan.currentInstallment;
+      if (!monthLoanPaid.has(loan._id)) effectiveExpense += loan.currentInstallment;
     }
 
     const summaryWithEffective = {
       ...summary,
       effectiveIncome,
       effectiveExpense,
-      effectiveFijos: recurringEffectiveCost,
+      effectiveFijos: recurringEffectiveCost + loansTotalMonthlyPayment,
       effectiveNetBalance: effectiveIncome - effectiveExpense,
     };
 
