@@ -44,18 +44,40 @@ function assertSameScope(
   throw new ConvexError({ code: "finance_same_scope_required" });
 }
 
-async function requireOwnedCategory(
+async function requireAccessibleParentCategory(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   categoryId: Id<"finance_categories">,
-): Promise<Doc<"finance_categories">> {
+): Promise<{ category: Doc<"finance_categories">; isShared: boolean; ownerId: Id<"users"> }> {
   const category = await ctx.db.get(categoryId);
   if (!category || category.isDeleted) {
     throw new ConvexError({ code: "not_found" });
   }
-  assertUserHasAccess(category, userId, userGroupIds);
-  return category;
+
+  if (category.userId === userId) {
+    return { category, isShared: false, ownerId: userId };
+  }
+
+  if (category.groupId && userGroupIds.includes(category.groupId)) {
+    return { category, isShared: false, ownerId: category.userId };
+  }
+
+  const grant = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_entity", (q) =>
+      q.eq("granteeId", userId)
+        .eq("root.domainId", "finance")
+        .eq("root.entityType", "category")
+        .eq("root.entityId", categoryId),
+    )
+    .take(1);
+
+  if (grant.length > 0 && grant[0].isActive && !grant[0].revokedAt) {
+    return { category, isShared: true, ownerId: category.userId };
+  }
+
+  throw new ConvexError({ code: "not_found" });
 }
 
 async function wouldCreateCycle(
@@ -136,7 +158,25 @@ export async function getFinanceCategories(
       .flatMap((s) => s.categories ?? [])
       .filter((c) => visibleSet.has(c._id));
     const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
-    return [...accountCategories, ...sharedCategories];
+
+    // Also include the user's own categories that are visible through
+    // shared accounts (e.g. subcategories the user created under a
+    // shared parent). These are in visibleCategoryIds but not in any
+    // snapshot, so they would be dropped otherwise.
+    const seen = new Set<string>();
+    for (const c of [...accountCategories, ...sharedCategories]) {
+      seen.add(c._id);
+    }
+
+    // Load the missing visible categories from the database.
+    const missingDocs = await Promise.all(
+      visibleCategoryIds.filter((id) => !seen.has(id)).map((id) => ctx.db.get(id)),
+    );
+    const ownCategories = missingDocs.filter(
+      (doc): doc is Doc<"finance_categories"> => doc !== null && !doc.isDeleted,
+    );
+
+    return [...accountCategories, ...sharedCategories, ...ownCategories];
   }
 
   const [accountSnapshots, categorySnapshots, ownedRows, visibleCategoryIds] =
@@ -234,7 +274,7 @@ export const createCategory = mutation({
 
     if (args.parentIds && args.parentIds.length > 0) {
       for (const parentId of args.parentIds) {
-        const parent = await requireOwnedCategory(ctx, userId, userGroupIds, parentId);
+        const { category: parent } = await requireAccessibleParentCategory(ctx, userId, userGroupIds, parentId);
         assertSameScope("La categoria padre", args.groupId, parent.groupId);
       }
     }
@@ -284,7 +324,7 @@ export const updateCategory = mutation({
           throw new ConvexError({ code: "finance_category_self_parent" });
         }
         for (const parentId of args.parentIds) {
-          const parent = await requireOwnedCategory(ctx, userId, userGroupIds, parentId);
+        const { category: parent } = await requireAccessibleParentCategory(ctx, userId, userGroupIds, parentId);
           assertSameScope("La categoria padre", category.groupId, parent.groupId);
         }
         const hasCycle = await wouldCreateCycle(ctx, category._id, args.parentIds);

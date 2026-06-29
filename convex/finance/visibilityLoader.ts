@@ -26,7 +26,7 @@
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { FINANCE_SHARE_DOMAIN_ID } from "./shareTraversal";
+import { FINANCE_SHARE_CATEGORY_ENTITY_TYPE, FINANCE_SHARE_DOMAIN_ID } from "./shareTraversal";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
 const MAX_SHARED_GRANTS = 100;
@@ -248,39 +248,91 @@ export async function loadUserVisibleCategoryIds(
   for (const c of ownedRows) ids.add(c._id);
   for (const rows of groupedRows) for (const c of rows) ids.add(c._id);
 
-  if (visibleAccountIds.length === 0) return Array.from(ids);
-
   // Fetch the account details once. The two entity types below
   // route by account.userId / account.groupId for the indexed
   // lookup (see comment on `collectTransactionsOnVisibleAccounts`).
-  const accountRows = await Promise.all(
-    visibleAccountIds.map((id) => ctx.db.get(id)),
-  );
   const validAccounts: Doc<"finance_accounts">[] = [];
-  for (const a of accountRows) {
-    if (a && !a.isDeleted) validAccounts.push(a);
+  let txRows: Doc<"finance_transactions">[] = [];
+  let recurringRows: Doc<"finance_recurring">[] = [];
+
+  if (visibleAccountIds.length > 0) {
+    const accountRows = await Promise.all(
+      visibleAccountIds.map((id) => ctx.db.get(id)),
+    );
+    for (const a of accountRows) {
+      if (a && !a.isDeleted) validAccounts.push(a);
+    }
+
+    // Two parallel scans: transactions and recurrings. Each scan
+    // yields categoryIds attached to the entity. Loans do not have
+    // a `categoryId` field — the category lives on the loan's
+    // associated recurring, so the recurring scan covers both
+    // cases. Budget rules and goals are NOT included here — they
+    // have their own engine-level derivation (loadActiveRules /
+    // loadActiveGoals look up rules/goals by the visible-category
+    // set after this function returns). Including them here would
+    // create a cycle (rules keyed by categoryId; visible set keyed
+    // by what entities exist).
+    const [txResult, recurringResult] = await Promise.all([
+      collectTransactionsOnVisibleAccounts(ctx, userId, visibleAccountIds),
+      collectRecurringsOnVisibleAccounts(ctx, validAccounts),
+    ]);
+    txRows = txResult;
+    recurringRows = recurringResult;
+
+    for (const tx of txRows) {
+      if (tx.categoryId) ids.add(tx.categoryId);
+    }
+    for (const r of recurringRows) {
+      if (r.categoryId) ids.add(r.categoryId);
+    }
   }
 
-  // Two parallel scans: transactions and recurrings. Each scan
-  // yields categoryIds attached to the entity. Loans do not have
-  // a `categoryId` field — the category lives on the loan's
-  // associated recurring, so the recurring scan covers both
-  // cases. Budget rules and goals are NOT included here — they
-  // have their own engine-level derivation (loadActiveRules /
-  // loadActiveGoals look up rules/goals by the visible-category
-  // set after this function returns). Including them here would
-  // create a cycle (rules keyed by categoryId; visible set keyed
-  // by what entities exist).
-  const [txRows, recurringRows] = await Promise.all([
-    collectTransactionsOnVisibleAccounts(ctx, userId, visibleAccountIds),
-    collectRecurringsOnVisibleAccounts(ctx, validAccounts),
-  ]);
-
+  // Collect all userIds from loaded categories so descendant
+  // expansion can load categories across all relevant users
+  // (not just the querying user). This is needed because a
+  // grantee may create subcategories under a shared parent,
+  // and the parent owner must see those children.
+  const allUserIds = new Set<Id<"users">>([userId]);
+  for (const c of ownedRows) if (c.userId) allUserIds.add(c.userId);
+  for (const rows of groupedRows) for (const c of rows) if (c.userId) allUserIds.add(c.userId);
   for (const tx of txRows) {
-    if (tx.categoryId) ids.add(tx.categoryId);
+    if (!tx.categoryId) continue;
+    const cat = await ctx.db.get(tx.categoryId);
+    if (cat?.userId) allUserIds.add(cat.userId);
   }
   for (const r of recurringRows) {
-    if (r.categoryId) ids.add(r.categoryId);
+    if (!r.categoryId) continue;
+    const cat = await ctx.db.get(r.categoryId);
+    if (cat?.userId) allUserIds.add(cat.userId);
+  }
+  // Also include account owners (their categories may be visible)
+  for (const a of validAccounts) if (a.userId) allUserIds.add(a.userId);
+
+  // Include userIds from category-root grants to ensure
+  // descendant expansion can find subcategories created by
+  // grantees under shared parents. Query both as grantee
+  // (user received access) and as granter (user shared access),
+  // so we cover userIds in both directions.
+  const grantsByGrantee = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_grantee_domain", (q) =>
+      q.eq("granteeId", userId).eq("root.domainId", FINANCE_SHARE_DOMAIN_ID),
+    )
+    .take(MAX_SCOPED_QUERY_ROWS);
+  const grantsByGranter = await ctx.db
+    .query("social_share_grants")
+    .withIndex("by_granter_grantee_domain", (q) => q.eq("granterId", userId))
+    .take(MAX_SCOPED_QUERY_ROWS);
+  const allGrants = [...grantsByGrantee, ...grantsByGranter];
+  for (const g of allGrants) {
+    if (!g.isActive || g.revokedAt) continue;
+    if (g.root.entityType !== FINANCE_SHARE_CATEGORY_ENTITY_TYPE) continue;
+    // Include both the granter (who shared) and the grantee
+    // (who received access) — either may have subcategories
+    // under the shared parent that the querying user should see.
+    if (g.granterId) allUserIds.add(g.granterId);
+    if (g.granteeId) allUserIds.add(g.granteeId);
   }
 
   // Walk up the parent chain. The user can see a category
@@ -297,6 +349,20 @@ export async function loadUserVisibleCategoryIds(
   // Bounded by the depth of the category tree (typically 1-3
   // levels). Cycles and missing parents are defensively guarded.
   await expandWithAncestors(ctx, ids);
+
+  // Walk down to include children of visible categories. When
+  // a user creates a subcategory under a category owned by
+  // another user (who has shared it), the parent owner needs
+  // to see the new child. Without this, the child (owned by
+  // the other user) is invisible to the parent owner: it won't
+  // appear in the parent owner's personal query (different
+  // userId), and there's no grant on the child itself.
+  //
+  // Categories are loaded from all known userIds (the querying
+  // user, group members, account owners, and categories from
+  // transactions/recurrings) so that children owned by any of
+  // those users are discoverable.
+  await expandWithDescendants(ctx, ids, allUserIds);
 
   return Array.from(ids);
 }
@@ -330,6 +396,62 @@ async function expandWithAncestors(
     if (ids.has(parentId) || visited.has(parentId)) continue;
     ids.add(parentId);
     queue.push(parentId);
+  }
+}
+
+/**
+ * For each id in `ids`, find all categories that have it as a
+ * parent and add them to the set. Recursively walks down the
+ * tree so grandchildren, great-grandchildren, etc. are all
+ * included.
+ *
+ * Loads all non-deleted categories across the provided userIds
+ * because subcategories may be owned by users other than the
+ * querying user (e.g. a grantee creates a subcategory under a
+ * shared parent). The querying user must see those children too.
+ *
+ * Bounded by `MAX_SCOPED_QUERY_ROWS` per user query which is the
+ * canonical cap used throughout the finance module.
+ *
+ * Stops when:
+ *  - a child is already in `ids` (no work to do)
+ *  - a child is not a valid category (defensive)
+ *  - a cycle is detected (defensive, via `visited`)
+ */
+async function expandWithDescendants(
+  ctx: QueryCtx,
+  ids: Set<Id<"finance_categories">>,
+  knownUserIds: Set<Id<"users">>,
+): Promise<void> {
+  if (ids.size === 0 || knownUserIds.size === 0) return;
+
+  // Load all non-deleted categories from known users.
+  const rows = await Promise.all(
+    Array.from(knownUserIds).map(
+      (uid) =>
+        ctx.db
+          .query("finance_categories")
+          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", uid).eq("isDeleted", false))
+          .take(MAX_SCOPED_QUERY_ROWS),
+    ),
+  );
+  const allCategories = rows.flat();
+
+  const visited = new Set<Id<"finance_categories">>();
+  const queue: Id<"finance_categories">[] = Array.from(ids);
+
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+
+    for (const child of allCategories) {
+      if (!child.parentIds) continue;
+      if (!child.parentIds.includes(id)) continue;
+      if (ids.has(child._id) || visited.has(child._id)) continue;
+      ids.add(child._id);
+      queue.push(child._id);
+    }
   }
 }
 
