@@ -144,8 +144,7 @@ export function SharedEditorModal({
   const [keyboardHeight, setKeyboardHeight] = React.useState(0);
 
   const keyboardTranslateY = useSharedValue(0);
-  const ACCESSORY_BAR_HEIGHT = 48;
-  const actualKeyboardHeight = keyboardHeight > 0 ? keyboardHeight + ACCESSORY_BAR_HEIGHT : 0;
+  const actualKeyboardHeight = keyboardHeight;
   const keyboardAwareMaxHeight = Math.max(
     240,
     windowHeight - insets.top - insets.bottom - actualKeyboardHeight - 20,
