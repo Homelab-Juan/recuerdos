@@ -267,18 +267,13 @@ export function proratedFirstInstallment(args: {
   startDate: string;
   paymentDay: number;
   /**
-   * When true, forces a full month of interest-only first payment
-   * even when startDate already aligns with paymentDay. This is
-   * used for banks that add an extra interest-only first payment
+   * When true, forces the prorated interest-only calculation even
+   * when startDate already aligns with paymentDay. This is used
+   * for banks that add an extra interest-only first payment
    * regardless of date alignment (e.g. 96-month loan → 97
-   * payments, first is interest-only for a full month).
-   *
-   * When `forceProrating` is true, the first installment is
-   * ALWAYS `principal × (annualRate / 100) / 12` (one month of
-   * interest at the monthly rate) regardless of the gap between
-   * startDate and the first payment day. The principal is never
-   * amortised in this first payment — `remainingPrincipal` stays
-   * at 100 % for the regular French schedule.
+   * payments, first is interest-only). The amount follows the
+   * standard TIN/365 × (days − 1) partial-period formula, same as
+   * when startDate ≠ paymentDay.
    *
    * When `forceProrating` is false (default), the existing
    * TIN/365 × (days − 1) partial-period formula is used when
@@ -293,21 +288,7 @@ export function proratedFirstInstallment(args: {
     args.termMonths,
   );
 
-  if (args.forceProrating) {
-    // Extra interest-only first payment regardless of date
-    // alignment: one full month of interest on the principal.
-    // The first payment fires on the next paymentDay after
-    // startDate; `firstInstallmentDayKey` is that date.
-    const firstInstallmentDayKey = nextPaymentDayKeyAfter(args.startDate, args.paymentDay);
-    const monthlyInterest = args.principal * (args.annualRate / 100 / 12);
-    return {
-      amount: monthlyInterest,
-      firstInstallmentDayKey,
-      regularInstallment,
-    };
-  }
-
-  if (isSamePaymentDay(args.startDate, args.paymentDay)) {
+  if (!args.forceProrating && isSamePaymentDay(args.startDate, args.paymentDay)) {
     return {
       amount: regularInstallment,
       firstInstallmentDayKey: args.startDate,

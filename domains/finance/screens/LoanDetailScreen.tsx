@@ -416,6 +416,18 @@ function SummaryGrid({
           cardStyle={statCardStyle as any}
           contentAlign="center"
         />
+        {loan.firstInstallment !== loan.currentInstallment ? (
+          <StatCard
+            density="compact"
+            leading={<StatIcon emoji="1️⃣" />}
+            label={t('finance.loan_first_installment_label').toUpperCase()}
+            value={formatCurrency(loan.firstInstallment)}
+            labelNumberOfLines={2}
+            valueNumberOfLines={2}
+            cardStyle={statCardStyle as any}
+            contentAlign="center"
+          />
+        ) : null}
         <StatCard
           density="compact"
           leading={<StatIcon emoji="📊" />}
