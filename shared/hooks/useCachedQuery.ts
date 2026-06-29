@@ -5,7 +5,7 @@ import { useEffect, useMemo } from 'react';
 import { getItem, removeItem, setItem } from '@/lib/mmkv';
 
 const CACHE_PREFIX = 'convex-cache';
-const SHORT_TTL_MS = 5 * 60 * 1000;
+const SHORT_TTL_MS = 15 * 60 * 1000;
 const LONG_TTL_MS = 24 * 60 * 60 * 1000;
 
 type CachedEnvelope<T> = {

@@ -1,8 +1,8 @@
 import { usePaginatedQuery } from 'convex/react';
 import { useMemo } from 'react';
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 
 import type { FinanceTransaction } from '../types/finance.types';
 import { useFinanceScope } from './useFinanceScope';
@@ -35,14 +35,6 @@ export function usePaginatedTransactions() {
     { initialNumItems: PAGE_SIZE },
   );
 
-  // Reactive subscription that picks up newly inserted items the
-  // paginated query may miss (cursor-based pagination with order("desc")
-  // doesn't include items inserted after the cursor).
-  const allTx = useCachedQuery(
-    api['finance/transactions'].listTransactions,
-    paginatedArgs,
-  );
-
   const groupTx = useCachedQuery(
     isAll ? api['finance/transactions'].listGroupTransactions : 'skip',
     isAll ? GROUP_SCOPE_ARGS : 'skip',
@@ -60,13 +52,9 @@ export function usePaginatedTransactions() {
 
     let merged: FinanceTransaction[] = [];
 
-    // allTx is the reactive source; ownedResults supplements when
-    // the non-paginated query hits its cap (300).
-    if (allTx) {
-      merged = [...(allTx as FinanceTransaction[])];
-    }
+    // ownedResults is the paginated, reactive source (top page picks up new inserts).
     if (ownedResults) {
-      merged = [...merged, ...(ownedResults as FinanceTransaction[])];
+      merged = [...(ownedResults as FinanceTransaction[])];
     }
 
     if (isAll && groupTx) {
@@ -92,13 +80,13 @@ export function usePaginatedTransactions() {
         const tb = b.transactionTime ?? '';
         return tb.localeCompare(ta);
       });
-  }, [allTx, ownedResults, groupTx, sharedTx, isAll, rawScope]);
+  }, [ownedResults, groupTx, sharedTx, isAll, rawScope]);
 
   const hasMore = rawScope === 'shared' ? false : status !== 'Exhausted';
   const isLoadingFirst = isLoading;
   const isLoadingMore = status === 'LoadingMore';
-  // Treat as loading if we haven't received the reactive source yet
-  const isLoadingFirstWithFallback = isLoadingFirst && allTx === undefined;
+  // Treat as loading if the first page hasn't arrived yet
+  const isLoadingFirstWithFallback = isLoadingFirst && ownedResults === undefined;
 
   const loadMore = () => {
     if (hasMore && status === 'CanLoadMore') {

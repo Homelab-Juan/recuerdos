@@ -145,6 +145,41 @@ Key facts:
 - `npx convex deploy` targets **prod** — use `npx convex deploy --deployment dev` for dev
 - `npx convex codegen` regenerates `convex/_generated/` types (run after renaming/adding files)
 
+## Convex Cost & Performance Rules (mandatory)
+
+Convex bills on **database bandwidth (bytes read)** and **function calls**. A
+slow query that reads the whole table costs money even with two users. Treat
+these as hard rules — violating them is a regression, not a style nit.
+
+### Reads (backend)
+- **Bound every query.** Never read more than the active window. No 5-year
+  full scans for a dashboard. Pull the smallest date range the screen shows.
+- **One pass, not N passes.** Never re-scan the same array per entity
+  (`accounts.map(a => allTx.reduce(...))` is O(accounts×txs) — build one
+  `Map<accountId, total>` in a single loop instead).
+- **Existence checks use `.take(1)`**, never `.collect()`/`length > 0`.
+- **One screen → one aggregate query.** Don't ship `getX` + `getMonthlySummary`
+  + `getAccountBalances` + `getCategoryBreakdown` for the same view; return one
+  shaped payload. Don't expand splits or load relations you won't render.
+- **Index everything bounded.** No `.take(MAX)` + JS filter when an index
+  exists. Counts/sums on big tables → `@convex-dev/aggregate`, not a scan.
+- Reads must still return safe defaults when unauthenticated.
+
+### Subscriptions (frontend)
+- **Reuse, don't fan out.** Identical `(query,args)` must share one live
+  subscription (`useCachedQuery` dedupes). Never per-item subscriptions.
+- **Lazy tabs.** Pass `'skip'` to inactive `SwipeableTabs` screens — don't keep
+  3 dashboards live at once. Mount on first activation.
+- **Window the args.** Summaries pull ~90 days, not 365/800-item history.
+- **No duplicate hooks.** Share data via context; never call the same data hook
+  in two ancestors of one screen.
+
+### Before merging a backend query, check
+- Does it scan the whole table? → bound or index it.
+- Does it re-loop the same rows per entity? → single pass.
+- Is this the only query the screen needs? → consolidate.
+- Re-pull `usage/*.md` after big changes and confirm I/O dropped.
+
 ## Validation & Gotchas
 
 Run after any change (and before considering work done):

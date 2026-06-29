@@ -22,8 +22,7 @@ export function useHomeData() {
   const monthKey = todayKey.slice(0, 7);
 
   const activityCards = useActivityOverview(todayKey);
-  const financeSummary = useCachedQuery(api["finance/dashboard"].getMonthlySummary, { monthKey, scope: 'personal' });
-  const financeAccounts = useCachedQuery(api["finance/dashboard"].getAccountBalances, { scope: 'personal' });
+  const financeDashboard = useCachedQuery(api["finance/dashboard"].getFinanceDashboard, { monthKey, scope: 'personal' });
 
   const domainCards = useMemo((): readonly DomainCard[] => {
     const cards: DomainCard[] = [...activityCards];
@@ -36,11 +35,11 @@ export function useHomeData() {
       metrics: [
         {
           label: t('finance.current_balance'),
-          value: financeAccounts === undefined ? t('common.loading') : formatCurrency(financeAccounts.netWorth),
+          value: financeDashboard === undefined ? t('common.loading') : formatCurrency(financeDashboard.accounts.netWorth),
         },
         {
           label: t('finance.monthly_net'),
-          value: financeSummary === undefined ? t('common.loading') : formatCurrency(financeSummary.netBalance),
+          value: financeDashboard === undefined ? t('common.loading') : formatCurrency(financeDashboard.summary.netBalance),
         },
       ],
     });
@@ -56,7 +55,7 @@ export function useHomeData() {
     });
 
     return cards;
-  }, [activityCards, financeAccounts, financeSummary]);
+  }, [activityCards, financeDashboard]);
 
   return {
     domainCards,
