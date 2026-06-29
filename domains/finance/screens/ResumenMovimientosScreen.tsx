@@ -3,6 +3,7 @@ import { t } from '@/i18n';
 import { OverviewScreen } from '@/domains/finance/screens/OverviewScreen';
 import { TransactionsScreen } from '@/domains/finance/screens/TransactionsScreen';
 import { View } from 'react-native';
+import { TransactionFab } from '../components';
 
 export function ResumenMovimientosScreen() {
   return (
@@ -15,6 +16,8 @@ export function ResumenMovimientosScreen() {
           <TransactionsScreen />
         </SwipeableTabs.Screen>
       </SwipeableTabs>
+
+      <TransactionFab />
     </View>
   );
 }

@@ -1,7 +1,7 @@
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
-import { Body, Button, Caption, Chip, EmptyState, Micro } from '@/shared/ui/components';
+import { Body, Caption, Chip, EmptyState, FloatingActionButton, Micro } from '@/shared/ui/components';
 import { FilterActiveBadge } from '@/shared/ui/components/sheets/FilterActiveBadge';
 import { Screen } from '@/shared/ui/layout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -268,14 +268,7 @@ export function TransactionsScreen() {
             accountNameMap={accountMap}
             onCreateFromRecurring={handleCreateFromRecurring}
           />
-          <View style={styles.actionsRow}>
-            <Button
-              label={t('finance.add_transaction')}
-              variant="primary"
-              fullWidth={false}
-              onPress={openNewTransaction}
-            />
-          </View>
+
         </View>
       );
     },
@@ -392,6 +385,8 @@ export function TransactionsScreen() {
         onReload={() => setConflictOpen(false)}
         onKeepEditing={() => setConflictOpen(false)}
       />
+
+      <FloatingActionButton onPress={openNewTransaction} />
     </>
   );
 }
@@ -414,11 +409,6 @@ const styles = StyleSheet.create({
   },
   filterChipText: {
     fontWeight: '600',
-  },
-  actionsRow: {
-    marginHorizontal: 8,
-    marginBottom: 12,
-    alignItems: 'flex-start',
   },
   dayHeader: {
     letterSpacing: 0.8,

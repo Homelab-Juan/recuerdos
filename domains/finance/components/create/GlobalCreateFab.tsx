@@ -1,10 +1,8 @@
 import { useCallback, useMemo } from "react";
-import { Pressable, StyleSheet } from "react-native";
-import { Plus } from "lucide-react-native";
 
 import { useCachedQuery } from "@/shared/hooks/useCachedQuery";
 import { api, type Id } from "@/lib/convex/queries";
-import { useTheme } from "@/shared/ui/theme";
+import { FloatingActionButton } from "@/shared/ui/components";
 
 import { useFinanceScope } from "../../hooks/useFinanceScope";
 import {
@@ -37,7 +35,6 @@ export type GlobalCreateFabProps = {
  * then closes itself.
  */
 export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
-  const { colors } = useTheme();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(
     () => getScopeQueryParams(),
@@ -127,19 +124,7 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
 
   return (
     <>
-      <Pressable
-        accessibilityLabel="Crear"
-        onPress={handleOpen}
-        style={({ pressed }) => [
-          styles.fab,
-          {
-            backgroundColor: colors.primary,
-            opacity: pressed ? 0.85 : 1,
-          },
-        ]}
-      >
-        <Plus size={24} color="#fff" />
-      </Pressable>
+      <FloatingActionButton onPress={handleOpen} />
 
       <PillarPickerModal
         visible={create.step.kind === "pillar"}
@@ -179,20 +164,4 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  fab: {
-    position: "absolute",
-    right: 20,
-    bottom: 24,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    elevation: 6,
-  },
-});
+

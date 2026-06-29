@@ -22,4 +22,5 @@ export { ThemedCard } from '@/shared/ui/components/ThemedCard';
 export { ThemedFrame } from '@/shared/ui/components/ThemedFrame';
 export { Body, Caption, Micro, TitleL, TitleM, TitleXL } from '@/shared/ui/components/Typography';
 export { SwipeableTabs } from '@/shared/ui/components/SwipeableTabs';
+export { FloatingActionButton } from '@/shared/ui/components/FloatingActionButton';
 
