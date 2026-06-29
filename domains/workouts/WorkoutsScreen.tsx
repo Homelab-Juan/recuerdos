@@ -1,16 +1,16 @@
 import { DayPlannerModal } from '@/domains/workouts/components/DayPlannerModal';
-import { WorkoutsCard } from '@/domains/workouts/components/WorkoutsCard';
 import { DayStripDatePicker } from '@/domains/workouts/components/DayStripDatePicker';
 import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
-import { getTodayKey , dayKeyToDate } from '@/shared/utils/dateUtils';
+import { WorkoutsCard } from '@/domains/workouts/components/WorkoutsCard';
 import { useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { t } from '@/i18n';
 import { Badge, Body, Button, Caption, Card, IconButton, Input, ThemedCard, TitleM } from '@/shared/ui/components';
-import { Pencil, X } from 'lucide-react-native';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
+import { dayKeyToDate, getTodayKey } from '@/shared/utils/dateUtils';
 import { formatNumber } from '@/shared/utils/numberUtils';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pencil, X } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 function getWeekOffsetFromDayKey(dayKey: string): number {

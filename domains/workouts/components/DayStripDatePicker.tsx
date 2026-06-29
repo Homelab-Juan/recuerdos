@@ -1,6 +1,6 @@
-import { getTodayKey , toDayKey } from '@/shared/utils/dateUtils';
 import { ThemedFrame } from '@/shared/ui/components';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getTodayKey, toDayKey } from '@/shared/utils/dateUtils';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, type ViewToken } from 'react-native';
 import { DayCard } from './DayCard';
 
