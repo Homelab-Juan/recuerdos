@@ -288,7 +288,7 @@ const es = {
       "El día de pago debe ser igual o posterior al día de reinicio del ciclo, o el pago se generará antes de que termine de acumular gastos.",
     savings: "Ahorros",
     loan_payments: "Pagos de préstamo",
-    add_transaction: "Añadir",
+    add_transaction: "Añadir transacción",
     save_transaction: "Guardar",
     edit_transaction: "Editar",
     day_key: "Fecha",
