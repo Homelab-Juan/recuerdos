@@ -455,6 +455,7 @@ export function RecurrentesScreen() {
           id: category.id,
           name: category.name,
           depth: category.depth,
+          color: category.color,
         }))}
       />
       <LoanFormModal
@@ -469,6 +470,7 @@ export function RecurrentesScreen() {
           id: category.id,
           name: category.name,
           depth: category.depth,
+          color: category.color,
         }))}
         initialInstallment={editingLoanInstallment}
       />

@@ -15,6 +15,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { useCategoryForm } from "../../hooks/useCategoryForm";
 import { useSplitItems, useSplitTransaction, SplitConflictError } from "../../hooks/useSplitTransaction";
 import type { SplitInputItem } from "../../hooks/useSplitTransaction";
+import type { CategoryPickerCategory } from "../../types/finance.types";
 import { formatFinanceTransactionAmount } from "../../utils";
 import { FinanceAmountField } from "../forms/FinanceAmountField";
 import { CategoryFormModal } from "../forms/CategoryFormModal";
@@ -41,7 +42,7 @@ export type SplitTransactionSheetProps = {
     dayKey: string;
     kind: "expense" | "income";
   };
-  parentCategories: { id: Id<"finance_categories">; name: string; depth: number }[];
+  parentCategories: CategoryPickerCategory[];
   onConflict: (currentUpdatedAt: number) => void;
   onSaved: () => void;
 };
@@ -109,7 +110,7 @@ export function SplitTransactionSheet({
   const viewer = useViewer();
   const categoryForm = useCategoryForm(viewer?._id ?? null);
   const categoryBaseOptions = React.useMemo(
-    () => parentCategories.map((c) => ({ value: c.id, label: c.name, depth: c.depth })),
+    () => parentCategories.map((c) => ({ value: c.id, label: c.name, depth: c.depth, leadingDotColor: c.color })),
     [parentCategories],
   );
   const [categoryExtraOptions, setCategoryExtraOptions] = React.useState<

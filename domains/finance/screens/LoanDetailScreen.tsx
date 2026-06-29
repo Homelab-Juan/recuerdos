@@ -305,9 +305,10 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
         form={loanForm}
         accounts={accounts.map((a) => ({ id: String(a.id), name: a.name }))}
         categories={categoryTree.map((c) => ({
-          id: String(c.id),
+          id: c.id,
           name: c.name,
           depth: c.depth,
+          color: c.color,
         }))}
         // What the user actually pays today. Shown in the live
         // preview until the user types in an engine-affecting

@@ -496,6 +496,7 @@ export function PlanningTabContent() {
           id: category.id,
           name: category.name,
           depth: category.depth,
+          color: category.color,
         }))}
       />
       <LoanFormModal
@@ -510,6 +511,7 @@ export function PlanningTabContent() {
           id: category.id,
           name: category.name,
           depth: category.depth,
+          color: category.color,
         }))}
         // What the user actually pays today. Shown in the live
         // preview until the user types in an engine-affecting

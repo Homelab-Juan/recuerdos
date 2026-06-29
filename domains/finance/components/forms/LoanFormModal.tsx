@@ -15,6 +15,8 @@ import { AccountFormModal, CategoryFormModal } from '@/domains/finance/component
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View, type TextStyle, type ViewStyle } from 'react-native';
 
+import type { CategoryPickerCategory } from '../../types/finance.types';
+
 import { dayDiff } from '../../../../convex/shared/dateUtils';
 import { frenchInstallment, proratedFirstInstallment } from '../../../../convex/finance/loanMath';
 import type { UseLoanFormReturn } from '../../hooks/useLoanForm';
@@ -29,7 +31,7 @@ type LoanFormModalProps = {
    * optional `depth` (0 = root) so the picker can indent
    * subcategories — same UX as Movimientos.
    */
-  categories?: { id: string; name: string; depth?: number }[];
+  categories?: CategoryPickerCategory[];
   /**
    * Read-only loan summary, rendered in edit mode so the user
    * can see how much has been paid (and how much of that was
@@ -162,6 +164,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
         value: cat.id as Id<'finance_categories'>,
         label: cat.name,
         depth: cat.depth ?? 0,
+        leadingDotColor: cat.color,
       })),
     [categories],
   );
@@ -172,7 +175,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
     return [...categoryOptions, ...extras];
   }, [categoryOptions, categoryExtraOptions]);
   const catParentOptions = useMemo(
-    () => (categories ?? []).map((c) => ({ id: c.id as Id<'finance_categories'>, name: c.name })),
+    () => (categories ?? []).map((c) => ({ id: c.id, name: c.name })),
     [categories],
   );
   const selectedCategoryLabel = useMemo(() => {

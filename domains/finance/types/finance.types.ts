@@ -131,3 +131,10 @@ export type MonthlySummary = {
     isLeaf: boolean;
   }[];
 };
+
+export type CategoryPickerCategory = {
+  id: Id<'finance_categories'>;
+  name: string;
+  depth?: number;
+  color?: string;
+};

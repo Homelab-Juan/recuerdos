@@ -10,6 +10,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import type { RecurringFrequency, UseRecurringFormReturn } from '../../hooks/useRecurringForm';
+import type { CategoryPickerCategory } from '../../types/finance.types';
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
 import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
@@ -28,7 +29,7 @@ type RecurringFormModalProps = {
    * optional `depth` (0 = root) so the picker can indent
    * subcategories — same UX as Movimientos.
    */
-  categories?: { id: string; name: string; depth?: number }[];
+  categories?: CategoryPickerCategory[];
 };
 
 const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
@@ -84,6 +85,7 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
         value: cat.id as Id<'finance_categories'>,
         label: cat.name,
         depth: cat.depth ?? 0,
+        leadingDotColor: cat.color,
       })),
     [categories],
   );
@@ -94,7 +96,7 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
     return [...categoryOptions, ...extras];
   }, [categoryOptions, categoryExtraOptions]);
   const catParentOptions = useMemo(
-    () => (categories ?? []).map((c) => ({ id: c.id as Id<'finance_categories'>, name: c.name })),
+    () => (categories ?? []).map((c) => ({ id: c.id, name: c.name })),
     [categories],
   );
   const selectedCategoryLabel = useMemo(() => {

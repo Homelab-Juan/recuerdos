@@ -18,6 +18,7 @@ import type {
 } from "../../hooks/useBudgetRuleForm";
 import type { UseEditBudgetRuleFormReturn } from "../../hooks/useEditBudgetRuleForm";
 import type { RecurringFrequency } from "../../hooks/useRecurringForm";
+import type { CategoryPickerCategory } from "../../types/finance.types";
 import { CategoryFormModal } from "../forms/CategoryFormModal";
 
 export type BudgetRuleFormModalProps = {
@@ -30,7 +31,7 @@ export type BudgetRuleFormModalProps = {
    * optional `depth` (0 = root) so the picker can indent
    * subcategories.
    */
-  categories: { id: Id<"finance_categories">; name: string; depth?: number }[];
+  categories: CategoryPickerCategory[];
   mode?: "create" | "edit";
   onArchive?: () => Promise<boolean> | boolean;
 };
@@ -70,7 +71,7 @@ export function BudgetRuleFormModal({
   const editForm = isEditForm(form) ? form : null;
 
   const categoryOptions = React.useMemo(
-    () => categories.map((c) => ({ value: c.id, label: c.name, depth: c.depth ?? 0 })),
+    () => categories.map((c) => ({ value: c.id, label: c.name, depth: c.depth ?? 0, leadingDotColor: c.color })),
     [categories],
   );
 
@@ -87,7 +88,7 @@ export function BudgetRuleFormModal({
     return [...categoryOptions, ...extras];
   }, [categoryOptions, categoryExtraOptions]);
   const catParentOptions = React.useMemo(
-    () => categories.map((c) => ({ id: c.id, name: c.name })),
+    () => categories.map((c) => ({ id: c.id as Id<'finance_categories'>, name: c.name })),
     [categories],
   );
 
