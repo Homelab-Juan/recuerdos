@@ -82,29 +82,76 @@ export type DrillInRows = {
 };
 
 /**
+ * Walks `node`'s descendants via `childIds` and returns true if
+ * `node` itself or any descendant's `categoryId` is in `set`.
+ * Guarded against cycles by the visited set.
+ */
+function hasDescendantInSet(
+  node: BudgetTreeNode,
+  tree: BudgetTree,
+  set: ReadonlySet<string>,
+): boolean {
+  if (set.has(node.categoryId)) return true;
+  const visited = new Set<string>();
+  const stack = [...node.childIds];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    if (set.has(id)) return true;
+    const child = tree.byCategoryId[id];
+    if (child) for (const c of child.childIds) stack.push(c);
+  }
+  return false;
+}
+
+/**
  * Returns the nodes that should appear as rows in a pillar's
- * category list. Top-level non-container leaves whose parent
- * is a container (or no parent). Children of non-container
- * parents (e.g. Gasolina under coche) are excluded — they are
- * reachable via the parent's aggregated popup.
+ * category list. Mirrors the bubble view's
+ * `getRootLevelPeers` / `getIncomeLevelPeers` — preserves the
+ * category hierarchy as drillable groups rather than flattening
+ * it.
+ *
+ * - For income/expense: returns **top-level** nodes (no
+ *   `parentId`) that have at least one item (own or descendant)
+ *   in the pillar's category ID set. A container like "Gastos"
+ *   whose only expense activity lives on subcategories still
+ *   surfaces as a drillable row. Children of containers are NOT
+ *   promoted to root — they are reachable via the parent's
+ *   drill-in.
+ *
+ * - For savings/investment: keeps the previous semantics
+ *   (non-container leaves under containers), since these
+ *   pillars don't use the mixed-pillar hierarchy.
  */
 export function getVisibleLeafNodes(
   tree: BudgetTree,
   pillar: PillarKind,
   pillarCategoryIds?: ReadonlySet<string>,
 ): BudgetTreeNode[] {
-  return tree.nodes.filter((n) => {
-    if (n.isContainer) return false;
-    if (pillarCategoryIds) {
-      if (!pillarCategoryIds.has(n.categoryId)) return false;
-    } else {
+  // Savings/investment: keep current behavior — show non-container
+  // leaves whose parent is a container (or no parent). No hierarchy
+  // preservation needed (goals are not nested under mixed-pillar
+  // parents in practice).
+  if (pillar === 'savings' || pillar === 'investment') {
+    return tree.nodes.filter((n) => {
+      if (n.isContainer) return false;
       if (n.pillar !== pillar) return false;
-    }
-    if (n.parentId) {
-      const parent = tree.byCategoryId[n.parentId];
-      if (parent && !parent.isContainer) return false;
-    }
-    return true;
+      if (n.parentId) {
+        const parent = tree.byCategoryId[n.parentId];
+        if (parent && !parent.isContainer) return false;
+      }
+      return true;
+    });
+  }
+
+  // Income/expense: show top-level nodes that have at least one
+  // descendant in the pillar's category set. The hierarchy is
+  // preserved as drillable groups, matching the bubble view.
+  if (!pillarCategoryIds || pillarCategoryIds.size === 0) return [];
+  return tree.nodes.filter((n) => {
+    if (n.parentId) return false;
+    return hasDescendantInSet(n, tree, pillarCategoryIds);
   });
 }
 
@@ -251,11 +298,16 @@ export function getRowAction(
 /**
  * Counts the visible rows per pillar for the pillar cards
  * header ("N categorías"). Same filter as the root level of
- * `getDrillInRows`. For income/expense a node counts toward
- * the pillar if it appears in the engine's `*CategoryIds` set
- * (so a mixed-pillar category can count for both pillars).
- * For savings/investment the node must have the matching
- * `pillar` field.
+ * `getDrillInRows`.
+ *
+ * - For income/expense: counts **top-level** nodes (no
+ *   `parentId`) that have at least one item (own or descendant)
+ *   in the pillar's category ID set. Matches the new
+ *   `getVisibleLeafNodes` semantics (hierarchy preserved).
+ *
+ * - For savings/investment: counts non-container leaves whose
+ *   parent is a container (or no parent) — same as before,
+ *   since goals don't have the mixed-pillar hierarchy issue.
  */
 export function countVisibleRows(tree: BudgetTree): {
   income: number;
@@ -267,6 +319,10 @@ export function countVisibleRows(tree: BudgetTree): {
   const expenseCatIds = new Set(tree.expenseCategoryIds);
   const counts = { income: 0, expense: 0, savings: 0, investment: 0 };
 
+  // Savings/investment: keep current leaf-based count (non-container
+  // leaves whose parent is a container or no parent). Children of
+  // non-container parents (e.g. subgoal under goal) are excluded —
+  // they are reachable via the parent's drill-in.
   for (const n of tree.nodes) {
     if (n.isContainer) continue;
     if (n.parentId) {
@@ -281,8 +337,15 @@ export function countVisibleRows(tree: BudgetTree): {
       counts.investment += 1;
       continue;
     }
-    if (incomeCatIds.has(n.categoryId)) counts.income += 1;
-    if (expenseCatIds.has(n.categoryId)) counts.expense += 1;
   }
+
+  // Income/expense: count top-level nodes that have at least one
+  // descendant in the pillar's category set (hierarchy preserved).
+  for (const n of tree.nodes) {
+    if (n.parentId) continue;
+    if (hasDescendantInSet(n, tree, incomeCatIds)) counts.income += 1;
+    if (hasDescendantInSet(n, tree, expenseCatIds)) counts.expense += 1;
+  }
+
   return counts;
 }

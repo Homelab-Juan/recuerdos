@@ -207,21 +207,22 @@ function makeNestedCocheTree(): BudgetTree {
 // ── getVisibleLeafNodes ───────────────────────────────────────────────────
 
 describe('getVisibleLeafNodes (pillar list filter)', () => {
-  it('returns top-level non-container leaves under container parents', () => {
+  it('returns top-level nodes with matching pillar descendants', () => {
+    // Gastos is the only top-level node (no parentId) and has
+    // expense descendants (Coche, Casa, Alquiler, etc.).
     const tree = makeCocheTree();
     const visible = getVisibleLeafNodes(
       tree,
       'expense',
       new Set(tree.expenseCategoryIds),
     );
-    const ids = visible.map((n) => n.categoryId).sort();
-    expect(ids).toEqual(['alquiler', 'casa', 'coche']);
+    const ids = visible.map((n) => n.categoryId);
+    expect(ids).toEqual(['gastos']);
   });
 
-  it('excludes children of self-aggregated leaves (Gasolina, Impuesto coche)', () => {
-    // coche has its own data and subcategories; the subcategories
-    // are reachable via the coche aggregated popup, not as
-    // separate rows in the Gastos list.
+  it('excludes non-top-level children (Gasolina, Impuesto coche — nested under Coche)', () => {
+    // Children of any parent (container or not) are not promoted
+    // to root — they are reachable via the parent's drill-in.
     const tree = makeCocheTree();
     const visible = getVisibleLeafNodes(
       tree,
@@ -231,9 +232,12 @@ describe('getVisibleLeafNodes (pillar list filter)', () => {
     const ids = visible.map((n) => n.categoryId);
     expect(ids).not.toContain('gasolina');
     expect(ids).not.toContain('impuestoCoche');
+    expect(ids).not.toContain('coche');
+    expect(ids).not.toContain('casa');
+    expect(ids).not.toContain('alquiler');
   });
 
-  it('excludes children of non-container parents (Suministros under Casa)', () => {
+  it('excludes non-top-level children (Suministros under Casa, etc.)', () => {
     const tree = makeCocheTree();
     const visible = getVisibleLeafNodes(
       tree,
@@ -242,10 +246,13 @@ describe('getVisibleLeafNodes (pillar list filter)', () => {
     );
     const ids = visible.map((n) => n.categoryId);
     expect(ids).not.toContain('suministros');
-    expect(ids).toContain('casa');
+    expect(ids).not.toContain('casa');
+    expect(ids).not.toContain('coche');
   });
 
-  it('excludes containers (Gastos itself)', () => {
+  it('includes containers that have matching descendants (Gastos)', () => {
+    // Unlike the previous behavior, containers are now shown as
+    // drillable rows when they have descendants in the pillar.
     const tree = makeCocheTree();
     const visible = getVisibleLeafNodes(
       tree,
@@ -253,7 +260,7 @@ describe('getVisibleLeafNodes (pillar list filter)', () => {
       new Set(tree.expenseCategoryIds),
     );
     const ids = visible.map((n) => n.categoryId);
-    expect(ids).not.toContain('gastos');
+    expect(ids).toContain('gastos');
   });
 
   it('returns [] for a pillar with no items', () => {
@@ -281,22 +288,24 @@ describe('getVisibleLeafNodes (pillar list filter)', () => {
     expect(visible.map((n) => n.categoryId)).toEqual(['vacaciones']);
   });
 
-  it('excludes expense-only categories from the income list (and vice versa)', () => {
+  it('returns top-level nodes for income too (Gastos has income descendants Nómina, Alquiler)', () => {
     const tree = makeCocheTree();
     const incomeVisible = getVisibleLeafNodes(
       tree,
       'income',
       new Set(tree.incomeCategoryIds),
     );
-    const ids = incomeVisible.map((n) => n.categoryId).sort();
-    expect(ids).toEqual(['alquiler', 'nomina']);
+    const ids = incomeVisible.map((n) => n.categoryId);
+    expect(ids).toEqual(['gastos']);
   });
 });
 
 // ── getDrillInRows ────────────────────────────────────────────────────────
 
 describe('getDrillInRows (recursive drill-in rows)', () => {
-  it('at the pillar root (path = []), returns base=undefined and the top-level leaves as children', () => {
+  it('at the pillar root (path = []), returns base=undefined and the top-level nodes as children', () => {
+    // Gastos is the only top-level node; its children are
+    // reachable via drill-in.
     const tree = makeCocheTree();
     const { base, children } = getDrillInRows(
       tree,
@@ -305,11 +314,7 @@ describe('getDrillInRows (recursive drill-in rows)', () => {
       new Set(tree.expenseCategoryIds),
     );
     expect(base).toBeUndefined();
-    expect(children.map((n) => n.categoryId).sort()).toEqual([
-      'alquiler',
-      'casa',
-      'coche',
-    ]);
+    expect(children.map((n) => n.categoryId)).toEqual(['gastos']);
   });
 
   it('matches getVisibleLeafNodes at the root level (regression guard)', () => {
@@ -402,12 +407,10 @@ describe('getDrillInRows (recursive drill-in rows)', () => {
     expect(children.map((n) => n.categoryId)).not.toContain('freelance');
   });
 
-  it('shows a mixed-pillar child in both lists with the matching side only', () => {
-    // Alquiler is in both incomeCategoryIds and expenseCategoryIds
-    // (it has both income and expense tx). The drill-in into
-    // Gastos at root level (or any container that has alquiler
-    // as a direct child) should include alquiler in the
-    // expense list, AND in the income list (separately).
+  it('shows the mixed-pillar container at root in both lists (drill-in reveals mixed child)', () => {
+    // Gastos has Alquiler (in both incomeCategoryIds and
+    // expenseCategoryIds). Gastos shows at root for both expense
+    // and income lists. Drilling into Gastos reveals Alquiler.
     const tree = makeCocheTree();
     const expenseChildren = getDrillInRows(
       tree,
@@ -421,8 +424,25 @@ describe('getDrillInRows (recursive drill-in rows)', () => {
       'income',
       new Set(tree.incomeCategoryIds),
     ).children;
-    expect(expenseChildren.map((n) => n.categoryId)).toContain('alquiler');
-    expect(incomeChildren.map((n) => n.categoryId)).toContain('alquiler');
+    // At root, both lists show Gastos (the container with
+    // matching descendants).
+    expect(expenseChildren.map((n) => n.categoryId)).toEqual(['gastos']);
+    expect(incomeChildren.map((n) => n.categoryId)).toEqual(['gastos']);
+    // Drilling into Gastos reveals Alquiler in both lists.
+    const expenseChildIds = getDrillInRows(
+      tree,
+      ['gastos'],
+      'expense',
+      new Set(tree.expenseCategoryIds),
+    ).children.map((n) => n.categoryId);
+    const incomeChildIds = getDrillInRows(
+      tree,
+      ['gastos'],
+      'income',
+      new Set(tree.incomeCategoryIds),
+    ).children.map((n) => n.categoryId);
+    expect(expenseChildIds).toContain('alquiler');
+    expect(incomeChildIds).toContain('alquiler');
   });
 
   it('returns base + children (count = children.length, base excluded)', () => {
@@ -648,18 +668,22 @@ describe('getRowAction (row tap → action)', () => {
 // ── countVisibleRows ──────────────────────────────────────────────────────
 
 describe('countVisibleRows (pillar card "N categorías")', () => {
-  it('counts top-level non-container leaves per pillar', () => {
+  it('counts top-level nodes per pillar (hierarchy preserved)', () => {
     const tree = makeCocheTree();
     const counts = countVisibleRows(tree);
-    expect(counts.expense).toBe(3);
-    expect(counts.income).toBe(2);
+    // Gastos is the only top-level node with expense descendants
+    expect(counts.expense).toBe(1);
+    // Gastos also has income descendants (Nómina, Alquiler)
+    expect(counts.income).toBe(1);
     expect(counts.savings).toBe(0);
     expect(counts.investment).toBe(0);
   });
 
-  it('does NOT count children of self-aggregated leaves', () => {
+  it('count is NOT the number of leaves in the category set', () => {
     const tree = makeCocheTree();
     const counts = countVisibleRows(tree);
+    // expenseCategoryIds has 6 entries; only 1 top-level node
+    expect(counts.expense).toBe(1);
     expect(counts.expense).not.toBe(tree.expenseCategoryIds.length);
   });
 
