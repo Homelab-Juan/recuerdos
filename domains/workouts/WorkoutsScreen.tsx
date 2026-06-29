@@ -26,7 +26,7 @@ function getWeekOffsetFromDayKey(dayKey: string): number {
   return Math.round(diffMs / (7 * 24 * 60 * 60 * 1000));
 }
 
-export function WorkoutsScreen() {
+export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: React.RefObject<unknown> }) {
   const { colors } = useTheme();
   const [selectedDayKey, setSelectedDayKey] = useState(() => getTodayKey());
   const [plannerVisible, setPlannerVisible] = useState(false);
@@ -117,6 +117,7 @@ export function WorkoutsScreen() {
             onSelectDay={handleSelectDay}
             onTodayPress={goToToday}
             onExtendPast={extendPast}
+            gestureHandlerRef={gestureHandlerRef}
           />
 
           {editingStepsGoal ? (

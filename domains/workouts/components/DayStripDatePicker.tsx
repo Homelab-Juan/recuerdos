@@ -2,6 +2,7 @@ import { ThemedFrame } from '@/shared/ui/components';
 import { getTodayKey, toDayKey } from '@/shared/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, type ViewToken } from 'react-native';
+import { NativeViewGestureHandler } from 'react-native-gesture-handler';
 import { DayCard } from './DayCard';
 
 const CARD_WIDTH = 54;
@@ -34,6 +35,7 @@ export type DayStripDatePickerProps = {
   onSelectDay: (key: string) => void;
   onTodayPress?: () => void;
   onExtendPast?: () => void;
+  gestureHandlerRef?: React.RefObject<unknown>;
 };
 
 export function DayStripDatePicker({
@@ -43,6 +45,7 @@ export function DayStripDatePicker({
   onSelectDay,
   onTodayPress,
   onExtendPast,
+  gestureHandlerRef,
 }: DayStripDatePickerProps) {
   const todayKey = getTodayKey();
   const [dates, setDates] = useState<Date[]>(() => {
@@ -151,21 +154,23 @@ export function DayStripDatePicker({
 
   return (
     <ThemedFrame>
-      <FlatList
-        ref={listRef}
-        data={dates}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        decelerationRate="fast"
-        snapToInterval={CARD_STRIDE}
-        snapToAlignment="start"
-        contentContainerStyle={{ paddingHorizontal: CARD_GAP / 2 }}
-        renderItem={renderItem}
-        keyExtractor={keyExtractor}
-        getItemLayout={getItemLayout}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
-      />
+      <NativeViewGestureHandler ref={gestureHandlerRef}>
+        <FlatList
+          ref={listRef}
+          data={dates}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          decelerationRate="fast"
+          snapToInterval={CARD_STRIDE}
+          snapToAlignment="start"
+          contentContainerStyle={{ paddingHorizontal: CARD_GAP / 2 }}
+          renderItem={renderItem}
+          keyExtractor={keyExtractor}
+          getItemLayout={getItemLayout}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
+        />
+      </NativeViewGestureHandler>
     </ThemedFrame>
   );
 }

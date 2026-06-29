@@ -18,10 +18,13 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
+import { ScrollView as GHSWScrollView } from 'react-native-gesture-handler';
 import {
   interpolateIndicator,
   TabHeaderLayout,
 } from '@/shared/ui/components/swipeableTabsUtils';
+
+const AnimatedGHSWScrollView = Animated.createAnimatedComponent(GHSWScrollView);
 
 // Re-export so callers can import from SwipeableTabs directly
 export { interpolateIndicator } from '@/shared/ui/components/swipeableTabsUtils';
@@ -71,6 +74,7 @@ type SwipeableTabsProps = {
   onChangeTab?: (index: number) => void;
   containerStyle?: StyleProp<ViewStyle>;
   tabBarContainerStyle?: StyleProp<ViewStyle>;
+  waitFor?: React.RefObject<any>[];
 };
 
 // TabHeaderLayout is imported from swipeableTabsUtils
@@ -81,6 +85,7 @@ function SwipeableTabsMain({
   onChangeTab,
   containerStyle,
   tabBarContainerStyle,
+  waitFor,
 }: SwipeableTabsProps) {
   const { themeName, colors } = useTheme();
   const isModern = themeName === 'modern';
@@ -312,7 +317,7 @@ function SwipeableTabsMain({
        * with simultaneousHandlers / Gesture.Pan().activeOffsetX() boundaries.
        */}
       {containerWidth > 0 ? (
-        <Animated.ScrollView
+        <AnimatedGHSWScrollView
           ref={screensScrollRef}
           horizontal
           pagingEnabled
@@ -322,6 +327,7 @@ function SwipeableTabsMain({
           onMomentumScrollEnd={handleMomentumScrollEnd}
           decelerationRate="fast"
           disableIntervalMomentum={true}
+          waitFor={waitFor}
           style={styles.screensScrollView}
           contentContainerStyle={{ width: totalTabs * containerWidth }}
         >
@@ -334,7 +340,7 @@ function SwipeableTabsMain({
               {screen.props.children}
             </LazyTab>
           ))}
-        </Animated.ScrollView>
+        </AnimatedGHSWScrollView>
       ) : (
         <View style={styles.screensScrollView} />
       )}
