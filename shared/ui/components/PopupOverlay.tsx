@@ -19,13 +19,13 @@ const PRESETS: Record<PopupPreset, { align: 'center' | 'bottom'; horizontalPaddi
     align: 'center',
     horizontalPadding: 24,
     verticalPadding: 24,
-    backdropOpacity: 0.5,
+    backdropOpacity: 0.3,
   },
   'bottom-sheet': {
     align: 'bottom',
     horizontalPadding: 0,
     verticalPadding: 0,
-    backdropOpacity: 0.5,
+    backdropOpacity: 0.3,
   },
 };
 

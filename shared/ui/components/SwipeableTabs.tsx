@@ -237,7 +237,7 @@ function SwipeableTabsMain({
           isModern ? mStyles.tabBarContainer : vStyles.tabBarContainer,
           {
             borderColor: isModern ? colors.border : V.gold,
-            backgroundColor: isModern ? colors.background : V.creamLight,
+            backgroundColor: isModern ? colors.background : 'rgba(245, 242, 235, 0.55)',
           },
           tabBarContainerStyle,
         ]}
@@ -412,9 +412,9 @@ const vStyles = StyleSheet.create({
     minWidth: 110,
   },
   tabButtonActive: {
-    backgroundColor: V.cream,
+    backgroundColor: 'rgba(237, 232, 220, 0.55)',
     borderColor: V.goldDark,
-    borderBottomColor: V.cream, // hide/overlap indicator or frame border line
+    borderBottomColor: 'rgba(237, 232, 220, 0.55)', // hide/overlap indicator or frame border line
   },
   tabText: {
     fontSize: 16,
