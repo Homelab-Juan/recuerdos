@@ -23,7 +23,7 @@
 // test advance time deterministically; production callers omit it.
 
 import { v } from "convex/values";
-import { internalMutation } from "../_generated/server";
+import { internalMutation } from "./functions";
 import { toDayKey } from "../shared/dateUtils";
 import { getLastDayOfMonth, resolveDayOfMonth } from "./recurring";
 

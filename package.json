@@ -25,9 +25,12 @@
   },
   "dependencies": {
     "@auth/core": "0.37.0",
+    "@convex-dev/aggregate": "^0.2.2",
     "@convex-dev/auth": "^0.0.90",
+    "@convex-dev/migrations": "^0.3.5",
     "@expo/vector-icons": "^15.0.3",
     "convex": "^1.40.0",
+    "convex-helpers": "^0.1.120",
     "expo": "^56.0.0",
     "expo-auth-session": "~56.0.14",
     "expo-clipboard": "~56.0.4",

@@ -12,7 +12,7 @@
 // helper builds the transaction row directly.
 
 import { v } from "convex/values";
-import { mutation } from "../_generated/server";
+import { mutation } from "./functions";
 import type { Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
 import { applyTransactionToCreditCardCycle, applyTransactionDiffToCycles } from "./cycleAccumulation";

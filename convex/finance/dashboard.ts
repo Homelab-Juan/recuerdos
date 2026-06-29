@@ -300,13 +300,19 @@ export const getAccountBalances = query({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
 
-    const [accounts, transactions] = await Promise.all([
-      getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
-      listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs),
-    ]);
-
+    const accounts = await getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs);
     const activeAccounts = accounts.filter((item) => !item.isDeleted);
-    const movementByAccount = buildMovementByAccount(transactions);
+    // Read maintained per-account movement instead of scanning the ledger.
+    const movementByAccount = new Map<Id<"finance_accounts">, number>();
+    await Promise.all(
+      activeAccounts.map(async (account) => {
+        const row = await ctx.db
+          .query("finance_account_balances")
+          .withIndex("by_account", (q) => q.eq("accountId", account._id))
+          .unique();
+        movementByAccount.set(account._id, row?.movement ?? 0);
+      }),
+    );
     const rows = activeAccounts.map((account) => {
       const movement = movementByAccount.get(account._id) ?? 0;
       const balance = account.initialBalance + movement;

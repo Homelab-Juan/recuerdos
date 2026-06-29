@@ -508,6 +508,16 @@ const schema = defineSchema({
     .index("by_recurringId_dayKey", ["recurringId", "dayKey"])
     .index("by_user_cycleAttributionStatus", ["userId", "cycleAttributionStatus"]),
 
+  // Maintained ledger: net movement per account, kept in sync by a DB
+  // trigger on finance_transactions (convex/finance/functions.ts). Dashboard
+  // balance reads use this instead of scanning the whole transaction table.
+  // balance = account.initialBalance + movement.
+  finance_account_balances: defineTable({
+    accountId: v.id("finance_accounts"),
+    movement: v.number(),
+    updatedAt: v.number(),
+  }).index("by_account", ["accountId"]),
+
   finance_groups: defineTable({
     name: v.string(),
     ownerId: v.id("users"),

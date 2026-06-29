@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation } from "../_generated/server";
+import { mutation } from "./functions";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, requireGroupMembership } from "./scope";
 import { applyTransactionToCreditCardCycle } from "./cycleAccumulation";

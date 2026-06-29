@@ -28,6 +28,7 @@ import type * as finance_cycleOpen from "../finance/cycleOpen.js";
 import type * as finance_cyclePlaceholderCategory from "../finance/cyclePlaceholderCategory.js";
 import type * as finance_dashboard from "../finance/dashboard.js";
 import type * as finance_financeGoals from "../finance/financeGoals.js";
+import type * as finance_functions from "../finance/functions.js";
 import type * as finance_goalMath from "../finance/goalMath.js";
 import type * as finance_goals from "../finance/goals.js";
 import type * as finance_groups from "../finance/groups.js";
@@ -69,6 +70,7 @@ import type * as health_steps from "../health/steps.js";
 import type * as health_utils from "../health/utils.js";
 import type * as health_weight from "../health/weight.js";
 import type * as http from "../http.js";
+import type * as migrations from "../migrations.js";
 import type * as publicIngestion from "../publicIngestion.js";
 import type * as shared_constants from "../shared/constants.js";
 import type * as shared_dateUtils from "../shared/dateUtils.js";
@@ -127,6 +129,7 @@ declare const fullApi: ApiFromModules<{
   "finance/cyclePlaceholderCategory": typeof finance_cyclePlaceholderCategory;
   "finance/dashboard": typeof finance_dashboard;
   "finance/financeGoals": typeof finance_financeGoals;
+  "finance/functions": typeof finance_functions;
   "finance/goalMath": typeof finance_goalMath;
   "finance/goals": typeof finance_goals;
   "finance/groups": typeof finance_groups;
@@ -168,6 +171,7 @@ declare const fullApi: ApiFromModules<{
   "health/utils": typeof health_utils;
   "health/weight": typeof health_weight;
   http: typeof http;
+  migrations: typeof migrations;
   publicIngestion: typeof publicIngestion;
   "shared/constants": typeof shared_constants;
   "shared/dateUtils": typeof shared_dateUtils;
@@ -226,4 +230,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  migrations: import("@convex-dev/migrations/_generated/component.js").ComponentApi<"migrations">;
+};
