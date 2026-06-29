@@ -863,7 +863,17 @@ export const listBudgetRules = query({
       budgetIdFilter = user?.activeBudgetId ?? null;
     }
     if (!budgetIdFilter) return [];
-    const all = await ctx.db.query("finance_budget_rules").take(MAX_SCOPED_QUERY_ROWS);
+    const [budgetScoped, legacyUnbudgeted] = await Promise.all([
+      ctx.db
+        .query("finance_budget_rules")
+        .withIndex("by_budget", (q) => q.eq("budgetId", budgetIdFilter))
+        .take(MAX_SCOPED_QUERY_ROWS),
+      ctx.db
+        .query("finance_budget_rules")
+        .withIndex("by_budget", (q) => q.eq("budgetId", undefined))
+        .take(MAX_SCOPED_QUERY_ROWS),
+    ]);
+    const all = [...budgetScoped, ...legacyUnbudgeted];
     const owned = all
       .filter((r) => !r.isDeleted)
       // Owner + group rules, plus rules whose target category is

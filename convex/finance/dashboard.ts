@@ -128,6 +128,28 @@ export function applyTransactionToAccountBalance(
   return -tx.amount;
 }
 
+/**
+ * Single pass over the transaction list producing each account's net movement.
+ * Avoids O(accounts × transactions) re-scans when computing balances.
+ */
+export function buildMovementByAccount(
+  txs: ReadonlyArray<{ kind: FinanceTransactionKind; accountId: Id<"finance_accounts">; toAccountId?: Id<"finance_accounts">; amount: number }>,
+): Map<Id<"finance_accounts">, number> {
+  const movement = new Map<Id<"finance_accounts">, number>();
+  for (const tx of txs) {
+    if (tx.kind === "transfer") {
+      movement.set(tx.accountId, (movement.get(tx.accountId) ?? 0) - tx.amount);
+      if (tx.toAccountId) {
+        movement.set(tx.toAccountId, (movement.get(tx.toAccountId) ?? 0) + tx.amount);
+      }
+      continue;
+    }
+    const delta = tx.kind === "expense" ? -tx.amount : tx.amount;
+    movement.set(tx.accountId, (movement.get(tx.accountId) ?? 0) + delta);
+  }
+  return movement;
+}
+
 export const getMonthlySummary = query({
   args: {
     monthKey: v.string(),
@@ -284,8 +306,9 @@ export const getAccountBalances = query({
     ]);
 
     const activeAccounts = accounts.filter((item) => !item.isDeleted);
+    const movementByAccount = buildMovementByAccount(transactions);
     const rows = activeAccounts.map((account) => {
-      const movement = transactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
+      const movement = movementByAccount.get(account._id) ?? 0;
       const balance = account.initialBalance + movement;
       return {
         accountId: account._id,
@@ -412,8 +435,9 @@ export const getFinanceDashboard = query({
     };
 
     const activeAccounts = accountDocs.filter((item) => !item.isDeleted);
+    const movementByAccount = buildMovementByAccount(allTransactions);
     const accountRows = activeAccounts.map((account) => {
-      const movement = allTransactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
+      const movement = movementByAccount.get(account._id) ?? 0;
       return {
         accountId: account._id,
         userId: account.userId,
@@ -680,8 +704,9 @@ export const getFinanceDashboardAsOf = query({
     };
 
     const activeAccounts = accountDocs.filter((item) => !item.isDeleted);
+    const movementByAccount = buildMovementByAccount(allTransactions);
     const accountRows = activeAccounts.map((account) => {
-      const movement = allTransactions.reduce((sum, tx) => sum + applyTransactionToAccountBalance(tx, account._id), 0);
+      const movement = movementByAccount.get(account._id) ?? 0;
       return {
         accountId: account._id,
         userId: account.userId,
@@ -859,9 +884,26 @@ export const hasAnyTransactions = query({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return false;
+    if (args.scope === "shared") {
+      const userGroupIds = await getUserGroupIds(ctx, userId);
+      const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
+      const transactions = await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
+      return transactions.length > 0;
+    }
+    const ownPersonal = await ctx.db
+      .query("finance_transactions")
+      .withIndex("by_user_time", (q) => q.eq("userId", userId))
+      .take(25);
+    if (ownPersonal.some((tx) => !tx.deletedAt)) return true;
+    if (args.scope === "personal") return false;
     const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
-    const transactions = await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
-    return transactions.length > 0;
+    for (const groupId of args.groupId ? [args.groupId] : userGroupIds) {
+      const groupRows = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_group_time", (q) => q.eq("groupId", groupId))
+        .take(25);
+      if (groupRows.some((tx) => !tx.deletedAt)) return true;
+    }
+    return false;
   },
 });
