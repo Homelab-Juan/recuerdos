@@ -504,8 +504,19 @@ const schema = defineSchema({
     .index("by_group_account_time", ["groupId", "accountId", "occurredAt"])
     .index("by_group_splitGroup", ["groupId", "splitGroupId"])
     .index("by_group_store", ["groupId", "storeId"])
+    // by_group_day / by_account_day: dayKey-windowed reads for the budget
+    // tree engine (budgetTree.ts), which buckets realized amounts by dayKey.
+    // by_account_day also catches transactions on shared (grantee) accounts
+    // owned by another user, which no user/group index can reach.
+    .index("by_group_day", ["groupId", "dayKey"])
+    .index("by_account_day", ["accountId", "dayKey"])
     .index("by_recurringId", ["recurringId"])
     .index("by_recurringId_dayKey", ["recurringId", "dayKey"])
+    // by_loanId / by_savingId: let the dashboard compute per-loan "paid" and
+    // per-goal "saved" totals by reading only that entity's transactions,
+    // instead of scanning the whole transaction history.
+    .index("by_loanId", ["loanId"])
+    .index("by_savingId", ["savingId"])
     .index("by_user_cycleAttributionStatus", ["userId", "cycleAttributionStatus"]),
 
   // Maintained ledger: net movement per account, kept in sync by a DB

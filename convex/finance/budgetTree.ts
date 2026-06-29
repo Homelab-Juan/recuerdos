@@ -159,7 +159,16 @@ export const getBudgetTree = query({
     const budgetId = args.budgetId ?? (await getActiveBudgetIdInternal(ctx, userId));
     if (!budgetId) return emptyTree(args.monthKey);
 
-    const data = await loadTreeData(ctx, userId, userGroupIds, scope, budgetId);
+    const { startDayKey, endDayKeyExclusive } = monthDayKeyRange(args.monthKey);
+    const data = await loadTreeData(
+      ctx,
+      userId,
+      userGroupIds,
+      scope,
+      budgetId,
+      startDayKey,
+      endDayKeyExclusive,
+    );
     return buildTreeForMonth(data, args.monthKey, today, todayKey);
   },
 });
@@ -214,7 +223,15 @@ export const getBudgetTreeForYear = query({
       };
     }
 
-    const data = await loadTreeData(ctx, userId, userGroupIds, scope, budgetId);
+    const data = await loadTreeData(
+      ctx,
+      userId,
+      userGroupIds,
+      scope,
+      budgetId,
+      `${args.year}-01-01`,
+      `${args.year + 1}-01-01`,
+    );
 
     const byMonth: Record<string, BudgetTree> = {};
     for (const monthKey of months) {
@@ -239,7 +256,7 @@ export const getBudgetTreeForYear = query({
 type TreeData = {
   rules: Doc<"finance_budget_rules">[];
   goals: Doc<"finance_goals">[];
-  /** All transactions in the user's scope (not month-filtered). */
+  /** Transactions inside the requested dayKey window (per-month filtered later). */
   allTransactions: ExpandedLine[];
   accounts: Doc<"finance_accounts">[];
   categories: Doc<"finance_categories">[];
@@ -253,12 +270,14 @@ async function loadTreeData(
   userGroupIds: Id<"finance_groups">[],
   scope: ScopeArgs,
   budgetId: Id<"finance_budgets">,
+  startDayKey: string,
+  endDayKeyExclusive: string,
 ): Promise<TreeData> {
   const [rules, goals, allTransactions, accounts, categories, recurrings, sharedSnapshots] =
     await Promise.all([
       loadActiveRules(ctx, userId, userGroupIds, scope, budgetId),
       loadActiveGoals(ctx, userId, userGroupIds, scope),
-      loadAllTransactions(ctx, userId, userGroupIds, scope),
+      loadTransactionsInDayKeyRange(ctx, userId, userGroupIds, startDayKey, endDayKeyExclusive),
       loadAccounts(ctx, userId, userGroupIds, scope),
       loadCategories(ctx, userId, userGroupIds, scope),
       loadRecurring(ctx, userId, userGroupIds, scope),
@@ -874,43 +893,87 @@ async function loadActiveGoals(
 }
 
 /**
- * Loads every transaction in the user's scope (one full scan).
- * The per-month filter is applied in `transactionsInMonth` so
- * the year query can call this **once** and then bucket the
- * 12 months in memory. Cheaper than 12 separate scans of the
- * transactions table.
- *
- * Privacy boundary: scoped to (userId == userId) || (groupId
- * in userGroupIds) || (accountId in visible-account set). The
- * visible-account set is the user's own accounts + accounts
- * the user holds a grant to as a grantee. This closes the
- * pre-PR-6 leak where the year grid's per-category income and
- * expense ID lists could surface category IDs from other
- * users' private transactions.
+ * Computes the inclusive-start / exclusive-end `dayKey` bounds for a
+ * single `YYYY-MM` month, e.g. `"2026-03"` → `["2026-03-01", "2026-04-01")`.
  */
-async function loadAllTransactions(
+function monthDayKeyRange(monthKey: string): {
+  startDayKey: string;
+  endDayKeyExclusive: string;
+} {
+  const [y, m] = monthKey.split("-");
+  const startDayKey = `${monthKey}-01`;
+  const endDayKeyExclusive =
+    m === "12"
+      ? `${Number(y) + 1}-01-01`
+      : `${y}-${String(Number(m) + 1).padStart(2, "0")}-01`;
+  return { startDayKey, endDayKeyExclusive };
+}
+
+/**
+ * Loads the user's in-scope transactions whose `dayKey` falls inside
+ * `[startDayKey, endDayKeyExclusive)`. The window is the displayed period
+ * (one month for `getBudgetTree`, the full year for `getBudgetTreeForYear`),
+ * so the read is bounded by what the screen renders rather than scanning the
+ * whole table. `transactionsInMonth` still does the per-month bucketing.
+ *
+ * Privacy boundary (unchanged): the row set is the union of
+ *   - own transactions          → `by_user_day`  (any account the user posts to)
+ *   - group transactions        → `by_group_day` (per joined group)
+ *   - visible-account rows       → `by_account_day` (own + grantee-shared
+ *                                  accounts, catching rows on shared accounts
+ *                                  owned by another user)
+ * deduped by `_id`. The visible-account branch closes the pre-PR-6 leak where
+ * the year grid's per-category ID lists could surface other users' private
+ * transactions, while `by_account_day` lets us reach cross-owner shared rows
+ * that no user/group index can.
+ */
+async function loadTransactionsInDayKeyRange(
   ctx: any,
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
-  _scope: ScopeArgs,
+  startDayKey: string,
+  endDayKeyExclusive: string,
 ): Promise<ExpandedLine[]> {
   const visibleAccountIds = await loadUserVisibleAccountIds(
     ctx,
     userId,
     userGroupIds,
   );
-  const visibleAccountSet = new Set(visibleAccountIds);
-  const all = await ctx.db.query("finance_transactions").take(MAX_SCAN);
-  const scoped = all.filter(
-    (t: Doc<"finance_transactions">) =>
-      t.userId === userId ||
-      (t.groupId !== undefined && userGroupIds.includes(t.groupId)) ||
-      visibleAccountSet.has(t.accountId),
-  );
+
+  const inRange = (q: any) =>
+    q.gte("dayKey", startDayKey).lt("dayKey", endDayKeyExclusive);
+
+  const queries: Promise<Doc<"finance_transactions">[]>[] = [
+    ctx.db
+      .query("finance_transactions")
+      .withIndex("by_user_day", (q: any) => inRange(q.eq("userId", userId)))
+      .collect(),
+    ...userGroupIds.map((groupId) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_group_day", (q: any) => inRange(q.eq("groupId", groupId)))
+        .collect(),
+    ),
+    ...visibleAccountIds.map((accountId) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_account_day", (q: any) =>
+          inRange(q.eq("accountId", accountId)),
+        )
+        .collect(),
+    ),
+  ];
+
+  const results = await Promise.all(queries);
+  const byId = new Map<Id<"finance_transactions">, Doc<"finance_transactions">>();
+  for (const rows of results) {
+    for (const t of rows) byId.set(t._id, t);
+  }
+  const scoped = Array.from(byId.values());
   if (scoped.length === 0) return [];
   const itemsByParent = await batchLoadSplitItems(
     ctx,
-    scoped.filter((r: Doc<"finance_transactions">) => r.isSplit).map((r: Doc<"finance_transactions">) => r._id),
+    scoped.filter((r) => r.isSplit).map((r) => r._id),
   );
   return expandSplits(scoped, itemsByParent);
 }
