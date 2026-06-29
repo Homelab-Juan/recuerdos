@@ -338,6 +338,7 @@ export function BudgetScreen() {
                 <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
               </Pressable>
             </View>
+            <BudgetSwitcher />
             <ViewToggleGroup
               value={viewMode}
               showTable={showTableOption}
