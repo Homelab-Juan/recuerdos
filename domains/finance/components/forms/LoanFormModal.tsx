@@ -13,7 +13,7 @@ import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
 import type { Id } from '@/convex/_generated/dataModel';
 import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Switch, View, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, Switch, View, type ViewStyle } from 'react-native';
 
 import type { CategoryPickerCategory } from '../../types/finance.types';
 
@@ -301,29 +301,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   const hasStoredOverride =
     form.firstInstallmentOverride !== '' && form.isEditing;
 
-  // ── UI constants: label style, card group, cuota highlight ─────────
-  const labelStyle = useMemo<TextStyle>(
-    () => ({
-      fontSize: 14,
-      fontWeight: '700',
-      color: colors.text,
-      letterSpacing: 0.8,
-      textTransform: 'uppercase',
-    }),
-    [colors.text],
-  );
-
-  const cardStyle = useMemo<ViewStyle>(
-    () => ({
-      backgroundColor: colors.cardAlt,
-      borderRadius: tokens.radius.md,
-      padding: 16,
-      gap: 16,
-      ...tokens.shadows.sm,
-    }),
-    [colors.cardAlt, tokens.radius.md, tokens.shadows.sm],
-  );
-
+  // ── UI constants: cuota highlight ──────────────────────────────────
   const cuotaStyle = useMemo<ViewStyle>(
     () => ({
       backgroundColor: colors.primaryContainer ?? colors.primarySoft,
@@ -374,7 +352,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
       >
         {/* Import-mode toggle: only available on create, never on edit. */}
         {!form.isEditing ? (
-          <View style={cardStyle}>
+          <SheetSection>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ flex: 1 }}>
                 <Body style={{ fontWeight: '600' }}>
@@ -394,13 +372,13 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
                 {t('finance.loan_import_helper')}
               </Caption>
             ) : null}
-          </View>
+          </SheetSection>
         ) : null}
 
         {/* Starts-next-month toggle: only on create, hidden when
             hasProrating is on (mutually exclusive). */}
         {!form.isEditing && !form.hasProrating ? (
-          <View style={cardStyle}>
+          <SheetSection>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ flex: 1 }}>
                 <Body style={{ fontWeight: '600' }}>
@@ -415,133 +393,11 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
                 thumbColor={form.startsNextMonth ? colors.primary : colors.text}
               />
             </View>
-          </View>
+          </SheetSection>
         ) : null}
 
-        <View style={cardStyle}>
-          <SheetSection label={t('finance.loan_name')} labelStyle={labelStyle}>
-            <Input
-              value={form.name}
-              onChangeText={form.setName}
-              placeholder={t('finance.loan_name')}
-              editable={!isReadOnly}
-            />
-          </SheetSection>
-
-          <SheetSection
-            label={form.isImport ? t('finance.loan_original_principal') : t('finance.principal')}
-            labelStyle={labelStyle}
-          >
-            <Input
-              value={formatNumberInput(form.principal)}
-              onChangeText={(text) => {
-                const locale = getLocale();
-                const cleaned = text.replace(/[^0-9.,]/g, '');
-                const normalized =
-                  locale === 'es'
-                    ? cleaned.replace(/\./g, '').replace(',', '.')
-                    : cleaned.replace(/,/g, '');
-                form.setPrincipal(normalized);
-                setPreviewTouched(true);
-              }}
-              placeholder="10000"
-              keyboardType="decimal-pad"
-              editable={!isReadOnly}
-              rightAddon="€"
-            />
-          </SheetSection>
-
-          {/* Import-mode: current outstanding balance + installments paid */}
-          {form.isImport ? (
-            <>
-              <SheetSection label={t('finance.loan_import_remaining_principal')} labelStyle={labelStyle}>
-                <Input
-                  value={formatNumberInput(form.remainingPrincipalImport)}
-                  onChangeText={(text) => {
-                    const locale = getLocale();
-                    const cleaned = text.replace(/[^0-9.,]/g, '');
-                    const normalized =
-                      locale === 'es'
-                        ? cleaned.replace(/\./g, '').replace(',', '.')
-                        : cleaned.replace(/,/g, '');
-                    form.setRemainingPrincipalImport(normalized);
-                  }}
-                  placeholder="8000"
-                  keyboardType="decimal-pad"
-                  editable={!isReadOnly}
-                  rightAddon="€"
-                />
-              </SheetSection>
-
-              <SheetSection label={t('finance.loan_installments_paid')} labelStyle={labelStyle}>
-                <Input
-                  value={form.installmentsAlreadyPaid}
-                  onChangeText={form.setInstallmentsAlreadyPaid}
-                  placeholder="24"
-                  keyboardType="number-pad"
-                  editable={!isReadOnly}
-                />
-                <Caption color="subtext">
-                  {t('finance.loan_installments_paid_helper')}
-                </Caption>
-              </SheetSection>
-            </>
-          ) : null}
-
-          <SheetSection label={t('finance.loan_interest_rate')} labelStyle={labelStyle}>
-            <Input
-              value={form.initialRate}
-              onChangeText={(text) => {
-                form.setInitialRate(text);
-                setPreviewTouched(true);
-              }}
-              placeholder="5"
-              keyboardType="decimal-pad"
-              editable={!isReadOnly}
-              rightAddon="%"
-            />
-          </SheetSection>
-
-          <SheetSection label={t('finance.term_months')} labelStyle={labelStyle}>
-            <Input
-              value={form.termMonths}
-              onChangeText={(text) => {
-                form.setTermMonths(text);
-                setPreviewTouched(true);
-              }}
-              placeholder="60"
-              keyboardType="number-pad"
-              editable={!isReadOnly}
-            />
-          </SheetSection>
-
-          <SheetSection label={t('finance.start_date')} labelStyle={labelStyle}>
-            <DatePickerField
-              value={form.startDate}
-              onChange={(value) => {
-                form.setStartDate(value);
-                setPreviewTouched(true);
-              }}
-              disabled={isReadOnly}
-            />
-          </SheetSection>
-
-          <SheetSection label={t('finance.loan_payment_day')} labelStyle={labelStyle}>
-            <Input
-              value={form.paymentDay}
-              onChangeText={(text) => {
-                form.setPaymentDay(text);
-                setPreviewTouched(true);
-              }}
-              placeholder="1-31"
-              keyboardType="number-pad"
-              editable={!isReadOnly}
-            />
-          </SheetSection>
-        </View>
-
         {!form.isImport ? (
-          <View style={cardStyle}>
+          <SheetSection>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ flex: 1 }}>
                 <Body style={{ fontWeight: '600' }}>
@@ -559,10 +415,10 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
                 thumbColor={form.hasProrating ? colors.primary : colors.text}
               />
             </View>
-          </View>
+          </SheetSection>
         ) : null}
 
-        <SheetSection label={t('finance.loan_type')} labelStyle={labelStyle}>
+        <SheetSection label={t('finance.loan_type')}>
           <ChipGroup<UseLoanFormReturn['rateType']>
             options={RATE_TYPE_OPTIONS}
             value={form.rateType}
@@ -571,39 +427,158 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           />
         </SheetSection>
 
-      {showMixedMonths ? (
-        <SheetSection label={t('finance.loan_mixed_fixed_months')} labelStyle={labelStyle}>
+        {showMixedMonths ? (
+          <SheetSection label={t('finance.loan_mixed_fixed_months')}>
+            <Input
+              value={form.mixedFixedMonths}
+              onChangeText={form.setMixedFixedMonths}
+              placeholder="60"
+              keyboardType="number-pad"
+              editable={!isReadOnly}
+            />
+          </SheetSection>
+        ) : null}
+
+        <SheetSection label={t('finance.loan_name')}>
           <Input
-            value={form.mixedFixedMonths}
-            onChangeText={form.setMixedFixedMonths}
+            value={form.name}
+            onChangeText={form.setName}
+            placeholder={t('finance.loan_name')}
+            editable={!isReadOnly}
+          />
+        </SheetSection>
+
+        <SheetSection
+          label={form.isImport ? t('finance.loan_original_principal') : t('finance.principal')}
+        >
+          <Input
+            value={formatNumberInput(form.principal)}
+            onChangeText={(text) => {
+              const locale = getLocale();
+              const cleaned = text.replace(/[^0-9.,]/g, '');
+              const normalized =
+                locale === 'es'
+                  ? cleaned.replace(/\./g, '').replace(',', '.')
+                  : cleaned.replace(/,/g, '');
+              form.setPrincipal(normalized);
+              setPreviewTouched(true);
+            }}
+            placeholder="10000"
+            keyboardType="decimal-pad"
+            editable={!isReadOnly}
+            rightAddon="€"
+          />
+        </SheetSection>
+
+        {/* Import-mode: current outstanding balance + installments paid */}
+        {form.isImport ? (
+          <>
+            <SheetSection label={t('finance.loan_import_remaining_principal')}>
+              <Input
+                value={formatNumberInput(form.remainingPrincipalImport)}
+                onChangeText={(text) => {
+                  const locale = getLocale();
+                  const cleaned = text.replace(/[^0-9.,]/g, '');
+                  const normalized =
+                    locale === 'es'
+                      ? cleaned.replace(/\./g, '').replace(',', '.')
+                      : cleaned.replace(/,/g, '');
+                  form.setRemainingPrincipalImport(normalized);
+                }}
+                placeholder="8000"
+                keyboardType="decimal-pad"
+                editable={!isReadOnly}
+                rightAddon="€"
+              />
+            </SheetSection>
+
+            <SheetSection label={t('finance.loan_installments_paid')}>
+              <Input
+                value={form.installmentsAlreadyPaid}
+                onChangeText={form.setInstallmentsAlreadyPaid}
+                placeholder="24"
+                keyboardType="number-pad"
+                editable={!isReadOnly}
+              />
+              <Caption color="subtext">
+                {t('finance.loan_installments_paid_helper')}
+              </Caption>
+            </SheetSection>
+          </>
+        ) : null}
+
+        <SheetSection label={t('finance.loan_interest_rate')}>
+          <Input
+            value={form.initialRate}
+            onChangeText={(text) => {
+              form.setInitialRate(text);
+              setPreviewTouched(true);
+            }}
+            placeholder="5"
+            keyboardType="decimal-pad"
+            editable={!isReadOnly}
+            rightAddon="%"
+          />
+        </SheetSection>
+
+        <SheetSection label={t('finance.term_months')}>
+          <Input
+            value={form.termMonths}
+            onChangeText={(text) => {
+              form.setTermMonths(text);
+              setPreviewTouched(true);
+            }}
             placeholder="60"
             keyboardType="number-pad"
             editable={!isReadOnly}
           />
         </SheetSection>
-      ) : null}
 
-      {accounts && accounts.length > 0 ? (
-        <SheetSection label={t('finance.account')} labelStyle={labelStyle}>
-          <EntityPickerField
-            selectedLabel={selectedAccountLabel}
-            placeholder={t('finance.select_account')}
-            onPress={() => setShowAccountPicker(true)}
-            onClear={() => form.setAccountId(undefined as any)}
+        <SheetSection label={t('finance.start_date')}>
+          <DatePickerField
+            value={form.startDate}
+            onChange={(value) => {
+              form.setStartDate(value);
+              setPreviewTouched(true);
+            }}
+            disabled={isReadOnly}
           />
         </SheetSection>
-      ) : null}
 
-      {categories && categories.length > 0 ? (
-        <SheetSection label={t('finance.category')} labelStyle={labelStyle}>
-          <EntityPickerField
-            selectedLabel={selectedCategoryLabel}
-            placeholder={t('finance.select_category')}
-            onPress={() => setShowCategoryPicker(true)}
-            onClear={() => form.setCategoryId(undefined as any)}
+        <SheetSection label={t('finance.loan_payment_day')}>
+          <Input
+            value={form.paymentDay}
+            onChangeText={(text) => {
+              form.setPaymentDay(text);
+              setPreviewTouched(true);
+            }}
+            placeholder="1-31"
+            keyboardType="number-pad"
+            editable={!isReadOnly}
           />
         </SheetSection>
-      ) : null}
+
+        {accounts && accounts.length > 0 ? (
+          <SheetSection label={t('finance.account')}>
+            <EntityPickerField
+              selectedLabel={selectedAccountLabel}
+              placeholder={t('finance.select_account')}
+              onPress={() => setShowAccountPicker(true)}
+              onClear={() => form.setAccountId(undefined as any)}
+            />
+          </SheetSection>
+        ) : null}
+
+        {categories && categories.length > 0 ? (
+          <SheetSection label={t('finance.category')}>
+            <EntityPickerField
+              selectedLabel={selectedCategoryLabel}
+              placeholder={t('finance.select_category')}
+              onPress={() => setShowCategoryPicker(true)}
+              onClear={() => form.setCategoryId(undefined as any)}
+            />
+          </SheetSection>
+        ) : null}
 
       {/* Live preview of the engine output. Hidden entirely for
           import mode — the installment preview is misleading since
@@ -642,25 +617,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           (e.g. the planning-tab list, which doesn't fetch the
           breakdown). */}
       {form.isEditing && summary ? (
-        <View
-          style={{
-            backgroundColor: colors.card,
-            borderRadius: tokens.radius.md,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            borderWidth: 1,
-            borderColor: colors.border,
-            marginTop: -4,
-            marginBottom: 10,
-            gap: 4,
-          }}
-        >
-          <Caption
-            color="subtext"
-            style={{ fontWeight: '600', letterSpacing: 0.4 }}
-          >
-            {t('finance.loan_edit_summary')}
-          </Caption>
+        <SheetSection label={t('finance.loan_edit_summary')}>
           <View
             style={{
               flexDirection: 'row',
@@ -689,7 +646,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
               {formatCurrency(summary.totalInterest)}
             </Body>
           </View>
-        </View>
+        </SheetSection>
       ) : null}
 
       {!form.isImport && showProratedPreview && preview ? (
@@ -756,18 +713,9 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
 
         {/* Import-mode disclaimer about missing past interest data. */}
         {form.isImport ? (
-          <View
-            style={{
-              backgroundColor: colors.cardAlt,
-              borderRadius: tokens.radius.md,
-              padding: 12,
-              marginBottom: 4,
-            }}
-          >
-            <Caption color="subtext">
-              {t('finance.loan_import_past_interest_disclaimer')}
-            </Caption>
-          </View>
+          <Caption color="subtext">
+            {t('finance.loan_import_past_interest_disclaimer')}
+          </Caption>
         ) : null}
 
         <PickerSheet<Id<'finance_categories'>>
