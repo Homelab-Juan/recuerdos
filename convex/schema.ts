@@ -640,6 +640,10 @@ const schema = defineSchema({
     interval: v.optional(v.number()),
     monthOfYear: v.optional(v.number()),
     hour: v.number(),
+    // When set, the recurring is defer-activated: the cron skips all
+    // dates before this dayKey. Used by the "starts next month" toggle
+    // on loan creation to defer the first payment to the next month.
+    activateFromDayKey: v.optional(v.string()),
     isActive: v.boolean(),
     isDeleted: v.boolean(),
     createdAt: v.number(),

@@ -542,6 +542,7 @@ const en = {
     loan_first_installment_helper_saved: "Your saved value. The engine computes {engineAmount} ({days} days · TIN/365).",
     loan_first_installment_reset: "Reset",
     loan_has_prorrating: "First month interest-only (extra payment)",
+    loan_starts_next_month: "First payment starts next month",
     loan_import_toggle: "Import existing loan",
     loan_import_helper: "No past transactions will be created. Tracking will start from the import date.",
     loan_import_badge: "Imported",

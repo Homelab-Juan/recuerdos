@@ -106,6 +106,8 @@ export const processRecurringDueDates = internalMutation({
       // transaction for them.
       if (r.kind === "billing_cycle") continue;
       if (!isDueToday(r, today)) continue;
+      // Defer-activated recurring: skip until the activation dayKey.
+      if (r.activateFromDayKey && dayKey < r.activateFromDayKey) continue;
 
       // Monthly+ frequencies use month-level dedup so a manual
       // transaction created on a different day of the same month

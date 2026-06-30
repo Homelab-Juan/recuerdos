@@ -481,6 +481,10 @@ export const createLoan = mutation({
     isImport: v.optional(v.boolean()),
     remainingPrincipalImport: v.optional(v.number()),
     installmentsAlreadyPaid: v.optional(v.number()),
+    // When true, the first cron-fired payment is deferred to the next
+    // month rather than the current month. Only meaningful for new
+    // loans (not imports), and mutually exclusive with hasProrating.
+    startsNextMonth: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -541,6 +545,13 @@ export const createLoan = mutation({
           );
         }
       }
+    }
+
+    // ── Starts-next-month validation ──────────────────────────────
+    if (args.startsNextMonth && args.hasProrating) {
+      throw new Error(
+        "No se puede diferir al mes siguiente si el primer pago es solo intereses",
+      );
     }
 
     // Verify the account + category are accessible.
@@ -685,6 +696,13 @@ export const createLoan = mutation({
       createdAt: now,
     });
 
+    // Compute the defer-activation day key when startsNextMonth is
+    // true: the first cron-fired payment is one month after the
+    // firstInstallmentDayKey (skipping the current month entirely).
+    const activateFromDayKey = args.startsNextMonth
+      ? addMonthsToDayKey(firstInstallmentDayKey, 1)
+      : undefined;
+
     // Create the loan's recurring — monthly, on paymentDay, with the
     // REGULAR installment (the cron writes the prorated amount for
     // the first tick via the firstInstallmentConsumedAt flag, then
@@ -701,6 +719,7 @@ export const createLoan = mutation({
       frequency: "monthly",
       dayOfMonth: args.paymentDay,
       hour: 0,
+      ...(activateFromDayKey ? { activateFromDayKey } : {}),
       isActive: true,
       isDeleted: false,
       createdAt: now,

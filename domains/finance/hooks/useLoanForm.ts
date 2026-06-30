@@ -77,6 +77,8 @@ export type UseLoanFormReturn = {
   setRemainingPrincipalImport: (v: string) => void;
   installmentsAlreadyPaid: string;
   setInstallmentsAlreadyPaid: (v: string) => void;
+  startsNextMonth: boolean;
+  setStartsNextMonth: (v: boolean) => void;
   // shared
   accountId: Id<'finance_accounts'> | undefined;
   setAccountId: (v: Id<'finance_accounts'> | undefined) => void;
@@ -108,6 +110,7 @@ const INITIAL = {
   isImport: false,
   remainingPrincipalImport: '',
   installmentsAlreadyPaid: '',
+  startsNextMonth: false,
   accountId: undefined as Id<'finance_accounts'> | undefined,
   categoryId: undefined as Id<'finance_categories'> | undefined,
 };
@@ -134,6 +137,7 @@ export function useLoanForm(): UseLoanFormReturn {
   const [isImport, setIsImport] = useState(INITIAL.isImport);
   const [remainingPrincipalImport, setRemainingPrincipalImport] = useState(INITIAL.remainingPrincipalImport);
   const [installmentsAlreadyPaid, setInstallmentsAlreadyPaid] = useState(INITIAL.installmentsAlreadyPaid);
+  const [startsNextMonth, setStartsNextMonth] = useState(INITIAL.startsNextMonth);
   const [accountId, setAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL.accountId);
   const [categoryId, setCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL.categoryId);
   const [error, setError] = useState<string | null>(null);
@@ -159,6 +163,7 @@ export function useLoanForm(): UseLoanFormReturn {
     setIsImport(INITIAL.isImport);
     setRemainingPrincipalImport(INITIAL.remainingPrincipalImport);
     setInstallmentsAlreadyPaid(INITIAL.installmentsAlreadyPaid);
+    setStartsNextMonth(INITIAL.startsNextMonth);
     setAccountId(INITIAL.accountId);
     setCategoryId(INITIAL.categoryId);
     setEditingLoanId(null);
@@ -315,6 +320,7 @@ export function useLoanForm(): UseLoanFormReturn {
             ? { firstInstallmentOverride: parsedOverride }
             : {}),
         ...(hasProrating ? { hasProrating: true } : {}),
+        ...(!editingLoanId && startsNextMonth ? { startsNextMonth: true } : {}),
         // Import-mode fields (only on create, never on edit).
         ...(!editingLoanId && isImport
           ? {
@@ -362,6 +368,7 @@ export function useLoanForm(): UseLoanFormReturn {
     isImport,
     remainingPrincipalImport,
     installmentsAlreadyPaid,
+    startsNextMonth,
     accountId,
     categoryId,
     editingLoanId,
@@ -395,6 +402,8 @@ export function useLoanForm(): UseLoanFormReturn {
     setRemainingPrincipalImport,
     installmentsAlreadyPaid,
     setInstallmentsAlreadyPaid,
+    startsNextMonth,
+    setStartsNextMonth,
     accountId,
     setAccountId,
     categoryId,

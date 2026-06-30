@@ -397,6 +397,27 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           </View>
         ) : null}
 
+        {/* Starts-next-month toggle: only on create, hidden when
+            hasProrating is on (mutually exclusive). */}
+        {!form.isEditing && !form.hasProrating ? (
+          <View style={cardStyle}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Body style={{ fontWeight: '600' }}>
+                  {t('finance.loan_starts_next_month')}
+                </Body>
+              </View>
+              <Switch
+                value={form.startsNextMonth}
+                onValueChange={(v) => form.setStartsNextMonth(v)}
+                disabled={isReadOnly}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={form.startsNextMonth ? colors.primary : colors.text}
+              />
+            </View>
+          </View>
+        ) : null}
+
         <View style={cardStyle}>
           <SheetSection label={t('finance.loan_name')} labelStyle={labelStyle}>
             <Input
