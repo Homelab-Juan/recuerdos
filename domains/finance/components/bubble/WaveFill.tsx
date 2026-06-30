@@ -16,6 +16,7 @@
 // visual level (the data layer ensures `R` doesn't change on the
 // swap, so the level doesn't either).
 
+import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, Path } from 'react-native-svg';
@@ -37,6 +38,14 @@ export type WaveFillProps = {
   colorDeep: string;
   /** When false, the animation is paused (initial mount only). */
   animate?: boolean;
+  /**
+   * SVG content rendered after the wave paths, inside the same
+   * `<svg>` element. Used by the bubble to place the outline
+   * `Circle` and the label `Text` elements on top of the wave —
+   * keeping everything in a single SVG avoids the cross-platform
+   * `div`/`svg` stacking issue that hid the labels on web.
+   */
+  children?: ReactNode;
 };
 
 /** Loop period of the primary wave, in ms. Matches the mockup. */
@@ -50,6 +59,7 @@ export function WaveFill({
   color,
   colorDeep,
   animate = true,
+  children,
 }: WaveFillProps) {
   const phase = useSharedValue(0);
   const ratioShared = useSharedValue(ratio);
@@ -142,6 +152,11 @@ export function WaveFill({
 
   // The `<View>` wraps the SVG; the SVG is positioned absolutely
   // inside the bubble's bounding box (the parent passes size x size).
+  // `children` (e.g. the bubble outline + label `Text`s) is rendered
+  // as a direct child of the outer `<svg>`, *after* the clipped
+  // wave group, so it paints on top of the wave while sharing the
+  // same SVG element. This avoids the `div`/`svg` sibling stacking
+  // issue that hid the labels on web.
   return (
     <View style={[StyleSheet.absoluteFill, styles.clip]}>
       <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
@@ -162,6 +177,7 @@ export function WaveFill({
             />
           ) : null}
         </G>
+        {children}
       </Svg>
     </View>
   );

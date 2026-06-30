@@ -270,6 +270,94 @@ export function Bubble({
   // fill level.
   const ratio = node.P !== 0 ? Math.abs(node.R) / Math.abs(node.P) : 0;
 
+  // Shared SVG content (outline + labels) used by both the wave
+  // branch (rendered as children of `WaveFill`'s `<svg>`) and the
+  // flat branch (rendered inside a standalone `<Svg>`). Keeping
+  // the labels inside the SAME svg as the wave avoids the
+  // cross-platform `div`/`svg` sibling stacking issue that hid
+  // the labels behind the wave fill on web.
+  const bubbleContent = (
+    <>
+      <Circle
+        cx={r}
+        cy={r}
+        r={r - 1}
+        fill={showWave ? 'transparent' : softFillColor}
+        stroke={strokeColor}
+        strokeWidth={isCenter ? 2.5 : 1}
+      />
+      <SvgText
+        x={r}
+        y={showLabels ? r - 12 : r}
+        textAnchor="middle"
+        alignmentBaseline="central"
+        fontSize={nameFontSize}
+        fontWeight="700"
+        fill={labelColor}
+      >
+        {displayName.length > 12
+          ? displayName.slice(0, 11) + '…'
+          : displayName}
+      </SvgText>
+      {showLabels && !isCenter ? (
+        <>
+          <SvgText
+            x={r}
+            y={r + 1}
+            textAnchor="middle"
+            alignmentBaseline="central"
+            fontSize={subFontSize}
+            fontWeight="700"
+            fill={labelColor}
+            opacity={0.9}
+          >
+            {`${pLabel}: ${formatFinanceAmount(node.P)}`}
+          </SvgText>
+          <SvgText
+            x={r}
+            y={r + 13}
+            textAnchor="middle"
+            alignmentBaseline="central"
+            fontSize={subFontSize}
+            fontWeight="700"
+            fill={labelColor}
+            opacity={0.9}
+          >
+            {`${rLabel}: ${formatFinanceAmount(node.R)}`}
+          </SvgText>
+        </>
+      ) : null}
+      {showLabels && isCenter ? (
+        <>
+          <SvgText
+            x={r}
+            y={r + 1}
+            textAnchor="middle"
+            alignmentBaseline="central"
+            fontSize={subFontSize}
+            fontWeight="700"
+            fill={labelColor}
+            opacity={0.9}
+          >
+            {`${pLabel}: ${formatFinanceAmount(node.P)}`}
+          </SvgText>
+          <SvgText
+            x={r}
+            y={r + 14}
+            textAnchor="middle"
+            alignmentBaseline="central"
+            fontSize={subFontSize}
+            fontWeight="700"
+            fill={labelColor}
+            opacity={0.9}
+          >
+            {`${rLabel}: ${formatFinanceAmount(node.R)}`}
+          </SvgText>
+        </>
+      ) : null}
+    </>
+  );
+
   return (
     <Animated.View
       style={[
@@ -283,8 +371,6 @@ export function Bubble({
           style={styles.bubbleInner}
           accessibilityLabel={`${displayName}: P ${formatFinanceAmount(node.P)}, R ${formatFinanceAmount(node.R)}`}
         >
-          {/* Wave fill sits below the SVG labels so the labels stay
-              legible above the water. */}
           {showWave ? (
             <View style={[StyleSheet.absoluteFill, styles.waveWrap]}>
               <WaveFill
@@ -292,88 +378,15 @@ export function Bubble({
                 ratio={ratio}
                 color={node.color}
                 colorDeep={darkenColor(node.color, 0.35)}
-              />
+              >
+                {bubbleContent}
+              </WaveFill>
             </View>
-          ) : null}
-          <Svg width={r * 2} height={r * 2}>
-            <Circle
-              cx={r}
-              cy={r}
-              r={r - 1}
-              fill={showWave ? 'transparent' : softFillColor}
-              stroke={strokeColor}
-              strokeWidth={isCenter ? 2.5 : 1}
-            />
-            <SvgText
-              x={r}
-              y={showLabels ? r - 12 : r}
-              textAnchor="middle"
-              alignmentBaseline="central"
-              fontSize={nameFontSize}
-              fontWeight="700"
-              fill={labelColor}
-            >
-              {displayName.length > 12
-                ? displayName.slice(0, 11) + '…'
-                : displayName}
-            </SvgText>
-            {showLabels && !isCenter ? (
-              <>
-                <SvgText
-                  x={r}
-                  y={r + 1}
-                  textAnchor="middle"
-                  alignmentBaseline="central"
-                  fontSize={subFontSize}
-                  fontWeight="700"
-                  fill={labelColor}
-                  opacity={0.9}
-                >
-                  {`${pLabel}: ${formatFinanceAmount(node.P)}`}
-                </SvgText>
-                <SvgText
-                  x={r}
-                  y={r + 13}
-                  textAnchor="middle"
-                  alignmentBaseline="central"
-                  fontSize={subFontSize}
-                  fontWeight="700"
-                  fill={labelColor}
-                  opacity={0.9}
-                >
-                  {`${rLabel}: ${formatFinanceAmount(node.R)}`}
-                </SvgText>
-              </>
-            ) : null}
-            {showLabels && isCenter ? (
-              <>
-                <SvgText
-                  x={r}
-                  y={r + 1}
-                  textAnchor="middle"
-                  alignmentBaseline="central"
-                  fontSize={subFontSize}
-                  fontWeight="700"
-                  fill={labelColor}
-                  opacity={0.9}
-                >
-                  {`${pLabel}: ${formatFinanceAmount(node.P)}`}
-                </SvgText>
-                <SvgText
-                  x={r}
-                  y={r + 14}
-                  textAnchor="middle"
-                  alignmentBaseline="central"
-                  fontSize={subFontSize}
-                  fontWeight="700"
-                  fill={labelColor}
-                  opacity={0.9}
-                >
-                  {`${rLabel}: ${formatFinanceAmount(node.R)}`}
-                </SvgText>
-              </>
-            ) : null}
-          </Svg>
+          ) : (
+            <Svg width={r * 2} height={r * 2}>
+              {bubbleContent}
+            </Svg>
+          )}
         </Pressable>
       </GestureDetector>
     </Animated.View>
