@@ -42,6 +42,11 @@ export type LoanDetail = {
   completedAt?: number;
   firstInstallmentConsumedAt?: number;
   firstInstallmentOverride?: number;
+  hasProrating?: boolean;
+  originalPrincipal?: number;
+  isImport?: boolean;
+  importedAsOfDayKey?: string;
+  installmentsAlreadyPaid?: number;
   recurringId?: Id<'finance_recurring'>;
   counterpartyId?: Id<'users'>;
   isDeleted: boolean;

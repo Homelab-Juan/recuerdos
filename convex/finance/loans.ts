@@ -201,7 +201,7 @@ async function computeLoanMetricsForLoan(
         })
         .map((tx) => ({ dayKey: tx.dayKey, amount: tx.amount }))
     : [];
-  const expectedPayments = expectedPaymentsUpToNow({
+  let expectedPayments = expectedPaymentsUpToNow({
     firstInstallmentDayKey: loan.firstInstallmentDayKey,
     startDate: loan.startDate,
     paymentDay: loan.paymentDay,
@@ -210,6 +210,14 @@ async function computeLoanMetricsForLoan(
     currentInstallment: loan.currentInstallment,
     today: opts.today,
   });
+  // For imported loans, strip expected payments that fall on or
+  // before the import date — those months were never recorded in the
+  // app and must not generate phantom formula entries.
+  if (loan.isImport && loan.importedAsOfDayKey) {
+    expectedPayments = expectedPayments.filter(
+      (p) => p.dayKey > loan.importedAsOfDayKey!,
+    );
+  }
   const merged = mergeRealAndExpectedPayments({
     realPayments,
     expectedPayments,
@@ -250,6 +258,15 @@ async function computeLoanMetricsForLoan(
     .map((a) => ({ dayKey: a.dayKey, amount: a.amount, type: a.type }))
     .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
 
+  // For imported loans, the walker starts from the current outstanding
+  // (remainingPrincipal) instead of the original disbursed amount.
+  // This avoids simulating unrecorded past payments — with an empty
+  // merged stream the walker returns remainingPrincipal unchanged and
+  // totalPaid = totalInterest = 0.
+  const walkerStartingPrincipal = loan.isImport
+    ? loan.remainingPrincipal
+    : originalPrincipal;
+
   // The v2.5 walker is the engine's source of truth for the
   // interest split and the running balance. Even when the caller
   // doesn't need the by-year breakdown, we still run the walker
@@ -258,7 +275,7 @@ async function computeLoanMetricsForLoan(
   const interestBreakdown = computeInterestBreakdown({
     loan: {
       id: loan._id,
-      principal: originalPrincipal,
+      principal: walkerStartingPrincipal,
       startDate: loan.startDate,
       paymentDay: loan.paymentDay,
       termMonths: loan.termMonths,
@@ -294,23 +311,30 @@ async function computeLoanMetricsForLoan(
   }
 
   // The progress is the share of the original that has been paid
-  // back; a zero original yields 0, never NaN.
+  // back; a zero original yields 0, never NaN. For imported loans,
+  // progress is derived directly from the two user-provided numbers
+  // (originalPrincipal and remainingPrincipal) without simulating
+  // any unrecorded past payments.
   const progress =
-    originalPrincipal > 0
-      ? Math.min(1, totalPaid / originalPrincipal)
-      : 0;
+    loan.isImport && originalPrincipal > 0
+      ? Math.min(1, Math.max(0, 1 - loan.remainingPrincipal / originalPrincipal))
+      : originalPrincipal > 0
+        ? Math.min(1, totalPaid / originalPrincipal)
+        : 0;
 
-  // Installments remaining: count the prorated (if any) plus the
-  // total regular installments, minus what the merged stream
-  // already covers. The count is capped at zero so a
-  // never-going-below-zero residual doesn't go negative.
+  // Installments remaining: start with the total schedule count,
+  // subtract what the merged stream already covers (app-recorded
+  // payments), and also subtract the display-only
+  // installmentsAlreadyPaid count for imported loans (those were
+  // paid in the real world before the app started tracking).
   const hasProrated =
     loan.firstInstallmentDayKey !== loan.startDate || loan.hasProrating === true;
   const totalInstallments =
     loan.termMonths + (hasProrated ? 1 : 0);
+  const paidCount = loan.isImport ? (loan.installmentsAlreadyPaid ?? 0) : 0;
   const installmentsRemaining = Math.max(
     0,
-    totalInstallments - merged.payments.length,
+    totalInstallments - merged.payments.length - paidCount,
   );
 
   return {
@@ -450,6 +474,13 @@ export const createLoan = mutation({
     // even when startDate aligns with paymentDay (bank adds an
     // extra initial payment). e.g. 96-month loan → 97 payments.
     hasProrating: v.optional(v.boolean()),
+    // Import-mode: register an existing real-world loan without creating
+    // past transactions. Requires the current outstanding principal.
+    // installmentsAlreadyPaid is optional display-only for the
+    // installmentsRemaining counter.
+    isImport: v.optional(v.boolean()),
+    remainingPrincipalImport: v.optional(v.number()),
+    installmentsAlreadyPaid: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
@@ -483,6 +514,33 @@ export const createLoan = mutation({
       }
     } else if (args.mixedFixedMonths !== undefined) {
       throw new Error("mixedFixedMonths solo se permite para rateType=mixed");
+    }
+
+    // ── Import-mode validation ─────────────────────────────────────
+    if (args.isImport) {
+      if (
+        args.remainingPrincipalImport === undefined ||
+        !Number.isFinite(args.remainingPrincipalImport) ||
+        args.remainingPrincipalImport <= 0
+      ) {
+        throw new Error("El saldo pendiente actual es obligatorio para préstamos importados");
+      }
+      if (args.remainingPrincipalImport > args.principal) {
+        throw new Error("El saldo pendiente no puede superar el capital original");
+      }
+      if (args.installmentsAlreadyPaid !== undefined) {
+        if (
+          !Number.isFinite(args.installmentsAlreadyPaid) ||
+          args.installmentsAlreadyPaid < 0
+        ) {
+          throw new Error("installmentsAlreadyPaid debe ser un número no negativo");
+        }
+        if (args.installmentsAlreadyPaid >= args.termMonths) {
+          throw new Error(
+            "installmentsAlreadyPaid no puede igualar o superar termMonths",
+          );
+        }
+      }
     }
 
     // Verify the account + category are accessible.
@@ -581,10 +639,10 @@ export const createLoan = mutation({
       currentInstallment: regularInstallment,
       firstInstallment,
       firstInstallmentDayKey,
-      remainingPrincipal: args.principal,
-      // Stored so the on-the-fly "total paid" / "interest paid"
-      // computation can reconstruct the schedule without depending
-      // on actual transactions. See loanMath.expectedPaymentsUpToNow.
+      // Import mode uses the user-provided current outstanding;
+      // normal mode starts with the full principal.
+      remainingPrincipal: args.isImport ? args.remainingPrincipalImport! : args.principal,
+      // Always the original disbursed amount, regardless of mode.
       originalPrincipal: args.principal,
       // Persist the override so the auto-recurring cron (and any
       // future edit) sees the user-defined amount. The cron's first
@@ -596,8 +654,20 @@ export const createLoan = mutation({
       ...(args.hasProrating !== undefined
         ? { hasProrating: args.hasProrating }
         : {}),
-      // firstInstallmentConsumedAt is UNSET on creation — the cron
-      // sets it on the first tick (see autoRecurring.ts).
+      // Import mode fields (additive, undefined for normal loans).
+      ...(args.isImport
+        ? {
+            isImport: true,
+            importedAsOfDayKey: toDayKey(new Date(now)),
+            firstInstallmentConsumedAt: now,
+            ...(args.installmentsAlreadyPaid !== undefined
+              ? { installmentsAlreadyPaid: args.installmentsAlreadyPaid }
+              : {}),
+          }
+        : {}),
+      // firstInstallmentConsumedAt is UNSET on normal creation — the
+      // cron sets it on the first tick (see autoRecurring.ts). For
+      // imports it's already set above.
       recurringId: undefined,
       counterpartyId: undefined,
       isDeleted: false,
@@ -638,7 +708,7 @@ export const createLoan = mutation({
     });
     await ctx.db.patch(loanId, { recurringId, updatedAt: now });
 
-    if (args.hasProrating) {
+    if (!args.isImport && args.hasProrating) {
       await ctx.db.insert("finance_transactions", {
         userId,
         groupId: args.groupId,
@@ -1176,10 +1246,17 @@ export const getYearlyLoansProjection = query({
       // the post-amort state (the user pays the amort, then the
       // bank debits the post-amort installment on the same day).
       const startMonth = monthKeyFromDate(loan.startDate);
+      // For imported loans, don't project months before the import
+      // date — those payments were never recorded in the app. The
+      // end of the loan (startMonth + termMonths) stays the same.
+      const effectiveStartMonth =
+        loan.isImport && loan.importedAsOfDayKey
+          ? monthKeyFromDate(loan.importedAsOfDayKey)
+          : startMonth;
       const endMonthExclusive = shiftMonth(startMonth, loan.termMonths);
 
       for (const monthKey of months) {
-        if (monthKey < startMonth || monthKey >= endMonthExclusive) continue;
+        if (monthKey < effectiveStartMonth || monthKey >= endMonthExclusive) continue;
         const [yStr, mStr] = monthKey.split("-");
         const y = Number(yStr);
         const m = Number(mStr);

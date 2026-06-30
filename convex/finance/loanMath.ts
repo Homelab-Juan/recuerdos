@@ -668,11 +668,22 @@ export function computeInterestBreakdown(args: {
      */
     firstInstallmentDayKey: string;
   };
+  /**
+   * Override the walker's starting balance. When provided, the
+   * walker uses this value instead of `args.loan.principal` as the
+   * initial outstanding principal. Used by imported loans where the
+   * current outstanding (`remainingPrincipal`) differs from the
+   * original disbursed amount and we don't want to simulate past
+   * payments. When omitted (normal flow), defaults to
+   * `args.loan.principal`.
+   */
+  startingPrincipal?: number;
   tranches: readonly Tranche[];
   amortizationEvents: readonly AmortizationEventInput[];
   executedPayments: readonly ExecutedPayment[];
 }): InterestBreakdown {
-  if (!Number.isFinite(args.loan.principal) || args.loan.principal < 0) {
+  const effectiveStartingPrincipal = args.startingPrincipal ?? args.loan.principal;
+  if (!Number.isFinite(effectiveStartingPrincipal) || effectiveStartingPrincipal < 0) {
     throw new Error("Principal inválido");
   }
 
@@ -686,7 +697,7 @@ export function computeInterestBreakdown(args: {
     a.dayKey.localeCompare(b.dayKey),
   );
 
-  const startingPrincipal = args.loan.principal;
+  const startingPrincipal = effectiveStartingPrincipal;
   let totalPrincipalPaid = 0;
   let prevDate = args.loan.startDate;
   const byYear: Record<

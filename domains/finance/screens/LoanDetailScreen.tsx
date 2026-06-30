@@ -1,5 +1,5 @@
 import { getLocale, t } from '@/i18n';
-import { Body, DataCard, DataCardSection, StatCard, StatIcon } from '@/shared/ui/components';
+import { Body, Caption, DataCard, DataCardSection, StatCard, StatIcon } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
@@ -195,7 +195,9 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
           badge={
             completed
               ? { label: t('finance.loan_completed'), tone: 'success' }
-              : { label: rateTypeLabel(loan.rateType), tone: 'neutral' }
+              : loan.isImport
+                ? { label: t('finance.loan_import_badge'), tone: 'primary' }
+                : { label: rateTypeLabel(loan.rateType), tone: 'neutral' }
           }
           actions={
             completed
@@ -294,6 +296,41 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
               events={amortList}
             />
           </DataCardSection>
+        ) : null}
+
+        {/* Imported loan disclaimer: past interest data is not
+            available since the pre-import period was never
+            recorded. */}
+        {loan.isImport ? (
+          <View style={{ gap: 8, marginTop: 16 }}>
+            {loan.installmentsAlreadyPaid !== undefined ? (
+              <View
+                style={{
+                  backgroundColor: colors.cardAlt,
+                  borderRadius: 12,
+                  padding: 12,
+                }}
+              >
+                <Caption color="subtext">
+                  {t('finance.loan_installments_paid_display', {
+                    paid: loan.installmentsAlreadyPaid,
+                    total: loan.termMonths,
+                  })}
+                </Caption>
+              </View>
+            ) : null}
+            <View
+              style={{
+                backgroundColor: colors.cardAlt,
+                borderRadius: 12,
+                padding: 12,
+              }}
+            >
+              <Caption color="subtext">
+                {t('finance.loan_import_past_interest_disclaimer')}
+              </Caption>
+            </View>
+          </View>
         ) : null}
 
         <View style={{ height: 24 }} />

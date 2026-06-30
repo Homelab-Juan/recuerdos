@@ -372,6 +372,31 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
             : {}),
         }}
       >
+        {/* Import-mode toggle: only available on create, never on edit. */}
+        {!form.isEditing ? (
+          <View style={cardStyle}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Body style={{ fontWeight: '600' }}>
+                  {t('finance.loan_import_toggle')}
+                </Body>
+              </View>
+              <Switch
+                value={form.isImport}
+                onValueChange={(v) => form.setIsImport(v)}
+                disabled={isReadOnly}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={form.isImport ? colors.primary : colors.text}
+              />
+            </View>
+            {form.isImport ? (
+              <Caption color="subtext">
+                {t('finance.loan_import_helper')}
+              </Caption>
+            ) : null}
+          </View>
+        ) : null}
+
         <View style={cardStyle}>
           <SheetSection label={t('finance.loan_name')} labelStyle={labelStyle}>
             <Input
@@ -382,7 +407,10 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
             />
           </SheetSection>
 
-          <SheetSection label={t('finance.principal')} labelStyle={labelStyle}>
+          <SheetSection
+            label={form.isImport ? t('finance.loan_original_principal') : t('finance.principal')}
+            labelStyle={labelStyle}
+          >
             <Input
               value={formatNumberInput(form.principal)}
               onChangeText={(text) => {
@@ -401,6 +429,43 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
               rightAddon="€"
             />
           </SheetSection>
+
+          {/* Import-mode: current outstanding balance + installments paid */}
+          {form.isImport ? (
+            <>
+              <SheetSection label={t('finance.loan_import_remaining_principal')} labelStyle={labelStyle}>
+                <Input
+                  value={formatNumberInput(form.remainingPrincipalImport)}
+                  onChangeText={(text) => {
+                    const locale = getLocale();
+                    const cleaned = text.replace(/[^0-9.,]/g, '');
+                    const normalized =
+                      locale === 'es'
+                        ? cleaned.replace(/\./g, '').replace(',', '.')
+                        : cleaned.replace(/,/g, '');
+                    form.setRemainingPrincipalImport(normalized);
+                  }}
+                  placeholder="8000"
+                  keyboardType="decimal-pad"
+                  editable={!isReadOnly}
+                  rightAddon="€"
+                />
+              </SheetSection>
+
+              <SheetSection label={t('finance.loan_installments_paid')} labelStyle={labelStyle}>
+                <Input
+                  value={form.installmentsAlreadyPaid}
+                  onChangeText={form.setInstallmentsAlreadyPaid}
+                  placeholder="24"
+                  keyboardType="number-pad"
+                  editable={!isReadOnly}
+                />
+                <Caption color="subtext">
+                  {t('finance.loan_installments_paid_helper')}
+                </Caption>
+              </SheetSection>
+            </>
+          ) : null}
 
           <SheetSection label={t('finance.loan_interest_rate')} labelStyle={labelStyle}>
             <Input
@@ -454,25 +519,27 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           </SheetSection>
         </View>
 
-        <View style={cardStyle}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flex: 1 }}>
-              <Body style={{ fontWeight: '600' }}>
-                {t('finance.loan_has_prorrating')}
-              </Body>
+        {!form.isImport ? (
+          <View style={cardStyle}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Body style={{ fontWeight: '600' }}>
+                  {t('finance.loan_has_prorrating')}
+                </Body>
+              </View>
+              <Switch
+                value={form.hasProrating}
+                onValueChange={(v) => {
+                  form.setHasProrating(v);
+                  setPreviewTouched(true);
+                }}
+                disabled={isReadOnly}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={form.hasProrating ? colors.primary : colors.text}
+              />
             </View>
-            <Switch
-              value={form.hasProrating}
-              onValueChange={(v) => {
-                form.setHasProrating(v);
-                setPreviewTouched(true);
-              }}
-              disabled={isReadOnly}
-              trackColor={{ false: colors.border, true: colors.primary }}
-              thumbColor={form.hasProrating ? colors.primary : colors.text}
-            />
           </View>
-        </View>
+        ) : null}
 
         <SheetSection label={t('finance.loan_type')} labelStyle={labelStyle}>
           <ChipGroup<UseLoanFormReturn['rateType']>
@@ -517,36 +584,33 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
         </SheetSection>
       ) : null}
 
-      {/* Live preview of the engine output. The displayed value
-          is the live `frenchInstallment` recompute when:
-            • the user is in create mode, OR
-            • the user has typed in any engine-affecting field
-              (principal / rate / term / startDate / paymentDay).
-          On edit, BEFORE the user touches any of those fields,
-          the preview shows the STORED `currentInstallment`
-          (the value the user actually pays today). This mirrors
-          the server-side `engineAffectingChanged` check:
-          opening the form must never trigger a silent
-          recompute, only actual user-driven changes do. */}
-      {preview && (previewTouched || !form.isEditing) ? (
-        <View style={cuotaStyle}>
-          <Body style={{ fontWeight: '600', color: colors.primary }}>
-            {t('finance.loan_current_installment')}
-          </Body>
-          <Body style={{ fontWeight: '800', fontSize: 22, color: colors.text }}>
-            {formatCurrency(preview.regularInstallment)}
-          </Body>
-        </View>
-      ) : null}
-      {form.isEditing && !previewTouched && initialInstallment !== undefined ? (
-        <View style={cuotaStyle}>
-          <Body style={{ fontWeight: '600', color: colors.primary }}>
-            {t('finance.loan_current_installment')}
-          </Body>
-          <Body style={{ fontWeight: '800', fontSize: 22, color: colors.text }}>
-            {formatCurrency(initialInstallment)}
-          </Body>
-        </View>
+      {/* Live preview of the engine output. Hidden entirely for
+          import mode — the installment preview is misleading since
+          the loan has existed in the real world and the computed
+          value may not match the actual current payment. */}
+      {!form.isImport ? (
+        <>
+          {preview && (previewTouched || !form.isEditing) ? (
+            <View style={cuotaStyle}>
+              <Body style={{ fontWeight: '600', color: colors.primary }}>
+                {t('finance.loan_current_installment')}
+              </Body>
+              <Body style={{ fontWeight: '800', fontSize: 22, color: colors.text }}>
+                {formatCurrency(preview.regularInstallment)}
+              </Body>
+            </View>
+          ) : null}
+          {form.isEditing && !previewTouched && initialInstallment !== undefined ? (
+            <View style={cuotaStyle}>
+              <Body style={{ fontWeight: '600', color: colors.primary }}>
+                {t('finance.loan_current_installment')}
+              </Body>
+              <Body style={{ fontWeight: '800', fontSize: 22, color: colors.text }}>
+                {formatCurrency(initialInstallment)}
+              </Body>
+            </View>
+          ) : null}
+        </>
       ) : null}
 
       {/* Read-only "Resumen" — only when editing a loan that has
@@ -607,7 +671,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
         </View>
       ) : null}
 
-      {showProratedPreview && preview ? (
+      {!form.isImport && showProratedPreview && preview ? (
         <View
           style={{
             marginTop: -4,
@@ -668,6 +732,22 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           </Caption>
         </View>
       ) : null}
+
+        {/* Import-mode disclaimer about missing past interest data. */}
+        {form.isImport ? (
+          <View
+            style={{
+              backgroundColor: colors.cardAlt,
+              borderRadius: tokens.radius.md,
+              padding: 12,
+              marginBottom: 4,
+            }}
+          >
+            <Caption color="subtext">
+              {t('finance.loan_import_past_interest_disclaimer')}
+            </Caption>
+          </View>
+        ) : null}
 
         <PickerSheet<Id<'finance_categories'>>
           visible={showCategoryPicker}

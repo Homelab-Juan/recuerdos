@@ -763,6 +763,16 @@ const schema = defineSchema({
     originalPrincipal: v.optional(v.number()),
     completedAt: v.optional(v.number()),     // set on full amortization; NOT the same as isDeleted
 
+    // Import-mode fields. When isImport is true, the loan was registered
+    // after having existed in the real world for some time — no past
+    // transactions are created, firstInstallmentConsumedAt is set at
+    // creation, and only future cron-fired installments are tracked.
+    // installmentsAlreadyPaid is optional display-only (used exclusively
+    // for the installmentsRemaining counter, never for financial math).
+    isImport: v.optional(v.boolean()),
+    importedAsOfDayKey: v.optional(v.string()),       // YYYY-MM-DD
+    installmentsAlreadyPaid: v.optional(v.number()),  // display-only count
+
     // First-installment sentinel. Set by the auto-recurring cron the
     // first time the prorated first installment is generated. Unset on
     // creation. The presence of this field is the ONLY signal the
