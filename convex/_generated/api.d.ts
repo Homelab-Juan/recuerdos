@@ -28,6 +28,7 @@ import type * as finance_cycleOpen from "../finance/cycleOpen.js";
 import type * as finance_cyclePlaceholderCategory from "../finance/cyclePlaceholderCategory.js";
 import type * as finance_dashboard from "../finance/dashboard.js";
 import type * as finance_financeGoals from "../finance/financeGoals.js";
+import type * as finance_fixLoanFirstInstallmentBug from "../finance/fixLoanFirstInstallmentBug.js";
 import type * as finance_functions from "../finance/functions.js";
 import type * as finance_goalMath from "../finance/goalMath.js";
 import type * as finance_goals from "../finance/goals.js";
@@ -129,6 +130,7 @@ declare const fullApi: ApiFromModules<{
   "finance/cyclePlaceholderCategory": typeof finance_cyclePlaceholderCategory;
   "finance/dashboard": typeof finance_dashboard;
   "finance/financeGoals": typeof finance_financeGoals;
+  "finance/fixLoanFirstInstallmentBug": typeof finance_fixLoanFirstInstallmentBug;
   "finance/functions": typeof finance_functions;
   "finance/goalMath": typeof finance_goalMath;
   "finance/goals": typeof finance_goals;

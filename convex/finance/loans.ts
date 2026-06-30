@@ -656,6 +656,10 @@ export const createLoan = mutation({
         createdAt: now,
         updatedAt: now,
       });
+      await ctx.db.patch(loanId, {
+        firstInstallmentConsumedAt: now,
+        updatedAt: now,
+      });
     }
 
     return { id: loanId, recurringId };

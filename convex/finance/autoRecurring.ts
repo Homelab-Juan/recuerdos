@@ -137,16 +137,35 @@ export const processRecurringDueDates = internalMutation({
       // set the flag atomically. After this, every tick writes
       // recurring.amount (= loan.currentInstallment, kept in sync
       // by applyRateReview / recordAmortization).
+      //
+      // Defensive fallback: when the sentinel is undefined, also check
+      // whether real (non-deleted) transaction history already exists
+      // for this recurringId. If it does, the sentinel should have been
+      // set but wasn't (legacy loan created before the field existed, or
+      // a future code path that forgets to set it). In that case, patch
+      // the sentinel and use the regular amount instead of prorating.
       let amount = r.amount;
       if (r.loanId) {
         const loan = await ctx.db.get(r.loanId);
         if (loan && loan.firstInstallmentConsumedAt === undefined) {
-          amount = loan.firstInstallment;
-          await ctx.db.patch(loan._id, {
-            firstInstallmentConsumedAt: now,
-            updatedAt: now,
-          });
-          firstInstallmentsCreated++;
+          const priorRealTx = await ctx.db
+            .query("finance_transactions")
+            .withIndex("by_recurringId", (q) => q.eq("recurringId", r._id))
+            .take(1);
+          const hasPriorTx = priorRealTx.some((tx) => tx.deletedAt === undefined);
+          if (hasPriorTx) {
+            await ctx.db.patch(loan._id, {
+              firstInstallmentConsumedAt: now,
+              updatedAt: now,
+            });
+          } else {
+            amount = loan.firstInstallment;
+            await ctx.db.patch(loan._id, {
+              firstInstallmentConsumedAt: now,
+              updatedAt: now,
+            });
+            firstInstallmentsCreated++;
+          }
         }
       }
 

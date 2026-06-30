@@ -1979,7 +1979,9 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
       });
 
     const loan = await t.run((ctx) => ctx.db.get(loanId));
-    expect(loan!.firstInstallmentConsumedAt).toBeUndefined();
+    // Phase 2 fix: createLoan with hasProrating now sets the sentinel
+    // immediately so the cron doesn't misfire next month.
+    expect(loan!.firstInstallmentConsumedAt).toEqual(expect.any(Number));
 
     const txRows = await t.run((ctx) =>
       ctx.db
