@@ -13,7 +13,7 @@ import {
 } from '../../hooks';
 import { CreateBudgetModal } from '../create/CreateBudgetModal';
 
-export function BudgetSwitcher() {
+export function BudgetSwitcher({ compact }: { compact?: boolean }) {
   const { colors } = useTheme();
   const { budgets } = useBudgets();
   const { active } = useActiveBudgetRow();
@@ -55,63 +55,76 @@ export function BudgetSwitcher() {
   const items = budgets ?? [];
 
   return (
-    <View style={styles.container}>
-      <Pressable
-        onPress={() => setShowPicker((p) => !p)}
-        style={[styles.switcher, { borderColor: colors.border, backgroundColor: colors.card }]}
-      >
-        <Body numberOfLines={1} style={styles.switcherLabel}>
-          {active ? active.name : t('finance.no_active_budget')}
-        </Body>
-        <ChevronDown size={16} color={colors.subtext} />
-      </Pressable>
-      <Button
-        variant="secondary"
-        label={`+ ${t('finance.budget_create')}`}
-        fullWidth={false}
-        onPress={() => setShowCreate(true)}
-      />
-      <Pressable
-        onPress={handleSync}
-        disabled={syncing || !active}
-        style={[styles.syncButton, { borderColor: colors.border, backgroundColor: colors.card, opacity: syncing || !active ? 0.5 : 1 }]}
-        accessibilityLabel={t('finance.budget_sync')}
-      >
-        <RefreshCw size={16} color={colors.subtext} />
-      </Pressable>
-      {showPicker ? (
-        <View style={[styles.pickerDropdown, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          {items.length === 0 ? (
-            <View style={styles.emptyItem}>
-              <Micro color="subtext">{t('finance.no_budgets')}</Micro>
+    <View style={compact ? undefined : styles.container}>
+      {compact ? (
+        <Pressable
+          onPress={handleSync}
+          disabled={syncing || !active}
+          style={[styles.syncButton, { borderColor: colors.border, backgroundColor: colors.card, opacity: syncing || !active ? 0.5 : 1 }]}
+          accessibilityLabel={t('finance.budget_sync')}
+        >
+          <RefreshCw size={16} color={colors.subtext} />
+        </Pressable>
+      ) : (
+        <>
+          <Pressable
+            onPress={() => setShowPicker((p) => !p)}
+            style={[styles.switcher, { borderColor: colors.border, backgroundColor: colors.card }]}
+          >
+            <Body numberOfLines={1} style={styles.switcherLabel}>
+              {active ? active.name : t('finance.no_active_budget')}
+            </Body>
+            <ChevronDown size={16} color={colors.subtext} />
+          </Pressable>
+          <Button
+            variant="secondary"
+            label={`+ ${t('finance.budget_create')}`}
+            fullWidth={false}
+            onPress={() => setShowCreate(true)}
+          />
+          <Pressable
+            onPress={handleSync}
+            disabled={syncing || !active}
+            style={[styles.syncButton, { borderColor: colors.border, backgroundColor: colors.card, opacity: syncing || !active ? 0.5 : 1 }]}
+            accessibilityLabel={t('finance.budget_sync')}
+          >
+            <RefreshCw size={16} color={colors.subtext} />
+          </Pressable>
+          {showPicker ? (
+            <View style={[styles.pickerDropdown, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              {items.length === 0 ? (
+                <View style={styles.emptyItem}>
+                  <Micro color="subtext">{t('finance.no_budgets')}</Micro>
+                </View>
+              ) : (
+                items.map((b) => {
+                  const isActive = active?._id === b._id;
+                  return (
+                    <Pressable
+                      key={b._id}
+                      onPress={() => handleSelect(b._id)}
+                      style={[styles.pickerItem, isActive && { backgroundColor: colors.primary + '18' }]}
+                    >
+                      <Body
+                        numberOfLines={1}
+                        style={[styles.pickerItemLabel, isActive && { fontWeight: '700' }]}
+                      >
+                        {b.name}
+                      </Body>
+                      {isActive ? (
+                        <Micro color="primary" style={styles.activeBadge}>
+                          {t('finance.budget_active_badge')}
+                        </Micro>
+                      ) : null}
+                    </Pressable>
+                  );
+                })
+              )}
             </View>
-          ) : (
-            items.map((b) => {
-              const isActive = active?._id === b._id;
-              return (
-                <Pressable
-                  key={b._id}
-                  onPress={() => handleSelect(b._id)}
-                  style={[styles.pickerItem, isActive && { backgroundColor: colors.primary + '18' }]}
-                >
-                  <Body
-                    numberOfLines={1}
-                    style={[styles.pickerItemLabel, isActive && { fontWeight: '700' }]}
-                  >
-                    {b.name}
-                  </Body>
-                  {isActive ? (
-                    <Micro color="primary" style={styles.activeBadge}>
-                      {t('finance.budget_active_badge')}
-                    </Micro>
-                  ) : null}
-                </Pressable>
-              );
-            })
-          )}
-        </View>
-      ) : null}
-      <CreateBudgetModal visible={showCreate} onClose={() => setShowCreate(false)} />
+          ) : null}
+          <CreateBudgetModal visible={showCreate} onClose={() => setShowCreate(false)} />
+        </>
+      )}
     </View>
   );
 }

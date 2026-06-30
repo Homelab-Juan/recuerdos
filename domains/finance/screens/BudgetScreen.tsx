@@ -105,18 +105,19 @@ function CategoriesStoresBar() {
           flex: 1,
           flexDirection: 'row',
           alignItems: 'center',
+          justifyContent: 'center',
           gap: 6,
           paddingVertical: 8,
           paddingHorizontal: 12,
           borderRadius: tokens.radius.md,
           borderWidth: 1,
           borderColor: colors.border,
-          backgroundColor: pressed ? colors.card : 'transparent',
+          backgroundColor: pressed ? colors.card : colors.inputBg,
           opacity: pressed ? 0.7 : 1,
         })}
       >
-        <FolderTree size={16} color={colors.primary} />
-        <Body color="subtext" style={{ fontSize: 13, fontWeight: '600' }}>{t('configuration.categorias')}</Body>
+        <FolderTree size={20} color={colors.text} />
+        <Body color="text" style={{ fontSize: 15, fontWeight: '600' }}>{t('configuration.categorias')}</Body>
       </Pressable>
       <Pressable
         onPress={() => router.navigate('/finance/stores')}
@@ -124,18 +125,19 @@ function CategoriesStoresBar() {
           flex: 1,
           flexDirection: 'row',
           alignItems: 'center',
+          justifyContent: 'center',
           gap: 6,
           paddingVertical: 8,
           paddingHorizontal: 12,
           borderRadius: tokens.radius.md,
           borderWidth: 1,
           borderColor: colors.border,
-          backgroundColor: pressed ? colors.card : 'transparent',
+          backgroundColor: pressed ? colors.card : colors.inputBg,
           opacity: pressed ? 0.7 : 1,
         })}
       >
-        <Store size={16} color={colors.primary} />
-        <Body color="subtext" style={{ fontSize: 13, fontWeight: '600' }}>{t('configuration.tiendas')}</Body>
+        <Store size={20} color={colors.text} />
+        <Body color="text" style={{ fontSize: 15, fontWeight: '600' }}>{t('configuration.tiendas')}</Body>
       </Pressable>
     </View>
   );
@@ -338,7 +340,7 @@ export function BudgetScreen() {
                 <Body color="subtext" style={styles.arrowText}>{'\u203A'}</Body>
               </Pressable>
             </View>
-            <BudgetSwitcher />
+            <BudgetSwitcher compact />
             <ViewToggleGroup
               value={viewMode}
               showTable={showTableOption}
