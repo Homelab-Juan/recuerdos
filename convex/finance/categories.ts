@@ -230,23 +230,17 @@ export async function getFinanceCategories(
   const accountCategories = accountSnapshots.flatMap((s) => s.categories ?? []);
   const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
 
-  // Build a map from already-fetched docs to avoid redundant
-  // db.get() calls (the visible set is a superset of owned +
-  // shared categories; re-fetching them individually is the
-  // main I/O cost for this function).
-  const ownedMap = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
-  for (const row of ownedRows) ownedMap.set(row._id, row);
-  for (const row of accountCategories) ownedMap.set(row._id, row);
-  for (const row of sharedCategories) ownedMap.set(row._id, row);
-
-  // Only fetch docs not already in the map.
-  const missingIds = visibleCategoryIds.filter((id) => !ownedMap.has(id));
-  const missingDocs = (
-    await Promise.all(missingIds.map((id) => ctx.db.get(id)))
+  // Load the docs for the visible-category set (the owner-side
+  // helper). The set is a superset of `ownedRows` (OWNED + group)
+  // and overlaps with the snapshot paths, so the dedup filter at
+  // the end handles overlap. For a user with a few visible
+  // accounts this is at most ~50 db.get calls in parallel.
+  const visibleCategoryDocs = (
+    await Promise.all(visibleCategoryIds.map((id) => ctx.db.get(id)))
   ).filter((row): row is Doc<"finance_categories"> => row !== null && !row.isDeleted);
 
   const seen = new Set<string>();
-  return [...ownedRows, ...accountCategories, ...sharedCategories, ...missingDocs]
+  return [...ownedRows, ...accountCategories, ...sharedCategories, ...visibleCategoryDocs]
     .filter((row) => {
       // System categories (auto-created anchors, e.g. the billing-
       // cycle placeholder) are hidden from the user's category UI.

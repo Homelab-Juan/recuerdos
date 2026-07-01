@@ -273,6 +273,19 @@ export async function getFinanceRecurring(
     return collectSharedDocs(snapshots, (snapshot) => snapshot.recurring ?? []);
   }
 
+  // Shared-account access: recurrings on accounts the caller
+  // can see (their own, in their group, or shared via grant).
+  // Without this lookup, the account owner can't see
+  // recurrings created by a grantee on their shared account.
+  //
+  // Read path: 1 indexed query per user-owned account via
+  // `by_accountId_isDeleted` (bounded to 300 rows each by
+  // MAX_SCOPED_QUERY_ROWS). The per-account N+1 is the only
+  // way to surface recurrings the caller doesn't own but can
+  // see through the account. The number of accounts per user is
+  // typically small (1-20), so the cost is bounded.
+  const accountsForFallback = await loadOwnedAccountIds(ctx, userId);
+
   const [sharedSnapshots, ownedRows, recurringsByAccount] = await Promise.all([
     loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
     (async () => {
@@ -307,23 +320,14 @@ export async function getFinanceRecurring(
       ]);
       return [...personalRows, ...groupedRows.flat()];
     })(),
-    // Shared-account access: recurrings on accounts the caller
-    // can see (their own, in their group, or shared via grant).
-    // Without this lookup, the account owner can't see
-    // recurrings created by a grantee on their shared account.
     (async () => {
-      const userAccounts = await ctx.db
-        .query("finance_accounts")
-        .withIndex("by_userId_isDeleted", (q) =>
-          q.eq("userId", userId).eq("isDeleted", false),
-        )
-        .take(MAX_SCOPED_QUERY_ROWS);
+      if (accountsForFallback.length === 0) return [];
       const byAccount = await Promise.all(
-        userAccounts.map((account) =>
+        accountsForFallback.map((accountId) =>
           ctx.db
             .query("finance_recurring")
             .withIndex("by_accountId_isDeleted", (q) =>
-              q.eq("accountId", account._id).eq("isDeleted", false),
+              q.eq("accountId", accountId).eq("isDeleted", false),
             )
             .take(MAX_SCOPED_QUERY_ROWS),
         ),
@@ -339,6 +343,27 @@ export async function getFinanceRecurring(
     seen.add(row._id);
     return true;
   });
+}
+
+/**
+ * Account IDs the caller owns. Used by `getFinanceRecurring` to
+ * scope the per-account recurring fallback — recurrings created
+ * by a grantee on the caller's own shared account are visible
+ * to the account owner through this lookup, even though the
+ * recurring's `userId` is the grantee's. For users with no
+ * accounts, returns an empty array (skipping the fallback).
+ */
+async function loadOwnedAccountIds(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+): Promise<Id<"finance_accounts">[]> {
+  const accounts = await ctx.db
+    .query("finance_accounts")
+    .withIndex("by_userId_isDeleted", (q) =>
+      q.eq("userId", userId).eq("isDeleted", false),
+    )
+    .take(MAX_SCOPED_QUERY_ROWS);
+  return accounts.map((a) => a._id);
 }
 
 export const createRecurring = mutation({
