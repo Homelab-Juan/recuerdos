@@ -71,14 +71,14 @@ describe("useLoanForm startsNextMonth auto-default", () => {
     expect(content).toMatch(/hasTouchedStartsNextMonth\s*=\s*useRef\(false\)/);
   });
 
-  it("auto-defaults startsNextMonth to true when startDate day matches paymentDay in create mode", () => {
+  it("auto-defaults startsNextMonth to true when startDate aligns with paymentDay (uses engine isSamePaymentDay)", () => {
     const content = fs.readFileSync(LOAN_FORM, "utf-8");
     // The effect gates on editingLoanId (create only), hasProrating,
     // and the manual-touch flag before comparing day === payDay.
     expect(content).toMatch(/editingLoanId\s*!==\s*null\s*\)\s*return/);
     expect(content).toMatch(/hasProrating\s*\)\s*return/);
     expect(content).toMatch(/hasTouchedStartsNextMonth\.current\s*\)\s*return/);
-    expect(content).toMatch(/day\s*===\s*payDay/);
+    expect(content).toMatch(/isSamePaymentDay\(startDate,\s*payDay\)/);
     expect(content).toMatch(/setStartsNextMonthRaw\(true\)/);
   });
 
@@ -105,6 +105,31 @@ describe("useLoanForm startsNextMonth auto-default", () => {
     const modal = fs.readFileSync(MODAL, "utf-8");
     expect(modal).toMatch(/loan_starts_next_month_on/);
     expect(modal).toMatch(/loan_starts_next_month_off/);
+  });
+});
+
+describe("startsNextMonth end-of-month edge cases (isSamePaymentDay regression guard)", () => {
+  it("paymentDay=31 with startDate in a 30-day month is treated as aligned", async () => {
+    const { isSamePaymentDay } = await import("@/convex/finance/loanMath");
+    // April has 30 days; paymentDay=31 clamps to 30 at engine level.
+    expect(isSamePaymentDay("2026-04-30", 31)).toBe(true);
+  });
+
+  it("paymentDay=31 in a 31-day month on the 31st is aligned", async () => {
+    const { isSamePaymentDay } = await import("@/convex/finance/loanMath");
+    expect(isSamePaymentDay("2026-01-31", 31)).toBe(true);
+  });
+
+  it("paymentDay=31 with startDate on the 15th is NOT aligned (genuine proration)", async () => {
+    const { isSamePaymentDay } = await import("@/convex/finance/loanMath");
+    expect(isSamePaymentDay("2026-04-15", 31)).toBe(false);
+  });
+
+  it("paymentDay=0 sentinel (last day of month) aligns with month-end dates", async () => {
+    const { isSamePaymentDay } = await import("@/convex/finance/loanMath");
+    expect(isSamePaymentDay("2026-01-31", 0)).toBe(true);
+    expect(isSamePaymentDay("2026-02-28", 0)).toBe(true);
+    expect(isSamePaymentDay("2026-04-15", 0)).toBe(false);
   });
 });
 

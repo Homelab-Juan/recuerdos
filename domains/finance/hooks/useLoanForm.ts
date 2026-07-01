@@ -5,6 +5,7 @@ import { useViewer } from '@/shared/hooks/useViewer';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { toDayKey } from '@/shared/utils/dateUtils';
+import { isSamePaymentDay } from '@/convex/finance/loanMath';
 
 export type LoanRateType = 'fixed' | 'variable' | 'mixed';
 
@@ -152,16 +153,17 @@ export function useLoanForm(): UseLoanFormReturn {
     setStartsNextMonthRaw(v);
   }, []);
 
-  // Auto-default startsNextMonth to true when startDate.day === paymentDay
-  // (no proration) in create mode, unless the user has already manually
-  // toggled the Switch in this session.
+  // Auto-default startsNextMonth to true when startDate and paymentDay
+  // are aligned (no proration) in create mode, unless the user has
+  // already manually toggled the Switch in this session. Uses the same
+  // helper as the engine so end-of-month edge cases (clamping, sentinel
+  // 0) are handled identically.
   useEffect(() => {
     if (editingLoanId !== null) return;
     if (hasProrating) return;
     if (hasTouchedStartsNextMonth.current) return;
-    const [, , day] = startDate.split('-').map(Number);
     const payDay = Number.parseInt(paymentDay, 10);
-    if (!Number.isNaN(day) && !Number.isNaN(payDay) && day === payDay) {
+    if (!Number.isNaN(payDay) && isSamePaymentDay(startDate, payDay)) {
       setStartsNextMonthRaw(true);
     }
   }, [startDate, paymentDay, editingLoanId, hasProrating]);
