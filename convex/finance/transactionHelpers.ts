@@ -202,6 +202,10 @@ export async function requireAccessibleCategory(
     return { category, isShared: true, ownerId: category.userId };
   }
 
+  if (await hasAnyAccountGrantFromOwner(ctx, userId, category.userId)) {
+    return { category, isShared: true, ownerId: category.userId };
+  }
+
   throw new ConvexError({ code: "not_found" });
 }
 
