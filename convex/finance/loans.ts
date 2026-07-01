@@ -747,6 +747,42 @@ export const createLoan = mutation({
     });
     await ctx.db.patch(loanId, { recurringId, updatedAt: now });
 
+    // Create a linked budget rule so the loan's installment
+    // contributes to the budget's planned amount for the category.
+    const loanUser = await ctx.db.get(userId);
+    const activeBudgetId = loanUser?.activeBudgetId;
+    let loanBudgetRuleId: Id<"finance_budget_rules"> | undefined;
+    if (activeBudgetId) {
+      const existingRule = await ctx.db
+        .query("finance_budget_rules")
+        .withIndex("by_user_category", (q) =>
+          q.eq("userId", userId).eq("categoryId", args.categoryId),
+        )
+        .first();
+      if (existingRule && existingRule.isActive && !existingRule.isDeleted) {
+        loanBudgetRuleId = existingRule._id;
+      } else {
+        const ruleId = await ctx.db.insert("finance_budget_rules", {
+          userId,
+          groupId: args.groupId,
+          categoryId: args.categoryId,
+          budgetId: activeBudgetId,
+          pillar: "expense",
+          kind: "fixed",
+          amount: regularInstallment,
+          frequency: "monthly",
+          isActive: true,
+          isDeleted: false,
+          createdAt: now,
+          updatedAt: now,
+        });
+        loanBudgetRuleId = ruleId;
+      }
+    }
+    if (loanBudgetRuleId) {
+      await ctx.db.patch(recurringId, { budgetRuleId: loanBudgetRuleId, updatedAt: now });
+    }
+
     if (!args.isImport && args.hasProrating) {
       await ctx.db.insert("finance_transactions", {
         userId,

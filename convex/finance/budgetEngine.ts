@@ -240,6 +240,7 @@ export const getPillarBubbleView = query({
     const pendingByRecurringKey = new Map<string, number>();
     for (const r of recurrings) {
       if (r.isDeleted || !r.isActive) continue;
+      if (r.kind !== "income" && r.kind !== "expense") continue;
       if (r.loanId) continue;
       if (!accountTypeMap.has(r.accountId)) continue;
       const monthExpected = expectedOccurrencesInMonth(r, args.monthKey, today);
@@ -353,49 +354,55 @@ export const getPillarBubbleView = query({
     }
 
     // Synthetic parent rows: for every parent of a child category
-    // that has a rule, emit a single aggregate row. The aggregate
-    // sums planned/realized/pending of its children. The parent
-    // row is not editable (no ruleId) and acts as a drill-down
-    // entry: tapping it opens the category list scoped to the
-    // parent's children.
-    const childToParent = new Map<
-      Id<"finance_categories">,
-      { parentId: Id<"finance_categories">; pillar: FinancePillar }
-    >();
-    for (const rule of rules) {
-      if (rule.isDeleted || !rule.isActive) continue;
-      const childCategory = categoryById.get(rule.categoryId);
-      if (!childCategory) continue;
-      const parentIds = childCategory.parentIds ?? [];
-      // Use the first parent (categories typically have a single
-      // primary parent; multi-parent is rare).
-      const parentId = parentIds[0];
-      if (!parentId) continue;
-      childToParent.set(rule.categoryId, {
-        parentId,
-        pillar: rule.pillar as FinancePillar,
-      });
-    }
-
+    // that has rules or transactions, emit a single aggregate row.
+    // The aggregate sums planned/realized/pending of its children.
+    // The parent row is not editable (no ruleId) and acts as a
+    // drill-down entry: tapping it opens the category list scoped
+    // to the parent's children.
     const childKeysByParent = new Map<
       Id<"finance_categories">,
       Array<{ categoryId: Id<"finance_categories">; pillar: FinancePillar }>
     >();
-    for (const rule of rules) {
-      if (rule.isDeleted || !rule.isActive) continue;
-      const parentInfo = childToParent.get(rule.categoryId);
-      if (!parentInfo) continue;
-      const list = childKeysByParent.get(parentInfo.parentId) ?? [];
-      // Dedupe by categoryId+pillar.
-      if (
-        !list.some(
-          (c) =>
-            c.categoryId === rule.categoryId && c.pillar === parentInfo.pillar,
-        )
-      ) {
-        list.push({ categoryId: rule.categoryId, pillar: parentInfo.pillar });
+    for (const cat of categoryById.values()) {
+      const parentIds = cat.parentIds ?? [];
+      const parentId = parentIds[0];
+      if (!parentId) continue;
+
+      const pillars = new Set<FinancePillar>();
+      // Pillars from active budget rules
+      for (const rule of rules) {
+        if (rule.isDeleted || !rule.isActive) continue;
+        if (rule.categoryId === cat._id) {
+          pillars.add(rule.pillar as FinancePillar);
+        }
       }
-      childKeysByParent.set(parentInfo.parentId, list);
+      // Pillars from realized transactions
+      for (const [key] of realizedByCategory) {
+        const sep = key.indexOf("::");
+        const pillar = key.slice(0, sep);
+        const cid = key.slice(sep + 2);
+        if (cid === cat._id) pillars.add(pillar as FinancePillar);
+      }
+      // Pillars from pending transactions
+      for (const [key] of pendingByCategory) {
+        const sep = key.indexOf("::");
+        const pillar = key.slice(0, sep);
+        const cid = key.slice(sep + 2);
+        if (cid === cat._id) pillars.add(pillar as FinancePillar);
+      }
+      if (pillars.size === 0) continue;
+
+      for (const pillar of pillars) {
+        const list = childKeysByParent.get(parentId) ?? [];
+        if (
+          !list.some(
+            (c) => c.categoryId === cat._id && c.pillar === pillar,
+          )
+        ) {
+          list.push({ categoryId: cat._id, pillar });
+        }
+        childKeysByParent.set(parentId, list);
+      }
     }
 
     for (const [parentId, childKeys] of childKeysByParent) {

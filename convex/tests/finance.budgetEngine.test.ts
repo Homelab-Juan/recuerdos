@@ -395,6 +395,7 @@ describe("presupuesto engine (PR 3)", () => {
       kind: "fixed",
       amount: 50,
       frequency: "yearly",
+      monthOfYear: 6,
     });
     // Add a transaction on Gasolina so realized is non-zero.
     await t.run(async (ctx) =>
@@ -425,7 +426,7 @@ describe("presupuesto engine (PR 3)", () => {
     );
     expect(parentRow).toBeTruthy();
     expect(parentRow?.name).toBe("Coche");
-    // planned: gasolina 100 (monthly) + itv 50/12 (yearly) ≈ 104.16
+    // planned: gasolina 100 (monthly) + itv 50 (yearly in June) = 150
     expect(parentRow!.planned).toBeGreaterThan(100);
     // realized: -40 from the gasolina transaction
     expect(parentRow!.realized).toBe(-40);

@@ -888,26 +888,64 @@ export const getUpcomingRecurring = query({
 
     const recurrings = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs);
     const active = recurrings.filter((r) => !r.isDeleted && r.isActive && r.kind !== "billing_cycle");
+    const activeIds = new Set(active.map((r) => r._id));
+    if (activeIds.size === 0) {
+      return { upcoming: [] };
+    }
 
     // Collect existing (recurringId, dayKey) for exact-day dedup (daily,
     // weekly, semiMonthly) and (recurringId, monthKey) for month-level
-    // dedup (monthly+). The by_recurringId index only contains documents
-    // where recurringId is defined, so iterating it gives us exactly the
-    // set we need.
+    // dedup (monthly+). Bounded to the user's transactions over a
+    // generous time window (1y back, 1y forward from today) so the
+    // query stays indexed and small. `maxMonths` is bounded to 12 on
+    // the call site, so 2y back + 1y forward covers every day the UI
+    // can ask about even for a yearly recurring.
     const existingKeys = new Set<string>();
     const coveredMonths = new Set<string>();
-    const txs = await ctx.db
+    const today = new Date();
+    const startMs = Date.UTC(today.getUTCFullYear() - 1, today.getUTCMonth(), 1);
+    const endMs = Date.UTC(today.getUTCFullYear() + 1, today.getUTCMonth() + 1, 1);
+    const ownTxs = await ctx.db
       .query("finance_transactions")
-      .withIndex("by_recurringId")
-      .collect();
-    for (const tx of txs) {
-      if (tx.deletedAt === undefined && tx.recurringId && tx.dayKey) {
-        existingKeys.add(`${tx.recurringId}:${tx.dayKey}`);
-        coveredMonths.add(`${tx.recurringId}:${tx.dayKey.slice(0, 7)}`);
-      }
+      .withIndex("by_user_time", (q) =>
+        q.eq("userId", userId).gte("occurredAt", startMs).lt("occurredAt", endMs),
+      )
+      .take(MAX_SCOPED_QUERY_ROWS);
+    // Also pull shared-account transactions (recurrings on a grantee-
+    // shared account still need to be marked as covered). Bound by the
+    // same time window and the user's visible account set.
+    const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
+    const sharedAccountIds = new Set(
+      sharedSnapshots
+        .map((s) => s.account?._id)
+        .filter((id): id is Id<"finance_accounts"> => id !== undefined),
+    );
+    const sharedTxs: Doc<"finance_transactions">[] = [];
+    if (sharedAccountIds.size > 0) {
+      const sharedResults = await Promise.all(
+        Array.from(sharedAccountIds).map((accountId) =>
+          ctx.db
+            .query("finance_transactions")
+            .withIndex("by_account_day", (q) =>
+              q.eq("accountId", accountId)
+                .gte("dayKey", new Date(startMs).toISOString().slice(0, 10))
+                .lt("dayKey", new Date(endMs).toISOString().slice(0, 10)),
+            )
+            .take(MAX_SCOPED_QUERY_ROWS),
+        ),
+      );
+      for (const rows of sharedResults) sharedTxs.push(...rows);
+    }
+    const seenTxIds = new Set<string>();
+    for (const tx of [...ownTxs, ...sharedTxs]) {
+      if (seenTxIds.has(tx._id)) continue;
+      seenTxIds.add(tx._id);
+      if (tx.deletedAt !== undefined || !tx.recurringId || !tx.dayKey) continue;
+      if (!activeIds.has(tx.recurringId)) continue;
+      existingKeys.add(`${tx.recurringId}:${tx.dayKey}`);
+      coveredMonths.add(`${tx.recurringId}:${tx.dayKey.slice(0, 7)}`);
     }
 
-    const today = new Date();
     const todayDayKey = toDayKey(today);
     const entries: UpcomingRecurringEntry[] = [];
 
