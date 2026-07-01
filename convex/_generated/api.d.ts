@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as authHelpers from "../authHelpers.js";
 import type * as crons from "../crons.js";
+import type * as finance__deleteDuplicateRule from "../finance/_deleteDuplicateRule.js";
 import type * as finance_accounts from "../finance/accounts.js";
 import type * as finance_autoRecurring from "../finance/autoRecurring.js";
 import type * as finance_billingCycles from "../finance/billingCycles.js";
@@ -113,6 +114,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   authHelpers: typeof authHelpers;
   crons: typeof crons;
+  "finance/_deleteDuplicateRule": typeof finance__deleteDuplicateRule;
   "finance/accounts": typeof finance_accounts;
   "finance/autoRecurring": typeof finance_autoRecurring;
   "finance/billingCycles": typeof finance_billingCycles;

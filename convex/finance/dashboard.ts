@@ -11,7 +11,6 @@ import { getUserGroupIds } from "./scope";
 import { isDraftSplit } from "./transactionHelpers";
 import {
   listAllFinanceTransactions,
-  listAllFinanceTransactionsUpTo,
   listFinanceTransactionsInMonth,
   listFinanceTransactionsInMonthUpTo,
   type FinanceTransactionKind
@@ -153,21 +152,27 @@ export function buildMovementByAccount(
  * Per-account net movement read from the maintained `finance_account_balances`
  * ledger (kept in sync by the finance_transactions trigger) instead of scanning
  * the transaction history. Mirrors `getAccountBalances`.
+ *
+ * Reads ALL ledger rows in a single query (the table is at most one row per
+ * account, so the row count is bounded by the number of accounts in the
+ * deployment) and filters to the requested `accountIds` in JS. This replaces
+ * the previous 1-query-per-account fan-out which was O(accounts) round-trips.
  */
 async function loadMovementByAccount(
   ctx: QueryCtx,
   accountIds: ReadonlyArray<Id<"finance_accounts">>,
 ): Promise<Map<Id<"finance_accounts">, number>> {
   const movement = new Map<Id<"finance_accounts">, number>();
-  await Promise.all(
-    accountIds.map(async (accountId) => {
-      const row = await ctx.db
-        .query("finance_account_balances")
-        .withIndex("by_account", (q) => q.eq("accountId", accountId))
-        .unique();
-      movement.set(accountId, row?.movement ?? 0);
-    }),
-  );
+  if (accountIds.length === 0) return movement;
+  const requested = new Set(accountIds);
+  // The ledger is unique per account (trigger maintains that invariant), so
+  // a full table collect is bounded by the number of accounts in the
+  // deployment — typically a few hundred at most.
+  const allRows = await ctx.db.query("finance_account_balances").collect();
+  for (const row of allRows) {
+    if (!requested.has(row.accountId)) continue;
+    movement.set(row.accountId, row.movement);
+  }
   return movement;
 }
 
@@ -189,7 +194,7 @@ async function loadPaidByLoan(
       const rows = await ctx.db
         .query("finance_transactions")
         .withIndex("by_loanId", (q) => q.eq("loanId", loanId))
-        .collect();
+        .take(MAX_TXS_PER_LOAN);
       for (const tx of rows) {
         if (tx.deletedAt) continue;
         if (tx.kind !== "expense") continue;
@@ -219,7 +224,7 @@ async function loadSavedBySaving(
       const rows = await ctx.db
         .query("finance_transactions")
         .withIndex("by_savingId", (q) => q.eq("savingId", savingId))
-        .collect();
+        .take(MAX_TXS_PER_SAVING);
       for (const tx of rows) {
         if (tx.deletedAt) continue;
         if (tx.kind !== "expense") continue;
@@ -232,6 +237,135 @@ async function loadSavedBySaving(
   );
   return saved;
 }
+
+/**
+ * Add 1 day to a `YYYY-MM-DD` dayKey. Used by the as-of dashboard to
+ * derive the start of the "post-day" window (the day AFTER the
+ * selected dayKey) for ledger-adjustment queries. Validates the input
+ * format and clamps to month-end on overflow. Returns the same format.
+ */
+function incrementDayKey(dayKey: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (!match) return dayKey;
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  const day = Number.parseInt(match[3], 10);
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  const y = next.getUTCFullYear();
+  const m = String(next.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(next.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Per-account net movement for transactions dated strictly AFTER
+ * `postDayKey` (i.e. occurring on `postDayKey` and later). Uses the
+ * `by_account_day` index to bound the read by the post-day window —
+ * normally a small set of recent transactions. Mirrors the sign
+ * convention of `applyTransactionToAccountBalance` and ignores
+ * soft-deleted rows (matching the maintained ledger's semantics).
+ */
+async function loadPostDayDeltaByAccount(
+  ctx: QueryCtx,
+  accountIds: ReadonlyArray<Id<"finance_accounts">>,
+  postDayKey: string,
+): Promise<Map<Id<"finance_accounts">, number>> {
+  const delta = new Map<Id<"finance_accounts">, number>();
+  await Promise.all(
+    accountIds.map(async (accountId) => {
+      let sum = 0;
+      // Read by account + day range. `.take(MAX_PER_ACCOUNT)` is a
+      // safety bound for a runaway user; typical post-day windows
+      // are 1-30 days of activity per account.
+      const rows = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_account_day", (q) =>
+          q.eq("accountId", accountId).gte("dayKey", postDayKey),
+        )
+        .take(MAX_POST_DAY_PER_ACCOUNT);
+      for (const tx of rows) {
+        if (tx.deletedAt) continue;
+        sum += applyTransactionToAccountBalance(tx, accountId);
+      }
+      delta.set(accountId, sum);
+    }),
+  );
+  return delta;
+}
+
+/**
+ * Per-loan expense amount dated strictly AFTER `postDayKey`. Used by
+ * the as-of dashboard to subtract post-day loan payments from the
+ * current `loadPaidByLoan` total. Mirrors the
+ * `kind === "expense" && !isDraftSplit` filter from `loadPaidByLoan`.
+ * Reads via `by_loanId` (no time-bounded compound index exists on
+ * `finance_transactions`) and filters in JS — the per-loan set is
+ * typically small (a few hundred payments at most).
+ */
+async function loadPostDayLoanPayments(
+  ctx: QueryCtx,
+  loanIds: ReadonlyArray<Id<"finance_loans">>,
+  postDayKey: string,
+): Promise<Map<Id<"finance_loans">, number>> {
+  const paid = new Map<Id<"finance_loans">, number>();
+  await Promise.all(
+    loanIds.map(async (loanId) => {
+      let total = 0;
+      const rows = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_loanId", (q) => q.eq("loanId", loanId))
+        .take(MAX_POST_DAY_PER_LOAN);
+      for (const tx of rows) {
+        if (tx.deletedAt) continue;
+        if (tx.kind !== "expense") continue;
+        if (isDraftSplit(tx)) continue;
+        if (tx.dayKey < postDayKey) continue;
+        total += tx.amount;
+      }
+      paid.set(loanId, total);
+    }),
+  );
+  return paid;
+}
+
+/**
+ * Per-saving expense amount dated strictly AFTER `postDayKey`. Used by
+ * the as-of dashboard to subtract post-day saving contributions from
+ * the current `loadSavedBySaving` total. Mirrors the same filter as
+ * `loadSavedBySaving`.
+ */
+async function loadPostDaySavingContributions(
+  ctx: QueryCtx,
+  savingIds: ReadonlyArray<Id<"finance_savings">>,
+  postDayKey: string,
+): Promise<Map<Id<"finance_savings">, number>> {
+  const saved = new Map<Id<"finance_savings">, number>();
+  await Promise.all(
+    savingIds.map(async (savingId) => {
+      let total = 0;
+      const rows = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_savingId", (q) => q.eq("savingId", savingId))
+        .take(MAX_POST_DAY_PER_SAVING);
+      for (const tx of rows) {
+        if (tx.deletedAt) continue;
+        if (tx.kind !== "expense") continue;
+        if (tx.isSplit === true) continue;
+        if (isDraftSplit(tx)) continue;
+        if (tx.dayKey < postDayKey) continue;
+        total += tx.amount;
+      }
+      saved.set(savingId, total);
+    }),
+  );
+  return saved;
+}
+
+const MAX_POST_DAY_PER_ACCOUNT = 500;
+const MAX_POST_DAY_PER_LOAN = 500;
+const MAX_POST_DAY_PER_SAVING = 500;
+const MAX_TXS_PER_LOAN = 2000;
+const MAX_TXS_PER_SAVING = 2000;
 
 export const getMonthlySummary = query({
   args: {
@@ -741,11 +875,19 @@ export const getFinanceDashboardAsOf = query({
     const monthKey = args.dayKey.slice(0, 7);
     const { endMsExclusive } = getDayRange(args.dayKey);
 
-    const [categories, monthTransactions, allTransactions, accountDocs, loanDocs, savingDocs, recurringDocs] =
+    // For the as-of view, account balances and loan/savings totals
+    // need to reflect the state at the end of `dayKey`, not today.
+    // The cheapest way to do this: start from the maintained
+    // `finance_account_balances` ledger (current state) and subtract
+    // the post-day delta for each affected entity. This replaces the
+    // old 5-year `listAllFinanceTransactionsUpTo` scan that read every
+    // transaction ever.
+    const postDayKey = incrementDayKey(args.dayKey);
+
+    const [categories, monthTransactions, accountDocs, loanDocs, savingDocs, recurringDocs] =
       await Promise.all([
         getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
         listFinanceTransactionsInMonthUpTo(ctx, userId, userGroupIds, scopeArgs, monthKey, endMsExclusive),
-        listAllFinanceTransactionsUpTo(ctx, userId, userGroupIds, scopeArgs, endMsExclusive),
         getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
         getFinanceLoans(ctx, userId, userGroupIds, scopeArgs),
         getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
@@ -787,7 +929,43 @@ export const getFinanceDashboardAsOf = query({
     };
 
     const activeAccounts = accountDocs.filter((item) => !item.isDeleted);
-    const movementByAccount = buildMovementByAccount(allTransactions);
+    const activeAccountIds = activeAccounts.map((a) => a._id);
+    const activeLoanDocs = loanDocs.filter((loan) => !loan.isDeleted);
+    const activeSavingDocs = savingDocs.filter((saving) => !saving.isDeleted);
+
+    // Compute the post-day delta for each account from the
+    // `by_account_day` index (bounded by the post-day window) and
+    // subtract it from the current ledger movement.
+    const [currentMovementByAccount, postDayDeltaByAccount, paidByLoanCurrent, savedBySavingCurrent, postDayLoanPayments, postDaySavingContribs] =
+      await Promise.all([
+        loadMovementByAccount(ctx, activeAccountIds),
+        loadPostDayDeltaByAccount(ctx, activeAccountIds, postDayKey),
+        loadPaidByLoan(ctx, activeLoanDocs.map((l) => l._id)),
+        loadSavedBySaving(ctx, activeSavingDocs.map((s) => s._id)),
+        loadPostDayLoanPayments(ctx, activeLoanDocs.map((l) => l._id), postDayKey),
+        loadPostDaySavingContributions(ctx, activeSavingDocs.map((s) => s._id), postDayKey),
+      ]);
+
+    const movementByAccount = new Map<Id<"finance_accounts">, number>();
+    for (const accountId of activeAccountIds) {
+      const current = currentMovementByAccount.get(accountId) ?? 0;
+      const postDelta = postDayDeltaByAccount.get(accountId) ?? 0;
+      movementByAccount.set(accountId, current - postDelta);
+    }
+    const paidByLoan = new Map<Id<"finance_loans">, number>();
+    for (const loanId of activeLoanDocs.map((l) => l._id)) {
+      const total = paidByLoanCurrent.get(loanId) ?? 0;
+      const post = postDayLoanPayments.get(loanId) ?? 0;
+      paidByLoan.set(loanId, total - post);
+    }
+    const savingsByGoal = new Map<string, number>();
+    for (const savingId of activeSavingDocs.map((s) => s._id)) {
+      const key = savingId as unknown as string;
+      const total = savedBySavingCurrent.get(savingId) ?? 0;
+      const post = postDaySavingContribs.get(savingId) ?? 0;
+      savingsByGoal.set(key, total - post);
+    }
+
     const accountRows = activeAccounts.map((account) => {
       const movement = movementByAccount.get(account._id) ?? 0;
       return {
@@ -834,58 +1012,41 @@ export const getFinanceDashboardAsOf = query({
       accounts: accountRows,
     };
 
-    const paidByLoan = new Map<Id<"finance_loans">, number>();
-    for (const tx of allTransactions) {
-      if (tx.kind !== "expense" || !tx.loanId) continue;
-      paidByLoan.set(tx.loanId, (paidByLoan.get(tx.loanId) ?? 0) + tx.amount);
-    }
-
     const loans = {
       currency: "EUR",
-      loans: loanDocs
-        .filter((loan) => !loan.isDeleted)
-        .map((loan) => {
-          const totalPaid = paidByLoan.get(loan._id) ?? 0;
-          // v2 schema no longer stores the "original" principal; it
-          // is reconstructible as the sum of paid + remaining.
-          const originalPrincipal = loan.remainingPrincipal + totalPaid;
-          const remainingPrincipal = loan.remainingPrincipal;
-          return {
-            loanId: loan._id,
-            name: loan.name,
-            principal: originalPrincipal,
-            interestRate: loan.initialRate,
-            termMonths: loan.termMonths,
-            startDate: loan.startDate,
-            type: loan.rateType,
-            totalPaid,
-            remainingPrincipal,
-            progress: originalPrincipal <= 0 ? 0 : Math.min(totalPaid / originalPrincipal, 1),
-          };
-        }),
+      loans: activeLoanDocs.map((loan) => {
+        const totalPaid = paidByLoan.get(loan._id) ?? 0;
+        // v2 schema no longer stores the "original" principal; it
+        // is reconstructible as the sum of paid + remaining.
+        const originalPrincipal = loan.remainingPrincipal + totalPaid;
+        const remainingPrincipal = loan.remainingPrincipal;
+        return {
+          loanId: loan._id,
+          name: loan.name,
+          principal: originalPrincipal,
+          interestRate: loan.initialRate,
+          termMonths: loan.termMonths,
+          startDate: loan.startDate,
+          type: loan.rateType,
+          totalPaid,
+          remainingPrincipal,
+          progress: originalPrincipal <= 0 ? 0 : Math.min(totalPaid / originalPrincipal, 1),
+        };
+      }),
     };
 
-    const savingsByGoal = new Map<string, number>();
-    for (const tx of allTransactions) {
-      if (tx.kind !== "expense" || !tx.savingId) continue;
-      const key = tx.savingId as unknown as string;
-      savingsByGoal.set(key, (savingsByGoal.get(key) ?? 0) + tx.amount);
-    }
-
-    const savings = savingDocs
-      .filter((saving) => !saving.isDeleted)
-      .map((saving) => {
-        const totalSaved = savingsByGoal.get(saving._id as unknown as string) ?? 0;
-        return {
-          savingId: saving._id,
-          name: saving.name,
-          targetAmount: saving.targetAmount,
-          targetDate: saving.targetDate,
-          totalSaved,
-          remaining: Math.max(saving.targetAmount - totalSaved, 0),
-          progress: saving.targetAmount > 0 ? Math.min(totalSaved / saving.targetAmount, 1) : 0,
-        };
-      });
+    const savings = activeSavingDocs.map((saving) => {
+      const totalSaved = savingsByGoal.get(saving._id as unknown as string) ?? 0;
+      return {
+        savingId: saving._id,
+        name: saving.name,
+        targetAmount: saving.targetAmount,
+        targetDate: saving.targetDate,
+        totalSaved,
+        remaining: Math.max(saving.targetAmount - totalSaved, 0),
+        progress: saving.targetAmount > 0 ? Math.min(totalSaved / saving.targetAmount, 1) : 0,
+      };
+    });
 
     const activeLoans = loanDocs.filter((loan) => !loan.isDeleted);
     const loansTotalRemaining = activeLoans.reduce(
