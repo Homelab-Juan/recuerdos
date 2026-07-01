@@ -218,6 +218,26 @@ async function computeLoanMetricsForLoan(
       (p) => p.dayKey > loan.importedAsOfDayKey!,
     );
   }
+  // For loans created with `startsNextMonth: true`, the recurring's
+  // `activateFromDayKey` is the first valid dayKey the cron can fire
+  // on. The formula's `expectedPaymentsUpToNow` is unaware of that
+  // deferral — it builds the schedule purely from the loan's
+  // firstInstallmentDayKey / paymentDay — so when the undeferred
+  // firstInstallmentDayKey has already passed by `today`, it would
+  // emit a phantom payment for it and inflate totalPaid. Filter
+  // any expected entry that falls BEFORE the recurring's activation
+  // date (use `>=` since activateFromDayKey IS the first valid day).
+  // Same shape as the `isImport` filter above; the two coexist
+  // harmlessly when both fields happen to be set (a loan is in
+  // practice either imported or created fresh, never both).
+  if (loan.recurringId) {
+    const recurring = await ctx.db.get(loan.recurringId);
+    if (recurring?.activateFromDayKey) {
+      expectedPayments = expectedPayments.filter(
+        (p) => p.dayKey >= recurring.activateFromDayKey!,
+      );
+    }
+  }
   const merged = mergeRealAndExpectedPayments({
     realPayments,
     expectedPayments,

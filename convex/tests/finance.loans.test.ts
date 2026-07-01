@@ -2262,3 +2262,196 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
     expect(txAtOld).toHaveLength(0);
   });
 });
+
+// ── startsNextMonth: deferred first payment (Bug fix) ────────────────────
+//
+// `createLoan` with `startsNextMonth: true` correctly defers the
+// recurring's first tick to `firstInstallmentDayKey + 1 month` by
+// setting `activateFromDayKey` on the finance_recurring row. But
+// `expectedPaymentsUpToNow` (in loanMath.ts) is a pure schedule
+// generator that has no awareness of that deferral — it emits an
+// expected entry for the ORIGINAL `firstInstallmentDayKey` whenever
+// that dayKey has already passed by `today`. Without the
+// `activateFromDayKey` filter in `computeLoanMetricsForLoan`, that
+// phantom entry was merged into `totalPaid` and subtracted from
+// `installmentsRemaining`, producing a wrong "33% paid, 2 cuotas
+// restantes" state for a loan whose recurring was correctly deferred
+// to next month.
+//
+// Reproduced in prod: loan "MacBook Qoyllor"
+// (n97dmf73gtdgywcp4jebe24j2h89pe5c) — created 2026-07-01 with
+// startDate=2026-06-02, paymentDay=2, startsNextMonth=true, no real
+// transactions. Expected: 0% paid, 3 cuotas restantes. Before the fix
+// it reported 666.67 paid (33%) and 2 cuotas restantes.
+describe("finance.loans: startsNextMonth defers the first expected payment past today", () => {
+  beforeEach(() => {
+    // Pin "now" to a deterministic instant for every test in this
+    // block. getLoanDetail reads `today` via `toDayKey(new Date())`,
+    // so vi's global fake timers control the dayKey the metrics
+    // helper uses.
+    vi.setSystemTime(new Date("2026-07-01T12:00:00Z"));
+  });
+
+  it("no-proration case: firstInstallmentDayKey === startDate, paymentDay has already passed this month", async () => {
+    // Exact shape of the prod repro: startDate and paymentDay both
+    // fall on the 2nd (no proration), but `today` is July 1 — past
+    // the 2nd of June, so the formula's expected schedule includes
+    // the June 2 entry. The recurring was correctly deferred to
+    // 2026-07-02 via `activateFromDayKey`, so the metrics helper
+    // must NOT count the June 2 entry as paid.
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const { id: loanId, recurringId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.createLoan, {
+        name: "MacBook Qoyllor (repro)",
+        accountId,
+        categoryId,
+        principal: 2000,
+        startDate: "2026-06-02",
+        termMonths: 3,
+        paymentDay: 2,
+        rateType: "fixed",
+        initialRate: 0,
+        startsNextMonth: true,
+      });
+
+    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const recurring = await t.run((ctx) => ctx.db.get(recurringId));
+    // Sanity-check the loan shape matches the prod repro: the
+    // engine computed firstInstallmentDayKey === startDate (no
+    // proration) and the recurring was deferred exactly one month.
+    expect(loan!.firstInstallmentDayKey).toBe("2026-06-02");
+    expect(recurring!.activateFromDayKey).toBe("2026-07-02");
+    // The cron must not have fired (it's July 1, recurring
+    // activates July 2).
+    const txs = await t.run((ctx) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId", (q) => q.eq("recurringId", recurringId))
+        .collect(),
+    );
+    expect(txs.filter((tx) => !tx.deletedAt)).toHaveLength(0);
+
+    // The fix: the metrics helper must filter the formula's
+    // expected schedule against the recurring's activateFromDayKey,
+    // so the undeferred June 2 entry is excluded.
+    const detail = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.loans.getLoanDetail, { loanId });
+    expect(detail!.totalPaid).toBe(0);
+    expect(detail!.installmentsRemaining).toBe(3);
+    expect(detail!.reconciliationWarnings).toEqual([]);
+
+    // The list view uses the same helper, so it must agree.
+    const status = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.loans.getLoanStatus, { scope: "personal" });
+    const row = status.loans.find((l) => l.loanId === loanId);
+    expect(row).toBeDefined();
+    expect(row!.totalPaid).toBe(0);
+    expect(row!.progress).toBe(0);
+  });
+
+  it("prorated case: firstInstallmentDayKey !== startDate and falls before activateFromDayKey", async () => {
+    // Prorated variant of the same bug class. startDate mid-month
+    // (2026-05-15) with paymentDay earlier (2) gives a prorated
+    // firstInstallmentDayKey of 2026-06-02; startsNextMonth defers
+    // the recurring to 2026-07-02. `today` is 2026-06-15, past
+    // firstInstallmentDayKey but before activateFromDayKey — so the
+    // formula would include the prorated June 2 entry. The fix
+    // strips it; the prorated entry is still counted as a PENDING
+    // installment (termMonths + 1), not a paid one.
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const { id: loanId, recurringId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.createLoan, {
+        name: "Prorated + startsNextMonth",
+        accountId,
+        categoryId,
+        principal: 2000,
+        startDate: "2026-05-15",
+        termMonths: 3,
+        paymentDay: 2,
+        rateType: "fixed",
+        initialRate: 5,
+        startsNextMonth: true,
+      });
+
+    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const recurring = await t.run((ctx) => ctx.db.get(recurringId));
+    // Prorated shape: firstInstallmentDayKey is the next paymentDay
+    // after startDate, not startDate itself. The recurring was
+    // deferred one more month.
+    expect(loan!.firstInstallmentDayKey).toBe("2026-06-02");
+    expect(loan!.firstInstallmentDayKey).not.toBe(loan!.startDate);
+    expect(loan!.firstInstallment).toBeGreaterThan(0);
+    expect(recurring!.activateFromDayKey).toBe("2026-07-02");
+    // The eagerly-created prorated transaction (createLoan with
+    // hasProrating) is NOT created for startsNextMonth loans
+    // (createLoan only writes the prorated tx when hasProrating is
+    // true, and startsNextMonth rejects hasProrating). The recurring
+    // starts from scratch on 2026-07-02.
+    const txs = await t.run((ctx) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_recurringId", (q) => q.eq("recurringId", recurringId))
+        .collect(),
+    );
+    expect(txs.filter((tx) => !tx.deletedAt)).toHaveLength(0);
+
+    // The fix: the prorated 2026-06-02 entry from the formula's
+    // expected schedule is filtered out because it falls before
+    // activateFromDayKey. totalPaid stays at 0 and the prorated
+    // entry is still pending (termMonths + 1).
+    const detail = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.loans.getLoanDetail, { loanId });
+    expect(detail!.totalPaid).toBe(0);
+    expect(detail!.installmentsRemaining).toBe(4);
+    expect(detail!.reconciliationWarnings).toEqual([]);
+
+    // No phantom warning: there are no real transactions, so the
+    // formula-vs-real diff must be empty (the bug would have
+    // generated a warning for the June 2 prorated amount).
+  });
+
+  it("sanity: the same loan without startsNextMonth reports the expected phantom payment (regression guard)", async () => {
+    // Counter-test: the activateFromDayKey filter must ONLY apply
+    // to loans whose recurring carries the field. A regular loan
+    // (no startsNextMonth) with the same startDate / paymentDay /
+    // today must still report the formula's expected schedule as
+    // paid — the filter is a narrowing of the phantom-payment case,
+    // not a blanket suppression of formula entries.
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const { id: loanId } = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.finance.loans.createLoan, {
+        name: "No startsNextMonth",
+        accountId,
+        categoryId,
+        principal: 2000,
+        startDate: "2026-06-02",
+        termMonths: 3,
+        paymentDay: 2,
+        rateType: "fixed",
+        initialRate: 0,
+      });
+
+    const detail = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.loans.getLoanDetail, { loanId });
+    // firstInstallmentDayKey === startDate (no proration), and the
+    // loan was created WITHOUT startsNextMonth, so the recurring
+    // has no activateFromDayKey. The formula's June 2 entry counts
+    // as the first expected payment: 666.67 paid, 2 cuotas
+    // restantes.
+    expect(detail!.totalPaid).toBe(666.67);
+    expect(detail!.installmentsRemaining).toBe(2);
+  });
+});
