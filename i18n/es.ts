@@ -544,6 +544,8 @@ const es = {
     loan_first_installment_reset: "Restablecer",
     loan_has_prorrating: "Primer mes solo intereses (cuota extra)",
     loan_starts_next_month: "El primer pago empieza el mes que viene",
+    loan_starts_next_month_on: "La primera cuota se cobrará el mes que viene, no el {startDate}.",
+    loan_starts_next_month_off: "La primera cuota se cobrará en la fecha de inicio ({startDate}).",
     loan_import_toggle: "Importar préstamo existente",
     loan_import_helper: "No se crearán transacciones pasadas. El seguimiento comenzará desde el día de importación.",
     loan_import_badge: "Importado",

@@ -60,6 +60,54 @@ describe("useLoanForm pre-fill contract (Bug 3)", () => {
   });
 });
 
+describe("useLoanForm startsNextMonth auto-default", () => {
+  const MODAL = path.resolve(
+    __dirname,
+    "../components/forms/LoanFormModal.tsx",
+  );
+
+  it("has a useRef to track whether the user has manually touched the startsNextMonth switch", () => {
+    const content = fs.readFileSync(LOAN_FORM, "utf-8");
+    expect(content).toMatch(/hasTouchedStartsNextMonth\s*=\s*useRef\(false\)/);
+  });
+
+  it("auto-defaults startsNextMonth to true when startDate day matches paymentDay in create mode", () => {
+    const content = fs.readFileSync(LOAN_FORM, "utf-8");
+    // The effect gates on editingLoanId (create only), hasProrating,
+    // and the manual-touch flag before comparing day === payDay.
+    expect(content).toMatch(/editingLoanId\s*!==\s*null\s*\)\s*return/);
+    expect(content).toMatch(/hasProrating\s*\)\s*return/);
+    expect(content).toMatch(/hasTouchedStartsNextMonth\.current\s*\)\s*return/);
+    expect(content).toMatch(/day\s*===\s*payDay/);
+    expect(content).toMatch(/setStartsNextMonthRaw\(true\)/);
+  });
+
+  it("loadForEditing does NOT set startsNextMonth (edit mode unaffected)", () => {
+    const content = fs.readFileSync(LOAN_FORM, "utf-8");
+    // loadForEditing should not contain a call to setStartsNextMonth
+    // or setStartsNextMonthRaw.
+    const loadForEditingMatch = content.match(
+      /const loadForEditing[\s\S]*?\};/,
+    );
+    expect(loadForEditingMatch).not.toBeNull();
+    expect(loadForEditingMatch![0]).not.toMatch(
+      /setStartsNextMonth(Raw)?/,
+    );
+  });
+
+  it("resetForm clears the manual-touch ref and resets startsNextMonth via the raw setter", () => {
+    const content = fs.readFileSync(LOAN_FORM, "utf-8");
+    expect(content).toMatch(/hasTouchedStartsNextMonth\.current\s*=\s*false/);
+    expect(content).toMatch(/setStartsNextMonthRaw\(INITIAL\.startsNextMonth\)/);
+  });
+
+  it("the modal renders the new startsNextMonth caption with i18n keys", () => {
+    const modal = fs.readFileSync(MODAL, "utf-8");
+    expect(modal).toMatch(/loan_starts_next_month_on/);
+    expect(modal).toMatch(/loan_starts_next_month_off/);
+  });
+});
+
 describe("LoanFormModal initialInstallment wiring (previewTouched)", () => {
   it("the modal accepts an initialInstallment prop", () => {
     const modal = fs.readFileSync(

@@ -543,6 +543,8 @@ const en = {
     loan_first_installment_reset: "Reset",
     loan_has_prorrating: "First month interest-only (extra payment)",
     loan_starts_next_month: "First payment starts next month",
+    loan_starts_next_month_on: "The first installment will be charged next month, not on {startDate}.",
+    loan_starts_next_month_off: "The first installment will be charged on the start date ({startDate}).",
     loan_import_toggle: "Import existing loan",
     loan_import_helper: "No past transactions will be created. Tracking will start from the import date.",
     loan_import_badge: "Imported",

@@ -393,6 +393,13 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
                 thumbColor={form.startsNextMonth ? colors.primary : colors.text}
               />
             </View>
+            {preview?.partialDays === 0 ? (
+              <Caption color="subtext">
+                {form.startsNextMonth
+                  ? t('finance.loan_starts_next_month_on', { startDate: form.startDate })
+                  : t('finance.loan_starts_next_month_off', { startDate: form.startDate })}
+              </Caption>
+            ) : null}
           </SheetSection>
         ) : null}
 

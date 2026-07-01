@@ -1,5 +1,5 @@
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useViewer } from '@/shared/hooks/useViewer';
 import { useConvexMutation } from '@/lib/convex/mutations';
@@ -137,7 +137,6 @@ export function useLoanForm(): UseLoanFormReturn {
   const [isImport, setIsImport] = useState(INITIAL.isImport);
   const [remainingPrincipalImport, setRemainingPrincipalImport] = useState(INITIAL.remainingPrincipalImport);
   const [installmentsAlreadyPaid, setInstallmentsAlreadyPaid] = useState(INITIAL.installmentsAlreadyPaid);
-  const [startsNextMonth, setStartsNextMonth] = useState(INITIAL.startsNextMonth);
   const [accountId, setAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL.accountId);
   const [categoryId, setCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL.categoryId);
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +144,27 @@ export function useLoanForm(): UseLoanFormReturn {
   const [isDeleting, setIsDeleting] = useState(false);
   const [editingLoanId, setEditingLoanId] = useState<Id<'finance_loans'> | null>(null);
   const [editingLoanOwnerId, setEditingLoanOwnerId] = useState<Id<'users'> | null>(null);
+
+  const [startsNextMonth, setStartsNextMonthRaw] = useState(INITIAL.startsNextMonth);
+  const hasTouchedStartsNextMonth = useRef(false);
+  const setStartsNextMonth = useCallback((v: boolean) => {
+    hasTouchedStartsNextMonth.current = true;
+    setStartsNextMonthRaw(v);
+  }, []);
+
+  // Auto-default startsNextMonth to true when startDate.day === paymentDay
+  // (no proration) in create mode, unless the user has already manually
+  // toggled the Switch in this session.
+  useEffect(() => {
+    if (editingLoanId !== null) return;
+    if (hasProrating) return;
+    if (hasTouchedStartsNextMonth.current) return;
+    const [, , day] = startDate.split('-').map(Number);
+    const payDay = Number.parseInt(paymentDay, 10);
+    if (!Number.isNaN(day) && !Number.isNaN(payDay) && day === payDay) {
+      setStartsNextMonthRaw(true);
+    }
+  }, [startDate, paymentDay, editingLoanId, hasProrating]);
 
   const isEditing = editingLoanId !== null;
   const isOwned = !isEditing || editingLoanOwnerId === currentUserId;
@@ -163,7 +183,8 @@ export function useLoanForm(): UseLoanFormReturn {
     setIsImport(INITIAL.isImport);
     setRemainingPrincipalImport(INITIAL.remainingPrincipalImport);
     setInstallmentsAlreadyPaid(INITIAL.installmentsAlreadyPaid);
-    setStartsNextMonth(INITIAL.startsNextMonth);
+    hasTouchedStartsNextMonth.current = false;
+    setStartsNextMonthRaw(INITIAL.startsNextMonth);
     setAccountId(INITIAL.accountId);
     setCategoryId(INITIAL.categoryId);
     setEditingLoanId(null);
