@@ -206,6 +206,38 @@ describe("finance.loans: createLoan", () => {
     expect(tranches[0].startDate).toBe("2026-01-15");
   });
 
+  it("creates a linked budget rule when the user has an active budget", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    const budgetId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("finance_budgets", {
+        userId,
+        name: "Test budget",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      });
+      await ctx.db.patch(userId, { activeBudgetId: id });
+      return id;
+    });
+
+    const { recurringId } = await createFixedLoan(t, userId, accountId, categoryId);
+    const expectedInstallment = frenchInstallment(100_000, 3, 60);
+
+    const recurring = await t.run((ctx) => ctx.db.get(recurringId));
+    expect(recurring!.budgetRuleId).toBeDefined();
+
+    const rule = await t.run((ctx) => ctx.db.get(recurring!.budgetRuleId!));
+    expect(rule).not.toBeNull();
+    expect(rule!.amount).toBeCloseTo(expectedInstallment, 2);
+    expect(rule!.categoryId).toBe(categoryId);
+    expect(rule!.budgetId).toBe(budgetId);
+    expect(rule!.pillar).toBe("expense");
+    expect(rule!.kind).toBe("fixed");
+    expect(rule!.frequency).toBe("monthly");
+  });
+
   it("the created recurring surfaces through listRecurring with every required field set (UI end-to-end contract)", async () => {
     // The planificacion tab's "Recurrentes" section consumes
     // `listRecurring` (personal scope). A user-reported bug was
