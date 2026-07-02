@@ -766,6 +766,11 @@ const schema = defineSchema({
     // `remainingPrincipal` in the read path.
     originalPrincipal: v.optional(v.number()),
     completedAt: v.optional(v.number()),     // set on full amortization; NOT the same as isDeleted
+    // Maintained by the finance_transactions trigger (functions.ts).
+    // Sum of all expense transactions referencing this loan, excluding
+    // draft splits and soft-deletes. Avoids scanning by_loanId on
+    // every dashboard load.
+    totalPaid: v.optional(v.number()),
 
     // Import-mode fields. When isImport is true, the loan was registered
     // after having existed in the real world for some time — no past
@@ -893,10 +898,61 @@ const schema = defineSchema({
     isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
+    // Maintained by the finance_transactions trigger (functions.ts).
+    // Sum of all expense transactions referencing this saving, excluding
+    // splits, draft splits, and soft-deletes. Avoids scanning by_savingId
+    // on every dashboard load.
+    totalSaved: v.optional(v.number()),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
     .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_targetDate", ["userId", "targetDate"]),
+
+  // Maintained by the finance_transactions trigger (functions.ts).
+  // One row per (userId, monthKey) with pre-computed aggregates so the
+  // dashboard doesn't scan `finance_transactions` on every load. Updated
+  // on every transaction create/update/delete. Past months are frozen
+  // (no more writes); the current month is progressively updated.
+  finance_monthly_summaries: defineTable({
+    userId: v.id("users"),
+    monthKey: v.string(),                 // "YYYY-MM"
+    income: v.number(),
+    expense: v.number(),
+    creditExpense: v.number(),
+    netBalance: v.number(),
+    categoryTotals: v.array(
+      v.object({
+        categoryId: v.id("finance_categories"),
+        amount: v.number(),
+      }),
+    ),
+    accountMovements: v.array(
+      v.object({
+        accountId: v.id("finance_accounts"),
+        movement: v.number(),
+      }),
+    ),
+    loanPayments: v.array(
+      v.object({
+        loanId: v.id("finance_loans"),
+        amount: v.number(),
+      }),
+    ),
+    savingContributions: v.array(
+      v.object({
+        savingId: v.union(v.id("finance_savings"), v.id("finance_goals")),
+        amount: v.number(),
+      }),
+    ),
+    recurringTransactions: v.array(
+      v.object({
+        recurringId: v.id("finance_recurring"),
+        amount: v.number(),
+      }),
+    ),
+    updatedAt: v.number(),
+  })
+    .index("by_userId_monthKey", ["userId", "monthKey"]),
 
   finance_stores: defineTable({
     userId: v.id("users"),
