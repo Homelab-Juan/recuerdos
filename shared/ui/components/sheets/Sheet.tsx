@@ -5,11 +5,10 @@ import { useWindowDimensions } from 'react-native';
 import { SharedEditorModal } from '@/shared/ui/components/SharedEditorModal';
 import { Body } from '@/shared/ui/components/Typography';
 
-import { SheetFooterActions, type SheetFooterActionsProps } from './SheetFooterActions';
+import { SheetFooterActions } from './SheetFooterActions';
 import {
-  SHEET_WIDTH_CENTER_MAX,
-  SHEET_WIDTH_MAX,
-  SHEET_WIDTH_MIN,
+    SHEET_WIDTH_CENTER_MAX,
+    SHEET_WIDTH_MIN
 } from './tokens';
 
 type EditFooter = {
@@ -91,7 +90,7 @@ export function Sheet(props: SheetProps) {
     if (props.footer) return props.footer;
     if (props.footerActions) {
       const fa = props.footerActions;
-      if (props.mode === 'edit' && 'save' in fa) {
+      if (props.mode === 'edit' && 'cancel' in fa) {
         return (
           <SheetFooterActions
             layout="edit"
