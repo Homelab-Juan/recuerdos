@@ -2,13 +2,14 @@ import { t } from '@/i18n';
 import { Body, Button, Input, Micro, ThemedCard } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 import { ChevronRight } from 'lucide-react-native';
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import type { Id } from '@/lib/convex/queries';
 import type { UseCategoryFormReturn } from '../../hooks/useCategoryForm';
-import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { ColorPickerField } from '@/shared/ui/components/sheets/ColorPickerField';
+import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
+import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 
@@ -16,6 +17,8 @@ type CategoryOption = {
   id: Id<'finance_categories'>;
   name: string;
   parentIds?: Id<'finance_categories'>[];
+  color?: string;
+  depth?: number;
 };
 
 type CategoryFormModalProps = {
@@ -34,11 +37,11 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
   const showDelete = form.isEditing && form.isOwned;
 
   const filteredParentOptions = parentOptions.filter(
-    (opt) => opt.id !== (form as any).editingCategoryId,
+    (opt) => opt.id !== form.editingCategoryId,
   );
 
   const subcategories = form.isEditing
-    ? parentOptions.filter((opt) => opt.parentIds && opt.parentIds.includes((form as any).editingCategoryId))
+    ? parentOptions.filter((opt) => opt.parentIds && opt.parentIds.includes(form.editingCategoryId!))
     : [];
 
   const getTitle = () => {
@@ -47,16 +50,29 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
     return t('finance.edit_category');
   };
 
-  // TODO(data-model): the parent-picker here is single-select (one parent
-  // per category — the business rule). The underlying form state is still
-  // an array for now; we bind ChipGroup.value to parentIds[0] and write
-  // back as a length-0-or-1 array. This is intentionally DIFFERENT from
-  // FiltersSheet's multi-select category field ("filter by any of these
-  // categories"). Do not merge them.
   const selectedParentId = form.parentIds[0] ?? null;
   const handleParentChange = (id: Id<'finance_categories'> | null) => {
     form.setParentIds(id ? [id] : []);
   };
+
+  const [showParentPicker, setShowParentPicker] = useState(false);
+
+  const selectedParentLabel = useMemo(() => {
+    if (!selectedParentId) return null;
+    const found = filteredParentOptions.find((o) => o.id === selectedParentId);
+    return found?.name ?? null;
+  }, [selectedParentId, filteredParentOptions]);
+
+  const pickerOptions = useMemo(
+    () =>
+      filteredParentOptions.map((cat) => ({
+        value: cat.id,
+        label: cat.name,
+        depth: cat.depth ?? 0,
+        leadingDotColor: cat.color,
+      })),
+    [filteredParentOptions],
+  );
 
   return (
     <Sheet
@@ -111,16 +127,27 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
       />
 
       {filteredParentOptions.length > 0 ? (
-        <SheetSection label={t('finance.parent_categories')}>
-          <ChipGroup<Id<'finance_categories'>>
-            options={filteredParentOptions.map((category) => ({
-              value: category.id,
-              label: category.id === (form as any).editingCategoryId ? `${category.name} (ésta)` : category.name,
-            }))}
-            value={selectedParentId}
-            onChange={(id) => handleParentChange(id)}
+        <>
+          <SheetSection label={t('finance.parent_categories').toUpperCase()}>
+            <EntityPickerField
+              selectedLabel={selectedParentLabel}
+              placeholder={t('finance.no_parent')}
+              onPress={() => setShowParentPicker(true)}
+              onClear={() => form.setParentIds([])}
+            />
+          </SheetSection>
+          <PickerSheet<Id<'finance_categories'>>
+            visible={showParentPicker}
+            onClose={() => setShowParentPicker(false)}
+            title={t('finance.parent_categories')}
+            options={pickerOptions}
+            value={selectedParentId ?? undefined}
+            onChange={(value) => {
+              handleParentChange(value ?? null);
+              setShowParentPicker(false);
+            }}
           />
-        </SheetSection>
+        </>
       ) : null}
 
       {form.isEditing && subcategories.length > 0 ? (

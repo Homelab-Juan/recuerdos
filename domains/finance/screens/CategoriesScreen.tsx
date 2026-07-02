@@ -2,13 +2,14 @@ import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import type { Id } from '@/lib/convex/queries';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
 import { useCategoryForm, useFinancePlanningData } from '../hooks';
+import { flattenCategoryTree } from '../utils/categoryTree';
 
 export function CategoriesScreen() {
   const { isLoading, categories } = useFinancePlanningData();
@@ -55,6 +56,17 @@ export function CategoriesScreen() {
     openEditCategoryModal(sub);
   };
 
+  const parentOptions = useMemo(() => {
+    if (!categories) return [];
+    const raw = categories.map((cat: any) => ({
+      id: cat.id as Id<'finance_categories'>,
+      name: cat.name,
+      parentIds: cat.parentIds as Id<'finance_categories'>[] | undefined,
+      color: cat.color as string | undefined,
+    }));
+    return flattenCategoryTree(raw);
+  }, [categories]);
+
   const openShareCategoryModal = (category: CategoryListRow) => {
     setShareCategoryTarget(category);
   };
@@ -87,11 +99,7 @@ export function CategoriesScreen() {
         visible={showCategoryModal}
         onClose={() => setShowCategoryModal(false)}
         form={categoryForm}
-        parentOptions={categoryRows.map((category) => ({
-          id: category.id as Id<'finance_categories'>,
-          name: category.name,
-          parentIds: category.parentIds as Id<'finance_categories'>[] | undefined,
-        }))}
+        parentOptions={parentOptions}
         onEditSubcategory={openEditSubcategory}
       />
       <ShareCategoryModal

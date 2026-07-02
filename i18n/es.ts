@@ -311,6 +311,7 @@ const es = {
     category_type: "Tipo de categoría",
     parent_category: "Categoría padre",
     parent_categories: "Categorías padre",
+    no_parent: "Sin categoría padre",
     category_color: "Color",
     currency: "Moneda",
     plan_type: "Tipo de plan",
