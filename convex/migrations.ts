@@ -9,23 +9,26 @@ export const run = migrations.runner();
  * Backfill finance_account_balances from existing transactions. Iterates every
  * account and recomputes its net movement once, replacing any stale balance row.
  * Safe to re-run (idempotent per account).
+ *
+ * Uses `by_account_day` (no userId filter) so cross-user transactions on shared
+ * accounts are included. The second loop scans all transfers to catch incoming
+ * transfers from any user.
  */
 export const backfillAccountBalances = migrations.define({
   table: "finance_accounts",
   migrateOne: async (ctx, account) => {
     let movement = 0;
+    // All transactions on this account, regardless of who created them.
     for await (const tx of ctx.db
       .query("finance_transactions")
-      .withIndex("by_user_account_time", (q) => q.eq("userId", account.userId).eq("accountId", account._id))) {
+      .withIndex("by_account_day", (q) => q.eq("accountId", account._id))) {
       if (tx.deletedAt) continue;
       if (tx.kind === "transfer") movement -= tx.amount;
       else if (tx.kind === "expense") movement -= tx.amount;
       else movement += tx.amount; // income, initial_balance
     }
-    // Transfers into this account (toAccountId) add positively.
-    for await (const tx of ctx.db
-      .query("finance_transactions")
-      .withIndex("by_user_time", (q) => q.eq("userId", account.userId))) {
+    // Transfers into this account (toAccountId) from any user.
+    for await (const tx of ctx.db.query("finance_transactions")) {
       if (tx.deletedAt || tx.kind !== "transfer" || tx.toAccountId !== account._id) continue;
       movement += tx.amount;
     }
