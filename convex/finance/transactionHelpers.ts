@@ -22,6 +22,27 @@ export {
 export const TRANSACTION_KIND_SET = new Set<string>(TRANSACTION_KINDS);
 
 export type FinanceTransactionKind = (typeof TRANSACTION_KINDS)[number];
+
+/**
+ * Signed contribution of a transaction to a given account's balance.
+ * Soft-deleted rows count as 0.
+ */
+export function movementForAccount(
+  amount: number,
+  kind: FinanceTransactionKind,
+  accountId: Id<"finance_accounts">,
+  lineAccountId: Id<"finance_accounts">,
+  toAccountId?: Id<"finance_accounts">,
+): number {
+  if (kind === "transfer") {
+    if (lineAccountId === accountId) return -amount;
+    if (toAccountId === accountId) return amount;
+    return 0;
+  }
+  if (lineAccountId !== accountId) return 0;
+  if (kind === "initial_balance" || kind === "income") return amount;
+  return -amount; // expense
+}
 export type FinanceSplitStatus = "draft" | "final";
 
 /**

@@ -6,24 +6,7 @@ import {
     mutation as rawMutation,
 } from "../_generated/server";
 import { applyTransactionToSummaries } from "./summaryTrigger";
-
-/**
- * Signed contribution of a transaction to a given account's balance.
- * Mirrors applyTransactionToAccountBalance in dashboard.ts but operates on
- * the raw doc so it can run inside a DB trigger. Soft-deleted rows count as 0.
- */
-function movementForAccount(tx: Doc<"finance_transactions">, accountId: Id<"finance_accounts">): number {
-  if (tx.deletedAt) return 0;
-  if (tx.kind === "transfer") {
-    if (tx.accountId === accountId) return -tx.amount;
-    if (tx.toAccountId === accountId) return tx.amount;
-    return 0;
-  }
-  if (tx.accountId !== accountId) return 0;
-  if (tx.kind === "initial_balance") return tx.amount;
-  if (tx.kind === "income") return tx.amount;
-  return -tx.amount;
-}
+import { movementForAccount } from "./transactionHelpers";
 
 const triggers = new Triggers<DataModel>();
 
@@ -48,8 +31,12 @@ triggers.register("finance_transactions", async (ctx, change) => {
 
   // ── 1. Update finance_account_balances (existing behavior) ────────────
   for (const accountId of affectedAccountIds) {
-    const before = oldDoc ? movementForAccount(oldDoc, accountId) : 0;
-    const after = newDoc ? movementForAccount(newDoc, accountId) : 0;
+    const before = (oldDoc && !oldDoc.deletedAt)
+      ? movementForAccount(oldDoc.amount, oldDoc.kind, accountId, oldDoc.accountId, oldDoc.toAccountId)
+      : 0;
+    const after = (newDoc && !newDoc.deletedAt)
+      ? movementForAccount(newDoc.amount, newDoc.kind, accountId, newDoc.accountId, newDoc.toAccountId)
+      : 0;
     const delta = after - before;
     if (delta === 0) continue;
     const existing = await ctx.db

@@ -31,8 +31,12 @@ export function formatCellAmount(value: number): string {
   return value === 0 ? '—' : formatFinanceAmount(value);
 }
 
+/**
+ * Renders a signed value preserving the sign, using es-ES locale.
+ * Negative values render as `-1.500,00 €`. Zero renders as `0,00 €`.
+ */
 export function formatFinanceSignedAmount(value: number): string {
-  return `${formatFinanceAbsoluteAmount(value)} €`;
+  return `${FINANCE_AMOUNT_FORMATTER.format(value)} €`;
 }
 
 export function formatFinanceTransactionAmount(amount: number, kind: FinanceTransactionKind): string {

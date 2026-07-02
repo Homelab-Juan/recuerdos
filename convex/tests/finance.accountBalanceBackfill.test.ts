@@ -81,9 +81,9 @@ async function computeMovement(
     let movement = 0;
 
     // First pass: all transactions on this account (debit side).
-    for await (const row of ctx.db
+    for await (const row of (ctx.db as any)
       .query("finance_transactions")
-      .withIndex("by_account_day", (q) => q.eq("accountId", accountId))) {
+      .withIndex("by_account_day", (q: any) => q.eq("accountId", accountId))) {
       if (row.deletedAt) continue;
       if (row.kind === "transfer") movement -= row.amount;
       else if (row.kind === "expense") movement -= row.amount;
@@ -122,9 +122,9 @@ describe("account balance backfill", () => {
     // Prove the OLD approach (by_user_account_time) would be wrong.
     await t.run(async (ctx) => {
       let wrong = 0;
-      const rows = await ctx.db
+      const rows = await (ctx.db as any)
         .query("finance_transactions")
-        .withIndex("by_user_account_time", (q) => q.eq("userId", owner).eq("accountId", aid))
+        .withIndex("by_user_account_time", (q: any) => q.eq("userId", owner).eq("accountId", aid))
         .collect();
       for (const row of rows) {
         if (row.deletedAt) continue;

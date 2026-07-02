@@ -89,20 +89,16 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
       error={form.error ?? null}
       footerActions={{
         cancel: { onPress: onClose },
-        ...(isReadOnly
-          ? {}
-          : {
-              save: {
-                onPress: () => void form.handleSubmit().then((result) => {
-                  if (result) {
-                    onSaved?.({ id: result.id, name: form.name });
-                    onClose();
-                  }
-                }),
-                label: form.isEditing ? t('common.save') : t('common.create'),
-                disabled: form.isSubmitting,
-              },
-            }),
+        save: {
+          onPress: () => void form.handleSubmit().then((result) => {
+            if (result) {
+              onSaved?.({ id: result.id, name: form.name });
+              onClose();
+            }
+          }),
+          label: form.isEditing ? t('common.save') : t('common.create'),
+          disabled: form.isSubmitting,
+        },
         ...(showDelete
           ? {
               destructive: {

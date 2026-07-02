@@ -6,7 +6,7 @@ import { Pencil } from 'lucide-react-native';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { FinanceTransactionRowItem } from '../../types/finance.types';
-import { formatFinanceTransactionAmount } from '../../utils';
+import { formatFinanceSignedAmount, formatFinanceTransactionAmount } from '../../utils';
 import { SplitBadge } from './SplitBadge';
 import { TransactionAttributeBadge } from './TransactionAttributeBadge';
 
@@ -103,6 +103,11 @@ export function FinanceTransactionRow({
             >
               {amountDisplay}
             </Body>
+            {!tx.isSplitChild && tx.runningBalanceAfter !== undefined ? (
+              <Caption color="subtext" style={{ fontSize: 11, fontVariant: ['tabular-nums'], textAlign: 'right' }}>
+                {formatFinanceSignedAmount(tx.runningBalanceAfter)}
+              </Caption>
+            ) : null}
             {pending ? (
               <View style={pendingStyles.tag}>
                 <Body style={pendingStyles.tagText}>

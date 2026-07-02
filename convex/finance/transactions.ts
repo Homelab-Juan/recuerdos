@@ -1,6 +1,6 @@
 export { createTransaction } from "./createTransaction";
 export { updateTransaction, softDeleteTransaction } from "./updateTransaction";
-export { listTransactions, paginatedListTransactions, listGroupTransactions, listSharedTransactions } from "./listTransactions";
+export { listTransactions, paginatedListTransactions, listGroupTransactions, listSharedTransactions, listTransactionsPage } from "./listTransactions";
 export {
   splitTransaction,
   updateSplitTransaction,

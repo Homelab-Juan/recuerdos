@@ -102,6 +102,8 @@ export type FinanceTransaction = {
   // the billing-cycle accumulation hook keys off `dayKey`. Drives a
   // small "09:30" chip next to the day in the list view.
   transactionTime?: string;
+  /** Account balance immediately after this transaction. */
+  runningBalanceAfter?: number;
 };
 
 export type FinanceTransactionRowItem = {
