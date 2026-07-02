@@ -761,6 +761,13 @@ export const createLoan = mutation({
         .first();
       if (existingRule && existingRule.isActive && !existingRule.isDeleted) {
         loanBudgetRuleId = existingRule._id;
+        if (existingRule.budgetId !== activeBudgetId || existingRule.amount !== regularInstallment) {
+          await ctx.db.patch(existingRule._id, {
+            budgetId: activeBudgetId,
+            amount: regularInstallment,
+            updatedAt: now,
+          });
+        }
       } else {
         const ruleId = await ctx.db.insert("finance_budget_rules", {
           userId,

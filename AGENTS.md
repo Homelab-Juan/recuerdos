@@ -145,6 +145,68 @@ Key facts:
 - `npx convex deploy` targets **prod** — use `npx convex deploy --deployment dev` for dev
 - `npx convex codegen` regenerates `convex/_generated/` types (run after renaming/adding files)
 
+## Production Safety — Convex CLI ops
+
+Accidentally running a mutation on prod can corrupt real user data. Follow these
+rules strictly when using `npx convex run` outside of normal dev work.
+
+### Defaults (dangerous)
+- `npx convex run` (no `--deployment`) targets **prod**
+- `npx convex deploy` targets **prod**
+- `npx convex run --deployment dev` targets dev
+
+**Always type `--deployment dev` explicitly for non-prod work.**
+Never rely on env vars or .convex/project.json to save you.
+
+### Rules for prod mutations
+
+1. **Prefer using an existing mutation** with `--identity` flag instead of
+   writing inline code. For example:
+   ```bash
+   npx convex run --deployment prod --identity '{"subject":"<userId>","name":"user"}' \
+     'finance/budgetRules:archiveBudgetRule' '{"ruleId":"<id>"}'
+   ```
+   Existing mutations enforce auth + ownership and prevent orphan writes.
+
+2. **Never use `--push`** with prod. The tool rejects it, but don't try to
+   work around it. Push goes through `npx convex deploy` which is a separate
+   action.
+
+3. **Inline queries are read-only** (`ctx.db` methods available depend on the
+   function type — `--inline-query` runs as a query, not a mutation). You
+   cannot delete/insert from an inline query.
+
+4. **Temp debug file pattern** — when a mutation doesn't exist and you must
+   write one:
+   - Name it `convex/<domain>/_debug<Purpose>.ts`
+   - Push + run via `--deployment dev` (never prod)
+   - For prod, write the file, push to dev, **then call it with prod's
+     deployment flag** using `npx convex run --deployment prod <module>:<fn>`
+     (no `--push`, the function must already exist in prod)
+   - **Delete the file immediately after** and run `npx convex codegen` if
+     the file was registered in the generated API
+
+5. **Prefer soft-delete** mutations (like `archiveBudgetRule`) over hard
+   deletes. They preserve referential integrity and are easy to revert.
+
+6. **Verify before running.** Read the current state first with an inline
+   query, confirm you have the right id and deployment, then run the mutation.
+
+### Determining which deployment a `npx convex run` hits
+
+| Command | Targets |
+|---------|---------|
+| `npx convex run` (bare) | prod |
+| `npx convex run --deployment dev` | dev |
+| `npx convex run --deployment prod` | prod |
+| `npx convex run --deployment <custom>` | custom |
+| `npx convex dev` (auto-sync) | dev (per .env or project config) |
+
+When in doubt, run a harmless inline query first:
+```bash
+npx convex run --deployment prod --inline-query 'return "checking which deployment"'
+```
+
 ## Convex Cost & Performance Rules (mandatory)
 
 Convex bills on **database bandwidth (bytes read)** and **function calls**. A
