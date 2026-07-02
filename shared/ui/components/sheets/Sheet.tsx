@@ -7,8 +7,8 @@ import { Body } from '@/shared/ui/components/Typography';
 
 import { SheetFooterActions } from './SheetFooterActions';
 import {
-    SHEET_WIDTH_CENTER_MAX,
-    SHEET_WIDTH_MIN
+  SHEET_WIDTH_CENTER_MAX,
+  SHEET_WIDTH_MIN
 } from './tokens';
 
 type EditFooter = {
@@ -23,7 +23,7 @@ type FilterFooter = {
 };
 
 type DetailFooter = {
-  actions: Array<{ label: string; onPress: () => void; variant?: 'primary' | 'secondary' }>;
+  actions: { label: string; onPress: () => void; variant?: 'primary' | 'secondary' }[];
 };
 
 type SingleFooter = {
