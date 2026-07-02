@@ -1,5 +1,4 @@
 import { Button } from '@/shared/ui/components/Button';
-import React from 'react';
 import { View, type ViewStyle } from 'react-native';
 
 type EditFooter = {
@@ -37,13 +36,13 @@ export function SheetFooterActions(props: SheetFooterActionsProps) {
     const hasDestructive = !!props.destructive;
     return (
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-        {props.destructive ? (
-          <View style={{ ...FOOTER_BUTTON_BASE, minWidth: 110 }}>
+        {props.save ? (
+          <View style={{ ...FOOTER_BUTTON_BASE, flexGrow: hasDestructive ? 1 : 1.5 }}>
             <Button
-              label={props.destructive.label}
-              variant="danger"
-              onPress={props.destructive.onPress}
-              disabled={props.destructive.disabled}
+              label={props.save.label}
+              variant={props.save.variant ?? 'primary'}
+              onPress={props.save.onPress}
+              disabled={props.save.disabled}
               fullWidth
             />
           </View>
@@ -56,13 +55,13 @@ export function SheetFooterActions(props: SheetFooterActionsProps) {
             fullWidth
           />
         </View>
-        {props.save ? (
-          <View style={{ ...FOOTER_BUTTON_BASE, flexGrow: hasDestructive ? 1 : 1.5 }}>
+        {props.destructive ? (
+          <View style={{ ...FOOTER_BUTTON_BASE, minWidth: 110 }}>
             <Button
-              label={props.save.label}
-              variant={props.save.variant ?? 'primary'}
-              onPress={props.save.onPress}
-              disabled={props.save.disabled}
+              label={props.destructive.label}
+              variant="danger"
+              onPress={props.destructive.onPress}
+              disabled={props.destructive.disabled}
               fullWidth
             />
           </View>
