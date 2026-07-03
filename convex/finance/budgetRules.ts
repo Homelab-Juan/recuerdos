@@ -930,22 +930,16 @@ export const listBudgetRules = query({
     // category-root snapshots are excluded — they are the ones
     // we are filtering against.
     const accessibleCategoryIds = new Set(visibleCategoryIdSet);
-    {
-      const grantRows = await ctx.db
-        .query("social_share_grants")
-        .withIndex("by_grantee_domain", (q) =>
-          q.eq("granteeId", userId).eq("root.domainId", "finance"),
-        )
-        .take(MAX_SCOPED_QUERY_ROWS);
-      for (const g of grantRows) {
-        if (!g.isActive || g.revokedAt) continue;
-        if (g.root.entityType === "category") {
-          accessibleCategoryIds.add(g.root.entityId as Id<"finance_categories">);
-        }
-      }
-    }
     for (const snap of sharedSnapshots) {
-      if (!snap.account) continue; // account-root only
+      if (!snap.account) {
+        // Category-root grants: add the root category (mirrors the
+        // original grants query this loop replaces).
+        if (snap.access.root.entityType === "category") {
+          accessibleCategoryIds.add(snap.access.root.entityId as Id<"finance_categories">);
+        }
+        continue;
+      }
+      // Account-root: add categories visible through the contract.
       for (const c of snap.categories) {
         if (c) accessibleCategoryIds.add(c._id);
       }
