@@ -279,13 +279,17 @@ async function loadTreeData(
   startDayKey: string,
   endDayKeyExclusive: string,
 ): Promise<TreeData> {
+  // Visible category set is computed once and shared across
+  // loadActiveRules, loadActiveGoals, and loadCategories instead
+  // of each loader querying social_share_grants independently.
+  const visibleCategoryIds = await loadUserVisibleCategoryIds(ctx, userId, userGroupIds);
   const [rules, goals, allTransactions, accounts, categories, recurrings, sharedSnapshots] =
     await Promise.all([
-      loadActiveRules(ctx, userId, userGroupIds, scope, budgetId),
-      loadActiveGoals(ctx, userId, userGroupIds, scope),
+      loadActiveRules(ctx, userId, userGroupIds, scope, budgetId, visibleCategoryIds),
+      loadActiveGoals(ctx, userId, userGroupIds, scope, visibleCategoryIds),
       loadTransactionsInDayKeyRange(ctx, userId, userGroupIds, startDayKey, endDayKeyExclusive),
       loadAccounts(ctx, userId, userGroupIds, scope),
-      loadCategories(ctx, userId, userGroupIds, scope),
+      loadCategories(ctx, userId, userGroupIds, scope, visibleCategoryIds),
       loadRecurring(ctx, userId, userGroupIds, scope),
       loadSharedFinanceSnapshots(ctx, userId, scope),
     ]);
@@ -839,6 +843,7 @@ async function loadActiveRules(
   userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
   budgetId: Id<"finance_budgets">,
+  visibleCategoryIds?: Id<"finance_categories">[],
 ): Promise<Doc<"finance_budget_rules">[]> {
   // Owner-side visibility: include rules whose target category
   // is in the visible-category set. Mirrors the
@@ -858,12 +863,12 @@ async function loadActiveRules(
   // scan to the user's own rules (a small set), then filter in JS
   // for budgetId + visibility. Avoids the previous full-table
   // `take(MAX_SCAN)` that read the whole deployment's rules.
-  const visibleCategoryIds = await loadUserVisibleCategoryIds(
+  const visibleCategoryIdsResolved = visibleCategoryIds ?? await loadUserVisibleCategoryIds(
     ctx,
     userId,
     userGroupIds,
   );
-  const visibleCategorySet = new Set(visibleCategoryIds);
+  const visibleCategorySet = new Set(visibleCategoryIdsResolved);
   // Rules the user owns directly (paged by `take` to bound the read).
   const userRules = await ctx.db
     .query("finance_budget_rules")
@@ -907,6 +912,7 @@ async function loadActiveGoals(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
+  visibleCategoryIds?: Id<"finance_categories">[],
 ): Promise<Doc<"finance_goals">[]> {
   // Owner-side visibility: include goals whose categoryId is
   // in the visible-category set. Mirrors the
@@ -915,12 +921,12 @@ async function loadActiveGoals(
   // Read path: use the `by_user_active` index to bound the scan
   // to the user's own goals. Per-group reads use a filtered query
   // bounded by the user's group count.
-  const visibleCategoryIds = await loadUserVisibleCategoryIds(
+  const visibleCategoryIdsResolved = visibleCategoryIds ?? await loadUserVisibleCategoryIds(
     ctx,
     userId,
     userGroupIds,
   );
-  const visibleCategorySet = new Set(visibleCategoryIds);
+  const visibleCategorySet = new Set(visibleCategoryIdsResolved);
   const userGoals = await ctx.db
     .query("finance_goals")
     .withIndex("by_user_active", (q: any) => q.eq("userId", userId))
@@ -1116,6 +1122,7 @@ async function loadCategories(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
+  visibleCategoryIds?: Id<"finance_categories">[],
 ): Promise<Doc<"finance_categories">[]> {
   // Owner-side visibility: include categories whose _id is in
   // the visible-category set. Mirrors the engine and helper
@@ -1126,12 +1133,12 @@ async function loadCategories(
   // Read path: use the `by_userId_isDeleted` and
   // `by_groupId_isDeleted` indexes so each query is bounded by
   // the user's own data.
-  const visibleCategoryIds = await loadUserVisibleCategoryIds(
+  const visibleCategoryIdsResolved = visibleCategoryIds ?? await loadUserVisibleCategoryIds(
     ctx,
     userId,
     userGroupIds,
   );
-  const visibleCategorySet = new Set(visibleCategoryIds);
+  const visibleCategorySet = new Set(visibleCategoryIdsResolved);
   const userCategories = await ctx.db
     .query("finance_categories")
     .withIndex("by_userId_isDeleted", (q: any) =>
@@ -1158,7 +1165,7 @@ async function loadCategories(
     ...userCategories.map((c: Doc<"finance_categories">) => c._id),
     ...groupCategories.map((c: Doc<"finance_categories">) => c._id),
   ]);
-  const visibleMissing = visibleCategoryIds.filter((id) => !seenFromMain.has(id));
+  const visibleMissing = visibleCategoryIdsResolved.filter((id) => !seenFromMain.has(id));
   const visibleDocs = (
     await Promise.all(visibleMissing.map((id) => ctx.db.get(id)))
   ).filter(
