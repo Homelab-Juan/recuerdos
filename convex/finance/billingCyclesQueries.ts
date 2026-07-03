@@ -76,21 +76,25 @@ export const listOpenBillingCycles = query({
     const creditAccounts = accounts.filter((a) => a.type === "credit");
     if (creditAccounts.length === 0) return [];
 
-    // Look up each credit account's open cycle. At most one
-    // open cycle per account at any commit point (the close +
+    // Look up each credit account's open cycle in parallel. At most
+    // one open cycle per account at any commit point (the close +
     // reopen flow is atomic). Indexes on (creditAccountId,
     // cycleStatus) make this O(1) per account.
+    const openCycles = await Promise.all(
+      creditAccounts.map((account) =>
+        ctx.db
+          .query("finance_recurring")
+          .withIndex("by_creditAccountId_cycleStatus", (q) =>
+            q.eq("creditAccountId", account._id).eq("cycleStatus", "open"),
+          )
+          .first(),
+      ),
+    );
     const rows: OpenBillingCycleRow[] = [];
-    for (const account of creditAccounts) {
-      const openCycle = await ctx.db
-        .query("finance_recurring")
-        .withIndex("by_creditAccountId_cycleStatus", (q) =>
-          q
-            .eq("creditAccountId", account._id)
-            .eq("cycleStatus", "open"),
-        )
-        .first();
+    for (let i = 0; i < creditAccounts.length; i++) {
+      const openCycle = openCycles[i];
       if (!openCycle) continue;
+      const account = creditAccounts[i];
       const data = readAccountData(account);
       rows.push({
         id: openCycle._id,
