@@ -8,6 +8,7 @@ import { getFinanceLoans } from "./loans";
 import { getFinanceRecurring, getMonthlyAmount } from "./recurring";
 import { getFinanceSavings } from "./savings";
 import { getUserGroupIds, normalizeScopeArgs, getScopedRows, type ScopeArgs, type FinanceScope } from "./scope";
+import { loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedVisibility";
 import { getMonthRange } from "./transactionHelpers";
 import { isDraftSplit } from "./transactionHelpers";
 import {
@@ -186,11 +187,16 @@ async function loadMovementByAccount(
 ): Promise<Map<Id<"finance_accounts">, number>> {
   const movement = new Map<Id<"finance_accounts">, number>();
   if (accountIds.length === 0) return movement;
-  const requested = new Set(accountIds);
-  const allRows = await ctx.db.query("finance_account_balances").collect();
-  for (const row of allRows) {
-    if (!requested.has(row.accountId)) continue;
-    movement.set(row.accountId, row.movement);
+  const rows = await Promise.all(
+    accountIds.map((accountId) =>
+      ctx.db
+        .query("finance_account_balances")
+        .withIndex("by_account", (q) => q.eq("accountId", accountId))
+        .unique(),
+    ),
+  );
+  for (const row of rows) {
+    if (row) movement.set(row.accountId, row.movement);
   }
   return movement;
 }
@@ -213,13 +219,16 @@ async function loadDashboardEntities(
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
 ): Promise<DashboardEntities> {
+  const normalizedScope = normalizeScopeArgs(scopeArgs);
+  const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
+
   const [categories, accountDocs, loanDocs, savingDocs, recurringDocs] =
     await Promise.all([
-      getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
-      getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
-      getFinanceLoans(ctx, userId, userGroupIds, scopeArgs),
+      getFinanceCategories(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots),
+      getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots),
+      getFinanceLoans(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots),
       getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
-      getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs),
+      getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots),
     ]);
   return { categories, accountDocs, loanDocs, savingDocs, recurringDocs };
 }

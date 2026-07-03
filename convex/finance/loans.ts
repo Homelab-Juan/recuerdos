@@ -53,6 +53,7 @@ import {
 import {
     collectSharedDocs,
     loadSharedFinanceSnapshots,
+    type SharedFinanceSnapshot,
 } from "./sharedVisibility";
 import {
     requireAccessibleAccount,
@@ -384,16 +385,17 @@ export async function getFinanceLoans(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
+  existingSharedSnapshots?: SharedFinanceSnapshot[],
 ): Promise<Doc<"finance_loans">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
   if (normalizedScope.scope === "shared") {
-    const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
+    const snapshots = existingSharedSnapshots ?? await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
     return collectSharedDocs(snapshots, (snapshot) => snapshot.loans);
   }
 
   const [sharedSnapshots, ownedRows, loansByAccount] = await Promise.all([
-    loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+    existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
     (async () => {
       if (normalizedScope.scope === "personal") {
         return await ctx.db

@@ -10,7 +10,7 @@ import { requireAuth } from "../authHelpers";
 import { openBillingCycle } from "./cycleOpen";
 import { mutation } from "./functions";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
-import { loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedVisibility";
 import {
     dayKeyToUtcMs,
     MAX_SCOPED_QUERY_ROWS,
@@ -144,16 +144,17 @@ export async function getFinanceAccounts(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
+  existingSharedSnapshots?: SharedFinanceSnapshot[],
 ): Promise<Doc<"finance_accounts">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
   if (normalizedScope.scope === "shared") {
-    const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
+    const snapshots = existingSharedSnapshots ?? await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
     return snapshots.flatMap((s) => (s.account ? [s.account] : []));
   }
 
   const [sharedSnapshots, ownedRows] = await Promise.all([
-    loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+    existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
     (async () => {
       if (normalizedScope.scope === "personal") {
         return await ctx.db

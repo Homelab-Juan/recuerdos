@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
-import { loadSharedCategorySnapshots, loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { loadSharedCategorySnapshots, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedVisibility";
 import { loadUserVisibleCategoryIds } from "./visibilityLoader";
 import { requireAccessibleCategory } from "./transactionHelpers";
 
@@ -119,6 +119,7 @@ export async function getFinanceCategories(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
+  existingSharedSnapshots?: SharedFinanceSnapshot[],
 ): Promise<Doc<"finance_categories">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
@@ -144,7 +145,7 @@ export async function getFinanceCategories(
     // grants are already in the set (via transactions/recurrings on
     // visible accounts), while budget-root categories are not.
     const [accountSnapshots, categorySnapshots, visibleCategoryIds] = await Promise.all([
-      loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+      existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
       loadSharedCategorySnapshots(ctx, userId, normalizedScope),
       loadUserVisibleCategoryIds(ctx, userId, userGroupIds),
     ]);
@@ -181,7 +182,7 @@ export async function getFinanceCategories(
 
   const [accountSnapshots, categorySnapshots, ownedRows, visibleCategoryIds] =
     await Promise.all([
-      loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+      existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
       loadSharedCategorySnapshots(ctx, userId, normalizedScope),
       (async () => {
         if (normalizedScope.scope === "personal") {
@@ -230,13 +231,14 @@ export async function getFinanceCategories(
   const accountCategories = accountSnapshots.flatMap((s) => s.categories ?? []);
   const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
 
-  // Load the docs for the visible-category set (the owner-side
-  // helper). The set is a superset of `ownedRows` (OWNED + group)
-  // and overlaps with the snapshot paths, so the dedup filter at
-  // the end handles overlap. For a user with a few visible
-  // accounts this is at most ~50 db.get calls in parallel.
+  // Only fetch category docs not already loaded via owned/shared rows.
+  const loadedCategoryIds = new Set<string>();
+  for (const c of ownedRows) loadedCategoryIds.add(c._id);
+  for (const c of accountCategories) loadedCategoryIds.add(c._id);
+  for (const c of sharedCategories) loadedCategoryIds.add(c._id);
+  const missingCategoryIds = visibleCategoryIds.filter((id) => !loadedCategoryIds.has(id));
   const visibleCategoryDocs = (
-    await Promise.all(visibleCategoryIds.map((id) => ctx.db.get(id)))
+    await Promise.all(missingCategoryIds.map((id) => ctx.db.get(id)))
   ).filter((row): row is Doc<"finance_categories"> => row !== null && !row.isDeleted);
 
   const seen = new Set<string>();

@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
-import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { collectSharedDocs, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedVisibility";
 import { listFinanceTransactionsInMonth, requireAccessibleAccount } from "./transactionHelpers";
 import { expectedOccurrencesInMonth } from "./budgetEngine";
 import { monthsInYear } from "./monthKeys";
@@ -265,11 +265,12 @@ export async function getFinanceRecurring(
   userId: Id<"users">,
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
+  existingSharedSnapshots?: SharedFinanceSnapshot[],
 ): Promise<Doc<"finance_recurring">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
   if (normalizedScope.scope === "shared") {
-    const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
+    const snapshots = existingSharedSnapshots ?? await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
     return collectSharedDocs(snapshots, (snapshot) => snapshot.recurring ?? []);
   }
 
@@ -287,7 +288,7 @@ export async function getFinanceRecurring(
   const accountsForFallback = await loadOwnedAccountIds(ctx, userId);
 
   const [sharedSnapshots, ownedRows, recurringsByAccount] = await Promise.all([
-    loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
+    existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
     (async () => {
       if (normalizedScope.scope === "personal") {
         return await ctx.db

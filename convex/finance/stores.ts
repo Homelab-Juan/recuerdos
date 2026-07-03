@@ -143,13 +143,14 @@ export async function getFinanceStores(
     visibleStoreIdsPromise,
   ]);
 
-  // Load the docs for the visible-store set. The set is a
-  // superset of `ownedRows` and overlaps with the snapshot
-  // paths, so the dedup at the end handles overlap. For a user
-  // with a few visible accounts this is at most ~50 db.get
-  // calls in parallel.
+  // Only fetch store docs not already loaded via owned/shared rows.
+  const loadedStoreIds = new Set<string>();
+  for (const s of ownedRows) loadedStoreIds.add(s._id);
+  for (const s of sharedViaAccount) loadedStoreIds.add(s._id);
+  for (const s of sharedViaStore) loadedStoreIds.add(s._id);
+  const missingStoreIds = visibleStoreIds.filter((id) => !loadedStoreIds.has(id));
   const visibleStoreDocs = (
-    await Promise.all(visibleStoreIds.map((id) => ctx.db.get(id)))
+    await Promise.all(missingStoreIds.map((id) => ctx.db.get(id)))
   ).filter((row): row is Doc<"finance_stores"> => row !== null && !row.isDeleted);
 
   return dedupeById([

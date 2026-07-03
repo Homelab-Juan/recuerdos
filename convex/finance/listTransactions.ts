@@ -156,13 +156,22 @@ export const listTransactions = query({
       ownedLines = ownedLines.filter((line) => line.splitGroupId === args.splitGroupId);
     }
 
-    const sharedLines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
-      monthKey: args.monthKey,
-      accountId: args.accountId,
-      categoryId: args.categoryId,
-      kind: args.kind,
-      splitGroupId: args.splitGroupId,
-    });
+    // Personal scope has no shared transactions — skip the redundant
+    // snapshot load (owned lines from listFinanceTransactionsInMonth /
+    // listAllFinanceTransactions already include the full month).
+    // For group/all scopes, monthLines already includes shared data
+    // via the internal listSharedFinanceTransactions call inside
+    // those helpers, so this extra pass is also redundant but kept
+    // for safety on non-personal scopes.
+    const sharedLines = args.scope === "personal"
+      ? [] as ExpandedLine[]
+      : await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
+          monthKey: args.monthKey,
+          accountId: args.accountId,
+          categoryId: args.categoryId,
+          kind: args.kind,
+          splitGroupId: args.splitGroupId,
+        });
 
     const merged = mergeLines(ownedLines, sharedLines);
     const filtered = applyLineFilters(merged, {
