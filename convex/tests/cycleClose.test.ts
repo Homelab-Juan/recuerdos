@@ -217,6 +217,7 @@ describe("cycle close — Point 3 linkage (recurringId on the auto-gen payment t
     expect(paymentTx?.excludeFromBudget).toBe(true);
     expect(paymentTx?.accountId).toBe(checkingId);
     expect(paymentTx?.amount).toBe(200);
+    expect(paymentTx?.creditCardPaymentCreditAccountId).toBe(creditId);
   });
 
   it("the auto-generated category is created with the localized name (es)", async () => {
@@ -245,7 +246,7 @@ describe("cycle close — Point 3 linkage (recurringId on the auto-gen payment t
           q.eq("recurringId", pendingCycle).eq("dayKey", "2024-02-26"))
         .first());
     const category = await t.run(async (ctx) => ctx.db.get("finance_categories", paymentTx!.categoryId!));
-    expect(category?.name).toBe("Pago Tarjeta de Crédito Visa Oro");
+    expect(category?.name).toBe("Pago Tarjeta de Crédito");
   });
 
   it("a second close of the same credit card reuses the same category (idempotent by name)", async () => {
@@ -426,6 +427,7 @@ describe("closePendingCycle (Phase C transition: pending_payment → closed + pa
     expect(paymentTx?.accountId).toBe(checkingId);
     expect(paymentTx?.amount).toBe(150);
     expect(paymentTx?.excludeFromBudget).toBe(true);
+    expect(paymentTx?.creditCardPaymentCreditAccountId).toBe(creditId);
   });
 
   it("does NOT open a next cycle (the reset already did)", async () => {

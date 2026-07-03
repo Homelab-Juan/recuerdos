@@ -41,6 +41,7 @@ function txContributions(
   };
 
   if (!tx || tx.deletedAt) return zero;
+  if (tx.excludeFromBudget) return zero;
   if (tx.kind === "transfer" || tx.kind === "initial_balance") {
     return {
       ...zero,

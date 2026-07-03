@@ -1,10 +1,8 @@
 // ── Auto-generated category for credit-card payments ────────────────────
 //
 // When a billing cycle closes, the auto-generated payment transaction in
-// the parent checking account needs a category called
-// "Credit Card Payment {account name}" (ES: "Pago Tarjeta de Crédito
-// {account}"). If a category with that name already exists for the
-// user (in the right group scope), reuse it; otherwise create it.
+// the parent checking account needs a category. There is ONE category per
+// user (not one per account), hidden from the UI picker via isSystem: true.
 //
 // Locale: the cycle recurring captures `cycleLocale` at open time
 // (see convex/finance/cycleOpen.ts). The safety-net cron (Phase 4)
@@ -18,22 +16,17 @@ import type { MutationCtx } from "../_generated/server";
 
 type Locale = "es" | "en";
 
-const CATEGORY_TEMPLATES: Record<Locale, string> = {
-  en: "Credit Card Payment {account}",
-  es: "Pago Tarjeta de Crédito {account}",
+const CATEGORY_NAMES: Record<Locale, string> = {
+  en: "Credit Card Payment",
+  es: "Pago Tarjeta de Crédito",
 };
 
 const CATEGORY_COLOR = "#7c3aed";
 const CATEGORY_ICON = "💳";
 
-function renderTemplate(template: string, accountName: string): string {
-  return template.replace("{account}", accountName);
-}
-
 export type FindOrCreateCategoryArgs = {
   userId: Id<"users">;
   groupId?: Id<"finance_groups">;
-  accountName: string;
   locale: Locale;
 };
 
@@ -44,26 +37,19 @@ export type FindOrCreateCategoryResult = {
 
 /**
  * Look up the auto-generated credit-card-payment category for this
- * user, group, and account name. If none exists, create it.
+ * user and group. If none exists, create it with isSystem: true
+ * (hidden from the UI category picker).
  *
  * The lookup is by name (per the project convention: categories store
  * a literal name, no per-locale variant). Same name + same userId +
- * same groupId = same category. This means renaming a credit card
- * after a cycle has closed does NOT re-target the existing payment
- * transactions' category; the user would need to manually merge if
- * they want a new card's cycle to land in a new category.
+ * same groupId = same category.
  */
 export async function findOrCreateCreditCardPaymentCategory(
   ctx: MutationCtx,
   args: FindOrCreateCategoryArgs,
 ): Promise<FindOrCreateCategoryResult> {
-  const template = CATEGORY_TEMPLATES[args.locale] ?? CATEGORY_TEMPLATES.es;
-  const name = renderTemplate(template, args.accountName);
+  const name = CATEGORY_NAMES[args.locale] ?? CATEGORY_NAMES.es;
 
-  // Find by user + name + group scope. The existing categories index
-  // by_userId_isDeleted gives us a narrow set; we filter in-memory
-  // for name + groupId. For a typical user with a handful of credit
-  // cards, this is at most a few rows.
   const candidates = await ctx.db
     .query("finance_categories")
     .withIndex("by_userId_isDeleted", (q) =>
@@ -83,6 +69,7 @@ export async function findOrCreateCreditCardPaymentCategory(
     name,
     color: CATEGORY_COLOR,
     icon: CATEGORY_ICON,
+    isSystem: true,
     isDeleted: false,
     createdAt: now,
     updatedAt: now,

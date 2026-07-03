@@ -126,6 +126,7 @@ import { computePaymentAtMs, dayKeyToUtcMsInTz } from "./billingCycles";
 import { findOrCreateCreditCardPaymentCategory } from "./creditCardPaymentCategory";
 import { openBillingCycle } from "./cycleOpen";
 import { internalMutation } from "./functions";
+import { adjustCreditAccountBalance } from "./transactionHelpers";
 
 /**
  * Shared helper: create the auto-generated payment transaction in
@@ -151,7 +152,6 @@ async function createAutoPaymentTransaction(
   const { categoryId } = await findOrCreateCreditCardPaymentCategory(ctx, {
     userId: cycle.userId,
     groupId: cycle.groupId,
-    accountName: creditAccount.name,
     locale: cycle.cycleLocale ?? "es",
   });
   const now = Date.now();
@@ -169,6 +169,10 @@ async function createAutoPaymentTransaction(
     // Phase 6: isBudgetedTransaction returns false for this row so
     // the individual card expenses aren't double-counted.
     excludeFromBudget: true,
+    // The credit account that this payment reduces debt for.
+    // Used by adjustCreditAccountBalance and (in a future change)
+    // by computePostDayAdjustments for as-of-date reversal.
+    creditCardPaymentCreditAccountId: creditAccount._id,
     // Point 3 linkage: the auto-generated payment tx references its
     // cycle recurring. The cycleAccumulation reopen path finds
     // this tx via by_recurringId_dayKey to patch its amount in
@@ -178,6 +182,21 @@ async function createAutoPaymentTransaction(
     createdAt: now,
     updatedAt: now,
   });
+}
+
+/**
+ * After the trigger has debited the checking account (via the expense
+ * transaction above), also credit the credit account so that
+ * checkingMinusCreditBalance stays neutral on the payment.
+ * Must be called AFTER createAutoPaymentTransaction within the same
+ * mutation so the credit-side fix is atomic with the payment creation.
+ */
+async function patchCreditBalanceForPayment(
+  ctx: MutationCtx,
+  creditAccount: Doc<"finance_accounts">,
+  amount: number,
+): Promise<void> {
+  await adjustCreditAccountBalance(ctx, creditAccount._id, amount);
 }
 
 // ── resetAndOpenNext ──────────────────────────────────────────────────────
@@ -334,6 +353,14 @@ export const closePendingCycle = internalMutation({
     // find-or-create-category, the parent-account lookup, the
     // excludeFromBudget flag, and the recurringId linkage.
     const paymentTxId = await createAutoPaymentTransaction(ctx, cycle, creditAccount);
+
+    // Credit-side balance correction: the trigger already debited the
+    // checking account for the expense. We now need to increase the
+    // credit account's movement (reduce displayed debt) so that
+    // checkingMinusCreditBalance stays neutral on the payment.
+    // This is done AFTER the tx insert so the trigger has already
+    // run; we patch the balance table directly.
+    await patchCreditBalanceForPayment(ctx, creditAccount, cycle.amount);
 
     // Mark the cycle closed. The frozen amount and boundaries are
     // the historical record of "what got paid on this cycle".

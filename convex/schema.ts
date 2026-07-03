@@ -484,6 +484,12 @@ const schema = defineSchema({
     // the auto-generated credit-card payment transaction so it isn't
     // double-counted (the individual card transactions already are).
     excludeFromBudget: v.optional(v.boolean()),
+    // The credit account (credit card) whose debt was reduced by
+    // this auto-generated payment transaction. Set by
+    // createAutoPaymentTransaction and the cycle-reopen path;
+    // consumed by adjustCreditAccountBalance and (in a future
+    // change) by computePostDayAdjustments for as-of-date reversal.
+    creditCardPaymentCreditAccountId: v.optional(v.id("finance_accounts")),
     // Set when this tx's dayKey doesn't fall inside any known billing
     // cycle for its credit account (e.g. a historical back-dated
     // entry, or a future-dated one). Informational only; does not

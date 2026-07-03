@@ -457,6 +457,7 @@ function summarizeTransactions(
   const recurringTxTotals = new Map<Id<"finance_recurring">, number>();
 
   for (const tx of txs) {
+    if (tx.excludeFromBudget) continue;
     if (tx.kind === "transfer" || tx.kind === "initial_balance") continue;
     if (tx.kind === "income") income += tx.amount;
     if (tx.kind === "expense") {
@@ -735,7 +736,7 @@ function computeDayExpenses(
   let todayExpenses = 0;
   let selectedDayExpenses = 0;
   for (const tx of allMonthTxs) {
-    if (tx.kind !== "expense") continue;
+    if (tx.kind !== "expense" || tx.excludeFromBudget) continue;
     if (tx.dayKey === todayKey) todayExpenses += tx.amount;
     if (tx.dayKey === selectedDayKey) selectedDayExpenses += tx.amount;
   }

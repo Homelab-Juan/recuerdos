@@ -79,6 +79,7 @@
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { adjustCreditAccountBalance } from "./transactionHelpers";
 
 type TxKind = "income" | "expense" | "transfer" | "initial_balance";
 
@@ -256,6 +257,19 @@ export async function applyTransactionToCreditCardCycle(
           amount: paymentTx.amount + sign * tx.amount,
           updatedAt: Date.now(),
         });
+
+        // Keep the credit-side balance adjustment in sync.
+        // When the payment amount changes, the checking-side trigger
+        // already handles the delta on the checking account; we must
+        // also adjust the credit account on the other side of the
+        // ledger so checkingMinusCreditBalance stays neutral.
+        if (paymentTx.creditCardPaymentCreditAccountId) {
+          await adjustCreditAccountBalance(
+            ctx,
+            paymentTx.creditCardPaymentCreditAccountId,
+            sign * tx.amount,
+          );
+        }
       }
       // If paymentTx is null, the user has soft-deleted the auto-
       // generated payment. The cycle amount is still patched; the
@@ -320,6 +334,17 @@ export async function applyTransactionToCreditCardCycle(
           amount: paymentTx.amount + sign * tx.amount,
           updatedAt: Date.now(),
         });
+
+        // Same credit-side balance sync as Branch (b). The trigger
+        // handles the checking side; we adjust the credit side to
+        // keep checkingMinusCreditBalance neutral.
+        if (paymentTx.creditCardPaymentCreditAccountId) {
+          await adjustCreditAccountBalance(
+            ctx,
+            paymentTx.creditCardPaymentCreditAccountId,
+            sign * tx.amount,
+          );
+        }
       }
       // If paymentTx is null, the normal case: the close will
       // create it later using the cycle's updated amount.

@@ -43,6 +43,38 @@ export function movementForAccount(
   if (kind === "initial_balance" || kind === "income") return amount;
   return -amount; // expense
 }
+/**
+ * Directly adjust a credit account's finance_account_balances row,
+ * increasing its movement by `delta` (i.e., reducing debt when
+ * delta > 0). Used by the cycle-close payment creation and the
+ * cycle-reopen path to keep the credit-side balance in sync with
+ * the checking-side expense so that checkingMinusCreditBalance
+ * (and therefore "Disponible") stays neutral on payment.
+ */
+export async function adjustCreditAccountBalance(
+  ctx: MutationCtx,
+  creditAccountId: Id<"finance_accounts">,
+  delta: number,
+): Promise<void> {
+  if (delta === 0) return;
+  const existing = await ctx.db
+    .query("finance_account_balances")
+    .withIndex("by_account", (q) => q.eq("accountId", creditAccountId))
+    .unique();
+  if (existing) {
+    await ctx.db.patch(existing._id, {
+      movement: existing.movement + delta,
+      updatedAt: Date.now(),
+    });
+  } else {
+    await ctx.db.insert("finance_account_balances", {
+      accountId: creditAccountId,
+      movement: delta,
+      updatedAt: Date.now(),
+    });
+  }
+}
+
 export type FinanceSplitStatus = "draft" | "final";
 
 /**
