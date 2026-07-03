@@ -7,7 +7,7 @@ import {
     normalizeScopeArgs,
     type ScopeArgs
 } from "./scope";
-import { collectSharedDocs, loadSharedFinanceSnapshots } from "./sharedVisibility";
+import { collectSharedDocs, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedVisibility";
 import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 
 import {
@@ -687,16 +687,17 @@ export async function listFinanceTransactionsInMonth(
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   monthKey: string,
+  existingSharedSnapshots?: SharedFinanceSnapshot[],
 ): Promise<ExpandedLine[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
   if (normalizedScope.scope === "shared") {
-    return await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
+    return await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey }, existingSharedSnapshots);
   }
 
   const { startMs, endMsExclusive } = getMonthRange(monthKey);
   const [ownedLines, sharedLines] = await Promise.all([
     loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, startMs, endMsExclusive),
-    listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey }),
+    listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey }, existingSharedSnapshots),
   ]);
   return mergeAndDedupeLines(ownedLines, sharedLines);
 }
@@ -846,8 +847,9 @@ export async function listSharedFinanceTransactions(
   userId: Id<"users">,
   scopeArgs: ScopeArgs,
   filter: SharedTransactionFilter,
+  existingSnapshots?: SharedFinanceSnapshot[],
 ): Promise<ExpandedLine[]> {
-  const snapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
+  const snapshots = existingSnapshots ?? await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
   const rows = collectSharedDocs(snapshots, (snapshot) => snapshot.transactions)
     .map(coerceTransactionFromDoc)
     .filter((doc): doc is NonNullable<typeof doc> => doc !== null)

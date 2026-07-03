@@ -627,11 +627,12 @@ export const listRecurring = query({
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = { scope: args.scope, groupId: args.groupId };
 
-    const recurring = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs);
+    const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
+    const recurring = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots);
 
     let recurringTxById: Map<Id<"finance_recurring">, number> | undefined;
     if (args.monthKey) {
-      const transactions = await listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey);
+      const transactions = await listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey, sharedSnapshots);
       recurringTxById = new Map();
       for (const tx of transactions) {
         if (!tx.recurringId) continue;
@@ -705,7 +706,8 @@ export const getRecurringYearProjection = query({
     }
     const userGroupIds = await getUserGroupIds(ctx, userId);
     const scopeArgs = { scope: args.scope, groupId: args.groupId };
-    const recurrings = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs);
+    const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
+    const recurrings = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots);
 
     const today = new Date();
     const months = monthsInYear(args.year);
@@ -912,7 +914,11 @@ export const getUpcomingRecurring = query({
     const scopeArgs = { scope: args.scope, groupId: args.groupId };
     const maxMonths = args.maxMonths ?? 12;
 
-    const recurrings = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs);
+    // Load shared snapshots once and thread through both
+    // getFinanceRecurring and the shared-account transaction query.
+    const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
+    const recurrings = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots);
+
     const active = recurrings.filter((r) => !r.isDeleted && r.isActive && r.kind !== "billing_cycle");
     const activeIds = new Set(active.map((r) => r._id));
     if (activeIds.size === 0) {
@@ -937,10 +943,7 @@ export const getUpcomingRecurring = query({
         q.eq("userId", userId).gte("occurredAt", startMs).lt("occurredAt", endMs),
       )
       .take(MAX_SCOPED_QUERY_ROWS);
-    // Also pull shared-account transactions (recurrings on a grantee-
-    // shared account still need to be marked as covered). Bound by the
-    // same time window and the user's visible account set.
-    const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
+    // Reuse the same shared snapshots instead of loading them again.
     const sharedAccountIds = new Set(
       sharedSnapshots
         .map((s) => s.account?._id)
