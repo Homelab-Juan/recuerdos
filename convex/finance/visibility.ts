@@ -510,8 +510,26 @@ export const listVisibleAccounts = query({
         }));
     }
 
-    const sharedSnapshots = await loadSharedSnapshots(ctx, userId, scopeArgs);
-    const sharedAccounts = collectSharedDocs(sharedSnapshots, (snapshot) => [snapshot.account]);
+    // Lightweight shared-account load — replaces the previous
+    // loadSharedSnapshots which fetched ALL entity types (transactions,
+    // categories, loans, stores, recurring) from every grant but only
+    // the account docs were used. We query grants directly and only
+    // load the referenced account docs.
+    const grants = await loadActiveShareGrantsForRequester(ctx, userId);
+    const sharedAccountIds = new Set<Id<"finance_accounts">>();
+    for (const grant of grants) {
+      if (!grant.isActive || grant.revokedAt) continue;
+      if (grant.root.entityType !== "account") continue;
+      const accountId = grant.root.entityId as Id<"finance_accounts">;
+      sharedAccountIds.add(accountId);
+    }
+    const rawSharedAccounts = (
+      await Promise.all(
+        Array.from(sharedAccountIds).map((id) => ctx.db.get(id)),
+      )
+    ).filter((a): a is Doc<"finance_accounts"> => a !== null && !a.isDeleted);
+    // Apply the same scope filter the original loadSharedSnapshots used.
+    const sharedAccounts = rawSharedAccounts.filter((a) => matchesScope(a.groupId, scopeArgs));
     const ownedAccounts = await getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs);
 
     const rows = dedupeById([...ownedAccounts, ...sharedAccounts])
