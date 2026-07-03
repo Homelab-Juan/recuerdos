@@ -7,7 +7,7 @@ import {
     normalizeScopeArgs,
     type ScopeArgs
 } from "./scope";
-import { collectSharedDocs, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedVisibility";
+import { collectSharedDocs, loadSharedFinanceSnapshots, loadSharedTransactionDocs, type SharedFinanceSnapshot } from "./sharedVisibility";
 import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 
 import {
@@ -849,9 +849,14 @@ export async function listSharedFinanceTransactions(
   filter: SharedTransactionFilter,
   existingSnapshots?: SharedFinanceSnapshot[],
 ): Promise<ExpandedLine[]> {
-  const snapshots = existingSnapshots ?? await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
-  const rows = collectSharedDocs(snapshots, (snapshot) => snapshot.transactions)
-    .map(coerceTransactionFromDoc)
+  // When snapshots are already available (e.g. from a parent caller),
+  // extract transactions the normal way. Otherwise use the focused
+  // loadSharedTransactionDocs which skips loading non-transaction
+  // entity types (categories, loans, recurring, stores, rules, goals).
+  const rawDocs = existingSnapshots
+    ? collectSharedDocs(existingSnapshots, (snapshot) => snapshot.transactions)
+    : await loadSharedTransactionDocs(ctx, userId, normalizeScopeArgs(scopeArgs));
+  const rows = rawDocs.map(coerceTransactionFromDoc)
     .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
     .filter((doc) => !doc.deletedAt)
     .filter((doc) => !isDraftSplit(doc));

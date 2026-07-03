@@ -762,6 +762,57 @@ export async function loadSharedFinanceSnapshots(
   return snapshots;
 }
 
+/**
+ * Lightweight variant of `loadSharedFinanceSnapshots` that loads only
+ * transaction docs (plus the account doc for scope filtering). Skips
+ * the 6 extra Promise.all calls for categories, loans, recurring,
+ * budget rules, goals, and stores that the full variant makes —
+ * saving ~4-12 KB per grant when only transactions are needed.
+ */
+export async function loadSharedTransactionDocs(
+  ctx: QueryCtx,
+  requesterId: Id<"users">,
+  scopeArgs: ScopeArgs,
+): Promise<Doc<"finance_transactions">[]> {
+  const resolver = createFinanceAccessResolver(ctx);
+  const grants = await loadActiveShareGrantsForRequester(ctx, requesterId);
+  const results: Doc<"finance_transactions">[] = [];
+  const seenTxIds = new Set<string>();
+  const seenRoots = new Set<string>();
+
+  for (const grant of grants) {
+    if (!isFinanceAccountRoot(grant.root)) continue;
+
+    const accountId = grant.root.entityId as Id<"finance_accounts">;
+    const account = await ctx.db.get(accountId);
+    if (!account || account.isDeleted || account.userId !== grant.ownerId) continue;
+    if (scopeArgs.scope !== "shared" && !matchesScope(account.groupId, scopeArgs)) continue;
+
+    const rootKey = `${grant.ownerId}:${grant.root.domainId}:${grant.root.entityType}:${grant.root.entityId}`;
+    if (seenRoots.has(rootKey)) continue;
+    seenRoots.add(rootKey);
+
+    const contract = createFinanceDomainShareContract(createFinanceTraversalLookup(ctx, account));
+    const access = await resolver.resolveAccess({ requesterId, ownerId: grant.ownerId, root: grant.root, contract });
+    if (!access.allowed) continue;
+
+    const txIds = access.visibleEntities
+      .filter((e) => e.entityType === "transaction")
+      .map((e) => e.entityId as Id<"finance_transactions">);
+
+    const docs = (await Promise.all(txIds.map((id) => ctx.db.get(id)))).filter(
+      (row): row is Doc<"finance_transactions"> => row !== null,
+    );
+    for (const doc of docs) {
+      if (seenTxIds.has(doc._id)) continue;
+      seenTxIds.add(doc._id);
+      results.push(doc);
+    }
+  }
+
+  return results;
+}
+
 export function collectSharedDocs<T extends { _id: string }>(
   snapshots: readonly SharedFinanceSnapshot[],
   selector: (snapshot: SharedFinanceSnapshot) => readonly T[],
