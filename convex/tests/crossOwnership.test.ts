@@ -558,6 +558,69 @@ describe("Transaction", () => {
       }
     });
   }
+
+  // updateTransaction with loanId on shared account — the loan belongs to
+  // the transaction creator (current.userId), NOT the account owner.
+  // Regression: requireOwnedLoan/requireOwnedSaving must use current.userId
+  // (not transactionUserId which is the account owner for shared accounts).
+  describe("updateTransaction with loanId on shared account", () => {
+    it.each([
+      { actor: "A" as Actor, expectSuccess: true },
+      { actor: "B" as Actor, expectSuccess: true },
+      { actor: "C" as Actor, expectSuccess: false },
+    ])("actor=$actor → $expectSuccess", async ({ actor, expectSuccess }) => {
+      const f = await createFixture();
+      const caller = asUser(f.t, userIdFor(f, actor));
+
+      // Create a loan owned by B via createLoan so all schema fields are set
+      const { id: loanId } = await asUser(f.t, f.userB).mutation(
+        api.finance.loans.createLoan,
+        {
+          name: "B's loan",
+          principal: 1000,
+          accountId: f.accountB,
+          categoryId: f.categoryB,
+          startDate: "2026-01-01",
+          termMonths: 12,
+          paymentDay: 15,
+          rateType: "fixed",
+          initialRate: 5,
+        },
+      );
+
+      // Insert a transaction on A's account with userId=B and loanId=B's loan
+      const txId = await f.t.run(async (ctx) =>
+        ctx.db.insert("finance_transactions", {
+          userId: f.userB,
+          accountId: f.accountA,
+          categoryId: f.categoryA,
+          loanId,
+          amount: 100,
+          kind: "expense",
+          dayKey: "2026-06-15",
+          occurredAt: Date.UTC(2026, 5, 15),
+          source: "manual",
+          createdAt: 1,
+          updatedAt: 1,
+        }),
+      );
+
+      const call = async () =>
+        caller.mutation(api.finance.updateTransaction.updateTransaction, {
+          transactionId: txId,
+          amount: 150,
+        });
+
+      if (expectSuccess) {
+        await expect(call()).resolves.not.toThrow();
+        // Verify the update actually persisted
+        const doc = await f.t.run(async (ctx) => ctx.db.get(txId));
+        expect(doc?.amount).toBe(150);
+      } else {
+        await expect(call()).rejects.toThrow();
+      }
+    });
+  });
 });
 
 // ─────────────────────────────────────────────────────────────

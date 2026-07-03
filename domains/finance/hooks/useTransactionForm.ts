@@ -348,11 +348,12 @@ export function useTransactionForm(
     } catch (e) {
       devFinanceLog('form_submit_fail', { ms: Date.now() - t0, error: String(e) });
       const errorMessage = resolveErrorMessage(e);
-      const userFriendlyMessage = errorMessage.includes('mismo scope')
+      const lowerMessage = errorMessage.toLowerCase();
+      const userFriendlyMessage = lowerMessage.includes('mismo scope')
         ? 'La cuenta y la categoría deben ser del mismo ámbito (personal o grupo)'
-        : errorMessage.includes('no encontrado')
+        : lowerMessage.includes('no encontrado')
           ? 'La cuenta o categoría seleccionada ya no está disponible'
-          : errorMessage.includes('saldo inicial')
+          : lowerMessage.includes('saldo inicial')
             ? 'El saldo inicial no se puede eliminar, solo modificar'
             : errorMessage;
       setError(userFriendlyMessage);

@@ -253,9 +253,12 @@ npm run lint              # expo lint + domain-boundary check
 npm run check-domains     # boundary check only
 ```
 
-- **Test baseline:** all 1086 tests should pass. A rotating convex failure
-  (typically a scheduling race in `finance.cycleClose`) is flaky — re-run once
-  to confirm it returns to baseline. A *new, stable* failure is a real regression.
+- **Test baseline:** ~1165 tests pass (a few pre-existing failures in
+  `finance.dashboardQueries`, `finance.loans`, `LoanDetailScreen`, and
+  `financeUnifiedBudget` are unrelated to most work). A rotating convex
+  failure (typically a scheduling race in `finance.cycleClose`) is flaky —
+  re-run once to confirm it returns to baseline. A *new, stable* failure
+  is a real regression.
 - **Renaming a route file changes its URL** (typed routes, `app.json`
   `typedRoutes: true`). Update every `router.push`/`href`, regenerate types with
   `npx expo export --platform web` (or start the dev server), and fix structure
@@ -264,6 +267,90 @@ npm run check-domains     # boundary check only
   → run `npx convex codegen` to regenerate `convex/_generated`.
 - Convex error assertions in tests check the serialized payload
   (`{"code":"..."}`), so assert on the **code**, not message text.
+
+## Testing
+
+This app uses **vitest** with `edge-runtime` environment. Tests live in
+`convex/tests/` (integration), co-located with source files (unit), or
+in `domains/*/` (frontend contract tests).
+
+### Test scripts
+
+```bash
+npm run test              # run all tests once
+npm run test -- --run <path>  # single file (e.g. convex/tests/crossOwnership.test.ts)
+npx vitest                # watch mode
+```
+
+### Convex integration tests (`convex/tests/`)
+
+Uses **`convex-test`** to create an in-memory Convex sandbox. Canonical pattern:
+
+```ts
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+import { api } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import schema from "../schema";
+
+const modules = import.meta.glob(["../**/*.ts", "!../**/*.test.ts", "!../tests/**/*.ts"]);
+
+describe("feature", () => {
+  it("does what it should", async () => {
+    const t = convexTest({ schema, modules });
+
+    // Seed data via direct DB writes (bypasses auth/validation)
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    // ... more seeding
+
+    // Authenticate and call a query/mutation
+    const result = await t
+      .withIdentity({ subject: userId })
+      .query(api.finance.budgetEngine.getPillarBubbleView, { monthKey: "2026-06", scope: "personal" });
+
+    expect(result.rows).toEqual([]);
+  });
+});
+```
+
+Key helpers:
+- `t.run(fn)` — raw DB access for seeding (`ctx.db.insert`, `ctx.db.get`, etc.)
+- `t.withIdentity({ subject: userId })` — sets the caller identity for the next query/mutation
+- `asUser(t, userId)` — convenience alias pattern
+- `.query(api.<dir>.<file>.<fn>, args)` / `.mutation(api.<dir>.<file>.<fn>, args)`
+- Tests errors with `expect(call()).resolves.not.toThrow()` / `rejects.toThrow()`.
+- ConvexError assertions check the **code** string, not the message:
+  `expect(e.data).toMatchObject({ code: "not_found" })`
+
+### Frontend / domain tests (`domains/*/`)
+
+Two patterns:
+
+1. **Source-contract tests** (dominant) — read the source file with `fs` and assert
+   structure with string/regex matchers. No rendering, no Convex sandbox.
+2. **Pure unit tests** — import a utility function and test it directly. No mocking
+   of Convex needed.
+3. **Hook tests** — use `vi.mock()` to mock Convex dependencies, then `await import()`
+   the module.
+
+No component-rendering tests (`@testing-library/react-native`) exist in this codebase.
+
+### Test file naming & location
+
+- Convex integration: `convex/tests/<domain>.<feature>.test.ts`
+- Convex unit: `convex/<domain>/<file>.test.ts` (co-located)
+- Domain/frontend: `domains/<feature>/<path>/<file>.test.ts` (co-located)
+- Shared/lib: `shared/<path>/<file>.test.ts` or `lib/<path>/<file>.test.ts`
+- Test helpers: named descriptively (`testBudgetHelpers.ts`, `testHelpers.ts`)
+
+### Fixture patterns
+
+- **Inline `setup()` function** per test file — most common, self-contained.
+- **Shared helper module** (`convex/tests/testBudgetHelpers.ts`) for reused seed code.
+- **`createTestContext()`** — returns `{ t, userA, userB, ... }` for multi-user tests.
+- **In-memory graph factories** — pure functions creating mock data structures for
+  contract/share-traversal tests (no Convex sandbox needed).
 
 ## Architecture Rules
 

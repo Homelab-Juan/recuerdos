@@ -151,12 +151,12 @@ export const updateTransaction = mutation({
     }
 
     if (next.loanId) {
-      const loan = await requireOwnedLoan(ctx, transactionUserId, userGroupIds, next.loanId);
+      const loan = await requireOwnedLoan(ctx, current.userId, userGroupIds, next.loanId);
       assertSameScope("El prestamo", nextGroupId, loan.groupId);
     }
 
     if (next.savingId) {
-      const saving = await requireOwnedSaving(ctx, transactionUserId, userGroupIds, next.savingId);
+      const saving = await requireOwnedSaving(ctx, current.userId, userGroupIds, next.savingId);
       assertSameScope("La meta de ahorro", nextGroupId, saving.groupId);
     }
 
