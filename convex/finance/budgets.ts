@@ -27,12 +27,12 @@ import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
-import { loadSharedFinanceSnapshots } from "./sharedVisibility";
 import { loadUserVisibleRecurrings } from "./visibilityLoader";
 import { getUserGroupIds } from "./scope";
 import { assertUserCanWrite } from "./transactionHelpers";
 
 const MAX_USER_BUDGETS = 100;
+const MAX_SHARED_GRANTS = 100;
 export const DEV_WIPE_CONFIRM_TOKEN = "DELETE_ALL_FINANCE_DATA";
 
 /**
@@ -56,32 +56,39 @@ export const listBudgets = query({
   args: {},
   handler: async (ctx): Promise<Array<Doc<"finance_budgets"> & { isShared: boolean; sharedFrom?: Id<"users">; sharedFromName?: string }>> => {
     const userId = await requireAuth(ctx);
-    const [ownedRows, sharedSnapshots] = await Promise.all([
+    const [ownedRows, grantRows] = await Promise.all([
       ctx.db
         .query("finance_budgets")
         .withIndex("by_user", (q) => q.eq("userId", userId))
         .take(MAX_USER_BUDGETS),
-      loadSharedFinanceSnapshots(ctx, userId, { scope: "shared" }),
+      ctx.db
+        .query("social_share_grants")
+        .withIndex("by_grantee_domain", (q) =>
+          q.eq("granteeId", userId).eq("root.domainId", "finance"),
+        )
+        .take(MAX_SHARED_GRANTS),
     ]);
     const ownBudgets = ownedRows
       .filter((r) => !r.isDeleted)
       .map((b) => ({ ...b, isShared: false as const }));
 
-    // The shared snapshots surface the budgets (and rules, etc.) of
-    // any user who has shared a budget with us. Collect the
-    // budget docs and tag them as shared. Dedup by `_id` (a
-    // budget reachable through multiple grants surfaces once).
-    const sharedBudgetsById = new Map<Id<"finance_budgets">, Doc<"finance_budgets">>();
-    for (const snapshot of sharedSnapshots) {
-      for (const b of snapshot.budgets) {
-        if (b.isDeleted) continue;
-        if (sharedBudgetsById.has(b._id)) continue;
-        sharedBudgetsById.set(b._id, b);
-      }
+    // Find budget-root grants and load the referenced budget docs.
+    // Replaces the previous loadSharedFinanceSnapshots call which
+    // loaded ALL entity types (accounts, transactions, categories,
+    // loans, recurring, stores, rules, goals) but only budgets
+    // were used (~93% waste).
+    const sharedBudgetIds = new Set<Id<"finance_budgets">>();
+    for (const g of grantRows) {
+      if (!g.isActive || g.revokedAt) continue;
+      if (g.root.entityType !== "budget") continue;
+      sharedBudgetIds.add(g.root.entityId as Id<"finance_budgets">);
     }
+    const sharedBudgetDocs = (await Promise.all(
+      Array.from(sharedBudgetIds).map((id) => ctx.db.get(id)),
+    )).filter((b): b is Doc<"finance_budgets"> => b !== null && !b.isDeleted);
     // Filter out budgets the user already owns (a self-share is
     // possible but should not surface as "shared").
-    const rawSharedBudgets = Array.from(sharedBudgetsById.values()).filter(
+    const rawSharedBudgets = sharedBudgetDocs.filter(
       (b) => b.userId !== userId,
     );
 
