@@ -25,7 +25,7 @@ const MIN_PEER_R = 36;
 
 /** Maximum radius for any peer bubble, as a fraction of the center
  *  bubble's radius. */
-const MAX_PEER_R_RATIO = 0.85;
+const MAX_PEER_R_RATIO = 0.88;
 
 /** Fixed slot offset for the two pinned bubbles (Inversiones,
  *  Ahorros) on the horizontal axis at y = cy, relative to the
@@ -178,8 +178,12 @@ export function layoutBubbleLevel(args: {
   for (const node of pinned) {
     if (!node.isPinned) continue;
     const sign = node.pinnedSlot === 'investment' ? -1 : 1;
-    const x = cx + sign * (centerR + maxR + PINNED_AXIS_OFFSET);
+    const rawX = cx + sign * (centerR + maxR + PINNED_AXIS_OFFSET);
     const y = cy;
+    // Clamp immediately so peers see the actual rendered position
+    // (otherwise the post-placement edge-clamp can push pinned into
+    // a peer that was placed assuming the unclamped position).
+    const x = Math.max(maxR + EDGE_GAP, Math.min(canvasW - maxR - EDGE_GAP, rawX));
     const bubble: PlacedBubble = { node, x, y, r: maxR, band: 1 };
     placed.push(bubble);
     occupied.push(bubble);
@@ -383,7 +387,7 @@ function computeSizeRange(
   canvasH: number,
 ): { minR: number; maxR: number; centerR: number } {
   const centerR = Math.max(
-    50,
+    56,
     Math.min(canvasW, canvasH) * 0.17,
   );
   const maxR = Math.max(MIN_PEER_R + 4, centerR * MAX_PEER_R_RATIO);

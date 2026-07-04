@@ -814,16 +814,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // The bubble layout is computed for a 390px-wide canvas. On
-  // narrow phones, the canvas stretches to fill the available
-  // width (< 390) — same as before. On web/tablet where the
-  // parent is much wider, `maxWidth` caps the canvas at 390 and
-  // `alignSelf: 'center'` centers it, so the bubbles (positioned
-  // for a 390px box) appear in the middle of the screen instead
-  // of clustered on the left edge.
+  // The bubble layout is computed for a 390px-wide canvas.
+  // On narrow phones, `maxWidth: '100%'` caps the canvas to fit
+  // (React Native resolves width to min(width, maxWidth)).
+  // On wider screens, `alignSelf: 'center'` centers the fixed-width
+  // box. Using `width: 390` instead of `width: 100%` is critical —
+  // Yoga ignores alignSelf when width fills the parent.
   canvas: {
-    width: '100%',
-    maxWidth: 390,
+    width: 390,
+    maxWidth: '100%',
     height: 520,
     alignSelf: 'center',
     position: 'relative',
