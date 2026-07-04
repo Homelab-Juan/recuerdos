@@ -363,9 +363,12 @@ async function computeRunningBalances(
   rows: TransactionListRow[];
   balanceAfterMap: Record<string, number>;
 }> {
-  // Collect distinct accounts in this page.
+  // Collect distinct accounts in this page (both sides for transfers).
   const accountsInPage = new Set<Id<"finance_accounts">>();
-  for (const l of lines) accountsInPage.add(l.accountId);
+  for (const l of lines) {
+    accountsInPage.add(l.accountId);
+    if (l.kind === "transfer" && l.toAccountId) accountsInPage.add(l.toAccountId);
+  }
 
   // Resolve the starting balance for each account.
   const startBalance = new Map<Id<"finance_accounts">, number>();
@@ -417,6 +420,19 @@ async function computeRunningBalances(
       line.toAccountId,
     );
     running.set(acctId, bal - movement);
+
+    // Also adjust the destination account's running balance for transfers.
+    if (line.kind === "transfer" && line.toAccountId && line.toAccountId !== acctId) {
+      const destBal = running.get(line.toAccountId) ?? 0;
+      const destMovement = movementForAccount(
+        line.amount,
+        line.kind,
+        line.toAccountId,
+        line.accountId,
+        line.toAccountId,
+      );
+      running.set(line.toAccountId, destBal - destMovement);
+    }
   }
 
   // The running values after all lines = balance before the oldest line in the

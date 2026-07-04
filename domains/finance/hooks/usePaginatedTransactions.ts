@@ -86,11 +86,10 @@ export function usePaginatedTransactions() {
         return [...prev, ...deduped];
       });
     } else {
-      // Reactive update — replace the last ~PAGE_SIZE rows in-place.
+      // Reactive update — replace the first ~PAGE_SIZE rows in-place.
       setFetchedRows(prev => {
         if (prev.length === 0) return pageData.page as FinanceTransaction[];
-        const lastN = Math.min(PAGE_SIZE, prev.length);
-        return [...prev.slice(0, prev.length - lastN), ...(pageData.page as FinanceTransaction[])];
+        return [...(pageData.page as FinanceTransaction[]), ...prev.slice(PAGE_SIZE)];
       });
     }
 
