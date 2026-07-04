@@ -187,7 +187,7 @@ export function TransactionsScreen() {
       const passesFilters = (item: FinanceTransactionRowItem) => {
         const tx = item.tx;
         if (hasCategory && !categoryIds.includes(tx.categoryId ?? '' as any)) return false;
-        if (hasAccount && tx.accountId !== accountId) return false;
+        if (hasAccount && tx.accountId !== accountId && tx.toAccountId !== accountId) return false;
         if (hasStore && !(tx.storeId && storeIds.includes(tx.storeId))) return false;
         if (hasDate) {
           if (dateFrom && tx.dayKey < dateFrom) return false;
