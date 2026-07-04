@@ -466,7 +466,49 @@ export const listTransactionsPage = query({
     const userGroupIds = await getUserGroupIds(ctx, userId);
 
     if (args.scope === "shared") {
-      return { page: [], nextCursor: null, isDone: true, balanceAfterMap: {} };
+      const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
+      const allSharedLines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
+
+      const cursor: CursorValue | null = args.cursor
+        ? (JSON.parse(args.cursor) as CursorValue)
+        : null;
+
+      const fetchLimit = args.limit + 1;
+
+      // Binary search for start index (lines are sorted desc by occurredAt, then id)
+      let startIndex = 0;
+      if (cursor && allSharedLines.length > 0) {
+        let lo = 0, hi = allSharedLines.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          const line = allSharedLines[mid];
+          if (line.occurredAt < cursor.occurredAt ||
+              (line.occurredAt === cursor.occurredAt && line.id < cursor.id)) {
+            hi = mid;
+          } else {
+            lo = mid + 1;
+          }
+        }
+        startIndex = lo;
+      }
+
+      const pageLines = allSharedLines.slice(startIndex, startIndex + fetchLimit);
+      const isDone = pageLines.length <= args.limit;
+      const nextCursor: string | null =
+        !isDone && pageLines.length > 0
+          ? JSON.stringify({
+              occurredAt: pageLines[args.limit - 1].occurredAt,
+              id: pageLines[args.limit - 1].id,
+            } satisfies CursorValue)
+          : null;
+
+      const { rows, balanceAfterMap } = await computeRunningBalances(
+        ctx,
+        pageLines.slice(0, args.limit),
+        args.balanceBeforeMap,
+      );
+
+      return { page: rows, nextCursor, isDone, balanceAfterMap };
     }
 
     // Parse the cursor: { occurredAt, id } — the composite boundary key.
@@ -476,6 +518,76 @@ export const listTransactionsPage = query({
 
     // Fetch one extra row past the page limit to detect the end.
     const fetchLimit = args.limit + 1;
+
+    if (args.scope === "all") {
+      // Interleave personal + group transactions for the "all" scope.
+      // Shared transactions are loaded via a separate paginated query.
+      const numSources = 1 + userGroupIds.length;
+      const perSource = Math.max(1, Math.ceil(fetchLimit / numSources));
+
+      const [personalDocs, ...groupDocsArrays] = await Promise.all([
+        ctx.db
+          .query("finance_transactions")
+          .withIndex("by_user_time", (q) =>
+            cursor
+              ? q.eq("userId", userId).lte("occurredAt", cursor.occurredAt)
+              : q.eq("userId", userId),
+          )
+          .order("desc")
+          .take(perSource),
+        ...userGroupIds.map((groupId) =>
+          ctx.db
+            .query("finance_transactions")
+            .withIndex("by_group_time", (q) =>
+              cursor
+                ? q.eq("groupId", groupId).lte("occurredAt", cursor.occurredAt)
+                : q.eq("groupId", groupId),
+            )
+            .order("desc")
+            .take(perSource),
+        ),
+      ]);
+
+      const allRawDocs = [personalDocs, ...groupDocsArrays].flat();
+
+      // Filter: exclude deleted + rows at/after cursor, dedupe by _id, sort desc.
+      const seen = new Set<string>();
+      const filtered: Doc<"finance_transactions">[] = [];
+      for (const doc of allRawDocs.sort((a, b) => {
+        const byTime = b.occurredAt - a.occurredAt;
+        if (byTime !== 0) return byTime;
+        return b._id.localeCompare(a._id);
+      })) {
+        if (doc.deletedAt) continue;
+        if (seen.has(doc._id)) continue;
+        seen.add(doc._id);
+        if (cursor) {
+          if (doc.occurredAt > cursor.occurredAt) continue;
+          if (doc.occurredAt === cursor.occurredAt && doc._id.localeCompare(cursor.id) >= 0) continue;
+        }
+        filtered.push(doc);
+        if (filtered.length >= fetchLimit) break;
+      }
+
+      const pageDocs = filtered.slice(0, args.limit);
+      const hasMoreRows = filtered.length > args.limit;
+      const nextCursor: string | null =
+        hasMoreRows && pageDocs.length > 0
+          ? JSON.stringify({
+              occurredAt: pageDocs[pageDocs.length - 1].occurredAt,
+              id: pageDocs[pageDocs.length - 1]._id,
+            } satisfies CursorValue)
+          : null;
+
+      const itemsByParent = await batchLoadSplitItems(
+        ctx,
+        pageDocs.filter((r) => r.isSplit).map((r) => r._id),
+      );
+      const lines = expandSplits(pageDocs, itemsByParent);
+      const { rows, balanceAfterMap } = await computeRunningBalances(ctx, lines, args.balanceBeforeMap);
+
+      return { page: rows, nextCursor, isDone: !hasMoreRows, balanceAfterMap };
+    }
 
     const isGroupScope = args.scope === "group";
     if (isGroupScope) {

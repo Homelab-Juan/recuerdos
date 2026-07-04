@@ -8,7 +8,6 @@ import type { FinanceTransaction } from '../types/finance.types';
 import { useFinanceScope } from './useFinanceScope';
 
 const PAGE_SIZE = 10;
-const GROUP_SCOPE_ARGS = { scope: 'all' as const };
 
 type CursorState = {
   cursorForNextPage: string | null;
@@ -17,7 +16,7 @@ type CursorState = {
 };
 
 export function usePaginatedTransactions() {
-  const { getScopeQueryParams, isAll, scope: rawScope } = useFinanceScope();
+  const { getScopeQueryParams, scope: rawScope } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
   const scopeKey = useMemo(() => JSON.stringify(scopeQueryParams), [scopeQueryParams]);
 
@@ -26,8 +25,6 @@ export function usePaginatedTransactions() {
   const [activeCursor, setActiveCursor] = useState<string | null>(null);
   const [loadStatus, setLoadStatus] = useState<'loading-first' | 'loading-more' | 'idle'>('loading-first');
 
-  // Refs to avoid stale closures in callbacks and to carry cursor state
-  // across renders without resetting when data arrives.
   const isDoneRef = useRef(false);
   const cursorStateRef = useRef<CursorState>({
     cursorForNextPage: null,
@@ -54,9 +51,8 @@ export function usePaginatedTransactions() {
     }
   }, [scopeKey]);
 
-  // ── Query (control via activeCursor — changes only when loading more) ──
+  // ── Main paginated query (handles personal / group / shared / all) ──────
   const queryArgs = useMemo(() => {
-    if (rawScope === 'shared') return 'skip';
     return {
       scope: scopeQueryParams.scope as 'personal' | 'group' | 'all' | 'shared',
       groupId: scopeQueryParams.groupId,
@@ -66,19 +62,25 @@ export function usePaginatedTransactions() {
     };
     // activeCursor is the only dynamic trigger; scopeKey resets everything.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scopeQueryParams, activeCursor, rawScope]);
+  }, [scopeQueryParams, activeCursor]);
 
   const pageData = useQuery(api['finance/transactions'].listTransactionsPage, queryArgs);
 
+  // ── Shared transactions (needed for group + all scopes) ──────────────────
+  const needShared = rawScope === 'group' || rawScope === 'all';
+  const sharedTx = useCachedQuery(
+    needShared ? api['finance/transactions'].listSharedTransactions : 'skip',
+    needShared ? scopeQueryParams : 'skip',
+  );
+
   // ── Process page data (new page or reactive update) ─────────────────────
   useEffect(() => {
-    if (!pageData || rawScope === 'shared') return;
+    if (!pageData) return;
 
     const newPage = pendingLoadRef.current as boolean;
     pendingLoadRef.current = false;
 
     if (newPage) {
-      // Append deduplicated rows.
       setFetchedRows(prev => {
         const seen = new Set(prev.map(tx => tx.id));
         const deduped = pageData.page.filter(tx => !seen.has(tx.id));
@@ -86,7 +88,6 @@ export function usePaginatedTransactions() {
         return [...prev, ...deduped];
       });
     } else {
-      // Reactive update — replace the first ~PAGE_SIZE rows in-place.
       setFetchedRows(prev => {
         if (prev.length === 0) return pageData.page as FinanceTransaction[];
         return [...(pageData.page as FinanceTransaction[]), ...prev.slice(PAGE_SIZE)];
@@ -102,33 +103,15 @@ export function usePaginatedTransactions() {
     hasLoadedOnceRef.current = true;
     loadMoreGuardRef.current = false;
     setLoadStatus('idle');
-  }, [pageData, rawScope]);
+  }, [pageData]);
 
-  // ── Shared and group transactions (unchanged logic) ─────────────────────
-  const groupTx = useCachedQuery(
-    isAll ? api['finance/transactions'].listGroupTransactions : 'skip',
-    isAll ? GROUP_SCOPE_ARGS : 'skip',
-  );
-
-  const sharedTx = useCachedQuery(
-    api['finance/transactions'].listSharedTransactions,
-    scopeQueryParams,
-  );
-
-  // ── Merge owned + group + shared, dedupe, sort ──────────────────────────
+  // ── Merge owned + shared, dedupe, sort ──────────────────────────────────
   const transactions = useMemo<FinanceTransaction[]>(() => {
-    if (rawScope === 'shared') {
-      return (sharedTx ?? []) as FinanceTransaction[];
-    }
-
     let merged: FinanceTransaction[] = [];
     if (fetchedRows.length > 0) {
       merged = [...fetchedRows];
     }
-    if (isAll && groupTx) {
-      merged = [...merged, ...(groupTx as FinanceTransaction[])];
-    }
-    if (sharedTx) {
+    if (needShared && sharedTx) {
       merged = [...merged, ...(sharedTx as FinanceTransaction[])];
     }
 
@@ -146,18 +129,18 @@ export function usePaginatedTransactions() {
         const tb = b.transactionTime ?? '';
         return tb.localeCompare(ta);
       });
-  }, [fetchedRows, groupTx, sharedTx, isAll, rawScope]);
+  }, [fetchedRows, sharedTx, needShared]);
 
   // ── Derived loading states ──────────────────────────────────────────────
   const isLoadingFirst = loadStatus === 'loading-first' && !hasLoadedOnceRef.current;
   const isLoadingMore = loadStatus === 'loading-more';
-  const hasMore = rawScope === 'shared' ? false : !isDoneRef.current;
+  const hasMore = !isDoneRef.current;
 
   // ── loadMore ────────────────────────────────────────────────────────────
   const loadMore = useCallback(() => {
     if (isDoneRef.current || loadMoreGuardRef.current) return;
     const next = cursorStateRef.current.cursorForNextPage;
-    if (!next) return; // first page hasn't resolved yet
+    if (!next) return;
     loadMoreGuardRef.current = true;
     pendingLoadRef.current = true;
     setActiveCursor(next);
