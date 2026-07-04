@@ -282,7 +282,7 @@ export function TransactionsSheet({
     }).map((r: any) => ({
       recurringId: r.recurringId,
       name: r.name,
-      amount: r.amount,
+      amount: r.amount - (r.actualAmount ?? 0),
       actualAmount: r.actualAmount ?? 0,
       dayOfMonth: r.dayOfMonth,
       frequency: r.frequency,
@@ -525,7 +525,7 @@ function PendingRecurringRow({
   isActionable: boolean;
 }) {
   const isIncome = item.kind === 'income';
-  const pendingAmount = item.amount - item.actualAmount;
+  const pendingAmount = item.amount;
 
   const freq = item.frequency ?? 'monthly';
   let freqLabel = t('finance.frequency_monthly');
