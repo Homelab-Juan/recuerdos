@@ -54,7 +54,6 @@ function SortableItem<T>({
       'worklet';
       isActive.value = true;
       startSlot.value = slots.value[index];
-      // Calculate Y offset of this item by summing heights of items before it
       let y = 0;
       for (let i = 0; i < index; i++) {
         y += heights.value[i] ?? estimatedHeight;
@@ -70,7 +69,6 @@ function SortableItem<T>({
       const myHeight = heights.value[index] ?? estimatedHeight;
       const itemCenter = currentY + myHeight / 2;
 
-      // Find which slot the center of the dragged item is over
       let newSlot = slots.value[index];
       let accY = 0;
       for (let i = 0; i < count; i++) {
@@ -106,7 +104,6 @@ function SortableItem<T>({
 
   const animStyle = useAnimatedStyle(() => {
     const slot = index < slots.value.length ? slots.value[index] : index;
-    // Calculate target Y by summing heights of items that occupy slots before this one
     let targetY = 0;
     for (let s = 0; s < slot; s++) {
       for (let j = 0; j < slots.value.length; j++) {

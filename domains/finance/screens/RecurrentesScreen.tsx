@@ -1,16 +1,21 @@
+import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
+import { useFontScale } from '@/shared/hooks';
+import { useTheme } from '@/shared/ui/theme';
 import { t } from '@/i18n';
 import { Body, Button, EmptyState } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { useViewer } from '@/shared/hooks/useViewer';
 import { useRouter } from 'expo-router';
-import { Pencil } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { GripVertical, Pencil } from 'lucide-react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { LoanFormModal, RecurringFormModal } from '../components/forms';
 import { useFinancePlanningData, useRecurringForm } from '../hooks';
 import { useLoanForm } from '../hooks/useLoanForm';
+import { useMmkvOrder } from '../hooks/useMmkvOrder';
 import { formatFinanceAmount } from '../utils';
 
 type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -209,13 +214,19 @@ type RecurringRow = {
 function LoanProgressRow({
   loan,
   isShared,
+  isDragging,
+  suppressPress,
   onEdit,
 }: {
   loan: LoanRow;
   isShared: boolean;
+  isDragging?: boolean;
+  suppressPress?: boolean;
   onEdit: () => void;
 }) {
+  const { colors } = useTheme();
   const router = useRouter();
+  const scale = useSharedValue(1);
   const rateTypeLabel =
     loan.rateType === 'fixed'
       ? t('finance.loan_kind_fixed')
@@ -230,26 +241,41 @@ function LoanProgressRow({
     { label: t('finance.paid').toUpperCase(), value: formatFinanceAmount(loan.totalPaid) },
   ];
 
+  React.useEffect(() => {
+    scale.value = withSpring(isDragging ? 1.02 : 1, { damping: 25, stiffness: 200 });
+  }, [isDragging, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
   return (
-    <DataCard
-      title={loan.name}
-      shared={isShared}
-      badge={{ label: rateTypeLabel, tone: 'neutral' }}
-      meta={meta}
-      amount={{ label: t('finance.loan_remaining_principal'), value: formatFinanceAmount(loan.remainingPrincipal) }}
-      progress={{ ratio: loan.progress, color: undefined, overColor: undefined }}
-      hint={`${progressPercent}% ${t('finance.loan_completed')}`}
-      onPress={() => router.push(`/finance/loans/${loan.loanId}`)}
-      actions={[
-        {
-          icon: <Pencil size={18} />,
-          tone: 'edit',
-          onPress: onEdit,
-          accessibilityLabel: t('finance.edit_loan'),
-        },
-      ]}
-      accessibilityLabel={loan.name}
-    />
+    <Animated.View style={animatedStyle}>
+      <DataCard
+        title={loan.name}
+        shared={isShared}
+        badge={{ label: rateTypeLabel, tone: 'neutral' }}
+        meta={meta}
+        amount={{ label: t('finance.loan_remaining_principal'), value: formatFinanceAmount(loan.remainingPrincipal) }}
+        progress={{ ratio: loan.progress, color: undefined, overColor: undefined }}
+        hint={`${progressPercent}% ${t('finance.loan_completed')}`}
+        leading={<GripVertical size={18} color={colors.subtext} />}
+        onPress={() => {
+          if (suppressPress) return;
+          router.push(`/finance/loans/${loan.loanId}`);
+        }}
+        actions={[
+          {
+            icon: <Pencil size={18} />,
+            tone: 'edit',
+            onPress: () => {
+              if (suppressPress) return;
+              onEdit();
+            },
+            accessibilityLabel: t('finance.edit_loan'),
+          },
+        ]}
+        accessibilityLabel={loan.name}
+      />
+    </Animated.View>
   );
 }
 
@@ -297,12 +323,18 @@ function getFrequencyLabel(recurring: RecurringRow): string {
 function RecurringRowItem({
   recurring,
   isShared,
+  isDragging,
+  suppressPress,
   onEdit,
 }: {
   recurring: RecurringRow;
   isShared: boolean;
+  isDragging?: boolean;
+  suppressPress?: boolean;
   onEdit: () => void;
 }) {
+  const { colors } = useTheme();
+  const scale = useSharedValue(1);
   const isIncome = recurring.kind === 'income';
   const kindLabel = isIncome ? t('finance.kind_income') : t('finance.kind_expense');
   const frequencyLabel = getFrequencyLabel(recurring);
@@ -311,24 +343,40 @@ function RecurringRowItem({
     { label: t('finance.kind').toUpperCase(), value: kindLabel },
   ];
 
+  React.useEffect(() => {
+    scale.value = withSpring(isDragging ? 1.02 : 1, { damping: 25, stiffness: 200 });
+  }, [isDragging, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
   return (
-    <DataCard
-      title={recurring.name}
-      shared={isShared}
-      meta={meta}
-      amount={{
-        label: t('finance.amount'),
-        value: `${isIncome ? '+' : '-'}${formatFinanceAmount(recurring.amount)}`,
-        valueColor: isIncome ? 'success' : 'text',
-      }}
-      onPress={onEdit}
-      accessibilityLabel={recurring.name}
-    />
+    <Animated.View style={animatedStyle}>
+      <DataCard
+        title={recurring.name}
+        shared={isShared}
+        meta={meta}
+        leading={<GripVertical size={18} color={colors.subtext} />}
+        amount={{
+          label: t('finance.amount'),
+          value: `${isIncome ? '+' : '-'}${formatFinanceAmount(recurring.amount)}`,
+          valueColor: isIncome ? 'success' : 'text',
+        }}
+        onPress={() => {
+          if (suppressPress) return;
+          onEdit();
+        }}
+        accessibilityLabel={recurring.name}
+      />
+    </Animated.View>
   );
 }
 
+const PLANNING_ORDER_KEY = 'finance:planning-order:v1';
+const PLANNING_ITEM_HEIGHT = 190;
+
 export function RecurrentesScreen() {
   const { isLoading, loanRows, recurringRows, leafCategories, categoryTreeForSelector, accounts } = useFinancePlanningData();
+  const fontScale = useFontScale();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
   const router = useRouter();
@@ -337,10 +385,17 @@ export function RecurrentesScreen() {
   const [editingLoanInstallment, setEditingLoanInstallment] = useState<number | undefined>(undefined);
   const loanForm = useLoanForm();
   const recurringForm = useRecurringForm();
+  const dragGuardRef = useRef(false);
 
-  const unifiedList = useMemo(
+  const baseList = useMemo(
     () => buildUnifiedList(recurringRows, loanRows, currentUserId),
     [recurringRows, loanRows, currentUserId],
+  );
+
+  const { sorted: sortedList, setOrder: setPlanningOrder } = useMmkvOrder(
+    PLANNING_ORDER_KEY,
+    baseList,
+    (item) => (item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`),
   );
 
   const openLoanModal = () => {
@@ -397,6 +452,15 @@ export function RecurrentesScreen() {
     setShowRecurringModal(true);
   };
 
+  const handleReorder = useCallback(
+    (orderedKeys: string[]) => {
+      dragGuardRef.current = true;
+      setTimeout(() => { dragGuardRef.current = false; }, 300);
+      setPlanningOrder(orderedKeys);
+    },
+    [setPlanningOrder],
+  );
+
   if (isLoading) {
     return (
       <Screen scrollable safeAreaEdges={['left', 'right']}>
@@ -407,7 +471,7 @@ export function RecurrentesScreen() {
     );
   }
 
-  const hasAnyItems = unifiedList.length > 0;
+  const hasAnyItems = sortedList.length > 0;
 
   return (
     <Screen scrollable safeAreaEdges={['left', 'right']}>
@@ -422,28 +486,45 @@ export function RecurrentesScreen() {
         </View>
       )}
 
-      {unifiedList.map((item) => {
-        if (item.type === 'recurring') {
-          const recurring = item.recurring as RecurringRow;
-          return (
-            <RecurringRowItem
-              key={recurring.recurringId}
-              recurring={recurring}
-              isShared={item.isShared}
-              onEdit={() => openEditRecurringModal(recurring)}
-            />
-          );
-        }
-        const loan = item.loan as LoanRow;
-        return (
-          <LoanProgressRow
-            key={loan.loanId}
-            loan={loan}
-            isShared={item.isShared}
-            onEdit={() => openEditLoanModal(loan)}
-          />
-        );
-      })}
+      {sortedList.length > 0 && (
+        <SortableList
+          data={sortedList}
+          itemHeight={Math.round(PLANNING_ITEM_HEIGHT * fontScale)}
+          keyExtractor={(item) =>
+            item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`
+          }
+          onReorder={handleReorder}
+          renderItem={(item, isDragging, _index, _count) => {
+            const suppressPress = dragGuardRef.current;
+            if (item.type === 'recurring') {
+              const recurring = item.recurring as RecurringRow;
+              return (
+                <View style={{ paddingVertical: 6 }}>
+                  <RecurringRowItem
+                    recurring={recurring}
+                    isShared={item.isShared}
+                    isDragging={isDragging}
+                    suppressPress={suppressPress}
+                    onEdit={() => openEditRecurringModal(recurring)}
+                  />
+                </View>
+              );
+            }
+            const loan = item.loan as LoanRow;
+            return (
+              <View style={{ paddingVertical: 6 }}>
+                <LoanProgressRow
+                  loan={loan}
+                  isShared={item.isShared}
+                  isDragging={isDragging}
+                  suppressPress={suppressPress}
+                  onEdit={() => openEditLoanModal(loan)}
+                />
+              </View>
+            );
+          }}
+        />
+      )}
 
       <View style={{ height: 24 }} />
       <RecurringFormModal

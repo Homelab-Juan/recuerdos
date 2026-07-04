@@ -1,15 +1,20 @@
 import { useViewer } from '@/shared/hooks/useViewer';
+import { useFontScale } from '@/shared/hooks';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
 import { Body, Button, Caption, EmptyState, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
+import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
-import { useCallback, useState } from 'react';
-import { Pencil, Share2 } from 'lucide-react-native';
+import { useTheme } from '@/shared/ui/theme';
+import React, { useCallback, useRef, useState } from 'react';
+import { GripVertical, Pencil, Share2 } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { AccountFormModal, ShareAccountModal } from '../components/forms';
 import { useAccountForm, useFinanceAccountsData } from '../hooks';
+import { useMmkvOrder } from '../hooks/useMmkvOrder';
 import { formatFinanceAmount } from '../utils';
 
 type DashboardAccountRow = ReturnType<typeof useFinanceAccountsData>['accounts'][number];
@@ -33,15 +38,20 @@ function AccountRow({
   account,
   allAccounts,
   isShared,
+  isDragging,
   onPress,
   onShare,
 }: {
   account: DashboardAccountRow;
   allAccounts: DashboardAccountRow[];
   isShared: boolean;
+  isDragging?: boolean;
   onPress?: () => void;
   onShare: () => void;
 }) {
+  const { colors } = useTheme();
+  const scale = useSharedValue(1);
+
   const isCredit = account.type === 'credit';
   const creditLimit = (account as any).creditLimit;
   const spent = isCredit && account.balance !== undefined ? Math.abs(account.balance) : 0;
@@ -64,61 +74,82 @@ function AccountRow({
     { label: t('finance.account_type').toUpperCase(), value: getAccountTypeLabel(account.type ?? 'checking') },
   ];
 
+  React.useEffect(() => {
+    scale.value = withSpring(isDragging ? 1.02 : 1, { damping: 25, stiffness: 200 });
+  }, [isDragging, scale]);
+
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
   return (
-    <DataCard
-      title={account.name}
-      shared={isShared}
-      density="compact"
-      meta={meta}
-      headerValue={{ value: formatFinanceAmount(account.balance) }}
-      onPress={onPress}
-      actions={[
-        { icon: <Pencil size={16} />, tone: 'edit', onPress: onPress ?? (() => {}), accessibilityLabel: t('finance.edit_account') },
-        { icon: <Share2 size={16} />, tone: 'neutral', onPress: onShare, accessibilityLabel: t('finance.share_account') },
-      ]}
-      actionsDirection="row"
-      accessibilityLabel={account.name}
-    >
-      {isCredit && creditLimit !== undefined ? (
-        <View style={{ gap: 2 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Caption color="subtext">{t('finance.credit_limit')}</Caption>
-            <Caption style={{ fontWeight: '600' }}>{formatFinanceAmount(creditLimit)}</Caption>
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Caption color="danger">{t('finance.spent')}</Caption>
-            <Caption color="danger" style={{ fontWeight: '600' }}>{formatFinanceAmount(spent)}</Caption>
-          </View>
-          {availableCredit !== null ? (
+    <Animated.View style={animatedStyle}>
+      <DataCard
+        title={account.name}
+        shared={isShared}
+        density="compact"
+        meta={meta}
+        headerValue={{ value: formatFinanceAmount(account.balance) }}
+        leading={<GripVertical size={18} color={colors.subtext} />}
+        onPress={onPress}
+        actions={[
+          { icon: <Pencil size={16} />, tone: 'edit', onPress: onPress ?? (() => {}), accessibilityLabel: t('finance.edit_account') },
+          { icon: <Share2 size={16} />, tone: 'neutral', onPress: onShare, accessibilityLabel: t('finance.share_account') },
+        ]}
+        actionsDirection="row"
+        accessibilityLabel={account.name}
+      >
+        {isCredit && creditLimit !== undefined ? (
+          <View style={{ gap: 2 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Caption color="success">{t('finance.available_credit')}</Caption>
-              <Caption color="success" style={{ fontWeight: '600' }}>{formatFinanceAmount(availableCredit)}</Caption>
+              <Caption color="subtext">{t('finance.credit_limit')}</Caption>
+              <Caption style={{ fontWeight: '600' }}>{formatFinanceAmount(creditLimit)}</Caption>
             </View>
-          ) : null}
-        </View>
-      ) : null}
-      {!isCredit && remainingAfterCredit !== null ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Caption color="subtext">{t('finance.available_after_credit')}</Caption>
-          <Caption
-            style={{ fontWeight: '600' }}
-            color={remainingAfterCredit >= 0 ? 'text' : 'danger'}
-          >
-            {formatFinanceAmount(remainingAfterCredit)}
-          </Caption>
-        </View>
-      ) : null}
-    </DataCard>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Caption color="danger">{t('finance.spent')}</Caption>
+              <Caption color="danger" style={{ fontWeight: '600' }}>{formatFinanceAmount(spent)}</Caption>
+            </View>
+            {availableCredit !== null ? (
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Caption color="success">{t('finance.available_credit')}</Caption>
+                <Caption color="success" style={{ fontWeight: '600' }}>{formatFinanceAmount(availableCredit)}</Caption>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        {!isCredit && remainingAfterCredit !== null ? (
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Caption color="subtext">{t('finance.available_after_credit')}</Caption>
+            <Caption
+              style={{ fontWeight: '600' }}
+              color={remainingAfterCredit >= 0 ? 'text' : 'danger'}
+            >
+              {formatFinanceAmount(remainingAfterCredit)}
+            </Caption>
+          </View>
+        ) : null}
+      </DataCard>
+    </Animated.View>
   );
 }
 
+const ACCOUNT_ORDER_KEY = 'finance:account-order:v1';
+
+const ACCOUNT_ITEM_HEIGHT = 140;
+
 export function AccountsScreen() {
   const { isLoading, accounts } = useFinanceAccountsData();
+  const fontScale = useFontScale();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [shareTarget, setShareTarget] = useState<DashboardAccountRow | null>(null);
   const accountForm = useAccountForm();
+  const dragGuardRef = useRef(false);
+
+  const { sorted: sortedAccounts, setOrder: setAccountOrder } = useMmkvOrder<DashboardAccountRow>(
+    ACCOUNT_ORDER_KEY,
+    accounts,
+    (a) => a.accountId,
+  );
 
   const openAccountModal = useCallback(() => {
     accountForm.resetForm();
@@ -152,6 +183,15 @@ export function AccountsScreen() {
     setShowAccountModal(true);
   }, [accountForm]);
 
+  const handleReorder = useCallback(
+    (orderedKeys: string[]) => {
+      dragGuardRef.current = true;
+      setTimeout(() => { dragGuardRef.current = false; }, 300);
+      setAccountOrder(orderedKeys);
+    },
+    [setAccountOrder],
+  );
+
   if (isLoading) {
     return (
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
@@ -176,22 +216,33 @@ export function AccountsScreen() {
           </View>
         )}
 
-        <View style={styles.accountGrid}>
-          {accounts.map((account: DashboardAccountRow) => {
-            const isOwned = currentUserId === (account as any).userId;
-            const isShared = !isOwned;
-            return (
-              <AccountRow
-                key={account.accountId}
-                account={account}
-                allAccounts={accounts}
-                isShared={isShared}
-                onPress={isOwned ? () => openEditAccountModal(account) : undefined}
-                onShare={() => openShareModal(account)}
-              />
-            );
-          })}
-        </View>
+        {sortedAccounts.length > 0 && (
+          <SortableList
+            data={sortedAccounts}
+            itemHeight={Math.round(ACCOUNT_ITEM_HEIGHT * fontScale)}
+            keyExtractor={(account: DashboardAccountRow) => account.accountId}
+            onReorder={handleReorder}
+            renderItem={(account, isDragging, index, count) => {
+              const isOwned = currentUserId === (account as any).userId;
+              const isShared = !isOwned;
+              return (
+                <View style={{ paddingVertical: 6 }}>
+                  <AccountRow
+                    account={account}
+                    allAccounts={sortedAccounts}
+                    isShared={isShared}
+                    isDragging={isDragging}
+                    onPress={isOwned ? () => {
+                      if (dragGuardRef.current) return;
+                      openEditAccountModal(account);
+                    } : undefined}
+                    onShare={() => openShareModal(account)}
+                  />
+                </View>
+              );
+            }}
+          />
+        )}
 
         <View style={{ height: 24 }} />
       </Screen>
@@ -225,10 +276,5 @@ const styles = StyleSheet.create({
   emptyContainer: {
     paddingHorizontal: 16,
     paddingVertical: 8,
-  },
-  accountGrid: {
-    flexDirection: 'column',
-    paddingHorizontal: 12,
-    gap: 8,
   },
 });
