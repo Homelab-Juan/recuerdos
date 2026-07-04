@@ -21,7 +21,7 @@ import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 export const MAX_VISIBLE_PEERS = 7;
 
 /** Minimum radius for any peer bubble, in pixels. */
-const MIN_PEER_R = 28;
+const MIN_PEER_R = 36;
 
 /** Maximum radius for any peer bubble, as a fraction of the center
  *  bubble's radius. */
