@@ -223,6 +223,58 @@ describe("computeRealizedForCategoryPillar (bubble redesign)", () => {
     );
     expect(result).toBe(0);
   });
+
+  it("excludes recurring when actualAmount < amount but a transaction exists (user-reported Crunchyroll bug)", () => {
+    // The user created a manual transaction of 8.83. The recurring
+    // amount is 10. actualAmount reflects the sum of linked
+    // transactions (8.83 < 10). The leaf override must NOT add the
+    // full recurring amount to pending — the transaction is already
+    // in the transactions sum. R should be just the transaction
+    // amount, not double-counted.
+    const result = computeRealizedForCategoryPillar(
+      "crunchyroll",
+      "expense",
+      [
+        { amount: 8.83, kind: "expense", dayKey: "2026-07-02", categoryId: "crunchyroll" },
+      ],
+      {
+        recurring: [
+          {
+            recurringId: "r-crunchy",
+            amount: 10,
+            kind: "expense",
+            categoryId: "crunchyroll",
+            actualAmount: 8.83,
+          },
+        ],
+      },
+    );
+    // Only the transaction: -8.83. The recurring (10) must not be
+    // added to pending because actualAmount > 0.
+    expect(result).toBe(-8.83);
+  });
+
+  it("includes full recurring amount when actualAmount is undefined (no month data)", () => {
+    // When listRecurring is called without monthKey, no actualAmount
+    // is computed. The recurring should still appear in pending.
+    const result = computeRealizedForCategoryPillar(
+      "netflix",
+      "expense",
+      [],
+      {
+        recurring: [
+          {
+            recurringId: "r-netflix",
+            amount: 15,
+            kind: "expense",
+            categoryId: "netflix",
+            // actualAmount omitted = undefined
+          },
+        ],
+      },
+    );
+    expect(result).toBe(-15);
+  });
 });
 
 describe("computeRealizedForPillar (bubble redesign)", () => {
@@ -244,5 +296,24 @@ describe("computeRealizedForPillar (bubble redesign)", () => {
     );
     // 3200 (nomina pending) + 450 (rentals pending) + 50 (alquiler income) + 30 (nomina realized) = 3730
     expect(result).toBe(3730);
+  });
+
+  it("excludes recurrings with actualAmount > 0 across all categories (same double-counting guard)", () => {
+    // An expense recurring has actualAmount = 8.83 < amount = 10,
+    // and there's a matching transaction. The aggregate pillar sum
+    // must NOT add the recurring's full amount to pending.
+    const result = computeRealizedForPillar(
+      "expense",
+      [
+        { amount: 8.83, kind: "expense", dayKey: "2026-07-02", categoryId: "crunchyroll" },
+      ],
+      {
+        recurring: [
+          { recurringId: "r-crunchy", amount: 10, kind: "expense", categoryId: "crunchyroll", actualAmount: 8.83 },
+        ],
+      },
+    );
+    // Only the transaction: -8.83. The recurring must not be added.
+    expect(result).toBe(-8.83);
   });
 });

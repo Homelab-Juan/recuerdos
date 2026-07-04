@@ -120,7 +120,12 @@ export function computeRealizedForCategoryPillar(
       (r) =>
         r.categoryId === categoryId &&
         r.kind === pillar &&
-        (r.amount ?? 0) > (r.actualAmount ?? 0),
+        // Match the engine's `materializedByRecurring` semantics: if
+        // actualAmount is set (any value > 0), the recurring already
+        // has a materialized transaction this month and its amount is
+        // already in the `transactions` sum below. Only include
+        // recurrings that have NOT been materialized at all.
+        (r.actualAmount ?? 0) <= 0,
     )
     .map((r) => ({ amount: r.amount, kind: r.kind }));
   const groups: FilteredDayGroup<{ tx: FilteredTx }>[] = [];
@@ -154,7 +159,7 @@ export function computeRealizedForPillar(
     .filter(
       (r) =>
         r.kind === pillar &&
-        (r.amount ?? 0) > (r.actualAmount ?? 0),
+        (r.actualAmount ?? 0) <= 0,
     )
     .map((r) => ({ amount: r.amount, kind: r.kind }));
   const groups: FilteredDayGroup<{ tx: FilteredTx }>[] = [];

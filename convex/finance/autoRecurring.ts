@@ -133,6 +133,32 @@ export const processRecurringDueDates = internalMutation({
       // still fire).
       if (existing.some((tx) => tx.deletedAt === undefined)) continue;
 
+      // ── Orphan adoption for monthly+ frequencies ──────────────
+      // If no non-deleted transaction with this recurringId exists,
+      // check for a manual transaction with the same account+category
+      // in the month (no recurringId set). Adopt it by setting
+      // recurringId so future dedup works and no duplicate is created.
+      if (!isSubMonthly) {
+        const monthByAccount = await ctx.db
+          .query("finance_transactions")
+          .withIndex("by_account_day", (q) =>
+            q.eq("accountId", r.accountId)
+             .gte("dayKey", `${dayKey.slice(0, 7)}-01`)
+             .lte("dayKey", `${dayKey.slice(0, 7)}-31`))
+          .collect();
+        const orphan = monthByAccount.find(
+          (tx) =>
+            tx.categoryId === r.categoryId &&
+            tx.userId === r.userId &&
+            tx.deletedAt === undefined &&
+            tx.recurringId === undefined,
+        );
+        if (orphan) {
+          await ctx.db.patch(orphan._id, { recurringId: r._id, updatedAt: now });
+          continue;
+        }
+      }
+
       // ── Loan-specific: prorated first installment ───────────────
       // If the recurring is linked to a loan and the first installment
       // has not yet been consumed, write the prorated amount and
