@@ -2,13 +2,13 @@ import { useViewer } from '@/shared/hooks/useViewer';
 import { useFontScale } from '@/shared/hooks';
 import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
-import { Body, Button, Caption, EmptyState, Micro } from '@/shared/ui/components';
+import { Body, Button, Caption, EmptyState, IconButton, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import React, { useCallback, useRef, useState } from 'react';
-import { GripVertical, Pencil, Share2 } from 'lucide-react-native';
+import { ArrowDownWideNarrow, ArrowUpWideNarrow, GripVertical, Pencil, Share2 } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
@@ -192,6 +192,16 @@ export function AccountsScreen() {
     [setAccountOrder],
   );
 
+  const sortAccounts = useCallback(
+    (direction: 'high' | 'low') => {
+      const sorted = [...accounts].sort((a, b) =>
+        direction === 'high' ? (b.balance ?? 0) - (a.balance ?? 0) : (a.balance ?? 0) - (b.balance ?? 0),
+      );
+      setAccountOrder(sorted.map((a) => a.accountId));
+    },
+    [accounts, setAccountOrder],
+  );
+
   if (isLoading) {
     return (
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
@@ -207,7 +217,21 @@ export function AccountsScreen() {
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
         <View style={styles.sectionHeader}>
           <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
-          <Button label={`+ ${t('finance.add_account')}`} variant="secondary" fullWidth={false} onPress={openAccountModal} />
+          <View style={{ flexDirection: 'row', gap: 4 }}>
+            <IconButton
+              icon={<ArrowDownWideNarrow size={14} />}
+              tone="neutral"
+              onPress={() => sortAccounts('high')}
+              accessibilityLabel={t('finance.sort_balance_high')}
+            />
+            <IconButton
+              icon={<ArrowUpWideNarrow size={14} />}
+              tone="neutral"
+              onPress={() => sortAccounts('low')}
+              accessibilityLabel={t('finance.sort_balance_low')}
+            />
+            <Button label={`+ ${t('finance.add_account')}`} variant="secondary" fullWidth={false} onPress={openAccountModal} />
+          </View>
         </View>
 
         {accounts.length === 0 && (

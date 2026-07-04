@@ -3,11 +3,11 @@ import { Screen } from '@/shared/ui/layout';
 import { useFontScale } from '@/shared/hooks';
 import { useTheme } from '@/shared/ui/theme';
 import { t } from '@/i18n';
-import { Body, Button, EmptyState } from '@/shared/ui/components';
+import { Body, Button, EmptyState, IconButton } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { useViewer } from '@/shared/hooks/useViewer';
 import { useRouter } from 'expo-router';
-import { GripVertical, Pencil } from 'lucide-react-native';
+import { ArrowDownWideNarrow, ArrowUpWideNarrow, GripVertical, Pencil } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -461,6 +461,22 @@ export function RecurrentesScreen() {
     [setPlanningOrder],
   );
 
+  const sortPlanning = useCallback(
+    (direction: 'high' | 'low') => {
+      const sorted = [...baseList].sort((a, b) => {
+        const aVal = a.type === 'loan' ? (a.loan?.currentInstallment ?? 0) : (a.recurring?.amount ?? 0);
+        const bVal = b.type === 'loan' ? (b.loan?.currentInstallment ?? 0) : (b.recurring?.amount ?? 0);
+        return direction === 'high' ? bVal - aVal : aVal - bVal;
+      });
+      setPlanningOrder(
+        sorted.map((item) =>
+          item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`,
+        ),
+      );
+    },
+    [baseList, setPlanningOrder],
+  );
+
   if (isLoading) {
     return (
       <Screen scrollable safeAreaEdges={['left', 'right']}>
@@ -475,7 +491,19 @@ export function RecurrentesScreen() {
 
   return (
     <Screen scrollable safeAreaEdges={['left', 'right']}>
-      <View style={{ marginTop: 16, paddingHorizontal: 20, marginBottom: 10, flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+      <View style={{ marginTop: 16, paddingHorizontal: 20, marginBottom: 10, flexDirection: 'row', justifyContent: 'flex-end', gap: 4 }}>
+        <IconButton
+          icon={<ArrowDownWideNarrow size={14} />}
+          tone="neutral"
+          onPress={() => sortPlanning('high')}
+          accessibilityLabel={t('finance.sort_amount_high')}
+        />
+        <IconButton
+          icon={<ArrowUpWideNarrow size={14} />}
+          tone="neutral"
+          onPress={() => sortPlanning('low')}
+          accessibilityLabel={t('finance.sort_amount_low')}
+        />
         <Button label={t('finance.add_recurring_button')} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
         <Button label={t('finance.add_loan_button')} variant="secondary" fullWidth={false} onPress={openLoanModal} />
       </View>
