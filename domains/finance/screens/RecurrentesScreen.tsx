@@ -1,18 +1,18 @@
+import { t } from '@/i18n';
+import { useFontScale } from '@/shared/hooks';
+import { useViewer } from '@/shared/hooks/useViewer';
+import { Body, EmptyState, IconButton } from '@/shared/ui/components';
+import { DataCard } from '@/shared/ui/components/DataCard';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
-import { useFontScale } from '@/shared/hooks';
 import { useTheme } from '@/shared/ui/theme';
-import { t } from '@/i18n';
-import { Body, Button, EmptyState, IconButton } from '@/shared/ui/components';
-import { DataCard } from '@/shared/ui/components/DataCard';
-import { useViewer } from '@/shared/hooks/useViewer';
 import { useRouter } from 'expo-router';
 import { ArrowDownWideNarrow, ArrowUpWideNarrow, GripVertical, Pencil } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { LoanFormModal, RecurringFormModal } from '../components/forms';
+import { LoanFormModal, RecurringFormModal, RecurringsScreenFab } from '../components';
 import { useFinancePlanningData, useRecurringForm } from '../hooks';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { useMmkvOrder } from '../hooks/useMmkvOrder';
@@ -504,8 +504,6 @@ export function RecurrentesScreen() {
           onPress={() => sortPlanning('low')}
           accessibilityLabel={t('finance.sort_amount_low')}
         />
-        <Button label={t('finance.add_recurring_button')} variant="secondary" fullWidth={false} onPress={openRecurringModal} />
-        <Button label={t('finance.add_loan_button')} variant="secondary" fullWidth={false} onPress={openLoanModal} />
       </View>
 
       {!hasAnyItems && (
@@ -582,6 +580,11 @@ export function RecurrentesScreen() {
           color: category.color,
         }))}
         initialInstallment={editingLoanInstallment}
+      />
+
+      <RecurringsScreenFab
+        onAddRecurring={openRecurringModal}
+        onAddLoan={openLoanModal}
       />
     </Screen>
   );

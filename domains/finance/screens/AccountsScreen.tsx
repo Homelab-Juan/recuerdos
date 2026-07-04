@@ -1,18 +1,17 @@
-import { useViewer } from '@/shared/hooks/useViewer';
-import { useFontScale } from '@/shared/hooks';
 import { t } from '@/i18n';
-import { api } from '@/lib/convex/queries';
-import { Body, Button, Caption, EmptyState, IconButton, Micro } from '@/shared/ui/components';
+import { useFontScale } from '@/shared/hooks';
+import { useViewer } from '@/shared/hooks/useViewer';
+import { Body, Caption, EmptyState, IconButton } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
-import React, { useCallback, useRef, useState } from 'react';
 import { ArrowDownWideNarrow, ArrowUpWideNarrow, GripVertical, Pencil, Share2 } from 'lucide-react-native';
+import React, { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { AccountFormModal, ShareAccountModal } from '../components/forms';
+import { AccountFormModal, AccountScreenFab, ShareAccountModal } from '../components';
 import { useAccountForm, useFinanceAccountsData } from '../hooks';
 import { useMmkvOrder } from '../hooks/useMmkvOrder';
 import { formatFinanceAmount } from '../utils';
@@ -229,7 +228,6 @@ export function AccountsScreen() {
               onPress={() => sortAccounts('low')}
               accessibilityLabel={t('finance.sort_balance_low')}
             />
-            <Button label={`+ ${t('finance.add_account')}`} variant="secondary" fullWidth={false} onPress={openAccountModal} />
           </View>
         </View>
 
@@ -281,6 +279,8 @@ export function AccountsScreen() {
         onClose={closeShareModal}
         account={shareTarget ? { id: shareTarget.accountId, name: shareTarget.name } : null}
       />
+
+      <AccountScreenFab onPress={openAccountModal} />
     </>
   );
 }
