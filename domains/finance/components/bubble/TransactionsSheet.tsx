@@ -276,13 +276,18 @@ export function TransactionsSheet({
       // on leaf-tapped categories that have both income and
       // expense items to show only the matching side.)
       if (pillar && r.kind !== pillar) return false;
+      // Match the engine's materializedByRecurring semantics: only
+      // include recurrings with NO materialized transaction this
+      // month. actualAmount > 0 means the cron or user already
+      // created a transaction — budget variance (spending less
+      // than budgeted) is not "pending."
       const actual = r.actualAmount ?? 0;
-      const expected = r.amount;
-      return expected > actual;
+      if (actual > 0) return false;
+      return (r.amount ?? 0) > 0;
     }).map((r: any) => ({
       recurringId: r.recurringId,
       name: r.name,
-      amount: r.amount - (r.actualAmount ?? 0),
+      amount: r.amount,
       actualAmount: r.actualAmount ?? 0,
       dayOfMonth: r.dayOfMonth,
       frequency: r.frequency,
@@ -525,7 +530,7 @@ function PendingRecurringRow({
   isActionable: boolean;
 }) {
   const isIncome = item.kind === 'income';
-  const pendingAmount = item.amount;
+  const pendingAmount = item.amount - item.actualAmount;
 
   const freq = item.frequency ?? 'monthly';
   let freqLabel = t('finance.frequency_monthly');
