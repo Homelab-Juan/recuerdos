@@ -491,7 +491,7 @@ export function RecurrentesScreen() {
 
   return (
     <Screen scrollable safeAreaEdges={['left', 'right']}>
-      <View style={{ marginTop: 16, paddingHorizontal: 20, marginBottom: 10, flexDirection: 'row', justifyContent: 'flex-end', gap: 4 }}>
+      <View style={{ marginTop: 16, paddingHorizontal: 20, marginBottom: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
         <IconButton
           icon={<ArrowDownWideNarrow size={14} />}
           tone="neutral"

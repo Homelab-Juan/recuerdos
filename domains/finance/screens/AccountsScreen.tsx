@@ -216,8 +216,7 @@ export function AccountsScreen() {
     <>
       <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
         <View style={styles.sectionHeader}>
-          <Micro color="subtext" style={styles.sectionTitle}>{t('finance.my_accounts').toUpperCase()}</Micro>
-          <View style={{ flexDirection: 'row', gap: 4 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
             <IconButton
               icon={<ArrowDownWideNarrow size={14} />}
               tone="neutral"
