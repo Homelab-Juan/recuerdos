@@ -6,29 +6,17 @@ import { api, type Id } from '@/lib/convex/queries';
 import type { FinanceAccount } from '../types/finance.types';
 import { useFinanceScope } from './useFinanceScope';
 
-export type FinanceGrantRoot = {
-  domainId: 'finance';
-  entityType: 'account';
-  entityId: Id<'finance_accounts'>;
-};
-
 export type FinanceGrantListItem = {
-  grantId: Id<'social_share_grants'>;
+  grantId: Id<'social_share_grants'> | Id<'social_grants'>;
   ownerId: Id<'users'>;
   granterId: Id<'users'>;
   granteeId: Id<'users'>;
-  root: FinanceGrantRoot;
-  isActive: true;
+  entityType: string;
+  entityId: string;
+  permissions: string[];
+  isActive: boolean;
   grantedAt: number;
 };
-
-function buildGrantRoot(accountId: Id<'finance_accounts'>): FinanceGrantRoot {
-  return {
-    domainId: 'finance',
-    entityType: 'account',
-    entityId: accountId,
-  };
-}
 
 export function useVisibleAccounts() {
   const { getScopeQueryParams } = useFinanceScope();
@@ -55,11 +43,12 @@ export function useSharedAccounts() {
 export function useGrantsForAccount(accountId: Id<'finance_accounts'>) {
   const queryArgs = useMemo(
     () => ({
-      root: buildGrantRoot(accountId),
+      entityType: 'account' as const,
+      entityId: accountId,
     }),
     [accountId],
   );
-  const grants = useCachedQuery(api['social/grants'].listGrantsForFinanceEntity, queryArgs);
+  const grants = useCachedQuery(api['social/grants'].listGrants, queryArgs);
 
   return {
     grants: (grants ?? []) as FinanceGrantListItem[],
@@ -68,7 +57,7 @@ export function useGrantsForAccount(accountId: Id<'finance_accounts'>) {
 }
 
 export function useMyIssuedGrants() {
-  const grants = useCachedQuery(api['social/grants'].listGrantsCreatedByUser, {});
+  const grants = useCachedQuery(api['social/grants'].listGrants, {});
 
   return {
     grants: (grants ?? []) as FinanceGrantListItem[],
@@ -79,7 +68,7 @@ export function useMyIssuedGrants() {
 // ── Entity visibility check ────────────────────────────────────────────
 
 export type CascadeSourceInfo = {
-  grantId: Id<'social_share_grants'>;
+  grantId: Id<'social_share_grants'> | Id<'social_grants'>;
   rootEntityType: string;
   rootEntityId: string;
   rootEntityName: string;

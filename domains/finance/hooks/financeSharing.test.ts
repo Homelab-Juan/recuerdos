@@ -24,7 +24,6 @@ describe('finance sharing hooks', () => {
     const content = fs.readFileSync(path.join(HOOKS_DIR, 'useFinanceSharing.ts'), 'utf-8');
 
     expect(content).toContain("api['finance/visibility'].listVisibleAccounts");
-    expect(content).toContain("api['social/grants'].listGrantsForFinanceEntity");
-    expect(content).toContain("api['social/grants'].listGrantsCreatedByUser");
+    expect(content).toContain("api['social/grants'].listGrants");
   });
 });

@@ -13,12 +13,6 @@ type UseShareAccountModalArgs = {
   visible: boolean;
 };
 
-type FinanceGrantRoot = {
-  domainId: 'finance';
-  entityType: 'account';
-  entityId: Id<'finance_accounts'>;
-};
-
 export type FriendRow = {
   friendUserId: Id<'users'>;
   name: string | null;
@@ -34,24 +28,16 @@ export type UseShareAccountModalReturn = {
   granteeNames: Record<string, string | null>;
   isLoading: boolean;
   isSubmitting: boolean;
-  revokingGrantId: Id<'social_share_grants'> | null;
+  revokingGrantId: Id<'social_share_grants'> | Id<'social_grants'> | null;
   validationError: string | null;
   actionError: string | null;
   submitGrant: () => Promise<boolean>;
-  revokeGrant: (grantId: Id<'social_share_grants'>) => Promise<void>;
+  revokeGrant: (grantId: Id<'social_share_grants'> | Id<'social_grants'>) => Promise<void>;
   clearMessages: () => void;
   reset: () => void;
   entityVisibility: FriendVisibilityInfo[];
   friendVisibilityMap: Record<string, FriendVisibilityInfo>;
 };
-
-function buildGrantRoot(accountId: Id<'finance_accounts'>): FinanceGrantRoot {
-  return {
-    domainId: 'finance',
-    entityType: 'account',
-    entityId: accountId,
-  };
-}
 
 function extractErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim().length > 0) {
@@ -66,17 +52,17 @@ export function useShareAccountModal({ accountId, visible }: UseShareAccountModa
   const [validationError, setValidationError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [revokingGrantId, setRevokingGrantId] = useState<Id<'social_share_grants'> | null>(null);
+  const [revokingGrantId, setRevokingGrantId] = useState<Id<'social_share_grants'> | Id<'social_grants'> | null>(null);
 
-  const createGrantMutation = useConvexMutation(api['social/grants'].createFinanceGrant);
-  const revokeGrantMutation = useConvexMutation(api['social/revocations'].revokeGrant);
+  const createGrantMutation = useConvexMutation(api['social/grants'].createGrant);
+  const revokeGrantMutation = useConvexMutation(api['social/grants'].revokeGrant);
 
   const queryArgs = useMemo(
-    () => ({ root: buildGrantRoot(accountId) }),
+    () => ({ entityType: 'account', entityId: accountId }),
     [accountId],
   );
   const grants = useCachedQuery(
-    api['social/grants'].listGrantsForFinanceEntity,
+    api['social/grants'].listGrants,
     visible ? queryArgs : 'skip',
   );
 
@@ -106,7 +92,7 @@ export function useShareAccountModal({ accountId, visible }: UseShareAccountModa
 
   const granteeProfiles = useCachedQuery(
     api.users.getUsersPublicProfiles,
-    visible && granteeIds.length > 0 ? { userIds: granteeIds } : 'skip',
+    visible && granteeIds.length > 0 ? { userIds: granteeIds as Id<'users'>[] } : 'skip',
   );
 
   const friends = useMemo<FriendRow[]>(() => {
@@ -167,8 +153,10 @@ export function useShareAccountModal({ accountId, visible }: UseShareAccountModa
 
     try {
       await createGrantMutation({
+        granteeType: 'user',
         granteeId: selectedFriendId,
-        root: buildGrantRoot(accountId),
+        entityType: 'account',
+        entityId: accountId,
       });
       setSelectedFriendId(null);
       return true;
@@ -181,15 +169,12 @@ export function useShareAccountModal({ accountId, visible }: UseShareAccountModa
   }, [accountId, createGrantMutation, selectedFriendId]);
 
   const revokeGrant = useCallback(
-    async (grantId: Id<'social_share_grants'>) => {
+    async (grantId: Id<'social_share_grants'> | Id<'social_grants'>) => {
       setActionError(null);
       setRevokingGrantId(grantId);
 
       try {
-        await revokeGrantMutation({
-          grantTable: 'social_share_grants',
-          grantId,
-        });
+        await revokeGrantMutation({ grantId });
       } catch (error) {
         setActionError(extractErrorMessage(error, t('finance.share_revoke_failed')));
       } finally {
