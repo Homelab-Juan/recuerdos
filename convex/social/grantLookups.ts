@@ -157,26 +157,26 @@ export async function findGroupGrants(
     return [];
   }
 
-  // Create a set of groupIds for O(1) membership checks
-  const groupIdSet = new Set(memberships.map((m) => m.groupId.toString()));
-
-  // Instead of per-group queries (N+1 pattern), load grants and filter in-memory.
-  // This trades a potentially larger result set for fewer database queries.
-  // Load more grants to increase likelihood of finding matches across all user's groups.
-  const allGrants = await ctx.db
-    .query("social_group_grants")
-    .order("desc")
-    .take(LOOKUP_LIMIT * 10);
+  // Query per group using the existing `by_group` index instead of
+  // scanning the last 1000 grants in-memory. While this is N+1 queries,
+  // each query is bounded (LOOKUP_LIMIT) and users typically belong to
+  // 0-5 groups — far fewer than the 1000-row full scan it replaces.
+  const groupIds = memberships.map((m) => m.groupId);
+  const grantBatches = await Promise.all(
+    groupIds.map((groupId) =>
+      ctx.db
+        .query("social_group_grants")
+        .withIndex("by_group", (q: any) => q.eq("groupId", groupId))
+        .take(LOOKUP_LIMIT),
+    ),
+  );
+  const allGrants = grantBatches.flat();
 
   const grantsById = new Map<string, GroupResolvedGrant>();
 
   for (const grant of allGrants) {
-    // Only consider grants for groups user is a member of
-    if (!groupIdSet.has(grant.groupId.toString())) {
-      continue;
-    }
-
     // Only consider grants matching the requested root scope
+    // (grants are already scoped to user's groups via per-group index queries)
     if (!matchesGroupGrantScope(grant, request.root)) {
       continue;
     }

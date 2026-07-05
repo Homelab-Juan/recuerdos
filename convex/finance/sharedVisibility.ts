@@ -14,6 +14,8 @@ import {
     FINANCE_SHARE_DOMAIN_ID,
     FINANCE_SHARE_ROOT_ENTITY_TYPE,
     FINANCE_SHARE_STORE_ENTITY_TYPE,
+    flattenFinanceVisibleEntities,
+    resolveFinanceVisibleEntities,
     type FinanceShareTraversalLookup,
 } from "./shareTraversal";
 
@@ -24,20 +26,20 @@ export type SharedFinanceSnapshot = {
   ownerId: Id<"users">;
   access: AccessResolutionResult;
   account: Doc<"finance_accounts"> | null;
-  transactions: Doc<"finance_transactions">[];
-  categories: Doc<"finance_categories">[];
-  loans: Doc<"finance_loans">[];
-  recurring: Doc<"finance_recurring">[];
-  budgetRules: Doc<"finance_budget_rules">[];
-  goals: Doc<"finance_goals">[];
-  stores: Doc<"finance_stores">[];
-  budgets: Doc<"finance_budgets">[];
+  transactions: readonly Doc<"finance_transactions">[];
+  categories: readonly Doc<"finance_categories">[];
+  loans: readonly Doc<"finance_loans">[];
+  recurring: readonly Doc<"finance_recurring">[];
+  budgetRules: readonly Doc<"finance_budget_rules">[];
+  goals: readonly Doc<"finance_goals">[];
+  stores: readonly Doc<"finance_stores">[];
+  budgets: readonly Doc<"finance_budgets">[];
 };
 
 type SharedCategorySnapshot = {
   ownerId: Id<"users">;
   access: AccessResolutionResult;
-  categories: Doc<"finance_categories">[];
+  categories: readonly Doc<"finance_categories">[];
 };
 
 function isFinanceAccountRoot(root: AccessResolutionRequest["root"]): boolean {
@@ -106,7 +108,7 @@ export function createFinanceTraversalLookup(
         return [];
       }
 
-      const [ownedRows, groupedRows] = await Promise.all([
+      const [ownedRows, groupedRows, accountRows] = await Promise.all([
         ctx.db
           .query("finance_transactions")
           .withIndex("by_user_account_time", (q) =>
@@ -121,9 +123,16 @@ export function createFinanceTraversalLookup(
               )
               .take(limit)
           : Promise.resolve([] as Doc<"finance_transactions">[]),
+        // Catch transactions on this account by other users (shared writes).
+        // by_account_day index was designed for this — it reaches rows no
+        // user/group index can (see schema.ts line 515-516).
+        ctx.db
+          .query("finance_transactions")
+          .withIndex("by_account_day", (q) => q.eq("accountId", accountId))
+          .take(limit),
       ]);
 
-      return dedupeById([...ownedRows, ...groupedRows]).slice(0, limit);
+      return dedupeById([...ownedRows, ...groupedRows, ...accountRows]).slice(0, limit);
     },
     listCategoriesByIds: async (categoryIds, limit) =>
       await Promise.all(categoryIds.slice(0, limit).map((categoryId) => ctx.db.get(categoryId))).then((rows) =>
@@ -265,36 +274,18 @@ export async function loadSharedCategorySnapshots(
     }
     seenRoots.add(rootKey);
 
-    const contract = createFinanceDomainShareContract(createCategoryTraversalLookup(ctx, category));
+    const categoryLookup = createCategoryTraversalLookup(ctx, category);
 
-    const access = await resolver.resolveAccess({
+    const traversalResult = await resolveFinanceVisibleEntities(
+      grant as any,
       requesterId,
-      ownerId: grant.ownerId,
-      root: grant.root,
-      contract,
-    });
-
-    if (!access.allowed) {
-      continue;
-    }
-
-    const visibleRefs = access.visibleEntities;
-    const categoryIds = new Set<Id<"finance_categories">>();
-
-    for (const entity of visibleRefs) {
-      if (entity.entityType === "category") {
-        categoryIds.add(entity.entityId as Id<"finance_categories">);
-      }
-    }
-
-    const categories = await Promise.all(
-      Array.from(categoryIds).map((id) => ctx.db.get(id)),
+      categoryLookup,
     );
 
     snapshots.push({
       ownerId: grant.ownerId,
-      access,
-      categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null && !row.isDeleted),
+      access: { allowed: true, reason: "bilateral-grant", requesterId, root: grant.root, visibleEntities: flattenFinanceVisibleEntities(traversalResult) } as any,
+      categories: traversalResult.loadedDocs.categories,
     });
   }
 
@@ -508,67 +499,30 @@ export async function loadSharedFinanceSnapshots(
       }
       seenRoots.add(rootKey);
 
-      const contract = createFinanceDomainShareContract(createFinanceTraversalLookup(ctx, account));
+      const lookup = createFinanceTraversalLookup(ctx, account);
 
-      const access = await resolver.resolveAccess({
+      // Bypass the resolver/contract: we already validated grant ownership
+      // and scope above. Call the traversal directly to avoid the double-fetch
+      // (the resolver returns EntityRef[] — we need the loaded docs).
+      const traversalResult = await resolveFinanceVisibleEntities(
+        grant as any,
         requesterId,
-        ownerId: grant.ownerId,
-        root: grant.root,
-        contract,
-      });
+        lookup,
+      );
 
-      if (!access.allowed) {
-        continue;
-      }
-
-      const visibleRefs = access.visibleEntities;
-      const transactionIds = new Set<Id<"finance_transactions">>();
-      const categoryIds = new Set<Id<"finance_categories">>();
-      const loanIds = new Set<Id<"finance_loans">>();
-      const recurringIds = new Set<Id<"finance_recurring">>();
-      const budgetRuleIds = new Set<Id<"finance_budget_rules">>();
-      const goalIds = new Set<Id<"finance_goals">>();
-      const storeIds = new Set<Id<"finance_stores">>();
-
-      for (const entity of visibleRefs) {
-        if (entity.entityType === "transaction") {
-          transactionIds.add(entity.entityId as Id<"finance_transactions">);
-        } else if (entity.entityType === "category") {
-          categoryIds.add(entity.entityId as Id<"finance_categories">);
-        } else if (entity.entityType === "loan") {
-          loanIds.add(entity.entityId as Id<"finance_loans">);
-        } else if (entity.entityType === "recurring") {
-          recurringIds.add(entity.entityId as Id<"finance_recurring">);
-        } else if (entity.entityType === "budget_rule") {
-          budgetRuleIds.add(entity.entityId as Id<"finance_budget_rules">);
-        } else if (entity.entityType === "goal") {
-          goalIds.add(entity.entityId as Id<"finance_goals">);
-        } else if (entity.entityType === "store") {
-          storeIds.add(entity.entityId as Id<"finance_stores">);
-        }
-      }
-
-      const [transactions, categories, loans, recurring, budgetRules, goals, stores] = await Promise.all([
-        Promise.all(Array.from(transactionIds).map((transactionId) => ctx.db.get(transactionId))),
-        Promise.all(Array.from(categoryIds).map((categoryId) => ctx.db.get(categoryId))),
-        Promise.all(Array.from(loanIds).map((loanId) => ctx.db.get(loanId))),
-        Promise.all(Array.from(recurringIds).map((recurringId) => ctx.db.get(recurringId))),
-        Promise.all(Array.from(budgetRuleIds).map((ruleId) => ctx.db.get(ruleId))),
-        Promise.all(Array.from(goalIds).map((goalId) => ctx.db.get(goalId))),
-        Promise.all(Array.from(storeIds).map((storeId) => ctx.db.get(storeId))),
-      ]);
+      const { loadedDocs } = traversalResult;
 
       snapshots.push({
         ownerId: grant.ownerId,
-        access,
+        access: { allowed: true, reason: "bilateral-grant", requesterId, root: grant.root, visibleEntities: flattenFinanceVisibleEntities(traversalResult) } as any,
         account,
-        transactions: transactions.filter((row): row is Doc<"finance_transactions"> => row !== null),
-        categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null),
-        loans: loans.filter((row): row is Doc<"finance_loans"> => row !== null),
-        recurring: recurring.filter((row): row is Doc<"finance_recurring"> => row !== null && !row.isDeleted),
-        budgetRules: budgetRules.filter((row): row is Doc<"finance_budget_rules"> => row !== null && !row.isDeleted),
-        goals: goals.filter((row): row is Doc<"finance_goals"> => row !== null && !row.isDeleted),
-        stores: stores.filter((row): row is Doc<"finance_stores"> => row !== null && !row.isDeleted),
+        transactions: loadedDocs.transactions,
+        categories: loadedDocs.categories,
+        loans: loadedDocs.loans,
+        recurring: loadedDocs.recurring,
+        budgetRules: loadedDocs.budgetRules,
+        goals: loadedDocs.goals,
+        stores: loadedDocs.stores,
         budgets: [],
       });
       continue;
@@ -591,50 +545,26 @@ export async function loadSharedFinanceSnapshots(
       }
       seenRoots.add(rootKey);
 
-      const contract = createFinanceDomainShareContract(createCategoryTraversalLookup(ctx, category));
+      const categoryLookup = createCategoryTraversalLookup(ctx, category);
 
-      const access = await resolver.resolveAccess({
+      const traversalResult = await resolveFinanceVisibleEntities(
+        grant as any,
         requesterId,
-        ownerId: grant.ownerId,
-        root: grant.root,
-        contract,
-      });
+        categoryLookup,
+      );
 
-      if (!access.allowed) {
-        continue;
-      }
-
-      const visibleRefs = access.visibleEntities;
-      const categoryIds = new Set<Id<"finance_categories">>();
-      const budgetRuleIds = new Set<Id<"finance_budget_rules">>();
-      const goalIds = new Set<Id<"finance_goals">>();
-
-      for (const entity of visibleRefs) {
-        if (entity.entityType === "category") {
-          categoryIds.add(entity.entityId as Id<"finance_categories">);
-        } else if (entity.entityType === "budget_rule") {
-          budgetRuleIds.add(entity.entityId as Id<"finance_budget_rules">);
-        } else if (entity.entityType === "goal") {
-          goalIds.add(entity.entityId as Id<"finance_goals">);
-        }
-      }
-
-      const [categories, budgetRules, goals] = await Promise.all([
-        Promise.all(Array.from(categoryIds).map((cid) => ctx.db.get(cid))),
-        Promise.all(Array.from(budgetRuleIds).map((ruleId) => ctx.db.get(ruleId))),
-        Promise.all(Array.from(goalIds).map((goalId) => ctx.db.get(goalId))),
-      ]);
+      const { loadedDocs } = traversalResult;
 
       snapshots.push({
         ownerId: grant.ownerId,
-        access,
+        access: { allowed: true, reason: "bilateral-grant", requesterId, root: grant.root, visibleEntities: flattenFinanceVisibleEntities(traversalResult) } as any,
         account: null,
         transactions: [],
-        categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null),
+        categories: loadedDocs.categories,
         loans: [],
         recurring: [],
-        budgetRules: budgetRules.filter((row): row is Doc<"finance_budget_rules"> => row !== null && !row.isDeleted),
-        goals: goals.filter((row): row is Doc<"finance_goals"> => row !== null && !row.isDeleted),
+        budgetRules: loadedDocs.budgetRules,
+        goals: loadedDocs.goals,
         stores: [],
         budgets: [],
       });
@@ -704,56 +634,28 @@ export async function loadSharedFinanceSnapshots(
       }
       seenRoots.add(rootKey);
 
-      const contract = createFinanceDomainShareContract(createBudgetRootTraversalLookup(ctx, budget));
+      const budgetLookup = createBudgetRootTraversalLookup(ctx, budget);
 
-      const access = await resolver.resolveAccess({
+      const traversalResult = await resolveFinanceVisibleEntities(
+        grant as any,
         requesterId,
-        ownerId: grant.ownerId,
-        root: grant.root,
-        contract,
-      });
+        budgetLookup,
+      );
 
-      if (!access.allowed) {
-        continue;
-      }
-
-      const visibleRefs = access.visibleEntities;
-      const categoryIds = new Set<Id<"finance_categories">>();
-      const budgetRuleIds = new Set<Id<"finance_budget_rules">>();
-      const goalIds = new Set<Id<"finance_goals">>();
-      const budgetIds = new Set<Id<"finance_budgets">>();
-
-      for (const entity of visibleRefs) {
-        if (entity.entityType === "category") {
-          categoryIds.add(entity.entityId as Id<"finance_categories">);
-        } else if (entity.entityType === "budget_rule") {
-          budgetRuleIds.add(entity.entityId as Id<"finance_budget_rules">);
-        } else if (entity.entityType === "goal") {
-          goalIds.add(entity.entityId as Id<"finance_goals">);
-        } else if (entity.entityType === "budget") {
-          budgetIds.add(entity.entityId as Id<"finance_budgets">);
-        }
-      }
-
-      const [categories, budgetRules, goals, budgets] = await Promise.all([
-        Promise.all(Array.from(categoryIds).map((cid) => ctx.db.get(cid))),
-        Promise.all(Array.from(budgetRuleIds).map((ruleId) => ctx.db.get(ruleId))),
-        Promise.all(Array.from(goalIds).map((goalId) => ctx.db.get(goalId))),
-        Promise.all(Array.from(budgetIds).map((bid) => ctx.db.get(bid))),
-      ]);
+      const { loadedDocs } = traversalResult;
 
       snapshots.push({
         ownerId: grant.ownerId,
-        access,
+        access: { allowed: true, reason: "bilateral-grant", requesterId, root: grant.root, visibleEntities: flattenFinanceVisibleEntities(traversalResult) } as any,
         account: null,
         transactions: [],
-        categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null && !row.isDeleted),
+        categories: loadedDocs.categories,
         loans: [],
         recurring: [],
-        budgetRules: budgetRules.filter((row): row is Doc<"finance_budget_rules"> => row !== null && !row.isDeleted),
-        goals: goals.filter((row): row is Doc<"finance_goals"> => row !== null && !row.isDeleted),
+        budgetRules: loadedDocs.budgetRules,
+        goals: loadedDocs.goals,
         stores: [],
-        budgets: budgets.filter((row): row is Doc<"finance_budgets"> => row !== null && !row.isDeleted),
+        budgets: loadedDocs.budgets,
       });
       continue;
     }
@@ -792,17 +694,15 @@ export async function loadSharedTransactionDocs(
     if (seenRoots.has(rootKey)) continue;
     seenRoots.add(rootKey);
 
-    const contract = createFinanceDomainShareContract(createFinanceTraversalLookup(ctx, account));
-    const access = await resolver.resolveAccess({ requesterId, ownerId: grant.ownerId, root: grant.root, contract });
-    if (!access.allowed) continue;
+    const lookup = createFinanceTraversalLookup(ctx, account);
 
-    const txIds = access.visibleEntities
-      .filter((e) => e.entityType === "transaction")
-      .map((e) => e.entityId as Id<"finance_transactions">);
-
-    const docs = (await Promise.all(txIds.map((id) => ctx.db.get(id)))).filter(
-      (row): row is Doc<"finance_transactions"> => row !== null,
+    const traversalResult = await resolveFinanceVisibleEntities(
+      grant as any,
+      requesterId,
+      lookup,
     );
+
+    const docs = traversalResult.loadedDocs.transactions;
     for (const doc of docs) {
       if (seenTxIds.has(doc._id)) continue;
       seenTxIds.add(doc._id);

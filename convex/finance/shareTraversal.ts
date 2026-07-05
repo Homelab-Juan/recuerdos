@@ -93,6 +93,17 @@ export interface FinanceShareTraversalOptions {
   maxFanout?: number;
 }
 
+export interface FinanceShareTraversalDocs {
+  transactions: readonly Doc<"finance_transactions">[];
+  categories: readonly Doc<"finance_categories">[];
+  loans: readonly Doc<"finance_loans">[];
+  recurring: readonly Doc<"finance_recurring">[];
+  budgetRules: readonly Doc<"finance_budget_rules">[];
+  goals: readonly Doc<"finance_goals">[];
+  stores: readonly Doc<"finance_stores">[];
+  budgets: readonly Doc<"finance_budgets">[];
+}
+
 export interface FinanceShareTraversalResult {
   account: EntityRef | null;
   transactions: EntityRef[];
@@ -103,6 +114,8 @@ export interface FinanceShareTraversalResult {
   goals: EntityRef[];
   stores: EntityRef[];
   budgets: EntityRef[];
+  /** Docs already fetched during traversal — use these instead of re-fetching. */
+  loadedDocs: FinanceShareTraversalDocs;
 }
 
 function createEntityRef(
@@ -189,6 +202,30 @@ function coerceBudgetRef(budget: Doc<"finance_budgets">): EntityRef {
   return createEntityRef(budget.userId, "budget", budget._id);
 }
 
+function emptyResult(): FinanceShareTraversalResult {
+  return {
+    account: null,
+    transactions: [],
+    categories: [],
+    loans: [],
+    recurring: [],
+    budgetRules: [],
+    goals: [],
+    stores: [],
+    budgets: [],
+    loadedDocs: {
+      transactions: [],
+      categories: [],
+      loans: [],
+      recurring: [],
+      budgetRules: [],
+      goals: [],
+      stores: [],
+      budgets: [],
+    },
+  };
+}
+
 async function resolveCategoryVisibleEntities(
   grant: ResolvedGrant,
   lookup: FinanceShareTraversalLookup,
@@ -198,50 +235,44 @@ async function resolveCategoryVisibleEntities(
   const categoryId = grant.root.entityId as Id<"finance_categories">;
   const category = await lookup.getCategory(categoryId);
   if (!category || category.userId !== grant.ownerId || category.isDeleted) {
-    return {
-      account: null,
-      transactions: [],
-      categories: [],
-      loans: [],
-      recurring: [],
-      budgetRules: [],
-      goals: [],
-      stores: [],
-      budgets: [],
-    };
+    return emptyResult();
   }
 
   const categoryRef = coerceCategoryRef(category);
   const categoryRefs: EntityRef[] = [categoryRef];
+  let allCategoryDocs: Doc<"finance_categories">[] = [category];
+  let allRuleDocs: readonly Doc<"finance_budget_rules">[] = [];
+  let allGoalDocs: readonly Doc<"finance_goals">[] = [];
 
   if (maxDepth >= 1) {
     const childDocs = await lookup.listCategoriesByParentId(category._id, maxFanout);
     for (const child of childDocs) {
       if (!child.isDeleted && child.parentIds?.includes(category._id)) {
         categoryRefs.push(coerceCategoryRef(child));
+        allCategoryDocs.push(child);
       }
     }
   }
 
   if (maxDepth >= 2) {
-    const ruleDocs = await lookup.listBudgetRulesByCategoryIds(
+    allRuleDocs = await lookup.listBudgetRulesByCategoryIds(
       categoryRefs.map((c) => c.entityId as Id<"finance_categories">),
       maxFanout,
     );
-    const ruleRefs = ruleDocs
+    const ruleRefs = allRuleDocs
       .filter((r) => !r.isDeleted)
       .slice(0, maxFanout)
       .map(coerceBudgetRuleRef);
     const goalIds = new Set<Id<"finance_goals">>();
-    for (const r of ruleDocs) {
+    for (const r of allRuleDocs) {
       if (!r.isDeleted && r.kind === "goal" && r.goalId) {
         goalIds.add(r.goalId);
       }
     }
-    const goalDocs = goalIds.size > 0
+    allGoalDocs = goalIds.size > 0
       ? await lookup.listGoalsByIds(Array.from(goalIds), maxFanout)
       : [];
-    const goalRefs = goalDocs
+    const goalRefs = allGoalDocs
       .filter((g) => !g.isDeleted)
       .slice(0, maxFanout)
       .map(coerceGoalRef);
@@ -256,6 +287,16 @@ async function resolveCategoryVisibleEntities(
       goals: dedupeRefs(goalRefs),
       stores: [],
       budgets: [],
+      loadedDocs: {
+        transactions: [],
+        categories: allCategoryDocs.filter((c) => !c.isDeleted),
+        loans: [],
+        recurring: [],
+        budgetRules: allRuleDocs.filter((r) => !r.isDeleted),
+        goals: allGoalDocs.filter((g) => !g.isDeleted),
+        stores: [],
+        budgets: [],
+      },
     };
   }
 
@@ -269,6 +310,16 @@ async function resolveCategoryVisibleEntities(
       goals: [],
       stores: [],
       budgets: [],
+    loadedDocs: {
+      transactions: [],
+      categories: allCategoryDocs.filter((c) => !c.isDeleted),
+      loans: [],
+      recurring: [],
+      budgetRules: [],
+      goals: [],
+      stores: [],
+      budgets: [],
+    },
     };
   }
 
@@ -279,17 +330,7 @@ async function resolveStoreRootVisibleEntities(
   const storeId = grant.root.entityId as Id<"finance_stores">;
   const store = await lookup.getStore(storeId);
   if (!store || store.userId !== grant.ownerId || store.isDeleted) {
-    return {
-      account: null,
-      transactions: [],
-      categories: [],
-      loans: [],
-      recurring: [],
-      budgetRules: [],
-      goals: [],
-      stores: [],
-      budgets: [],
-    };
+    return emptyResult();
   }
 
   return {
@@ -302,6 +343,16 @@ async function resolveStoreRootVisibleEntities(
     goals: [],
     stores: [coerceStoreRef(store)],
     budgets: [],
+    loadedDocs: {
+      transactions: [],
+      categories: [],
+      loans: [],
+      recurring: [],
+      budgetRules: [],
+      goals: [],
+      stores: [store],
+      budgets: [],
+    },
   };
 }
 
@@ -324,32 +375,12 @@ async function resolveBudgetRootVisibleEntities(
   if (!lookup.getBudget || !lookup.listBudgetRulesByBudgetId) {
     // The lookup doesn't support budgets (older code path).
     // Return an empty result so the contract is at least type-safe.
-    return {
-      account: null,
-      transactions: [],
-      categories: [],
-      loans: [],
-      recurring: [],
-      budgetRules: [],
-      goals: [],
-      stores: [],
-      budgets: [],
-    };
+    return emptyResult();
   }
   const budgetId = grant.root.entityId as Id<"finance_budgets">;
   const budget = await lookup.getBudget(budgetId);
   if (!budget || budget.userId !== grant.ownerId || budget.isDeleted) {
-    return {
-      account: null,
-      transactions: [],
-      categories: [],
-      loans: [],
-      recurring: [],
-      budgetRules: [],
-      goals: [],
-      stores: [],
-      budgets: [],
-    };
+    return emptyResult();
   }
 
   const budgetRef = coerceBudgetRef(budget);
@@ -405,6 +436,16 @@ async function resolveBudgetRootVisibleEntities(
     goals: dedupeRefs(goalRefs),
     stores: [],
     budgets: [budgetRef],
+    loadedDocs: {
+      transactions: [],
+      categories: [],
+      loans: [],
+      recurring: [],
+      budgetRules: ruleDocs.filter((r) => !r.isDeleted && r.isActive),
+      goals: goalDocs.filter((g) => !g.isDeleted),
+      stores: [],
+      budgets: [budget],
+    },
   };
 }
 
@@ -418,17 +459,7 @@ export async function resolveFinanceVisibleEntities(
   const maxFanout = options.maxFanout ?? FINANCE_SHARE_MAX_FANOUT;
 
   if (!grant.isActive || maxDepth < 0) {
-    return {
-      account: null,
-      transactions: [],
-      categories: [],
-      loans: [],
-      recurring: [],
-      budgetRules: [],
-      goals: [],
-      stores: [],
-      budgets: [],
-    };
+    return emptyResult();
   }
 
   if (isFinanceCategoryRoot(grant.root)) {
@@ -444,33 +475,13 @@ export async function resolveFinanceVisibleEntities(
   }
 
   if (!isFinanceAccountRoot(grant.root)) {
-    return {
-      account: null,
-      transactions: [],
-      categories: [],
-      loans: [],
-      recurring: [],
-      budgetRules: [],
-      goals: [],
-      stores: [],
-      budgets: [],
-    };
+    return emptyResult();
   }
 
   const accountId = grant.root.entityId as Id<"finance_accounts">;
   const account = await lookup.getAccount(accountId);
   if (!account || account.userId !== grant.ownerId || account.isDeleted) {
-    return {
-      account: null,
-      transactions: [],
-      categories: [],
-      loans: [],
-      recurring: [],
-      budgetRules: [],
-      goals: [],
-      stores: [],
-      budgets: [],
-    };
+    return emptyResult();
   }
 
   void requesterId;
@@ -487,6 +498,16 @@ export async function resolveFinanceVisibleEntities(
       goals: [],
       stores: [],
       budgets: [],
+      loadedDocs: {
+        transactions: [],
+        categories: [],
+        loans: [],
+        recurring: [],
+        budgetRules: [],
+        goals: [],
+        stores: [],
+        budgets: [],
+      },
     };
   }
 
@@ -542,6 +563,16 @@ export async function resolveFinanceVisibleEntities(
       goals: [],
       stores: [],
       budgets: [],
+      loadedDocs: {
+        transactions: transactionDocs.filter((t) => !t.deletedAt),
+        categories: [],
+        loans: [],
+        recurring: [],
+        budgetRules: [],
+        goals: [],
+        stores: storeDocs.filter((s) => !s.isDeleted),
+        budgets: [],
+      },
     };
   }
 
@@ -572,6 +603,16 @@ export async function resolveFinanceVisibleEntities(
       goals: [],
       stores: [],
       budgets: [],
+      loadedDocs: {
+        transactions: transactionDocs.filter((t) => !t.deletedAt),
+        categories: categoryDocs.filter((c) => !c.isDeleted),
+        loans: [],
+        recurring: [],
+        budgetRules: [],
+        goals: [],
+        stores: storeDocs.filter((s) => !s.isDeleted),
+        budgets: [],
+      },
     };
   }
 
@@ -672,6 +713,16 @@ export async function resolveFinanceVisibleEntities(
     goals: dedupeRefs(goalRefs),
     stores: dedupeRefs(storeRefs),
     budgets: [],
+    loadedDocs: {
+      transactions: transactionDocs.filter((t) => !t.deletedAt),
+      categories: [...categoryDocs, ...recurringCategoryDocs, ...extraCategoryDocs].filter((c) => !c.isDeleted),
+      loans: loanDocs.filter((l) => !l.isDeleted),
+      recurring: recurringDocs.filter((r) => !r.isDeleted && r.isActive),
+      budgetRules: allRuleDocs.filter((r) => !r.isDeleted),
+      goals: goalDocs.filter((g) => !g.isDeleted),
+      stores: storeDocs.filter((s) => !s.isDeleted),
+      budgets: [],
+    },
   };
 }
 

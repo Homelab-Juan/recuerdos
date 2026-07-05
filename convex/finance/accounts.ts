@@ -145,8 +145,17 @@ export async function getFinanceAccounts(
   userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   existingSharedSnapshots?: SharedFinanceSnapshot[],
+  existingSharedAccountIds?: Id<"finance_accounts">[],
 ): Promise<Doc<"finance_accounts">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
+
+  if (existingSharedAccountIds && normalizedScope.scope !== "shared") {
+    const sharedAccounts = await Promise.all(
+      existingSharedAccountIds.map((id) => ctx.db.get(id)),
+    );
+    const ownedRows = await getOwnedAccounts(ctx, userId, userGroupIds, normalizedScope);
+    return dedupeById([...ownedRows, ...sharedAccounts.filter((a): a is Doc<"finance_accounts"> => a !== null && !a.isDeleted)]);
+  }
 
   if (normalizedScope.scope === "shared") {
     const snapshots = existingSharedSnapshots ?? await loadSharedFinanceSnapshots(ctx, userId, normalizedScope);
@@ -155,44 +164,53 @@ export async function getFinanceAccounts(
 
   const [sharedSnapshots, ownedRows] = await Promise.all([
     existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
-    (async () => {
-      if (normalizedScope.scope === "personal") {
-        return await ctx.db
-          .query("finance_accounts")
-          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS);
-      }
-
-      if (normalizedScope.scope === "group") {
-        await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-        return await ctx.db
-          .query("finance_accounts")
-          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS);
-      }
-
-      const [personalRows, groupedRows] = await Promise.all([
-        ctx.db
-          .query("finance_accounts")
-          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS),
-        Promise.all(
-          userGroupIds.map((groupId) =>
-            ctx.db
-              .query("finance_accounts")
-              .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
-              .take(MAX_SCOPED_QUERY_ROWS),
-          ),
-        ),
-      ]);
-
-      return [...personalRows, ...groupedRows.flat()];
-    })(),
+    getOwnedAccounts(ctx, userId, userGroupIds, normalizedScope),
   ]);
 
   const sharedAccounts = sharedSnapshots.flatMap((s) => (s.account ? [s.account] : []));
   return dedupeById([...ownedRows, ...sharedAccounts]);
 }
+
+/** Extracted helper: loads only the user's own accounts (no shared snapshots). */
+async function getOwnedAccounts(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  userGroupIds: Id<"finance_groups">[],
+  normalizedScope: ScopeArgs,
+): Promise<Doc<"finance_accounts">[]> {
+  if (normalizedScope.scope === "personal") {
+    return await ctx.db
+      .query("finance_accounts")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS);
+  }
+
+  if (normalizedScope.scope === "group") {
+    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
+    return await ctx.db
+      .query("finance_accounts")
+      .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS);
+  }
+
+  const [personalRows, groupedRows] = await Promise.all([
+    ctx.db
+      .query("finance_accounts")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS),
+    Promise.all(
+      userGroupIds.map((groupId) =>
+        ctx.db
+          .query("finance_accounts")
+          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
+          .take(MAX_SCOPED_QUERY_ROWS),
+      ),
+    ),
+  ]);
+
+  return [...personalRows, ...groupedRows.flat()];
+}
+
 
 export const createAccount = mutation({
   args: {

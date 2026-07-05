@@ -169,6 +169,8 @@ async function createTestContext() {
     ownerAAccount,
     ownerBAccount,
     hiddenAccount,
+    ownerACategory,
+    ownerBCategory,
     ownerATransaction,
     ownerBTransaction,
     hiddenTransaction,
@@ -299,6 +301,89 @@ describe("finance visibility queries", () => {
     });
 
     expect(accounts.map((account) => account.id)).toEqual([ownerBAccount]);
+  });
+
+  it("owner sees cross-user transaction created by grantee on the owner's account", async () => {
+    const { t, ownerA, grantee, ownerAAccount, ownerACategory } = await createTestContext();
+    const ownerClient = asUser(t, ownerA);
+    const granteeClient = asUser(t, grantee);
+
+    // Owner A grants access to their account
+    await ownerClient.mutation(api.social.grants.createFinanceGrant, {
+      granteeId: grantee,
+      root: { domainId: "finance", entityType: "account", entityId: ownerAAccount },
+    });
+
+    // Grantee creates a transaction on owner A's account
+    const granteeTx = await t.run(async (ctx) => {
+      return await ctx.db.insert("finance_transactions", {
+        userId: grantee,
+        groupId: undefined,
+        occurredAt: Date.UTC(2026, 0, 10),
+        dayKey: "2026-01-10",
+        accountId: ownerAAccount,
+        categoryId: ownerACategory,
+        amount: 100,
+        kind: "expense",
+        source: "manual",
+        deletedAt: undefined,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+    });
+
+    // Owner A should see the grantee's transaction on their own account
+    const transactions = await ownerClient.query(api.finance.visibility.listVisibleTransactions, {
+      scope: "all",
+    });
+
+    const txIds = transactions.map((tx: any) => tx.id);
+    expect(txIds).toContain(granteeTx);
+  });
+
+  it("grantee sees cross-user transactions on the shared account", async () => {
+    const { t, ownerA, grantee, ownerAAccount, ownerACategory } = await createTestContext();
+    const ownerClient = asUser(t, ownerA);
+    const granteeClient = asUser(t, grantee);
+
+    // Owner A grants access to their account
+    await ownerClient.mutation(api.social.grants.createFinanceGrant, {
+      granteeId: grantee,
+      root: { domainId: "finance", entityType: "account", entityId: ownerAAccount },
+    });
+
+    // Another user (grantee2) creates a transaction on owner A's account
+    const grantee2 = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const grantee2Tx = await t.run(async (ctx) => {
+      return await ctx.db.insert("finance_transactions", {
+        userId: grantee2,
+        groupId: undefined,
+        occurredAt: Date.UTC(2026, 0, 10),
+        dayKey: "2026-01-10",
+        accountId: ownerAAccount,
+        categoryId: ownerACategory,
+        amount: 50,
+        kind: "expense",
+        source: "manual",
+        deletedAt: undefined,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+    });
+
+    // Owner A also grants access to grantee2 (so grantee2 is a fellow grantee)
+    await ownerClient.mutation(api.social.grants.createFinanceGrant, {
+      granteeId: grantee2,
+      root: { domainId: "finance", entityType: "account", entityId: ownerAAccount },
+    });
+
+    // Grantee should see grantee2's transaction on the shared account
+    const transactions = await granteeClient.query(api.finance.visibility.listVisibleTransactions, {
+      scope: "all",
+    });
+
+    const txIds = transactions.map((tx: any) => tx.id);
+    expect(txIds).toContain(grantee2Tx);
   });
 
   it("does not leak hidden owner data in the dashboard", async () => {

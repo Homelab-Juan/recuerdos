@@ -16,11 +16,12 @@ import { getFinanceCategories } from "./categories";
 import { getFinanceLoans } from "./loans";
 import { getFinanceSavings } from "./savings";
 import { getUserGroupIds, matchesScope, type ScopeArgs } from "./scope";
-import { createFinanceDomainShareContract } from "./shareContract";
 import {
     FINANCE_SHARE_DOMAIN_ID,
     FINANCE_SHARE_ROOT_ENTITY_TYPE,
     FINANCE_SHARE_STORE_ENTITY_TYPE,
+    flattenFinanceVisibleEntities,
+    resolveFinanceVisibleEntities,
     type FinanceShareTraversalLookup,
 } from "./shareTraversal";
 import {
@@ -29,6 +30,7 @@ import {
     listFinanceTransactionsInMonth,
     listSharedFinanceTransactions,
 } from "./transactionHelpers";
+import { loadSharedTransactionDocs } from "./sharedVisibility";
 import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 
 const MAX_VISIBLE_ROWS = 300;
@@ -48,11 +50,11 @@ type SharedEntitySnapshot = {
   ownerId: Id<"users">;
   access: AccessResolutionResult;
   account: Doc<"finance_accounts">;
-  transactions: Doc<"finance_transactions">[];
-  categories: Doc<"finance_categories">[];
-  loans: Doc<"finance_loans">[];
-  recurring: Doc<"finance_recurring">[];
-  stores: Doc<"finance_stores">[];
+  transactions: readonly Doc<"finance_transactions">[];
+  categories: readonly Doc<"finance_categories">[];
+  loans: readonly Doc<"finance_loans">[];
+  recurring: readonly Doc<"finance_recurring">[];
+  stores: readonly Doc<"finance_stores">[];
 };
 
 function isFinanceAccountRoot(root: AccessResolutionRequest["root"]): boolean {
@@ -303,57 +305,25 @@ async function loadSharedSnapshots(
     }
     seenRoots.add(rootKey);
 
-    const contract = createFinanceDomainShareContract(createFinanceTraversalLookup(ctx, account));
+    const lookup = createFinanceTraversalLookup(ctx, account);
 
-    const access = await resolver.resolveAccess({
+    const traversalResult = await resolveFinanceVisibleEntities(
+      grant as any,
       requesterId,
-      ownerId: grant.ownerId,
-      root: grant.root,
-      contract,
-    });
+      lookup,
+    );
 
-    if (!access.allowed) {
-      continue;
-    }
-
-    const visibleRefs = access.visibleEntities;
-    const transactionIds = new Set<Id<"finance_transactions">>();
-    const categoryIds = new Set<Id<"finance_categories">>();
-    const loanIds = new Set<Id<"finance_loans">>();
-    const recurringIds = new Set<Id<"finance_recurring">>();
-    const storeIds = new Set<Id<"finance_stores">>();
-
-    for (const entity of visibleRefs) {
-      if (entity.entityType === "transaction") {
-        transactionIds.add(entity.entityId as Id<"finance_transactions">);
-      } else if (entity.entityType === "category") {
-        categoryIds.add(entity.entityId as Id<"finance_categories">);
-      } else if (entity.entityType === "loan") {
-        loanIds.add(entity.entityId as Id<"finance_loans">);
-      } else if (entity.entityType === "recurring") {
-        recurringIds.add(entity.entityId as Id<"finance_recurring">);
-      } else if (entity.entityType === "store") {
-        storeIds.add(entity.entityId as Id<"finance_stores">);
-      }
-    }
-
-    const [transactions, categories, loans, recurring, stores] = await Promise.all([
-      Promise.all(Array.from(transactionIds).map((transactionId) => ctx.db.get(transactionId))),
-      Promise.all(Array.from(categoryIds).map((categoryId) => ctx.db.get(categoryId))),
-      Promise.all(Array.from(loanIds).map((loanId) => ctx.db.get(loanId))),
-      Promise.all(Array.from(recurringIds).map((recurringId) => ctx.db.get(recurringId))),
-      Promise.all(Array.from(storeIds).map((storeId) => ctx.db.get(storeId))),
-    ]);
+    const { loadedDocs } = traversalResult;
 
     snapshots.push({
       ownerId: grant.ownerId,
-      access,
+      access: { allowed: true, reason: "bilateral-grant", requesterId, root: grant.root, visibleEntities: flattenFinanceVisibleEntities(traversalResult) } as any,
       account,
-      transactions: transactions.filter((row): row is Doc<"finance_transactions"> => row !== null),
-      categories: categories.filter((row): row is Doc<"finance_categories"> => row !== null),
-      loans: loans.filter((row): row is Doc<"finance_loans"> => row !== null),
-      recurring: recurring.filter((row): row is Doc<"finance_recurring"> => row !== null && !row.isDeleted),
-      stores: stores.filter((row): row is Doc<"finance_stores"> => row !== null && !row.isDeleted),
+      transactions: loadedDocs.transactions,
+      categories: loadedDocs.categories,
+      loans: loadedDocs.loans,
+      recurring: loadedDocs.recurring,
+      stores: loadedDocs.stores,
     });
   }
 
@@ -579,8 +549,8 @@ export const listVisibleTransactions = query({
     const ownedTransactions = args.monthKey
       ? await listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey)
       : await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
-    const sharedSnapshots = await loadSharedSnapshots(ctx, userId, scopeArgs);
-    const sharedParentDocs = collectSharedDocs(sharedSnapshots, (snapshot) => snapshot.transactions)
+    const sharedTransactionDocs = await loadSharedTransactionDocs(ctx, userId, scopeArgs);
+    const sharedParentDocs = sharedTransactionDocs
       .filter((row) => row.isSplit !== true && !row.deletedAt);
     const sharedItemsByParent = await batchLoadSplitItems(
       ctx,
@@ -770,15 +740,18 @@ export const listVisibleDashboardData = query({
       };
     }
 
-    const [ownedCategories, ownedLoans, ownedSavings, ownedMonthTransactions, ownedAllTransactions, ownedAccounts, sharedSnapshots] =
+    const sharedSnapshots = await loadSharedSnapshots(ctx, userId, scopeArgs);
+    const sharedAccountIds = sharedSnapshots
+      .map((s) => s.account._id)
+      .filter((id): id is Id<"finance_accounts"> => id !== undefined);
+    const [ownedCategories, ownedLoans, ownedSavings, ownedMonthTransactions, ownedAllTransactions, ownedAccounts] =
       await Promise.all([
         getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
         getFinanceLoans(ctx, userId, userGroupIds, scopeArgs),
         getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
         listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey),
         listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs),
-        getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs),
-        loadSharedSnapshots(ctx, userId, scopeArgs),
+        getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs, undefined, sharedAccountIds.length > 0 ? sharedAccountIds : undefined),
       ]);
 
     const sharedAccounts = collectSharedDocs(sharedSnapshots, (snapshot) => [snapshot.account]);

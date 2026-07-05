@@ -803,6 +803,37 @@ async function loadOwnedExpandedLinesInRange(
         .take(MAX_SCOPED_QUERY_ROWS),
   );
 
+  // For non-group scopes, also include cross-user transactions on the
+  // user's personal accounts (accounts without a group). These are
+  // transactions created by another user on an account this user owns,
+  // which the by_user_time index misses because userId !== account owner.
+  if (normalizedScope.scope !== "group") {
+    const accounts = await ctx.db
+      .query("finance_accounts")
+      .withIndex("by_userId_isDeleted", (q) =>
+        q.eq("userId", userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS);
+    const personalAccounts = accounts.filter((a) => !a.groupId);
+    if (personalAccounts.length > 0) {
+      const accountTxs = await Promise.all(
+        personalAccounts.map((acc) =>
+          ctx.db
+            .query("finance_transactions")
+            .withIndex("by_account_day", (q) => q.eq("accountId", acc._id))
+            .take(MAX_SCOPED_QUERY_ROWS),
+        ),
+      );
+      const seen = new Set(docs.map((d) => d._id));
+      for (const tx of accountTxs.flat()) {
+        if (seen.has(tx._id)) continue;
+        if (tx.occurredAt >= startMs && tx.occurredAt < endMsExclusive) {
+          seen.add(tx._id);
+          docs.push(tx);
+        }
+      }
+    }
+  }
+
   const ownedRows = docs
     .map(coerceTransactionFromDoc)
     .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
