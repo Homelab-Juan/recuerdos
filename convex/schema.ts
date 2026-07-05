@@ -314,6 +314,23 @@ const schema = defineSchema({
     cleanupLastError: v.optional(v.string()),
   }).index("by_grant", ["grantId"]),
 
+  social_grants: defineTable({
+    ownerId: v.id("users"),
+    granterId: v.id("users"),
+    granteeType: v.union(v.literal("user"), v.literal("group")),
+    granteeId: v.string(),
+    entityType: v.string(),
+    entityId: v.string(),
+    permissions: v.array(v.string()),
+    materializationStatus: v.union(v.literal("pending"), v.literal("done")),
+    isActive: v.boolean(),
+    grantedAt: v.number(),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_grantee", ["granteeType", "granteeId", "entityType", "isActive"])
+    .index("by_owner_entity", ["ownerId", "entityType", "entityId", "isActive"])
+    .index("by_entity", ["entityType", "entityId", "isActive"]),
+
   fitness_routines: defineTable({
     userId: v.id("users"),
     name: v.string(),
