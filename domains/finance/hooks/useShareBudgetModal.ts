@@ -14,6 +14,12 @@ type UseShareBudgetModalArgs = {
   visible: boolean;
 };
 
+type FinanceGrantRoot = {
+  domainId: 'finance';
+  entityType: 'budget';
+  entityId: Id<'finance_budgets'>;
+};
+
 export type UseShareBudgetModalReturn = {
   selectedFriendId: Id<'users'> | null;
   setSelectedFriendId: (id: Id<'users'> | null) => void;
@@ -22,16 +28,24 @@ export type UseShareBudgetModalReturn = {
   granteeNames: Record<string, string | null>;
   isLoading: boolean;
   isSubmitting: boolean;
-  revokingGrantId: Id<'social_share_grants'> | Id<'social_grants'> | null;
+  revokingGrantId: Id<'social_share_grants'> | null;
   validationError: string | null;
   actionError: string | null;
   submitGrant: () => Promise<boolean>;
-  revokeGrant: (grantId: Id<'social_share_grants'> | Id<'social_grants'>) => Promise<void>;
+  revokeGrant: (grantId: Id<'social_share_grants'>) => Promise<void>;
   clearMessages: () => void;
   reset: () => void;
   entityVisibility: FriendVisibilityInfo[];
   friendVisibilityMap: Record<string, FriendVisibilityInfo>;
 };
+
+function buildGrantRoot(budgetId: Id<'finance_budgets'>): FinanceGrantRoot {
+  return {
+    domainId: 'finance',
+    entityType: 'budget',
+    entityId: budgetId,
+  };
+}
 
 function extractErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim().length > 0) {
@@ -45,18 +59,18 @@ export function useShareBudgetModal({ budgetId, visible }: UseShareBudgetModalAr
   const [validationError, setValidationError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [revokingGrantId, setRevokingGrantId] = useState<Id<'social_share_grants'> | Id<'social_grants'> | null>(null);
+  const [revokingGrantId, setRevokingGrantId] = useState<Id<'social_share_grants'> | null>(null);
 
-  const createGrantMutation = useConvexMutation(api['social/grants'].createGrant);
-  const revokeGrantMutation = useConvexMutation(api['social/grants'].revokeGrant);
+  const createGrantMutation = useConvexMutation(api['social/grants'].createFinanceGrant);
+  const revokeGrantMutation = useConvexMutation(api['social/revocations'].revokeGrant);
 
   const queryArgs = useMemo(
-    () => ({ entityType: 'budget', entityId: budgetId }),
+    () => ({ root: buildGrantRoot(budgetId) }),
     [budgetId],
   );
 
   const grants = useCachedQuery(
-    api['social/grants'].listGrants,
+    api['social/grants'].listGrantsForFinanceEntity,
     visible ? queryArgs : 'skip',
   );
 
@@ -86,7 +100,7 @@ export function useShareBudgetModal({ budgetId, visible }: UseShareBudgetModalAr
 
   const granteeProfiles = useCachedQuery(
     api.users.getUsersPublicProfiles,
-    visible && granteeIds.length > 0 ? { userIds: granteeIds as Id<'users'>[] } : 'skip',
+    visible && granteeIds.length > 0 ? { userIds: granteeIds } : 'skip',
   );
 
   const friends = useMemo<FriendRow[]>(() => {
@@ -147,10 +161,8 @@ export function useShareBudgetModal({ budgetId, visible }: UseShareBudgetModalAr
 
     try {
       await createGrantMutation({
-        granteeType: 'user',
         granteeId: selectedFriendId,
-        entityType: 'budget',
-        entityId: budgetId,
+        root: buildGrantRoot(budgetId),
       });
       setSelectedFriendId(null);
       return true;
@@ -163,12 +175,15 @@ export function useShareBudgetModal({ budgetId, visible }: UseShareBudgetModalAr
   }, [budgetId, createGrantMutation, selectedFriendId]);
 
   const revokeGrant = useCallback(
-    async (grantId: Id<'social_share_grants'> | Id<'social_grants'>) => {
+    async (grantId: Id<'social_share_grants'>) => {
       setActionError(null);
       setRevokingGrantId(grantId);
 
       try {
-        await revokeGrantMutation({ grantId });
+        await revokeGrantMutation({
+          grantTable: 'social_share_grants',
+          grantId,
+        });
       } catch (error) {
         setActionError(extractErrorMessage(error, t('finance.share_revoke_failed')));
       } finally {
