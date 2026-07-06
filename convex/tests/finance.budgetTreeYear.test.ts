@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import schema from "../schema";
 import { enumerateMonths, shiftMonth } from "../finance/monthKeys";
+import schema from "../schema";
 
 const modules = import.meta.glob([
   "../**/*.ts",
@@ -461,17 +461,13 @@ describe("getBudgetTreeForYear — shared scope dedup", () => {
     },
   ): Promise<void> {
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId: args.ownerId,
-        granterId: args.ownerId,
         granteeId: args.granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: args.accountId,
-        },
-        isActive: true,
-        grantedAt: 0,
+        domain: "finance",
+        resourceType: "account",
+        resourceId: args.accountId,
+        createdAt: 0,
       }),
     );
   }
@@ -485,17 +481,13 @@ describe("getBudgetTreeForYear — shared scope dedup", () => {
     },
   ): Promise<void> {
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId: args.ownerId,
-        granterId: args.ownerId,
         granteeId: args.granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: args.categoryId,
-        },
-        isActive: true,
-        grantedAt: 0,
+        domain: "finance",
+        resourceType: "category",
+        resourceId: args.categoryId,
+        createdAt: 0,
       }),
     );
   }
@@ -593,30 +585,14 @@ describe("getBudgetTreeForYear — shared scope dedup", () => {
     // `sharedRules` (via share), and the planned accumulator would
     // sum it twice.
     const t = convexTest({ schema, modules });
-    const { ownerId, granteeId, parentCategoryId, childCategoryId } =
+    const { ownerId, granteeId, childCategoryId } =
       await setupSharedFixture(t);
 
-    const groupId = await t.run(async (ctx) =>
-      ctx.db.insert("finance_groups", {
-        ownerId,
-        name: "Shared group",
-        createdAt: 0,
-      }),
-    );
-    await t.run(async (ctx) =>
-      ctx.db.insert("finance_group_members", {
-        userId: granteeId,
-        groupId,
-        role: "member",
-        createdAt: 0,
-      }),
-    );
     await grantCategory(t, { ownerId, granteeId, categoryId: childCategoryId });
 
     await t.run(async (ctx) =>
       ctx.db.insert("finance_budget_rules", {
         userId: ownerId,
-        groupId,
         categoryId: childCategoryId,
         pillar: "income",
         kind: "fixed",

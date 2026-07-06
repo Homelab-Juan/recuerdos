@@ -1,39 +1,26 @@
 import { useMemo } from 'react';
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 
 import type { FinanceAccount } from '../types/finance.types';
 import { useFinanceScope } from './useFinanceScope';
 
-export type FinanceGrantRoot = {
-  domainId: 'finance';
-  entityType: 'account';
-  entityId: Id<'finance_accounts'>;
-};
+export type FinanceResourceType = 'account' | 'category' | 'store' | 'budget';
 
 export type FinanceGrantListItem = {
-  grantId: Id<'social_share_grants'>;
+  grantId: Id<'share_grants'>;
   ownerId: Id<'users'>;
-  granterId: Id<'users'>;
   granteeId: Id<'users'>;
-  root: FinanceGrantRoot;
-  isActive: true;
-  grantedAt: number;
+  resourceType: FinanceResourceType;
+  resourceId: string;
+  createdAt: number;
 };
-
-function buildGrantRoot(accountId: Id<'finance_accounts'>): FinanceGrantRoot {
-  return {
-    domainId: 'finance',
-    entityType: 'account',
-    entityId: accountId,
-  };
-}
 
 export function useVisibleAccounts() {
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  const accounts = useCachedQuery(api['finance/visibility'].listVisibleAccounts, scopeQueryParams);
+  const accounts = useCachedQuery(api['finance/accounts'].listAccounts, scopeQueryParams);
 
   return {
     accounts: (accounts ?? []) as FinanceAccount[],
@@ -42,8 +29,8 @@ export function useVisibleAccounts() {
 }
 
 export function useSharedAccounts() {
-  const accounts = useCachedQuery(api['finance/visibility'].listVisibleAccounts, {
-    scope: 'shared',
+  const accounts = useCachedQuery(api['finance/accounts'].listAccounts, {
+    scope: 'all',
   });
 
   return {
@@ -54,12 +41,10 @@ export function useSharedAccounts() {
 
 export function useGrantsForAccount(accountId: Id<'finance_accounts'>) {
   const queryArgs = useMemo(
-    () => ({
-      root: buildGrantRoot(accountId),
-    }),
+    () => ({ resourceType: 'account' as const, resourceId: accountId }),
     [accountId],
   );
-  const grants = useCachedQuery(api['social/grants'].listGrantsForFinanceEntity, queryArgs);
+  const grants = useCachedQuery(api['finance/grants'].listGrantsForEntity, queryArgs);
 
   return {
     grants: (grants ?? []) as FinanceGrantListItem[],
@@ -68,7 +53,7 @@ export function useGrantsForAccount(accountId: Id<'finance_accounts'>) {
 }
 
 export function useMyIssuedGrants() {
-  const grants = useCachedQuery(api['social/grants'].listGrantsCreatedByUser, {});
+  const grants = useCachedQuery(api['finance/grants'].listMyGrants, {});
 
   return {
     grants: (grants ?? []) as FinanceGrantListItem[],
@@ -76,10 +61,10 @@ export function useMyIssuedGrants() {
   };
 }
 
-// ── Entity visibility check ────────────────────────────────────────────
+// ── Entity visibility (which friends this entity is shared with) ────────
 
 export type CascadeSourceInfo = {
-  grantId: Id<'social_share_grants'>;
+  grantId: Id<'share_grants'>;
   rootEntityType: string;
   rootEntityId: string;
   rootEntityName: string;
@@ -88,12 +73,12 @@ export type CascadeSourceInfo = {
 export type FriendVisibilityInfo = {
   friendUserId: Id<'users'>;
   hasDirectGrant: boolean;
-  directGrantId?: Id<'social_share_grants'>;
+  directGrantId?: Id<'share_grants'>;
   cascadeSources: CascadeSourceInfo[];
   effectiveAccess: boolean;
 };
 
-type EntityType = 'account' | 'category' | 'store' | 'budget';
+type EntityType = FinanceResourceType;
 
 export function useEntityVisibility(
   entityType: EntityType,
@@ -101,26 +86,34 @@ export function useEntityVisibility(
   visible: boolean,
 ) {
   const queryArgs = useMemo(
-    () => (entityId ? { entityType, entityId } : ('skip' as const)),
+    () =>
+      entityId
+        ? { resourceType: entityType, resourceId: entityId }
+        : ('skip' as const),
     [entityType, entityId],
   );
-  const data = useCachedQuery(
-    api['finance/visibilityCheck'].checkEntityEffectiveVisibility,
+  const grants = useCachedQuery(
+    api['finance/grants'].listGrantsForEntity,
     visible && entityId ? queryArgs : 'skip',
   );
 
   const friendVisibilityMap = useMemo(() => {
-    if (!data) return {} as Record<string, FriendVisibilityInfo>;
     const map: Record<string, FriendVisibilityInfo> = {};
-    for (const item of data) {
-      map[item.friendUserId] = item;
+    for (const grant of grants ?? []) {
+      map[grant.granteeId] = {
+        friendUserId: grant.granteeId,
+        hasDirectGrant: true,
+        directGrantId: grant.grantId,
+        cascadeSources: [],
+        effectiveAccess: true,
+      };
     }
     return map;
-  }, [data]);
+  }, [grants]);
 
   return {
-    entityVisibility: (data ?? []) as FriendVisibilityInfo[],
+    entityVisibility: Object.values(friendVisibilityMap) as FriendVisibilityInfo[],
     friendVisibilityMap,
-    isLoading: data === undefined,
+    isLoading: grants === undefined,
   };
 }

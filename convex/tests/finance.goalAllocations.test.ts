@@ -217,32 +217,24 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
     // that requires access to both).
     for (const id of [checkingAccountId, savingsAccountId]) {
       await t.run(async (ctx) =>
-        ctx.db.insert("social_share_grants", {
+        ctx.db.insert("share_grants", {
           ownerId,
-          granterId: ownerId,
           granteeId,
-          root: {
-            domainId: "finance",
-            entityType: "account",
-            entityId: id,
-          },
-          isActive: true,
-          grantedAt: 0,
+          domain: "finance",
+          resourceType: "account",
+          resourceId: id,
+          createdAt: 0,
         }),
       );
     }
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: categoryId,
-        },
-        isActive: true,
-        grantedAt: 0,
+        domain: "finance",
+        resourceType: "category",
+        resourceId: categoryId,
+        createdAt: 0,
       }),
     );
 

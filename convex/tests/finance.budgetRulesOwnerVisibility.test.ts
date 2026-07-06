@@ -55,18 +55,14 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: sharedAccountId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "account",
+        resourceId: sharedAccountId,
+        createdAt: 0,
+}),
     );
     await t.run(async (ctx) =>
       ctx.db.insert("finance_transactions", {
@@ -163,18 +159,14 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: sharedAccountId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "account",
+        resourceId: sharedAccountId,
+        createdAt: 0,
+}),
     );
     await t.run(async (ctx) =>
       ctx.db.insert("finance_transactions", {
@@ -248,17 +240,29 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: sharedAccountId,
-        },
-        isActive: true,
-        grantedAt: 0,
+        domain: "finance",
+        resourceType: "account",
+        resourceId: sharedAccountId,
+        createdAt: 0,
+}),
+    );
+    // Add a transaction on the shared account using the owner's category
+    // so the snapshot can discover the budget rule.
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId: ownerId,
+        accountId: sharedAccountId,
+        categoryId: ownersCategoryId,
+        occurredAt: 0,
+        dayKey: "2026-01-01",
+        amount: 100,
+        kind: "expense",
+        source: "manual",
+        createdAt: 0,
+        updatedAt: 0,
       }),
     );
     const asOwner = t.withIdentity({ subject: ownerId });
@@ -322,18 +326,14 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: sharedAccountId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "account",
+        resourceId: sharedAccountId,
+        createdAt: 0,
+}),
     );
     await t.run(async (ctx) =>
       ctx.db.insert("finance_transactions", {

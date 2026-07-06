@@ -94,19 +94,15 @@ async function insertActiveGrant(
     entityType: "account" | "category" | "store";
     entityId: string;
   },
-): Promise<Id<"social_share_grants">> {
+): Promise<Id<"share_grants">> {
   return await t.run(async (ctx) =>
-    ctx.db.insert("social_share_grants", {
+    ctx.db.insert("share_grants", {
       ownerId: args.ownerId,
-      granterId: args.ownerId,
       granteeId: args.granteeId,
-      root: {
-        domainId: "finance",
-        entityType: args.entityType,
-        entityId: args.entityId,
-      },
-      isActive: true,
-      grantedAt: 0,
+      domain: "finance",
+      resourceType: args.entityType,
+      resourceId: args.entityId,
+      createdAt: 0,
     }),
   );
 }
@@ -141,7 +137,7 @@ describe("getFinanceCategories: owner-side visibility (PR 2)", () => {
     });
 
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerId, [], { scope: "all" }),
+      getFinanceCategories(ctx, ownerId, { scope: "all" }),
     );
 
     expect(result.map((c) => c._id)).toContain(granteesCategoryId);
@@ -176,7 +172,7 @@ describe("getFinanceCategories: owner-side visibility (PR 2)", () => {
     });
 
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerId, [], { scope: "all" }),
+      getFinanceCategories(ctx, ownerId, { scope: "all" }),
     );
 
     expect(result.map((c) => c._id)).not.toContain(privateOnlyCategoryId);
@@ -214,12 +210,12 @@ describe("getFinanceCategories: owner-side visibility (PR 2)", () => {
     });
 
     const personalResult = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerId, [], { scope: "personal" }),
+      getFinanceCategories(ctx, ownerId, { scope: "personal" }),
     );
     expect(personalResult.map((c) => c._id)).toContain(granteesCategoryId);
 
     const allResult = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerId, [], { scope: "all" }),
+      getFinanceCategories(ctx, ownerId, { scope: "all" }),
     );
     expect(allResult.map((c) => c._id)).toContain(granteesCategoryId);
   });
@@ -252,7 +248,7 @@ describe("getFinanceCategories: owner-side visibility (PR 2)", () => {
     });
 
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, granteeId, [], { scope: "all" }),
+      getFinanceCategories(ctx, granteeId, { scope: "all" }),
     );
 
     expect(result.map((c) => c._id)).toContain(ownersCategoryId);
@@ -284,7 +280,7 @@ describe("getFinanceCategories: owner-side visibility (PR 2)", () => {
     });
 
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerId, [], { scope: "all" }),
+      getFinanceCategories(ctx, ownerId, { scope: "all" }),
     );
 
     expect(result.map((c) => c._id)).not.toContain(systemCategoryId);
@@ -318,7 +314,7 @@ describe("getFinanceCategories: owner-side visibility (PR 2)", () => {
     });
 
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerId, [], { scope: "all" }),
+      getFinanceCategories(ctx, ownerId, { scope: "all" }),
     );
 
     const matches = result.filter((c) => c._id === ownersCategoryId);

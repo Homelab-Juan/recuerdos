@@ -26,7 +26,6 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { mutation } from "./functions";
-import { getUserGroupIds } from "./scope";
 import {
     batchLoadSplitItems,
     MAX_SPLIT_ITEMS_PER_PARENT,
@@ -130,7 +129,6 @@ async function assertParentSplittable(parent: Doc<"finance_transactions">): Prom
 async function validateLineCategories(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   items: ReadonlyArray<{ categoryId: Id<"finance_categories"> }>,
   accountAccess: { isShared: boolean; ownerId: Id<"users"> },
 ): Promise<void> {
@@ -138,7 +136,6 @@ async function validateLineCategories(
     const categoryAccess = await requireAccessibleCategory(
       ctx,
       userId,
-      userGroupIds,
       item.categoryId,
     );
     const category = categoryAccess.category;
@@ -205,7 +202,6 @@ export const splitTransaction = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
 
     const parent = await loadParentOrThrow(ctx, args.transactionId);
     const existing = await loadExistingSplitItems(ctx, parent._id);
@@ -219,7 +215,6 @@ export const splitTransaction = mutation({
     const accountAccess = await requireAccessibleAccount(
       ctx,
       userId,
-      userGroupIds,
       parent.accountId,
     );
 
@@ -237,7 +232,7 @@ export const splitTransaction = mutation({
       throw new Error("La suma de las líneas debe ser igual al importe del movimiento");
     }
 
-    await validateLineCategories(ctx, userId, userGroupIds, args.items, {
+    await validateLineCategories(ctx, userId, args.items, {
       isShared: accountAccess.isShared,
       ownerId: accountAccess.ownerId,
     });
@@ -267,7 +262,6 @@ export const updateSplitTransaction = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
 
     const parent = await loadParentOrThrow(ctx, args.transactionId);
     const existing = await loadExistingSplitItems(ctx, parent._id);
@@ -283,7 +277,6 @@ export const updateSplitTransaction = mutation({
     const accountAccess = await requireAccessibleAccount(
       ctx,
       userId,
-      userGroupIds,
       parent.accountId,
     );
 
@@ -301,7 +294,7 @@ export const updateSplitTransaction = mutation({
       throw new Error("La suma de las líneas debe ser igual al importe del movimiento");
     }
 
-    await validateLineCategories(ctx, userId, userGroupIds, args.items, {
+    await validateLineCategories(ctx, userId, args.items, {
       isShared: accountAccess.isShared,
       ownerId: accountAccess.ownerId,
     });
@@ -324,7 +317,6 @@ export const unSplitTransaction = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
 
     const parent = await loadParentOrThrow(ctx, args.transactionId);
     const existing = await loadExistingSplitItems(ctx, parent._id);
@@ -340,7 +332,6 @@ export const unSplitTransaction = mutation({
     const accountAccess = await requireAccessibleAccount(
       ctx,
       userId,
-      userGroupIds,
       parent.accountId,
     );
 
@@ -360,7 +351,6 @@ export const unSplitTransaction = mutation({
     await validateLineCategories(
       ctx,
       userId,
-      userGroupIds,
       [{ categoryId: restoreCategoryId }],
       { isShared: accountAccess.isShared, ownerId: accountAccess.ownerId },
     );
@@ -383,7 +373,6 @@ export const softDeleteSplitTransaction = mutation({
   args: { transactionId: v.id("finance_transactions") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
 
     const parent = await loadParentOrThrow(ctx, args.transactionId);
     if (parent.kind === "initial_balance") {
@@ -391,9 +380,9 @@ export const softDeleteSplitTransaction = mutation({
     }
 
     const accountAccess = parent.accountId
-      ? await requireAccessibleAccount(ctx, userId, userGroupIds, parent.accountId)
+      ? await requireAccessibleAccount(ctx, userId, parent.accountId)
       : null;
-    if (!accountAccess && parent.userId !== userId && !(parent.groupId && userGroupIds.includes(parent.groupId))) {
+    if (!accountAccess && parent.userId !== userId) {
       throw new Error("Movimiento no encontrado");
     }
 
@@ -415,16 +404,14 @@ export const listSplitItemsForTransaction = query({
   args: { transactionId: v.id("finance_transactions") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
 
     const parent = await loadParentOrThrow(ctx, args.transactionId);
     const accountAccess = parent.accountId
-      ? await requireAccessibleAccount(ctx, userId, userGroupIds, parent.accountId)
+      ? await requireAccessibleAccount(ctx, userId, parent.accountId)
       : null;
     if (
       !accountAccess &&
-      parent.userId !== userId &&
-      !(parent.groupId && userGroupIds.includes(parent.groupId))
+      parent.userId !== userId
     ) {
       throw new Error("Movimiento no encontrado");
     }

@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 
 import type { FinanceTransactionKind } from '../types/finance.types';
 
@@ -18,7 +18,6 @@ type UseTransactionsArgs = {
 };
 
 type CreateTransactionArgs = {
-  groupId?: Id<'finance_groups'>;
   dayKey: string;
   occurredAt?: number;
   accountId: Id<'finance_accounts'>;
@@ -40,7 +39,6 @@ type CreateTransactionArgs = {
 
 type UpdateTransactionArgs = {
   transactionId: Id<'finance_transactions'>;
-  groupId?: Id<'finance_groups'>;
   dayKey?: string;
   occurredAt?: number;
   accountId?: Id<'finance_accounts'>;
@@ -93,13 +91,11 @@ export function useTransactions(args: UseTransactionsArgs) {
       accountId: payload.accountId,
       amount: payload.amount,
       categoryId: payload.categoryId,
-      groupId: scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined,
       scope: scopeQueryParams.scope,
     });
     try {
       const result = await createTx({
         ...payload,
-        groupId: scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined,
       });
       devFinanceLog('tx_create_ok', { ms: Date.now() - t0, result });
       return result;

@@ -1,12 +1,12 @@
-import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { useViewer } from '@/shared/hooks/useViewer';
 import { getLocale, t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { useViewer } from '@/shared/hooks/useViewer';
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 function getDateFormatter() {
@@ -35,11 +35,12 @@ export function useSocialHub() {
   const [sendSuccess, setSendSuccess] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [copyUserIdMessage, setCopyUserIdMessage] = useState<string | null>(null);
-  const [inviteRedemptionMessage, setInviteRedemptionMessage] = useState<string | null>(null);
+  const [inviteRedemptionMessage] = useState<string | null>(null);
 
   const [requestActionError, setRequestActionError] = useState<string | null>(null);
   const [activeRequestActionId, setActiveRequestActionId] = useState<string | null>(null);
   const processedInviteTokenRef = useRef<string | null>(null);
+  void processedInviteTokenRef;
 
   const friends = useCachedQuery(api.social.friendships.listFriends, {});
   const pendingIncoming = useCachedQuery(api.social.friendships.listPendingIncomingRequests, {});
@@ -53,7 +54,6 @@ export function useSocialHub() {
   const acceptFriendRequest = useConvexMutation(api.social.friendRequests.acceptFriendRequest);
   const rejectFriendRequest = useConvexMutation(api.social.friendRequests.rejectFriendRequest);
   const removeFriendMutation = useConvexMutation(api.social.friendRequests.removeFriend);
-  const redeemGroupInviteToken = useConvexMutation(api.social.groups.redeemGroupInviteToken);
 
   const friendIds = useMemo(
     () => (friends ?? []).map((f) => f.friendUserId),
@@ -64,30 +64,6 @@ export function useSocialHub() {
     api.users.getUsersPublicProfiles,
     friendIds.length > 0 ? { userIds: friendIds } : 'skip',
   );
-
-  const inviteToken = Array.isArray(inviteParams.inviteToken)
-    ? inviteParams.inviteToken[0]
-    : inviteParams.inviteToken;
-
-  useEffect(() => {
-    if (!inviteToken || processedInviteTokenRef.current === inviteToken) {
-      return;
-    }
-
-    processedInviteTokenRef.current = inviteToken;
-    setInviteRedemptionMessage(t('social.invite_redeeming'));
-
-    void (async () => {
-      try {
-        await redeemGroupInviteToken({ token: inviteToken });
-        setInviteRedemptionMessage(t('social.invite_redeemed'));
-      } catch (error) {
-        setInviteRedemptionMessage(extractMessage(error));
-      } finally {
-        router.replace('/social');
-      }
-    })();
-  }, [inviteToken, redeemGroupInviteToken, router]);
 
   const isLoading = friends === undefined || pendingIncoming === undefined || pendingOutgoing === undefined;
 

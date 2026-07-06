@@ -25,7 +25,6 @@ async function createTestContext() {
   const parentCategory = await t.run(async (ctx) => {
     return await ctx.db.insert("finance_categories", {
       userId: ownerA,
-      groupId: undefined,
       name: "Parent category",
       parentIds: undefined,
       color: undefined,
@@ -50,18 +49,14 @@ describe("createCategory: grantee can create subcategory under shared parent", (
 
     // Owner shares the parent category with user B
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     // User B creates a subcategory under the shared parent
@@ -99,18 +94,14 @@ describe("createCategory: grantee can create subcategory under shared parent", (
     const userBClient = asUser(t, userB);
 
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     // First level: user B creates a subcategory
@@ -142,25 +133,20 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
 
     // Owner shares the parent with user B
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     // User B creates a subcategory under the shared parent
     await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "Grantee's subcategory",
         parentIds: [parentCategory],
         color: undefined,
@@ -173,7 +159,7 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
 
     // Owner A should see the subcategory via descendant expansion
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerA, [], { scope: "all" }),
+      getFinanceCategories(ctx, ownerA, { scope: "all" }),
     );
 
     const subcategoryIds = result.map((c) => c._id);
@@ -185,25 +171,20 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
     const { t, ownerA, userB, parentCategory } = await createTestContext();
 
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     // Create a 3-level tree owned by user B
     const level1Id = await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "Level 1",
         parentIds: [parentCategory],
         color: undefined,
@@ -217,7 +198,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
     const level2Id = await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "Level 2",
         parentIds: [level1Id],
         color: undefined,
@@ -229,7 +209,7 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
     });
 
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerA, [], { scope: "all" }),
+      getFinanceCategories(ctx, ownerA, { scope: "all" }),
     );
 
     const ids = result.map((c) => c._id);
@@ -245,7 +225,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
     const privateCategoryId = await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "Private parent",
         parentIds: undefined,
         color: undefined,
@@ -260,7 +239,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
     const subId = await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "Private sub",
         parentIds: [privateCategoryId],
         color: undefined,
@@ -272,7 +250,7 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
     });
 
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerA, [], { scope: "all" }),
+      getFinanceCategories(ctx, ownerA, { scope: "all" }),
     );
 
     const ids = result.map((c) => c._id);
@@ -284,24 +262,19 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
     const { t, ownerA, userB, parentCategory } = await createTestContext();
 
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "Sub in personal",
         parentIds: [parentCategory],
         color: undefined,
@@ -313,10 +286,10 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
     });
 
     const personalResult = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerA, [], { scope: "personal" }),
+      getFinanceCategories(ctx, ownerA, { scope: "personal" }),
     );
     const allResult = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerA, [], { scope: "all" }),
+      getFinanceCategories(ctx, ownerA, { scope: "all" }),
     );
 
     const personalIds = personalResult.map((c) => c._id);
@@ -331,24 +304,19 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
     const { t, ownerA, userB, parentCategory } = await createTestContext();
 
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     const deletedSubId = await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "Deleted sub",
         parentIds: [parentCategory],
         color: undefined,
@@ -360,7 +328,7 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
     });
 
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, ownerA, [], { scope: "all" }),
+      getFinanceCategories(ctx, ownerA, { scope: "all" }),
     );
 
     const ids = result.map((c) => c._id);
@@ -375,25 +343,20 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
 
     // Owner shares the parent with user B
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     // User B creates a subcategory under the shared parent
     await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "Grantee's sub",
         parentIds: [parentCategory],
         color: undefined,
@@ -406,7 +369,7 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
 
     // User B should see their own subcategory in personal scope
     const personalResult = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, userB, [], { scope: "personal" }),
+      getFinanceCategories(ctx, userB, { scope: "personal" }),
     );
 
     const personalIds = personalResult.map((c) => c._id);
@@ -418,24 +381,19 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
     const { t, ownerA, userB, parentCategory } = await createTestContext();
 
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     const subId = await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "Grantee's sub all",
         parentIds: [parentCategory],
         color: undefined,
@@ -447,7 +405,7 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
     });
 
     const allResult = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, userB, [], { scope: "all" }),
+      getFinanceCategories(ctx, userB, { scope: "all" }),
     );
 
     const allIds = allResult.map((c) => c._id);
@@ -458,24 +416,19 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
     const { t, ownerA, userB, parentCategory } = await createTestContext();
 
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     const level1Id = await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "L1",
         parentIds: [parentCategory],
         color: undefined,
@@ -489,7 +442,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
     const level2Id = await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "L2",
         parentIds: [level1Id],
         color: undefined,
@@ -501,7 +453,7 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
     });
 
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, userB, [], { scope: "all" }),
+      getFinanceCategories(ctx, userB, { scope: "all" }),
     );
 
     const ids = result.map((c) => c._id);
@@ -514,22 +466,18 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
     const { t, ownerA, userB, parentCategory } = await createTestContext();
 
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     const result = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, userB, [], { scope: "all" }),
+      getFinanceCategories(ctx, userB, { scope: "all" }),
     );
 
     const ids = result.map((c) => c._id);
@@ -541,24 +489,19 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
     const { t, ownerA, userB, parentCategory } = await createTestContext();
 
     await t.run(async (ctx) => {
-      return await ctx.db.insert("social_share_grants", {
+      return await ctx.db.insert("share_grants", {
         ownerId: ownerA,
-        granterId: ownerA,
         granteeId: userB,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategory,
-        },
-        isActive: true,
-        grantedAt: 1,
-      });
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategory,
+        createdAt: 0,
+});
     });
 
     const subId = await t.run(async (ctx) => {
       return await ctx.db.insert("finance_categories", {
         userId: userB,
-        groupId: undefined,
         name: "Grantee's sub shared",
         parentIds: [parentCategory],
         color: undefined,
@@ -572,7 +515,7 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
     // User B queries in shared scope — should see both the shared parent
     // (via grant) and their own subcategory (owned by them)
     const sharedResult = await t.run(async (ctx) =>
-      getFinanceCategories(ctx, userB, [], { scope: "shared" }),
+      getFinanceCategories(ctx, userB, { scope: "shared" }),
     );
 
     const sharedIds = sharedResult.map((c) => c._id);

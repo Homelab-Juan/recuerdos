@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 
-import { useCachedQuery } from "@/shared/hooks/useCachedQuery";
 import { api, type Id } from "@/lib/convex/queries";
+import { useCachedQuery } from "@/shared/hooks/useCachedQuery";
 import { FloatingActionButton } from "@/shared/ui/components";
 
 import { useFinanceScope } from "../../hooks/useFinanceScope";
@@ -12,7 +12,6 @@ import { FinanceTransactionEditorModal } from "../transactions/FinanceTransactio
 export function TransactionFab() {
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  const groupId = scopeQueryParams.scope === "group" ? scopeQueryParams.groupId : undefined;
 
   const accounts = useCachedQuery(
     api["finance/accounts"].listAccounts,
@@ -38,7 +37,6 @@ export function TransactionFab() {
     accounts ?? [],
     categoryTree,
     stores ?? [],
-    groupId,
   );
 
   const [isOpen, setIsOpen] = useState(false);

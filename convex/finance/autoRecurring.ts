@@ -199,7 +199,6 @@ export const processRecurringDueDates = internalMutation({
 
       await ctx.db.insert("finance_transactions", {
         userId: r.userId,
-        groupId: r.groupId,
         accountId: r.accountId,
         categoryId: r.categoryId,
         recurringId: r._id,

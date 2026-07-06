@@ -16,9 +16,9 @@
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
-import { openBillingCycle } from "../finance/cycleOpen";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { openBillingCycle } from "../finance/cycleOpen";
 import schema from "../schema";
 
 const modules = import.meta.glob([
@@ -115,7 +115,6 @@ describe("system categories — billing-cycle placeholder", () => {
     expect(after.length).toBe(1);
     expect(after[0]?.name).toBe("Otros");
     expect(after[0]?.isSystem).toBe(true);
-    expect(after[0]?.groupId).toBeUndefined();
 
     // The cycle recurring references the placeholder.
     const cycles = await t.run(async (ctx) =>

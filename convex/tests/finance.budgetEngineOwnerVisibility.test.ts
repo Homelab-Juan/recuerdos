@@ -61,19 +61,15 @@ async function insertActiveGrant(
     entityType: "account" | "category" | "store";
     entityId: string;
   },
-): Promise<Id<"social_share_grants">> {
+): Promise<Id<"share_grants">> {
   return await t.run(async (ctx) =>
-    ctx.db.insert("social_share_grants", {
+    ctx.db.insert("share_grants", {
       ownerId: args.ownerId,
-      granterId: args.ownerId,
       granteeId: args.granteeId,
-      root: {
-        domainId: "finance",
-        entityType: args.entityType,
-        entityId: args.entityId,
-      },
-      isActive: true,
-      grantedAt: 0,
+      domain: "finance",
+      resourceType: args.entityType,
+      resourceId: args.entityId,
+      createdAt: 0,
     }),
   );
 }

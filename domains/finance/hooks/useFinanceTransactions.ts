@@ -1,23 +1,22 @@
 import { useMemo, useState } from 'react';
+import { useFinanceScope } from './useFinanceScope';
+import type { FinanceTransactionFilter } from './useFinanceScreenData';
 import { usePaginatedTransactionsData } from './useFinanceScreenData';
+import { useStores } from './useStores';
 import { useTransactionForm } from './useTransactionForm';
 import { useTransactions } from './useTransactions';
-import { useStores } from './useStores';
-import type { FinanceTransactionFilter } from './useFinanceScreenData';
-import { useFinanceScope } from './useFinanceScope';
 
 export function useFinanceTransactions() {
   const [filter, setFilter] = useState<FinanceTransactionFilter>('all');
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = getScopeQueryParams();
-  const groupId = scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined;
 
   const data = usePaginatedTransactionsData(filter);
   const txOps = useTransactions({});
   const { stores } = useStores();
   const accountList = data.accounts.map((a) => ({ id: a.id, name: a.name }));
   const storeList = stores.map((s) => ({ id: s.id, name: s.name }));
-  const form = useTransactionForm(accountList, data.categoryTreeForSelector, storeList, groupId, txOps.softDeleteTransaction);
+  const form = useTransactionForm(accountList, data.categoryTreeForSelector, storeList, txOps.softDeleteTransaction);
 
   // The data hook returns a Map<string,string> for both account and
   // store lookups. Reconstruct them here so the SplitTransactionSheet

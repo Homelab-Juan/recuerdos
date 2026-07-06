@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { ensureDayKey } from "../shared/dateUtils";
-import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
+import { type ScopeArgs } from "./scope";
 import { listAllFinanceTransactions } from "./transactions";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
@@ -26,68 +26,28 @@ function readSavingData(item: Doc<"finance_savings">): FinanceSavingData {
 export async function getFinanceSavings(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
 ): Promise<Doc<"finance_savings">[]> {
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
-
-  if (normalizedScope.scope === "shared") {
-    return [];
-  }
-
-  if (normalizedScope.scope === "personal") {
-    return await ctx.db
-      .query("finance_savings")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-  }
-
-  if (normalizedScope.scope === "group") {
-    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-    return await ctx.db
-      .query("finance_savings")
-      .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-  }
-
-  const [personalRows, groupedRows] = await Promise.all([
-    ctx.db
-      .query("finance_savings")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS),
-    Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_savings")
-          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    ),
-  ]);
-
-  return [...personalRows, ...groupedRows.flat()];
+  return await ctx.db
+    .query("finance_savings")
+    .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+    .take(MAX_SCOPED_QUERY_ROWS);
 }
 
 export const createSavingGoal = mutation({
   args: {
     name: v.string(),
-    groupId: v.optional(v.id("finance_groups")),
     targetAmount: v.number(),
     targetDate: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    if (args.groupId) {
-      await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
-    }
     if (!(args.targetAmount > 0)) throw new Error("Objetivo invalido");
     if (args.targetDate) ensureDayKey(args.targetDate);
 
     const now = Date.now();
     const id = await ctx.db.insert("finance_savings", {
       userId,
-      groupId: args.groupId,
       name: args.name.trim(),
       targetAmount: args.targetAmount,
       ...(args.targetDate ? { targetDate: args.targetDate } : {}),
@@ -103,16 +63,14 @@ export const createSavingGoal = mutation({
 export const listSavingsStatus = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = { scope: args.scope, groupId: args.groupId };
+    const scopeArgs = { scope: args.scope };
 
     const [savingItems, transactions] = await Promise.all([
-      getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
-      listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs),
+      getFinanceSavings(ctx, userId, scopeArgs),
+      listAllFinanceTransactions(ctx, userId, scopeArgs),
     ]);
 
     const contributions = new Map<string, number>();

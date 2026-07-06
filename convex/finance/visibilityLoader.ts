@@ -26,10 +26,10 @@
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { FINANCE_SHARE_CATEGORY_ENTITY_TYPE, FINANCE_SHARE_DOMAIN_ID } from "./shareTraversal";
+import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
+import { FINANCE_DOMAIN } from "./access";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
-const MAX_SHARED_GRANTS = 100;
 
 /**
  * Returns the set of account IDs the user can see. Composed of:
@@ -47,7 +47,6 @@ const MAX_SHARED_GRANTS = 100;
 export async function loadUserVisibleAccountIds(
   ctx: QueryCtx,
   userId: Id<"users">,
-  _userGroupIds: Id<"finance_groups">[],
 ): Promise<Id<"finance_accounts">[]> {
   const [ownedRows, grantRows] = await Promise.all([
     ctx.db
@@ -56,12 +55,7 @@ export async function loadUserVisibleAccountIds(
         q.eq("userId", userId).eq("isDeleted", false),
       )
       .take(MAX_SCOPED_QUERY_ROWS),
-    ctx.db
-      .query("social_share_grants")
-      .withIndex("by_grantee_domain", (q) =>
-        q.eq("granteeId", userId).eq("root.domainId", FINANCE_SHARE_DOMAIN_ID),
-      )
-      .take(MAX_SHARED_GRANTS),
+    listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN),
   ]);
 
   const ids = new Set<Id<"finance_accounts">>();
@@ -69,9 +63,8 @@ export async function loadUserVisibleAccountIds(
     ids.add(account._id);
   }
   for (const grant of grantRows) {
-    if (!grant.isActive || grant.revokedAt) continue;
-    if (grant.root.entityType !== "account") continue;
-    ids.add(grant.root.entityId as Id<"finance_accounts">);
+    if (grant.resourceType !== "account") continue;
+    ids.add(grant.resourceId as Id<"finance_accounts">);
   }
   return Array.from(ids);
 }
@@ -92,19 +85,13 @@ export async function loadUserVisibleAccountIds(
 export async function loadUserVisibleBudgetIds(
   ctx: QueryCtx,
   userId: Id<"users">,
-  _userGroupIds: Id<"finance_groups">[],
 ): Promise<Id<"finance_budgets">[]> {
   const [ownedRows, grantRows] = await Promise.all([
     ctx.db
       .query("finance_budgets")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .take(MAX_SCOPED_QUERY_ROWS),
-    ctx.db
-      .query("social_share_grants")
-      .withIndex("by_grantee_domain", (q) =>
-        q.eq("granteeId", userId).eq("root.domainId", FINANCE_SHARE_DOMAIN_ID),
-      )
-      .take(MAX_SHARED_GRANTS),
+    listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN),
   ]);
 
   const ids = new Set<Id<"finance_budgets">>();
@@ -113,9 +100,8 @@ export async function loadUserVisibleBudgetIds(
     ids.add(budget._id);
   }
   for (const grant of grantRows) {
-    if (!grant.isActive || grant.revokedAt) continue;
-    if (grant.root.entityType !== "budget") continue;
-    ids.add(grant.root.entityId as Id<"finance_budgets">);
+    if (grant.resourceType !== "budget") continue;
+    ids.add(grant.resourceId as Id<"finance_budgets">);
   }
   return Array.from(ids);
 }
@@ -137,26 +123,15 @@ export async function loadUserVisibleBudgetIds(
 export async function loadUserVisibleRecurrings(
   ctx: QueryCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
 ): Promise<Doc<"finance_recurring">[]> {
-  const [visibleAccountIds, ownedRows, groupedRows] = await Promise.all([
-    loadUserVisibleAccountIds(ctx, userId, userGroupIds),
+  const [visibleAccountIds, ownedRows] = await Promise.all([
+    loadUserVisibleAccountIds(ctx, userId),
     ctx.db
       .query("finance_recurring")
       .withIndex("by_userId_isDeleted", (q) =>
         q.eq("userId", userId).eq("isDeleted", false),
       )
       .take(MAX_SCOPED_QUERY_ROWS),
-    Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_recurring")
-          .withIndex("by_groupId_isDeleted", (q) =>
-            q.eq("groupId", groupId).eq("isDeleted", false),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    ),
   ]);
 
   const seen = new Set<Id<"finance_recurring">>();
@@ -166,14 +141,6 @@ export async function loadUserVisibleRecurrings(
     if (!seen.has(r._id)) {
       seen.add(r._id);
       result.push(r);
-    }
-  }
-  for (const rows of groupedRows) {
-    for (const r of rows) {
-      if (!seen.has(r._id)) {
-        seen.add(r._id);
-        result.push(r);
-      }
     }
   }
 
@@ -222,31 +189,19 @@ export async function loadUserVisibleRecurrings(
 export async function loadUserVisibleCategoryIds(
   ctx: QueryCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
 ): Promise<Id<"finance_categories">[]> {
-  const [visibleAccountIds, ownedRows, groupedRows] = await Promise.all([
-    loadUserVisibleAccountIds(ctx, userId, userGroupIds),
+  const [visibleAccountIds, ownedRows] = await Promise.all([
+    loadUserVisibleAccountIds(ctx, userId),
     ctx.db
       .query("finance_categories")
       .withIndex("by_userId_isDeleted", (q) =>
         q.eq("userId", userId).eq("isDeleted", false),
       )
       .take(MAX_SCOPED_QUERY_ROWS),
-    Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_categories")
-          .withIndex("by_groupId_isDeleted", (q) =>
-            q.eq("groupId", groupId).eq("isDeleted", false),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    ),
   ]);
 
   const ids = new Set<Id<"finance_categories">>();
   for (const c of ownedRows) ids.add(c._id);
-  for (const rows of groupedRows) for (const c of rows) ids.add(c._id);
 
   // Fetch the account details once. The two entity types below
   // route by account.userId / account.groupId for the indexed
@@ -295,7 +250,6 @@ export async function loadUserVisibleCategoryIds(
   // and the parent owner must see those children.
   const allUserIds = new Set<Id<"users">>([userId]);
   for (const c of ownedRows) if (c.userId) allUserIds.add(c.userId);
-  for (const rows of groupedRows) for (const c of rows) if (c.userId) allUserIds.add(c.userId);
   for (const tx of txRows) {
     if (!tx.categoryId) continue;
     const cat = await ctx.db.get(tx.categoryId);
@@ -314,25 +268,17 @@ export async function loadUserVisibleCategoryIds(
   // grantees under shared parents. Query both as grantee
   // (user received access) and as granter (user shared access),
   // so we cover userIds in both directions.
-  const grantsByGrantee = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_domain", (q) =>
-      q.eq("granteeId", userId).eq("root.domainId", FINANCE_SHARE_DOMAIN_ID),
-    )
-    .take(MAX_SCOPED_QUERY_ROWS);
-  const grantsByGranter = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_granter_grantee_domain", (q) => q.eq("granterId", userId))
-    .take(MAX_SCOPED_QUERY_ROWS);
-  const allGrants = [...grantsByGrantee, ...grantsByGranter];
+  const grantsByGrantee = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+  const grantsByOwner = await listGrantsByOwner(ctx, userId);
+  const allGrants = [...grantsByGrantee, ...grantsByOwner];
   for (const g of allGrants) {
-    if (!g.isActive || g.revokedAt) continue;
-    if (g.root.entityType !== FINANCE_SHARE_CATEGORY_ENTITY_TYPE) continue;
-    // Include both the granter (who shared) and the grantee
-    // (who received access) — either may have subcategories
-    // under the shared parent that the querying user should see.
-    if (g.granterId) allUserIds.add(g.granterId);
-    if (g.granteeId) allUserIds.add(g.granteeId);
+    if (g.domain !== FINANCE_DOMAIN) continue;
+    if (g.resourceType !== "category") continue;
+    // Include both the owner (who shared) and the grantee (who
+    // received access) — either may have subcategories under the
+    // shared parent that the querying user should see.
+    allUserIds.add(g.ownerId);
+    allUserIds.add(g.granteeId);
   }
 
   // Walk up the parent chain. The user can see a category
@@ -469,31 +415,19 @@ async function expandWithDescendants(
 export async function loadUserVisibleStoreIds(
   ctx: QueryCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
 ): Promise<Id<"finance_stores">[]> {
-  const [visibleAccountIds, ownedRows, groupedRows] = await Promise.all([
-    loadUserVisibleAccountIds(ctx, userId, userGroupIds),
+  const [visibleAccountIds, ownedRows] = await Promise.all([
+    loadUserVisibleAccountIds(ctx, userId),
     ctx.db
       .query("finance_stores")
       .withIndex("by_userId_isDeleted", (q) =>
         q.eq("userId", userId).eq("isDeleted", false),
       )
       .take(MAX_SCOPED_QUERY_ROWS),
-    Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_stores")
-          .withIndex("by_groupId_isDeleted", (q) =>
-            q.eq("groupId", groupId).eq("isDeleted", false),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    ),
   ]);
 
   const ids = new Set<Id<"finance_stores">>();
   for (const s of ownedRows) ids.add(s._id);
-  for (const rows of groupedRows) for (const s of rows) ids.add(s._id);
 
   const txRows = await collectTransactionsOnVisibleAccounts(
     ctx,
@@ -552,16 +486,6 @@ async function collectTransactionsOnVisibleAccounts(
         )
         .take(MAX_SCOPED_QUERY_ROWS),
     ];
-    if (account.groupId) {
-      queries.push(
-        ctx.db
-          .query("finance_transactions")
-          .withIndex("by_group_account_time", (q) =>
-            q.eq("groupId", account.groupId!).eq("accountId", account._id),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS),
-      );
-    }
     return queries;
   });
 

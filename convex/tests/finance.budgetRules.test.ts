@@ -260,18 +260,14 @@ describe("finance_budget_rules write delegation (grants)", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: categoryId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "category",
+        resourceId: categoryId,
+        createdAt: 0,
+}),
     );
     // PR — dedicated budgets: both users need an active budget
     // (owner for createBudgetRule, grantee for the engine
@@ -1233,18 +1229,14 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: ownerCategoryId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "category",
+        resourceId: ownerCategoryId,
+        createdAt: 0,
+}),
     );
 
     // Grant the grantee an active budget so setBudgetForMonth accepts
@@ -1346,18 +1338,14 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: accountId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "account",
+        resourceId: accountId,
+        createdAt: 0,
+}),
     );
 
     // Grant the grantee an active budget so setBudgetForMonth accepts
@@ -1413,18 +1401,14 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: parentCategoryId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "category",
+        resourceId: parentCategoryId,
+        createdAt: 0,
+}),
     );
 
     // Grant the grantee an active budget so setBudgetForMonth accepts
@@ -1485,18 +1469,14 @@ describe("updateBudgetRule (Editar form): shared cascade", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: ownerCategoryId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "category",
+        resourceId: ownerCategoryId,
+        createdAt: 0,
+}),
     );
 
     // Sanity: getRuleById now returns the rule to the grantee
@@ -1562,18 +1542,14 @@ describe("updateBudgetRule (Editar form): shared cascade", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: accountId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "account",
+        resourceId: accountId,
+        createdAt: 0,
+}),
     );
 
     const asGrantee = t.withIdentity({ subject: granteeId });

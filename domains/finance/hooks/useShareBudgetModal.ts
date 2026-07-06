@@ -1,10 +1,10 @@
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 
 import { useEntityVisibility, type FinanceGrantListItem, type FriendVisibilityInfo } from './useFinanceSharing';
 import type { FriendRow } from './useShareAccountModal';
@@ -12,12 +12,6 @@ import type { FriendRow } from './useShareAccountModal';
 type UseShareBudgetModalArgs = {
   budgetId: Id<'finance_budgets'>;
   visible: boolean;
-};
-
-type FinanceGrantRoot = {
-  domainId: 'finance';
-  entityType: 'budget';
-  entityId: Id<'finance_budgets'>;
 };
 
 export type UseShareBudgetModalReturn = {
@@ -28,24 +22,16 @@ export type UseShareBudgetModalReturn = {
   granteeNames: Record<string, string | null>;
   isLoading: boolean;
   isSubmitting: boolean;
-  revokingGrantId: Id<'social_share_grants'> | null;
+  revokingGrantId: Id<'share_grants'> | null;
   validationError: string | null;
   actionError: string | null;
   submitGrant: () => Promise<boolean>;
-  revokeGrant: (grantId: Id<'social_share_grants'>) => Promise<void>;
+  revokeGrant: (grantId: Id<'share_grants'>) => Promise<void>;
   clearMessages: () => void;
   reset: () => void;
   entityVisibility: FriendVisibilityInfo[];
   friendVisibilityMap: Record<string, FriendVisibilityInfo>;
 };
-
-function buildGrantRoot(budgetId: Id<'finance_budgets'>): FinanceGrantRoot {
-  return {
-    domainId: 'finance',
-    entityType: 'budget',
-    entityId: budgetId,
-  };
-}
 
 function extractErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim().length > 0) {
@@ -59,18 +45,18 @@ export function useShareBudgetModal({ budgetId, visible }: UseShareBudgetModalAr
   const [validationError, setValidationError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [revokingGrantId, setRevokingGrantId] = useState<Id<'social_share_grants'> | null>(null);
+  const [revokingGrantId, setRevokingGrantId] = useState<Id<'share_grants'> | null>(null);
 
-  const createGrantMutation = useConvexMutation(api['social/grants'].createFinanceGrant);
-  const revokeGrantMutation = useConvexMutation(api['social/revocations'].revokeGrant);
+  const createGrantMutation = useConvexMutation(api['finance/grants'].createShareGrant);
+  const revokeGrantMutation = useConvexMutation(api['finance/grants'].revokeShareGrant);
 
   const queryArgs = useMemo(
-    () => ({ root: buildGrantRoot(budgetId) }),
+    () => ({ resourceType: 'budget' as const, resourceId: budgetId }),
     [budgetId],
   );
 
   const grants = useCachedQuery(
-    api['social/grants'].listGrantsForFinanceEntity,
+    api['finance/grants'].listGrantsForEntity,
     visible ? queryArgs : 'skip',
   );
 
@@ -162,7 +148,8 @@ export function useShareBudgetModal({ budgetId, visible }: UseShareBudgetModalAr
     try {
       await createGrantMutation({
         granteeId: selectedFriendId,
-        root: buildGrantRoot(budgetId),
+        resourceType: 'budget',
+        resourceId: budgetId,
       });
       setSelectedFriendId(null);
       return true;
@@ -175,15 +162,12 @@ export function useShareBudgetModal({ budgetId, visible }: UseShareBudgetModalAr
   }, [budgetId, createGrantMutation, selectedFriendId]);
 
   const revokeGrant = useCallback(
-    async (grantId: Id<'social_share_grants'>) => {
+    async (grantId: Id<'share_grants'>) => {
       setActionError(null);
       setRevokingGrantId(grantId);
 
       try {
-        await revokeGrantMutation({
-          grantTable: 'social_share_grants',
-          grantId,
-        });
+        await revokeGrantMutation({ grantId });
       } catch (error) {
         setActionError(extractErrorMessage(error, t('finance.share_revoke_failed')));
       } finally {

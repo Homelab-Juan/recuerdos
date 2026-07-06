@@ -50,7 +50,7 @@ export function useActiveBudgetRow(): {
 }
 
 export function useCreateBudget(): {
-  createBudget: (args: { name: string; groupId?: Id<'finance_groups'>; skipAutoCreate?: boolean }) => Promise<Id<'finance_budgets'>>;
+  createBudget: (args: { name: string; skipAutoCreate?: boolean }) => Promise<Id<'finance_budgets'>>;
   isPending: boolean;
 } {
   const mut = useConvexMutation(api['finance/budgets'].createBudget);

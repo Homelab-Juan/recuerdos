@@ -1,32 +1,26 @@
 import { useActivityOverview } from '@/domains/activity';
-import { getTodayKey } from '@/shared/utils/dateUtils';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api, type Id } from '@/lib/convex/queries';
-import { getItem } from '@/lib/mmkv';
-import { useMemo } from 'react';
 import { t } from '@/i18n';
+import { api } from '@/lib/convex/queries';
+import { getItem } from '@/lib/mmkv';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { getTodayKey } from '@/shared/utils/dateUtils';
+import { useMemo } from 'react';
 
 type FinanceScope = 'personal' | 'group' | 'all' | 'shared';
-type FinanceScopeQueryParams = { scope: FinanceScope; groupId?: Id<'finance_groups'> };
+type FinanceScopeQueryParams = { scope: FinanceScope };
 
 const FINANCE_SCOPE_STORAGE_KEY = 'finance.scope';
 const DEFAULT_SCOPE_PARAMS: FinanceScopeQueryParams = { scope: 'personal' };
 
 function readFinanceScopeParams(): FinanceScopeQueryParams {
-  const stored = getItem<{ scope?: unknown; groupId?: string }>(FINANCE_SCOPE_STORAGE_KEY);
+  const stored = getItem<{ scope?: unknown }>(FINANCE_SCOPE_STORAGE_KEY);
   if (!stored) return DEFAULT_SCOPE_PARAMS;
   const scope = stored.scope;
   if (scope !== 'personal' && scope !== 'group' && scope !== 'all' && scope !== 'shared') {
     return DEFAULT_SCOPE_PARAMS;
   }
-  if (scope === 'group') {
-    return stored.groupId
-      ? { scope: 'group', groupId: stored.groupId as Id<'finance_groups'> }
-      : DEFAULT_SCOPE_PARAMS;
-  }
-  return stored.groupId
-    ? { scope, groupId: stored.groupId as Id<'finance_groups'> }
-    : { scope };
+  if (scope === 'group') return DEFAULT_SCOPE_PARAMS;
+  return { scope };
 }
 
 export type DomainCard = {

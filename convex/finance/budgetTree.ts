@@ -33,17 +33,18 @@ import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { planMonthlyContribution, realizedForRule } from "./goalMath";
 import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
-import { getUserGroupIds, type ScopeArgs } from "./scope";
+import { type ScopeArgs } from "./scope";
 import {
     collectSharedDocs,
     loadSharedFinanceSnapshots,
     type SharedFinanceSnapshot,
-} from "./sharedVisibility";
+} from "./sharedAccess";
 import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 import { isBudgetedTransaction } from "./transactionHelpers";
 import type { FinancePillar } from "./validators";
 
 import type { Doc, Id } from "../_generated/dataModel";
+import { listGrantsForGrantee, listGrantsForResource } from "../shared/sharing/grants";
 import { enumerateMonths } from "./monthKeys";
 import { loadUserVisibleAccountIds, loadUserVisibleCategoryIds } from "./visibilityLoader";
 
@@ -144,8 +145,7 @@ export const getBudgetTree = query({
       v.literal("all"),
       v.literal("shared"),
     ),
-    groupId: v.optional(v.id("finance_groups")),
-    /**
+        /**
      * The budget the engine should read rules from. When omitted,
      * the engine reads the user's `users.activeBudgetId` (the
      * "active budget" choice). When the active is null, the engine
@@ -157,8 +157,7 @@ export const getBudgetTree = query({
     const userId = await requireAuth(ctx);
     if (!userId) return emptyTree(args.monthKey);
 
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scope: ScopeArgs = { scope: args.scope, groupId: args.groupId };
+        const scope: ScopeArgs = { scope: args.scope };
     const today = new Date();
     const todayKey = today.toISOString().slice(0, 10);
 
@@ -169,7 +168,6 @@ export const getBudgetTree = query({
     const data = await loadTreeData(
       ctx,
       userId,
-      userGroupIds,
       scope,
       budgetId,
       startDayKey,
@@ -199,8 +197,7 @@ export const getBudgetTreeForYear = query({
       v.literal("all"),
       v.literal("shared"),
     ),
-    groupId: v.optional(v.id("finance_groups")),
-    budgetId: v.optional(v.id("finance_budgets")),
+        budgetId: v.optional(v.id("finance_budgets")),
   },
   handler: async (ctx, args): Promise<BudgetYearGrid> => {
     const userId = await requireAuth(ctx);
@@ -214,8 +211,7 @@ export const getBudgetTreeForYear = query({
       };
     }
 
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scope: ScopeArgs = { scope: args.scope, groupId: args.groupId };
+        const scope: ScopeArgs = { scope: args.scope };
     const today = new Date();
     const todayKey = today.toISOString().slice(0, 10);
 
@@ -232,7 +228,6 @@ export const getBudgetTreeForYear = query({
     const data = await loadTreeData(
       ctx,
       userId,
-      userGroupIds,
       scope,
       budgetId,
       `${args.year}-01-01`,
@@ -273,7 +268,6 @@ type TreeData = {
 async function loadTreeData(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scope: ScopeArgs,
   budgetId: Id<"finance_budgets">,
   startDayKey: string,
@@ -282,15 +276,15 @@ async function loadTreeData(
   // Visible category set is computed once and shared across
   // loadActiveRules, loadActiveGoals, and loadCategories instead
   // of each loader querying social_share_grants independently.
-  const visibleCategoryIds = await loadUserVisibleCategoryIds(ctx, userId, userGroupIds);
+  const visibleCategoryIds = await loadUserVisibleCategoryIds(ctx, userId);
   const [rules, goals, allTransactions, accounts, categories, recurrings, sharedSnapshots] =
     await Promise.all([
-      loadActiveRules(ctx, userId, userGroupIds, scope, budgetId, visibleCategoryIds),
-      loadActiveGoals(ctx, userId, userGroupIds, scope, visibleCategoryIds),
-      loadTransactionsInDayKeyRange(ctx, userId, userGroupIds, startDayKey, endDayKeyExclusive),
-      loadAccounts(ctx, userId, userGroupIds, scope),
-      loadCategories(ctx, userId, userGroupIds, scope, visibleCategoryIds),
-      loadRecurring(ctx, userId, userGroupIds, scope),
+      loadActiveRules(ctx, userId, scope, budgetId, visibleCategoryIds),
+      loadActiveGoals(ctx, userId, scope, visibleCategoryIds),
+      loadTransactionsInDayKeyRange(ctx, userId, startDayKey, endDayKeyExclusive),
+      loadAccounts(ctx, userId, scope),
+      loadCategories(ctx, userId, scope, visibleCategoryIds),
+      loadRecurring(ctx, userId, scope),
       loadSharedFinanceSnapshots(ctx, userId, scope),
     ]);
   return { rules, goals, allTransactions, accounts, categories, recurrings, sharedSnapshots };
@@ -312,16 +306,12 @@ async function getActiveBudgetIdInternal(
   if (!budget || budget.isDeleted) return null;
   if (budget.userId !== userId) {
     // Shared budget — verify the user has an active grant for it.
-    const grants = await ctx.db
-      .query("social_share_grants")
-      .withIndex("by_grantee_entity", (q: any) =>
-        q.eq("granteeId", userId)
-          .eq("root.domainId", "finance")
-          .eq("root.entityType", "budget")
-          .eq("root.entityId", budget._id),
-      )
-      .take(1);
-    if (grants.length === 0 || !grants[0].isActive || grants[0].revokedAt) {
+    const budgetGrants = await listGrantsForResource(ctx, {
+      domain: "finance",
+      resourceType: "budget",
+      resourceId: budget._id,
+    });
+    if (!budgetGrants.some((g) => g.granteeId === userId)) {
       return null;
     }
   }
@@ -840,7 +830,6 @@ export function computePlannedForRule(
 async function loadActiveRules(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
   budgetId: Id<"finance_budgets">,
   visibleCategoryIds?: Id<"finance_categories">[],
@@ -866,7 +855,6 @@ async function loadActiveRules(
   const visibleCategoryIdsResolved = visibleCategoryIds ?? await loadUserVisibleCategoryIds(
     ctx,
     userId,
-    userGroupIds,
   );
   const visibleCategorySet = new Set(visibleCategoryIdsResolved);
   // Rules the user owns directly (paged by `take` to bound the read).
@@ -874,43 +862,20 @@ async function loadActiveRules(
     .query("finance_budget_rules")
     .withIndex("by_user_pillar_active", (q: any) => q.eq("userId", userId))
     .take(MAX_SCAN);
-  // Rules from groups the user belongs to. The compound
-  // `by_user_pillar_active` doesn't include groupId, so we use the
-  // unindexed query per group (1 query per group) which is bounded
-  // by the user's group count.
-  const groupRules = (
-    await Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_budget_rules")
-          .filter((q: any) => q.eq(q.field("groupId"), groupId))
-          .take(MAX_SCAN),
-      ),
-    )
-  ).flat();
-  const seen = new Set<string>();
-  const merged: Doc<"finance_budget_rules">[] = [];
-  for (const r of [...userRules, ...groupRules]) {
-    if (seen.has(r._id)) continue;
-    seen.add(r._id);
-    merged.push(r);
-  }
+  const merged = userRules;
   return merged.filter(
     (r: Doc<"finance_budget_rules">) =>
       !r.isDeleted &&
       r.isActive &&
       (r.budgetId === budgetId ||
         (r.budgetId === undefined && r.kind !== "one_month")) &&
-      (r.userId === userId ||
-        (r.groupId && userGroupIds.includes(r.groupId)) ||
-        (r.categoryId !== undefined && visibleCategorySet.has(r.categoryId))),
+      (r.userId === userId || (r.categoryId !== undefined && visibleCategorySet.has(r.categoryId))),
   );
 }
 
 async function loadActiveGoals(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
   visibleCategoryIds?: Id<"finance_categories">[],
 ): Promise<Doc<"finance_goals">[]> {
@@ -924,37 +889,18 @@ async function loadActiveGoals(
   const visibleCategoryIdsResolved = visibleCategoryIds ?? await loadUserVisibleCategoryIds(
     ctx,
     userId,
-    userGroupIds,
   );
   const visibleCategorySet = new Set(visibleCategoryIdsResolved);
   const userGoals = await ctx.db
     .query("finance_goals")
     .withIndex("by_user_active", (q: any) => q.eq("userId", userId))
     .take(MAX_SCAN);
-  const groupGoals = (
-    await Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_goals")
-          .filter((q: any) => q.eq(q.field("groupId"), groupId))
-          .take(MAX_SCAN),
-      ),
-    )
-  ).flat();
-  const seen = new Set<string>();
-  const merged: Doc<"finance_goals">[] = [];
-  for (const g of [...userGoals, ...groupGoals]) {
-    if (seen.has(g._id)) continue;
-    seen.add(g._id);
-    merged.push(g);
-  }
+  const merged = userGoals;
   return merged.filter(
     (g: Doc<"finance_goals">) =>
       !g.isDeleted &&
       g.isActive &&
-      (g.userId === userId ||
-        (g.groupId && userGroupIds.includes(g.groupId)) ||
-        (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId))),
+      (g.userId === userId || (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId))),
   );
 }
 
@@ -996,14 +942,12 @@ function monthDayKeyRange(monthKey: string): {
 async function loadTransactionsInDayKeyRange(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   startDayKey: string,
   endDayKeyExclusive: string,
 ): Promise<ExpandedLine[]> {
   const visibleAccountIds = await loadUserVisibleAccountIds(
     ctx,
     userId,
-    userGroupIds,
   );
 
   const inRange = (q: any) =>
@@ -1024,12 +968,6 @@ async function loadTransactionsInDayKeyRange(
       .query("finance_transactions")
       .withIndex("by_user_day", (q: any) => inRange(q.eq("userId", userId)))
       .take(MAX_TX_PER_QUERY),
-    ...userGroupIds.map((groupId) =>
-      ctx.db
-        .query("finance_transactions")
-        .withIndex("by_group_day", (q: any) => inRange(q.eq("groupId", groupId)))
-        .take(MAX_TX_PER_QUERY),
-    ),
     ...visibleAccountIds.map((accountId) =>
       ctx.db
         .query("finance_transactions")
@@ -1077,7 +1015,6 @@ function transactionsInMonth(
 async function loadAccounts(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
 ): Promise<Doc<"finance_accounts">[]> {
   // Read the user's own accounts via the `by_userId_isDeleted`
@@ -1090,21 +1027,9 @@ async function loadAccounts(
       q.eq("userId", userId).eq("isDeleted", false),
     )
     .take(MAX_SCAN);
-  const groupAccounts = (
-    await Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_accounts")
-          .withIndex("by_groupId_isDeleted", (q: any) =>
-            q.eq("groupId", groupId).eq("isDeleted", false),
-          )
-          .take(MAX_SCAN),
-      ),
-    )
-  ).flat();
   const seen = new Set<string>();
   const merged: Doc<"finance_accounts">[] = [];
-  for (const a of [...userAccounts, ...groupAccounts]) {
+  for (const a of userAccounts) {
     if (seen.has(a._id)) continue;
     seen.add(a._id);
     merged.push(a);
@@ -1112,15 +1037,13 @@ async function loadAccounts(
   return merged.filter(
     (a: Doc<"finance_accounts">) =>
       !a.isDeleted &&
-      (a.userId === userId ||
-        (a.groupId && userGroupIds.includes(a.groupId))),
+      a.userId === userId,
   );
 }
 
 async function loadCategories(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
   visibleCategoryIds?: Id<"finance_categories">[],
 ): Promise<Doc<"finance_categories">[]> {
@@ -1136,7 +1059,6 @@ async function loadCategories(
   const visibleCategoryIdsResolved = visibleCategoryIds ?? await loadUserVisibleCategoryIds(
     ctx,
     userId,
-    userGroupIds,
   );
   const visibleCategorySet = new Set(visibleCategoryIdsResolved);
   const userCategories = await ctx.db
@@ -1145,25 +1067,12 @@ async function loadCategories(
       q.eq("userId", userId).eq("isDeleted", false),
     )
     .take(MAX_SCAN);
-  const groupCategories = (
-    await Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_categories")
-          .withIndex("by_groupId_isDeleted", (q: any) =>
-            q.eq("groupId", groupId).eq("isDeleted", false),
-          )
-          .take(MAX_SCAN),
-      ),
-    )
-  ).flat();
   // Plus the visible-category set (categories reachable through
   // shared accounts/grants). Loaded one-by-one via `ctx.db.get`
   // because the set is small and bounded by the user's
   // visibility surface (typically <50 ids).
   const seenFromMain = new Set([
     ...userCategories.map((c: Doc<"finance_categories">) => c._id),
-    ...groupCategories.map((c: Doc<"finance_categories">) => c._id),
   ]);
   const visibleMissing = visibleCategoryIdsResolved.filter((id) => !seenFromMain.has(id));
   const visibleDocs = (
@@ -1173,7 +1082,7 @@ async function loadCategories(
   );
   const seen = new Set<string>();
   const merged: Doc<"finance_categories">[] = [];
-  for (const c of [...userCategories, ...groupCategories, ...visibleDocs]) {
+  for (const c of [...userCategories, ...visibleDocs]) {
     if (seen.has(c._id)) continue;
     seen.add(c._id);
     merged.push(c);
@@ -1181,16 +1090,13 @@ async function loadCategories(
   return merged.filter(
     (c: Doc<"finance_categories">) =>
       !c.isDeleted &&
-      (c.userId === userId ||
-        (c.groupId && userGroupIds.includes(c.groupId)) ||
-        visibleCategorySet.has(c._id)),
+      (c.userId === userId || visibleCategorySet.has(c._id)),
   );
 }
 
 async function loadRecurring(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
 ): Promise<Doc<"finance_recurring">[]> {
   // Shared-account-aware access pattern (mirrors
@@ -1201,8 +1107,8 @@ async function loadRecurring(
   // invisible to the budget tree even though the owner sees
   // them in the Recurrentes section.
   //
-  // Read path: query the user's accounts + per-group accounts
-  // via the existing indexes (no full table scan), then add the
+  // Read path: query the user's accounts via the existing index
+  // (no full table scan), then add the
   // shared-account ids from the grants table. The recurring
   // table itself is then queried per account via
   // `by_accountId_isDeleted` — bounded by the number of
@@ -1213,53 +1119,22 @@ async function loadRecurring(
       q.eq("userId", userId).eq("isDeleted", false),
     )
     .take(MAX_SCAN);
-  const groupAccountResults = await Promise.all(
-    userGroupIds.map((groupId) =>
-      ctx.db
-        .query("finance_accounts")
-        .withIndex("by_groupId_isDeleted", (q: any) =>
-          q.eq("groupId", groupId).eq("isDeleted", false),
-        )
-        .take(MAX_SCAN),
-    ),
-  );
   const accountIds = new Set<Id<"finance_accounts">>();
   for (const a of userAccounts) accountIds.add(a._id);
-  for (const rows of groupAccountResults) {
-    for (const a of rows) accountIds.add(a._id);
-  }
-  const grants = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_domain", (q: any) =>
-      q.eq("granteeId", userId).eq("root.domainId", "finance"),
-    )
-    .take(MAX_SCAN);
+  const grants = await listGrantsForGrantee(ctx, userId, "finance");
   for (const g of grants) {
-    if (!g.isActive || g.revokedAt) continue;
-    if (g.root.entityType === "account") {
-      accountIds.add(g.root.entityId as Id<"finance_accounts">);
+    if (g.resourceType === "account") {
+      accountIds.add(g.resourceId as Id<"finance_accounts">);
     }
   }
-  // User's own recurrings (and group recurrings) via the existing
-  // `by_userId_isDeleted` / `by_groupId_isDeleted` indexes.
+  // User's own recurrings via the existing `by_userId_isDeleted`
+  // index.
   const userRecurring = await ctx.db
     .query("finance_recurring")
     .withIndex("by_userId_isDeleted", (q: any) =>
       q.eq("userId", userId).eq("isDeleted", false),
     )
     .take(MAX_SCAN);
-  const groupRecurring = (
-    await Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_recurring")
-          .withIndex("by_groupId_isDeleted", (q: any) =>
-            q.eq("groupId", groupId).eq("isDeleted", false),
-          )
-          .take(MAX_SCAN),
-      ),
-    )
-  ).flat();
   // Recurrings on any account the user can see (covers the
   // shared-account fallback case). 1 query per account, bounded
   // by the user's visible account count.
@@ -1277,7 +1152,7 @@ async function loadRecurring(
   ).flat();
   const seen = new Set<string>();
   const merged: Doc<"finance_recurring">[] = [];
-  for (const r of [...userRecurring, ...groupRecurring, ...accountRecurring]) {
+  for (const r of [...userRecurring, ...accountRecurring]) {
     if (seen.has(r._id)) continue;
     seen.add(r._id);
     merged.push(r);
@@ -1285,9 +1160,7 @@ async function loadRecurring(
   return merged.filter(
     (r: Doc<"finance_recurring">) =>
       r.isActive &&
-      (r.userId === userId ||
-        (r.groupId && userGroupIds.includes(r.groupId)) ||
-        accountIds.has(r.accountId)),
+      (r.userId === userId || accountIds.has(r.accountId)),
   );
 }
 

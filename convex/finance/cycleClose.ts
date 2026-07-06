@@ -151,13 +151,11 @@ async function createAutoPaymentTransaction(
   }
   const { categoryId } = await findOrCreateCreditCardPaymentCategory(ctx, {
     userId: cycle.userId,
-    groupId: cycle.groupId,
     locale: cycle.cycleLocale ?? "es",
   });
   const now = Date.now();
   return await ctx.db.insert("finance_transactions", {
     userId: cycle.userId,
-    groupId: cycle.groupId,
     accountId: creditAccount.parentAccountId,
     categoryId,
     name: `Credit card payment — ${creditAccount.name}`,

@@ -5,13 +5,13 @@ import { useTheme } from '@/shared/ui/theme';
 import { Circle, CircleCheck, Info, Trash2, User } from 'lucide-react-native';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import type { CascadeSourceInfo, FriendVisibilityInfo } from '../../hooks/useFinanceSharing';
 import { useShareAccountModal, type FriendRow, type UseShareAccountModalReturn } from '../../hooks/useShareAccountModal';
 import { useShareBudgetModal, type UseShareBudgetModalReturn } from '../../hooks/useShareBudgetModal';
 import { useShareCategoryModal, type UseShareCategoryModalReturn } from '../../hooks/useShareCategoryModal';
 import { useShareStoreModal, type UseShareStoreModalReturn } from '../../hooks/useShareStoreModal';
-import type { CascadeSourceInfo, FriendVisibilityInfo } from '../../hooks/useFinanceSharing';
-import { Sheet } from '@/shared/ui/components/sheets/Sheet';
-import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 
 type Id<T extends string> = string & { __tableName: T };
 
@@ -194,7 +194,7 @@ function GrantRow({
     <DataCard
       density="compact"
       title={displayName}
-      subtitle={formatGrantDate(grant.grantedAt)}
+      subtitle={formatGrantDate(grant.createdAt)}
       actions={[
         {
           icon: <Trash2 size={16} />,

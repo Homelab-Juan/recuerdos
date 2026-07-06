@@ -4,13 +4,16 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { query, type QueryCtx } from "../_generated/server";
 import {
-    getUserGroupIds,
     normalizeScopeArgs,
-    requireGroupMembership,
+
     type FinanceScope
 } from "./scope";
 import { batchLoadSplitItems, expandSplits } from "./splitExpansion";
-import { MAX_LIST_TRANSACTIONS, movementForAccount } from "./transactionHelpers";
+import {
+    loadAccessibleExpandedLinesInRange,
+    MAX_LIST_TRANSACTIONS,
+    movementForAccount,
+} from "./transactionHelpers";
 import {
     listAllFinanceTransactions,
     listFinanceTransactionsInMonth,
@@ -109,8 +112,7 @@ function applyLineFilters(
 export const listTransactions = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-    monthKey: v.optional(v.string()),
+        monthKey: v.optional(v.string()),
     accountId: v.optional(v.id("finance_accounts")),
     categoryId: v.optional(v.id("finance_categories")),
     kind: v.optional(
@@ -125,56 +127,20 @@ export const listTransactions = query({
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
-    const isSharedScope = args.scope === "shared";
+    const scopeArgs = { scope: args.scope as FinanceScope };
 
-    // `splitGroupId` filter is only meaningful for the legacy
-    // splitGroupId model. We pass it through to the shared helper; the
-    // owned path uses the same index. The new `isSplit` model has no
-    // `splitGroupId`, so this filter excludes it.
-    if (isSharedScope) {
-      const lines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
-        monthKey: args.monthKey,
-        accountId: args.accountId,
-        categoryId: args.categoryId,
-        kind: args.kind,
-        splitGroupId: args.splitGroupId,
-      });
-      return lines.map(lineToRow);
-    }
-
+    // Owner and grantee read the same accessible-account set in one pass;
+    // sharing is folded into the loaders below.
     const monthLines = args.monthKey
-      ? await listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey)
-      : await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
+      ? await listFinanceTransactionsInMonth(ctx, userId, scopeArgs, args.monthKey)
+      : await listAllFinanceTransactions(ctx, userId, scopeArgs);
 
-    // For the splitGroupId case, the shared helper already returned
-    // matching lines; for the owned path we add the legacy
-    // splitGroupId filter to the owned lines.
-    let ownedLines = monthLines;
+    let candidates = monthLines;
     if (args.splitGroupId) {
-      ownedLines = ownedLines.filter((line) => line.splitGroupId === args.splitGroupId);
+      candidates = candidates.filter((line) => line.splitGroupId === args.splitGroupId);
     }
 
-    // Personal scope has no shared transactions — skip the redundant
-    // snapshot load (owned lines from listFinanceTransactionsInMonth /
-    // listAllFinanceTransactions already include the full month).
-    // For group/all scopes, monthLines already includes shared data
-    // via the internal listSharedFinanceTransactions call inside
-    // those helpers, so this extra pass is also redundant but kept
-    // for safety on non-personal scopes.
-    const sharedLines = args.scope === "personal"
-      ? [] as ExpandedLine[]
-      : await listSharedFinanceTransactions(ctx, userId, scopeArgs, {
-          monthKey: args.monthKey,
-          accountId: args.accountId,
-          categoryId: args.categoryId,
-          kind: args.kind,
-          splitGroupId: args.splitGroupId,
-        });
-
-    const merged = mergeLines(ownedLines, sharedLines);
-    const filtered = applyLineFilters(merged, {
+    const filtered = applyLineFilters(candidates, {
       accountId: args.accountId,
       categoryId: args.categoryId,
       kind: args.kind,
@@ -190,75 +156,23 @@ export const listTransactions = query({
       })
       .slice(0, MAX_LIST_TRANSACTIONS);
 
-    console.log(
-      `LOG  [finance] listTransactions_result ${JSON.stringify({
-        scope: args.scope,
-        monthKey: args.monthKey,
-        accountId: args.accountId,
-        categoryId: args.categoryId,
-        kind: args.kind,
-        rowCount: rows.length,
-        firstRows: rows.slice(0, 3).map((r) => ({
-          id: r.id,
-          parentId: r.parentId,
-          dayKey: r.dayKey,
-          kind: r.kind,
-          amount: r.amount,
-        })),
-      })}`,
-    );
-
     return rows.map(lineToRow);
   },
 });
 
-function mergeLines(a: ExpandedLine[], b: ExpandedLine[]): ExpandedLine[] {
-  if (a.length === 0) return b;
-  if (b.length === 0) return a;
-  const seen = new Set<string>();
-  const out: ExpandedLine[] = [];
-  for (const line of [...a, ...b]) {
-    if (seen.has(line.id)) continue;
-    seen.add(line.id);
-    out.push(line);
-  }
-  return out;
-}
-
 export const paginatedListTransactions = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-    paginationOpts: paginationOptsValidator,
+        paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return { page: [], isDone: true, continueCursor: "" };
 
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
+        const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope });
 
     if (args.scope === "shared") {
       return { page: [], isDone: true, continueCursor: "" };
-    }
-
-    // For the group scope, paginate parents in the group and expand.
-    // The page size is on parents, not on lines.
-    if (args.scope === "group") {
-      await requireGroupMembership(ctx, userId, args.groupId!, userGroupIds);
-      const result = await ctx.db
-        .query("finance_transactions")
-        .withIndex("by_group_time", (q) => q.eq("groupId", args.groupId!))
-        .order("desc")
-        .paginate(args.paginationOpts);
-      const parents = result.page.filter((row) => !row.deletedAt);
-      const itemsByParent = await batchLoadSplitItems(ctx, parents.filter((r) => r.isSplit).map((r) => r._id));
-      const lines = expandSplits(parents, itemsByParent);
-      return {
-        page: lines.map(lineToRow),
-        isDone: result.isDone,
-        continueCursor: result.continueCursor,
-      };
     }
 
     // Personal / all / shared → personal-only paginated read. (Shared
@@ -282,59 +196,24 @@ export const paginatedListTransactions = query({
 export const listGroupTransactions = query({
   args: {
     scope: v.union(v.literal("all")),
-    groupId: v.optional(v.id("finance_groups")),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, _args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
-
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    if (userGroupIds.length === 0) return [];
-
-    const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
-
-    const allDocs = await Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_transactions")
-          .withIndex("by_group_time", (q) => q.eq("groupId", groupId))
-          .order("desc")
-          .take(MAX_LIST_TRANSACTIONS),
-      ),
-    );
-    const docs = allDocs.flat();
-
-    const seen = new Set<string>();
-    const parents = docs.filter((row) => {
-      if (seen.has(row._id)) return false;
-      seen.add(row._id);
-      return !row.deletedAt;
-    });
-    if (parents.length === 0) return [];
-
-    const itemsByParent = await batchLoadSplitItems(ctx, parents.filter((r) => r.isSplit).map((r) => r._id));
-    const lines = expandSplits(parents, itemsByParent)
-      .sort((a, b) => {
-        const byTime = b.occurredAt - a.occurredAt;
-        if (byTime !== 0) return byTime;
-        const ta = a.transactionTime ?? '';
-        const tb = b.transactionTime ?? '';
-        return tb.localeCompare(ta);
-      });
-    return lines.map(lineToRow);
+    // Groups no longer exist; return empty array.
+    return [];
   },
 });
 
 export const listSharedTransactions = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-  },
+      },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return [];
 
-    const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
+    const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope });
     const lines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
     return lines.map(lineToRow);
   },
@@ -448,8 +327,7 @@ async function computeRunningBalances(
 export const listTransactionsPage = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-    limit: v.number(),
+        limit: v.number(),
     cursor: v.optional(v.string()),
     balanceBeforeMap: v.optional(v.record(v.id("finance_accounts"), v.number())),
   },
@@ -463,10 +341,9 @@ export const listTransactionsPage = query({
     if (!userId) {
       return { page: [], nextCursor: null, isDone: true, balanceAfterMap: {} };
     }
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-
+    
     if (args.scope === "shared") {
-      const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope, groupId: args.groupId });
+      const scopeArgs = normalizeScopeArgs({ scope: args.scope as FinanceScope });
       const allSharedLines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
 
       const cursor: CursorValue | null = args.cursor
@@ -520,100 +397,59 @@ export const listTransactionsPage = query({
     const fetchLimit = args.limit + 1;
 
     if (args.scope === "all") {
-      // Interleave personal + group transactions for the "all" scope.
-      // Shared transactions are loaded via a separate paginated query.
-      const numSources = 1 + userGroupIds.length;
-      const perSource = Math.max(1, Math.ceil(fetchLimit / numSources));
+      // "All" = owned + shared accounts. Load the accessible set (already
+      // newest-first and bounded) and paginate it in memory so the owner
+      // and every grantee see an identical, symmetric page.
+      const now = new Date();
+      const startMs = Date.UTC(now.getUTCFullYear() - 5, 0, 1, 0, 0, 0, 0);
+      const endMsExclusive = Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
+      const allLines = await loadAccessibleExpandedLinesInRange(ctx, userId, "all", startMs, endMsExclusive);
 
-      const [personalDocs, ...groupDocsArrays] = await Promise.all([
-        ctx.db
-          .query("finance_transactions")
-          .withIndex("by_user_time", (q) =>
-            cursor
-              ? q.eq("userId", userId).lte("occurredAt", cursor.occurredAt)
-              : q.eq("userId", userId),
-          )
-          .order("desc")
-          .take(perSource),
-        ...userGroupIds.map((groupId) =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_group_time", (q) =>
-              cursor
-                ? q.eq("groupId", groupId).lte("occurredAt", cursor.occurredAt)
-                : q.eq("groupId", groupId),
-            )
-            .order("desc")
-            .take(perSource),
-        ),
-      ]);
-
-      const allRawDocs = [personalDocs, ...groupDocsArrays].flat();
-
-      // Filter: exclude deleted + rows at/after cursor, dedupe by _id, sort desc.
-      const seen = new Set<string>();
-      const filtered: Doc<"finance_transactions">[] = [];
-      for (const doc of allRawDocs.sort((a, b) => {
-        const byTime = b.occurredAt - a.occurredAt;
-        if (byTime !== 0) return byTime;
-        return b._id.localeCompare(a._id);
-      })) {
-        if (doc.deletedAt) continue;
-        if (seen.has(doc._id)) continue;
-        seen.add(doc._id);
-        if (cursor) {
-          if (doc.occurredAt > cursor.occurredAt) continue;
-          if (doc.occurredAt === cursor.occurredAt && doc._id.localeCompare(cursor.id) >= 0) continue;
+      let startIndex = 0;
+      if (cursor && allLines.length > 0) {
+        let lo = 0, hi = allLines.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          const line = allLines[mid];
+          if (line.occurredAt < cursor.occurredAt ||
+              (line.occurredAt === cursor.occurredAt && line.id < cursor.id)) {
+            hi = mid;
+          } else {
+            lo = mid + 1;
+          }
         }
-        filtered.push(doc);
-        if (filtered.length >= fetchLimit) break;
+        startIndex = lo;
       }
 
-      const pageDocs = filtered.slice(0, args.limit);
-      const hasMoreRows = filtered.length > args.limit;
+      const pageLines = allLines.slice(startIndex, startIndex + fetchLimit);
+      const isDone = pageLines.length <= args.limit;
       const nextCursor: string | null =
-        hasMoreRows && pageDocs.length > 0
+        !isDone && pageLines.length > 0
           ? JSON.stringify({
-              occurredAt: pageDocs[pageDocs.length - 1].occurredAt,
-              id: pageDocs[pageDocs.length - 1]._id,
+              occurredAt: pageLines[args.limit - 1].occurredAt,
+              id: pageLines[args.limit - 1].id,
             } satisfies CursorValue)
           : null;
 
-      const itemsByParent = await batchLoadSplitItems(
+      const { rows, balanceAfterMap } = await computeRunningBalances(
         ctx,
-        pageDocs.filter((r) => r.isSplit).map((r) => r._id),
+        pageLines.slice(0, args.limit),
+        args.balanceBeforeMap,
       );
-      const lines = expandSplits(pageDocs, itemsByParent);
-      const { rows, balanceAfterMap } = await computeRunningBalances(ctx, lines, args.balanceBeforeMap);
-
-      return { page: rows, nextCursor, isDone: !hasMoreRows, balanceAfterMap };
+      return { page: rows, nextCursor, isDone, balanceAfterMap };
     }
 
-    const isGroupScope = args.scope === "group";
-    if (isGroupScope) {
-      await requireGroupMembership(ctx, userId, args.groupId!, userGroupIds);
-    }
-
-    // Fetch raw docs (separate branches for clean Convex index types).
-    const rawDocs = isGroupScope
-      ? await ctx.db
-          .query("finance_transactions")
-          .withIndex("by_group_time", (q) =>
-            cursor
-              ? q.eq("groupId", args.groupId!).lte("occurredAt", cursor.occurredAt)
-              : q.eq("groupId", args.groupId!),
-          )
-          .order("desc")
-          .take(fetchLimit)
-      : await ctx.db
-          .query("finance_transactions")
-          .withIndex("by_user_time", (q) =>
-            cursor
-              ? q.eq("userId", userId).lte("occurredAt", cursor.occurredAt)
-              : q.eq("userId", userId),
-          )
-          .order("desc")
-          .take(fetchLimit);
+    // Fetch raw docs from the caller's own timeline only; group-scope
+    // pagination was removed with the old group model.
+    const rawDocs = await ctx.db
+      .query("finance_transactions")
+      .withIndex("by_user_time", (q) =>
+        cursor
+          ? q.eq("userId", userId).lte("occurredAt", cursor.occurredAt)
+          : q.eq("userId", userId),
+      )
+      .order("desc")
+      .take(fetchLimit);
 
     // Filter: a row belongs to the current page iff
     //   (occurredAt, _id) < (cursor.occurredAt, cursor.id)

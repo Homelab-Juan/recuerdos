@@ -3,9 +3,7 @@ import { requireAuth } from "../authHelpers";
 import { ensureDayKey } from "../shared/dateUtils";
 import { applyTransactionDiffToCycles, applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import { mutation } from "./functions";
-import { getUserGroupIds, requireGroupMembership } from "./scope";
 import {
-    assertSameScope,
     coerceTransactionFromDoc,
     dayKeyToUtcMs,
     MAX_SCOPED_QUERY_ROWS,
@@ -27,8 +25,7 @@ import { isValidHHMM } from "./validators";
 export const updateTransaction = mutation({
   args: {
     transactionId: v.id("finance_transactions"),
-    groupId: v.optional(v.id("finance_groups")),
-    dayKey: v.optional(v.string()),
+        dayKey: v.optional(v.string()),
     occurredAt: v.optional(v.number()),
     accountId: v.optional(v.id("finance_accounts")),
     name: v.optional(v.union(v.string(), v.null())),
@@ -58,7 +55,6 @@ export const updateTransaction = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
     const current = await ctx.db.get(args.transactionId);
     if (!current || current.deletedAt) throw new Error("Movimiento no encontrada");
 
@@ -70,9 +66,9 @@ export const updateTransaction = mutation({
     }
 
     const currentAccountAccess = current.accountId
-      ? await requireAccessibleAccount(ctx, userId, userGroupIds, current.accountId)
+      ? await requireAccessibleAccount(ctx, userId, current.accountId)
       : null;
-    if (!currentAccountAccess && current.userId !== userId && !(current.groupId && userGroupIds.includes(current.groupId))) {
+    if (!currentAccountAccess && current.userId !== userId) {
       throw new Error("Movimiento no encontrada");
     }
     const transactionUserId = currentAccountAccess?.isShared ? currentAccountAccess.ownerId : current.userId;
@@ -80,12 +76,6 @@ export const updateTransaction = mutation({
     const tx = coerceTransactionFromDoc(current);
     if (!tx) throw new Error("Evento no es una movimiento financiera valida");
 
-    const nextGroupId = args.groupId ?? current.groupId;
-    if (args.groupId !== undefined && args.groupId !== current.groupId) {
-      throw new Error("No se permite mover movimientos entre scopes");
-    }
-
-    const nextGroup = nextGroupId ? await requireGroupMembership(ctx, userId, nextGroupId, userGroupIds) : null;
     const nextSplitGroupId = args.splitGroupId === null ? undefined : args.splitGroupId ?? tx.splitGroupId;
     const nextSplitStatus: FinanceSplitStatus | undefined = nextSplitGroupId
       ? tx.splitGroupId === nextSplitGroupId ? tx.splitStatus ?? "draft" : "draft"
@@ -122,22 +112,18 @@ export const updateTransaction = mutation({
     };
 
     if (!(next.amount > 0)) throw new Error("El importe debe ser mayor que cero");
-    await validateParticipants(ctx, next.participants, next.amount, nextGroup);
+    await validateParticipants(ctx, next.participants, next.amount);
     if (args.dayKey !== undefined) ensureDayKey(args.dayKey);
 
-    const accountAccess = await requireAccessibleAccount(ctx, userId, userGroupIds, next.accountId);
+    const accountAccess = await requireAccessibleAccount(ctx, userId, next.accountId);
     const account = accountAccess.account;
-    assertSameScope("La cuenta", nextGroupId, account.groupId);
     if (next.kind !== "initial_balance" && next.categoryId) {
-      const categoryAccess = await requireAccessibleCategory(ctx, userId, userGroupIds, next.categoryId);
+      const categoryAccess = await requireAccessibleCategory(ctx, userId, next.categoryId);
       const category = categoryAccess.category;
       if (accountAccess.isShared) {
         if (category.userId !== userId && category.userId !== accountAccess.ownerId) {
           throw new Error("La categoria debe pertenecer al propietario de la cuenta o a ti");
         }
-        assertSameScope("La categoria", nextGroupId, category.groupId);
-      } else {
-        assertSameScope("La categoria", nextGroupId, category.groupId);
       }
     }
 
@@ -145,36 +131,27 @@ export const updateTransaction = mutation({
       if (!next.toAccountId) throw new Error("Las transferencias requieren toAccountId");
       if (next.toAccountId === next.accountId) throw new Error("Las transferencias deben mover saldo entre cuentas distintas");
       if (next.splitGroupId) throw new Error("Las transferencias no pueden pertenecer a un splitGroupId");
-      const toAccountAccess = await requireAccessibleAccount(ctx, userId, userGroupIds, next.toAccountId);
-      const toAccount = toAccountAccess.account;
-      assertSameScope("La cuenta destino", nextGroupId, toAccount.groupId);
+      const toAccountAccess = await requireAccessibleAccount(ctx, userId, next.toAccountId);
+      void toAccountAccess;
     }
 
     if (next.loanId) {
-      const loan = await requireOwnedLoan(ctx, current.userId, userGroupIds, next.loanId);
-      assertSameScope("El prestamo", nextGroupId, loan.groupId);
+      await requireOwnedLoan(ctx, current.userId, next.loanId);
     }
 
     if (next.savingId) {
-      const saving = await requireOwnedSaving(ctx, current.userId, userGroupIds, next.savingId);
-      assertSameScope("La meta de ahorro", nextGroupId, saving.groupId);
+      await requireOwnedSaving(ctx, current.userId, next.savingId);
     }
 
     if (next.storeId) {
-      const store = await requireAccessibleStore(ctx, userId, userGroupIds, next.storeId);
-      assertSameScope("La tienda", nextGroupId, store.groupId);
+      await requireAccessibleStore(ctx, userId, next.storeId);
     }
 
     if (next.splitGroupId) {
-      const groupedDocs = nextGroupId
-        ? await ctx.db
-            .query("finance_transactions")
-            .withIndex("by_group_splitGroup", (q) => q.eq("groupId", nextGroupId).eq("splitGroupId", next.splitGroupId!))
-            .take(MAX_SCOPED_QUERY_ROWS)
-        : await ctx.db
-            .query("finance_transactions")
-            .withIndex("by_user_splitGroup", (q) => q.eq("userId", transactionUserId).eq("splitGroupId", next.splitGroupId!))
-            .take(MAX_SCOPED_QUERY_ROWS);
+      const groupedDocs = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_user_splitGroup", (q) => q.eq("userId", transactionUserId).eq("splitGroupId", next.splitGroupId!))
+        .take(MAX_SCOPED_QUERY_ROWS);
 
       const groupedRows = groupedDocs
         .map(coerceTransactionFromDoc)
@@ -190,9 +167,6 @@ export const updateTransaction = mutation({
       if (hasDraft && hasFinal) throw new Error("El grupo split no puede mezclar entradas draft y final");
       if (hasFinal) throw new Error("No se puede editar un grupo split finalizado");
       if (groupedRows.some((row) => row.kind !== next.kind)) throw new Error("Un grupo split no puede mezclar tipos de movimiento");
-      if (groupedRows.some((row) => row.groupId !== nextGroupId)) {
-        throw new Error("Todas las entradas del split deben compartir groupId");
-      }
     }
 
     const nextDayKey = args.dayKey ?? current.dayKey;
@@ -211,7 +185,6 @@ export const updateTransaction = mutation({
       dayKey: current.dayKey,
       occurredAt: current.occurredAt,
       userId: transactionUserId,
-      groupId: current.groupId,
       cycleAttributionStatus: current.cycleAttributionStatus,
     };
 
@@ -247,7 +220,6 @@ export const updateTransaction = mutation({
       dayKey: nextDayKey,
       occurredAt: nextOccurredAt,
       userId: transactionUserId,
-      groupId: nextGroupId,
     });
 
     return { ok: true };
@@ -258,16 +230,15 @@ export const softDeleteTransaction = mutation({
   args: { transactionId: v.id("finance_transactions") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const tx = await ctx.db.get(args.transactionId);
+        const tx = await ctx.db.get(args.transactionId);
     if (!tx || tx.deletedAt) throw new Error("Movimiento no encontrada");
 
     if (tx.kind === "initial_balance") throw new Error("No se puede eliminar el saldo inicial, solo modificarlo");
 
     const accountAccess = tx.accountId
-      ? await requireAccessibleAccount(ctx, userId, userGroupIds, tx.accountId)
+      ? await requireAccessibleAccount(ctx, userId, tx.accountId)
       : null;
-    if (!accountAccess && tx.userId !== userId && !(tx.groupId && userGroupIds.includes(tx.groupId))) {
+    if (!accountAccess && tx.userId !== userId) {
       throw new Error("Movimiento no encontrada");
     }
 
@@ -302,7 +273,6 @@ export const softDeleteTransaction = mutation({
         dayKey: tx.dayKey,
         occurredAt: tx.occurredAt,
         userId: tx.userId,
-        groupId: tx.groupId,
         cycleAttributionStatus: tx.cycleAttributionStatus,
       },
       -1,

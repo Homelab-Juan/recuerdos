@@ -3,10 +3,10 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
-import { loadSharedCategorySnapshots, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedVisibility";
-import { loadUserVisibleCategoryIds } from "./visibilityLoader";
+import { normalizeScopeArgs, type ScopeArgs } from "./scope";
+import { loadSharedCategorySnapshots, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedAccess";
 import { requireAccessibleCategory } from "./transactionHelpers";
+import { loadUserVisibleCategoryIds } from "./visibilityLoader";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -26,58 +26,19 @@ export type FinanceCategoryData = {
 const MAX_SCOPED_QUERY_ROWS = 300;
 
 function assertUserHasAccess(
-  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
+  record: { userId: Id<"users"> },
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
 ): void {
   if (record.userId === userId) return;
-  if (record.groupId && userGroupIds.includes(record.groupId)) return;
   throw new ConvexError({ code: "not_found" });
-}
-
-function assertSameScope(
-  entityLabel: string,
-  expectedGroupId: Id<"finance_groups"> | undefined,
-  actualGroupId: Id<"finance_groups"> | undefined,
-): void {
-  if (expectedGroupId === actualGroupId) return;
-  throw new ConvexError({ code: "finance_same_scope_required" });
 }
 
 async function requireAccessibleParentCategory(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   categoryId: Id<"finance_categories">,
 ): Promise<{ category: Doc<"finance_categories">; isShared: boolean; ownerId: Id<"users"> }> {
-  const category = await ctx.db.get(categoryId);
-  if (!category || category.isDeleted) {
-    throw new ConvexError({ code: "not_found" });
-  }
-
-  if (category.userId === userId) {
-    return { category, isShared: false, ownerId: userId };
-  }
-
-  if (category.groupId && userGroupIds.includes(category.groupId)) {
-    return { category, isShared: false, ownerId: category.userId };
-  }
-
-  const grant = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_entity", (q) =>
-      q.eq("granteeId", userId)
-        .eq("root.domainId", "finance")
-        .eq("root.entityType", "category")
-        .eq("root.entityId", categoryId),
-    )
-    .take(1);
-
-  if (grant.length > 0 && grant[0].isActive && !grant[0].revokedAt) {
-    return { category, isShared: true, ownerId: category.userId };
-  }
-
-  throw new ConvexError({ code: "not_found" });
+  return await requireAccessibleCategory(ctx, userId, categoryId);
 }
 
 async function wouldCreateCycle(
@@ -117,37 +78,19 @@ export function readCategoryData(item: Doc<"finance_categories">): FinanceCatego
 export async function getFinanceCategories(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   existingSharedSnapshots?: SharedFinanceSnapshot[],
 ): Promise<Doc<"finance_categories">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
-  // The owner-side visibility set is computed in every scope (not
-  // just "all") because the default UI scope is "personal" and
-  // the owner's "personal" scope should still include categories
-  // a grantee created and used on the owner's own shared account
-  // — otherwise the category picker on a transaction the owner
-  // is looking at has no entry for the grantee's category. The
-  // set is bounded by the user's own data volume.
-  const visibleCategoryIdsPromise = loadUserVisibleCategoryIds(
-    ctx,
-    userId,
-    userGroupIds,
-  );
+  const visibleCategoryIdsPromise = loadUserVisibleCategoryIds(ctx, userId);
 
   if (normalizedScope.scope === "shared") {
-    // Grantee-side path: the snapshot gives us categories from all
-    // grant types (account, category, budget, store). Budget-root
-    // grant categories must be excluded — they belong to accounts
-    // the grantee may not have access to. Use the visible-derived
-    // set as a filter: categories from account-root and category-root
-    // grants are already in the set (via transactions/recurrings on
-    // visible accounts), while budget-root categories are not.
+    // Grantee-side path
     const [accountSnapshots, categorySnapshots, visibleCategoryIds] = await Promise.all([
       existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
       loadSharedCategorySnapshots(ctx, userId, normalizedScope),
-      loadUserVisibleCategoryIds(ctx, userId, userGroupIds),
+      loadUserVisibleCategoryIds(ctx, userId),
     ]);
     const visibleSet = new Set(visibleCategoryIds);
     // accountSnapshots come from loadSharedFinanceSnapshots which
@@ -185,45 +128,12 @@ export async function getFinanceCategories(
       existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
       loadSharedCategorySnapshots(ctx, userId, normalizedScope),
       (async () => {
-        if (normalizedScope.scope === "personal") {
-          return await ctx.db
-            .query("finance_categories")
-            .withIndex("by_userId_isDeleted", (q) =>
-              q.eq("userId", userId).eq("isDeleted", false),
-            )
-            .take(MAX_SCOPED_QUERY_ROWS);
-        }
-
-        if (normalizedScope.scope === "group") {
-          await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-          return await ctx.db
-            .query("finance_categories")
-            .withIndex("by_groupId_isDeleted", (q) =>
-              q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false),
-            )
-            .take(MAX_SCOPED_QUERY_ROWS);
-        }
-
-        const [personalRows, groupedRows] = await Promise.all([
-          ctx.db
-            .query("finance_categories")
-            .withIndex("by_userId_isDeleted", (q) =>
-              q.eq("userId", userId).eq("isDeleted", false),
-            )
-            .take(MAX_SCOPED_QUERY_ROWS),
-          Promise.all(
-            userGroupIds.map((groupId) =>
-              ctx.db
-                .query("finance_categories")
-                .withIndex("by_groupId_isDeleted", (q) =>
-                  q.eq("groupId", groupId).eq("isDeleted", false),
-                )
-                .take(MAX_SCOPED_QUERY_ROWS),
-            ),
-          ),
-        ]);
-
-        return [...personalRows, ...groupedRows.flat()];
+        return await ctx.db
+          .query("finance_categories")
+          .withIndex("by_userId_isDeleted", (q) =>
+            q.eq("userId", userId).eq("isDeleted", false),
+          )
+          .take(MAX_SCOPED_QUERY_ROWS);
       })(),
       visibleCategoryIdsPromise,
     ]);
@@ -262,22 +172,16 @@ export async function getFinanceCategories(
 export const createCategory = mutation({
   args: {
     name: v.string(),
-    groupId: v.optional(v.id("finance_groups")),
     parentIds: v.optional(v.array(v.id("finance_categories"))),
     color: v.optional(v.string()),
     icon: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    if (args.groupId) {
-      await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
-    }
 
     if (args.parentIds && args.parentIds.length > 0) {
       for (const parentId of args.parentIds) {
-        const { category: parent } = await requireAccessibleParentCategory(ctx, userId, userGroupIds, parentId);
-        assertSameScope("La categoria padre", args.groupId, parent.groupId);
+        await requireAccessibleParentCategory(ctx, userId, parentId);
       }
     }
 
@@ -285,7 +189,6 @@ export const createCategory = mutation({
 
     const id = await ctx.db.insert("finance_categories", {
       userId,
-      groupId: args.groupId,
       name: normalizeName(args.name),
       ...(args.parentIds && args.parentIds.length > 0 ? { parentIds: args.parentIds } : {}),
       ...(args.color?.trim() ? { color: args.color.trim() } : {}),
@@ -302,7 +205,6 @@ export const createCategory = mutation({
 export const updateCategory = mutation({
   args: {
     categoryId: v.id("finance_categories"),
-    groupId: v.optional(v.id("finance_groups")),
     name: v.optional(v.string()),
     parentIds: v.optional(v.union(v.array(v.id("finance_categories")), v.null())),
     color: v.optional(v.union(v.string(), v.null())),
@@ -310,11 +212,7 @@ export const updateCategory = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const { category } = await requireAccessibleCategory(ctx, userId, userGroupIds, args.categoryId);
-    if (args.groupId !== undefined && args.groupId !== category.groupId) {
-      throw new ConvexError({ code: "finance_scope_move_forbidden" });
-    }
+    const { category } = await requireAccessibleCategory(ctx, userId, args.categoryId);
 
     let nextParentIds: Id<"finance_categories">[] | undefined = category.parentIds;
     if (args.parentIds !== undefined) {
@@ -326,8 +224,7 @@ export const updateCategory = mutation({
           throw new ConvexError({ code: "finance_category_self_parent" });
         }
         for (const parentId of args.parentIds) {
-        const { category: parent } = await requireAccessibleParentCategory(ctx, userId, userGroupIds, parentId);
-          assertSameScope("La categoria padre", category.groupId, parent.groupId);
+          await requireAccessibleParentCategory(ctx, userId, parentId);
         }
         const hasCycle = await wouldCreateCycle(ctx, category._id, args.parentIds);
         if (hasCycle) {
@@ -355,8 +252,7 @@ export const deleteCategory = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const { category } = await requireAccessibleCategory(ctx, userId, userGroupIds, args.categoryId);
+    const { category } = await requireAccessibleCategory(ctx, userId, args.categoryId);
 
     const allCategories = await ctx.db
       .query("finance_categories")
@@ -383,14 +279,12 @@ export const deleteCategory = mutation({
 export const listCategories = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return [];
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = { scope: args.scope, groupId: args.groupId };
-    const categories = await getFinanceCategories(ctx, userId, userGroupIds, scopeArgs);
+    const scopeArgs = { scope: args.scope };
+    const categories = await getFinanceCategories(ctx, userId, scopeArgs);
     const childrenCountByParent = new Map<Id<"finance_categories">, number>();
 
     for (const category of categories) {
@@ -405,7 +299,6 @@ export const listCategories = query({
       return {
         id: category._id,
         name: category.name,
-        groupId: category.groupId,
         parentIds: category.parentIds,
         color: category.color,
         icon: category.icon,

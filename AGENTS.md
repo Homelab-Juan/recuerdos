@@ -46,11 +46,11 @@ hooks own orchestration; the convex file owns persistence + validation.
 | **Loans** | `finance/screens/LoanDetailScreen.tsx`, `finance/components/loan/`, `finance/hooks/useLoanForm.ts` | `finance/loans.ts`, `loanMath.ts` | `/finance/loans/[id]` |
 | **Goals** | `finance/hooks/useGoalForm.ts` | `finance/goals.ts`, `financeGoals.ts` | — |
 | **Recurring** | `finance/hooks/useRecurringForm.ts` | `finance/recurring.ts` | — |
-| **Finance config / sharing** | `finance/screens/ConfigurationScreen.tsx`, `finance/hooks/useShare*Modal.ts`, `finance/context/FinanceScopeProvider.tsx` | `social/grants.ts`, `finance/visibility.ts`, `finance/scope.ts` | `/finance/configuration` |
+| **Finance config / sharing** | `finance/screens/ConfigurationScreen.tsx`, `finance/hooks/useShare*Modal.ts`, `finance/context/FinanceScopeProvider.tsx` | `finance/grants.ts`, `finance/access.ts`, `finance/visibilityLoader.ts`, `finance/scope.ts` | `/finance/configuration` |
 | **Health** | `health/HealthDashboardScreen.tsx`, `HealthHistoryScreen.tsx`, `HealthSettingsScreen.tsx`, `health/hooks/`, `health/components/` | `health/*` (`measurements`, `medication`, `weight`, `steps`, `dashboard`, …) | `/health`, `/health/history`, `/health/settings` |
 | **Workouts** | `workouts/WorkoutsScreen.tsx`, `workouts/components/`, `workouts/hooks/useWorkoutDay.ts` | `workout/workouts.ts`, `routines.ts`, `helpers.ts` | `/workouts` |
 | **Routines** | `routines/RoutinesScreen.tsx`, `routines/components/` (reuses `ExerciseForm` from `@/domains/workouts`) | `workout/routines.ts` | `/routines` |
-| **Social / friends / groups** | `social/SocialHubScreen.tsx`, `social/hooks/useSocialHub.ts` | `social/*` + `convex/shared/social/` | `/social` |
+| **Social / friends** | `social/SocialHubScreen.tsx`, `social/hooks/useSocialHub.ts` | `social/*` + `convex/shared/social/` | `/social` |
 | **Settings / profile / theme** | `settings/SettingsScreen.tsx`, `settings/components/` | `users.ts` | `/settings/user` |
 | **Home dashboard** | `home/HomeScreen.tsx`, `home/hooks/useHomeData.ts`, and `domains/activity/` (cross-feature aggregator) | reads health + workout queries | `/` |
 

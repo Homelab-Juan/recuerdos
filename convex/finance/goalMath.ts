@@ -207,7 +207,6 @@ export type AllocationValidationResult =
 export type RuleSnapshot = {
   _id: Id<"finance_budget_rules">;
   userId: Id<"users">;
-  groupId?: Id<"finance_groups">;
   categoryId: Id<"finance_categories">;
   pillar: string;
   kind: "fixed" | "goal";

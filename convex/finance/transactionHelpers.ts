@@ -1,13 +1,12 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { listGrantsForGrantee } from "../shared/sharing/grants";
+import { FINANCE_DOMAIN, resolveFinanceAccess, type FinanceAccessMode } from "./access";
 import {
-    getScopedRows,
-    matchesScope,
-    normalizeScopeArgs,
     type ScopeArgs
 } from "./scope";
-import { collectSharedDocs, loadSharedFinanceSnapshots, loadSharedTransactionDocs, type SharedFinanceSnapshot } from "./sharedVisibility";
+import type { SharedFinanceSnapshot } from "./sharedAccess";
 import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 
 import {
@@ -133,29 +132,26 @@ export type FinanceTransactionRow = FinanceTransactionData & {
   _id: Id<"finance_transactions">;
   dayKey: string;
   occurredAt: number;
-  groupId?: Id<"finance_groups">;
   deletedAt?: number;
 };
 
 export async function requireOwnedItem(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   itemId: Id<"finance_accounts">,
 ): Promise<Doc<"finance_accounts">> {
   const item = await ctx.db.get(itemId);
   if (!item || item.isDeleted) throw new ConvexError({ code: "not_found" });
-  assertUserHasAccess(item, userId, userGroupIds);
+  assertUserHasAccess(item, userId);
   return item;
 }
 
 export async function requireOwnedAccount(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   accountId: Id<"finance_accounts">,
 ): Promise<Doc<"finance_accounts">> {
-  return await requireOwnedItem(ctx, userId, userGroupIds, accountId);
+  return await requireOwnedItem(ctx, userId, accountId);
 }
 
 export type SharedAccountAccess = {
@@ -171,7 +167,6 @@ export type SharedAccountAccess = {
 export async function requireAccessibleAccount(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   accountId: Id<"finance_accounts">,
 ): Promise<SharedAccountAccess> {
   const account = await ctx.db.get(accountId);
@@ -181,21 +176,7 @@ export async function requireAccessibleAccount(
     return { account, isShared: false, ownerId: userId };
   }
 
-  if (account.groupId && userGroupIds.includes(account.groupId)) {
-    return { account, isShared: false, ownerId: account.userId };
-  }
-
-  const grant = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_entity", (q) =>
-      q.eq("granteeId", userId)
-        .eq("root.domainId", "finance")
-        .eq("root.entityType", "account")
-        .eq("root.entityId", accountId),
-    )
-    .take(1);
-
-  if (grant.length > 0 && grant[0].isActive && !grant[0].revokedAt) {
+  if (await hasResourceGrant(ctx, userId, "account", accountId)) {
     return { account, isShared: true, ownerId: account.userId };
   }
 
@@ -205,12 +186,11 @@ export async function requireAccessibleAccount(
 export async function requireOwnedCategory(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   categoryId: Id<"finance_categories">,
 ): Promise<Doc<"finance_categories">> {
   const category = await ctx.db.get(categoryId);
   if (!category || category.isDeleted) throw new ConvexError({ code: "not_found" });
-  assertUserHasAccess(category, userId, userGroupIds);
+  assertUserHasAccess(category, userId);
   return category;
 }
 
@@ -227,7 +207,6 @@ export type SharedCategoryAccess = {
 export async function requireAccessibleCategory(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   categoryId: Id<"finance_categories">,
 ): Promise<SharedCategoryAccess> {
   const category = await ctx.db.get(categoryId);
@@ -237,21 +216,7 @@ export async function requireAccessibleCategory(
     return { category, isShared: false, ownerId: userId };
   }
 
-  if (category.groupId && userGroupIds.includes(category.groupId)) {
-    return { category, isShared: false, ownerId: category.userId };
-  }
-
-  const grant = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_entity", (q) =>
-      q.eq("granteeId", userId)
-        .eq("root.domainId", "finance")
-        .eq("root.entityType", "category")
-        .eq("root.entityId", categoryId),
-    )
-    .take(1);
-
-  if (grant.length > 0 && grant[0].isActive && !grant[0].revokedAt) {
+  if (await hasResourceGrant(ctx, userId, "category", categoryId)) {
     return { category, isShared: true, ownerId: category.userId };
   }
 
@@ -265,7 +230,6 @@ export async function requireAccessibleCategory(
 export async function requireAccessibleStore(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   storeId: Id<"finance_stores">,
 ): Promise<Doc<"finance_stores">> {
   const store = await ctx.db.get(storeId);
@@ -275,23 +239,7 @@ export async function requireAccessibleStore(
     return store;
   }
 
-  if (store.groupId && userGroupIds.includes(store.groupId)) {
-    return store;
-  }
-
-  // Bilateral share: the owner of the store explicitly granted access
-  // to this user via the social share grants table.
-  const grant = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_entity", (q) =>
-      q.eq("granteeId", userId)
-        .eq("root.domainId", "finance")
-        .eq("root.entityType", "store")
-        .eq("root.entityId", storeId),
-    )
-    .take(1);
-
-  if (grant.length > 0 && grant[0].isActive && !grant[0].revokedAt) {
+  if (await hasResourceGrant(ctx, userId, "store", storeId)) {
     return store;
   }
 
@@ -301,34 +249,30 @@ export async function requireAccessibleStore(
 export async function requireOwnedLoan(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   loanId: Id<"finance_loans">,
 ): Promise<Doc<"finance_loans">> {
   const loan = await ctx.db.get(loanId);
   if (!loan || loan.isDeleted) throw new ConvexError({ code: "not_found" });
-  assertUserHasAccess(loan, userId, userGroupIds);
+  assertUserHasAccess(loan, userId);
   return loan;
 }
 
 export async function requireOwnedSaving(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   savingId: Id<"finance_savings">,
 ): Promise<Doc<"finance_savings">> {
   const saving = await ctx.db.get(savingId);
   if (!saving || saving.isDeleted) throw new ConvexError({ code: "not_found" });
-  assertUserHasAccess(saving, userId, userGroupIds);
+  assertUserHasAccess(saving, userId);
   return saving;
 }
 
 export function assertUserHasAccess(
-  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
+  record: { userId: Id<"users"> },
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
 ): void {
   if (record.userId === userId) return;
-  if (record.groupId && userGroupIds.includes(record.groupId)) return;
   throw new ConvexError({ code: "not_found" });
 }
 
@@ -358,17 +302,15 @@ export function assertUserHasAccess(
  * check must be at least as permissive as the read.
  */
 export async function assertUserCanWrite<
-  T extends { userId: Id<"users">; groupId?: Id<"finance_groups"> }
+  T extends { userId: Id<"users"> }
 >(
   ctx: QueryCtx | MutationCtx,
   row: T,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   rootEntityType: "account" | "category" | "budget",
   rootEntityId: string,
 ): Promise<T> {
   if (row.userId === userId) return row;
-  if (row.groupId && userGroupIds.includes(row.groupId)) return row;
   // Account-root cascade: any active account-root grant from the
   // row's owner exposes the row to the grantee.
   if (await hasAnyAccountGrantFromOwner(ctx, userId, row.userId)) {
@@ -392,30 +334,12 @@ export async function assertUserCanWrite<
   // can read AND write the budget, its rules, and the
   // categories those rules reference.
   if (rootEntityType === "budget") {
-    const grants = await ctx.db
-      .query("social_share_grants")
-      .withIndex("by_grantee_entity", (q) =>
-        q.eq("granteeId", userId)
-          .eq("root.domainId", "finance")
-          .eq("root.entityType", "budget")
-          .eq("root.entityId", rootEntityId),
-      )
-      .take(1);
-    if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
+    if (await hasResourceGrant(ctx, userId, "budget", rootEntityId)) {
       return row;
     }
     throw new ConvexError({ code: "not_found" });
   }
-  const grants = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_entity", (q) =>
-      q.eq("granteeId", userId)
-        .eq("root.domainId", "finance")
-        .eq("root.entityType", rootEntityType)
-        .eq("root.entityId", rootEntityId),
-    )
-    .take(1);
-  if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) return row;
+  if (await hasResourceGrant(ctx, userId, rootEntityType, rootEntityId)) return row;
   throw new ConvexError({ code: "not_found" });
 }
 
@@ -430,23 +354,27 @@ export async function assertUserCanWrite<
  * Bounded by `MAX_SCOPED_QUERY_ROWS` (the same cap the share
  * loader uses for `by_grantee_domain` scans).
  */
+async function hasResourceGrant(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+  resourceType: "account" | "category" | "store" | "budget",
+  resourceId: string,
+): Promise<boolean> {
+  const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+  return grants.some(
+    (g) => g.resourceType === resourceType && g.resourceId === resourceId,
+  );
+}
+
 async function hasAnyAccountGrantFromOwner(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
   ownerId: Id<"users">,
 ): Promise<boolean> {
-  const rows = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_domain", (q) =>
-      q.eq("granteeId", userId).eq("root.domainId", "finance"),
-    )
-    .take(MAX_SCOPED_QUERY_ROWS);
-  for (const g of rows) {
-    if (!g.isActive || g.revokedAt) continue;
-    if (g.ownerId !== ownerId) continue;
-    if (g.root.entityType === "account") return true;
-  }
-  return false;
+  const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+  return grants.some(
+    (g) => g.ownerId === ownerId && g.resourceType === "account",
+  );
 }
 
 /**
@@ -461,18 +389,7 @@ export async function hasBudgetRootGrant(
   userId: Id<"users">,
   budgetId: Id<"finance_budgets">,
 ): Promise<boolean> {
-  const rows = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_entity", (q) =>
-      q.eq("granteeId", userId)
-        .eq("root.domainId", "finance")
-        .eq("root.entityType", "budget")
-        .eq("root.entityId", budgetId),
-    )
-    .take(1);
-  if (rows.length === 0) return false;
-  const g = rows[0];
-  return g.isActive && !g.revokedAt;
+  return await hasResourceGrant(ctx, userId, "budget", budgetId);
 }
 async function hasCategoryOrAncestorGrant(
   ctx: QueryCtx | MutationCtx,
@@ -483,16 +400,7 @@ async function hasCategoryOrAncestorGrant(
   let currentId: Id<"finance_categories"> | undefined = categoryId;
   while (currentId && !visited.has(currentId)) {
     visited.add(currentId);
-    const grants = await ctx.db
-      .query("social_share_grants")
-      .withIndex("by_grantee_entity", (q) =>
-        q.eq("granteeId", userId)
-          .eq("root.domainId", "finance")
-          .eq("root.entityType", "category")
-          .eq("root.entityId", currentId!),
-      )
-      .take(1);
-    if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
+    if (await hasResourceGrant(ctx, userId, "category", currentId)) {
       return true;
     }
     const cat = await ctx.db.get(currentId);
@@ -505,14 +413,7 @@ async function hasCategoryOrAncestorGrant(
   return false;
 }
 
-export function assertSameScope(
-  entityLabel: string,
-  expectedGroupId: Id<"finance_groups"> | undefined,
-  actualGroupId: Id<"finance_groups"> | undefined,
-): void {
-  if (expectedGroupId === actualGroupId) return;
-  throw new Error(`${entityLabel} debe pertenecer al mismo scope`);
-}
+
 
 export function isFinanceSplitStatus(value: unknown): value is FinanceSplitStatus {
   return value === "draft" || value === "final";
@@ -530,44 +431,12 @@ export function normalizeParticipants(
 }
 
 export async function validateParticipants(
-  ctx: QueryCtx | MutationCtx,
+  _ctx: QueryCtx | MutationCtx,
   participants: { userId: Id<"users">; share: number }[] | undefined,
-  amount: number,
-  group: Doc<"finance_groups"> | null,
+  _amount: number,
 ): Promise<void> {
   if (!participants || participants.length === 0) return;
-  if (!group) throw new Error("participants solo se permite en movimientos de grupo");
-
-  const memberSet = await getGroupMemberIds(ctx, group._id);
-  memberSet.add(group.ownerId);
-  let shareTotal = 0;
-  for (const participant of participants) {
-    if (!Number.isFinite(participant.share)) throw new Error("participants.share invalido");
-    if (participant.share <= 0) throw new Error("participants.share debe ser mayor que cero");
-    if (!memberSet.has(participant.userId)) throw new Error("Todos los participants deben pertenecer al grupo");
-    shareTotal += participant.share;
-  }
-  if (Math.abs(shareTotal - amount) >= AMOUNT_TOLERANCE) {
-    throw new Error("La suma de participants.share debe ser igual al importe");
-  }
-}
-
-export async function getGroupMemberIds(
-  ctx: QueryCtx | MutationCtx,
-  groupId: Id<"finance_groups">,
-): Promise<Set<Id<"users">>> {
-  const rows = await listGroupMembers(ctx, groupId);
-  return new Set(rows.map((row) => row.userId));
-}
-
-export async function listGroupMembers(
-  ctx: QueryCtx | MutationCtx,
-  groupId: Id<"finance_groups">,
-): Promise<Doc<"finance_group_members">[]> {
-  return await ctx.db
-    .query("finance_group_members")
-    .withIndex("by_group", (q) => q.eq("groupId", groupId))
-    .take(MAX_SCOPED_QUERY_ROWS);
+  throw new Error("participants ya no está soportado");
 }
 
 export function sanitizeTags(tags?: string[]): string[] | undefined {
@@ -594,7 +463,6 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
     _id: doc._id,
     dayKey: doc.dayKey,
     occurredAt: doc.occurredAt,
-    ...(doc.groupId ? { groupId: doc.groupId } : {}),
     deletedAt: doc.deletedAt,
     accountId: doc.accountId,
     ...(doc.name ? { name: doc.name } : {}),
@@ -623,10 +491,9 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
 export async function ensureCategory(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   categoryId: Id<"finance_categories">,
 ): Promise<Doc<"finance_categories">> {
-  const category = await requireOwnedCategory(ctx, userId, userGroupIds, categoryId);
+  const category = await requireOwnedCategory(ctx, userId, categoryId);
   return category;
 }
 
@@ -635,15 +502,10 @@ export async function isLeafCategory(
   category: Doc<"finance_categories">,
   categoryId: Id<"finance_categories">,
 ): Promise<boolean> {
-  const children = category.groupId
-    ? await ctx.db
-        .query("finance_categories")
-        .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", category.groupId).eq("isDeleted", false))
-        .take(MAX_SCOPED_QUERY_ROWS)
-    : await ctx.db
-        .query("finance_categories")
-        .withIndex("by_userId_isDeleted", (q) => q.eq("userId", category.userId).eq("isDeleted", false))
-        .take(MAX_SCOPED_QUERY_ROWS);
+  const children = await ctx.db
+    .query("finance_categories")
+    .withIndex("by_userId_isDeleted", (q) => q.eq("userId", category.userId).eq("isDeleted", false))
+    .take(MAX_SCOPED_QUERY_ROWS);
   return children.filter((child) => child.parentIds?.includes(categoryId)).length === 0;
 }
 
@@ -684,185 +546,170 @@ export function getDayRange(dayKey: string): { startMs: number; endMsExclusive: 
 export async function listFinanceTransactionsInMonth(
   ctx: QueryCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   monthKey: string,
-  existingSharedSnapshots?: SharedFinanceSnapshot[],
+  _existingSharedSnapshots?: SharedFinanceSnapshot[],
 ): Promise<ExpandedLine[]> {
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
-  if (normalizedScope.scope === "shared") {
-    return await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey }, existingSharedSnapshots);
-  }
-
   const { startMs, endMsExclusive } = getMonthRange(monthKey);
-  const [ownedLines, sharedLines] = await Promise.all([
-    loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, startMs, endMsExclusive),
-    listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey }, existingSharedSnapshots),
-  ]);
-  return mergeAndDedupeLines(ownedLines, sharedLines);
+  return await loadAccessibleExpandedLinesInRange(
+    ctx,
+    userId,
+    scopeToAccessMode(scopeArgs.scope),
+    startMs,
+    endMsExclusive,
+  );
 }
 
 export async function listAllFinanceTransactions(
   ctx: QueryCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
 ): Promise<ExpandedLine[]> {
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
-
   const now = new Date();
   const startYear = now.getUTCFullYear() - 5;
   const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
   const endMsExclusive = Date.UTC(now.getUTCFullYear() + 1, now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
-
-  if (normalizedScope.scope === "shared") {
-    const lines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
-    return lines.filter((line) => line.occurredAt >= startMs && line.occurredAt < endMsExclusive);
-  }
-
-  const [ownedLines, sharedLines] = await Promise.all([
-    loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, startMs, endMsExclusive),
-    listSharedFinanceTransactions(ctx, userId, scopeArgs, {}),
-  ]);
-  const merged = mergeAndDedupeLines(ownedLines, sharedLines);
-  return merged.filter((line) => line.occurredAt >= startMs && line.occurredAt < endMsExclusive);
+  return await loadAccessibleExpandedLinesInRange(
+    ctx,
+    userId,
+    scopeToAccessMode(scopeArgs.scope),
+    startMs,
+    endMsExclusive,
+  );
 }
 
 export async function listFinanceTransactionsInMonthUpTo(
   ctx: QueryCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   monthKey: string,
   endMsExclusive: number,
 ): Promise<ExpandedLine[]> {
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
   const monthRange = getMonthRange(monthKey);
   const effectiveEnd = Math.min(monthRange.endMsExclusive, endMsExclusive);
-
-  if (normalizedScope.scope === "shared") {
-    const lines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey });
-    return lines.filter((line) => line.occurredAt < effectiveEnd);
-  }
-
-  const [ownedLines, sharedLines] = await Promise.all([
-    loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, monthRange.startMs, effectiveEnd),
-    listSharedFinanceTransactions(ctx, userId, scopeArgs, { monthKey }),
-  ]);
-  const merged = mergeAndDedupeLines(ownedLines, sharedLines);
-  return merged.filter((line) => line.occurredAt < effectiveEnd);
+  return await loadAccessibleExpandedLinesInRange(
+    ctx,
+    userId,
+    scopeToAccessMode(scopeArgs.scope),
+    monthRange.startMs,
+    effectiveEnd,
+  );
 }
 
 export async function listAllFinanceTransactionsUpTo(
   ctx: QueryCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   endMsExclusive: number,
 ): Promise<ExpandedLine[]> {
-  const normalizedScope = normalizeScopeArgs(scopeArgs);
-
   const endDate = new Date(endMsExclusive);
   const startYear = endDate.getUTCFullYear() - 5;
   const startMs = Date.UTC(startYear, 0, 1, 0, 0, 0, 0);
-
-  if (normalizedScope.scope === "shared") {
-    const lines = await listSharedFinanceTransactions(ctx, userId, scopeArgs, {});
-    return lines.filter((line) => line.occurredAt >= startMs && line.occurredAt < endMsExclusive);
-  }
-
-  const [ownedLines, sharedLines] = await Promise.all([
-    loadOwnedExpandedLinesInRange(ctx, userId, userGroupIds, normalizedScope, startMs, endMsExclusive),
-    listSharedFinanceTransactions(ctx, userId, scopeArgs, {}),
-  ]);
-  const merged = mergeAndDedupeLines(ownedLines, sharedLines);
-  return merged.filter((line) => line.occurredAt >= startMs && line.occurredAt < endMsExclusive);
+  return await loadAccessibleExpandedLinesInRange(
+    ctx,
+    userId,
+    scopeToAccessMode(scopeArgs.scope),
+    startMs,
+    endMsExclusive,
+  );
 }
 
-async function loadOwnedExpandedLinesInRange(
+export function scopeToAccessMode(scope: ScopeArgs["scope"]): FinanceAccessMode {
+  // "personal" = owned only. Everything else (all, plus the retired
+  // group/shared literals) = owned + shared.
+  return scope === "personal" ? "mine" : "all";
+}
+
+function msToUtcDayKey(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Load expanded transaction lines for an explicit set of accounts within a
+ * [startMs, endMsExclusive) window. This is the SINGLE read path for both
+ * owned and shared accounts — the account owner and every grantee run the
+ * exact same query with the same bounds and ordering, so their views are
+ * symmetric by construction.
+ */
+async function loadExpandedLinesForAccounts(
   ctx: QueryCtx,
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-  normalizedScope: ReturnType<typeof normalizeScopeArgs>,
+  accountIds: Iterable<Id<"finance_accounts">>,
   startMs: number,
   endMsExclusive: number,
 ): Promise<ExpandedLine[]> {
-  const docs = await getScopedRows(
-    ctx, userId, userGroupIds, normalizedScope,
-    () =>
+  const ids = Array.from(accountIds);
+  if (ids.length === 0) return [];
+
+  // Widen the dayKey window by a day on each side so we never drop a row
+  // whose dayKey and occurredAt straddle a UTC boundary; the strict
+  // occurredAt filter below restores the exact window.
+  const DAY_MS = 86_400_000;
+  const startDayKey = msToUtcDayKey(startMs - DAY_MS);
+  const endDayKey = msToUtcDayKey(endMsExclusive + DAY_MS);
+
+  const perAccount = await Promise.all(
+    ids.map((accountId) =>
       ctx.db
         .query("finance_transactions")
-        .withIndex("by_user_time", (q) =>
-          q.eq("userId", userId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
+        .withIndex("by_account_day", (q) =>
+          q.eq("accountId", accountId).gte("dayKey", startDayKey).lte("dayKey", endDayKey),
+        )
         .take(MAX_SCOPED_QUERY_ROWS),
-    (groupId) =>
-      ctx.db
-        .query("finance_transactions")
-        .withIndex("by_group_time", (q) =>
-          q.eq("groupId", groupId).gte("occurredAt", startMs).lt("occurredAt", endMsExclusive))
-        .take(MAX_SCOPED_QUERY_ROWS),
+    ),
   );
 
-  // For non-group scopes, also include cross-user transactions on the
-  // user's personal accounts (accounts without a group). These are
-  // transactions created by another user on an account this user owns,
-  // which the by_user_time index misses because userId !== account owner.
-  if (normalizedScope.scope !== "group") {
-    const accounts = await ctx.db
-      .query("finance_accounts")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-    const personalAccounts = accounts.filter((a) => !a.groupId);
-    if (personalAccounts.length > 0) {
-      const accountTxs = await Promise.all(
-        personalAccounts.map((acc) =>
-          ctx.db
-            .query("finance_transactions")
-            .withIndex("by_account_day", (q) => q.eq("accountId", acc._id))
-            .take(MAX_SCOPED_QUERY_ROWS),
-        ),
-      );
-      const seen = new Set(docs.map((d) => d._id));
-      for (const tx of accountTxs.flat()) {
-        if (seen.has(tx._id)) continue;
-        if (tx.occurredAt >= startMs && tx.occurredAt < endMsExclusive) {
-          seen.add(tx._id);
-          docs.push(tx);
-        }
-      }
-    }
+  const seen = new Set<string>();
+  const rows: FinanceTransactionRow[] = [];
+  for (const doc of perAccount.flat()) {
+    if (seen.has(doc._id)) continue;
+    seen.add(doc._id);
+    if (doc.occurredAt < startMs || doc.occurredAt >= endMsExclusive) continue;
+    const row = coerceTransactionFromDoc(doc);
+    if (!row || row.deletedAt || isDraftSplit(row)) continue;
+    rows.push(row);
   }
 
-  const ownedRows = docs
-    .map(coerceTransactionFromDoc)
-    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
-    .filter((doc) => !doc.deletedAt)
-    .filter((doc) => matchesScope(doc.groupId, normalizedScope))
-    .filter((doc) => !isDraftSplit(doc));
-
-  if (ownedRows.length === 0) return [];
-  const itemsByParent = await batchLoadSplitItems(ctx, ownedRows.filter((r) => r.isSplit).map((r) => r._id));
-  return expandSplits(
-    ownedRows as unknown as ReadonlyArray<Doc<"finance_transactions">>,
+  if (rows.length === 0) return [];
+  const itemsByParent = await batchLoadSplitItems(
+    ctx,
+    rows.filter((r) => r.isSplit).map((r) => r._id),
+  );
+  const lines = expandSplits(
+    rows as unknown as ReadonlyArray<Doc<"finance_transactions">>,
     itemsByParent,
   );
+  lines.sort((a, b) => {
+    const byTime = b.occurredAt - a.occurredAt;
+    if (byTime !== 0) return byTime;
+    const ta = a.transactionTime ?? "";
+    const tb = b.transactionTime ?? "";
+    return tb.localeCompare(ta);
+  });
+  return lines.slice(0, MAX_LIST_TRANSACTIONS);
 }
 
-function mergeAndDedupeLines(
-  owned: ExpandedLine[],
-  shared: ExpandedLine[],
-): ExpandedLine[] {
-  if (owned.length === 0) return shared;
-  if (shared.length === 0) return owned;
-  const seen = new Set<string>();
-  const merged: ExpandedLine[] = [];
-  for (const line of [...owned, ...shared]) {
-    if (seen.has(line.id)) continue;
-    seen.add(line.id);
-    merged.push(line);
-  }
-  return merged;
+/**
+ * Resolve the caller's accessible accounts (owned for "mine", owned +
+ * shared for "all") and load their transactions in the given window.
+ */
+export async function loadAccessibleExpandedLinesInRange(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  mode: FinanceAccessMode,
+  startMs: number,
+  endMsExclusive: number,
+): Promise<ExpandedLine[]> {
+  const access = await resolveFinanceAccess(ctx, userId, mode);
+  return await loadExpandedLinesForAccounts(
+    ctx,
+    access.accountIds,
+    startMs,
+    endMsExclusive,
+  );
 }
 
 type SharedTransactionFilter = {
@@ -873,77 +720,16 @@ type SharedTransactionFilter = {
   splitGroupId?: string;
 };
 
+// Deprecated: shared transactions are now included directly by the
+// accessible-account loaders (listAllFinanceTransactions /
+// listFinanceTransactionsInMonth resolve owned + shared in one pass).
+// Retained as a no-op shim while remaining call sites are migrated off it.
 export async function listSharedFinanceTransactions(
-  ctx: QueryCtx,
-  userId: Id<"users">,
-  scopeArgs: ScopeArgs,
-  filter: SharedTransactionFilter,
-  existingSnapshots?: SharedFinanceSnapshot[],
+  _ctx: QueryCtx,
+  _userId: Id<"users">,
+  _scopeArgs: ScopeArgs,
+  _filter: SharedTransactionFilter,
+  _existingSnapshots?: SharedFinanceSnapshot[],
 ): Promise<ExpandedLine[]> {
-  // When snapshots are already available (e.g. from a parent caller),
-  // extract transactions the normal way. Otherwise use the focused
-  // loadSharedTransactionDocs which skips loading non-transaction
-  // entity types (categories, loans, recurring, stores, rules, goals).
-  const rawDocs = existingSnapshots
-    ? collectSharedDocs(existingSnapshots, (snapshot) => snapshot.transactions)
-    : await loadSharedTransactionDocs(ctx, userId, normalizeScopeArgs(scopeArgs));
-  const rows = rawDocs.map(coerceTransactionFromDoc)
-    .filter((doc): doc is NonNullable<typeof doc> => doc !== null)
-    .filter((doc) => !doc.deletedAt)
-    .filter((doc) => !isDraftSplit(doc));
-
-  // Filter `accountId` / `splitGroupId` on the parent rows before
-  // expansion; a parent that doesn't match is dropped. `categoryId` and
-  // `kind` are checked after expansion so a split parent whose children
-  // match the filter still appears.
-  let prefiltered = rows;
-
-  if (filter.accountId) {
-    prefiltered = prefiltered.filter(
-      (row) => row.accountId === filter.accountId || row.toAccountId === filter.accountId,
-    );
-  }
-
-  if (filter.splitGroupId) {
-    prefiltered = prefiltered.filter((row) => row.splitGroupId === filter.splitGroupId);
-  }
-
-  if (filter.monthKey) {
-    const { startMs, endMsExclusive } = getMonthRange(filter.monthKey);
-    prefiltered = prefiltered.filter(
-      (row) => row.occurredAt >= startMs && row.occurredAt < endMsExclusive,
-    );
-  }
-
-  // Dedupe by parentId and expand.
-  const seen = new Set<string>();
-  const deduped: FinanceTransactionRow[] = [];
-  for (const row of prefiltered) {
-    if (seen.has(row._id)) continue;
-    seen.add(row._id);
-    deduped.push(row);
-  }
-  if (deduped.length === 0) return [];
-
-  const itemsByParent = await batchLoadSplitItems(ctx, deduped.filter((r) => r.isSplit).map((r) => r._id));
-  let lines = expandSplits(
-    deduped as unknown as ReadonlyArray<Doc<"finance_transactions">>,
-    itemsByParent,
-  );
-
-  if (filter.categoryId) {
-    lines = lines.filter((line) => line.categoryId === filter.categoryId);
-  }
-  if (filter.kind) {
-    lines = lines.filter((line) => line.kind === filter.kind);
-  }
-
-  lines.sort((a, b) => {
-    const byTime = b.occurredAt - a.occurredAt;
-    if (byTime !== 0) return byTime;
-    const ta = a.transactionTime ?? '';
-    const tb = b.transactionTime ?? '';
-    return tb.localeCompare(ta);
-  });
-  return lines.slice(0, MAX_LIST_TRANSACTIONS);
+  return [];
 }

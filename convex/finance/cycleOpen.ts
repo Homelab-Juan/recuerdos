@@ -10,13 +10,13 @@
 // already-scheduled close.
 
 import { v } from "convex/values";
-import { internalMutation, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { internalMutation, type MutationCtx } from "../_generated/server";
+import { requireAuth } from "../authHelpers";
 import { getCycleForDate } from "./billingCycles";
 import { findOrCreateCyclePlaceholderCategory } from "./cyclePlaceholderCategory";
-import { requireAuth } from "../authHelpers";
-import { getUserGroupIds, type ScopeArgs } from "./scope";
+import { type ScopeArgs } from "./scope";
 import { requireAccessibleAccount } from "./transactionHelpers";
 
 const CLOSING_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -116,14 +116,12 @@ export async function openBillingCycle(
     ? userCategory._id
     : (await findOrCreateCyclePlaceholderCategory(ctx, {
         userId: account.userId,
-        groupId: account.groupId,
         locale: args.locale,
       })).categoryId;
 
   const now = Date.now();
   const cycleId = await ctx.db.insert("finance_recurring", {
     userId: account.userId,
-    groupId: account.groupId,
     accountId: account.parentAccountId, // defensive; the auto-recurring cron skips kind="billing_cycle"
     categoryId,
     name: `Cycle ${cycle.cycleStartDayKey} → ${cycle.cycleEndDayKey}`,
@@ -204,6 +202,6 @@ export const openFirstCycleForAccount = internalMutation({
 
 // Re-export the scope/auth types so the close file can import them
 // without a second copy of the import graph.
+export { requireAccessibleAccount, requireAuth };
 export type { ScopeArgs };
-export { requireAuth };
-export { requireAccessibleAccount };
+

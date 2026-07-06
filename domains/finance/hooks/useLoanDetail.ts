@@ -10,9 +10,9 @@
 
 import { useCallback, useMemo } from 'react';
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 
 import { useFinanceScope } from './useFinanceScope';
 
@@ -24,7 +24,6 @@ export type LoanDetail = {
   _id: Id<'finance_loans'>;
   _creationTime: number;
   userId: Id<'users'>;
-  groupId?: Id<'finance_groups'>;
   accountId?: Id<'finance_accounts'>;
   name: string;
   startDate: string;

@@ -149,7 +149,6 @@ export function useTransactionForm(
     depth: number;
   })[],
   stores: { id: Id<'finance_stores'>; name: string }[] = [],
-  groupId?: Id<'finance_groups'>,
   onDelete?: (transactionId: Id<'finance_transactions'>) => Promise<void>,
 ): UseTransactionFormReturn {
   const createTransactionMutation = useConvexMutation(api["finance/transactions"].createTransaction);
@@ -303,20 +302,18 @@ export function useTransactionForm(
       accountId: formState.accountId,
       categoryId: formState.categoryId,
       amount,
-      groupId,
       toAccountId: formState.kind === 'transfer' ? formState.toAccountId : undefined,
       transactionTime: trimmedTime || undefined,
     });
 
     try {
-      const payload: TransactionFormSubmitArgs & { groupId?: Id<'finance_groups'> } = {
+      const payload: TransactionFormSubmitArgs = {
         dayKey: formState.dayKey,
         accountId: formState.accountId,
         amount,
         ...(formState.editingId ? { name: formState.name } : formState.name ? { name: formState.name } : {}),
         ...(formState.kind !== 'initial_balance' && formState.categoryId ? { categoryId: formState.categoryId } : {}),
         kind: formState.kind,
-        groupId,
         ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
         ...(formState.storeId ? { storeId: formState.storeId } : {}),
         ...(!formState.editingId && formState.recurringId ? { recurringId: formState.recurringId } : {}),
@@ -361,7 +358,7 @@ export function useTransactionForm(
     } finally {
       setIsSubmitting(false);
     }
-  }, [formState, createTransactionMutation, updateTransactionMutation, groupId]);
+  }, [formState, createTransactionMutation, updateTransactionMutation]);
 
   const handleDelete = useCallback(async () => {
     if (!formState.editingId || !onDelete) return null;

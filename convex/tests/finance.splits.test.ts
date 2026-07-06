@@ -3,8 +3,8 @@
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
-import { api } from "../_generated/api";
 import { ConvexError } from "convex/values";
+import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
@@ -433,7 +433,6 @@ describe("expandSplits (read path)", () => {
       return await listFinanceTransactionsInMonth(
         ctx,
         userId,
-        [],
         { scope: "personal" },
         "2026-06",
       );

@@ -10,7 +10,6 @@ export type FinanceScope = 'personal' | 'group' | 'all' | 'shared';
 
 export type FinanceScopeState = {
   scope: FinanceScope;
-  groupId?: Id<'finance_groups'>;
 };
 
 export type FinanceGoal = {
@@ -44,7 +43,6 @@ export type FinanceAccountType = 'checking' | 'savings' | 'investment' | 'credit
 
 export type FinanceAccount = {
   id: Id<'finance_accounts'>;
-  groupId?: Id<'finance_groups'>;
   name: string;
   type: FinanceAccountType;
   currency: string;
@@ -63,7 +61,6 @@ export type FinanceAccount = {
 
 export type FinanceCategory = {
   id: Id<'finance_categories'>;
-  groupId?: Id<'finance_groups'>;
   name: string;
   parentIds?: Id<'finance_categories'>[];
   color?: string;
@@ -77,7 +74,6 @@ export type FinanceTransaction = {
   splitItemId?: Id<'finance_split_items'>;
   isSplitChild?: boolean;
   parentName?: string;
-  groupId?: Id<'finance_groups'>;
   dayKey: string;
   occurredAt: number;
   accountId: Id<'finance_accounts'>;

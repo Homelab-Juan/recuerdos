@@ -267,18 +267,14 @@ describe("presupuesto engine (PR 3)", () => {
       }),
     );
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: accountId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "account",
+        resourceId: accountId,
+        createdAt: 0,
+}),
     );
     await t.run(async (ctx) =>
       ctx.db.insert("finance_budget_rules", {
@@ -486,19 +482,19 @@ describe("getPillarBubbleView — shared scope dedup", () => {
       }),
     );
     // 3 grants that all reach the same rule via different paths.
-    for (const root of [
-      { domainId: "finance", entityType: "account", entityId: accountId },
-      { domainId: "finance", entityType: "category", entityId: parentCategoryId },
-      { domainId: "finance", entityType: "category", entityId: childCategoryId },
+    for (const { resourceType, resourceId } of [
+      { resourceType: "account", resourceId: accountId },
+      { resourceType: "category", resourceId: parentCategoryId },
+      { resourceType: "category", resourceId: childCategoryId },
     ]) {
       await t.run(async (ctx) =>
-        ctx.db.insert("social_share_grants", {
+        ctx.db.insert("share_grants", {
           ownerId,
-          granterId: ownerId,
           granteeId,
-          root,
-          isActive: true,
-          grantedAt: 0,
+          domain: "finance",
+          resourceType,
+          resourceId,
+          createdAt: 0,
         }),
       );
     }

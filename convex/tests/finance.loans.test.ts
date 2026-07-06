@@ -25,8 +25,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import schema from "../schema";
 import { frenchInstallment } from "../finance/loanMath";
+import schema from "../schema";
 
 const modules = import.meta.glob([
   "../**/*.ts",
@@ -789,32 +789,24 @@ describe("finance.loans: createLoan", () => {
       }),
     );
     await t.run((ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: ownerAccountId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "account",
+        resourceId: ownerAccountId,
+        createdAt: 0,
+}),
     );
     await t.run((ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: ownerCategoryId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "category",
+        resourceId: ownerCategoryId,
+        createdAt: 0,
+}),
     );
 
     const { id: loanId, recurringId } = await t
@@ -881,17 +873,13 @@ describe("finance.loans: createLoan", () => {
       }),
     );
     await t.run((ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId: ownerId,
-        root: {
-          domainId: "finance",
-          entityType: "category",
-          entityId: ownerCategory2Id,
-        },
-        isActive: true,
-        grantedAt: 0,
+        domain: "finance",
+        resourceType: "category",
+        resourceId: ownerCategory2Id,
+        createdAt: 0,
       }),
     );
     const loanBeforeEdit = await t.run((ctx) => ctx.db.get(loanId));
@@ -938,18 +926,14 @@ describe("finance.loans: createLoan", () => {
       }),
     );
     await t.run((ctx) =>
-      ctx.db.insert("social_share_grants", {
+      ctx.db.insert("share_grants", {
         ownerId,
-        granterId: ownerId,
         granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: ownerAccountId,
-        },
-        isActive: true,
-        grantedAt: 0,
-      }),
+        domain: "finance",
+        resourceType: "account",
+        resourceId: ownerAccountId,
+        createdAt: 0,
+}),
     );
 
     // The grantee has a grant to the account but NOT to the

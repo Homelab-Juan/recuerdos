@@ -16,9 +16,8 @@
  * Run via: npx convex run finance/migrateRecurringToBudgetRule --push
  */
 
-import { internalMutation } from "../_generated/server";
-import { requireAuth } from "../authHelpers";
 import type { Id } from "../_generated/dataModel";
+import { internalMutation } from "../_generated/server";
 
 export const migrateRecurringToBudgetRule = internalMutation({
   args: {},
@@ -75,7 +74,6 @@ export const migrateRecurringToBudgetRule = internalMutation({
         // No rule exists — create a linked fixed budget rule.
         const ruleId = await ctx.db.insert("finance_budget_rules", {
           userId,
-          groupId: recurring.groupId,
           categoryId: recurring.categoryId,
           budgetId,
           pillar,

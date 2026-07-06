@@ -4,7 +4,6 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
 const modules = import.meta.glob([
@@ -58,18 +57,14 @@ async function setupAccountGrantFixture(t: ReturnType<typeof convexTest>) {
     }),
   );
   await t.run(async (ctx) =>
-    ctx.db.insert("social_share_grants", {
+    ctx.db.insert("share_grants", {
       ownerId,
-      granterId: ownerId,
       granteeId,
-      root: {
-        domainId: "finance",
-        entityType: "account",
-        entityId: accountId,
-      },
-      isActive: true,
-      grantedAt: 0,
-    }),
+      domain: "finance",
+      resourceType: "account",
+      resourceId: accountId,
+      createdAt: 0,
+}),
   );
   return { ownerId, granteeId, accountId, categoryId };
 }
@@ -106,18 +101,14 @@ async function setupCategoryGrantFixture(t: ReturnType<typeof convexTest>) {
     }),
   );
   await t.run(async (ctx) =>
-    ctx.db.insert("social_share_grants", {
+    ctx.db.insert("share_grants", {
       ownerId,
-      granterId: ownerId,
       granteeId,
-      root: {
-        domainId: "finance",
-        entityType: "category",
-        entityId: categoryId,
-      },
-      isActive: true,
-      grantedAt: 0,
-    }),
+      domain: "finance",
+      resourceType: "category",
+      resourceId: categoryId,
+      createdAt: 0,
+}),
   );
   return { ownerId, granteeId, categoryId };
 }
@@ -231,28 +222,21 @@ describe("finance share contract: budget_rule + goal extension", () => {
 
     // Grant on the account (no direct grant on the category).
     await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
-        ownerId, granterId: ownerId, granteeId,
-        root: { domainId: "finance", entityType: "account", entityId: accountId },
-        isActive: true, grantedAt: 0,
+      ctx.db.insert("share_grants", {
+        ownerId, granteeId,
+        domain: "finance", resourceType: "account", resourceId: accountId,
+        createdAt: 0
       }),
     );
 
-    // As the owner, check effective visibility for the category.
-    const asOwner = t.withIdentity({ subject: ownerId });
-    const result = await asOwner.query(
-      api.finance.visibilityCheck.checkEntityEffectiveVisibility,
-      { entityType: "category", entityId: categoryId },
-    );
+    // As the grantee, verify the category is accessible via shared scope (cascade from account grant).
+    const asGrantee = t.withIdentity({ subject: granteeId });
+    const sharedCategories = await asGrantee.query(api.finance.categories.listCategories, {
+      scope: "shared",
+    });
 
-    expect(result).toHaveLength(1);
-    expect(result[0].friendUserId).toBe(granteeId);
-    expect(result[0].hasDirectGrant).toBe(false);
-    expect(result[0].effectiveAccess).toBe(true);
-    expect(result[0].cascadeSources).toHaveLength(1);
-    expect(result[0].cascadeSources[0].rootEntityType).toBe("account");
-    expect(result[0].cascadeSources[0].rootEntityId).toBe(accountId);
-    expect(result[0].cascadeSources[0].rootEntityName).toBe("Sabadell");
+    const categoryIds = sharedCategories.map((c: any) => c.id ?? c._id);
+    expect(categoryIds).toContain(categoryId);
   });
 
   it("category-root grant exposes rules for that category", async () => {

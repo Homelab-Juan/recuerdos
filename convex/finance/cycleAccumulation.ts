@@ -91,7 +91,6 @@ export type CycleAttributionTx = {
   dayKey: string;
   occurredAt: number;
   userId: Id<"users">;
-  groupId?: Id<"finance_groups">;
   cycleAttributionStatus?: "unattributed" | undefined;
 };
 

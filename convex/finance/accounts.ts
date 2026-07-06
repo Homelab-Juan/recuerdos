@@ -9,8 +9,8 @@ import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { openBillingCycle } from "./cycleOpen";
 import { mutation } from "./functions";
-import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
-import { loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedVisibility";
+import { normalizeScopeArgs, type ScopeArgs } from "./scope";
+import { loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedAccess";
 import {
     dayKeyToUtcMs,
     MAX_SCOPED_QUERY_ROWS,
@@ -46,7 +46,6 @@ function validateTimezone(value: string | undefined): void {
 async function createInitialTransaction(
   ctx: MutationCtx,
   userId: Id<"users">,
-  groupId: Id<"finance_groups"> | undefined,
   accountId: Id<"finance_accounts">,
   amount: number,
 ): Promise<void> {
@@ -56,7 +55,6 @@ async function createInitialTransaction(
 
   await ctx.db.insert("finance_transactions", {
     userId,
-    groupId,
     accountId,
     amount,
     kind: "initial_balance",
@@ -97,29 +95,6 @@ function dedupeById(rows: Doc<"finance_accounts">[]): Doc<"finance_accounts">[] 
   });
 }
 
-function assertUserHasAccess(
-  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-): void {
-  if (record.userId === userId) return;
-  if (record.groupId && userGroupIds.includes(record.groupId)) return;
-  throw new ConvexError({ code: "not_found" });
-}
-
-async function requireOwnedAccount(
-  ctx: QueryCtx | MutationCtx,
-  userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-  accountId: Id<"finance_accounts">,
-): Promise<Doc<"finance_accounts">> {
-  const account = await ctx.db.get(accountId);
-  if (!account || account.isDeleted) {
-    throw new ConvexError({ code: "not_found" });
-  }
-  assertUserHasAccess(account, userId, userGroupIds);
-  return account;
-}
 
 export function readAccountData(item: Doc<"finance_accounts">): FinanceAccountData {
   return {
@@ -142,7 +117,6 @@ export function readAccountData(item: Doc<"finance_accounts">): FinanceAccountDa
 export async function getFinanceAccounts(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   existingSharedSnapshots?: SharedFinanceSnapshot[],
   existingSharedAccountIds?: Id<"finance_accounts">[],
@@ -153,7 +127,7 @@ export async function getFinanceAccounts(
     const sharedAccounts = await Promise.all(
       existingSharedAccountIds.map((id) => ctx.db.get(id)),
     );
-    const ownedRows = await getOwnedAccounts(ctx, userId, userGroupIds, normalizedScope);
+    const ownedRows = await getOwnedAccounts(ctx, userId);
     return dedupeById([...ownedRows, ...sharedAccounts.filter((a): a is Doc<"finance_accounts"> => a !== null && !a.isDeleted)]);
   }
 
@@ -164,7 +138,7 @@ export async function getFinanceAccounts(
 
   const [sharedSnapshots, ownedRows] = await Promise.all([
     existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
-    getOwnedAccounts(ctx, userId, userGroupIds, normalizedScope),
+    getOwnedAccounts(ctx, userId),
   ]);
 
   const sharedAccounts = sharedSnapshots.flatMap((s) => (s.account ? [s.account] : []));
@@ -175,40 +149,11 @@ export async function getFinanceAccounts(
 async function getOwnedAccounts(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
-  normalizedScope: ScopeArgs,
 ): Promise<Doc<"finance_accounts">[]> {
-  if (normalizedScope.scope === "personal") {
-    return await ctx.db
-      .query("finance_accounts")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-  }
-
-  if (normalizedScope.scope === "group") {
-    await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-    return await ctx.db
-      .query("finance_accounts")
-      .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS);
-  }
-
-  const [personalRows, groupedRows] = await Promise.all([
-    ctx.db
-      .query("finance_accounts")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-      .take(MAX_SCOPED_QUERY_ROWS),
-    Promise.all(
-      userGroupIds.map((groupId) =>
-        ctx.db
-          .query("finance_accounts")
-          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS),
-      ),
-    ),
-  ]);
-
-  return [...personalRows, ...groupedRows.flat()];
+  return await ctx.db
+    .query("finance_accounts")
+    .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+    .take(MAX_SCOPED_QUERY_ROWS);
 }
 
 
@@ -218,7 +163,6 @@ export const createAccount = mutation({
     type: v.union(v.literal("checking"), v.literal("savings"), v.literal("investment"), v.literal("credit")),
     currency: v.optional(v.string()),
     initialBalance: v.number(),
-    groupId: v.optional(v.id("finance_groups")),
     parentAccountId: v.optional(v.id("finance_accounts")),
     creditLimit: v.optional(v.number()),
     paymentDay: v.optional(v.number()),
@@ -230,10 +174,6 @@ export const createAccount = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    if (args.groupId) {
-      await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
-    }
     if (!ACCOUNT_TYPE_SET.has(args.type)) throw new ConvexError({ code: "finance_account_type_invalid" });
 
     if (args.type === "credit" && !args.parentAccountId) {
@@ -280,7 +220,6 @@ export const createAccount = mutation({
 
     const id = await ctx.db.insert("finance_accounts", {
       userId,
-      groupId: args.groupId,
       name,
       type: args.type,
       currency: args.currency?.trim() || "EUR",
@@ -300,7 +239,7 @@ export const createAccount = mutation({
     });
 
     if (requestedInitialBalance !== 0 && args.type !== "credit") {
-      await createInitialTransaction(ctx, userId, args.groupId, id, Math.abs(requestedInitialBalance));
+      await createInitialTransaction(ctx, userId, id, Math.abs(requestedInitialBalance));
     }
 
     // If this is a credit account with the cycle config set, open
@@ -335,7 +274,6 @@ export const createAccount = mutation({
 export const updateAccount = mutation({
   args: {
     accountId: v.id("finance_accounts"),
-    groupId: v.optional(v.id("finance_groups")),
     name: v.optional(v.string()),
     type: v.optional(v.union(v.literal("checking"), v.literal("savings"), v.literal("investment"), v.literal("credit"))),
     currency: v.optional(v.string()),
@@ -351,11 +289,7 @@ export const updateAccount = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const { account } = await requireAccessibleAccount(ctx, userId, userGroupIds, args.accountId);
-    if (args.groupId !== undefined && args.groupId !== account.groupId) {
-      throw new ConvexError({ code: "finance_scope_move_forbidden" });
-    }
+    const { account } = await requireAccessibleAccount(ctx, userId, args.accountId);
     const nextName = args.name !== undefined ? normalizeName(args.name) : account.name;
     const nextType = args.type ?? account.type;
     const nextCurrency = args.currency !== undefined ? args.currency.trim() || "EUR" : account.currency;
@@ -427,8 +361,7 @@ export const deleteAccount = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const { account } = await requireAccessibleAccount(ctx, userId, userGroupIds, args.accountId);
+    const { account } = await requireAccessibleAccount(ctx, userId, args.accountId);
 
     const now = Date.now();
 
@@ -455,21 +388,15 @@ export const deleteAccount = mutation({
 export const listAccounts = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return [];
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const accounts = await getFinanceAccounts(ctx, userId, userGroupIds, {
-      scope: args.scope,
-      groupId: args.groupId,
-    });
+    const accounts = await getFinanceAccounts(ctx, userId, { scope: args.scope });
 
     return accounts
       .map((item) => ({
         id: item._id,
-        groupId: item.groupId,
         ...readAccountData(item),
       }));
   },

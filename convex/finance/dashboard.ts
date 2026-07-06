@@ -7,14 +7,12 @@ import { getFinanceCategories } from "./categories";
 import { getFinanceLoans } from "./loans";
 import { getFinanceRecurring, getMonthlyAmount } from "./recurring";
 import { getFinanceSavings } from "./savings";
-import { getUserGroupIds, normalizeScopeArgs, getScopedRows, type ScopeArgs, type FinanceScope } from "./scope";
-import { loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedVisibility";
-import { getMonthRange } from "./transactionHelpers";
-import { isDraftSplit } from "./transactionHelpers";
+import { normalizeScopeArgs, type ScopeArgs } from "./scope";
+import { loadSharedFinanceSnapshots } from "./sharedAccess";
+import { getMonthRange, isDraftSplit } from "./transactionHelpers";
 import {
-  listFinanceTransactionsInMonth,
   listAllFinanceTransactions,
-  type FinanceTransactionKind,
+  type FinanceTransactionKind
 } from "./transactions";
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -216,7 +214,6 @@ type DashboardEntities = {
 async function loadDashboardEntities(
   ctx: QueryCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
 ): Promise<DashboardEntities> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
@@ -224,11 +221,11 @@ async function loadDashboardEntities(
 
   const [categories, accountDocs, loanDocs, savingDocs, recurringDocs] =
     await Promise.all([
-      getFinanceCategories(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots),
-      getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots),
-      getFinanceLoans(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots),
-      getFinanceSavings(ctx, userId, userGroupIds, scopeArgs),
-      getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots),
+      getFinanceCategories(ctx, userId, scopeArgs, sharedSnapshots),
+      getFinanceAccounts(ctx, userId, scopeArgs, sharedSnapshots),
+      getFinanceLoans(ctx, userId, scopeArgs, sharedSnapshots),
+      getFinanceSavings(ctx, userId, scopeArgs),
+      getFinanceRecurring(ctx, userId, scopeArgs, sharedSnapshots),
     ]);
   return { categories, accountDocs, loanDocs, savingDocs, recurringDocs };
 }
@@ -585,39 +582,21 @@ async function loadSummary(
 async function loadFullMonthTransactions(
   ctx: QueryCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   monthKey: string,
 ): Promise<Doc<"finance_transactions">[]> {
   const normalized = normalizeScopeArgs(scopeArgs);
   const range = getMonthRange(monthKey);
 
-  const docs = await getScopedRows(
-    ctx,
-    userId,
-    userGroupIds,
-    normalized,
-    () =>
-      ctx.db
-        .query("finance_transactions")
-        .withIndex("by_user_time", (q) =>
-          q
-            .eq("userId", userId)
-            .gte("occurredAt", range.startMs)
-            .lt("occurredAt", range.endMsExclusive),
-        )
-        .take(300),
-    (groupId) =>
-      ctx.db
-        .query("finance_transactions")
-        .withIndex("by_group_time", (q) =>
-          q
-            .eq("groupId", groupId)
-            .gte("occurredAt", range.startMs)
-            .lt("occurredAt", range.endMsExclusive),
-        )
-        .take(300),
-  );
+  const docs = await ctx.db
+    .query("finance_transactions")
+    .withIndex("by_user_time", (q) =>
+      q
+        .eq("userId", userId)
+        .gte("occurredAt", range.startMs)
+        .lt("occurredAt", range.endMsExclusive),
+    )
+    .take(300);
 
   return docs.filter((d) => !d.deletedAt).filter((d) => !isDraftSplit(d));
 }
@@ -760,19 +739,17 @@ export const getMonthlySummary = query({
   args: {
     monthKey: v.string(),
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-  },
+      },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) {
       return { monthKey: args.monthKey, income: 0, expense: 0, creditExpense: 0, netBalance: 0, categories: [] };
     }
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    parseMonthKey(args.monthKey);
-    const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
+        parseMonthKey(args.monthKey);
+    const scopeArgs = { scope: args.scope as any };
 
     const [categories, summary] = await Promise.all([
-      getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
+      getFinanceCategories(ctx, userId, scopeArgs),
       loadSummary(ctx, userId, args.monthKey),
     ]);
 
@@ -787,20 +764,18 @@ export const getCategoryBreakdown = query({
   args: {
     monthKey: v.string(),
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-    parentCategoryId: v.optional(v.id("finance_categories")),
+        parentCategoryId: v.optional(v.id("finance_categories")),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) {
       return { monthKey: args.monthKey, rows: [] };
     }
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    parseMonthKey(args.monthKey);
-    const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
+        parseMonthKey(args.monthKey);
+    const scopeArgs = { scope: args.scope as any };
 
     const [categories, summary] = await Promise.all([
-      getFinanceCategories(ctx, userId, userGroupIds, scopeArgs),
+      getFinanceCategories(ctx, userId, scopeArgs),
       loadSummary(ctx, userId, args.monthKey),
     ]);
 
@@ -838,17 +813,15 @@ export const getCategoryBreakdown = query({
 export const getAccountBalances = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-  },
+      },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) {
       return { currency: "EUR", netWorth: 0, accounts: [] };
     }
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
+        const scopeArgs = { scope: args.scope as any };
 
-    const accounts = await getFinanceAccounts(ctx, userId, userGroupIds, scopeArgs);
+    const accounts = await getFinanceAccounts(ctx, userId, scopeArgs);
     const activeAccounts = accounts.filter((item) => !item.isDeleted);
     const movementByAccount = await loadMovementByAccount(
       ctx,
@@ -886,20 +859,18 @@ export const getFinanceDashboard = query({
   args: {
     monthKey: v.string(),
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-  },
+      },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) {
       return emptyDashboardResponse(args.monthKey);
     }
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    parseMonthKey(args.monthKey);
-    const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
+        parseMonthKey(args.monthKey);
+    const scopeArgs = { scope: args.scope as any };
 
     const [summary, entity] = await Promise.all([
       loadSummary(ctx, userId, args.monthKey),
-      loadDashboardEntities(ctx, userId, userGroupIds, scopeArgs),
+      loadDashboardEntities(ctx, userId, scopeArgs),
     ]);
 
     const activeLoanDocs = entity.loanDocs.filter((l) => !l.isDeleted);
@@ -945,19 +916,17 @@ export const getFinanceDashboardAsOf = query({
   args: {
     dayKey: v.string(),
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-  },
+      },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) {
       return emptyAsOfDashboardResponse(args.dayKey);
     }
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const monthKey = args.dayKey.slice(0, 7);
+        const monthKey = args.dayKey.slice(0, 7);
     parseMonthKey(monthKey);
-    const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
+    const scopeArgs = { scope: args.scope as any };
 
-    const entity = await loadDashboardEntities(ctx, userId, userGroupIds, scopeArgs);
+    const entity = await loadDashboardEntities(ctx, userId, scopeArgs);
     const activeLoanDocs = entity.loanDocs.filter((l) => !l.isDeleted);
     const activeAccountIds = entity.accountDocs.filter((a) => !a.isDeleted).map((a) => a._id);
 
@@ -976,7 +945,7 @@ export const getFinanceDashboardAsOf = query({
       const [summary, movementByAccount, allMonthTxs] = await Promise.all([
         loadSummary(ctx, userId, monthKey),
         loadMovementByAccount(ctx, activeAccountIds),
-        loadFullMonthTransactions(ctx, userId, userGroupIds, scopeArgs, monthKey),
+        loadFullMonthTransactions(ctx, userId, scopeArgs, monthKey),
       ]);
 
       const summarySection = buildSummaryFromDoc(summary, entity.categories);
@@ -1013,7 +982,7 @@ export const getFinanceDashboardAsOf = query({
     // ── Case 2: Current month, mid-month dayKey ────────────────────────
     // Load all current month transactions, partition pre/post dayKey,
     // compute summary from pre-dayKey transactions, adjust balances.
-    const allMonthTxs = await loadFullMonthTransactions(ctx, userId, userGroupIds, scopeArgs, monthKey);
+    const allMonthTxs = await loadFullMonthTransactions(ctx, userId, scopeArgs, monthKey);
 
     const preDayKeyTxs = allMonthTxs.filter((tx) => tx.dayKey <= args.dayKey);
 
@@ -1084,15 +1053,13 @@ export const getFinanceDashboardAsOf = query({
 export const hasAnyTransactions = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
-  },
+      },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return false;
     if (args.scope === "shared") {
-      const userGroupIds = await getUserGroupIds(ctx, userId);
-      const scopeArgs = { scope: args.scope as any, groupId: args.groupId };
-      const transactions = await listAllFinanceTransactions(ctx, userId, userGroupIds, scopeArgs);
+      const scopeArgs = { scope: args.scope as any };
+      const transactions = await listAllFinanceTransactions(ctx, userId, scopeArgs);
       return transactions.length > 0;
     }
     const ownPersonal = await ctx.db
@@ -1101,14 +1068,6 @@ export const hasAnyTransactions = query({
       .take(25);
     if (ownPersonal.some((tx) => !tx.deletedAt)) return true;
     if (args.scope === "personal") return false;
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    for (const groupId of args.groupId ? [args.groupId] : userGroupIds) {
-      const groupRows = await ctx.db
-        .query("finance_transactions")
-        .withIndex("by_group_time", (q) => q.eq("groupId", groupId))
-        .take(25);
-      if (groupRows.some((tx) => !tx.deletedAt)) return true;
-    }
     return false;
   },
 });

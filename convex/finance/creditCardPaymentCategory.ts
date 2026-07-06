@@ -26,7 +26,6 @@ const CATEGORY_ICON = "💳";
 
 export type FindOrCreateCategoryArgs = {
   userId: Id<"users">;
-  groupId?: Id<"finance_groups">;
   locale: Locale;
 };
 
@@ -57,7 +56,7 @@ export async function findOrCreateCreditCardPaymentCategory(
     .filter((q) => q.eq(q.field("name"), name))
     .collect();
 
-  const match = candidates.find((c) => c.groupId === args.groupId);
+  const match = candidates[0];
   if (match) {
     return { categoryId: match._id, wasCreated: false };
   }
@@ -65,7 +64,6 @@ export async function findOrCreateCreditCardPaymentCategory(
   const now = Date.now();
   const categoryId = await ctx.db.insert("finance_categories", {
     userId: args.userId,
-    groupId: args.groupId,
     name,
     color: CATEGORY_COLOR,
     icon: CATEGORY_ICON,

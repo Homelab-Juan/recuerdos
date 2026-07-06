@@ -69,14 +69,11 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
     // Share the account to grantee.
     await t
       .withIdentity({ subject: owner })
-      .mutation(api.social.grants.createFinanceGrant, {
+      .mutation(api["finance/grants"].createShareGrant, {
         granteeId: grantee,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: accountId,
-        },
-      });
+        resourceType: "account",
+        resourceId: accountId,
+});
 
     // As grantee, query month transactions up to June 15.
     const cutoffMs = Date.parse("2026-06-16T00:00:00Z");
@@ -87,7 +84,6 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
       return await listFinanceTransactionsInMonthUpTo(
         ctx,
         grantee,
-        [],
         { scope: "all" },
         "2026-06",
         cutoffMs,
@@ -135,14 +131,11 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
 
     await t
       .withIdentity({ subject: owner })
-      .mutation(api.social.grants.createFinanceGrant, {
+      .mutation(api["finance/grants"].createShareGrant, {
         granteeId: grantee,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: accountId,
-        },
-      });
+        resourceType: "account",
+        resourceId: accountId,
+});
 
     const cutoffMs = Date.parse("2026-06-16T00:00:00Z");
     const rows = await t.run(async (ctx) => {
@@ -152,7 +145,6 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
       return await listFinanceTransactionsInMonthUpTo(
         ctx,
         grantee,
-        [],
         { scope: "all" },
         "2026-06",
         cutoffMs,
@@ -198,14 +190,11 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
 
     await t
       .withIdentity({ subject: owner })
-      .mutation(api.social.grants.createFinanceGrant, {
+      .mutation(api["finance/grants"].createShareGrant, {
         granteeId: grantee,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: accountId,
-        },
-      });
+        resourceType: "account",
+        resourceId: accountId,
+});
 
     const cutoffMs = Date.parse("2026-06-10T00:00:00Z");
     const rows = await t.run(async (ctx) => {
@@ -215,7 +204,6 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
       return await listFinanceTransactionsInMonthUpTo(
         ctx,
         grantee,
-        [],
         { scope: "shared" },
         "2026-06",
         cutoffMs,
@@ -277,14 +265,11 @@ describe("listAllFinanceTransactionsUpTo — shared transaction time window", ()
 
     await t
       .withIdentity({ subject: owner })
-      .mutation(api.social.grants.createFinanceGrant, {
+      .mutation(api["finance/grants"].createShareGrant, {
         granteeId: grantee,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: accountId,
-        },
-      });
+        resourceType: "account",
+        resourceId: accountId,
+});
 
     const endMsExclusive = Date.parse("2026-06-16T00:00:00Z");
     const rows = await t.run(async (ctx) => {
@@ -294,7 +279,6 @@ describe("listAllFinanceTransactionsUpTo — shared transaction time window", ()
       return await listAllFinanceTransactionsUpTo(
         ctx,
         grantee,
-        [],
         { scope: "all" },
         endMsExclusive,
       );
@@ -342,14 +326,11 @@ describe("listAllFinanceTransactionsUpTo — shared transaction time window", ()
 
     await t
       .withIdentity({ subject: owner })
-      .mutation(api.social.grants.createFinanceGrant, {
+      .mutation(api["finance/grants"].createShareGrant, {
         granteeId: grantee,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: accountId,
-        },
-      });
+        resourceType: "account",
+        resourceId: accountId,
+});
 
     const endMs = Date.parse("2026-06-16T00:00:00Z");
     const rows = await t.run(async (ctx) => {
@@ -359,7 +340,6 @@ describe("listAllFinanceTransactionsUpTo — shared transaction time window", ()
       return await listAllFinanceTransactionsUpTo(
         ctx,
         grantee,
-        [],
         { scope: "shared" },
         endMs,
       );

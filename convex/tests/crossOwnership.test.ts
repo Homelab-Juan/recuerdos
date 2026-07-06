@@ -83,7 +83,6 @@ async function createFixture(): Promise<Fixture> {
   const accountA = await t.run(async (ctx) =>
     ctx.db.insert("finance_accounts", {
       userId: userA,
-      groupId: undefined,
       name: "A's account",
       type: "checking",
       currency: "EUR",
@@ -98,7 +97,6 @@ async function createFixture(): Promise<Fixture> {
   const accountB = await t.run(async (ctx) =>
     ctx.db.insert("finance_accounts", {
       userId: userB,
-      groupId: undefined,
       name: "B's account",
       type: "checking",
       currency: "EUR",
@@ -113,7 +111,6 @@ async function createFixture(): Promise<Fixture> {
   const categoryA = await t.run(async (ctx) =>
     ctx.db.insert("finance_categories", {
       userId: userA,
-      groupId: undefined,
       name: "A's cat",
       isDeleted: false,
       createdAt: 1,
@@ -124,7 +121,6 @@ async function createFixture(): Promise<Fixture> {
   const categoryB = await t.run(async (ctx) =>
     ctx.db.insert("finance_categories", {
       userId: userB,
-      groupId: undefined,
       name: "B's cat",
       isDeleted: false,
       createdAt: 1,
@@ -135,7 +131,6 @@ async function createFixture(): Promise<Fixture> {
   const categoryC = await t.run(async (ctx) =>
     ctx.db.insert("finance_categories", {
       userId: userA,
-      groupId: undefined,
       name: "A's private cat",
       isDeleted: false,
       createdAt: 1,
@@ -146,7 +141,6 @@ async function createFixture(): Promise<Fixture> {
   const storeA = await t.run(async (ctx) =>
     ctx.db.insert("finance_stores", {
       userId: userA,
-      groupId: undefined,
       name: "A's store",
       isDeleted: false,
       createdAt: 1,
@@ -157,7 +151,6 @@ async function createFixture(): Promise<Fixture> {
   const storeB = await t.run(async (ctx) =>
     ctx.db.insert("finance_stores", {
       userId: userB,
-      groupId: undefined,
       name: "B's store",
       isDeleted: false,
       createdAt: 1,
@@ -168,7 +161,6 @@ async function createFixture(): Promise<Fixture> {
   const budgetA = await t.run(async (ctx) =>
     ctx.db.insert("finance_budgets", {
       userId: userA,
-      groupId: undefined,
       name: "A's budget",
       isDeleted: false,
       createdAt: 1,
@@ -179,7 +171,6 @@ async function createFixture(): Promise<Fixture> {
   const budgetB = await t.run(async (ctx) =>
     ctx.db.insert("finance_budgets", {
       userId: userB,
-      groupId: undefined,
       name: "B's budget",
       isDeleted: false,
       createdAt: 1,
@@ -188,45 +179,53 @@ async function createFixture(): Promise<Fixture> {
   );
 
   // Reciprocal share grants on accounts
-  await asUser(t, userA).mutation(api.social.grants.createFinanceGrant, {
+  await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
     granteeId: userB,
-    root: { domainId: "finance", entityType: "account", entityId: accountA },
-  });
+    resourceType: "account",
+    resourceId: accountA,
+});
 
-  await asUser(t, userB).mutation(api.social.grants.createFinanceGrant, {
+  await asUser(t, userB).mutation(api["finance/grants"].createShareGrant, {
     granteeId: userA,
-    root: { domainId: "finance", entityType: "account", entityId: accountB },
-  });
+    resourceType: "account",
+    resourceId: accountB,
+});
 
   // Category-root grants (for FK-access tests)
-  await asUser(t, userA).mutation(api.social.grants.createFinanceGrant, {
+  await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
     granteeId: userB,
-    root: { domainId: "finance", entityType: "category", entityId: categoryA },
-  });
-  await asUser(t, userB).mutation(api.social.grants.createFinanceGrant, {
+    resourceType: "category",
+    resourceId: categoryA,
+});
+  await asUser(t, userB).mutation(api["finance/grants"].createShareGrant, {
     granteeId: userA,
-    root: { domainId: "finance", entityType: "category", entityId: categoryB },
-  });
+    resourceType: "category",
+    resourceId: categoryB,
+});
 
   // Store-root grants (for FK-access tests)
-  await asUser(t, userA).mutation(api.social.grants.createFinanceGrant, {
+  await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
     granteeId: userB,
-    root: { domainId: "finance", entityType: "store", entityId: storeA },
-  });
-  await asUser(t, userB).mutation(api.social.grants.createFinanceGrant, {
+    resourceType: "store",
+    resourceId: storeA,
+});
+  await asUser(t, userB).mutation(api["finance/grants"].createShareGrant, {
     granteeId: userA,
-    root: { domainId: "finance", entityType: "store", entityId: storeB },
-  });
+    resourceType: "store",
+    resourceId: storeB,
+});
 
   // Budget-root grants (for FK-access tests)
-  await asUser(t, userA).mutation(api.social.grants.createFinanceGrant, {
+  await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
     granteeId: userB,
-    root: { domainId: "finance", entityType: "budget", entityId: budgetA },
-  });
-  await asUser(t, userB).mutation(api.social.grants.createFinanceGrant, {
+    resourceType: "budget",
+    resourceId: budgetA,
+});
+  await asUser(t, userB).mutation(api["finance/grants"].createShareGrant, {
     granteeId: userA,
-    root: { domainId: "finance", entityType: "budget", entityId: budgetB },
-  });
+    resourceType: "budget",
+    resourceId: budgetB,
+});
 
   return {
     t,
@@ -697,36 +696,38 @@ describe("Budget rules visibility — shared budget", () => {
 
     const budgetA = await t.run(async (ctx) =>
       ctx.db.insert("finance_budgets", {
-        userId: userA, groupId: undefined, name: "A's budget",
+        userId: userA, name: "A's budget",
         isDeleted: false, createdAt: 1, updatedAt: 1,
       }),
     );
 
     const catA = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
-        userId: userA, groupId: undefined, name: "A's shared cat",
+        userId: userA, name: "A's shared cat",
         isDeleted: false, createdAt: 1, updatedAt: 1,
       }),
     );
 
     const catC = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
-        userId: userA, groupId: undefined, name: "A's private cat",
+        userId: userA, name: "A's private cat",
         isDeleted: false, createdAt: 1, updatedAt: 1,
       }),
     );
 
     // Budget-root grant: A shares budgetA with B
-    await asUser(t, userA).mutation(api.social.grants.createFinanceGrant, {
+    await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
       granteeId: userB,
-      root: { domainId: "finance", entityType: "budget", entityId: budgetA },
-    });
+      resourceType: "budget",
+      resourceId: budgetA,
+});
 
     // Category-root grant: A shares catA with B (but NOT catC)
-    await asUser(t, userA).mutation(api.social.grants.createFinanceGrant, {
+    await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
       granteeId: userB,
-      root: { domainId: "finance", entityType: "category", entityId: catA },
-    });
+      resourceType: "category",
+      resourceId: catA,
+});
 
     const aClient = asUser(t, userA);
     const bClient = asUser(t, userB);
@@ -756,7 +757,7 @@ describe("Budget rules visibility — shared budget", () => {
     // category) is filtered out — B has no grant to it.
     const bRules = await bClient.query(
       api.finance.budgetRules.listBudgetRules,
-      { scope: "personal", budgetId: budgetA },
+      { scope: "shared", budgetId: budgetA },
     );
     expect(bRules).toHaveLength(1);
     expect((bRules[0] as any).categoryId).toBe(catA);
@@ -894,7 +895,6 @@ describe("Goal", () => {
       const goalId = await f.t.run(async (ctx) =>
         ctx.db.insert("finance_goals", {
           userId: creatorId,
-          groupId: undefined,
           name: "Test goal",
           pillar: "savings",
           targetAmount: 1000,
@@ -940,7 +940,6 @@ describe("Goal", () => {
     const goalId = await f.t.run(async (ctx) =>
       ctx.db.insert("finance_goals", {
         userId: creatorId,
-        groupId: undefined,
         name: "Test goal",
         pillar: "savings",
         targetAmount: 1000,
@@ -1254,23 +1253,19 @@ describe("Unsharing transition", () => {
   ): Promise<void> {
     // Re-create the grant directly so we have the grantId
     const grantResult = await asUser(f.t, f.userA).mutation(
-      api.social.grants.createFinanceGrant,
+      api["finance/grants"].createShareGrant,
       {
         granteeId: f.userB,
-        root: {
-          domainId: "finance",
-          entityType: "account",
-          entityId: f.accountA,
-        },
+        resourceType: "account",
+        resourceId: f.accountA,
       },
     );
 
     await asUser(f.t, f.userA).mutation(
-      api.social.revocations.revokeGrant,
+      api["finance/grants"].revokeShareGrant,
       {
-        grantTable: "social_share_grants" as const,
         grantId: grantResult.grantId,
-      },
+},
     );
   }
 

@@ -7,7 +7,6 @@ import {
     goalAllocationsValidator,
     recurringFrequencyValidator,
 } from "./finance/validators";
-import { entityRootValidator } from "./shared/social/validators";
 import {
     workoutActiveEnergyDataValidator,
     workoutHeartRateDataValidator,
@@ -217,102 +216,28 @@ const schema = defineSchema({
     archived: v.optional(v.boolean()),
   }).index("by_owner_friend", ["ownerUserId", "friendUserId"]),
 
-  social_groups: defineTable({
-    name: v.string(),
-    createdBy: v.id("users"),
-    createdAt: v.number(),
-  }).index("by_creator", ["createdBy"]),
-
-  social_group_members: defineTable({
-    groupId: v.id("social_groups"),
-    userId: v.id("users"),
-    role: v.union(v.literal("owner"), v.literal("member")),
-    status: v.union(
-      v.literal("invited"),
-      v.literal("accepted"),
-      v.literal("removed"),
-    ),
-    invitedAt: v.number(),
-    joinedAt: v.optional(v.number()),
-  })
-    .index("by_group", ["groupId"])
-    .index("by_user", ["userId"])
-    .index("by_group_user", ["groupId", "userId"])
-    .index("by_group_status", ["groupId", "status"])
-    .index("by_user_status", ["userId", "status"]),
-
-  social_group_invites: defineTable({
-    groupId: v.id("social_groups"),
-    membershipId: v.id("social_group_members"),
-    userId: v.id("users"),
-    inviterId: v.id("users"),
-    tokenId: v.string(),
-    issuedAt: v.number(),
-    expiresAt: v.number(),
-    redeemedAt: v.optional(v.number()),
-    revokedAt: v.optional(v.number()),
-    status: v.union(
-      v.literal("pending"),
-      v.literal("redeemed"),
-      v.literal("expired"),
-      v.literal("revoked"),
-    ),
-  })
-    .index("by_tokenId", ["tokenId"])
-    .index("by_membership", ["membershipId"])
-    .index("by_group_user", ["groupId", "userId"]),
-
-  social_share_grants: defineTable({
+  // ── Unified sharing (redesign) ────────────────────────────────────
+  // A single, flat bilateral grant: `ownerId` shares one resource with
+  // `granteeId`. Authorization is at the resource root; each domain
+  // resolves what a grant makes accessible (see convex/finance/access.ts).
+  // Revocation = hard delete of the row. No contracts/traversal/groups.
+  share_grants: defineTable({
     ownerId: v.id("users"),
-    granterId: v.id("users"),
     granteeId: v.id("users"),
-    root: entityRootValidator,
-    isActive: v.boolean(),
-    grantedAt: v.number(),
-    revokedAt: v.optional(v.number()),
+    domain: v.string(), // e.g. "finance"
+    resourceType: v.string(), // e.g. "account" | "category" | "store" | "budget"
+    resourceId: v.string(),
+    createdAt: v.number(),
   })
-    .index("by_granter_grantee_domain", [
-      "granterId",
-      "granteeId",
-      "root.domainId",
-    ])
-    .index("by_grantee_domain", ["granteeId", "root.domainId"])
-    .index("by_grantee_entity", [
-      "granteeId",
-      "root.domainId",
-      "root.entityType",
-      "root.entityId",
+    .index("by_grantee_domain", ["granteeId", "domain"])
+    .index("by_owner_grantee", ["ownerId", "granteeId"])
+    .index("by_resource", ["domain", "resourceType", "resourceId"])
+    .index("by_owner_resource", [
+      "ownerId",
+      "domain",
+      "resourceType",
+      "resourceId",
     ]),
-
-  social_group_grants: defineTable({
-    ownerId: v.id("users"),
-    granterId: v.id("users"),
-    groupId: v.id("social_groups"),
-    scope: v.union(
-      v.object({ type: v.literal("domain"), domainId: v.string() }),
-      v.object({ type: v.literal("entity"), root: entityRootValidator }),
-    ),
-    capabilities: v.array(v.string()),
-    isActive: v.boolean(),
-    grantedAt: v.number(),
-    revokedAt: v.optional(v.number()),
-  })
-    .index("by_granter_group", ["granterId", "groupId"])
-    .index("by_group", ["groupId"]),
-
-  social_share_revocations: defineTable({
-    grantId: v.string(),
-    grantTable: v.union(
-      v.literal("social_share_grants"),
-      v.literal("social_group_grants"),
-    ),
-    revokedAt: v.number(),
-    revokedBy: v.id("users"),
-    cleanupStatus: v.union(v.literal("pending"), v.literal("complete")),
-    cleanupAttemptCount: v.optional(v.number()),
-    cleanupLastAttemptAt: v.optional(v.number()),
-    cleanupLastError: v.optional(v.string()),
-  }).index("by_grant", ["grantId"]),
 
   fitness_routines: defineTable({
     userId: v.id("users"),
@@ -420,7 +345,6 @@ const schema = defineSchema({
 
   finance_transactions: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     accountId: v.id("finance_accounts"),
     name: v.optional(v.string()),
     amount: v.number(),
@@ -506,15 +430,10 @@ const schema = defineSchema({
     .index("by_user_account_time", ["userId", "accountId", "occurredAt"])
     .index("by_user_splitGroup", ["userId", "splitGroupId"])
     .index("by_user_store", ["userId", "storeId"])
-    .index("by_group_time", ["groupId", "occurredAt"])
-    .index("by_group_account_time", ["groupId", "accountId", "occurredAt"])
-    .index("by_group_splitGroup", ["groupId", "splitGroupId"])
-    .index("by_group_store", ["groupId", "storeId"])
-    // by_group_day / by_account_day: dayKey-windowed reads for the budget
-    // tree engine (budgetTree.ts), which buckets realized amounts by dayKey.
-    // by_account_day also catches transactions on shared (grantee) accounts
-    // owned by another user, which no user/group index can reach.
-    .index("by_group_day", ["groupId", "dayKey"])
+    // by_account_day: dayKey-windowed reads for the budget tree engine
+    // (budgetTree.ts), which buckets realized amounts by dayKey. Also
+    // catches transactions on shared (grantee) accounts owned by another
+    // user, which no user index can reach.
     .index("by_account_day", ["accountId", "dayKey"])
     .index("by_recurringId", ["recurringId"])
     .index("by_recurringId_dayKey", ["recurringId", "dayKey"])
@@ -535,25 +454,8 @@ const schema = defineSchema({
     updatedAt: v.number(),
   }).index("by_account", ["accountId"]),
 
-  finance_groups: defineTable({
-    name: v.string(),
-    ownerId: v.id("users"),
-    createdAt: v.number(),
-  })
-    .index("by_owner", ["ownerId"]),
-
-  finance_group_members: defineTable({
-    groupId: v.id("finance_groups"),
-    userId: v.id("users"),
-    role: v.optional(v.union(v.literal("owner"), v.literal("member"))),
-    createdAt: v.number(),
-  })
-    .index("by_user", ["userId"])
-    .index("by_group", ["groupId"]),
-
   finance_accounts: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     name: v.string(),
     type: v.union(v.literal("checking"), v.literal("savings"), v.literal("investment"), v.literal("credit")),
     currency: v.string(),
@@ -584,13 +486,11 @@ const schema = defineSchema({
     timezone: v.optional(v.string()),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
-    .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_type", ["userId", "type"])
     .index("by_parentAccountId", ["parentAccountId"]),
 
   finance_categories: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     name: v.string(),
     parentIds: v.optional(v.array(v.id("finance_categories"))),
     // DEPRECATED: kept temporarily for migration — will be removed after
@@ -618,12 +518,10 @@ const schema = defineSchema({
     updatedAt: v.number(),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
-    .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_parentId", ["parentId"]),
 
   finance_recurring: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     accountId: v.id("finance_accounts"),
     categoryId: v.id("finance_categories"),
     loanId: v.optional(v.id("finance_loans")),
@@ -711,7 +609,6 @@ const schema = defineSchema({
     creditAccountId: v.optional(v.id("finance_accounts")),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
-    .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_accountId", ["userId", "accountId"])
     // Shared-account access: a recurring created on an
     // account that the caller can see (their own, in their
@@ -734,7 +631,6 @@ const schema = defineSchema({
   finance_loans: defineTable({
     // ownership / scope
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     accountId: v.optional(v.id("finance_accounts")),
 
     // core
@@ -821,7 +717,6 @@ const schema = defineSchema({
     updatedAt: v.number(),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
-    .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_startDate", ["userId", "startDate"])
     .index("by_accountId_isDeleted", ["accountId", "isDeleted"])
     .index("by_userId_nextReviewDate", ["userId", "nextReviewDate"])
@@ -897,7 +792,6 @@ const schema = defineSchema({
 
   finance_savings: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     name: v.string(),
     targetAmount: v.number(),
     targetDate: v.optional(v.string()),
@@ -911,7 +805,6 @@ const schema = defineSchema({
     totalSaved: v.optional(v.number()),
   })
     .index("by_userId_isDeleted", ["userId", "isDeleted"])
-    .index("by_groupId_isDeleted", ["groupId", "isDeleted"])
     .index("by_userId_targetDate", ["userId", "targetDate"]),
 
   // Maintained by the finance_transactions trigger (functions.ts).
@@ -962,14 +855,12 @@ const schema = defineSchema({
 
   finance_stores: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     name: v.string(),
     isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
-    .index("by_groupId_isDeleted", ["groupId", "isDeleted"]),
+    .index("by_userId_isDeleted", ["userId", "isDeleted"]),
 
   // ── NEW (PR 1, widen phase) ────────────────────────────────────────
   // Dynamic goal records for the Savings / Investment pillars. The
@@ -979,7 +870,6 @@ const schema = defineSchema({
   // backfill script (PR 2).
   finance_goals: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     name: v.string(),
     pillar: v.union(v.literal("savings"), v.literal("investment")),
     categoryId: v.optional(v.id("finance_categories")),
@@ -995,7 +885,6 @@ const schema = defineSchema({
     .index("by_user_active", ["userId", "isActive"])
     .index("by_user_pillar", ["userId", "pillar"])
     .index("by_user_pillar_active", ["userId", "pillar", "isActive"])
-    .index("by_group", ["groupId"])
     .index("by_category", ["categoryId"]),
 
   // ── NEW (PR — dedicated budgets) ───────────────────────────────────
@@ -1005,12 +894,12 @@ const schema = defineSchema({
   // `users.activeBudgetId`). The engine reads the active budget's
   // rules; if none is active, the engine returns an empty tree.
   //
-  // A budget is shareable: a `social_share_grants` row with
-  // `entityType: "budget"` and `entityId: <this id>` exposes the
+  // A budget is shareable: a `share_grants` row with
+  // `resourceType: "budget"` and `resourceId: <this id>` exposes the
   // budget (and its rules, and the categories those rules reference)
   // to the grantee with write enabled (the grantee can edit the
   // rules as if they were theirs). See
-  // `convex/finance/shareTraversal.ts` for the cascade.
+  // `convex/finance/access.ts` for the resolver.
   //
   // `isDeleted` is the soft-delete tombstone; `archiveBudget`
   // flips it and cascades the rule's `budgetId` to null (the rule
@@ -1018,14 +907,12 @@ const schema = defineSchema({
   // `users.activeBudgetId` if it matches.
   finance_budgets: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     name: v.string(),
     isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-    .index("by_user", ["userId"])
-    .index("by_group", ["groupId"]),
+    .index("by_user", ["userId"]),
 
   // ── NEW (PR 1, widen phase) ────────────────────────────────────────
   // The execution layer linking a Category to a Pillar with a specific
@@ -1034,7 +921,6 @@ const schema = defineSchema({
   // budget rule and a Savings goal rule.
   finance_budget_rules: defineTable({
     userId: v.id("users"),
-    groupId: v.optional(v.id("finance_groups")),
     categoryId: v.id("finance_categories"),
     // The budget that owns this rule. Null = "unbudgeted" — the rule
     // exists but is not visible in any budget's bubbles. New rules

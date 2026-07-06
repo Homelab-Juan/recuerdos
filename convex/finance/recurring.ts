@@ -3,12 +3,12 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
-import { collectSharedDocs, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedVisibility";
-import { listFinanceTransactionsInMonth, requireAccessibleAccount } from "./transactionHelpers";
+import { toDayKey } from "../shared/dateUtils";
 import { expectedOccurrencesInMonth } from "./budgetEngine";
 import { monthsInYear } from "./monthKeys";
-import { toDayKey } from "../shared/dateUtils";
+import { normalizeScopeArgs, type ScopeArgs } from "./scope";
+import { collectSharedDocs, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedAccess";
+import { listFinanceTransactionsInMonth, requireAccessibleAccount } from "./transactionHelpers";
 
 const RECURRING_KINDS = ["income", "expense"] as const;
 const RECURRING_KIND_SET = new Set<string>(RECURRING_KINDS);
@@ -118,7 +118,6 @@ export type FinanceRecurringData = {
   accountId: Id<"finance_accounts">;
   categoryId: Id<"finance_categories">;
   loanId?: Id<"finance_loans">;
-  groupId?: Id<"finance_groups">;
 };
 
 export type UpcomingRecurringEntry = {
@@ -202,31 +201,19 @@ function validateFrequencyArgs(
 async function requireOwnedRecurring(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   recurringId: Id<"finance_recurring">,
 ): Promise<Doc<"finance_recurring">> {
   const recurring = await ctx.db.get(recurringId);
   if (!recurring || recurring.isDeleted) {
     throw new ConvexError({ code: "not_found" });
   }
-  // The recurring's own userId / groupId check (the grantee
-  // who created it, or any group member).
   if (recurring.userId === userId) return recurring;
-  if (recurring.groupId && userGroupIds.includes(recurring.groupId)) return recurring;
-  // Shared-account access: when the recurring's account is
-  // accessible to the caller (the account is theirs, in their
-  // group, or has been shared with them), they get both read
-  // AND write access to the recurring. The v2 design rule:
-  // "if the account is shared, everything that is created
-  // referencing that account is automatically shared and is
-  // write-enabled".
   if (recurring.accountId) {
     try {
-      await requireAccessibleAccount(ctx, userId, userGroupIds, recurring.accountId);
+      await requireAccessibleAccount(ctx, userId, recurring.accountId);
       return recurring;
     } catch {
-      // No access to the account either → fall through to the
-      // not-found error below.
+      // No access to the account either
     }
   }
   throw new ConvexError({ code: "not_found" });
@@ -256,14 +243,12 @@ function readRecurringData(item: Doc<"finance_recurring">): FinanceRecurringData
     accountId: item.accountId,
     categoryId: item.categoryId,
     ...(item.loanId ? { loanId: item.loanId } : {}),
-    ...(item.groupId ? { groupId: item.groupId } : {}),
   };
 }
 
 export async function getFinanceRecurring(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   existingSharedSnapshots?: SharedFinanceSnapshot[],
 ): Promise<Doc<"finance_recurring">[]> {
@@ -274,53 +259,14 @@ export async function getFinanceRecurring(
     return collectSharedDocs(snapshots, (snapshot) => snapshot.recurring ?? []);
   }
 
-  // Shared-account access: recurrings on accounts the caller
-  // can see (their own, in their group, or shared via grant).
-  // Without this lookup, the account owner can't see
-  // recurrings created by a grantee on their shared account.
-  //
-  // Read path: 1 indexed query per user-owned account via
-  // `by_accountId_isDeleted` (bounded to 300 rows each by
-  // MAX_SCOPED_QUERY_ROWS). The per-account N+1 is the only
-  // way to surface recurrings the caller doesn't own but can
-  // see through the account. The number of accounts per user is
-  // typically small (1-20), so the cost is bounded.
   const accountsForFallback = await loadOwnedAccountIds(ctx, userId);
 
   const [sharedSnapshots, ownedRows, recurringsByAccount] = await Promise.all([
     existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
-    (async () => {
-      if (normalizedScope.scope === "personal") {
-        return await ctx.db
-          .query("finance_recurring")
-          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS);
-      }
-
-      if (normalizedScope.scope === "group") {
-        await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-        return await ctx.db
-          .query("finance_recurring")
-          .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS);
-      }
-
-      const [personalRows, groupedRows] = await Promise.all([
-        ctx.db
-          .query("finance_recurring")
-          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
-          .take(MAX_SCOPED_QUERY_ROWS),
-        Promise.all(
-          userGroupIds.map((groupId) =>
-            ctx.db
-              .query("finance_recurring")
-              .withIndex("by_groupId_isDeleted", (q) => q.eq("groupId", groupId).eq("isDeleted", false))
-              .take(MAX_SCOPED_QUERY_ROWS),
-          ),
-        ),
-      ]);
-      return [...personalRows, ...groupedRows.flat()];
-    })(),
+    ctx.db
+      .query("finance_recurring")
+      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .take(MAX_SCOPED_QUERY_ROWS),
     (async () => {
       if (accountsForFallback.length === 0) return [];
       const byAccount = await Promise.all(
@@ -370,7 +316,6 @@ async function loadOwnedAccountIds(
 export const createRecurring = mutation({
   args: {
     name: v.string(),
-    groupId: v.optional(v.id("finance_groups")),
     accountId: v.id("finance_accounts"),
     categoryId: v.id("finance_categories"),
     loanId: v.optional(v.id("finance_loans")),
@@ -394,16 +339,12 @@ export const createRecurring = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    if (args.groupId) {
-      await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
-    }
     if (!(args.amount > 0)) throw new Error("Importe invalido");
     if (args.hour < 0 || args.hour > 23) throw new Error("Hora invalida");
     if (!RECURRING_KIND_SET.has(args.kind)) throw new Error("Tipo invalido");
     validateFrequencyArgs(args.frequency, args.dayOfMonth, args.dayOfWeek, args.daysOfMonth, args.interval, args.monthOfYear);
 
-    await requireAccessibleAccount(ctx, userId, userGroupIds, args.accountId);
+    await requireAccessibleAccount(ctx, userId, args.accountId);
     const recurringCat = await ctx.db.get(args.categoryId);
     if (!recurringCat) throw new ConvexError({ code: "not_found" });
 
@@ -433,7 +374,6 @@ export const createRecurring = mutation({
       // No rule exists — create a linked fixed budget rule.
       const ruleId = await ctx.db.insert("finance_budget_rules", {
         userId,
-        groupId: args.groupId,
         categoryId: args.categoryId,
         budgetId,
         pillar,
@@ -451,7 +391,6 @@ export const createRecurring = mutation({
 
     const id = await ctx.db.insert("finance_recurring", {
       userId,
-      groupId: args.groupId,
       accountId: args.accountId,
       categoryId: args.categoryId,
       loanId: args.loanId,
@@ -479,7 +418,6 @@ export const createRecurring = mutation({
 export const updateRecurring = mutation({
   args: {
     recurringId: v.id("finance_recurring"),
-    groupId: v.optional(v.id("finance_groups")),
     accountId: v.optional(v.id("finance_accounts")),
     categoryId: v.optional(v.id("finance_categories")),
     name: v.optional(v.string()),
@@ -504,15 +442,10 @@ export const updateRecurring = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const recurring = await requireOwnedRecurring(ctx, userId, userGroupIds, args.recurringId);
+        const recurring = await requireOwnedRecurring(ctx, userId, args.recurringId);
 
     if (recurring.loanId) {
       throw new Error("No se puede editar un pago recurrente vinculado a un prestamo");
-    }
-
-    if (args.groupId !== undefined && args.groupId !== recurring.groupId) {
-      throw new Error("No se permite mover entre scopes");
     }
 
     const nextName = args.name !== undefined ? args.name.trim() : recurring.name;
@@ -559,7 +492,6 @@ export const updateRecurring = mutation({
     }
 
     await ctx.db.patch(recurring._id, {
-      groupId: args.groupId ?? recurring.groupId,
       accountId: args.accountId ?? recurring.accountId,
       categoryId: args.categoryId ?? recurring.categoryId,
       name: nextName,
@@ -586,8 +518,7 @@ export const deleteRecurring = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const recurring = await requireOwnedRecurring(ctx, userId, userGroupIds, args.recurringId);
+        const recurring = await requireOwnedRecurring(ctx, userId, args.recurringId);
 
     if (recurring.loanId) {
       throw new Error("No se puede eliminar un pago recurrente vinculado a un prestamo");
@@ -619,20 +550,18 @@ export const deleteRecurring = mutation({
 export const listRecurring = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
     monthKey: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = { scope: args.scope, groupId: args.groupId };
+        const scopeArgs = { scope: args.scope };
 
     const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
-    const recurring = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots);
+    const recurring = await getFinanceRecurring(ctx, userId, scopeArgs, sharedSnapshots);
 
     let recurringTxById: Map<Id<"finance_recurring">, number> | undefined;
     if (args.monthKey) {
-      const transactions = await listFinanceTransactionsInMonth(ctx, userId, userGroupIds, scopeArgs, args.monthKey, sharedSnapshots);
+      const transactions = await listFinanceTransactionsInMonth(ctx, userId, scopeArgs, args.monthKey, sharedSnapshots);
       recurringTxById = new Map();
       for (const tx of transactions) {
         if (!tx.recurringId) continue;
@@ -694,7 +623,6 @@ export const getRecurringYearProjection = query({
       v.literal("all"),
       v.literal("shared"),
     ),
-    groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args): Promise<{
     byCategoryMonth: Record<string, Record<string, number>>;
@@ -704,10 +632,9 @@ export const getRecurringYearProjection = query({
     if (!userId) {
       return { byCategoryMonth: {}, yearTotalByCategory: {} };
     }
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = { scope: args.scope, groupId: args.groupId };
+        const scopeArgs = { scope: args.scope };
     const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
-    const recurrings = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots);
+    const recurrings = await getFinanceRecurring(ctx, userId, scopeArgs, sharedSnapshots);
 
     const today = new Date();
     const months = monthsInYear(args.year);
@@ -903,21 +830,19 @@ function findNextDueDates(
 export const getUpcomingRecurring = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
     maxMonths: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return { upcoming: [] };
 
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = { scope: args.scope, groupId: args.groupId };
+        const scopeArgs = { scope: args.scope };
     const maxMonths = args.maxMonths ?? 12;
 
     // Load shared snapshots once and thread through both
     // getFinanceRecurring and the shared-account transaction query.
     const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
-    const recurrings = await getFinanceRecurring(ctx, userId, userGroupIds, scopeArgs, sharedSnapshots);
+    const recurrings = await getFinanceRecurring(ctx, userId, scopeArgs, sharedSnapshots);
 
     const active = recurrings.filter((r) => !r.isDeleted && r.isActive && r.kind !== "billing_cycle");
     const activeIds = new Set(active.map((r) => r._id));

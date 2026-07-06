@@ -1,17 +1,17 @@
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { Body, EmptyState, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
-import React, { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { SectionList, View } from 'react-native';
 
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
+import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useFinanceScope, useStores, useTransactions, useVisibleAccounts } from '../../hooks';
 import { useTransactionForm } from '../../hooks/useTransactionForm';
 import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../../types/finance.types';
-import { formatFinanceAmount, formatFinanceDayHeaderLabel, flattenCategoryTree } from '../../utils';
-import { Sheet } from '@/shared/ui/components/sheets/Sheet';
-import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import { flattenCategoryTree, formatFinanceAmount, formatFinanceDayHeaderLabel } from '../../utils';
 import { FinanceTransactionEditorModal } from './FinanceTransactionEditorModal';
 import { FinanceTransactionRow } from './FinanceTransactionRow';
 
@@ -46,13 +46,12 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
     [categories],
   );
 
-  const groupId = scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined;
   const { stores } = useStores();
   const storeList = useMemo(
     () => stores.map((s) => ({ id: s.id, name: s.name })),
     [stores],
   );
-  const form = useTransactionForm(accountList, parentCategoriesForSelector, storeList, groupId);
+  const form = useTransactionForm(accountList, parentCategoriesForSelector, storeList);
 
   const accountTypeMap = useMemo(() => {
     const map = new Map<string, string>();

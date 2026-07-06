@@ -24,12 +24,14 @@
 // already says "devWipe") and avoids any env-var coupling.
 
 import { v } from "convex/values";
-import { mutation, query } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { loadUserVisibleRecurrings } from "./visibilityLoader";
-import { getUserGroupIds } from "./scope";
+import { listGrantsForGrantee } from "../shared/sharing/grants";
+import { FINANCE_DOMAIN } from "./access";
 import { assertUserCanWrite } from "./transactionHelpers";
+import { loadUserVisibleRecurrings } from "./visibilityLoader";
 
 const MAX_USER_BUDGETS = 100;
 const MAX_SHARED_GRANTS = 100;
@@ -61,27 +63,17 @@ export const listBudgets = query({
         .query("finance_budgets")
         .withIndex("by_user", (q) => q.eq("userId", userId))
         .take(MAX_USER_BUDGETS),
-      ctx.db
-        .query("social_share_grants")
-        .withIndex("by_grantee_domain", (q) =>
-          q.eq("granteeId", userId).eq("root.domainId", "finance"),
-        )
-        .take(MAX_SHARED_GRANTS),
+      listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN),
     ]);
     const ownBudgets = ownedRows
       .filter((r) => !r.isDeleted)
       .map((b) => ({ ...b, isShared: false as const }));
 
     // Find budget-root grants and load the referenced budget docs.
-    // Replaces the previous loadSharedFinanceSnapshots call which
-    // loaded ALL entity types (accounts, transactions, categories,
-    // loans, recurring, stores, rules, goals) but only budgets
-    // were used (~93% waste).
     const sharedBudgetIds = new Set<Id<"finance_budgets">>();
     for (const g of grantRows) {
-      if (!g.isActive || g.revokedAt) continue;
-      if (g.root.entityType !== "budget") continue;
-      sharedBudgetIds.add(g.root.entityId as Id<"finance_budgets">);
+      if (g.resourceType !== "budget") continue;
+      sharedBudgetIds.add(g.resourceId as Id<"finance_budgets">);
     }
     const sharedBudgetDocs = (await Promise.all(
       Array.from(sharedBudgetIds).map((id) => ctx.db.get(id)),
@@ -154,7 +146,7 @@ export const getActiveBudgetId = query({
 });
 
 async function loadActiveBudgetDoc(
-  ctx: { db: any },
+  ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
 ): Promise<Doc<"finance_budgets"> | null> {
   const user = await ctx.db.get(userId);
@@ -162,23 +154,12 @@ async function loadActiveBudgetDoc(
   const budget = await ctx.db.get(user.activeBudgetId);
   if (!budget || budget.isDeleted) return null;
   if (budget.userId === userId) return budget;
-  // PR 3: a budget from another user can be the caller's active
-  // if a budget-root grant exists. The grantee is allowed to
-  // see the budget + its rules + the categories those rules
-  // reference (write-enabled).
-  const grants = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_entity", (q: any) =>
-      q.eq("granteeId", userId)
-        .eq("root.domainId", "finance")
-        .eq("root.entityType", "budget")
-        .eq("root.entityId", budget._id),
-    )
-    .take(1);
-  if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
-    return budget;
-  }
-  return null;
+  // Check if a budget-root grant gives access.
+  const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+  const hasAccess = grants.some(
+    (g) => g.resourceType === "budget" && g.resourceId === budget._id,
+  );
+  return hasAccess ? budget : null;
 }
 
 /**
@@ -194,30 +175,12 @@ export const getBudget = query({
     const budget = await ctx.db.get(args.budgetId);
     if (!budget || budget.isDeleted) return null;
     if (budget.userId === userId) return budget;
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    if (budget.groupId && userGroupIds.includes(budget.groupId)) {
-      return budget;
-    }
-    // PR 3: check the budget-root share grant.
-    const grants = await ctx.db
-      .query("social_share_grants")
-      .withIndex("by_grantee_entity", (q) =>
-        q.eq("granteeId", userId)
-          .eq("root.domainId", "finance")
-          .eq("root.entityType", "budget")
-          .eq("root.entityId", args.budgetId),
-      )
-      .take(1);
-    if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
-      return budget;
-    }
-    // Also check via account-root grants (any active grant from owner)
-    try {
-      await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budget._id);
-      return budget;
-    } catch {
-      return null;
-    }
+    // Check if a budget-root grant gives access.
+    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+    const hasAccess = grants.some(
+      (g) => g.resourceType === "budget" && g.resourceId === args.budgetId,
+    );
+    return hasAccess ? budget : null;
   },
 });
 
@@ -236,7 +199,6 @@ export const getBudget = query({
 export const createBudget = mutation({
   args: {
     name: v.string(),
-    groupId: v.optional(v.id("finance_groups")),
     /**
      * When true, skip auto-creating budget rules from existing
      * recurrings. Use this when the user wants a blank slate.
@@ -255,17 +217,15 @@ export const createBudget = mutation({
     const now = Date.now();
     const budgetId = await ctx.db.insert("finance_budgets", {
       userId,
-      groupId: args.groupId,
       name: trimmed,
       isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
 
-    // Auto-create budget rules from visible recurrings (own + group + shared account).
+    // Auto-create budget rules from visible recurrings (own + shared account).
     if (!args.skipAutoCreate) {
-      const userGroupIds = await getUserGroupIds(ctx, userId);
-      const recurrings = (await loadUserVisibleRecurrings(ctx, userId, userGroupIds))
+      const recurrings = (await loadUserVisibleRecurrings(ctx, userId))
         .filter((r) => r.isActive);
 
       for (const recurring of recurrings) {
@@ -280,7 +240,6 @@ export const createBudget = mutation({
           const pillar = recurring.kind === "income" ? "income" : "expense";
           const ruleId = await ctx.db.insert("finance_budget_rules", {
             userId,
-            groupId: recurring.groupId,
             categoryId: recurring.categoryId,
             budgetId,
             pillar,
@@ -326,13 +285,10 @@ export const duplicateBudget = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (source.userId !== userId) {
-      const userGroupIds = await getUserGroupIds(ctx, userId);
-      if (!source.groupId || !userGroupIds.includes(source.groupId)) {
-        try {
-          await assertUserCanWrite(ctx, source, userId, userGroupIds, "budget", source._id);
-        } catch {
-          throw new Error("Solo el propietario puede duplicar un presupuesto");
-        }
+      try {
+        await assertUserCanWrite(ctx, source, userId, "budget", source._id);
+      } catch {
+        throw new Error("Solo el propietario puede duplicar un presupuesto");
       }
     }
 
@@ -342,7 +298,6 @@ export const duplicateBudget = mutation({
 
     const newBudgetId = await ctx.db.insert("finance_budgets", {
       userId,
-      groupId: source.groupId,
       name: newName,
       isDeleted: false,
       createdAt: now,
@@ -359,7 +314,6 @@ export const duplicateBudget = mutation({
       if (rule.isDeleted) continue;
       await ctx.db.insert("finance_budget_rules", {
         userId,
-        groupId: rule.groupId,
         categoryId: rule.categoryId,
         budgetId: newBudgetId,
         pillar: rule.pillar,
@@ -395,13 +349,10 @@ export const updateBudget = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
-      const userGroupIds = await getUserGroupIds(ctx, userId);
-      if (!budget.groupId || !userGroupIds.includes(budget.groupId)) {
-        try {
-          await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budget._id);
-        } catch {
-          throw new Error("Sin acceso al presupuesto");
-        }
+      try {
+        await assertUserCanWrite(ctx, budget, userId, "budget", budget._id);
+      } catch {
+        throw new Error("Sin acceso al presupuesto");
       }
     }
     const trimmed = args.name.trim();
@@ -438,13 +389,10 @@ export const archiveBudget = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
-      const userGroupIds = await getUserGroupIds(ctx, userId);
-      if (!budget.groupId || !userGroupIds.includes(budget.groupId)) {
-        try {
-          await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budget._id);
-        } catch {
-          throw new Error("Sin acceso al presupuesto");
-        }
+      try {
+        await assertUserCanWrite(ctx, budget, userId, "budget", budget._id);
+      } catch {
+        throw new Error("Sin acceso al presupuesto");
       }
     }
     const now = Date.now();
@@ -491,19 +439,12 @@ export const setActiveBudget = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
-      // PR 3: grantee-side activation via budget-root grant.
-      const grants = await ctx.db
-        .query("social_share_grants")
-        .withIndex("by_grantee_entity", (q) =>
-          q.eq("granteeId", userId)
-            .eq("root.domainId", "finance")
-            .eq("root.entityType", "budget")
-            .eq("root.entityId", args.budgetId),
-        )
-        .take(1);
-      const allowed =
-        grants.length > 0 && grants[0].isActive && !grants[0].revokedAt;
-      if (!allowed) {
+      // Check if a budget-root grant gives access.
+      const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+      const hasAccess = grants.some(
+        (g) => g.resourceType === "budget" && g.resourceId === args.budgetId,
+      );
+      if (!hasAccess) {
         throw new Error("Sin acceso al presupuesto");
       }
     }
@@ -545,8 +486,6 @@ export const devWipeAllFinanceData = mutation({
       | "finance_budgets"
       | "finance_categories"
       | "finance_goals"
-      | "finance_group_members"
-      | "finance_groups"
       | "finance_loan_amortization_events"
       | "finance_loan_rate_periods"
       | "finance_loans"
@@ -562,8 +501,6 @@ export const devWipeAllFinanceData = mutation({
       "finance_budgets",
       "finance_categories",
       "finance_goals",
-      "finance_group_members",
-      "finance_groups",
       "finance_loan_amortization_events",
       "finance_loan_rate_periods",
       "finance_loans",
@@ -616,21 +553,18 @@ export const syncBudgetWithRecurrings = mutation({
     if (!budget || budget.isDeleted) {
       throw new Error("Presupuesto no encontrado");
     }
-    const userGroupIds = await getUserGroupIds(ctx, userId);
     if (budget.userId !== userId) {
-      if (!budget.groupId || !userGroupIds.includes(budget.groupId)) {
-        try {
-          await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budget._id);
-        } catch {
-          throw new Error("Sin acceso al presupuesto");
-        }
+      try {
+        await assertUserCanWrite(ctx, budget, userId, "budget", budget._id);
+      } catch {
+        throw new Error("Sin acceso al presupuesto");
       }
     }
 
     const now = Date.now();
 
-    // Find all active recurrings visible to this user (own + group + shared account).
-    const recurrings = (await loadUserVisibleRecurrings(ctx, userId, userGroupIds))
+    // Find all active recurrings visible to this user (own + shared account).
+    const recurrings = (await loadUserVisibleRecurrings(ctx, userId))
       .filter((r) => r.isActive);
 
     for (const recurring of recurrings) {
@@ -653,7 +587,6 @@ export const syncBudgetWithRecurrings = mutation({
         const pillar = recurring.kind === "income" ? "income" : "expense";
         ruleId = await ctx.db.insert("finance_budget_rules", {
           userId,
-          groupId: recurring.groupId,
           categoryId: recurring.categoryId,
           budgetId: args.budgetId,
           pillar,

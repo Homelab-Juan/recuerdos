@@ -25,11 +25,11 @@ import {
     realizedForRule
 } from "./goalMath";
 import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
-import { getUserGroupIds, type ScopeArgs } from "./scope";
+import { type ScopeArgs } from "./scope";
 import {
     collectSharedDocs,
     loadSharedFinanceSnapshots,
-} from "./sharedVisibility";
+} from "./sharedAccess";
 import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
 import { isBudgetedTransaction } from "./transactionHelpers";
 import {
@@ -91,8 +91,7 @@ export const getPillarBubbleView = query({
       v.literal("all"),
       v.literal("shared"),
     ),
-    groupId: v.optional(v.id("finance_groups")),
-    /**
+        /**
      * The budget the engine should read rules from. When omitted,
      * the engine reads `users.activeBudgetId`. When null, the
      * engine returns an empty view + `isEmpty: true`.
@@ -103,8 +102,7 @@ export const getPillarBubbleView = query({
     const userId = await requireAuth(ctx);
     if (!userId) return emptyView(args.monthKey);
 
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scope: ScopeArgs = { scope: args.scope, groupId: args.groupId };
+        const scope: ScopeArgs = { scope: args.scope };
     const today = new Date();
     const todayKey = today.toISOString().slice(0, 10);
 
@@ -114,12 +112,12 @@ export const getPillarBubbleView = query({
 
     const [rules, goals, transactions, accounts, categories, recurrings, sharedSnapshots] =
       await Promise.all([
-        loadActiveRules(ctx, userId, userGroupIds, scope, budgetId),
-        loadActiveGoals(ctx, userId, userGroupIds, scope),
-        loadMonthTransactions(ctx, userId, userGroupIds, scope, args.monthKey),
-        loadAccounts(ctx, userId, userGroupIds, scope),
-        loadCategories(ctx, userId, userGroupIds, scope),
-        loadRecurring(ctx, userId, userGroupIds, scope),
+        loadActiveRules(ctx, userId, scope, budgetId),
+        loadActiveGoals(ctx, userId, scope),
+        loadMonthTransactions(ctx, userId, scope, args.monthKey),
+        loadAccounts(ctx, userId, scope),
+        loadCategories(ctx, userId, scope),
+        loadRecurring(ctx, userId, scope),
         loadSharedFinanceSnapshots(ctx, userId, scope),
       ]);
 
@@ -657,7 +655,6 @@ export const getPillarBubbleView = query({
 async function loadActiveRules(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
   budgetId: Id<"finance_budgets">,
 ): Promise<Doc<"finance_budget_rules">[]> {
@@ -674,7 +671,6 @@ async function loadActiveRules(
   const visibleCategoryIds = await loadUserVisibleCategoryIds(
     ctx,
     userId,
-    userGroupIds,
   );
   const visibleCategorySet = new Set(visibleCategoryIds);
   const q = ctx.db.query("finance_budget_rules");
@@ -684,9 +680,7 @@ async function loadActiveRules(
       !r.isDeleted &&
       r.isActive &&
       (r.budgetId === undefined || r.budgetId === budgetId) &&
-      (r.userId === userId ||
-        (r.groupId && userGroupIds.includes(r.groupId)) ||
-        (r.categoryId !== undefined && visibleCategorySet.has(r.categoryId))),
+      (r.userId === userId || (r.categoryId !== undefined && visibleCategorySet.has(r.categoryId))),
   );
 }
 
@@ -705,7 +699,6 @@ async function getActiveBudgetIdInternal(
 async function loadActiveGoals(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
 ): Promise<Doc<"finance_goals">[]> {
   // Owner-side visibility for goals: a goal whose categoryId is
@@ -714,7 +707,6 @@ async function loadActiveGoals(
   const visibleCategoryIds = await loadUserVisibleCategoryIds(
     ctx,
     userId,
-    userGroupIds,
   );
   const visibleCategorySet = new Set(visibleCategoryIds);
   const all = await ctx.db.query("finance_goals").take(MAX_SCAN);
@@ -722,16 +714,13 @@ async function loadActiveGoals(
     (g: Doc<"finance_goals">) =>
       !g.isDeleted &&
       g.isActive &&
-      (g.userId === userId ||
-        (g.groupId && userGroupIds.includes(g.groupId)) ||
-        (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId))),
+      (g.userId === userId || (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId))),
   );
 }
 
 async function loadMonthTransactions(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
   monthKey: string,
 ): Promise<ExpandedLine[]> {
@@ -749,7 +738,6 @@ async function loadMonthTransactions(
   const visibleAccountIds = await loadUserVisibleAccountIds(
     ctx,
     userId,
-    userGroupIds,
   );
   const visibleAccountSet = new Set(visibleAccountIds);
   const all = await ctx.db.query("finance_transactions").take(MAX_SCAN);
@@ -757,9 +745,7 @@ async function loadMonthTransactions(
     (t: Doc<"finance_transactions">) =>
       t.dayKey >= startKey &&
       t.dayKey < nextMonth &&
-      (t.userId === userId ||
-        (t.groupId !== undefined && userGroupIds.includes(t.groupId)) ||
-        visibleAccountSet.has(t.accountId)),
+      (t.userId === userId || visibleAccountSet.has(t.accountId)),
   );
   if (parents.length === 0) return [];
   const itemsByParent = await batchLoadSplitItems(
@@ -772,22 +758,19 @@ async function loadMonthTransactions(
 async function loadAccounts(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scope: ScopeArgs,
 ): Promise<Doc<"finance_accounts">[]> {
   const all = await ctx.db.query("finance_accounts").take(MAX_SCAN);
   return all.filter(
     (a: Doc<"finance_accounts">) =>
       !a.isDeleted &&
-      (a.userId === userId ||
-        (a.groupId && userGroupIds.includes(a.groupId))),
+      a.userId === userId,
   );
 }
 
 async function loadCategories(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
 ): Promise<Doc<"finance_categories">[]> {
   // Owner-side visibility for categories: a category whose id is
@@ -799,23 +782,19 @@ async function loadCategories(
   const visibleCategoryIds = await loadUserVisibleCategoryIds(
     ctx,
     userId,
-    userGroupIds,
   );
   const visibleCategorySet = new Set(visibleCategoryIds);
   const all = await ctx.db.query("finance_categories").take(MAX_SCAN);
   return all.filter(
     (c: Doc<"finance_categories">) =>
       !c.isDeleted &&
-      (c.userId === userId ||
-        (c.groupId && userGroupIds.includes(c.groupId)) ||
-        visibleCategorySet.has(c._id)),
+      (c.userId === userId || visibleCategorySet.has(c._id)),
   );
 }
 
 async function loadRecurring(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   _scope: ScopeArgs,
 ): Promise<Doc<"finance_recurring">[]> {
   // Owner-side visibility for recurrings: a recurring whose
@@ -825,7 +804,6 @@ async function loadRecurring(
   const visibleAccountIds = await loadUserVisibleAccountIds(
     ctx,
     userId,
-    userGroupIds,
   );
   const visibleAccountSet = new Set(visibleAccountIds);
   const all = await ctx.db.query("finance_recurring").take(MAX_SCAN);
@@ -833,9 +811,7 @@ async function loadRecurring(
     (r: Doc<"finance_recurring">) =>
       !r.isDeleted &&
       r.isActive &&
-      (r.userId === userId ||
-        (r.groupId && userGroupIds.includes(r.groupId)) ||
-        visibleAccountSet.has(r.accountId)),
+      (r.userId === userId || visibleAccountSet.has(r.accountId)),
   );
 }
 

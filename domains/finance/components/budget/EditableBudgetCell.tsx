@@ -16,20 +16,20 @@
 // list query; the cell's local state is cleared in the
 // catch handler, so the cell reverts to the live amount.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { Pencil } from 'lucide-react-native';
 import { t } from '@/i18n';
 import { useOptimisticConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { Body, Micro } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
+import { Pencil } from 'lucide-react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+    Pressable,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
+} from 'react-native';
 
 import { useFinanceScope } from '../../hooks/useFinanceScope';
 import { formatCellAmount } from '../../utils';
@@ -110,7 +110,7 @@ export function EditableBudgetCell({
   width = 86,
 }: EditableBudgetCellProps) {
   const { colors } = useTheme();
-  const { scope, groupId, getScopeQueryParams } = useFinanceScope();
+  const { scope, getScopeQueryParams } = useFinanceScope();
   const scopeParams = getScopeQueryParams();
 
   const [isEditing, setIsEditing] = useState(false);
@@ -135,9 +135,7 @@ export function EditableBudgetCell({
       // `optimisticUpdate` in this codebase.
       const listArgs: {
         scope: typeof scope;
-        groupId?: string;
       } = { scope };
-      if (groupId) listArgs.groupId = groupId;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const current = (localStore as any).getQuery(
         api['finance/budgetRules'].listBudgetRules,

@@ -61,7 +61,6 @@ async function insertRecurring(
     frequency: string;
     monthOfYear?: number;
     categoryId?: Id<"finance_categories">;
-    groupId?: Id<"finance_groups">;
     kind?: "expense" | "income";
     loanId?: Id<"finance_loans">;
     name?: string;
@@ -77,7 +76,6 @@ async function insertRecurring(
       frequency: args.frequency,
       monthOfYear: args.monthOfYear ?? 0,
       categoryId: args.categoryId,
-      groupId: args.groupId,
       kind: args.kind ?? "expense",
       name: args.name ?? "Recurring",
       dayOfMonth: args.dayOfMonth ?? 1,
@@ -142,17 +140,13 @@ async function insertActiveGrant(
   },
 ): Promise<void> {
   await t.run(async (ctx) =>
-    ctx.db.insert("social_share_grants", {
+    ctx.db.insert("share_grants", {
       ownerId: args.ownerId,
-      granterId: args.ownerId,
       granteeId: args.granteeId,
-      root: {
-        domainId: "finance",
-        entityType: args.entityType,
-        entityId: args.entityId,
-      },
-      isActive: true,
-      grantedAt: 0,
+      domain: "finance",
+      resourceType: args.entityType,
+      resourceId: args.entityId,
+      createdAt: 0,
     }),
   );
 }
@@ -453,7 +447,6 @@ describe("finance/budgets: syncBudgetWithRecurrings — shared budget", () => {
         frequency: "monthly",
         monthOfYear: 0,
         categoryId: ownerCategoryId,
-        groupId: undefined,
         kind: "expense",
         name: "Owner recurring",
         dayOfMonth: 1,
@@ -514,7 +507,6 @@ describe("finance/budgets: createBudget auto-create — shared budget", () => {
         frequency: "monthly",
         monthOfYear: 0,
         categoryId: ownerCategoryId,
-        groupId: undefined,
         kind: "expense",
         name: "Owner recurring",
         dayOfMonth: 1,
@@ -567,7 +559,6 @@ describe("finance/budgets: createBudget auto-create — shared budget", () => {
         frequency: "monthly",
         monthOfYear: 0,
         categoryId: granteeCategoryId,
-        groupId: undefined,
         kind: "expense",
         name: "Grantee recurring",
         dayOfMonth: 1,
@@ -590,7 +581,6 @@ describe("finance/budgets: createBudget auto-create — shared budget", () => {
         frequency: "monthly",
         monthOfYear: 0,
         categoryId: ownerCategoryId,
-        groupId: undefined,
         kind: "expense",
         name: "Owner recurring",
         dayOfMonth: 1,

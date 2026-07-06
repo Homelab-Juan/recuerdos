@@ -16,16 +16,16 @@
 //   - userMonthlyPace, if present, must be > 0
 
 import { ConvexError, v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
-import type { Doc, Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
 import { ensureDayKey } from "../shared/dateUtils";
-import { getUserGroupIds, normalizeScopeArgs, requireGroupMembership, type ScopeArgs } from "./scope";
 import { planMonthlyContribution, type GoalInputs } from "./goalMath";
+import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import {
-  collectSharedDocs,
-  loadSharedFinanceSnapshots,
-} from "./sharedVisibility";
+    collectSharedDocs,
+    loadSharedFinanceSnapshots,
+} from "./sharedAccess";
 import { assertUserCanWrite } from "./transactionHelpers";
 import { loadUserVisibleCategoryIds } from "./visibilityLoader";
 
@@ -41,12 +41,10 @@ function normalizeText(value: string, label: string): string {
 }
 
 function assertUserHasAccess(
-  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
+  record: { userId: Id<"users"> },
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
 ): void {
   if (record.userId === userId) return;
-  if (record.groupId && userGroupIds.includes(record.groupId)) return;
   throw new ConvexError({ code: "not_found" });
 }
 
@@ -87,14 +85,9 @@ export const createGoal = mutation({
     estimatedGoalDayKey: v.optional(v.string()),
     userMonthlyPace: v.optional(v.number()),
     categoryId: v.optional(v.id("finance_categories")),
-    groupId: v.optional(v.id("finance_groups")),
-  },
+      },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    if (args.groupId) {
-      await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
-    }
     if (!(args.targetAmount > 0)) {
       throw new Error("El objetivo debe ser mayor que cero");
     }
@@ -116,13 +109,12 @@ export const createGoal = mutation({
       if (!category || category.isDeleted) {
         throw new Error("Categoría no encontrada");
       }
-      await assertUserCanWrite(ctx, category, userId, userGroupIds, "category", args.categoryId);
+      await assertUserCanWrite(ctx, category, userId, "category", args.categoryId);
     }
 
     const now = Date.now();
     const id = await ctx.db.insert("finance_goals", {
       userId,
-      groupId: args.groupId,
       name,
       pillar: args.pillar,
       ...(args.categoryId ? { categoryId: args.categoryId } : {}),
@@ -153,17 +145,14 @@ export const updateGoal = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
     const goal = await ctx.db.get(args.goalId);
     if (!goal || goal.isDeleted) {
       throw new Error("Meta no encontrada");
     }
     if (goal.userId === userId) {
       // owner
-    } else if (goal.groupId && userGroupIds.includes(goal.groupId)) {
-      // group member
     } else if (goal.categoryId) {
-      await assertUserCanWrite(ctx, goal, userId, userGroupIds, "category", goal.categoryId);
+      await assertUserCanWrite(ctx, goal, userId, "category", goal.categoryId);
     } else {
       throw new Error("Meta no encontrada");
     }
@@ -208,17 +197,14 @@ export const archiveGoal = mutation({
   args: { goalId: v.id("finance_goals") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
     const goal = await ctx.db.get(args.goalId);
     if (!goal || goal.isDeleted) {
       throw new Error("Meta no encontrada");
     }
     if (goal.userId === userId) {
       // owner
-    } else if (goal.groupId && userGroupIds.includes(goal.groupId)) {
-      // group member
     } else if (goal.categoryId) {
-      await assertUserCanWrite(ctx, goal, userId, userGroupIds, "category", goal.categoryId);
+      await assertUserCanWrite(ctx, goal, userId, "category", goal.categoryId);
     } else {
       throw new Error("Meta no encontrada");
     }
@@ -241,19 +227,13 @@ export const listGoals = query({
       v.literal("all"),
       v.literal("shared"),
     ),
-    groupId: v.optional(v.id("finance_groups")),
-    pillar: v.optional(v.union(v.literal("savings"), v.literal("investment"))),
+        pillar: v.optional(v.union(v.literal("savings"), v.literal("investment"))),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return [];
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scope: ScopeArgs = { scope: args.scope, groupId: args.groupId };
-    const visibleCategoryIds = await loadUserVisibleCategoryIds(
-      ctx,
-      userId,
-      userGroupIds,
-    );
+    const scope: ScopeArgs = { scope: args.scope };
+    const visibleCategoryIds = await loadUserVisibleCategoryIds(ctx, userId);
     const visibleCategorySet = new Set(visibleCategoryIds);
     const [all, sharedSnapshots] = await Promise.all([
       ctx.db.query("finance_goals").take(MAX_SCOPED_QUERY_ROWS),
@@ -269,9 +249,8 @@ export const listGoals = query({
     const goals = all.filter(
       (g) =>
         !g.isDeleted &&
-        (g.userId === userId ||
-          (g.groupId && userGroupIds.includes(g.groupId)) ||
-          (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId)) ||
+          (g.userId === userId ||
+            (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId)) ||
           // Goals already in the shared snapshot surface
           // even when their userId/visible-category check
           // fails (e.g. owner in a different group from
@@ -334,20 +313,17 @@ export const listGoalsWithProgress = query({
       v.literal("all"),
       v.literal("shared"),
     ),
-    groupId: v.optional(v.id("finance_groups")),
-    pillar: v.optional(v.union(v.literal("savings"), v.literal("investment"))),
+        pillar: v.optional(v.union(v.literal("savings"), v.literal("investment"))),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return [];
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scope: ScopeArgs = { scope: args.scope, groupId: args.groupId };
+    const scope: ScopeArgs = { scope: args.scope };
     const all = await ctx.db.query("finance_goals").take(MAX_SCOPED_QUERY_ROWS);
     const goals = all.filter(
       (g) =>
         !g.isDeleted &&
-        (g.userId === userId ||
-          (g.groupId && userGroupIds.includes(g.groupId))),
+        g.userId === userId,
     );
 
     // Realized per goal: signed sum of goalAllocations.amount on
@@ -477,16 +453,13 @@ export const getGoal = query({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return null;
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const goal = await ctx.db.get(args.goalId);
+        const goal = await ctx.db.get(args.goalId);
     if (!goal || goal.isDeleted) return null;
     if (goal.userId === userId) {
       // owner
-    } else if (goal.groupId && userGroupIds.includes(goal.groupId)) {
-      // group member
     } else if (goal.categoryId) {
       try {
-        await assertUserCanWrite(ctx, goal, userId, userGroupIds, "category", goal.categoryId);
+        await assertUserCanWrite(ctx, goal, userId, "category", goal.categoryId);
       } catch {
         return null;
       }

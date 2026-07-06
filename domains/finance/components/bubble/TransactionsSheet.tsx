@@ -16,43 +16,42 @@
 // filter to all descendants and tags each row with the source
 // subcategory name in the subtitle.
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
 import { api, type Id } from '@/lib/convex/queries';
+import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import {
-  Body,
-  EmptyState,
-  Micro,
+    Body,
+    EmptyState,
+    Micro,
 } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useTheme } from '@/shared/ui/theme';
+import { ChevronRight, Pencil, Trash2 } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { Pencil, Trash2, ChevronRight } from 'lucide-react-native';
-import { Pressable } from 'react-native';
-import { SectionList, StyleSheet, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 
 import {
-  useFinanceScope,
-  useStores,
-  useTransactions,
-  useVisibleAccounts,
+    useFinanceScope,
+    useStores,
+    useTransactions,
+    useVisibleAccounts,
 } from '../../hooks';
+import { toMonthKey } from '../../hooks/useFinanceDashboard';
 import { useTransactionForm } from '../../hooks/useTransactionForm';
-import { sumFilteredRealized } from './filteredRealized';
 import type {
-  FinanceTransactionDayGroup,
-  FinanceTransactionRowItem,
+    FinanceTransactionDayGroup,
+    FinanceTransactionRowItem,
 } from '../../types/finance.types';
 import {
-  formatFinanceAmount,
-  formatFinanceDayHeaderLabel,
-  flattenCategoryTree,
+    flattenCategoryTree,
+    formatFinanceAmount,
+    formatFinanceDayHeaderLabel,
 } from '../../utils';
-import { toMonthKey } from '../../hooks/useFinanceDashboard';
 import { FinanceTransactionEditorModal } from '../transactions/FinanceTransactionEditorModal';
 import { FinanceTransactionRow } from '../transactions/FinanceTransactionRow';
+import { sumFilteredRealized } from './filteredRealized';
 
 export type TransactionsSheetProps = {
   visible: boolean;
@@ -146,7 +145,7 @@ export function TransactionsSheet({
   const accountList = useMemo(
     () => accounts.map((a) => ({ id: a.id, name: a.name })),
     [accounts],
-  );
+  )
 
   const accountNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -161,13 +160,12 @@ export function TransactionsSheet({
     [categories],
   );
 
-  const groupId = scopeQueryParams.scope === 'group' ? scopeQueryParams.groupId : undefined;
   const { stores } = useStores();
   const storeList = useMemo(
     () => stores.map((s) => ({ id: s.id, name: s.name })),
     [stores],
   );
-  const form = useTransactionForm(accountList, parentCategoriesForSelector, storeList, groupId);
+  const form = useTransactionForm(accountList, parentCategoriesForSelector, storeList);
 
   const currentMonthKey = toMonthKey(new Date());
   const isPastMonth = monthKey < currentMonthKey;

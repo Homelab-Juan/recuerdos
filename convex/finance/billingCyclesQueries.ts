@@ -18,10 +18,10 @@ import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import {
-  getFinanceAccounts,
-  readAccountData,
+    getFinanceAccounts,
+    readAccountData,
 } from "./accounts";
-import { getUserGroupIds, normalizeScopeArgs } from "./scope";
+import { normalizeScopeArgs } from "./scope";
 
 export type OpenBillingCycleRow = {
   /** The open cycle's own id. */
@@ -52,16 +52,11 @@ export const listOpenBillingCycles = query({
       v.literal("all"),
       v.literal("shared"),
     ),
-    groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return [];
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs = normalizeScopeArgs({
-      scope: args.scope,
-      groupId: args.groupId,
-    });
+    const scopeArgs = normalizeScopeArgs({ scope: args.scope });
 
     // Reachable credit accounts in the active scope. We narrow
     // the cycle lookup to this set so a cycle belonging to an
@@ -70,7 +65,6 @@ export const listOpenBillingCycles = query({
     const accounts = await getFinanceAccounts(
       ctx,
       userId,
-      userGroupIds,
       scopeArgs,
     );
     const creditAccounts = accounts.filter((a) => a.type === "credit");

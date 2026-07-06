@@ -114,17 +114,13 @@ async function insertActiveGrant(
   },
 ): Promise<void> {
   await t.run(async (ctx) =>
-    ctx.db.insert("social_share_grants", {
+    ctx.db.insert("share_grants", {
       ownerId: args.ownerId,
-      granterId: args.ownerId,
       granteeId: args.granteeId,
-      root: {
-        domainId: "finance",
-        entityType: args.entityType,
-        entityId: args.entityId,
-      },
-      isActive: true,
-      grantedAt: 0,
+      domain: "finance",
+      resourceType: args.entityType,
+      resourceId: args.entityId,
+      createdAt: 0,
     }),
   );
 }
@@ -183,25 +179,11 @@ describe("finance/budgets share contract", () => {
     expect(got!._id).toBe(budgetId);
   });
 
-  it("getBudget returns null to a grantee with a revoked grant", async () => {
+  it("getBudget returns null to a grantee with no grant", async () => {
     const t = convexTest({ schema, modules });
     const { ownerId, granteeId } = await seedBothUsers(t);
     const budgetId = await insertBudget(t, { userId: ownerId });
-    const grantId = await t.run(async (ctx) =>
-      ctx.db.insert("social_share_grants", {
-        ownerId,
-        granterId: ownerId,
-        granteeId,
-        root: {
-          domainId: "finance",
-          entityType: "budget",
-          entityId: budgetId,
-        },
-        isActive: false,
-        grantedAt: 0,
-      }),
-    );
-    void grantId;
+    // No grant inserted — grantee has no access.
 
     const asGrantee = t.withIdentity({ subject: granteeId });
     const got = await asGrantee.query(api.finance.budgets.getBudget, {

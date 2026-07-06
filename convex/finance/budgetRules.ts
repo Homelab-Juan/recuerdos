@@ -20,21 +20,21 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { toDayKey } from "../shared/dateUtils";
+import { listGrantsForGrantee, listGrantsForResource } from "../shared/sharing/grants";
 import {
     enumerateMonths,
     enumerateYearlyMonths,
     validateMonthKeyShape
 } from "./monthKeys";
 import {
-    getUserGroupIds,
     normalizeScopeArgs,
-    requireGroupMembership,
+
     type ScopeArgs,
 } from "./scope";
 import {
     collectSharedDocs,
     loadSharedFinanceSnapshots,
-} from "./sharedVisibility";
+} from "./sharedAccess";
 import { assertUserCanWrite } from "./transactionHelpers";
 import {
     financePillarValidator,
@@ -69,40 +69,36 @@ function currentMonthKey(): string {
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function assertUserHasAccess(
-  record: { userId: Id<"users">; groupId?: Id<"finance_groups"> },
+  record: { userId: Id<"users"> },
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
 ): void {
   if (record.userId === userId) return;
-  if (record.groupId && userGroupIds.includes(record.groupId)) return;
   throw new ConvexError({ code: "not_found" });
 }
 
 async function requireOwnedCategory(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   categoryId: Id<"finance_categories">,
 ): Promise<Doc<"finance_categories">> {
   const category = await ctx.db.get(categoryId);
   if (!category || category.isDeleted) {
     throw new Error("Categoría no encontrada");
   }
-  assertUserHasAccess(category, userId, userGroupIds);
+  assertUserHasAccess(category, userId);
   return category;
 }
 
 async function requireOwnedGoal(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   goalId: Id<"finance_goals">,
 ): Promise<Doc<"finance_goals">> {
   const goal = await ctx.db.get(goalId);
   if (!goal || goal.isDeleted) {
     throw new Error("Meta no encontrada");
   }
-  assertUserHasAccess(goal, userId, userGroupIds);
+  assertUserHasAccess(goal, userId);
   return goal;
 }
 
@@ -166,8 +162,7 @@ export const createBudgetRule = mutation({
     // year, and zero in other months. Required when frequency is
     // 'yearly'; ignored otherwise.
     monthOfYear: v.optional(v.number()),
-    groupId: v.optional(v.id("finance_groups")),
-    /**
+        /**
      * The budget this rule belongs to. When omitted, the user's
      * `users.activeBudgetId` is used. The mutation refuses to
      * create a rule if neither is set — every rule must be owned
@@ -179,10 +174,6 @@ export const createBudgetRule = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    if (args.groupId) {
-      await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
-    }
     if (!PILLAR_KIND_COMBOS[args.pillar]?.includes(args.kind)) {
       throw new Error(`Combinación pilar/tipo inválida: ${args.pillar}/${args.kind}`);
     }
@@ -208,13 +199,13 @@ export const createBudgetRule = mutation({
     if (!category || category.isDeleted) {
       throw new Error("Categoría no encontrada");
     }
-    await assertUserCanWrite(ctx, category, userId, userGroupIds, "category", args.categoryId);
+    await assertUserCanWrite(ctx, category, userId, "category", args.categoryId);
     if (args.kind === "goal" && args.goalId) {
       const goal = await ctx.db.get(args.goalId);
       if (!goal || goal.isDeleted) {
         throw new Error("Meta no encontrada");
       }
-      await assertUserCanWrite(ctx, goal, userId, userGroupIds, "category", args.categoryId);
+      await assertUserCanWrite(ctx, goal, userId, "category", args.categoryId);
       if (goal.pillar !== args.pillar) {
         throw new Error("La meta no coincide con el pilar");
       }
@@ -240,7 +231,7 @@ export const createBudgetRule = mutation({
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
-      await assertUserCanWrite(ctx, budget, userId, userGroupIds, "budget", budgetId);
+      await assertUserCanWrite(ctx, budget, userId, "budget", budgetId);
     }
 
     // one_month rules are anchored to a specific month. Default to
@@ -273,7 +264,6 @@ export const createBudgetRule = mutation({
     const now = Date.now();
     const id = await ctx.db.insert("finance_budget_rules", {
       userId,
-      groupId: args.groupId,
       categoryId: args.categoryId,
       budgetId,
       pillar: args.pillar,
@@ -315,8 +305,7 @@ export const updateBudgetRule = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const rule = await ctx.db.get(args.ruleId);
+        const rule = await ctx.db.get(args.ruleId);
     if (!rule || rule.isDeleted) {
       throw new Error("Regla no encontrada");
     }
@@ -333,13 +322,13 @@ export const updateBudgetRule = mutation({
     // they can edit its rules.
     let canWrite = false;
     try {
-      await assertUserCanWrite(ctx, rule, userId, userGroupIds, "category", rule.categoryId);
+      await assertUserCanWrite(ctx, rule, userId, "category", rule.categoryId);
       canWrite = true;
     } catch {
       canWrite = false;
     }
     if (!canWrite && rule.budgetId) {
-      await assertUserCanWrite(ctx, rule, userId, userGroupIds, "budget", rule.budgetId);
+      await assertUserCanWrite(ctx, rule, userId, "budget", rule.budgetId);
       canWrite = true;
     }
     if (!canWrite) {
@@ -413,7 +402,6 @@ export const updateBudgetRule = mutation({
           if (existingByMonth.has(pastKey)) continue;
           await ctx.db.insert("finance_budget_rules", {
             userId,
-            groupId: rule.groupId,
             categoryId: rule.categoryId,
             pillar: rule.pillar,
             kind: "one_month",
@@ -446,22 +434,21 @@ export const archiveBudgetRule = mutation({
   args: { ruleId: v.id("finance_budget_rules") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const rule = await ctx.db.get(args.ruleId);
+        const rule = await ctx.db.get(args.ruleId);
     if (!rule || rule.isDeleted) {
       throw new Error("Regla no encontrada");
     }
-    await assertUserCanWrite(ctx, rule, userId, userGroupIds, "category", rule.categoryId);
+    await assertUserCanWrite(ctx, rule, userId, "category", rule.categoryId);
     // PR — dedicated budgets: a budget-root grant also grants
     // write access. Same try/catch pattern as the update path.
     let canWriteArchive = true;
     try {
-      await assertUserCanWrite(ctx, rule, userId, userGroupIds, "category", rule.categoryId);
+      await assertUserCanWrite(ctx, rule, userId, "category", rule.categoryId);
     } catch {
       if (!rule.budgetId) {
         throw new Error("Sin acceso a la regla");
       }
-      await assertUserCanWrite(ctx, rule, userId, userGroupIds, "budget", rule.budgetId);
+      await assertUserCanWrite(ctx, rule, userId, "budget", rule.budgetId);
       canWriteArchive = true;
     }
     void canWriteArchive;
@@ -499,8 +486,7 @@ export const setBudgetForMonth = mutation({
   },
   handler: async (ctx, args): Promise<{ ruleId: Id<"finance_budget_rules">; created: boolean }> => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    validateMonthKeyShape(args.monthKey);
+        validateMonthKeyShape(args.monthKey);
     if (!(args.amount >= 0)) {
       throw new Error("Importe invalido");
     }
@@ -549,7 +535,6 @@ export const setBudgetForMonth = mutation({
       ctx,
       category,
       userId,
-      userGroupIds,
       "category",
       args.categoryId,
     );
@@ -644,14 +629,13 @@ export const archiveBudgetRuleFromMonth = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    validateMonthKeyShape(args.fromMonthKey);
+        validateMonthKeyShape(args.fromMonthKey);
 
     const rule = await ctx.db.get(args.ruleId);
     if (!rule || rule.isDeleted) {
       throw new Error("Regla no encontrada");
     }
-    await assertUserCanWrite(ctx, rule, userId, userGroupIds, "category", rule.categoryId);
+    await assertUserCanWrite(ctx, rule, userId, "category", rule.categoryId);
 
     // one_month: already month-specific, just archive.
     if (rule.kind === "one_month") {
@@ -774,7 +758,6 @@ export const archiveBudgetRuleFromMonth = mutation({
     for (const pastMonthKey of pastMonthKeys) {
       await ctx.db.insert("finance_budget_rules", {
         userId,
-        groupId: rule.groupId,
         categoryId: rule.categoryId,
         pillar: rule.pillar,
         kind: "one_month",
@@ -792,7 +775,6 @@ export const archiveBudgetRuleFromMonth = mutation({
     // or a placeholder if fromAmount is non-zero).
     await ctx.db.insert("finance_budget_rules", {
       userId,
-      groupId: rule.groupId,
       categoryId: rule.categoryId,
       pillar: rule.pillar,
       kind: "one_month",
@@ -830,8 +812,7 @@ export const listBudgetRules = query({
       v.literal("all"),
       v.literal("shared"),
     ),
-    groupId: v.optional(v.id("finance_groups")),
-    pillar: v.optional(financePillarValidator),
+        pillar: v.optional(financePillarValidator),
     categoryId: v.optional(v.id("finance_categories")),
     /**
      * Filter by `budgetId`. When omitted, the user's active
@@ -846,12 +827,7 @@ export const listBudgetRules = query({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     if (!userId) return [];
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const visibleCategoryIds = await loadUserVisibleCategoryIds(
-      ctx,
-      userId,
-      userGroupIds,
-    );
+    const visibleCategoryIds = await loadUserVisibleCategoryIds(ctx, userId);
     const visibleCategoryIdSet = new Set(visibleCategoryIds);
     // Resolve the budget filter. If the caller didn't pass one,
     // use the user's active. If neither is set, the list is
@@ -884,7 +860,6 @@ export const listBudgetRules = query({
       .filter(
         (r) =>
           r.userId === userId ||
-          (r.groupId && userGroupIds.includes(r.groupId)) ||
           (r.categoryId !== undefined && visibleCategoryIdSet.has(r.categoryId)),
       )
       // Active-budget filter: only rules in the requested
@@ -902,7 +877,6 @@ export const listBudgetRules = query({
       .map((r) => ({
         ruleId: r._id,
         userId: r.userId,
-        groupId: r.groupId,
         categoryId: r.categoryId,
         pillar: r.pillar,
         kind: r.kind,
@@ -918,7 +892,7 @@ export const listBudgetRules = query({
         updatedAt: r.updatedAt,
       }));
 
-    const scope = { scope: args.scope, groupId: args.groupId };
+    const scope = { scope: args.scope };
     const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, scope);
     const sharedRules = collectSharedDocs(sharedSnapshots, (s) => s.budgetRules);
     // Build the set of categories the grantee can see through
@@ -931,23 +905,21 @@ export const listBudgetRules = query({
     // we are filtering against.
     const accessibleCategoryIds = new Set(visibleCategoryIdSet);
     for (const snap of sharedSnapshots) {
-      if (!snap.account) {
-        // Category-root grants: add the root category (mirrors the
-        // original grants query this loop replaces).
-        if (snap.access.root.entityType === "category") {
-          accessibleCategoryIds.add(snap.access.root.entityId as Id<"finance_categories">);
-        }
-        continue;
-      }
-      // Account-root: add categories visible through the contract.
+      // Categories the grantee can see through this snapshot (account,
+      // category, or budget root). For account roots these are the
+      // categories referenced by the account's transactions; for
+      // category roots they are the category + descendants.
       for (const c of snap.categories) {
         if (c) accessibleCategoryIds.add(c._id);
       }
-      // Account-root grants also surface the owner's budget rules
-      // via the all-rules discovery path. Those categories may not
-      // be in snap.categories, so add them from the rules directly.
-      for (const r of snap.budgetRules) {
-        if (r && r.categoryId) accessibleCategoryIds.add(r.categoryId);
+      // Only cascade rule categories for account-root snapshots.
+      // Budget and category-root snapshots respect explicit grants —
+      // adding their rule categories here would expose private categories
+      // to grantees who only have a budget or category grant.
+      if (snap.account !== null) {
+        for (const r of snap.budgetRules) {
+          if (r && r.categoryId) accessibleCategoryIds.add(r.categoryId);
+        }
       }
     }
     const shared = sharedRules
@@ -961,7 +933,6 @@ export const listBudgetRules = query({
       .map((r) => ({
         ruleId: r._id,
         userId: r.userId,
-        groupId: r.groupId,
         categoryId: r.categoryId,
         pillar: r.pillar,
         kind: r.kind,
@@ -1026,8 +997,7 @@ export const getRuleById = query({
     // no-op'd in `updateBudgetRule` (the form had no way to know
     // the grantee couldn't write).
     if (rule.userId !== userId) {
-      const userGroupIds = await getUserGroupIds(ctx, userId);
-      if (!(await canReadSharedRule(ctx, userId, userGroupIds, rule))) {
+      if (!(await canReadSharedRule(ctx, userId, rule))) {
         return null;
       }
     }
@@ -1102,24 +1072,15 @@ async function findActiveRule(
 async function canReadSharedRule(
   ctx: any,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   rule: Doc<"finance_budget_rules">,
 ): Promise<boolean> {
-  if (rule.groupId && userGroupIds.includes(rule.groupId)) return true;
   // Account-root cascade: any active account-root grant from the
   // rule's owner.
-  const accountGrants = await ctx.db
-    .query("social_share_grants")
-    .withIndex("by_grantee_domain", (q: any) =>
-      q.eq("granteeId", userId).eq("root.domainId", "finance"),
-    )
-    .take(MAX_SCOPED_QUERY_ROWS);
+  const accountGrants = await listGrantsForGrantee(ctx, userId, "finance");
   for (const g of accountGrants) {
     if (
       g.ownerId === rule.userId &&
-      g.isActive &&
-      !g.revokedAt &&
-      g.root.entityType === "account"
+      g.resourceType === "account"
     ) {
       return true;
     }
@@ -1129,16 +1090,12 @@ async function canReadSharedRule(
   let currentId: Id<"finance_categories"> | undefined = rule.categoryId;
   while (currentId && !visited.has(currentId)) {
     visited.add(currentId);
-    const grants = await ctx.db
-      .query("social_share_grants")
-      .withIndex("by_grantee_entity", (q: any) =>
-        q.eq("granteeId", userId)
-          .eq("root.domainId", "finance")
-          .eq("root.entityType", "category")
-          .eq("root.entityId", currentId!),
-      )
-      .take(1);
-    if (grants.length > 0 && grants[0].isActive && !grants[0].revokedAt) {
+    const grants = await listGrantsForResource(ctx, {
+      domain: "finance",
+      resourceType: "category",
+      resourceId: currentId!,
+    });
+    if (grants.some((g) => g.granteeId === userId)) {
       return true;
     }
     const cat = await ctx.db.get(currentId);

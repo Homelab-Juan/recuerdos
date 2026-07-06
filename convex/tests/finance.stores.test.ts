@@ -22,18 +22,6 @@ async function setup(
   return { userId };
 }
 
-async function createGroup(
-  t: ReturnType<typeof convexTest>,
-  ownerId: Id<"users">,
-): Promise<Id<"finance_groups">> {
-  return await t.run(async (ctx) =>
-    ctx.db.insert("finance_groups", {
-      ownerId,
-      name: "Family",
-      createdAt: 0,
-    }),
-  );
-}
 
 describe("finance/stores CRUD", () => {
   it("creates a personal store and lists it", async () => {
@@ -129,37 +117,5 @@ describe("finance/stores CRUD", () => {
       scope: "personal",
     });
     expect(stores[0]?.name).toBe("Lidl");
-  });
-
-  it("creates a group store and lists it under the group scope", async () => {
-    const t = convexTest({ schema, modules });
-    const { userId } = await setup(t);
-    const groupId = await createGroup(t, userId);
-    const asUser = t.withIdentity({ subject: userId });
-
-    const result = await asUser.mutation(api.finance.stores.createStore, {
-      name: "Family Market",
-      groupId,
-    });
-
-    const grouped = await asUser.query(api.finance.stores.listStores, {
-      scope: "group",
-      groupId,
-    });
-    expect(grouped).toHaveLength(1);
-    expect(grouped[0]).toMatchObject({
-      id: result.id,
-      name: "Family Market",
-      groupId,
-    });
-
-    const all = await asUser.query(api.finance.stores.listStores, {
-      scope: "all",
-    });
-    expect(all).toHaveLength(1);
-    expect(all[0]).toMatchObject({
-      id: result.id,
-      groupId,
-    });
   });
 });

@@ -1,0 +1,358 @@
+import type { Doc, Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
+import { listGrantsForGrantee } from "../shared/sharing/grants";
+import { FINANCE_DOMAIN, type FinanceResourceType } from "./access";
+import type { ScopeArgs } from "./scope";
+
+// ── Grantee-side shared snapshots (bridge) ────────────────────────────
+//
+// Re-implements the shared-entity snapshots consumers rely on, sourced
+// from the new flat `share_grants` table instead of the old traversal
+// engine. Owner + grantee read transactions through the unified
+// account-id loaders (transactionHelpers), so snapshots intentionally
+// carry NO transactions — including them here would double-count money
+// in the budget/dashboard aggregations. Snapshots only carry entity
+// docs (accounts, categories, stores, loans, recurring, budget rules,
+// goals, budgets) that other reads don't already surface.
+
+const MAX_ROWS = 300;
+
+export type SharedFinanceSnapshot = {
+  ownerId: Id<"users">;
+  account: Doc<"finance_accounts"> | null;
+  transactions: Doc<"finance_transactions">[];
+  categories: Doc<"finance_categories">[];
+  loans: Doc<"finance_loans">[];
+  recurring: Doc<"finance_recurring">[];
+  budgetRules: Doc<"finance_budget_rules">[];
+  goals: Doc<"finance_goals">[];
+  stores: Doc<"finance_stores">[];
+  budgets: Doc<"finance_budgets">[];
+};
+
+export type SharedCategorySnapshot = {
+  ownerId: Id<"users">;
+  categories: Doc<"finance_categories">[];
+};
+
+export type SharedStoreSnapshot = {
+  ownerId: Id<"users">;
+  store: Doc<"finance_stores">;
+};
+
+function emptySnapshot(ownerId: Id<"users">): SharedFinanceSnapshot {
+  return {
+    ownerId,
+    account: null,
+    transactions: [],
+    categories: [],
+    loans: [],
+    recurring: [],
+    budgetRules: [],
+    goals: [],
+    stores: [],
+    budgets: [],
+  };
+}
+
+function isSharedMode(scopeArgs: ScopeArgs): boolean {
+  // "personal" = owned only, no shared data. Everything else surfaces
+  // shared entities.
+  return scopeArgs.scope !== "personal";
+}
+
+async function loadFinanceGrantsByType(
+  ctx: QueryCtx,
+  requesterId: Id<"users">,
+  resourceType: FinanceResourceType,
+): Promise<Doc<"share_grants">[]> {
+  const grants = await listGrantsForGrantee(ctx, requesterId, FINANCE_DOMAIN);
+  const seen = new Set<string>();
+  const result: Doc<"share_grants">[] = [];
+  for (const grant of grants) {
+    if (grant.resourceType !== resourceType) continue;
+    const key = `${grant.ownerId}:${grant.resourceId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(grant);
+  }
+  return result;
+}
+
+/** Budget rules on the given categories (owned by `ownerId`), plus goals. */
+async function loadRulesAndGoalsForCategories(
+  ctx: QueryCtx,
+  ownerId: Id<"users">,
+  categoryIds: Iterable<Id<"finance_categories">>,
+): Promise<{ budgetRules: Doc<"finance_budget_rules">[]; goals: Doc<"finance_goals">[] }> {
+  const rules: Doc<"finance_budget_rules">[] = [];
+  const seenRule = new Set<string>();
+  for (const categoryId of new Set(categoryIds)) {
+    const rows = await ctx.db
+      .query("finance_budget_rules")
+      .withIndex("by_user_category", (q) =>
+        q.eq("userId", ownerId).eq("categoryId", categoryId),
+      )
+      .take(MAX_ROWS);
+    for (const rule of rows) {
+      if (rule.isDeleted) continue;
+      if (seenRule.has(rule._id)) continue;
+      seenRule.add(rule._id);
+      rules.push(rule);
+    }
+  }
+  const goals = await loadGoalsForRules(ctx, rules);
+  return { budgetRules: rules, goals };
+}
+
+async function loadGoalsForRules(
+  ctx: QueryCtx,
+  rules: readonly Doc<"finance_budget_rules">[],
+): Promise<Doc<"finance_goals">[]> {
+  const goalIds = new Set<Id<"finance_goals">>();
+  for (const rule of rules) {
+    if (rule.goalId) goalIds.add(rule.goalId);
+  }
+  const goals: Doc<"finance_goals">[] = [];
+  for (const goalId of goalIds) {
+    const goal = await ctx.db.get(goalId);
+    if (goal && !goal.isDeleted) goals.push(goal);
+  }
+  return goals;
+}
+
+/** All non-deleted budget rules + goals for an owner (used for account-root grants). */
+async function loadAllRulesAndGoalsForOwner(
+  ctx: QueryCtx,
+  ownerId: Id<"users">,
+): Promise<{ budgetRules: Doc<"finance_budget_rules">[]; goals: Doc<"finance_goals">[] }> {
+  const allCategories = await ctx.db
+    .query("finance_categories")
+    .withIndex("by_userId_isDeleted", (q) =>
+      q.eq("userId", ownerId).eq("isDeleted", false),
+    )
+    .take(MAX_ROWS);
+  const categoryIds = new Set(allCategories.map((c) => c._id));
+  return loadRulesAndGoalsForCategories(ctx, ownerId, categoryIds);
+}
+
+async function buildAccountSnapshot(
+  ctx: QueryCtx,
+  ownerId: Id<"users">,
+  account: Doc<"finance_accounts">,
+): Promise<SharedFinanceSnapshot> {
+  const snapshot = emptySnapshot(ownerId);
+  snapshot.account = account;
+
+  // Transactions on the account — used only to derive the referenced
+  // categories/stores for display; the docs themselves are NOT surfaced
+  // (money flows through the unified account-id transaction loaders).
+  const txns = await ctx.db
+    .query("finance_transactions")
+    .withIndex("by_account_day", (q) => q.eq("accountId", account._id))
+    .take(MAX_ROWS);
+
+  const categoryIds = new Set<Id<"finance_categories">>();
+  const storeIds = new Set<Id<"finance_stores">>();
+  for (const tx of txns) {
+    if (tx.deletedAt) continue;
+    if (tx.categoryId) categoryIds.add(tx.categoryId);
+    if (tx.storeId) storeIds.add(tx.storeId);
+  }
+
+  const [categories, stores, loans, recurring] = await Promise.all([
+    Promise.all(Array.from(categoryIds).map((id) => ctx.db.get(id))),
+    Promise.all(Array.from(storeIds).map((id) => ctx.db.get(id))),
+    ctx.db
+      .query("finance_loans")
+      .withIndex("by_accountId_isDeleted", (q) =>
+        q.eq("accountId", account._id).eq("isDeleted", false),
+      )
+      .take(MAX_ROWS),
+    ctx.db
+      .query("finance_recurring")
+      .withIndex("by_userId_accountId", (q) =>
+        q.eq("userId", account.userId).eq("accountId", account._id),
+      )
+      .take(MAX_ROWS),
+  ]);
+
+  snapshot.categories = categories.filter(
+    (c): c is Doc<"finance_categories"> => c !== null && !c.isDeleted,
+  );
+  snapshot.stores = stores.filter(
+    (s): s is Doc<"finance_stores"> => s !== null && !s.isDeleted,
+  );
+  snapshot.loans = loans;
+  snapshot.recurring = recurring.filter((r) => !r.isDeleted);
+
+  const { budgetRules, goals } = await loadAllRulesAndGoalsForOwner(
+    ctx,
+    account.userId,
+  );
+  snapshot.budgetRules = budgetRules;
+  snapshot.goals = goals;
+
+  return snapshot;
+}
+
+async function loadCategoryWithDescendants(
+  ctx: QueryCtx,
+  category: Doc<"finance_categories">,
+): Promise<Doc<"finance_categories">[]> {
+  const all = await ctx.db
+    .query("finance_categories")
+    .withIndex("by_userId_isDeleted", (q) =>
+      q.eq("userId", category.userId).eq("isDeleted", false),
+    )
+    .take(MAX_ROWS);
+
+  const result: Doc<"finance_categories">[] = [category];
+  const ids = new Set<Id<"finance_categories">>([category._id]);
+  const queue: Id<"finance_categories">[] = [category._id];
+  while (queue.length > 0) {
+    const parentId = queue.shift()!;
+    for (const child of all) {
+      if (!child.parentIds?.includes(parentId)) continue;
+      if (ids.has(child._id)) continue;
+      ids.add(child._id);
+      result.push(child);
+      queue.push(child._id);
+    }
+  }
+  return result;
+}
+
+/**
+ * Full shared snapshots for the requester: one entry per shared root
+ * (account / category / store / budget), grouped nowhere — consumers use
+ * `collectSharedDocs` to dedupe across them.
+ */
+export async function loadSharedFinanceSnapshots(
+  ctx: QueryCtx,
+  requesterId: Id<"users">,
+  scopeArgs: ScopeArgs,
+): Promise<SharedFinanceSnapshot[]> {
+  if (!isSharedMode(scopeArgs)) return [];
+
+  const grants = await listGrantsForGrantee(ctx, requesterId, FINANCE_DOMAIN);
+  const snapshots: SharedFinanceSnapshot[] = [];
+  const seenRoots = new Set<string>();
+
+  for (const grant of grants) {
+    const resourceType = grant.resourceType as FinanceResourceType;
+    const rootKey = `${grant.ownerId}:${resourceType}:${grant.resourceId}`;
+    if (seenRoots.has(rootKey)) continue;
+    seenRoots.add(rootKey);
+
+    if (resourceType === "account") {
+      const account = await ctx.db.get(grant.resourceId as Id<"finance_accounts">);
+      if (!account || account.isDeleted || account.userId !== grant.ownerId) continue;
+      snapshots.push(await buildAccountSnapshot(ctx, grant.ownerId, account));
+      continue;
+    }
+
+    if (resourceType === "category") {
+      const category = await ctx.db.get(grant.resourceId as Id<"finance_categories">);
+      if (!category || category.isDeleted || category.userId !== grant.ownerId) continue;
+      const categories = await loadCategoryWithDescendants(ctx, category);
+      const { budgetRules, goals } = await loadRulesAndGoalsForCategories(
+        ctx,
+        grant.ownerId,
+        categories.map((c) => c._id),
+      );
+      const snapshot = emptySnapshot(grant.ownerId);
+      snapshot.categories = categories;
+      snapshot.budgetRules = budgetRules;
+      snapshot.goals = goals;
+      snapshots.push(snapshot);
+      continue;
+    }
+
+    if (resourceType === "store") {
+      const store = await ctx.db.get(grant.resourceId as Id<"finance_stores">);
+      if (!store || store.isDeleted || store.userId !== grant.ownerId) continue;
+      const snapshot = emptySnapshot(grant.ownerId);
+      snapshot.stores = [store];
+      snapshots.push(snapshot);
+      continue;
+    }
+
+    if (resourceType === "budget") {
+      const budget = await ctx.db.get(grant.resourceId as Id<"finance_budgets">);
+      if (!budget || budget.isDeleted || budget.userId !== grant.ownerId) continue;
+      const rules = await ctx.db
+        .query("finance_budget_rules")
+        .withIndex("by_budget", (q) => q.eq("budgetId", budget._id))
+        .take(MAX_ROWS);
+      const activeRules = rules.filter((r) => !r.isDeleted);
+      const goals = await loadGoalsForRules(ctx, activeRules);
+      const snapshot = emptySnapshot(grant.ownerId);
+      snapshot.budgets = [budget];
+      snapshot.budgetRules = activeRules;
+      snapshot.goals = goals;
+      snapshots.push(snapshot);
+      continue;
+    }
+  }
+
+  return snapshots;
+}
+
+/** Category-root shared snapshots (category + descendants). */
+export async function loadSharedCategorySnapshots(
+  ctx: QueryCtx,
+  requesterId: Id<"users">,
+  scopeArgs: ScopeArgs,
+): Promise<SharedCategorySnapshot[]> {
+  if (!isSharedMode(scopeArgs)) return [];
+
+  const grants = await loadFinanceGrantsByType(ctx, requesterId, "category");
+  const snapshots: SharedCategorySnapshot[] = [];
+  for (const grant of grants) {
+    const category = await ctx.db.get(grant.resourceId as Id<"finance_categories">);
+    if (!category || category.isDeleted || category.userId !== grant.ownerId) continue;
+    const categories = await loadCategoryWithDescendants(ctx, category);
+    snapshots.push({ ownerId: grant.ownerId, categories });
+  }
+  return snapshots;
+}
+
+/** Store-root shared snapshots. */
+export async function loadSharedStoreSnapshots(
+  ctx: QueryCtx,
+  requesterId: Id<"users">,
+  scopeArgs: ScopeArgs,
+): Promise<SharedStoreSnapshot[]> {
+  if (!isSharedMode(scopeArgs)) return [];
+
+  const grants = await loadFinanceGrantsByType(ctx, requesterId, "store");
+  const snapshots: SharedStoreSnapshot[] = [];
+  for (const grant of grants) {
+    const store = await ctx.db.get(grant.resourceId as Id<"finance_stores">);
+    if (!store || store.isDeleted || store.userId !== grant.ownerId) continue;
+    snapshots.push({ ownerId: grant.ownerId, store });
+  }
+  return snapshots;
+}
+
+/**
+ * Dedupe docs reachable through multiple snapshots by `_id`, preserving
+ * first-seen order. Mirrors the old helper so per-occurrence accumulators
+ * don't multiply a doc by the number of grants that reach it.
+ */
+export function collectSharedDocs<T extends { _id: string }>(
+  snapshots: readonly SharedFinanceSnapshot[],
+  selector: (snapshot: SharedFinanceSnapshot) => readonly T[],
+): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const snapshot of snapshots) {
+    for (const doc of selector(snapshot)) {
+      if (seen.has(doc._id)) continue;
+      seen.add(doc._id);
+      result.push(doc);
+    }
+  }
+  return result;
+}

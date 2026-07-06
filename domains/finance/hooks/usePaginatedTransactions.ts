@@ -2,7 +2,6 @@ import { useQuery } from 'convex/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 
 import type { FinanceTransaction } from '../types/finance.types';
 import { useFinanceScope } from './useFinanceScope';
@@ -55,7 +54,6 @@ export function usePaginatedTransactions() {
   const queryArgs = useMemo(() => {
     return {
       scope: scopeQueryParams.scope as 'personal' | 'group' | 'all' | 'shared',
-      groupId: scopeQueryParams.groupId,
       limit: PAGE_SIZE,
       cursor: activeCursor ?? undefined,
       balanceBeforeMap: cursorStateRef.current.balanceBeforeMap,
@@ -65,13 +63,6 @@ export function usePaginatedTransactions() {
   }, [scopeQueryParams, activeCursor]);
 
   const pageData = useQuery(api['finance/transactions'].listTransactionsPage, queryArgs);
-
-  // ── Shared transactions (needed for group + all scopes) ──────────────────
-  const needShared = rawScope === 'group' || rawScope === 'all';
-  const sharedTx = useCachedQuery(
-    needShared ? api['finance/transactions'].listSharedTransactions : 'skip',
-    needShared ? scopeQueryParams : 'skip',
-  );
 
   // ── Process page data (new page or reactive update) ─────────────────────
   useEffect(() => {
@@ -105,14 +96,11 @@ export function usePaginatedTransactions() {
     setLoadStatus('idle');
   }, [pageData]);
 
-  // ── Merge owned + shared, dedupe, sort ──────────────────────────────────
+  // ── Owned + shared already unified by listTransactionsPage ──────────────
   const transactions = useMemo<FinanceTransaction[]>(() => {
     let merged: FinanceTransaction[] = [];
     if (fetchedRows.length > 0) {
       merged = [...fetchedRows];
-    }
-    if (needShared && sharedTx) {
-      merged = [...merged, ...(sharedTx as FinanceTransaction[])];
     }
 
     const seen = new Set<string>();
@@ -129,7 +117,7 @@ export function usePaginatedTransactions() {
         const tb = b.transactionTime ?? '';
         return tb.localeCompare(ta);
       });
-  }, [fetchedRows, sharedTx, needShared]);
+  }, [fetchedRows]);
 
   // ── Derived loading states ──────────────────────────────────────────────
   const isLoadingFirst = loadStatus === 'loading-first' && !hasLoadedOnceRef.current;

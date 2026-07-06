@@ -45,16 +45,14 @@ import {
 } from "./loanMath";
 import { monthKeyFromDate, monthsInYear } from "./monthKeys";
 import {
-    getUserGroupIds,
     normalizeScopeArgs,
-    requireGroupMembership,
     type ScopeArgs,
 } from "./scope";
 import {
     collectSharedDocs,
     loadSharedFinanceSnapshots,
     type SharedFinanceSnapshot,
-} from "./sharedVisibility";
+} from "./sharedAccess";
 import {
     requireAccessibleAccount,
     requireAccessibleCategory,
@@ -67,7 +65,6 @@ const MAX_SCOPED_QUERY_ROWS = 300;
 async function requireOwnedLoan(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   loanId: Id<"finance_loans">,
 ): Promise<Doc<"finance_loans">> {
   const loan = await ctx.db.get(loanId);
@@ -75,22 +72,12 @@ async function requireOwnedLoan(
     throw new ConvexError({ code: "not_found" });
   }
   if (loan.userId === userId) return loan;
-  if (loan.groupId && userGroupIds.includes(loan.groupId)) return loan;
-  // Shared-account access: when the loan was created on an
-  // account that the caller can see (the account is theirs, in
-  // their group, or has been shared with them via a grant),
-  // they can also view AND edit the loan. This mirrors the
-  // LIST view's `by_accountId_isDeleted` lookup, so list and
-  // detail agree (otherwise the list returns the loan to the
-  // account owner but clicking into it throws
-  // "Elemento no encontrado").
   if (loan.accountId) {
     try {
-      await requireAccessibleAccount(ctx, userId, userGroupIds, loan.accountId);
+      await requireAccessibleAccount(ctx, userId, loan.accountId);
       return loan;
     } catch {
-      // No access to the account either → fall through to the
-      // not-found error below.
+      // No access to the account either → fall through to the not-found error.
     }
   }
   throw new ConvexError({ code: "not_found" });
@@ -111,15 +98,6 @@ function addMonthsToDayKey(dayKey: string, months: number): string {
   return toDayKey(
     new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), finalDay)),
   );
-}
-
-function assertSameScope(
-  entityLabel: string,
-  expected: Id<"finance_groups"> | undefined,
-  actual: Id<"finance_groups"> | undefined,
-): void {
-  if (expected === actual) return;
-  throw new Error(`${entityLabel} debe pertenecer al mismo scope`);
 }
 
 // ── computeLoanMetricsForLoan (shared helper) ─────────────────────────────
@@ -383,7 +361,6 @@ async function computeLoanMetricsForLoan(
 export async function getFinanceLoans(
   ctx: QueryCtx | MutationCtx,
   userId: Id<"users">,
-  userGroupIds: Id<"finance_groups">[],
   scopeArgs: ScopeArgs,
   existingSharedSnapshots?: SharedFinanceSnapshot[],
 ): Promise<Doc<"finance_loans">[]> {
@@ -396,44 +373,12 @@ export async function getFinanceLoans(
 
   const [sharedSnapshots, ownedRows, loansByAccount] = await Promise.all([
     existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
-    (async () => {
-      if (normalizedScope.scope === "personal") {
-        return await ctx.db
-          .query("finance_loans")
-          .withIndex("by_userId_isDeleted", (q) =>
-            q.eq("userId", userId).eq("isDeleted", false),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS);
-      }
-      if (normalizedScope.scope === "group") {
-        await requireGroupMembership(ctx, userId, normalizedScope.groupId!, userGroupIds);
-        return await ctx.db
-          .query("finance_loans")
-          .withIndex("by_groupId_isDeleted", (q) =>
-            q.eq("groupId", normalizedScope.groupId!).eq("isDeleted", false),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS);
-      }
-      const [personalRows, groupedRows] = await Promise.all([
-        ctx.db
-          .query("finance_loans")
-          .withIndex("by_userId_isDeleted", (q) =>
-            q.eq("userId", userId).eq("isDeleted", false),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS),
-        Promise.all(
-          userGroupIds.map((groupId) =>
-            ctx.db
-              .query("finance_loans")
-              .withIndex("by_groupId_isDeleted", (q) =>
-                q.eq("groupId", groupId).eq("isDeleted", false),
-              )
-              .take(MAX_SCOPED_QUERY_ROWS),
-          ),
-        ),
-      ]);
-      return [...personalRows, ...groupedRows.flat()];
-    })(),
+    ctx.db
+      .query("finance_loans")
+      .withIndex("by_userId_isDeleted", (q) =>
+        q.eq("userId", userId).eq("isDeleted", false),
+      )
+      .take(MAX_SCOPED_QUERY_ROWS),
     (async () => {
       const userAccounts = await ctx.db
         .query("finance_accounts")
@@ -486,7 +431,7 @@ export const createLoan = mutation({
     mixedFixedMonths: v.optional(v.number()),
     nextReviewDate: v.optional(v.string()),
     groupId: v.optional(v.id("finance_groups")),
-    // Optional manual override of the prorated first installment. When
+    // Optional manual override
     // present (and positive), the engine writes this amount as the
     // first transaction instead of the TIN/365 × days calculation.
     // Useful when the bank applies a value-date lag or other
@@ -510,10 +455,6 @@ export const createLoan = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    if (args.groupId) {
-      await requireGroupMembership(ctx, userId, args.groupId, userGroupIds);
-    }
     const name = args.name.trim();
     if (!name) throw new Error("El nombre es obligatorio");
     if (!Number.isFinite(args.principal) || args.principal <= 0) {
@@ -587,18 +528,13 @@ export const createLoan = mutation({
     const accountAccess = await requireAccessibleAccount(
       ctx,
       userId,
-      userGroupIds,
       args.accountId,
     );
     const account = accountAccess.account;
-    if (!accountAccess.isShared) {
-      assertSameScope("La cuenta", args.groupId, account.groupId);
-    }
 
     const categoryAccess = await requireAccessibleCategory(
       ctx,
       userId,
-      userGroupIds,
       args.categoryId,
     );
     const category = categoryAccess.category;
@@ -610,7 +546,6 @@ export const createLoan = mutation({
         throw new Error("La categoría debe pertenecer al propietario de la cuenta o a ti");
       }
     }
-    assertSameScope("La categoría", account.groupId, category.groupId);
 
     // Compute the engine outputs. The override (if any) replaces the
     // calculated prorated amount; the dayKey and regular installment
@@ -657,7 +592,6 @@ export const createLoan = mutation({
     const now = Date.now();
     const loanId = await ctx.db.insert("finance_loans", {
       userId,
-      groupId: args.groupId,
       accountId: args.accountId,
       name,
       startDate: args.startDate,
@@ -731,7 +665,6 @@ export const createLoan = mutation({
     // this amount for every subsequent tick).
     const recurringId = await ctx.db.insert("finance_recurring", {
       userId,
-      groupId: args.groupId,
       accountId: args.accountId,
       categoryId: args.categoryId,
       loanId,
@@ -773,7 +706,6 @@ export const createLoan = mutation({
       } else {
         const ruleId = await ctx.db.insert("finance_budget_rules", {
           userId,
-          groupId: args.groupId,
           categoryId: args.categoryId,
           budgetId: activeBudgetId,
           pillar: "expense",
@@ -795,7 +727,6 @@ export const createLoan = mutation({
     if (!args.isImport && args.hasProrating) {
       await ctx.db.insert("finance_transactions", {
         userId,
-        groupId: args.groupId,
         accountId: args.accountId,
         categoryId: args.categoryId,
         recurringId,
@@ -857,8 +788,8 @@ export const updateLoan = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
+    
+    const loan = await requireOwnedLoan(ctx, userId, args.loanId);
 
     const nextName = args.name !== undefined ? args.name.trim() : loan.name;
     if (!nextName) throw new Error("El nombre es obligatorio");
@@ -1057,7 +988,6 @@ export const updateLoan = mutation({
           if (recurring) {
             await ctx.db.insert("finance_transactions", {
               userId,
-              groupId: loan.groupId,
               accountId: recurring.accountId,
               categoryId: recurring.categoryId,
               recurringId: loan.recurringId!,
@@ -1085,13 +1015,10 @@ export const updateLoan = mutation({
       const accountAccess = await requireAccessibleAccount(
         ctx,
         userId,
-        userGroupIds,
         args.accountId,
       );
       const account = accountAccess.account;
-      if (!accountAccess.isShared) {
-        assertSameScope("La cuenta", loan.groupId, account.groupId);
-      }
+      void account;
       await ctx.db.patch(loan._id, { accountId: args.accountId, updatedAt: now });
       if (loan.recurringId) {
         await ctx.db.patch(loan.recurringId, { accountId: args.accountId, updatedAt: now });
@@ -1106,13 +1033,9 @@ export const updateLoan = mutation({
         const categoryAccess = await requireAccessibleCategory(
           ctx,
           userId,
-          userGroupIds,
           args.categoryId,
         );
-        const category = categoryAccess.category;
-        if (!categoryAccess.isShared) {
-          assertSameScope("La categoría", loan.groupId, category.groupId);
-        }
+        void categoryAccess;
         await ctx.db.patch(loan.recurringId, {
           categoryId: args.categoryId,
           updatedAt: now,
@@ -1143,8 +1066,8 @@ export const deleteLoan = mutation({
   args: { loanId: v.id("finance_loans") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
+    
+    const loan = await requireOwnedLoan(ctx, userId, args.loanId);
 
     const now = Date.now();
     await ctx.db.patch(loan._id, { isDeleted: true, updatedAt: now });
@@ -1173,13 +1096,12 @@ export const deleteLoan = mutation({
 export const getLoanStatus = query({
   args: {
     scope: v.union(v.literal("personal"), v.literal("group"), v.literal("all"), v.literal("shared")),
-    groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scopeArgs: ScopeArgs = { scope: args.scope, groupId: args.groupId };
-    const loans = await getFinanceLoans(ctx, userId, userGroupIds, scopeArgs);
+    
+    const scopeArgs: ScopeArgs = { scope: args.scope };
+    const loans = await getFinanceLoans(ctx, userId, scopeArgs);
 
     const seen = new Set<string>();
     const rows: Array<{
@@ -1285,7 +1207,6 @@ export const getYearlyLoansProjection = query({
       v.literal("all"),
       v.literal("shared"),
     ),
-    groupId: v.optional(v.id("finance_groups")),
   },
   handler: async (ctx, args): Promise<{
     byMonth: Record<string, number>;
@@ -1295,9 +1216,9 @@ export const getYearlyLoansProjection = query({
     const months = monthsInYear(args.year);
     const emptyByMonth = Object.fromEntries(months.map((m) => [m, 0]));
 
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const scope: ScopeArgs = { scope: args.scope, groupId: args.groupId };
-    const loans = await getFinanceLoans(ctx, userId, userGroupIds, scope);
+    
+    const scope: ScopeArgs = { scope: args.scope };
+    const loans = await getFinanceLoans(ctx, userId, scope);
 
     const byMonth: Record<string, number> = { ...emptyByMonth };
     let yearTotal = 0;
@@ -1400,8 +1321,8 @@ export const getLoanDetail = query({
   args: { loanId: v.id("finance_loans") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
+    
+    const loan = await requireOwnedLoan(ctx, userId, args.loanId);
 
     const notifRows = await ctx.db
       .query("finance_notifications")
@@ -1507,8 +1428,8 @@ export const applyRateReview = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
+    
+    const loan = await requireOwnedLoan(ctx, userId, args.loanId);
     ensureDayKey(args.reviewDayKey);
     if (args.reviewDayKey < loan.startDate) {
       throw new Error("La fecha de revisión no puede ser anterior al inicio del préstamo");
@@ -1601,8 +1522,8 @@ export const recordAmortization = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
+    
+    const loan = await requireOwnedLoan(ctx, userId, args.loanId);
     ensureDayKey(args.dayKey);
     if (args.dayKey < loan.startDate) {
       throw new Error("La fecha de amortización no puede ser anterior al inicio del préstamo");
@@ -1648,11 +1569,9 @@ export const recordAmortization = mutation({
     // Resolve the account (precedence: explicit arg > loan.accountId).
     const accountId = args.accountId ?? loan.accountId;
     if (!accountId) throw new Error("Falta accountId para registrar la amortización");
-    const accountAccess = await requireAccessibleAccount(ctx, userId, userGroupIds, accountId);
+    const accountAccess = await requireAccessibleAccount(ctx, userId, accountId);
     const account = accountAccess.account;
-    if (!accountAccess.isShared) {
-      assertSameScope("La cuenta", loan.groupId, account.groupId);
-    }
+    void account;
 
     // ── categoryId: resolved ONCE here, then stored on both inserts.
     // The loan has no categoryId of its own; the canonical source is
@@ -1670,11 +1589,8 @@ export const recordAmortization = mutation({
       throw new Error("El recurrente del préstamo no está disponible");
     }
     const categoryId = recurring.categoryId;
-    const categoryAccess = await requireAccessibleCategory(ctx, userId, userGroupIds, categoryId);
-    const category = categoryAccess.category;
-    if (!categoryAccess.isShared) {
-      assertSameScope("La categoría", loan.groupId, category.groupId);
-    }
+    const categoryAccess = await requireAccessibleCategory(ctx, userId, categoryId);
+    void categoryAccess;
 
     const now = Date.now();
     const occurredAt = dayKeyToUtcMs(args.dayKey);
@@ -1697,7 +1613,6 @@ export const recordAmortization = mutation({
     // Has loanId SET (this is the leg the interest breakdown consumes).
     const principalTxId = await ctx.db.insert("finance_transactions", {
       userId,
-      groupId: loan.groupId,
       accountId,
       categoryId,
       loanId: loan._id,
@@ -1720,7 +1635,6 @@ export const recordAmortization = mutation({
     if (feeAmount > 0) {
       feeTxId = await ctx.db.insert("finance_transactions", {
         userId,
-        groupId: loan.groupId,
         accountId,
         categoryId,
         loanAmortizationEventId: eventId,
@@ -1778,8 +1692,8 @@ export const setNextReviewDate = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    const userGroupIds = await getUserGroupIds(ctx, userId);
-    const loan = await requireOwnedLoan(ctx, userId, userGroupIds, args.loanId);
+    
+    const loan = await requireOwnedLoan(ctx, userId, args.loanId);
 
     if (args.nextReviewDate !== null) {
       ensureDayKey(args.nextReviewDate);
