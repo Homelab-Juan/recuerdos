@@ -7,6 +7,8 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
+const financeGrantsApi = api as any;
+
 const modules = import.meta.glob([
   "../**/*.ts",
   "!../**/*.test.ts",
@@ -179,49 +181,49 @@ async function createFixture(): Promise<Fixture> {
   );
 
   // Reciprocal share grants on accounts
-  await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
+  await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
     granteeId: userB,
     resourceType: "account",
     resourceId: accountA,
 });
 
-  await asUser(t, userB).mutation(api["finance/grants"].createShareGrant, {
+  await asUser(t, userB).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
     granteeId: userA,
     resourceType: "account",
     resourceId: accountB,
 });
 
   // Category-root grants (for FK-access tests)
-  await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
+  await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
     granteeId: userB,
     resourceType: "category",
     resourceId: categoryA,
 });
-  await asUser(t, userB).mutation(api["finance/grants"].createShareGrant, {
+  await asUser(t, userB).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
     granteeId: userA,
     resourceType: "category",
     resourceId: categoryB,
 });
 
   // Store-root grants (for FK-access tests)
-  await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
+  await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
     granteeId: userB,
     resourceType: "store",
     resourceId: storeA,
 });
-  await asUser(t, userB).mutation(api["finance/grants"].createShareGrant, {
+  await asUser(t, userB).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
     granteeId: userA,
     resourceType: "store",
     resourceId: storeB,
 });
 
   // Budget-root grants (for FK-access tests)
-  await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
+  await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
     granteeId: userB,
     resourceType: "budget",
     resourceId: budgetA,
 });
-  await asUser(t, userB).mutation(api["finance/grants"].createShareGrant, {
+  await asUser(t, userB).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
     granteeId: userA,
     resourceType: "budget",
     resourceId: budgetB,
@@ -716,14 +718,14 @@ describe("Budget rules visibility — shared budget", () => {
     );
 
     // Budget-root grant: A shares budgetA with B
-    await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
+    await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
       granteeId: userB,
       resourceType: "budget",
       resourceId: budgetA,
 });
 
     // Category-root grant: A shares catA with B (but NOT catC)
-    await asUser(t, userA).mutation(api["finance/grants"].createShareGrant, {
+    await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
       granteeId: userB,
       resourceType: "category",
       resourceId: catA,
@@ -1253,7 +1255,7 @@ describe("Unsharing transition", () => {
   ): Promise<void> {
     // Re-create the grant directly so we have the grantId
     const grantResult = await asUser(f.t, f.userA).mutation(
-      api["finance/grants"].createShareGrant,
+      financeGrantsApi["finance/grants"].createShareGrant,
       {
         granteeId: f.userB,
         resourceType: "account",
@@ -1262,7 +1264,7 @@ describe("Unsharing transition", () => {
     );
 
     await asUser(f.t, f.userA).mutation(
-      api["finance/grants"].revokeShareGrant,
+      financeGrantsApi["finance/grants"].revokeShareGrant,
       {
         grantId: grantResult.grantId,
 },

@@ -7,6 +7,8 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
+const financeGrantsApi = api as any;
+
 const modules = import.meta.glob([
   "../**/*.ts",
   "!../**/*.test.ts",
@@ -53,17 +55,17 @@ describe("finance sharing grants", () => {
     const { t, owner, grantee, accountId } = await createTestContext();
     const ownerClient = asUser(t, owner);
 
-    const created = await ownerClient.mutation(api["finance/grants"].createShareGrant, {
+    const created = await ownerClient.mutation(financeGrantsApi["finance/grants"].createShareGrant, {
       granteeId: grantee,
       resourceType: "account",
       resourceId: accountId,
     });
 
-    const grantsForEntity = await ownerClient.query(api["finance/grants"].listGrantsForEntity, {
+    const grantsForEntity = await ownerClient.query(financeGrantsApi["finance/grants"].listGrantsForEntity, {
       resourceType: "account",
       resourceId: accountId,
     });
-    const grantsCreatedByOwner = await ownerClient.query(api["finance/grants"].listMyGrants, {});
+    const grantsCreatedByOwner = await ownerClient.query(financeGrantsApi["finance/grants"].listMyGrants, {});
 
     expect(created).toMatchObject({
       created: true,
@@ -92,12 +94,12 @@ describe("finance sharing grants", () => {
     const { t, owner, grantee, accountId } = await createTestContext();
     const ownerClient = asUser(t, owner);
 
-    const first = await ownerClient.mutation(api["finance/grants"].createShareGrant, {
+    const first = await ownerClient.mutation(financeGrantsApi["finance/grants"].createShareGrant, {
       granteeId: grantee,
       resourceType: "account",
       resourceId: accountId,
     });
-    const second = await ownerClient.mutation(api["finance/grants"].createShareGrant, {
+    const second = await ownerClient.mutation(financeGrantsApi["finance/grants"].createShareGrant, {
       granteeId: grantee,
       resourceType: "account",
       resourceId: accountId,
@@ -115,7 +117,7 @@ describe("finance sharing grants", () => {
     const ownerClient = asUser(t, owner);
 
     await expect(
-      ownerClient.mutation(api["finance/grants"].createShareGrant, {
+      ownerClient.mutation(financeGrantsApi["finance/grants"].createShareGrant, {
         granteeId: owner,
         resourceType: "account",
         resourceId: accountId,
@@ -128,7 +130,7 @@ describe("finance sharing grants", () => {
     const otherClient = asUser(t, otherUser);
 
     await expect(
-      otherClient.mutation(api["finance/grants"].createShareGrant, {
+      otherClient.mutation(financeGrantsApi["finance/grants"].createShareGrant, {
         granteeId: owner,
         resourceType: "account",
         resourceId: accountId,
@@ -140,21 +142,21 @@ describe("finance sharing grants", () => {
     const { t, owner, grantee, accountId } = await createTestContext();
     const ownerClient = asUser(t, owner);
 
-    const created = await ownerClient.mutation(api["finance/grants"].createShareGrant, {
+    const created = await ownerClient.mutation(financeGrantsApi["finance/grants"].createShareGrant, {
       granteeId: grantee,
       resourceType: "account",
       resourceId: accountId,
     });
 
-    await ownerClient.mutation(api["finance/grants"].revokeShareGrant, {
+    await ownerClient.mutation(financeGrantsApi["finance/grants"].revokeShareGrant, {
       grantId: created.grantId,
     });
 
-    const grantsForEntity = await ownerClient.query(api["finance/grants"].listGrantsForEntity, {
+    const grantsForEntity = await ownerClient.query(financeGrantsApi["finance/grants"].listGrantsForEntity, {
       resourceType: "account",
       resourceId: accountId,
     });
-    const grantsCreatedByOwner = await ownerClient.query(api["finance/grants"].listMyGrants, {});
+    const grantsCreatedByOwner = await ownerClient.query(financeGrantsApi["finance/grants"].listMyGrants, {});
 
     expect(grantsForEntity).toEqual([]);
     expect(grantsCreatedByOwner).toEqual([]);
@@ -164,23 +166,23 @@ describe("finance sharing grants", () => {
     const { t, owner, grantee, otherUser, accountId } = await createTestContext();
     const ownerClient = asUser(t, owner);
 
-    await ownerClient.mutation(api["finance/grants"].createShareGrant, {
+    await ownerClient.mutation(financeGrantsApi["finance/grants"].createShareGrant, {
       granteeId: grantee,
       resourceType: "account",
       resourceId: accountId,
     });
-    await ownerClient.mutation(api["finance/grants"].createShareGrant, {
+    await ownerClient.mutation(financeGrantsApi["finance/grants"].createShareGrant, {
       granteeId: otherUser,
       resourceType: "account",
       resourceId: accountId,
     });
 
-    const grantsForEntity = await ownerClient.query(api["finance/grants"].listGrantsForEntity, {
+    const grantsForEntity = await ownerClient.query(financeGrantsApi["finance/grants"].listGrantsForEntity, {
       resourceType: "account",
       resourceId: accountId,
     });
 
     expect(grantsForEntity).toHaveLength(2);
-    expect(new Set(grantsForEntity.map((grant) => grant.granteeId))).toEqual(new Set([grantee, otherUser]));
+      expect(new Set(grantsForEntity.map((grant: { granteeId: Id<'users'> }) => grant.granteeId))).toEqual(new Set([grantee, otherUser]));
   });
 });

@@ -7,6 +7,8 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
+const financeGrantsApi = api as any;
+
 const modules = import.meta.glob([
   "../**/*.ts",
   "!../**/*.test.ts",
@@ -69,7 +71,7 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
     // Share the account to grantee.
     await t
       .withIdentity({ subject: owner })
-      .mutation(api["finance/grants"].createShareGrant, {
+      .mutation(financeGrantsApi["finance/grants"].createShareGrant, {
         granteeId: grantee,
         resourceType: "account",
         resourceId: accountId,
@@ -131,7 +133,7 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
 
     await t
       .withIdentity({ subject: owner })
-      .mutation(api["finance/grants"].createShareGrant, {
+      .mutation(financeGrantsApi["finance/grants"].createShareGrant, {
         granteeId: grantee,
         resourceType: "account",
         resourceId: accountId,
@@ -190,7 +192,7 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
 
     await t
       .withIdentity({ subject: owner })
-      .mutation(api["finance/grants"].createShareGrant, {
+      .mutation(financeGrantsApi["finance/grants"].createShareGrant, {
         granteeId: grantee,
         resourceType: "account",
         resourceId: accountId,
@@ -265,7 +267,7 @@ describe("listAllFinanceTransactionsUpTo — shared transaction time window", ()
 
     await t
       .withIdentity({ subject: owner })
-      .mutation(api["finance/grants"].createShareGrant, {
+      .mutation(financeGrantsApi["finance/grants"].createShareGrant, {
         granteeId: grantee,
         resourceType: "account",
         resourceId: accountId,
@@ -326,7 +328,7 @@ describe("listAllFinanceTransactionsUpTo — shared transaction time window", ()
 
     await t
       .withIdentity({ subject: owner })
-      .mutation(api["finance/grants"].createShareGrant, {
+      .mutation(financeGrantsApi["finance/grants"].createShareGrant, {
         granteeId: grantee,
         resourceType: "account",
         resourceId: accountId,
