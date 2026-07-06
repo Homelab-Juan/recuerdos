@@ -5,7 +5,7 @@ export type FinanceScopeQueryParams = {
 };
 
 export const DEFAULT_FINANCE_SCOPE_STATE: FinanceScopeState = {
-  scope: 'personal',
+  scope: 'all',
 };
 
 function isFinanceScope(value: unknown): value is FinanceScope {
@@ -19,6 +19,13 @@ export function normalizeStoredState(value: unknown): FinanceScopeState {
   if (!isFinanceScope(candidate.scope)) return DEFAULT_FINANCE_SCOPE_STATE;
 
   if (candidate.scope === 'group' || candidate.scope === 'shared') {
+    return DEFAULT_FINANCE_SCOPE_STATE;
+  }
+
+  // Migrate old "personal" default → "all". Users who explicitly
+  // switch back via the dashboard scope selector will have their
+  // choice persisted.
+  if (candidate.scope === 'personal') {
     return DEFAULT_FINANCE_SCOPE_STATE;
   }
 

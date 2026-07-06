@@ -12,7 +12,7 @@ import {
     formatFinanceMonthLabel,
     formatFinanceRelativeDay,
 } from '../utils';
-import { useFinanceDashboard } from './useFinanceDashboard';
+import { toMonthKey, useFinanceDashboard } from './useFinanceDashboard';
 import { useFinanceScope } from './useFinanceScope';
 import { useVisibleAccounts } from './useFinanceSharing';
 import { usePaginatedTransactions } from './usePaginatedTransactions';
@@ -79,10 +79,6 @@ export function useFinanceOverviewData(monthKey: string) {
       }),
     [categoryMap, accountMap, storeMap, recentTransactions],
   );
-
-  // Reference to silence unused-import warnings for the imported but
-  // currently unused helper.
-  void useFinanceDashboard;
 
   return {
     isLoading,
@@ -338,14 +334,18 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
 }
 
 export function useFinanceAccountsData() {
-  const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+
+  const dashboard = useCachedQuery(api["finance/dashboard"].getFinanceDashboard, {
+    monthKey: toMonthKey(new Date()),
+    scope: 'all',
+  });
 
   const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams) as
     | FinanceCategory[]
     | undefined;
-  const isLoading = dashboardLoading || categories === undefined;
+  const isLoading = dashboard === undefined || categories === undefined;
 
   // A category is a "root" if it has no parents, OR its first
   // parent is not in the visible list (the orphan case — the
