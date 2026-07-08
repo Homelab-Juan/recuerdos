@@ -22,6 +22,12 @@ export function normalizeStoredState(value: unknown): FinanceScopeState {
     return DEFAULT_FINANCE_SCOPE_STATE;
   }
 
+  // Always start at "all" on fresh load. The UI toggle lets the user
+  // switch to "personal" during the session.
+  if (candidate.scope === 'personal') {
+    return DEFAULT_FINANCE_SCOPE_STATE;
+  }
+
   return { scope: candidate.scope };
 }
 
