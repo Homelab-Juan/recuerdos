@@ -288,7 +288,7 @@ export function AccountsScreen() {
 const styles = StyleSheet.create({
   sectionHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     alignItems: 'center',
     paddingHorizontal: 20,
     marginBottom: 10,
