@@ -28,8 +28,21 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
 import { FINANCE_DOMAIN } from "./access";
+import type { SharedCategorySnapshot, SharedFinanceSnapshot } from "./sharedAccess";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
+
+export type LoadUserVisibleCategoryIdsOptions = {
+  ownedCategoryDocs?: Doc<"finance_categories">[];
+  sharedAccountSnapshots?: SharedFinanceSnapshot[];
+  sharedCategorySnapshots?: SharedCategorySnapshot[];
+  grantsByGrantee?: Doc<"share_grants">[];
+  grantsByOwner?: Doc<"share_grants">[];
+};
+
+export type LoadUserVisibleStoreIdsOptions = {
+  ownedStoreDocs?: Doc<"finance_stores">[];
+};
 
 /**
  * Returns the set of account IDs the user can see. Composed of:
@@ -47,6 +60,7 @@ const MAX_SCOPED_QUERY_ROWS = 300;
 export async function loadUserVisibleAccountIds(
   ctx: QueryCtx,
   userId: Id<"users">,
+  existingGrants?: Doc<"share_grants">[],
 ): Promise<Id<"finance_accounts">[]> {
   const [ownedRows, grantRows] = await Promise.all([
     ctx.db
@@ -55,7 +69,7 @@ export async function loadUserVisibleAccountIds(
         q.eq("userId", userId).eq("isDeleted", false),
       )
       .take(MAX_SCOPED_QUERY_ROWS),
-    listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN),
+    existingGrants ? Promise.resolve(existingGrants) : listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN),
   ]);
 
   const ids = new Set<Id<"finance_accounts">>();
@@ -189,25 +203,21 @@ export async function loadUserVisibleRecurrings(
 export async function loadUserVisibleCategoryIds(
   ctx: QueryCtx,
   userId: Id<"users">,
+  options?: LoadUserVisibleCategoryIdsOptions,
 ): Promise<Id<"finance_categories">[]> {
-  const [visibleAccountIds, ownedRows] = await Promise.all([
-    loadUserVisibleAccountIds(ctx, userId),
-    ctx.db
-      .query("finance_categories")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
-      )
-      .take(MAX_SCOPED_QUERY_ROWS),
-  ]);
+  const visibleAccountIds = await loadUserVisibleAccountIds(ctx, userId, options?.grantsByGrantee);
+
+  const ownedRows = options?.ownedCategoryDocs ?? await ctx.db
+    .query("finance_categories")
+    .withIndex("by_userId_isDeleted", (q) =>
+      q.eq("userId", userId).eq("isDeleted", false),
+    )
+    .take(MAX_SCOPED_QUERY_ROWS);
 
   const ids = new Set<Id<"finance_categories">>();
   for (const c of ownedRows) ids.add(c._id);
 
-  // Fetch the account details once. The two entity types below
-  // route by account.userId / account.groupId for the indexed
-  // lookup (see comment on `collectTransactionsOnVisibleAccounts`).
   const validAccounts: Doc<"finance_accounts">[] = [];
-  let txRows: Doc<"finance_transactions">[] = [];
   let recurringRows: Doc<"finance_recurring">[] = [];
 
   if (visibleAccountIds.length > 0) {
@@ -218,43 +228,62 @@ export async function loadUserVisibleCategoryIds(
       if (a && !a.isDeleted) validAccounts.push(a);
     }
 
-    // Two parallel scans: transactions and recurrings. Each scan
-    // yields categoryIds attached to the entity. Loans do not have
-    // a `categoryId` field — the category lives on the loan's
-    // associated recurring, so the recurring scan covers both
-    // cases. Budget rules and goals are NOT included here — they
-    // have their own engine-level derivation (loadActiveRules /
-    // loadActiveGoals look up rules/goals by the visible-category
-    // set after this function returns). Including them here would
-    // create a cycle (rules keyed by categoryId; visible set keyed
-    // by what entities exist).
-    const [txResult, recurringResult] = await Promise.all([
-      collectTransactionsOnVisibleAccounts(ctx, userId, visibleAccountIds),
-      collectRecurringsOnVisibleAccounts(ctx, validAccounts),
-    ]);
-    txRows = txResult;
-    recurringRows = recurringResult;
+    const hasSnapshots =
+      (options?.sharedAccountSnapshots && options.sharedAccountSnapshots.length > 0) ||
+      (options?.sharedCategorySnapshots && options.sharedCategorySnapshots.length > 0);
 
-    for (const tx of txRows) {
-      if (tx.categoryId) ids.add(tx.categoryId);
+    if (hasSnapshots) {
+      // Shared snapshots already resolved categories reachable from
+      // visible accounts. No need to re-scan transactions.
+      for (const snapshot of options!.sharedAccountSnapshots ?? []) {
+        for (const c of snapshot.categories ?? []) ids.add(c._id);
+      }
+      for (const snapshot of options!.sharedCategorySnapshots ?? []) {
+        for (const c of snapshot.categories ?? []) ids.add(c._id);
+      }
+    } else {
+      // Original path: scan transactions to find referenced categories.
+      const txRows = await collectTransactionsOnVisibleAccounts(
+        ctx, userId, visibleAccountIds,
+      );
+      for (const tx of txRows) {
+        if (tx.categoryId) ids.add(tx.categoryId);
+      }
     }
+
+    // Always scan recurrings. Recurrings do NOT get reattributed
+    // to the account owner, so a grantee-created recurring on a
+    // shared account (with userId=grantee) is missed by the
+    // snapshot builder (which filters by account.userId). The
+    // broader by_accountId_isDeleted index catches all.
+    recurringRows = await collectRecurringsOnVisibleAccounts(ctx, validAccounts);
     for (const r of recurringRows) {
       if (r.categoryId) ids.add(r.categoryId);
     }
   }
 
   // Collect all userIds from loaded categories so descendant
-  // expansion can load categories across all relevant users
-  // (not just the querying user). This is needed because a
-  // grantee may create subcategories under a shared parent,
-  // and the parent owner must see those children.
+  // expansion can load categories across all relevant users.
+  const hasSnapshots =
+    (options?.sharedAccountSnapshots && options.sharedAccountSnapshots.length > 0) ||
+    (options?.sharedCategorySnapshots && options.sharedCategorySnapshots.length > 0);
   const allUserIds = new Set<Id<"users">>([userId]);
   for (const c of ownedRows) if (c.userId) allUserIds.add(c.userId);
-  for (const tx of txRows) {
-    if (!tx.categoryId) continue;
-    const cat = await ctx.db.get(tx.categoryId);
-    if (cat?.userId) allUserIds.add(cat.userId);
+
+  if (hasSnapshots) {
+    // Extract userIds from snapshot categories (avoids per-category get).
+    for (const snapshot of options!.sharedAccountSnapshots ?? []) {
+      for (const c of snapshot.categories ?? []) {
+        if (c.userId) allUserIds.add(c.userId);
+      }
+    }
+    for (const snapshot of options!.sharedCategorySnapshots ?? []) {
+      for (const c of snapshot.categories ?? []) {
+        if (c.userId) allUserIds.add(c.userId);
+      }
+    }
   }
+
   for (const r of recurringRows) {
     if (!r.categoryId) continue;
     const cat = await ctx.db.get(r.categoryId);
@@ -265,49 +294,18 @@ export async function loadUserVisibleCategoryIds(
 
   // Include userIds from category-root grants to ensure
   // descendant expansion can find subcategories created by
-  // grantees under shared parents. Query both as grantee
-  // (user received access) and as granter (user shared access),
-  // so we cover userIds in both directions.
-  const grantsByGrantee = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
-  const grantsByOwner = await listGrantsByOwner(ctx, userId);
-  const allGrants = [...grantsByGrantee, ...grantsByOwner];
+  // grantees under shared parents.
+  const grantsByGrantee = options?.grantsByGrantee ?? await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+  const grantsByOwner_ = options?.grantsByOwner ?? await listGrantsByOwner(ctx, userId);
+  const allGrants = [...grantsByGrantee, ...grantsByOwner_];
   for (const g of allGrants) {
     if (g.domain !== FINANCE_DOMAIN) continue;
     if (g.resourceType !== "category") continue;
-    // Include both the owner (who shared) and the grantee (who
-    // received access) — either may have subcategories under the
-    // shared parent that the querying user should see.
     allUserIds.add(g.ownerId);
     allUserIds.add(g.granteeId);
   }
 
-  // Walk up the parent chain. The user can see a category
-  // (because it's used on a visible account) only if its parent
-  // (if any) is also visible — otherwise the categories view
-  // shows an orphan leaf with no parent row. The dev-DB scenario
-  // is the canonical case: the owner of a shared account sees
-  // B's "Gasolina" / "Prestamo coche" (children of "Coche") and
-  // "Alquiler Cuenca" / "Hipoteca Cuenca" (children of
-  // "Calderon"). Without the parent walk, the owner sees the
-  // leaves but not the parents, and the categories view renders
-  // them as orphan rows with no subcategory context.
-  //
-  // Bounded by the depth of the category tree (typically 1-3
-  // levels). Cycles and missing parents are defensively guarded.
   await expandWithAncestors(ctx, ids);
-
-  // Walk down to include children of visible categories. When
-  // a user creates a subcategory under a category owned by
-  // another user (who has shared it), the parent owner needs
-  // to see the new child. Without this, the child (owned by
-  // the other user) is invisible to the parent owner: it won't
-  // appear in the parent owner's personal query (different
-  // userId), and there's no grant on the child itself.
-  //
-  // Categories are loaded from all known userIds (the querying
-  // user, group members, account owners, and categories from
-  // transactions/recurrings) so that children owned by any of
-  // those users are discoverable.
   await expandWithDescendants(ctx, ids, allUserIds);
 
   return Array.from(ids);
@@ -415,16 +413,16 @@ async function expandWithDescendants(
 export async function loadUserVisibleStoreIds(
   ctx: QueryCtx,
   userId: Id<"users">,
+  options?: LoadUserVisibleStoreIdsOptions,
 ): Promise<Id<"finance_stores">[]> {
-  const [visibleAccountIds, ownedRows] = await Promise.all([
-    loadUserVisibleAccountIds(ctx, userId),
-    ctx.db
-      .query("finance_stores")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
-      )
-      .take(MAX_SCOPED_QUERY_ROWS),
-  ]);
+  const visibleAccountIds = await loadUserVisibleAccountIds(ctx, userId);
+
+  const ownedRows = options?.ownedStoreDocs ?? await ctx.db
+    .query("finance_stores")
+    .withIndex("by_userId_isDeleted", (q) =>
+      q.eq("userId", userId).eq("isDeleted", false),
+    )
+    .take(MAX_SCOPED_QUERY_ROWS);
 
   const ids = new Set<Id<"finance_stores">>();
   for (const s of ownedRows) ids.add(s._id);

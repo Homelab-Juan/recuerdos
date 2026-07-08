@@ -7,6 +7,8 @@ import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import { loadSharedCategorySnapshots, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedAccess";
 import { requireAccessibleCategory } from "./transactionHelpers";
 import { loadUserVisibleCategoryIds } from "./visibilityLoader";
+import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
+import { FINANCE_DOMAIN } from "./access";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -83,36 +85,24 @@ export async function getFinanceCategories(
 ): Promise<Doc<"finance_categories">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
-  const visibleCategoryIdsPromise = loadUserVisibleCategoryIds(ctx, userId);
-
   if (normalizedScope.scope === "shared") {
-    // Grantee-side path
-    const [accountSnapshots, categorySnapshots, visibleCategoryIds] = await Promise.all([
+    // Grantee-side path: no owned-category query needed.
+    const visibleCategoryIds = await loadUserVisibleCategoryIds(ctx, userId);
+    const [accountSnapshots, categorySnapshots] = await Promise.all([
       existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
       loadSharedCategorySnapshots(ctx, userId, normalizedScope),
-      loadUserVisibleCategoryIds(ctx, userId),
     ]);
     const visibleSet = new Set(visibleCategoryIds);
-    // accountSnapshots come from loadSharedFinanceSnapshots which
-    // includes ALL grant types (account, budget, store). Filter out
-    // budget-root categories — only keep those the grantee can see
-    // through own + account-root visibility. categorySnapshots are
-    // direct category-root grants, so they're always included.
     const accountCategories = accountSnapshots
       .flatMap((s) => s.categories ?? [])
       .filter((c) => visibleSet.has(c._id));
     const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
 
-    // Also include the user's own categories that are visible through
-    // shared accounts (e.g. subcategories the user created under a
-    // shared parent). These are in visibleCategoryIds but not in any
-    // snapshot, so they would be dropped otherwise.
     const seen = new Set<string>();
     for (const c of [...accountCategories, ...sharedCategories]) {
       seen.add(c._id);
     }
 
-    // Load the missing visible categories from the database.
     const missingDocs = await Promise.all(
       visibleCategoryIds.filter((id) => !seen.has(id)).map((id) => ctx.db.get(id)),
     );
@@ -123,20 +113,31 @@ export async function getFinanceCategories(
     return [...accountCategories, ...sharedCategories, ...ownCategories];
   }
 
-  const [accountSnapshots, categorySnapshots, ownedRows, visibleCategoryIds] =
-    await Promise.all([
-      existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
-      loadSharedCategorySnapshots(ctx, userId, normalizedScope),
-      (async () => {
-        return await ctx.db
-          .query("finance_categories")
-          .withIndex("by_userId_isDeleted", (q) =>
-            q.eq("userId", userId).eq("isDeleted", false),
-          )
-          .take(MAX_SCOPED_QUERY_ROWS);
-      })(),
-      visibleCategoryIdsPromise,
-    ]);
+  // Non-shared scope: query owned categories once and pass downstream.
+  const ownedRows = await ctx.db
+    .query("finance_categories")
+    .withIndex("by_userId_isDeleted", (q) =>
+      q.eq("userId", userId).eq("isDeleted", false),
+    )
+    .take(MAX_SCOPED_QUERY_ROWS);
+
+  // Load grants once for all downstream consumers.
+  const grantsByGrantee = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+  const grantsByOwner = await listGrantsByOwner(ctx, userId);
+
+  const [accountSnapshots, categorySnapshots] = await Promise.all([
+    existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope, grantsByGrantee),
+    loadSharedCategorySnapshots(ctx, userId, normalizedScope, grantsByGrantee),
+  ]);
+
+  // Pass pre-loaded data to visibility loader to skip redundant scans.
+  const visibleCategoryIds = await loadUserVisibleCategoryIds(ctx, userId, {
+    ownedCategoryDocs: ownedRows,
+    sharedAccountSnapshots: accountSnapshots,
+    sharedCategorySnapshots: categorySnapshots,
+    grantsByGrantee,
+    grantsByOwner,
+  });
 
   const accountCategories = accountSnapshots.flatMap((s) => s.categories ?? []);
   const sharedCategories = categorySnapshots.flatMap((s) => s.categories ?? []);
@@ -154,14 +155,6 @@ export async function getFinanceCategories(
   const seen = new Set<string>();
   return [...ownedRows, ...accountCategories, ...sharedCategories, ...visibleCategoryDocs]
     .filter((row) => {
-      // System categories (auto-created anchors, e.g. the billing-
-      // cycle placeholder) are hidden from the user's category UI.
-      // The user can still reference one by id if some other code
-      // path exposes it, but they can't navigate to it from any
-      // list or pick it from a form picker. Applied here (the
-      // canonical helper) so every consumer — listCategories, the
-      // dashboard's category rollups, the share-traversal snapshot
-      // — gets the same filter for free.
       if (row.isSystem === true) return false;
       if (seen.has(row._id)) return false;
       seen.add(row._id);

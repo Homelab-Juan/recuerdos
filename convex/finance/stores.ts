@@ -7,6 +7,8 @@ import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots, loadSharedStoreSnapshots } from "./sharedAccess";
 import { requireAccessibleStore } from "./transactionHelpers";
 import { loadUserVisibleStoreIds } from "./visibilityLoader";
+import { listGrantsForGrantee } from "../shared/sharing/grants";
+import { FINANCE_DOMAIN } from "./access";
 
 function normalizeName(value: string): string {
   const name = value.trim();
@@ -29,12 +31,13 @@ export async function getFinanceStores(
 ): Promise<Doc<"finance_stores">[]> {
   const normalizedScope = normalizeScopeArgs(scopeArgs);
 
-  const visibleStoreIdsPromise = loadUserVisibleStoreIds(ctx, userId);
+  // Load grants once for all downstream consumers.
+  const grantsByGrantee = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
 
   // Stores reachable via bilateral grants
   const [financeSnapshots, storeSnapshots] = await Promise.all([
-    loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
-    loadSharedStoreSnapshots(ctx, userId, normalizedScope),
+    loadSharedFinanceSnapshots(ctx, userId, normalizedScope, grantsByGrantee),
+    loadSharedStoreSnapshots(ctx, userId, normalizedScope, grantsByGrantee),
   ]);
   const sharedViaAccount = collectSharedDocs(financeSnapshots, (snapshot) => snapshot.stores);
   const sharedViaStore = storeSnapshots.map((snapshot) => snapshot.store);
@@ -43,15 +46,17 @@ export async function getFinanceStores(
     return dedupeById([...sharedViaAccount, ...sharedViaStore]);
   }
 
-  const [ownedRows, visibleStoreIds] = await Promise.all([
-    ctx.db
-      .query("finance_stores")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
-      )
-      .take(MAX_SCOPED_QUERY_ROWS),
-    visibleStoreIdsPromise,
-  ]);
+  // Query owned stores once and pass to visibility loader.
+  const ownedRows = await ctx.db
+    .query("finance_stores")
+    .withIndex("by_userId_isDeleted", (q) =>
+      q.eq("userId", userId).eq("isDeleted", false),
+    )
+    .take(MAX_SCOPED_QUERY_ROWS);
+
+  const visibleStoreIds = await loadUserVisibleStoreIds(ctx, userId, {
+    ownedStoreDocs: ownedRows,
+  });
 
   // Only fetch store docs not already loaded via owned/shared rows.
   const loadedStoreIds = new Set<string>();

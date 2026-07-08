@@ -65,8 +65,9 @@ async function loadFinanceGrantsByType(
   ctx: QueryCtx,
   requesterId: Id<"users">,
   resourceType: FinanceResourceType,
+  existingGrants?: Doc<"share_grants">[],
 ): Promise<Doc<"share_grants">[]> {
-  const grants = await listGrantsForGrantee(ctx, requesterId, FINANCE_DOMAIN);
+  const grants = existingGrants ?? await listGrantsForGrantee(ctx, requesterId, FINANCE_DOMAIN);
   const seen = new Set<string>();
   const result: Doc<"share_grants">[] = [];
   for (const grant of grants) {
@@ -232,10 +233,11 @@ export async function loadSharedFinanceSnapshots(
   ctx: QueryCtx,
   requesterId: Id<"users">,
   scopeArgs: ScopeArgs,
+  existingGrants?: Doc<"share_grants">[],
 ): Promise<SharedFinanceSnapshot[]> {
   if (!isSharedMode(scopeArgs)) return [];
 
-  const grants = await listGrantsForGrantee(ctx, requesterId, FINANCE_DOMAIN);
+  const grants = existingGrants ?? await listGrantsForGrantee(ctx, requesterId, FINANCE_DOMAIN);
   const snapshots: SharedFinanceSnapshot[] = [];
   const seenRoots = new Set<string>();
 
@@ -304,10 +306,11 @@ export async function loadSharedCategorySnapshots(
   ctx: QueryCtx,
   requesterId: Id<"users">,
   scopeArgs: ScopeArgs,
+  existingGrants?: Doc<"share_grants">[],
 ): Promise<SharedCategorySnapshot[]> {
   if (!isSharedMode(scopeArgs)) return [];
 
-  const grants = await loadFinanceGrantsByType(ctx, requesterId, "category");
+  const grants = await loadFinanceGrantsByType(ctx, requesterId, "category", existingGrants);
   const snapshots: SharedCategorySnapshot[] = [];
   for (const grant of grants) {
     const category = await ctx.db.get(grant.resourceId as Id<"finance_categories">);
@@ -323,10 +326,11 @@ export async function loadSharedStoreSnapshots(
   ctx: QueryCtx,
   requesterId: Id<"users">,
   scopeArgs: ScopeArgs,
+  existingGrants?: Doc<"share_grants">[],
 ): Promise<SharedStoreSnapshot[]> {
   if (!isSharedMode(scopeArgs)) return [];
 
-  const grants = await loadFinanceGrantsByType(ctx, requesterId, "store");
+  const grants = await loadFinanceGrantsByType(ctx, requesterId, "store", existingGrants);
   const snapshots: SharedStoreSnapshot[] = [];
   for (const grant of grants) {
     const store = await ctx.db.get(grant.resourceId as Id<"finance_stores">);
