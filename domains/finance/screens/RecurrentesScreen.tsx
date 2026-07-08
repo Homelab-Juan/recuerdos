@@ -9,7 +9,7 @@ import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
 import { ArrowDownWideNarrow, ArrowUpWideNarrow, GripVertical, Pencil } from 'lucide-react-native';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { LoanFormModal, RecurringFormModal, RecurringsScreenFab } from '../components';
@@ -490,102 +490,110 @@ export function RecurrentesScreen() {
   const hasAnyItems = sortedList.length > 0;
 
   return (
-    <Screen scrollable safeAreaEdges={['left', 'right']}>
-      <View style={{ marginTop: 16, paddingHorizontal: 20, marginBottom: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
-        <IconButton
-          icon={<ArrowDownWideNarrow size={14} />}
-          tone="neutral"
-          onPress={() => sortPlanning('high')}
-          accessibilityLabel={t('finance.sort_amount_high')}
-        />
-        <IconButton
-          icon={<ArrowUpWideNarrow size={14} />}
-          tone="neutral"
-          onPress={() => sortPlanning('low')}
-          accessibilityLabel={t('finance.sort_amount_low')}
+    <Screen scrollable={false} padded={false} safeAreaEdges={['left', 'right']}>
+      <View style={{ flex: 1, position: 'relative' }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, paddingTop: 16 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={{ paddingHorizontal: 4, marginBottom: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
+            <IconButton
+              icon={<ArrowDownWideNarrow size={14} />}
+              tone="neutral"
+              onPress={() => sortPlanning('high')}
+              accessibilityLabel={t('finance.sort_amount_high')}
+            />
+            <IconButton
+              icon={<ArrowUpWideNarrow size={14} />}
+              tone="neutral"
+              onPress={() => sortPlanning('low')}
+              accessibilityLabel={t('finance.sort_amount_low')}
+            />
+          </View>
+
+          {!hasAnyItems && (
+            <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+              <EmptyState title={t('finance.no_recurring')} actionLabel={t('finance.add_recurring')} onAction={openRecurringModal} />
+            </View>
+          )}
+
+          {sortedList.length > 0 && (
+            <SortableList
+              data={sortedList}
+              itemHeight={Math.round(PLANNING_ITEM_HEIGHT * fontScale)}
+              keyExtractor={(item) =>
+                item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`
+              }
+              onReorder={handleReorder}
+              renderItem={(item, isDragging, _index, _count) => {
+                const suppressPress = dragGuardRef.current;
+                if (item.type === 'recurring') {
+                  const recurring = item.recurring as RecurringRow;
+                  return (
+                    <View style={{ paddingVertical: 6 }}>
+                      <RecurringRowItem
+                        recurring={recurring}
+                        isShared={item.isShared}
+                        isDragging={isDragging}
+                        suppressPress={suppressPress}
+                        onEdit={() => openEditRecurringModal(recurring)}
+                      />
+                    </View>
+                  );
+                }
+                const loan = item.loan as LoanRow;
+                return (
+                  <View style={{ paddingVertical: 6 }}>
+                    <LoanProgressRow
+                      loan={loan}
+                      isShared={item.isShared}
+                      isDragging={isDragging}
+                      suppressPress={suppressPress}
+                      onEdit={() => openEditLoanModal(loan)}
+                    />
+                  </View>
+                );
+              }}
+            />
+          )}
+
+          <View style={{ height: 24 }} />
+          <RecurringFormModal
+            visible={showRecurringModal}
+            onClose={() => setShowRecurringModal(false)}
+            form={recurringForm}
+            accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
+            categories={categoryTreeForSelector.map((category: any) => ({
+              id: category.id,
+              name: category.name,
+              depth: category.depth,
+              color: category.color,
+            }))}
+          />
+          <LoanFormModal
+            visible={showLoanModal}
+            onClose={() => {
+              setShowLoanModal(false);
+              setEditingLoanInstallment(undefined);
+            }}
+            form={loanForm}
+            accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
+            categories={categoryTreeForSelector.map((category: any) => ({
+              id: category.id,
+              name: category.name,
+              depth: category.depth,
+              color: category.color,
+            }))}
+            initialInstallment={editingLoanInstallment}
+          />
+        </ScrollView>
+
+        <RecurringsScreenFab
+          onAddRecurring={openRecurringModal}
+          onAddLoan={openLoanModal}
         />
       </View>
-
-      {!hasAnyItems && (
-        <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-          <EmptyState title={t('finance.no_recurring')} actionLabel={t('finance.add_recurring')} onAction={openRecurringModal} />
-        </View>
-      )}
-
-      {sortedList.length > 0 && (
-        <SortableList
-          data={sortedList}
-          itemHeight={Math.round(PLANNING_ITEM_HEIGHT * fontScale)}
-          keyExtractor={(item) =>
-            item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`
-          }
-          onReorder={handleReorder}
-          renderItem={(item, isDragging, _index, _count) => {
-            const suppressPress = dragGuardRef.current;
-            if (item.type === 'recurring') {
-              const recurring = item.recurring as RecurringRow;
-              return (
-                <View style={{ paddingVertical: 6 }}>
-                  <RecurringRowItem
-                    recurring={recurring}
-                    isShared={item.isShared}
-                    isDragging={isDragging}
-                    suppressPress={suppressPress}
-                    onEdit={() => openEditRecurringModal(recurring)}
-                  />
-                </View>
-              );
-            }
-            const loan = item.loan as LoanRow;
-            return (
-              <View style={{ paddingVertical: 6 }}>
-                <LoanProgressRow
-                  loan={loan}
-                  isShared={item.isShared}
-                  isDragging={isDragging}
-                  suppressPress={suppressPress}
-                  onEdit={() => openEditLoanModal(loan)}
-                />
-              </View>
-            );
-          }}
-        />
-      )}
-
-      <View style={{ height: 24 }} />
-      <RecurringFormModal
-        visible={showRecurringModal}
-        onClose={() => setShowRecurringModal(false)}
-        form={recurringForm}
-        accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
-        categories={categoryTreeForSelector.map((category: any) => ({
-          id: category.id,
-          name: category.name,
-          depth: category.depth,
-          color: category.color,
-        }))}
-      />
-      <LoanFormModal
-        visible={showLoanModal}
-        onClose={() => {
-          setShowLoanModal(false);
-          setEditingLoanInstallment(undefined);
-        }}
-        form={loanForm}
-        accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
-        categories={categoryTreeForSelector.map((category: any) => ({
-          id: category.id,
-          name: category.name,
-          depth: category.depth,
-          color: category.color,
-        }))}
-        initialInstallment={editingLoanInstallment}
-      />
-
-      <RecurringsScreenFab
-        onAddRecurring={openRecurringModal}
-        onAddLoan={openLoanModal}
-      />
     </Screen>
   );
 }
