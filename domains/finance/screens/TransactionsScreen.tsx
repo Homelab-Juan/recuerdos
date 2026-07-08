@@ -27,6 +27,7 @@ type FinanceTransactionSection = {
   title: string;
   data: FlatTransaction[];
 };
+const SCOPES: readonly ('personal' | 'all')[] = ['personal', 'all'];
 const FILTERS: readonly FilterType[] = ['all', 'expense', 'income', 'transfer'];
 function getFilterLabel(filter: FilterType): string {
   switch (filter) {
@@ -85,7 +86,7 @@ export function TransactionsScreen() {
     accountMap,
     categoryTreeForSelector,
   } = useFinanceTransactions();
-  const { getScopeQueryParams } = useFinanceScope();
+  const { scope, setScope, getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
   const hasTransactions = useCachedQuery((api as any)['finance/dashboard'].hasAnyTransactions, scopeQueryParams);
   const upcomingRecurring = useCachedQuery(
@@ -246,6 +247,16 @@ export function TransactionsScreen() {
     () => {
       return (
         <View>
+          <View style={styles.scopeWrap}>
+            {SCOPES.map((s) => (
+              <FilterChip
+                key={s}
+                label={t(`finance.scope_${s}`)}
+                active={scope === s}
+                onPress={() => setScope(s)}
+              />
+            ))}
+          </View>
           <View style={styles.filterWrap}>
             {FILTERS.map((f) => (
               <FilterChip
@@ -273,7 +284,7 @@ export function TransactionsScreen() {
       );
     },
     [
-      filter, setFilter, openNewTransaction, activeFilterCount,
+      filter, setFilter, scope, setScope, openNewTransaction, activeFilterCount,
       upcomingEntries, accountMap, handleCreateFromRecurring,
     ],
   );
@@ -395,13 +406,20 @@ const styles = StyleSheet.create({
   contentContainer: {
     paddingBottom: 16,
   },
+  scopeWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+    marginTop: 8,
+    paddingHorizontal: 8,
+  },
   filterWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 10,
     marginBottom: 16,
-    marginTop: 8,
     paddingHorizontal: 8,
   },
   filterChip: {

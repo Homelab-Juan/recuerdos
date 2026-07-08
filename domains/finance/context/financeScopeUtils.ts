@@ -22,13 +22,6 @@ export function normalizeStoredState(value: unknown): FinanceScopeState {
     return DEFAULT_FINANCE_SCOPE_STATE;
   }
 
-  // Migrate old "personal" default → "all". Users who explicitly
-  // switch back via the dashboard scope selector will have their
-  // choice persisted.
-  if (candidate.scope === 'personal') {
-    return DEFAULT_FINANCE_SCOPE_STATE;
-  }
-
   return { scope: candidate.scope };
 }
 
