@@ -247,6 +247,7 @@ export function AmortizationFormModal({
 
       <PickerSheet<Id<'finance_accounts'>>
         visible={showAccountPicker}
+        searchable
         onClose={() => setShowAccountPicker(false)}
         title={t('finance.account')}
         options={mergedAccountOptions}

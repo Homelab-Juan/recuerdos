@@ -554,6 +554,7 @@ export function FinanceTransactionEditorModal({
         {showCategory ? (
           <PickerSheet<Id<'finance_categories'>>
             visible={showCategoryPicker}
+            searchable
             onClose={() => setShowCategoryPicker(false)}
             title={t('finance.category')}
             options={mergedCategoryOptions}
@@ -567,6 +568,7 @@ export function FinanceTransactionEditorModal({
         {showStore ? (
           <PickerSheet<Id<'finance_stores'>>
             visible={showStorePicker}
+            searchable
             onClose={() => setShowStorePicker(false)}
             title={t('finance.store')}
             options={mergedStoreOptions}
@@ -580,6 +582,7 @@ export function FinanceTransactionEditorModal({
         {showAccount ? (
           <PickerSheet<Id<'finance_accounts'>>
             visible={showAccountPicker}
+            searchable
             onClose={() => setShowAccountPicker(false)}
             title={t('finance.account')}
             options={mergedAccountOptions}
@@ -593,6 +596,7 @@ export function FinanceTransactionEditorModal({
         {showToAccount ? (
           <PickerSheet<Id<'finance_accounts'>>
             visible={showToAccountPicker}
+            searchable
             onClose={() => setShowToAccountPicker(false)}
             title={t('finance.to_account')}
             options={mergedToAccountOptions}

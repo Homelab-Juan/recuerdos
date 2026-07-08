@@ -231,6 +231,7 @@ export function BudgetRuleFormModal({
         {!isEdit ? (
           <PickerSheet<Id<"finance_categories">>
             visible={showCategoryPicker}
+            searchable
             onClose={() => setShowCategoryPicker(false)}
             title={t("finance.category")}
             options={mergedCategoryOptions}

@@ -137,6 +137,7 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
           </SheetSection>
           <PickerSheet<Id<'finance_categories'>>
             visible={showParentPicker}
+            searchable
             onClose={() => setShowParentPicker(false)}
             title={t('finance.parent_categories')}
             options={pickerOptions}

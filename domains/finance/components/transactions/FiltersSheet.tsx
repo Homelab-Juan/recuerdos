@@ -305,6 +305,7 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
 
         <PickerSheet<Id<'finance_categories'>>
           visible={showCategoryPicker}
+          searchable
           onClose={() => setShowCategoryPicker(false)}
           title={t('finance.filter_category')}
           options={categoryOptions}
@@ -315,6 +316,7 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
 
         <PickerSheet<Id<'finance_stores'>>
           visible={showStorePicker}
+          searchable
           onClose={() => setShowStorePicker(false)}
           title={t('finance.filter_store')}
           options={storeOptions}
@@ -324,6 +326,7 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
 
         <PickerSheet<Id<'finance_accounts'>>
           visible={showAccountPicker}
+          searchable
           onClose={() => setShowAccountPicker(false)}
           title={t('finance.account')}
           options={mergedAccountOptions}

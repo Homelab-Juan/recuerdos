@@ -407,6 +407,7 @@ export function SplitTransactionSheet({
 
         <PickerSheet<Id<"finance_categories">>
           visible={pickingLineKey !== null}
+          searchable
           onClose={() => setPickingLineKey(null)}
           title={t("finance.category")}
           options={mergedOptions}
