@@ -217,10 +217,8 @@ export function TransactionsScreen() {
   );
 
   useEffect(() => {
-    if (isLoading) return;
-    if (sections.length === 0) return;
     listRef.current?.scrollToLocation({ sectionIndex: 0, itemIndex: 0, viewPosition: 0, animated: false });
-  }, [filter, isLoading, sections.length]);
+  }, [filter]);
 
   const handleEndReached = useCallback(() => {
     if (hasMore && !isLoadingMore) {
