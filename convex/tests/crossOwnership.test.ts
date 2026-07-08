@@ -560,6 +560,55 @@ describe("Transaction", () => {
     });
   }
 
+  // createTransaction with loanId on shared account — the loan belongs to B,
+  // so only B (loan owner) may create the tx, not the account owner (A).
+  // Regression: requireOwnedLoan/requireOwnedSaving must use the caller's
+  // userId, not transactionUserId (which would be the account owner for
+  // shared accounts).
+  describe("createTransaction with loanId on shared account", () => {
+    it.each([
+      { actor: "A" as Actor, expectSuccess: false },
+      { actor: "B" as Actor, expectSuccess: true },
+      { actor: "C" as Actor, expectSuccess: false },
+    ])("actor=$actor → $expectSuccess", async ({ actor, expectSuccess }) => {
+      const f = await createFixture();
+      const caller = asUser(f.t, userIdFor(f, actor));
+
+      // Create a loan owned by B
+      const { id: loanId } = await asUser(f.t, f.userB).mutation(
+        api.finance.loans.createLoan,
+        {
+          name: "B's loan",
+          principal: 1000,
+          accountId: f.accountB,
+          categoryId: f.categoryB,
+          startDate: "2026-01-01",
+          termMonths: 12,
+          paymentDay: 15,
+          rateType: "fixed",
+          initialRate: 5,
+        },
+      );
+
+      const call = async () =>
+        caller.mutation(api.finance.createTransaction.createTransaction, {
+          accountId: f.accountA,
+          categoryId: f.categoryA,
+          amount: 100,
+          kind: "expense",
+          dayKey: "2026-06-15",
+          occurredAt: Date.UTC(2026, 5, 15),
+          loanId,
+        });
+
+      if (expectSuccess) {
+        await expect(call()).resolves.not.toThrow();
+      } else {
+        await expect(call()).rejects.toThrow();
+      }
+    });
+  });
+
   // updateTransaction with loanId on shared account — the loan belongs to
   // the transaction creator (current.userId), NOT the account owner.
   // Regression: requireOwnedLoan/requireOwnedSaving must use current.userId

@@ -89,11 +89,11 @@ export const createTransaction = mutation({
     }
 
     if (args.loanId) {
-      await requireOwnedLoan(ctx, transactionUserId, args.loanId);
+      await requireOwnedLoan(ctx, userId, args.loanId);
     }
 
     if (args.savingId) {
-      await requireOwnedSaving(ctx, transactionUserId, args.savingId);
+      await requireOwnedSaving(ctx, userId, args.savingId);
     }
 
     if (args.storeId) {

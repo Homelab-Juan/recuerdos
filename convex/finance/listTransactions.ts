@@ -221,7 +221,7 @@ export const listSharedTransactions = query({
 
 // ── New cursor‑based page query with running balances ─────────────────────
 
-type CursorValue = { occurredAt: number; id: string };
+type CursorValue = { occurredAt: number; transactionTime?: string; id: string };
 
 /**
  * Walk an already‑sorted (newest‑first) page of expanded lines and compute
@@ -352,15 +352,21 @@ export const listTransactionsPage = query({
 
       const fetchLimit = args.limit + 1;
 
-      // Binary search for start index (lines are sorted desc by occurredAt, then id)
+      // Binary search for start index (lines are sorted desc by occurredAt,
+      // then transactionTime desc, then id as tiebreaker).
       let startIndex = 0;
       if (cursor && allSharedLines.length > 0) {
         let lo = 0, hi = allSharedLines.length;
         while (lo < hi) {
           const mid = (lo + hi) >>> 1;
           const line = allSharedLines[mid];
+          const lineTt = line.transactionTime ?? '';
+          const cursorTt = cursor.transactionTime ?? '';
           if (line.occurredAt < cursor.occurredAt ||
-              (line.occurredAt === cursor.occurredAt && line.id < cursor.id)) {
+              (line.occurredAt === cursor.occurredAt && (
+                lineTt < cursorTt ||
+                (lineTt === cursorTt && line.id < cursor.id)
+              ))) {
             hi = mid;
           } else {
             lo = mid + 1;
@@ -375,6 +381,7 @@ export const listTransactionsPage = query({
         !isDone && pageLines.length > 0
           ? JSON.stringify({
               occurredAt: pageLines[args.limit - 1].occurredAt,
+              transactionTime: pageLines[args.limit - 1].transactionTime,
               id: pageLines[args.limit - 1].id,
             } satisfies CursorValue)
           : null;
@@ -411,8 +418,13 @@ export const listTransactionsPage = query({
         while (lo < hi) {
           const mid = (lo + hi) >>> 1;
           const line = allLines[mid];
+          const lineTt = line.transactionTime ?? '';
+          const cursorTt = cursor.transactionTime ?? '';
           if (line.occurredAt < cursor.occurredAt ||
-              (line.occurredAt === cursor.occurredAt && line.id < cursor.id)) {
+              (line.occurredAt === cursor.occurredAt && (
+                lineTt < cursorTt ||
+                (lineTt === cursorTt && line.id < cursor.id)
+              ))) {
             hi = mid;
           } else {
             lo = mid + 1;
@@ -427,6 +439,7 @@ export const listTransactionsPage = query({
         !isDone && pageLines.length > 0
           ? JSON.stringify({
               occurredAt: pageLines[args.limit - 1].occurredAt,
+              transactionTime: pageLines[args.limit - 1].transactionTime,
               id: pageLines[args.limit - 1].id,
             } satisfies CursorValue)
           : null;
