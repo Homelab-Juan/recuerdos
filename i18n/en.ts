@@ -485,6 +485,8 @@ const en = {
     sort_balance_low: "Sort by balance (low to high)",
     sort_amount_high: "Sort by amount (high to low)",
     sort_amount_low: "Sort by amount (low to high)",
+    filter_recurring: "Recurring",
+    filter_loans: "Loans",
     shared_account: "Shared account",
     delete_account_title: "Delete account",
     delete_account_confirm: "This will delete the account and all its transactions. This cannot be undone.",

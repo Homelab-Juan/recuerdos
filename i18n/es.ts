@@ -486,6 +486,8 @@ const es = {
     sort_balance_low: "Ordenar de menor a mayor saldo",
     sort_amount_high: "Ordenar de mayor a menor importe",
     sort_amount_low: "Ordenar de menor a mayor importe",
+    filter_recurring: "Recurrentes",
+    filter_loans: "Préstamos",
     shared_account: "Cuenta compartida",
     delete_account_title: "Eliminar",
     delete_account_confirm: "Esta acción eliminará la cuenta y todos sus movimientos. No se puede deshacer.",

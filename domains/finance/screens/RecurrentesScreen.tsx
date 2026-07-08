@@ -1,7 +1,7 @@
 import { t } from '@/i18n';
 import { useFontScale } from '@/shared/hooks';
 import { useViewer } from '@/shared/hooks/useViewer';
-import { Body, EmptyState, IconButton } from '@/shared/ui/components';
+import { Body, Button, EmptyState, IconButton } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
@@ -383,6 +383,7 @@ export function RecurrentesScreen() {
   const [showLoanModal, setShowLoanModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
   const [editingLoanInstallment, setEditingLoanInstallment] = useState<number | undefined>(undefined);
+  const [filter, setFilter] = useState<'all' | 'recurring' | 'loan'>('all');
   const loanForm = useLoanForm();
   const recurringForm = useRecurringForm();
   const dragGuardRef = useRef(false);
@@ -396,6 +397,11 @@ export function RecurrentesScreen() {
     PLANNING_ORDER_KEY,
     baseList,
     (item) => (item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`),
+  );
+
+  const filteredList = useMemo(
+    () => (filter === 'all' ? sortedList : sortedList.filter((item) => item.type === filter)),
+    [sortedList, filter],
   );
 
   const openLoanModal = () => {
@@ -487,7 +493,7 @@ export function RecurrentesScreen() {
     );
   }
 
-  const hasAnyItems = sortedList.length > 0;
+  const hasAnyItems = filteredList.length > 0;
 
   return (
     <Screen scrollable={false} padded={false} safeAreaEdges={['left', 'right']}>
@@ -497,7 +503,28 @@ export function RecurrentesScreen() {
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, paddingTop: 16 }}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={{ paddingHorizontal: 4, marginBottom: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
+          <View style={{ paddingHorizontal: 4, marginBottom: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+              <Button
+                label={t('finance.filter_all')}
+                variant={filter === 'all' ? 'primary' : 'secondary'}
+                fullWidth={false}
+                onPress={() => setFilter('all')}
+              />
+              <Button
+                label={t('finance.filter_recurring')}
+                variant={filter === 'recurring' ? 'primary' : 'secondary'}
+                fullWidth={false}
+                onPress={() => setFilter('recurring')}
+              />
+              <Button
+                label={t('finance.filter_loans')}
+                variant={filter === 'loan' ? 'primary' : 'secondary'}
+                fullWidth={false}
+                onPress={() => setFilter('loan')}
+              />
+            </View>
+            <View style={{ flex: 1 }} />
             <IconButton
               icon={<ArrowDownWideNarrow size={14} />}
               tone="neutral"
@@ -514,13 +541,17 @@ export function RecurrentesScreen() {
 
           {!hasAnyItems && (
             <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-              <EmptyState title={t('finance.no_recurring')} actionLabel={t('finance.add_recurring')} onAction={openRecurringModal} />
+              <EmptyState
+                title={filter === 'loan' ? t('finance.no_loans') : t('finance.no_recurring')}
+                actionLabel={t('finance.add_recurring')}
+                onAction={openRecurringModal}
+              />
             </View>
           )}
 
-          {sortedList.length > 0 && (
+          {filteredList.length > 0 && (
             <SortableList
-              data={sortedList}
+              data={filteredList}
               itemHeight={Math.round(PLANNING_ITEM_HEIGHT * fontScale)}
               keyExtractor={(item) =>
                 item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`
