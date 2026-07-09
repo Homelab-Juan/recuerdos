@@ -512,6 +512,103 @@ describe("getFinanceDashboard — loan effective installment projection", () => 
   });
 });
 
+describe("effectiveFijos — excludes billing_cycle recurring items", () => {
+  async function setupBillingCycleData(t: ReturnType<typeof convexTest>) {
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId,
+        name: "Checking",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const categoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId,
+        name: "General",
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    const loanId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_loans", {
+        userId,
+        accountId,
+        name: "Test Loan",
+        startDate: "2026-01-01",
+        termMonths: 12,
+        paymentDay: 15,
+        rateType: "fixed",
+        initialRate: 0,
+        currentInstallment: 400,
+        firstInstallment: 400,
+        firstInstallmentDayKey: "2026-01-15",
+        remainingPrincipal: 4800,
+        originalPrincipal: 4800,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId,
+        accountId,
+        categoryId,
+        name: "Cycle 2026-06-01 → 2026-07-01",
+        amount: 1000,
+        kind: "billing_cycle",
+        frequency: "monthly",
+        dayOfMonth: 1,
+        interval: 1,
+        hour: 0,
+        isActive: true,
+        isDeleted: false,
+        createdAt: 0,
+        updatedAt: 0,
+        cycleStatus: "closed",
+      }),
+    );
+
+    return { userId, accountId, loanId };
+  }
+
+  it("getFinanceDashboard — effectiveFijos excludes billing_cycle recurring", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setupBillingCycleData(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const dashboard = await asUser.query(
+      anyPublicApi["finance/dashboard"].getFinanceDashboard,
+      { monthKey: "2026-07", scope: "personal" },
+    );
+
+    // effectiveFijos should include the loan (400) but NOT the
+    // billing_cycle recurring (1000). Before the fix, it was 1400.
+    expect(dashboard.summary.effectiveFijos).toBe(400);
+  });
+
+  it("getFinanceDashboardAsOf — effectiveFijos excludes billing_cycle recurring", async () => {
+    const t = convexTest({ schema, modules });
+    const { userId } = await setupBillingCycleData(t);
+    const asUser = t.withIdentity({ subject: userId });
+
+    const dashboard = await asUser.query(
+      anyPublicApi["finance/dashboard"].getFinanceDashboardAsOf,
+      { dayKey: "2026-07-15", scope: "personal" },
+    );
+
+    expect(dashboard.summary.effectiveFijos).toBe(400);
+  });
+});
+
 describe("getFinanceDashboardAsOf — loan effective installment projection", () => {
   async function setupLoanData(
     t: ReturnType<typeof convexTest>,

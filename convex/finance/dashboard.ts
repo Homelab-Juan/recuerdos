@@ -403,7 +403,7 @@ function computeEffective(
 
   const recurringInput: RecurringEffectiveInput = {
     nonLoanRecurring: recurringDocs.filter(
-      (r) => !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income",
+      (r) => !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income" && r.kind !== "billing_cycle",
     ),
     allRecurring: recurringDocs,
     paidRecurringIds,
