@@ -1,6 +1,7 @@
 import { Card } from '@/shared/ui/components/Card';
 import { Body, Caption, TitleM } from '@/shared/ui/components/Typography';
 import { useTheme } from '@/shared/ui/theme';
+import { CircleQuestionMark } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, type StyleProp, View, type ViewStyle } from 'react-native';
 
@@ -25,6 +26,8 @@ type StatCardProps = {
    * tightens the inner padding so dense stat grids feel less airy.
    */
   density?: 'normal' | 'compact';
+  /** When set, renders a small "?" icon in the top-right corner. */
+  infoAction?: { onPress: () => void; accessibilityLabel: string };
 };
 
 export function StatCard({
@@ -44,6 +47,7 @@ export function StatCard({
   labelNumberOfLines = 1,
   valueNumberOfLines = 1,
   density = 'normal',
+  infoAction,
 }: StatCardProps) {
   const { colors } = useTheme();
   const safeProgress = progress === undefined ? undefined : Math.min(100, Math.max(0, progress));
@@ -104,6 +108,17 @@ export function StatCard({
 
   return (
     <Card style={cardStyle} density={density}>
+      {infoAction ? (
+        <Pressable
+          onPress={infoAction.onPress}
+          accessibilityLabel={infoAction.accessibilityLabel}
+          accessibilityRole="button"
+          hitSlop={8}
+          style={{ position: 'absolute', top: 8, right: 8, zIndex: 10, padding: 6 }}
+        >
+          <CircleQuestionMark size={14} color={colors.subtext} />
+        </Pressable>
+      ) : null}
       {onPress ? (
         <Pressable onPress={onPress} accessibilityRole="button">
           {content}

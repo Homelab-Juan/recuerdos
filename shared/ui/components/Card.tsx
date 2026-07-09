@@ -31,6 +31,7 @@ const BaseCard: React.FC<CardProps> = ({ children, className, style, density = '
         className={`rounded-xl ${padClass} ${className ?? ''}`}
         style={[
           {
+            position: 'relative',
             backgroundColor: colors.card,
             borderRadius: tokens.radius.lg,
             borderWidth: 1,

@@ -2,9 +2,10 @@ import { useResponsiveLayout } from '@/shared/hooks';
 import { t } from '@/i18n';
 import { Body, StatCard, StatIcon } from '@/shared/ui/components';
 import { DataCardSection } from '@/shared/ui/components/DataCard';
+import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
@@ -32,6 +33,23 @@ export function OverviewScreen() {
   // current calendar month and pre-dated the billing-cycle feature).
   const { cycles: openCycles } = useOpenBillingCycles();
   const creditCycleAccrued = openCycles.reduce((sum, c) => sum + c.amount, 0);
+  const [helpStat, setHelpStat] = useState<string | null>(null);
+  const activeHelp = helpStat
+    ? ({
+        checking: { title: t('finance.balance_checking'), body: t('finance.balance_checking_help') },
+        available: { title: t('finance.balance_checking_net'), body: t('finance.balance_available_help') },
+        savings: { title: t('finance.balance_savings'), body: t('finance.balance_savings_help') },
+        investments: { title: t('finance.balance_investments'), body: t('finance.balance_investments_help') },
+        income: { title: t('finance.income'), body: t('finance.income_help') },
+        expense: { title: t('finance.expense'), body: t('finance.expense_help') },
+        credit: { title: t('finance.credit_expense'), body: t('finance.credit_expense_help') },
+        fijos: { title: t('finance.fixed_costs'), body: t('finance.fixed_costs_help') },
+        recurring_budget: { title: t('finance.recurring_budget'), body: t('finance.recurring_budget_help') },
+        recurring_actual: { title: t('finance.recurring_actual'), body: t('finance.recurring_actual_help') },
+        loans_total: { title: t('finance.loans_total'), body: t('finance.loans_total_help') },
+        loans_monthly: { title: t('finance.loans_monthly'), body: t('finance.loans_monthly_help') },
+      } as Record<string, { title: string; body: string }>)[helpStat]
+    : null;
 
   if (isLoading) {
     return (
@@ -78,6 +96,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('checking'), accessibilityLabel: t('finance.balance_checking_help') }}
             />
             <StatCard
               density="compact"
@@ -89,6 +108,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('available'), accessibilityLabel: t('finance.balance_available_help') }}
             />
             <StatCard
               density="compact"
@@ -99,6 +119,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('savings'), accessibilityLabel: t('finance.balance_savings_help') }}
             />
             <StatCard
               density="compact"
@@ -109,6 +130,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('investments'), accessibilityLabel: t('finance.balance_investments_help') }}
             />
           </View>
         </DataCardSection>
@@ -127,6 +149,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('income'), accessibilityLabel: t('finance.income_help') }}
             />
             <StatCard
               density="compact"
@@ -138,6 +161,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('expense'), accessibilityLabel: t('finance.expense_help') }}
             />
             <StatCard
               density="compact"
@@ -149,6 +173,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('credit'), accessibilityLabel: t('finance.credit_expense_help') }}
             />
             {overview.isToday ? (
               <StatCard
@@ -184,6 +209,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('fijos'), accessibilityLabel: t('finance.fixed_costs_help') }}
             />
           </View>
         </DataCardSection>
@@ -202,6 +228,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('loans_total'), accessibilityLabel: t('finance.loans_total_help') }}
             />
             <StatCard
               density="compact"
@@ -212,6 +239,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('loans_monthly'), accessibilityLabel: t('finance.loans_monthly_help') }}
             />
           </View>
         </DataCardSection>
@@ -230,6 +258,7 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('recurring_budget'), accessibilityLabel: t('finance.recurring_budget_help') }}
             />
             <StatCard
               density="compact"
@@ -240,9 +269,20 @@ export function OverviewScreen() {
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
               contentAlign="center"
+              infoAction={{ onPress: () => setHelpStat('recurring_actual'), accessibilityLabel: t('finance.recurring_actual_help') }}
             />
           </View>
         </DataCardSection>
+
+      <Sheet
+        visible={helpStat !== null}
+        onClose={() => setHelpStat(null)}
+        title={activeHelp?.title ?? ''}
+        mode="single"
+        footerActions={{ action: { label: t('common.close'), onPress: () => setHelpStat(null) } }}
+      >
+        <Body color="subtext">{activeHelp?.body ?? ''}</Body>
+      </Sheet>
     </Screen>
   );
 }
