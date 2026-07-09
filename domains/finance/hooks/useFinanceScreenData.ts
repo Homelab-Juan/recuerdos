@@ -66,7 +66,7 @@ export function useFinanceOverviewData(monthKey: string) {
   const recentTransactionRows = useMemo<FinanceTransactionRowItem[]>(
     () =>
       recentTransactions.map((tx) => {
-      const categoryName = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+      const categoryName = categoryMap.get(tx.categoryId ?? '') ?? ({ income: t('finance.kind_income'), expense: t('finance.kind_expense'), transfer: t('finance.kind_transfer'), investment: t('finance.kind_investment'), initial_balance: t('finance.kind_initial_balance') } as Record<string, string>)[tx.kind] ?? tx.kind;
         const accountName = accountMap.get(String(tx.accountId ?? '')) ?? '';
         const storeName = tx.storeId ? storeMap.get(String(tx.storeId)) : undefined;
         return {
@@ -178,7 +178,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of filteredTransactions) {
-      const categoryName = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+      const categoryName = categoryMap.get(tx.categoryId ?? '') ?? ({ income: t('finance.kind_income'), expense: t('finance.kind_expense'), transfer: t('finance.kind_transfer'), investment: t('finance.kind_investment'), initial_balance: t('finance.kind_initial_balance') } as Record<string, string>)[tx.kind] ?? tx.kind;
       const accountName = accountMap.get(String(tx.accountId ?? '')) ?? '';
       const storeName = tx.storeId ? storeMap.get(String(tx.storeId)) : undefined;
       const existing = groups.get(tx.dayKey) ?? [];
@@ -290,7 +290,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of filteredTransactions) {
-      const categoryName = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+      const categoryName = categoryMap.get(tx.categoryId ?? '') ?? ({ income: t('finance.kind_income'), expense: t('finance.kind_expense'), transfer: t('finance.kind_transfer'), investment: t('finance.kind_investment'), initial_balance: t('finance.kind_initial_balance') } as Record<string, string>)[tx.kind] ?? tx.kind;
       const accountName = accountMap.get(String(tx.accountId ?? '')) ?? '';
       const storeName = tx.storeId ? storeMap.get(String(tx.storeId)) : undefined;
       const existing = groups.get(tx.dayKey) ?? [];

@@ -312,7 +312,7 @@ export function TransactionsSheet({
       }
       const name =
         categoryMap.get(tx.categoryId ?? '') ??
-        (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+        ({ income: t('finance.kind_income'), expense: t('finance.kind_expense'), transfer: t('finance.kind_transfer'), investment: t('finance.kind_investment'), initial_balance: t('finance.kind_initial_balance') } as Record<string, string>)[tx.kind] ?? tx.kind;
       const accountName = accountList.find((a) => a.id === tx.accountId)?.name ?? '';
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [
