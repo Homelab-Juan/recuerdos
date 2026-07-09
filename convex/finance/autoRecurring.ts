@@ -24,6 +24,7 @@
 
 import { v } from "convex/values";
 import { toDayKey } from "../shared/dateUtils";
+import { applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import { internalMutation } from "./functions";
 import { resolveDayOfMonth } from "./recurring";
 
@@ -197,7 +198,7 @@ export const processRecurringDueDates = internalMutation({
         }
       }
 
-      await ctx.db.insert("finance_transactions", {
+      const txId = await ctx.db.insert("finance_transactions", {
         userId: r.userId,
         accountId: r.accountId,
         categoryId: r.categoryId,
@@ -213,6 +214,19 @@ export const processRecurringDueDates = internalMutation({
         createdAt: now,
         updatedAt: now,
       });
+
+      // Credit-card billing cycle: attribute the auto-generated tx to
+      // the correct cycle (open, pending_payment, closed, or none).
+      // No-op for non-credit accounts.
+      await applyTransactionToCreditCardCycle(ctx, {
+        _id: txId,
+        accountId: r.accountId,
+        amount,
+        kind: r.kind,
+        dayKey,
+        occurredAt: now,
+        userId: r.userId,
+      }, +1);
 
       created++;
     }

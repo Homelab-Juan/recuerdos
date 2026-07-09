@@ -53,6 +53,7 @@ import {
     loadSharedFinanceSnapshots,
     type SharedFinanceSnapshot,
 } from "./sharedAccess";
+import { applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import {
     requireAccessibleAccount,
     requireAccessibleCategory,
@@ -725,7 +726,7 @@ export const createLoan = mutation({
     }
 
     if (!args.isImport && args.hasProrating) {
-      await ctx.db.insert("finance_transactions", {
+      const firstInstallmentTxId = await ctx.db.insert("finance_transactions", {
         userId,
         accountId: args.accountId,
         categoryId: args.categoryId,
@@ -741,6 +742,15 @@ export const createLoan = mutation({
         createdAt: now,
         updatedAt: now,
       });
+      await applyTransactionToCreditCardCycle(ctx, {
+        _id: firstInstallmentTxId,
+        accountId: args.accountId,
+        amount: firstInstallment,
+        kind: "expense",
+        dayKey: firstInstallmentDayKey,
+        occurredAt: now,
+        userId,
+      }, +1);
       await ctx.db.patch(loanId, {
         firstInstallmentConsumedAt: now,
         updatedAt: now,
@@ -986,7 +996,7 @@ export const updateLoan = mutation({
         } else if (newDayKey >= today) {
           const recurring = await ctx.db.get(loan.recurringId!);
           if (recurring) {
-            await ctx.db.insert("finance_transactions", {
+            const dayChangeTxId = await ctx.db.insert("finance_transactions", {
               userId,
               accountId: recurring.accountId,
               categoryId: recurring.categoryId,
@@ -1002,6 +1012,15 @@ export const updateLoan = mutation({
               createdAt: now,
               updatedAt: now,
             });
+            await applyTransactionToCreditCardCycle(ctx, {
+              _id: dayChangeTxId,
+              accountId: recurring.accountId,
+              amount: newAmount,
+              kind: "expense",
+              dayKey: newDayKey,
+              occurredAt: now,
+              userId,
+            }, +1);
           }
         }
       }
@@ -1626,6 +1645,15 @@ export const recordAmortization = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    await applyTransactionToCreditCardCycle(ctx, {
+      _id: principalTxId,
+      accountId,
+      amount: args.amount,
+      kind: "expense",
+      dayKey: args.dayKey,
+      occurredAt,
+      userId,
+    }, +1);
 
     // ── Fee leg ────────────────────────────────────────────────────
     // Has loanId UNSET (NOT part of the loan installment stream; the
@@ -1647,6 +1675,15 @@ export const recordAmortization = mutation({
         createdAt: now,
         updatedAt: now,
       });
+      await applyTransactionToCreditCardCycle(ctx, {
+        _id: feeTxId,
+        accountId,
+        amount: feeAmount,
+        kind: "expense",
+        dayKey: args.dayKey,
+        occurredAt,
+        userId,
+      }, +1);
     }
 
     // Backpatch the event with the two transaction ids.
