@@ -2,7 +2,7 @@ import { Caption } from '@/shared/ui/components/Typography';
 import { useTheme } from '@/shared/ui/theme';
 import { ChevronDown, X } from 'lucide-react-native';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Keyboard, Pressable, View } from 'react-native';
 
 export type EntityPickerFieldProps = {
   selectedLabel: string | null;
@@ -23,7 +23,7 @@ export function EntityPickerField({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => { Keyboard.dismiss(); onPress(); }}
       style={{
         flexDirection: 'row',
         alignItems: 'center',

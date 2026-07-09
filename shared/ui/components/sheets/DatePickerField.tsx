@@ -5,7 +5,7 @@ import { dayKeyToDate, formatDisplayDate, toDayKey } from '@/shared/utils/dateUt
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { Calendar } from 'lucide-react-native';
 import React from 'react';
-import { Modal, Platform, Pressable, View } from 'react-native';
+import { Keyboard, Modal, Platform, Pressable, View } from 'react-native';
 
 import { FieldLabel } from './FieldLabel';
 import { SHEET_FIELD_GAP } from './tokens';
@@ -65,7 +65,7 @@ export function DatePickerField({
       {label && inline ? <FieldLabel>{label}</FieldLabel> : null}
       {showButton ? (
         <Pressable
-          onPress={() => !disabled && setOpen(true)}
+          onPress={() => { if (!disabled) { Keyboard.dismiss(); setOpen(true); } }}
           disabled={disabled}
           style={{
             flex: 1,

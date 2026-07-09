@@ -4,7 +4,7 @@ import { useTheme } from '@/shared/ui/theme';
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { Clock } from 'lucide-react-native';
 import React from 'react';
-import { Modal, Platform, Pressable, View } from 'react-native';
+import { Keyboard, Modal, Platform, Pressable, View } from 'react-native';
 
 import { FieldLabel } from './FieldLabel';
 import { SHEET_FIELD_GAP } from './tokens';
@@ -79,7 +79,7 @@ export function TimePickerField({
     <View style={{ gap: SHEET_FIELD_GAP }}>
       {label ? <FieldLabel>{label}</FieldLabel> : null}
       <Pressable
-        onPress={() => !disabled && setOpen(true)}
+        onPress={() => { if (!disabled) { Keyboard.dismiss(); setOpen(true); } }}
         disabled={disabled}
         style={{
           flexDirection: 'row',

@@ -260,7 +260,7 @@ export function SharedEditorModal({
 
         {bodyScrollable ? (
           <ScrollView
-            keyboardShouldPersistTaps="always"
+            keyboardShouldPersistTaps="handled"
             keyboardDismissMode="none"
             bounces={false}
             nestedScrollEnabled
