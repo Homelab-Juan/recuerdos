@@ -390,6 +390,7 @@ function computeRecurringSummary(input: RecurringEffectiveInput) {
 
 function computeEffective(
   totals: SummaryTotals,
+  userId: Id<"users">,
   recurringDocs: Doc<"finance_recurring">[],
   activeLoans: Doc<"finance_loans">[],
   paidRecurringIds: Set<Id<"finance_recurring">>,
@@ -403,7 +404,7 @@ function computeEffective(
 
   const recurringInput: RecurringEffectiveInput = {
     nonLoanRecurring: recurringDocs.filter(
-      (r) => !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income" && r.kind !== "billing_cycle",
+      (r) => r.userId === userId && !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income" && r.kind !== "billing_cycle",
     ),
     allRecurring: recurringDocs,
     paidRecurringIds,
@@ -581,24 +582,31 @@ async function loadSummary(
 
 async function loadFullMonthTransactions(
   ctx: QueryCtx,
-  userId: Id<"users">,
+  userIds: Id<"users">[],
   scopeArgs: ScopeArgs,
   monthKey: string,
 ): Promise<Doc<"finance_transactions">[]> {
   const normalized = normalizeScopeArgs(scopeArgs);
   const range = getMonthRange(monthKey);
 
-  const docs = await ctx.db
-    .query("finance_transactions")
-    .withIndex("by_user_time", (q) =>
-      q
-        .eq("userId", userId)
-        .gte("occurredAt", range.startMs)
-        .lt("occurredAt", range.endMsExclusive),
-    )
-    .take(300);
+  const batches = await Promise.all(
+    userIds.map((uid) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_user_time", (q) =>
+          q
+            .eq("userId", uid)
+            .gte("occurredAt", range.startMs)
+            .lt("occurredAt", range.endMsExclusive),
+        )
+        .take(300),
+    ),
+  );
 
-  return docs.filter((d) => !d.deletedAt).filter((d) => !isDraftSplit(d));
+  return batches
+    .flat()
+    .filter((d) => !d.deletedAt)
+    .filter((d) => !isDraftSplit(d));
 }
 
 // ── Shared: compute post-day adjustments from full-month transactions ──────
@@ -898,6 +906,7 @@ export const getFinanceDashboard = query({
 
     const effective = computeEffective(
       summarySection,
+      userId,
       entity.recurringDocs,
       activeLoanDocs,
       paidRecurringIds,
@@ -945,7 +954,7 @@ export const getFinanceDashboardAsOf = query({
       const [summary, movementByAccount, allMonthTxs] = await Promise.all([
         loadSummary(ctx, userId, monthKey),
         loadMovementByAccount(ctx, activeAccountIds),
-        loadFullMonthTransactions(ctx, userId, scopeArgs, monthKey),
+        loadFullMonthTransactions(ctx, [userId], scopeArgs, monthKey),
       ]);
 
       const summarySection = buildSummaryFromDoc(summary, entity.categories);
@@ -965,6 +974,7 @@ export const getFinanceDashboardAsOf = query({
 
       const effective = computeEffective(
         summarySection,
+        userId,
         entity.recurringDocs,
         activeLoanDocs,
         paidRecurringIds,
@@ -982,7 +992,18 @@ export const getFinanceDashboardAsOf = query({
     // ── Case 2: Current month, mid-month dayKey ────────────────────────
     // Load all current month transactions, partition pre/post dayKey,
     // compute summary from pre-dayKey transactions, adjust balances.
-    const allMonthTxs = await loadFullMonthTransactions(ctx, userId, scopeArgs, monthKey);
+    // Collect userIds from all recurring items so payments made by
+    // shared users (e.g. Qoyllor paying Alquiler on a shared account)
+    // are reflected in the recurring actual and expense totals.
+    const scopeUserIds = Array.from(
+      new Set([
+        userId,
+        ...entity.recurringDocs
+          .filter((r) => !r.isDeleted && r.isActive)
+          .map((r) => r.userId),
+      ]),
+    );
+    const allMonthTxs = await loadFullMonthTransactions(ctx, scopeUserIds, scopeArgs, monthKey);
 
     const preDayKeyTxs = allMonthTxs.filter((tx) => tx.dayKey <= args.dayKey);
 
@@ -1029,6 +1050,7 @@ export const getFinanceDashboardAsOf = query({
     // Effective from pre-dayKey data
     const effective = computeEffective(
       preSummary,
+      userId,
       entity.recurringDocs,
       activeLoanDocs,
       preSummary._paidRecurringIds,
