@@ -82,7 +82,7 @@ export function useFinanceOverview() {
     recurringBudget: dashboard?.recurringSummary?.budget ?? 0,
     recurringActual: dashboard?.recurringSummary?.actual ?? 0,
     recurringEffectiveCost: dashboard?.recurringSummary?.effectiveCost ?? 0,
-    availableAfterObligations: (dashboard?.accounts?.checkingMinusCreditBalance ?? 0) - (dashboard?.loansSummary?.totalMonthlyPayment ?? 0) - (dashboard?.recurringSummary?.effectiveCost ?? 0),
+    availableAfterObligations: dashboard?.accounts?.checkingMinusCreditBalance ?? 0,
     todayExpenses: dashboard?.todayExpenses ?? 0,
     selectedDayExpenses: dashboard?.selectedDayExpenses ?? 0,
     monthLabel: formatFinanceMonthLabel(monthKey, 'long'),
