@@ -144,7 +144,7 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
       const found = categoryOptions.find((o) => o.value === local.categoryIds[0]);
       return found?.label ?? null;
     }
-    return `${local.categoryIds.length} seleccionados`;
+    return t('finance.filter_n_selected', { count: local.categoryIds.length });
   }, [local.categoryIds, categoryOptions]);
 
   const selectedStoreLabel = React.useMemo(() => {
@@ -153,7 +153,7 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
       const found = storeOptions.find((o) => o.value === local.storeIds[0]);
       return found?.label ?? null;
     }
-    return `${local.storeIds.length} seleccionados`;
+    return t('finance.filter_n_selected', { count: local.storeIds.length });
   }, [local.storeIds, storeOptions]);
 
   // Resolve descendants: if a parent category is selected, expand to include

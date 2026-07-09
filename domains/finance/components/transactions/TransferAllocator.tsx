@@ -126,7 +126,7 @@ function AllocatorRow({
       title={line.name}
       subtitle={`${formatFinanceAmount(line.currentValue)} / ${formatFinanceAmount(line.targetAmount)}`}
       amount={{
-        label: isWithdraw ? "RETIRAR" : "APORTAR",
+        label: isWithdraw ? t('finance.transaction_withdraw').toUpperCase() : t('finance.transaction_contribute').toUpperCase(),
         value: `${isWithdraw ? "−" : "+"}${formatFinanceAmount(cappedValue)}`,
         valueColor: isWithdraw ? 'danger' : value > 0 ? 'success' : 'text',
       }}
@@ -152,7 +152,7 @@ function AllocatorRow({
               { color: isWithdraw ? colors.danger : colors.success },
             ]}
           >
-            {isWithdraw ? "Retirar" : "Aportar"}
+            {isWithdraw ? t('finance.transaction_withdraw') : t('finance.transaction_contribute')}
           </Caption>
         </Pressable>
         <View style={styles.percentRow}>
@@ -229,7 +229,7 @@ function RunningTotals({
         </Body>
       </View>
       <View style={styles.totalsItem}>
-        <Caption color="subtext">Neto</Caption>
+        <Caption color="subtext">{t('finance.transaction_net')}</Caption>
         <Body
           style={[
             styles.totalsValue,

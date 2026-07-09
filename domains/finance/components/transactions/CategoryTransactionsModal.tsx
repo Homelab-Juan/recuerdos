@@ -144,6 +144,13 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   }, [categoryId, categories]);
 
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
+    const KIND_FALLBACK: Record<string, string> = {
+      income: t('finance.kind_income'),
+      expense: t('finance.kind_expense'),
+      transfer: t('finance.kind_transfer'),
+      investment: t('finance.kind_investment'),
+      initial_balance: t('finance.kind_initial_balance'),
+    };
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of (transactions as any[] ?? [])) {
       if (kind && tx.kind !== kind) continue;
@@ -157,7 +164,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
           if (txAccountType !== accountType) continue;
         }
       }
-      const name = categoryMap.get(tx.categoryId ?? '') ?? (tx.kind === 'initial_balance' ? t('finance.kind_initial_balance') : tx.kind);
+      const name = categoryMap.get(tx.categoryId ?? '') ?? KIND_FALLBACK[tx.kind] ?? tx.kind;
       const accountName = accountList.find((a) => a.id === tx.accountId)?.name ?? '';
       const existing = groups.get(tx.dayKey) ?? [];
       groups.set(tx.dayKey, [

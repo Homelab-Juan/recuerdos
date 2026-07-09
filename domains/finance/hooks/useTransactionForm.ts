@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useState } from 'react';
 
@@ -272,11 +273,11 @@ export function useTransactionForm(
   const onSubmit = useCallback(async () => {
     const amount = Number.parseFloat(formState.amountText.replace(',', '.'));
     if (!formState.accountId || !Number.isFinite(amount) || amount <= 0) {
-      setError('Selecciona una cuenta y un importe válido.');
+      setError(t('finance.validation_account_amount'));
       return null;
     }
     if (formState.kind === 'transfer' && (!formState.toAccountId || formState.accountId === formState.toAccountId)) {
-      setError('Selecciona una cuenta de destino diferente.');
+      setError(t('finance.validation_different_account'));
       return null;
     }
     // Validate the time-of-day field if the user typed something. An
@@ -287,7 +288,7 @@ export function useTransactionForm(
     // letting the backend reject the write.
     const trimmedTime = formState.transactionTime.trim();
     if (trimmedTime && !isValidHHMM(trimmedTime)) {
-      setError('La hora debe tener el formato HH:mm (24h).');
+      setError(t('finance.validation_time_format'));
       return null;
     }
 
@@ -347,11 +348,11 @@ export function useTransactionForm(
       const errorMessage = resolveErrorMessage(e);
       const lowerMessage = errorMessage.toLowerCase();
       const userFriendlyMessage = lowerMessage.includes('mismo scope')
-        ? 'La cuenta y la categoría deben ser del mismo ámbito (personal o grupo)'
+        ? t('finance.validation_scope_mismatch')
         : lowerMessage.includes('no encontrado')
-          ? 'La cuenta o categoría seleccionada ya no está disponible'
+          ? t('finance.validation_not_found')
           : lowerMessage.includes('saldo inicial')
-            ? 'El saldo inicial no se puede eliminar, solo modificar'
+            ? t('finance.validation_initial_balance_delete')
             : errorMessage;
       setError(userFriendlyMessage);
       return null;
