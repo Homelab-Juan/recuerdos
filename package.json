@@ -76,6 +76,7 @@
     "@tailwindcss/postcss": "^4.2.1",
     "@types/react": "~19.2.10",
     "convex-test": "^0.0.51",
+    "drizzle-kit": "^0.31.10",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~56.0.4",
     "jest-expo": "~56.0.5",

@@ -50,3 +50,7 @@ app-example
 
 /a
 /entrenos.json
+
+# Drizzle
+.drizzle/
+lib/db/migrations/
