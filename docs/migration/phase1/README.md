@@ -14,7 +14,7 @@
 - [x] Task 12 — Create ConvexSyncProvider + SyncEngine
 - [x] Task 13 — Wire SyncEngine in layout + initial sync
 - [x] Task 14 — Migrate useTransactions hook
-- [ ] Task 15 — Migrate useAccounts hook
+- [x] Task 15 — Migrate useAccounts hook
 - [ ] Task 16 — Fix routines domain violation
 - [ ] Task 17 — Final verification & TypeScript check
 - [ ] Task 18 — Replace MMKV with expo-secure-store for auth storage
