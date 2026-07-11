@@ -1,7 +1,7 @@
 # Phase 1 — Local-First Migration Checklist
 
 - [x] Task 01 — Install dependencies
-- [ ] Task 02 — Create domain types
+- [x] Task 02 — Create domain types
 - [ ] Task 03 — Create auth bridge
 - [ ] Task 04 — Create Drizzle schema files
 - [ ] Task 05 — Create DB driver layer
