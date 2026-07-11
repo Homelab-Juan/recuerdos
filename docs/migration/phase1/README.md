@@ -9,7 +9,7 @@
 - [x] Task 07 — Create sync infrastructure files
 - [x] Task 08 — Create repository types + write-path triggers
 - [x] Task 09 — Create transaction repository
-- [ ] Task 10 — Create account repository
+- [x] Task 10 — Create account repository
 - [ ] Task 11 — Create Convex sync endpoints
 - [ ] Task 12 — Create ConvexSyncProvider + SyncEngine
 - [ ] Task 13 — Wire SyncEngine in layout + initial sync
@@ -17,3 +17,4 @@
 - [ ] Task 15 — Migrate useAccounts hook
 - [ ] Task 16 — Fix routines domain violation
 - [ ] Task 17 — Final verification & TypeScript check
+- [ ] Task 18 — Replace MMKV with expo-secure-store for auth storage
