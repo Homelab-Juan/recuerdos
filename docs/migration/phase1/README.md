@@ -4,7 +4,7 @@
 - [x] Task 02 — Create domain types
 - [x] Task 03 — Create auth bridge
 - [x] Task 04 — Create Drizzle schema files
-- [ ] Task 05 — Create DB driver layer
+- [x] Task 05 — Create DB driver layer
 - [ ] Task 06 — Setup Drizzle Kit + generate initial migration
 - [ ] Task 07 — Create sync infrastructure files
 - [ ] Task 08 — Create repository types + write-path triggers
