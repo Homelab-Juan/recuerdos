@@ -10,7 +10,7 @@
 - [x] Task 08 — Create repository types + write-path triggers
 - [x] Task 09 — Create transaction repository
 - [x] Task 10 — Create account repository
-- [ ] Task 11 — Create Convex sync endpoints
+- [x] Task 11 — Create Convex sync endpoints
 - [ ] Task 12 — Create ConvexSyncProvider + SyncEngine
 - [ ] Task 13 — Wire SyncEngine in layout + initial sync
 - [ ] Task 14 — Migrate useTransactions hook
