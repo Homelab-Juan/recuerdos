@@ -1,3 +1,5 @@
 export { generateId } from './idGenerator'
 export { enqueueWrite } from './queue'
+export { SyncEngine } from './SyncEngine'
+export { ConvexSyncProvider } from './providers/ConvexSyncProvider'
 export type { SyncChange, SyncResult, RemoteRecord, SyncProvider } from './SyncProvider'

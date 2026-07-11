@@ -1,0 +1,172 @@
+import { eq, inArray } from 'drizzle-orm'
+import { syncQueue, syncMeta } from '@/lib/db/schema'
+import { getDb } from '@/lib/db/driver'
+import { generateId } from './idGenerator'
+import type { SyncProvider, SyncChange, SyncResult } from './SyncProvider'
+
+const BATCH_SIZE = 50
+const RETRY_LIMIT = 3
+const RETRY_BACKOFF_MS = [1000, 5000, 30000]
+
+export class SyncEngine {
+  private provider: SyncProvider
+  private intervalId: ReturnType<typeof setInterval> | null = null
+  private syncing = false
+
+  constructor(provider: SyncProvider) {
+    this.provider = provider
+  }
+
+  async start(intervalMs: number): Promise<void> {
+    if (this.provider.isOnline()) {
+      await this.sync()
+    }
+
+    this.provider.subscribe(async () => {
+      if (this.provider.isOnline()) {
+        await this.sync()
+      }
+    })
+
+    this.intervalId = setInterval(() => {
+      if (this.provider.isOnline()) {
+        this.sync()
+      }
+    }, intervalMs)
+  }
+
+  stop(): void {
+    if (this.intervalId !== null) {
+      clearInterval(this.intervalId)
+      this.intervalId = null
+    }
+  }
+
+  async sync(): Promise<void> {
+    if (this.syncing || !this.provider.isOnline()) return
+    this.syncing = true
+    try {
+      await this.push()
+      await this.pull()
+    } finally {
+      this.syncing = false
+    }
+  }
+
+  private async push(): Promise<void> {
+    const db = await getDb()
+    const pending = await db
+      .select()
+      .from(syncQueue)
+      .where(eq(syncQueue.status, 'pending'))
+      .limit(BATCH_SIZE)
+      .all()
+
+    if (pending.length === 0) return
+
+    const changes: SyncChange[] = pending.map((row) => ({
+      tableName: row.tableName,
+      recordId: row.recordId,
+      operation: row.operation as 'insert' | 'update' | 'delete',
+      payload: (row.payload ?? {}) as Record<string, unknown>,
+      clientId: row.clientId,
+      clientTimestamp: row.clientTimestamp,
+    }))
+
+    const result: SyncResult = await this.provider.push(changes)
+    const acceptedIds: string[] = []
+
+    for (let i = 0; i < pending.length; i++) {
+      const row = pending[i]
+      if (i < result.pushed) {
+        acceptedIds.push(row.id)
+      } else {
+        const newRetryCount = row.retryCount + 1
+        if (newRetryCount >= RETRY_LIMIT) {
+          await db
+            .update(syncQueue)
+            .set({ status: 'conflict', retryCount: newRetryCount, lastError: 'retry_limit_exceeded' })
+            .where(eq(syncQueue.id, row.id))
+        } else {
+          await db
+            .update(syncQueue)
+            .set({
+              retryCount: newRetryCount,
+              status: 'pending',
+              lastError: result.conflicts > 0 ? 'conflict' : undefined,
+            })
+            .where(eq(syncQueue.id, row.id))
+        }
+      }
+    }
+
+    if (acceptedIds.length > 0) {
+      await db
+        .update(syncQueue)
+        .set({ status: 'synced' })
+        .where(inArray(syncQueue.id, acceptedIds))
+    }
+  }
+
+  private async pull(): Promise<void> {
+    const db = await getDb()
+    const meta = await db
+      .select()
+      .from(syncMeta)
+      .where(eq(syncMeta.key, 'lastPulledAt'))
+      .get()
+
+    const since = meta ? parseInt(meta.value, 10) : 0
+    const { changes, timestamp } = await this.provider.pull(since)
+
+    if (changes.length > 0) {
+      await this.applyPulledRecords(changes)
+    }
+
+    const existing = await db
+      .select()
+      .from(syncMeta)
+      .where(eq(syncMeta.key, 'lastPulledAt'))
+      .get()
+
+    if (existing) {
+      await db
+        .update(syncMeta)
+        .set({ value: String(timestamp) })
+        .where(eq(syncMeta.key, 'lastPulledAt'))
+    } else {
+      await db
+        .insert(syncMeta)
+        .values({ key: 'lastPulledAt', value: String(timestamp) })
+    }
+  }
+
+  private async applyPulledRecords(changes: SyncChange[]): Promise<void> {
+    const db = await getDb()
+
+    for (const change of changes) {
+      const convexId = change.recordId
+
+      const existing = await db
+        .select()
+        .from(syncQueue)
+        .where(eq(syncQueue.recordId, convexId))
+        .get()
+
+      if (existing) continue
+
+      await db.insert(syncQueue).values({
+        id: generateId(),
+        clientId: '',
+        operation: change.operation,
+        tableName: change.tableName,
+        recordId: change.recordId,
+        payload: change.payload,
+        clientTimestamp: change.clientTimestamp,
+        status: 'synced',
+        retryCount: 0,
+        createdAt: Date.now(),
+      })
+    }
+  }
+}

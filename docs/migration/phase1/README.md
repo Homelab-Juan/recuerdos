@@ -11,7 +11,7 @@
 - [x] Task 09 — Create transaction repository
 - [x] Task 10 — Create account repository
 - [x] Task 11 — Create Convex sync endpoints
-- [ ] Task 12 — Create ConvexSyncProvider + SyncEngine
+- [x] Task 12 — Create ConvexSyncProvider + SyncEngine
 - [ ] Task 13 — Wire SyncEngine in layout + initial sync
 - [ ] Task 14 — Migrate useTransactions hook
 - [ ] Task 15 — Migrate useAccounts hook
