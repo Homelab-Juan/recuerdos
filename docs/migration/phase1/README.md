@@ -7,7 +7,7 @@
 - [x] Task 05 — Create DB driver layer
 - [x] Task 06 — Setup Drizzle Kit + generate initial migration
 - [x] Task 07 — Create sync infrastructure files
-- [ ] Task 08 — Create repository types + write-path triggers
+- [x] Task 08 — Create repository types + write-path triggers
 - [ ] Task 09 — Create transaction repository
 - [ ] Task 10 — Create account repository
 - [ ] Task 11 — Create Convex sync endpoints
