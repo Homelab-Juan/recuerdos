@@ -1,7 +1,7 @@
 import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
 
 export const syncQueue = sqliteTable("sync_queue", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+  id: text("id").primaryKey(),
   clientId: text("client_id").notNull(),
   operation: text("operation").notNull(),
   tableName: text("table_name").notNull(),
