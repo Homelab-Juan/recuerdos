@@ -12,7 +12,7 @@
 - [x] Task 10 — Create account repository
 - [x] Task 11 — Create Convex sync endpoints
 - [x] Task 12 — Create ConvexSyncProvider + SyncEngine
-- [ ] Task 13 — Wire SyncEngine in layout + initial sync
+- [x] Task 13 — Wire SyncEngine in layout + initial sync
 - [ ] Task 14 — Migrate useTransactions hook
 - [ ] Task 15 — Migrate useAccounts hook
 - [ ] Task 16 — Fix routines domain violation
