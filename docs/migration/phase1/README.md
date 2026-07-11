@@ -2,7 +2,7 @@
 
 - [x] Task 01 — Install dependencies
 - [x] Task 02 — Create domain types
-- [ ] Task 03 — Create auth bridge
+- [x] Task 03 — Create auth bridge
 - [ ] Task 04 — Create Drizzle schema files
 - [ ] Task 05 — Create DB driver layer
 - [ ] Task 06 — Setup Drizzle Kit + generate initial migration
