@@ -1,18 +1,18 @@
 import type { Exercise, Log, NoteDoc, Routine } from '@/domains/workouts/types/workout.types';
+import { useCurrentUserId } from '@/lib/auth';
 import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id } from '@/lib/convex/queries';
+import { api } from '@/lib/convex/queries';
+import { routineRepository, workoutRepository } from '@/lib/repositories';
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivityDay } from './useActivityDay';
-
-// ─── Dev telemetry (dev-only, no-op in prod) ──────────────────────────────────
+import type { ExerciseId, RoutineId } from '@/lib/types/branded';
+import type { CalendarAssignment, ExerciseNote, WorkoutLog } from '@/lib/types/fitness';
 
 function devLog(event: string, data?: Record<string, unknown>) {
   if (__DEV__) console.log(`[workout] ${event}`, data);
 }
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function monthKeyFromDayKey(dayKey: string): string {
   return dayKey.substring(0, 7);
@@ -30,68 +30,131 @@ function collectMonthKeys(startKey: string, endKey: string): string[] {
   return Array.from(months).sort();
 }
 
-// ─── Hook ─────────────────────────────────────────────────────────────────────
+function logFromRepo(r: WorkoutLog): Log {
+  return { exerciseId: r.exerciseId, setNumber: r.setNumber, reps: r.reps, weight: r.weight, side: r.side };
+}
 
-/**
- * Encapsulates all server subscriptions, mutations, cache management, and
- * derived display state for the workout screen on a given day.
- *
- * The caller (Workouts component) owns only UI-navigation state: weekOffset,
- * selectedDayKey, and plannerVisible.  Everything else lives here.
- */
+function noteFromRepo(r: ExerciseNote): NoteDoc {
+  return { exerciseId: r.exerciseId, notes: r.notes };
+}
+
 export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _weekOffset = 0, pastDays = 14) {
-  // ── Latency probes ──────────────────────────────────────────────────────
+  const userId = useCurrentUserId();
   const dayOpenTimeRef = useRef<number | null>(Date.now());
   const prevSessionRequestTimeRef = useRef<number | null>(null);
   const prevSessionDayKeyRef = useRef<string | null>(null);
 
   const monthKey = monthKeyFromDayKey(selectedDayKey);
 
-  // ── Server subscriptions ────────────────────────────────────────────────
-  const dayContext = useCachedQuery(api.workout.calendar.getTodayContext, { dayKey: selectedDayKey });
-  const routineId: Id<'fitness_routines'> | undefined = dayContext?.routine._id;
+  // ── Local state (fitness data from repositories) ─────────────────────
+  const [assignment, setAssignment] = useState<CalendarAssignment | null | undefined>(undefined);
+  const [assignmentRoutineName, setAssignmentRoutineName] = useState<string | undefined>(undefined);
+  const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [rawLogs, setRawLogs] = useState<WorkoutLog[]>([]);
+  const [rawNotes, setRawNotes] = useState<ExerciseNote[]>([]);
+  const [rawPrevLogs, setRawPrevLogs] = useState<WorkoutLog[]>([]);
+  const [rawPrevNotes, setRawPrevNotes] = useState<ExerciseNote[]>([]);
+  const [plannerRoutines, setPlannerRoutines] = useState<Routine[]>([]);
+  const [weekVolume, setWeekVolume] = useState<{ dayKey: string; volume: number }[]>([]);
 
-  const exercises = useCachedQuery(
-    api.workout.routines.getExercises,
-    routineId ? { routineId } : 'skip',
-  ) as Exercise[] | undefined;
+  const routineId: RoutineId | undefined = assignment?.routineId;
+  const exerciseIds = exercises.map((e) => e.id);
 
-  const sessionData = useCachedQuery(api.workout.workoutLogs.getSessionData, { dayKey: selectedDayKey });
+  // ── Load calendar assignment ─────────────────────────────────────────
+  useEffect(() => {
+    if (!userId) { setAssignment(undefined); return; }
+    let cancelled = false;
+    workoutRepository.getAssignmentForDay(userId, selectedDayKey).then((a) => {
+      if (cancelled) return;
+      setAssignment(a);
+      if (a) {
+        routineRepository.getById(a.routineId).then((r) => {
+          if (!cancelled) setAssignmentRoutineName(r?.name);
+        });
+      } else {
+        setAssignmentRoutineName(undefined);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [userId, selectedDayKey]);
 
-  const exerciseIds = exercises?.map((e) => e._id);
+  // ── Load exercises when routine is known ──────────────────────────────
+  useEffect(() => {
+    if (!userId || !routineId) { setExercises([]); return; }
+    let cancelled = false;
+    routineRepository.listExercises(routineId).then((refs) => {
+      if (cancelled) return;
+      setExercises(refs.map((ref) => ({
+        id: ref.exerciseId,
+        name: ref.name,
+        sets: ref.sets,
+        reps: ref.reps,
+        trackSides: ref.trackSides,
+        notes: ref.notes,
+      })));
+    });
+    return () => { cancelled = true; };
+  }, [userId, routineId]);
 
-  const previousLogs = useCachedQuery(
-    api.workout.workoutLogs.getPreviousLogsForExercises,
-    exerciseIds && exerciseIds.length > 0
-      ? { exerciseIds, beforeDayKey: selectedDayKey }
-      : 'skip',
-  );
+  // ── Load session data (logs + notes for the selected day) ────────────
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    Promise.all([
+      workoutRepository.getLogsForDay(userId, selectedDayKey),
+      workoutRepository.getNotesForDay(userId, selectedDayKey),
+    ]).then(([logsData, notesData]) => {
+      if (cancelled) return;
+      setRawLogs(logsData);
+      setRawNotes(notesData);
+    });
+    return () => { cancelled = true; };
+  }, [userId, selectedDayKey]);
 
-  const previousNotes = useCachedQuery(
-    api.workout.workoutLogs.getPreviousNotesForExercises,
-    exerciseIds && exerciseIds.length > 0
-      ? { exerciseIds, beforeDayKey: selectedDayKey }
-      : 'skip',
-  );
+  // ── Previous logs/notes ──────────────────────────────────────────────
+  useEffect(() => {
+    if (!userId || exerciseIds.length === 0) { setRawPrevLogs([]); setRawPrevNotes([]); return; }
+    let cancelled = false;
+    Promise.all([
+      workoutRepository.getPreviousLogsForExercises(userId, exerciseIds, selectedDayKey),
+      workoutRepository.getPreviousNotesForExercises(userId, exerciseIds, selectedDayKey),
+    ]).then(([logsData, notesData]) => {
+      if (cancelled) return;
+      setRawPrevLogs(logsData);
+      setRawPrevNotes(notesData);
+    });
+    return () => { cancelled = true; };
+  }, [userId, exerciseIds, selectedDayKey]);
 
-  const plannerRoutinesData = useCachedQuery(
-    api.workout.routines.listAll,
-    plannerVisible ? {} : 'skip',
-  );
+  // ── Load planner routines ────────────────────────────────────────────
+  useEffect(() => {
+    if (!userId || !plannerVisible) { setPlannerRoutines([]); return; }
+    let cancelled = false;
+    routineRepository.list(userId).then((data) => {
+      if (cancelled) return;
+      setPlannerRoutines(data.map((r) => ({ id: r.id, name: r.name })));
+    });
+    return () => { cancelled = true; };
+  }, [userId, plannerVisible]);
 
-  // Cover the visible day strip (lazy: pastDays back + 7 future). Older days
-  // load on demand as the user scrolls the strip, instead of a full year.
+  // ── Volume for range ─────────────────────────────────────────────────
   const today = new Date();
   const stripStartKey = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - pastDays));
   const stripEndKey   = toDayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7));
 
-  const weekVolume = useCachedQuery(api.workout.workoutLogs.getVolumeForRange, {
-    startKey: stripStartKey,
-    endKey: stripEndKey,
-  });
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    workoutRepository.getVolumeForRange(userId, stripStartKey, stripEndKey).then((data) => {
+      if (cancelled) return;
+      setWeekVolume(data);
+    });
+    return () => { cancelled = true; };
+  }, [userId, stripStartKey, stripEndKey]);
+
+  // ── Convex health/steps subscriptions (kept as-is, same position) ────
   const { ingestedWorkouts, stepsHistory, healthSetup, stepsDashboard } = useActivityDay(selectedDayKey);
 
-  // Fetch per-month goals for all visible months in the strip
   const visibleMonthKeys = useMemo(
     () => collectMonthKeys(stripStartKey, stripEndKey),
     [stripStartKey, stripEndKey],
@@ -101,49 +164,81 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     visibleMonthKeys.length > 0 ? { monthKeys: visibleMonthKeys } : 'skip',
   );
 
-  // ── Mutations ───────────────────────────────────────────────────────────
-  const logSet = useConvexMutation(api.workout.workoutLogs.logSet);
-  const upsertNote = useConvexMutation(api.workout.workoutLogs.upsertExerciseNote);
-  const assignRoutine = useConvexMutation(api.workout.calendar.assignRoutine);
-  const unassignDay = useConvexMutation(api.workout.calendar.unassignDay);
+  // ── Mutations (health steps goal still uses Convex) ──────────────────
   const setMonthlyStepsGoal = useConvexMutation(api["health/steps"].setMonthlyStepsGoal);
-
   const [editingStepsGoal, setEditingStepsGoal] = useState(false);
 
   const handleLog = useCallback(
-    (exerciseId: Id<'fitness_exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => {
+    (exerciseId: ExerciseId, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => {
+      if (!userId) return Promise.resolve();
       const t0 = Date.now();
-      const promise = logSet({ exerciseId, dayKey: selectedDayKey, setNumber, reps, weight, ...(side ? { side } : {}) });
+      const promise = workoutRepository.logSet(userId, { exerciseId, dayKey: selectedDayKey, setNumber, reps, weight, ...(side ? { side } : {}) });
       promise.then(
-        () => devLog('set_save_ok', { exerciseId, setNumber, side, ms: Date.now() - t0 }),
+        ({ data }) => {
+          devLog('set_save_ok', { exerciseId, setNumber, side, ms: Date.now() - t0 });
+          setRawLogs((prev) => {
+            const idx = prev.findIndex((l) => l.exerciseId === exerciseId && l.setNumber === setNumber && l.side === (side ?? undefined));
+            if (idx >= 0) {
+              const next = [...prev];
+              next[idx] = data;
+              return next;
+            }
+            return [...prev, data];
+          });
+        },
         (err: unknown) => devLog('set_save_fail', { exerciseId, setNumber, side, ms: Date.now() - t0, error: String(err) }),
       );
       return promise;
     },
-    [logSet, selectedDayKey],
+    [userId, selectedDayKey],
   );
 
   const handleSaveNote = useCallback(
-    (exerciseId: Id<'fitness_exercises'>, notes: string) => {
+    (exerciseId: ExerciseId, notes: string) => {
+      if (!userId) return Promise.resolve();
       const t0 = Date.now();
-      const promise = upsertNote({ exerciseId, dayKey: selectedDayKey, notes });
+      const promise = workoutRepository.upsertNote(userId, { exerciseId, dayKey: selectedDayKey, notes });
       promise.then(
-        () => devLog('note_save_ok', { exerciseId, ms: Date.now() - t0 }),
+        ({ data }) => {
+          devLog('note_save_ok', { exerciseId, ms: Date.now() - t0 });
+          setRawNotes((prev) => {
+            const idx = prev.findIndex((n) => n.exerciseId === exerciseId);
+            if (idx >= 0) {
+              const next = [...prev];
+              next[idx] = data;
+              return next;
+            }
+            return [...prev, data];
+          });
+        },
         (err: unknown) => devLog('note_save_fail', { exerciseId, ms: Date.now() - t0, error: String(err) }),
       );
       return promise;
     },
-    [upsertNote, selectedDayKey],
+    [userId, selectedDayKey],
   );
 
   const handleAssignRoutine = useCallback(
-    (nextRoutineId: Id<'fitness_routines'>) => assignRoutine({ dayKey: selectedDayKey, routineId: nextRoutineId }),
-    [assignRoutine, selectedDayKey],
+    (nextRoutineId: RoutineId) => {
+      if (!userId) return Promise.resolve();
+      return workoutRepository.assignRoutine(userId, selectedDayKey, nextRoutineId).then(async ({ data }) => {
+        setAssignment(data);
+        const r = await routineRepository.getById(nextRoutineId);
+        setAssignmentRoutineName(r?.name);
+      });
+    },
+    [userId, selectedDayKey],
   );
 
   const handleUnassignDay = useCallback(
-    () => unassignDay({ dayKey: selectedDayKey }),
-    [selectedDayKey, unassignDay],
+    () => {
+      if (!userId) return Promise.resolve();
+      return workoutRepository.unassignDay(userId, selectedDayKey).then(() => {
+        setAssignment(null);
+        setAssignmentRoutineName(undefined);
+      });
+    },
+    [userId, selectedDayKey],
   );
 
   const handleSaveStepsGoal = useCallback(
@@ -163,15 +258,20 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     setEditingStepsGoal(true);
   }, []);
 
-  // ── Derived display values ───────────────────────────────────────────────
-  const displayContext = dayContext;
-  const displayExercises = (exercises ?? []) as Exercise[];
-  const displayLogs = (sessionData?.logs ?? []) as Log[];
-  const displayNotes = (sessionData?.notes ?? []) as NoteDoc[];
-  const displayPreviousNotes = (previousNotes ?? []) as NoteDoc[];
-  const displayPreviousLogs = (previousLogs ?? []) as Log[];
+  // ── Derived display values ───────────────────────────────────────────
+  const displayContext = assignment && assignmentRoutineName
+    ? { routine: { id: assignment.routineId, name: assignmentRoutineName } }
+    : assignment === null
+      ? null
+      : undefined;
 
-  const isLoading = displayContext === undefined;
+  const displayExercises = exercises;
+  const displayLogs = rawLogs.map(logFromRepo);
+  const displayNotes = rawNotes.map(noteFromRepo);
+  const displayPreviousNotes = rawPrevNotes.map(noteFromRepo);
+  const displayPreviousLogs = rawPrevLogs.map(logFromRepo);
+
+  const isLoading = assignment === undefined;
 
   const goalForMonth = healthSetup?.goalForMonth;
   const defaultDailyGoalSteps = healthSetup?.defaultDailyGoalSteps;
@@ -184,7 +284,6 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
         map.set(mk, { goal: (data as { goal: number }).goal });
       }
     }
-    // Ensure the current month's goal is always resolved
     if (!map.has(monthKey) && goalForMonth !== undefined) {
       map.set(monthKey, { goal: goalForMonth });
     }
@@ -192,7 +291,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   }, [monthlyGoalsData, monthKey, goalForMonth]);
 
   const workoutDoneFromLogsByDayKey = Object.fromEntries(
-    (weekVolume ?? []).map((row) => [row.dayKey, row.volume > 0]),
+    weekVolume.map((row) => [row.dayKey, row.volume > 0]),
   ) as Record<string, boolean>;
 
   const workoutDoneFromIngestionByDayKey = Object.fromEntries(
@@ -204,7 +303,6 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     ...workoutDoneFromIngestionByDayKey,
   };
 
-  // Map every entry in stepsHistory. Use month-specific goal per day.
   const stepsReachedByDayKey = Object.fromEntries(
     (stepsHistory ?? []).map((entry) => {
       const dayMonthKey = monthKeyFromDayKey(entry.dayKey);
@@ -228,9 +326,6 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     remainingMonthlySteps: stepsDashboard?.remainingSteps ?? 0,
   };
 
-  // Median and suggestion: compute the median daily steps for the current
-  // month (based on selectedDayKey) and produce a "fancy" suggested daily
-  // goal for next month rounded up to the next 100 (9100, 9200, ...).
   const medianDailySteps = useMemo(() => {
     const hist = (stepsDashboard?.stepsHistory ?? stepsHistory ?? []) as
       | { dayKey: string; steps: number }[]
@@ -268,8 +363,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     stepsDashboard?.remainingSteps !== undefined && stepsDashboard?.remainingSteps === 0 &&
     stepsDashboard?.monthlyGoalDailySteps !== undefined;
 
-  // ── Telemetry effects ────────────────────────────────────────────────────
-
+  // ── Telemetry effects ───────────────────────────────────────────────
   useEffect(() => {
     if (!isLoading && dayOpenTimeRef.current !== null) {
       devLog('day_open_latency', { dayKey: selectedDayKey, ms: Date.now() - dayOpenTimeRef.current });
@@ -286,8 +380,8 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
 
   useEffect(() => {
     if (
-      previousLogs !== undefined &&
-      previousNotes !== undefined &&
+      rawPrevLogs.length > 0 &&
+      rawPrevNotes.length > 0 &&
       prevSessionRequestTimeRef.current !== null &&
       prevSessionDayKeyRef.current === selectedDayKey
     ) {
@@ -295,18 +389,16 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       devLog('prev_session_latency', {
         dayKey: selectedDayKey,
         exerciseCount: exerciseIds?.length ?? 0,
-        prevLogCount: previousLogs.length,
-        prevNoteCount: previousNotes.length,
+        prevLogCount: rawPrevLogs.length,
+        prevNoteCount: rawPrevNotes.length,
         ms,
       });
       prevSessionRequestTimeRef.current = null;
     }
-  }, [previousLogs, previousNotes, selectedDayKey, exerciseIds]);
+  }, [rawPrevLogs, rawPrevNotes, selectedDayKey, exerciseIds]);
 
   return {
-    // Navigation feedback
     isLoading,
-    // Display data (live or cached)
     displayContext,
     displayExercises,
     displayLogs,
@@ -315,29 +407,23 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     displayPreviousLogs,
     stepsReachedByDayKey,
     workoutDoneByDayKey,
-    // Selected-day step metrics
     stepsForSelectedDay,
     stepsGauge,
-    // Median & suggestion when monthly goal achieved
     medianDailySteps,
     suggestedNextMonthlyDailyGoal,
     monthlyGoalAchieved,
-    // Steps goal editing
     goalForMonth,
     defaultDailyGoalSteps,
     editingStepsGoal,
     handleSaveStepsGoal,
     handleStartEditingStepsGoal,
-    // Derived IDs used by caller
     routineId,
-    plannerLoading: plannerVisible && plannerRoutinesData === undefined,
-    plannerRoutines: (plannerRoutinesData ?? []) as Routine[],
-    // Handlers
+    plannerLoading: plannerVisible && plannerRoutines.length === 0,
+    plannerRoutines,
     handleLog,
     handleSaveNote,
     handleAssignRoutine,
     handleUnassignDay,
-    // Allow caller to reset the day-open latency probe on manual navigation
     resetDayOpenProbe: () => { dayOpenTimeRef.current = Date.now(); },
   };
 }

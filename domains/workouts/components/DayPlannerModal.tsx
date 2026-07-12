@@ -1,6 +1,6 @@
 import type { Routine } from '@/domains/workouts/types/workout.types';
 import { t } from '@/i18n';
-import type { Id } from '@/lib/convex/queries';
+import type { RoutineId } from '@/lib/types/branded';
 import { Body, Button, EmptyState, IconButton } from '@/shared/ui/components';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { useTheme } from '@/shared/ui/theme';
@@ -20,10 +20,10 @@ export function DayPlannerModal({
 }: {
   visible: boolean;
   dayKey: string;
-  currentRoutineId: Id<'fitness_routines'> | null;
+  currentRoutineId: RoutineId | null;
   loading: boolean;
   routines: Routine[];
-  onSelectRoutine: (routineId: Id<'fitness_routines'>) => Promise<unknown>;
+  onSelectRoutine: (routineId: RoutineId) => Promise<unknown>;
   onSelectRestDay: () => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -31,7 +31,7 @@ export function DayPlannerModal({
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
 
-  const handleSelect = async (routineId: Id<'fitness_routines'>) => {
+  const handleSelect = async (routineId: RoutineId) => {
     await onSelectRoutine(routineId);
     onClose();
   };
@@ -81,11 +81,11 @@ export function DayPlannerModal({
             {t('day_planner.select_routine')}
           </Body>
           {routines.map((item) => {
-            const isActive = item._id === currentRoutineId;
+            const isActive = item.id === currentRoutineId;
             return (
               <Pressable
-                key={item._id}
-                onPress={() => void handleSelect(item._id)}
+                key={item.id}
+                onPress={() => void handleSelect(item.id)}
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',

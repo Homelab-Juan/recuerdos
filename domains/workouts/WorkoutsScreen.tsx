@@ -268,14 +268,14 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
                 {displayExercises && displayLogs
                   ? displayExercises.map((exercise) => (
                       <ExerciseCard
-                        key={exercise._id}
+                        key={exercise.id}
                         exercise={exercise}
                         logs={displayLogs}
                         dayKey={selectedDayKey}
                         onLog={handleLog}
-                        todayNote={displayNotes.find((note) => note.exerciseId === exercise._id)?.notes}
-                        previousNote={displayPreviousNotes.find((note) => note.exerciseId === exercise._id)?.notes}
-                        onSaveNote={(notes) => handleSaveNote(exercise._id, notes)}
+                        todayNote={displayNotes.find((note) => note.exerciseId === exercise.id)?.notes}
+                        previousNote={displayPreviousNotes.find((note) => note.exerciseId === exercise.id)?.notes}
+                        onSaveNote={(notes) => handleSaveNote(exercise.id, notes)}
                         previousLogs={displayPreviousLogs}
                       />
                     ))

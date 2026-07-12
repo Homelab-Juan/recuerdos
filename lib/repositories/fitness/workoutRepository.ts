@@ -400,6 +400,78 @@ async function getVolumeForRange(userId: string, startKey: string, endKey: strin
   return rows.map(r => ({ dayKey: r.dayKey, volume: Number(r.volume) }))
 }
 
+async function getPreviousLogsForExercises(
+  userId: string,
+  exerciseIds: string[],
+  beforeDayKey: string,
+): Promise<WorkoutLog[]> {
+  const db = await getDb()
+  const results = await Promise.all(
+    exerciseIds.map(async (exerciseId) => {
+      // Find the latest log for this exercise strictly before beforeDayKey
+      const mostRecent = await db
+        .select()
+        .from(fitnessWorkoutLogs)
+        .where(
+          and(
+            eq(fitnessWorkoutLogs.userId, userId),
+            eq(fitnessWorkoutLogs.exerciseId, exerciseId),
+            sql`${fitnessWorkoutLogs.dayKey} < ${beforeDayKey}`,
+          ),
+        )
+        .orderBy(desc(fitnessWorkoutLogs.dayKey), desc(fitnessWorkoutLogs.createdAt))
+        .get()
+
+      if (!mostRecent) return []
+
+      // Fetch every set logged on that day for this exercise
+      const prevDayLogs = await db
+        .select()
+        .from(fitnessWorkoutLogs)
+        .where(
+          and(
+            eq(fitnessWorkoutLogs.userId, userId),
+            eq(fitnessWorkoutLogs.exerciseId, exerciseId),
+            eq(fitnessWorkoutLogs.dayKey, mostRecent.dayKey),
+          ),
+        )
+        .all()
+
+      return prevDayLogs.map(drizzleRowToLog)
+    }),
+  )
+
+  return results.flat()
+}
+
+async function getPreviousNotesForExercises(
+  userId: string,
+  exerciseIds: string[],
+  beforeDayKey: string,
+): Promise<ExerciseNote[]> {
+  const db = await getDb()
+  const results = await Promise.all(
+    exerciseIds.map(async (exerciseId) => {
+      const row = await db
+        .select()
+        .from(fitnessExerciseNotes)
+        .where(
+          and(
+            eq(fitnessExerciseNotes.userId, userId),
+            eq(fitnessExerciseNotes.exerciseId, exerciseId),
+            sql`${fitnessExerciseNotes.dayKey} < ${beforeDayKey}`,
+          ),
+        )
+        .orderBy(desc(fitnessExerciseNotes.dayKey), desc(fitnessExerciseNotes.createdAt))
+        .get()
+
+      return row ? drizzleRowToNote(row) : null
+    }),
+  )
+
+  return results.filter((r): r is ExerciseNote => r !== null)
+}
+
 async function listWorkouts(userId: string, opts?: ListOptions): Promise<Workout[]> {
   const db = await getDb()
 
@@ -438,4 +510,6 @@ export const workoutRepository = {
   upsertNote,
   getVolumeForRange,
   listWorkouts,
+  getPreviousLogsForExercises,
+  getPreviousNotesForExercises,
 }

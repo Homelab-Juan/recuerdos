@@ -6,7 +6,7 @@
 - [x] Task 02 — Fitness repositories (all 6 tables)
 - [x] Task 03 — Expand Convex sync endpoints for fitness tables
 - [x] Task 04 — Migrate `useRoutines` hook (routines domain)
-- [ ] Task 05 — Migrate `useWorkoutDay` + `useActivityDay` hooks (workouts domain)
+- [x] Task 05 — Migrate `useWorkoutDay` + `useActivityDay` hooks (workouts domain)
 
 ## Block B — Health (tasks 06–10)
 
