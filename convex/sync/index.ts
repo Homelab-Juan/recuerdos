@@ -8,6 +8,12 @@ const TABLE_MAP = {
   finance_transactions: "finance_transactions",
   finance_accounts: "finance_accounts",
   finance_categories: "finance_categories",
+  fitness_routines: "fitness_routines",
+  fitness_exercises: "fitness_exercises",
+  fitness_calendar_assignments: "fitness_calendar_assignments",
+  fitness_workout_logs: "fitness_workout_logs",
+  fitness_exercise_notes: "fitness_exercise_notes",
+  fitness_workouts: "fitness_workouts",
 } as const;
 
 type TableName = keyof typeof TABLE_MAP;
@@ -16,6 +22,12 @@ const TABLES: TableName[] = [
   "finance_transactions",
   "finance_accounts",
   "finance_categories",
+  "fitness_routines",
+  "fitness_exercises",
+  "fitness_calendar_assignments",
+  "fitness_workout_logs",
+  "fitness_exercise_notes",
+  "fitness_workouts",
 ];
 
 const syncChangeValidator = v.object({
@@ -161,6 +173,244 @@ export const applyChanges = mutation({
             }
             break;
           }
+          case "fitness_routines": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.insert("fitness_routines", payload);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_routines",
+                recordId as Id<"fitness_routines">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "fitness_routines",
+                recordId as Id<"fitness_routines">,
+                payload,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_routines",
+                recordId as Id<"fitness_routines">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_routines",
+                recordId as Id<"fitness_routines">,
+              );
+            }
+            break;
+          }
+          case "fitness_exercises": {
+            if (operation === "insert") {
+              const routine = await ctx.db.get(
+                "fitness_routines",
+                payload.routineId as Id<"fitness_routines">,
+              );
+              if (!routine || routine.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.insert("fitness_exercises", payload);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_exercises",
+                recordId as Id<"fitness_exercises">,
+              );
+              const routine = doc
+                ? await ctx.db.get(
+                    "fitness_routines",
+                    doc.routineId as Id<"fitness_routines">,
+                  )
+                : null;
+              if (!doc || !routine || routine.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "fitness_exercises",
+                recordId as Id<"fitness_exercises">,
+                payload,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_exercises",
+                recordId as Id<"fitness_exercises">,
+              );
+              const routine = doc
+                ? await ctx.db.get(
+                    "fitness_routines",
+                    doc.routineId as Id<"fitness_routines">,
+                  )
+                : null;
+              if (!doc || !routine || routine.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_exercises",
+                recordId as Id<"fitness_exercises">,
+              );
+            }
+            break;
+          }
+          case "fitness_calendar_assignments": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.insert("fitness_calendar_assignments", payload);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_calendar_assignments",
+                recordId as Id<"fitness_calendar_assignments">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "fitness_calendar_assignments",
+                recordId as Id<"fitness_calendar_assignments">,
+                payload,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_calendar_assignments",
+                recordId as Id<"fitness_calendar_assignments">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_calendar_assignments",
+                recordId as Id<"fitness_calendar_assignments">,
+              );
+            }
+            break;
+          }
+          case "fitness_workout_logs": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.insert("fitness_workout_logs", payload);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_workout_logs",
+                recordId as Id<"fitness_workout_logs">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "fitness_workout_logs",
+                recordId as Id<"fitness_workout_logs">,
+                payload,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_workout_logs",
+                recordId as Id<"fitness_workout_logs">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_workout_logs",
+                recordId as Id<"fitness_workout_logs">,
+              );
+            }
+            break;
+          }
+          case "fitness_exercise_notes": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.insert("fitness_exercise_notes", payload);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_exercise_notes",
+                recordId as Id<"fitness_exercise_notes">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "fitness_exercise_notes",
+                recordId as Id<"fitness_exercise_notes">,
+                payload,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_exercise_notes",
+                recordId as Id<"fitness_exercise_notes">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_exercise_notes",
+                recordId as Id<"fitness_exercise_notes">,
+              );
+            }
+            break;
+          }
+          case "fitness_workouts": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.insert("fitness_workouts", payload);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_workouts",
+                recordId as Id<"fitness_workouts">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "fitness_workouts",
+                recordId as Id<"fitness_workouts">,
+                payload,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_workouts",
+                recordId as Id<"fitness_workouts">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_workouts",
+                recordId as Id<"fitness_workouts">,
+              );
+            }
+            break;
+          }
         }
 
         accepted.push(recordId);
@@ -197,23 +447,53 @@ export const getChangesSince = query({
         .order("desc")
         .take(MAX_ROWS);
 
-      for (const doc of docs) {
-        if (
-          doc.userId !== userId ||
-          (doc._creationTime <= args.since &&
-            (!("updatedAt" in doc) ||
-              (doc as any).updatedAt <= args.since))
-        ) {
-          continue;
+      if (tableName === "fitness_exercises") {
+        const routineIds = [
+          ...new Set(docs.map((d: any) => d.routineId)),
+        ] as Id<"fitness_routines">[];
+        const routines = new Map(
+          (await Promise.all(
+            routineIds.map((rid) => ctx.db.get("fitness_routines", rid)),
+          )).filter(Boolean).map((r) => [r!._id, r!]),
+        );
+        for (const doc of docs) {
+          const routine = routines.get((doc as any).routineId as Id<"fitness_routines">);
+          const owned = routine?.userId === userId;
+          if (
+            !owned ||
+            (doc._creationTime <= args.since &&
+              (!("updatedAt" in doc) ||
+                (doc as any).updatedAt <= args.since))
+          ) {
+            continue;
+          }
+          results.push({
+            tableName,
+            recordId: doc._id,
+            convexId: doc._id,
+            payload: { ...doc },
+            serverTimestamp: now,
+          });
         }
+      } else {
+        for (const doc of docs) {
+          if (
+            (doc as any).userId !== userId ||
+            (doc._creationTime <= args.since &&
+              (!("updatedAt" in doc) ||
+                (doc as any).updatedAt <= args.since))
+          ) {
+            continue;
+          }
 
-        results.push({
-          tableName,
-          recordId: doc._id,
-          convexId: doc._id,
-          payload: { ...doc },
-          serverTimestamp: now,
-        });
+          results.push({
+            tableName,
+            recordId: doc._id,
+            convexId: doc._id,
+            payload: { ...doc },
+            serverTimestamp: now,
+          });
+        }
       }
     }
 
