@@ -8,6 +8,10 @@ export async function initializeDatabase(): Promise<void> {
   const sqlite = getExpoSqliteNative()
   sqlite.execSync('PRAGMA journal_mode = WAL;')
 
+  // Migration: sync_queue.id changed from INTEGER to TEXT to match Drizzle
+  // schema. Drop old table — items are transient and will be re-queued.
+  sqlite.execSync('DROP TABLE IF EXISTS "sync_queue"')
+
   sqlite.execSync(`CREATE TABLE IF NOT EXISTS "finance_account_balances" (
 	"account_id" text PRIMARY KEY NOT NULL,
 	"movement" real DEFAULT 0 NOT NULL,
