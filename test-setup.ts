@@ -7,12 +7,10 @@ Object.defineProperty(global, '__DEV__', {
   writable: true,
 });
 
-vi.mock('react-native-mmkv', () => ({
-  MMKV: vi.fn().mockImplementation(() => ({
-    getString: vi.fn(),
-    set: vi.fn(),
-    delete: vi.fn(),
-  })),
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: vi.fn().mockResolvedValue(null),
+  setItemAsync: vi.fn().mockResolvedValue(undefined),
+  deleteItemAsync: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('expo-clipboard', () => ({

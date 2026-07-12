@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { createMMKV } from 'react-native-mmkv';
+import * as SecureStore from 'expo-secure-store';
 
 type StorageLike = {
   getString: (key: string) => string | undefined;
@@ -9,7 +9,7 @@ type StorageLike = {
   clearAll: () => void;
 };
 
-const WEB_PREFIX = 'mmkv.';
+const WEB_PREFIX = 'recuerdos.';
 
 function createWebStorage(): StorageLike {
   const local = globalThis.localStorage;
@@ -71,12 +71,7 @@ function createStorage(): StorageLike {
     return createWebStorage();
   }
 
-  try {
-    return createMMKV() as unknown as StorageLike;
-  } catch (error) {
-    console.warn('[mmkv] Native MMKV unavailable. Falling back to in-memory cache.', error);
-    return createMemoryStorage();
-  }
+  return createMemoryStorage();
 }
 
 export const storage = createStorage();
@@ -130,12 +125,38 @@ export function setItem<T>(key: string, value: T): boolean {
 }
 
 export const secureStorage = {
-  getItem: async (key: string): Promise<string | null> => getStringItem(key) ?? null,
+  getItem: async (key: string): Promise<string | null> => {
+    try {
+      if (Platform.OS === 'web') {
+        return globalThis.localStorage.getItem(`${WEB_PREFIX}${key}`);
+      }
+      return await SecureStore.getItemAsync(key);
+    } catch (error) {
+      console.warn('[mmkv] secureStorage.getItem failed', { key, error });
+      return null;
+    }
+  },
   setItem: async (key: string, value: string): Promise<void> => {
-    setStringItem(key, value);
+    try {
+      if (Platform.OS === 'web') {
+        globalThis.localStorage.setItem(`${WEB_PREFIX}${key}`, value);
+        return;
+      }
+      await SecureStore.setItemAsync(key, value);
+    } catch (error) {
+      console.warn('[mmkv] secureStorage.setItem failed', { key, error });
+    }
   },
   removeItem: async (key: string): Promise<void> => {
-    removeItem(key);
+    try {
+      if (Platform.OS === 'web') {
+        globalThis.localStorage.removeItem(`${WEB_PREFIX}${key}`);
+        return;
+      }
+      await SecureStore.deleteItemAsync(key);
+    } catch (error) {
+      console.warn('[mmkv] secureStorage.removeItem failed', { key, error });
+    }
   },
 };
 
