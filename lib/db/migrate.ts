@@ -1,11 +1,11 @@
-import * as ExpoSQLite from 'expo-sqlite'
+import { getExpoSqliteNative } from './drivers/expo-sqlite'
 
 let dbInitialized = false
 
 export async function initializeDatabase(): Promise<void> {
   if (dbInitialized) return
 
-  const sqlite = ExpoSQLite.openDatabaseSync('bitacora.db')
+  const sqlite = getExpoSqliteNative()
   sqlite.execSync('PRAGMA journal_mode = WAL;')
 
   sqlite.execSync(`CREATE TABLE IF NOT EXISTS "finance_account_balances" (
