@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useFinanceScope } from './useFinanceScope';
 import type { FinanceTransactionFilter } from './useFinanceScreenData';
 import { usePaginatedTransactionsData } from './useFinanceScreenData';
 import { useStores } from './useStores';
 import { useTransactionForm } from './useTransactionForm';
 import { useTransactions } from './useTransactions';
+import type { Id } from '@/lib/convex/queries';
+import type { TransactionId } from '@/lib/types/branded';
 
 export function useFinanceTransactions() {
   const [filter, setFilter] = useState<FinanceTransactionFilter>('all');
@@ -16,7 +18,11 @@ export function useFinanceTransactions() {
   const { stores } = useStores();
   const accountList = data.accounts.map((a) => ({ id: a.id, name: a.name }));
   const storeList = stores.map((s) => ({ id: s.id, name: s.name }));
-  const form = useTransactionForm(accountList, data.categoryTreeForSelector, storeList, txOps.softDeleteTransaction);
+  const handleDelete = useCallback(
+    async (id: Id<'finance_transactions'>) => { await txOps.softDeleteTransaction(id as unknown as TransactionId); },
+    [txOps.softDeleteTransaction],
+  );
+  const form = useTransactionForm(accountList, data.categoryTreeForSelector, storeList, handleDelete);
 
   // The data hook returns a Map<string,string> for both account and
   // store lookups. Reconstruct them here so the SplitTransactionSheet

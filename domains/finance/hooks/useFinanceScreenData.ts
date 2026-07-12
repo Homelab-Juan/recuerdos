@@ -5,7 +5,7 @@ import { t } from '@/i18n';
 import { api } from '@/lib/convex/queries';
 import { getTodayKey } from '@/shared/utils/dateUtils';
 
-import type { FinanceCategory, FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
+import type { FinanceCategory, FinanceTransaction, FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
 import {
     flattenCategoryTree,
     formatFinanceDayHeaderLabel,
@@ -70,7 +70,7 @@ export function useFinanceOverviewData(monthKey: string) {
         const accountName = accountMap.get(String(tx.accountId ?? '')) ?? '';
         const storeName = tx.storeId ? storeMap.get(String(tx.storeId)) : undefined;
         return {
-          tx,
+          tx: tx as unknown as FinanceTransaction,
           categoryName,
           accountName,
           ...(storeName ? { storeName } : {}),
@@ -185,7 +185,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
       groups.set(tx.dayKey, [
         ...existing,
         {
-          tx,
+          tx: tx as unknown as FinanceTransaction,
           categoryName,
           accountName,
           ...(storeName ? { storeName } : {}),
@@ -297,7 +297,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
       groups.set(tx.dayKey, [
         ...existing,
         {
-          tx,
+          tx: tx as unknown as FinanceTransaction,
           categoryName,
           accountName,
           ...(storeName ? { storeName } : {}),

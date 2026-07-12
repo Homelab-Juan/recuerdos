@@ -16,5 +16,5 @@
 - [x] Task 14 — Migrate useTransactions hook
 - [x] Task 15 — Migrate useAccounts hook
 - [x] Task 16 — Fix routines domain violation
-- [ ] Task 17 — Final verification & TypeScript check
+- [x] Task 17 — Final verification & TypeScript check
 - [ ] Task 18 — Replace MMKV with expo-secure-store for auth storage
