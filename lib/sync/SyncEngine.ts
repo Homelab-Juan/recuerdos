@@ -16,6 +16,16 @@ const DOMAIN_TABLES: Record<string, any> = {
   finance_categories: financeCategories,
 }
 
+// Tables with text-based primary keys (fit) vs auto-increment integer (finance)
+const TEXT_ID_TABLES = new Set([
+  'fitness_routines',
+  'fitness_exercises',
+  'fitness_calendar_assignments',
+  'fitness_workout_logs',
+  'fitness_exercise_notes',
+  'fitness_workouts',
+])
+
 const BATCH_SIZE = 50
 const RETRY_LIMIT = 3
 const RETRY_BACKOFF_MS = [1000, 5000, 30000]
@@ -172,7 +182,7 @@ export class SyncEngine {
       // Apply to domain table if we know how to map it
       const domainTable = DOMAIN_TABLES[change.tableName]
       if (domainTable) {
-        const { _id, _creationTime, ...data } = change.payload as Record<string, unknown>
+        const { _id, _creationTime: convexCreatedAt, ...data } = change.payload as Record<string, unknown>
         const existing = await db
           .select()
           .from(domainTable)
@@ -186,14 +196,19 @@ export class SyncEngine {
             .set({ ...rest, updatedAt: now, syncedAt: now })
             .where(eq(domainTable.convexId, convexId))
         } else {
-          await db.insert(domainTable).values({
-            ...data,
-            id: convexId,
+          const isTextId = TEXT_ID_TABLES.has(change.tableName)
+          const { id: _srcId, ...insertData } = data
+          const values: Record<string, unknown> = {
+            ...insertData,
             convexId,
-            createdAt: (data.createdAt as number) ?? now,
+            createdAt: (data.createdAt as number) ?? (convexCreatedAt as number) ?? now,
             updatedAt: now,
             syncedAt: now,
-          })
+          }
+          if (isTextId) {
+            values.id = convexId
+          }
+          await db.insert(domainTable).values(values)
         }
       }
 
