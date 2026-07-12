@@ -471,7 +471,7 @@ export const getChangesSince = query({
             tableName,
             recordId: doc._id,
             convexId: doc._id,
-            payload: { ...doc },
+            payload: { ...doc, userId: routine.userId },
             serverTimestamp: now,
           });
         }
