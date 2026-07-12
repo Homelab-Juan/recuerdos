@@ -1,3 +1,5 @@
 export * from './types'
 export { transactionRepository } from './finance/transactionRepository'
 export { accountRepository } from './finance/accountRepository'
+export { routineRepository } from './fitness/routineRepository'
+export { workoutRepository } from './fitness/workoutRepository'
