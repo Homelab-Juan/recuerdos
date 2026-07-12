@@ -1,8 +1,20 @@
 import { eq, inArray } from 'drizzle-orm'
-import { syncQueue, syncMeta } from '@/lib/db/schema'
+import { syncQueue, syncMeta, fitnessRoutines, fitnessExercises, fitnessCalendarAssignments, fitnessWorkoutLogs, fitnessExerciseNotes, fitnessWorkouts, financeAccounts, financeCategories, financeTransactions } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { generateId } from './idGenerator'
 import type { SyncProvider, SyncChange, SyncResult } from './SyncProvider'
+
+const DOMAIN_TABLES: Record<string, any> = {
+  fitness_routines: fitnessRoutines,
+  fitness_exercises: fitnessExercises,
+  fitness_calendar_assignments: fitnessCalendarAssignments,
+  fitness_workout_logs: fitnessWorkoutLogs,
+  fitness_exercise_notes: fitnessExerciseNotes,
+  fitness_workouts: fitnessWorkouts,
+  finance_transactions: financeTransactions,
+  finance_accounts: financeAccounts,
+  finance_categories: financeCategories,
+}
 
 const BATCH_SIZE = 50
 const RETRY_LIMIT = 3
@@ -143,18 +155,49 @@ export class SyncEngine {
 
   private async applyPulledRecords(changes: SyncChange[]): Promise<void> {
     const db = await getDb()
+    const now = Date.now()
 
     for (const change of changes) {
       const convexId = change.recordId
 
-      const existing = await db
+      // Skip if already in sync_queue (already pulled)
+      const alreadyPulled = await db
         .select()
         .from(syncQueue)
         .where(eq(syncQueue.recordId, convexId))
         .get()
 
-      if (existing) continue
+      if (alreadyPulled) continue
 
+      // Apply to domain table if we know how to map it
+      const domainTable = DOMAIN_TABLES[change.tableName]
+      if (domainTable) {
+        const { _id, _creationTime, ...data } = change.payload as Record<string, unknown>
+        const existing = await db
+          .select()
+          .from(domainTable)
+          .where(eq(domainTable.convexId, convexId))
+          .get()
+
+        if (existing) {
+          const { id: _dropId, convexId: _dropCid, ...rest } = data
+          await db
+            .update(domainTable)
+            .set({ ...rest, updatedAt: now, syncedAt: now })
+            .where(eq(domainTable.convexId, convexId))
+        } else {
+          await db.insert(domainTable).values({
+            ...data,
+            id: convexId,
+            convexId,
+            createdAt: (data.createdAt as number) ?? now,
+            updatedAt: now,
+            syncedAt: now,
+          })
+        }
+      }
+
+      // Track in sync_queue so we don't re-pull
       await db.insert(syncQueue).values({
         id: generateId(),
         clientId: '',
@@ -165,7 +208,7 @@ export class SyncEngine {
         clientTimestamp: change.clientTimestamp,
         status: 'synced',
         retryCount: 0,
-        createdAt: Date.now(),
+        createdAt: now,
       })
     }
   }
