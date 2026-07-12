@@ -2,7 +2,7 @@
 
 ## Block A — Fitness (tasks 01–05)
 
-- [ ] Task 01 — Fitness domain types + Drizzle schema + migration
+- [x] Task 01 — Fitness domain types + Drizzle schema + migration
 - [ ] Task 02 — Fitness repositories (all 6 tables)
 - [ ] Task 03 — Expand Convex sync endpoints for fitness tables
 - [ ] Task 04 — Migrate `useRoutines` hook (routines domain)
