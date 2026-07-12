@@ -58,7 +58,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   const [weekVolume, setWeekVolume] = useState<{ dayKey: string; volume: number }[]>([]);
 
   const routineId: RoutineId | undefined = assignment?.routineId;
-  const exerciseIds = exercises.map((e) => e.id);
+  const exerciseIds = useMemo(() => exercises.map((e) => e.id), [exercises]);
 
   // ── Load calendar assignment ─────────────────────────────────────────
   useEffect(() => {
@@ -79,8 +79,18 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
   }, [userId, selectedDayKey]);
 
   // ── Load exercises when routine is known ──────────────────────────────
+  const prevRoutineRef = useRef<RoutineId | undefined>(undefined);
   useEffect(() => {
-    if (!userId || !routineId) { setExercises([]); return; }
+    if (!userId || !routineId) {
+      if (prevRoutineRef.current !== undefined) {
+        setExercises([]);
+        setRawPrevLogs([]);
+        setRawPrevNotes([]);
+        prevRoutineRef.current = undefined;
+      }
+      return;
+    }
+    prevRoutineRef.current = routineId;
     let cancelled = false;
     routineRepository.listExercises(routineId).then((refs) => {
       if (cancelled) return;
@@ -113,7 +123,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
 
   // ── Previous logs/notes ──────────────────────────────────────────────
   useEffect(() => {
-    if (!userId || exerciseIds.length === 0) { setRawPrevLogs([]); setRawPrevNotes([]); return; }
+    if (!userId || exerciseIds.length === 0) return;
     let cancelled = false;
     Promise.all([
       workoutRepository.getPreviousLogsForExercises(userId, exerciseIds, selectedDayKey),
