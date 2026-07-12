@@ -18,3 +18,5 @@
 - [x] Task 16 — Fix routines domain violation
 - [x] Task 17 — Final verification & TypeScript check
 - [x] Task 18 — Replace MMKV with expo-secure-store for auth storage
+- [ ] Task 19 — Fix offline form submit not closing popup
+- [ ] Task 20 — Fix Metro wa-sqlite WASM error on web
