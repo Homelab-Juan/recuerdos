@@ -158,7 +158,7 @@ export async function initializeDatabase(): Promise<void> {
 )`)
 
   sqlite.execSync(`CREATE TABLE IF NOT EXISTS "sync_queue" (
-	"id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	"id" text PRIMARY KEY NOT NULL,
 	"client_id" text NOT NULL,
 	"operation" text NOT NULL,
 	"table_name" text NOT NULL,
