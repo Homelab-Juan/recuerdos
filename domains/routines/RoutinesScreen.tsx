@@ -3,7 +3,7 @@ import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/domains/workouts';
 import { useFontScale } from '@/shared/hooks';
 import { t } from '@/i18n';
 import type { Exercise } from '@/domains/routines/types/routine.types';
-import { type Id } from '@/lib/convex/queries';
+import type { ExerciseId } from '@/lib/types/branded';
 import { IconButton, EmptyState, ThemedCard, ThemedFrame, TitleM, Input } from '@/shared/ui/components';
 import { Alert, View } from 'react-native';
 import { Screen, Stack } from '@/shared/ui/layout';
@@ -35,7 +35,7 @@ export function RoutinesScreen() {
     handleReorder,
     commitRename,
   } = useRoutines();
-  const [editingId, setEditingId] = useState<Id<'fitness_exercises'> | null>(null);
+  const [editingId, setEditingId] = useState<ExerciseId | null>(null);
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [renamingRoutine, setRenamingRoutine] = useState(false);
   const [renameText, setRenameText] = useState('');
@@ -80,7 +80,7 @@ export function RoutinesScreen() {
     ]);
   };
 
-  const editingExercise = exercises?.find((exercise) => exercise._id === editingId) ?? null;
+  const editingExercise = exercises?.find((exercise) => exercise.id === editingId) ?? null;
 
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
@@ -128,7 +128,7 @@ export function RoutinesScreen() {
             <SortableList
               data={exercises}
               itemHeight={Math.round(EXERCISE_HEIGHT * fontScale)}
-              keyExtractor={(exercise) => exercise._id}
+              keyExtractor={(exercise) => exercise.id}
               onReorder={handleReorder}
               renderItem={(exercise, isDragging, index, count) => (
                 <View style={{ paddingVertical: 6 }}>
@@ -136,7 +136,7 @@ export function RoutinesScreen() {
                     exercise={exercise}
                     isDragging={isDragging}
                     showDivider={index < count - 1}
-                    onEdit={() => setEditingId(exercise._id)}
+                    onEdit={() => setEditingId(exercise.id)}
                     onDelete={() => onDeleteExercise(exercise)}
                   />
                 </View>

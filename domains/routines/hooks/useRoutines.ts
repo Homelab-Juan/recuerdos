@@ -1,111 +1,135 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id } from '@/lib/convex/queries';
+import { useCurrentUserId } from '@/lib/auth';
+import { routineRepository } from '@/lib/repositories';
+import type { ExerciseRef } from '@/lib/types/fitness';
 import type { Exercise, Routine } from '@/domains/routines/types/routine.types';
+import type { ExerciseId, RoutineId } from '@/lib/types/branded';
+
+function exerciseRefToDomain(ref: ExerciseRef, routineId: RoutineId): Exercise {
+  return {
+    id: ref.exerciseId,
+    name: ref.name,
+    sets: ref.sets,
+    reps: ref.reps,
+    order: ref.order,
+    routineId,
+    trackSides: ref.trackSides,
+    notes: ref.notes,
+  };
+}
 
 export function useRoutines() {
-  const [selectedId, setSelectedId] = useState<Id<'fitness_routines'> | null>(null);
+  const userId = useCurrentUserId();
+  const [routines, setRoutines] = useState<Routine[]>([]);
+  const [selectedId, setSelectedId] = useState<RoutineId | null>(null);
+  const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const routinesData = useCachedQuery(api.workout.routines.listAll);
-  const routines: Routine[] = routinesData ?? [];
+  const load = useCallback(async () => {
+    if (!userId) return;
+    setIsLoading(true);
+    try {
+      const data = await routineRepository.list(userId);
+      setRoutines(data);
+    } catch (e) {
+      console.error('[useRoutines] load failed', e);
+      setRoutines([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
-    if (!routinesData) return;
-    if (selectedId === null && routinesData.length > 0) {
-      setSelectedId(routinesData[0]._id);
-    } else if (selectedId !== null && !routinesData.find((r) => r._id === selectedId)) {
-      setSelectedId(routinesData[0]?._id ?? null);
+    if (!routines.length) return;
+    if (selectedId === null && routines.length > 0) {
+      setSelectedId(routines[0].id);
+    } else if (selectedId !== null && !routines.find((r) => r.id === selectedId)) {
+      setSelectedId(routines[0]?.id ?? null);
     }
-  }, [routinesData, selectedId]);
+  }, [routines, selectedId]);
 
-  const selectedRoutine = routines.find((r) => r._id === selectedId) ?? null;
+  const selectedRoutine = routines.find((r) => r.id === selectedId) ?? null;
 
-  const exercises = useCachedQuery(
-    api.workout.routines.getExercises,
-    selectedId ? { routineId: selectedId } : 'skip',
-  ) as Exercise[] | undefined;
-
-  const createRoutine = useConvexMutation(api.workout.routines.createRoutine);
-  const renameRoutine = useConvexMutation(api.workout.routines.renameRoutine);
-  const deleteRoutine = useConvexMutation(api.workout.routines.deleteRoutine);
-  const addExercise = useConvexMutation(api.workout.routines.addExercise);
-  const updateExercise = useConvexMutation(api.workout.routines.updateExercise);
-  const deleteExercise = useConvexMutation(api.workout.routines.deleteExercise);
-  const reorderExercises = useConvexMutation(api.workout.routines.reorderExercises);
-
-  const handleCreate = async (name: string) => {
-    const id = (await createRoutine({ name })) as Id<'fitness_routines'> | undefined;
-    if (id) {
-      setSelectedId(id);
+  useEffect(() => {
+    if (!selectedId) {
+      setExercises([]);
+      return;
     }
-  };
+    let cancelled = false;
+    routineRepository.listExercises(selectedId).then((refs) => {
+      if (!cancelled) setExercises(refs.map((ref) => exerciseRefToDomain(ref, selectedId)));
+    });
+    return () => { cancelled = true; };
+  }, [selectedId]);
+
+  const handleCreate = useCallback(async (name: string) => {
+    if (!userId) return;
+    const result = await routineRepository.create({ userId, name });
+    await load();
+    if (result.data.id) {
+      setSelectedId(result.data.id);
+    }
+  }, [userId, load]);
 
   const handleDelete = useCallback(() => {
     if (!selectedRoutine) return;
-    deleteRoutine({ routineId: selectedRoutine._id });
-  }, [selectedRoutine, deleteRoutine]);
+    routineRepository.softDelete(selectedRoutine.id).then(() => load());
+  }, [selectedRoutine, load]);
 
-  const handleAddExercise = async (values: {
+  const handleAddExercise = useCallback(async (values: {
     name: string;
     sets: string;
     reps: string;
     trackSides: boolean;
     notes: string;
   }) => {
-    if (!selectedId || !values.name.trim()) return;
-    await addExercise({
-      routineId: selectedId,
+    if (!selectedId || !userId || !values.name.trim()) return;
+    await routineRepository.addExercise(selectedId, {
+      userId,
       name: values.name.trim(),
       sets: parseInt(values.sets) || 3,
       reps: parseInt(values.reps) || 10,
       ...(values.trackSides ? { trackSides: true } : {}),
       ...(values.notes.trim() ? { notes: values.notes.trim() } : {}),
     });
-  };
+    await load();
+  }, [selectedId, userId, load]);
 
-  const handleSaveEdit = async (
-    exerciseId: Id<'fitness_exercises'>,
+  const handleSaveEdit = useCallback(async (
+    exerciseId: ExerciseId,
     values: { name: string; sets: string; reps: string; trackSides: boolean; notes: string },
   ) => {
-    await updateExercise({
-      exerciseId,
+    await routineRepository.updateExercise(exerciseId, {
       name: values.name,
       sets: parseInt(values.sets) || 3,
       reps: parseInt(values.reps) || 10,
       trackSides: values.trackSides,
       notes: values.notes.trim(),
     });
-  };
+    await load();
+  }, [load]);
 
-  const handleDeleteExercise = useCallback(
-    (exercise: Exercise) => {
-      deleteExercise({ exerciseId: exercise._id });
-    },
-    [deleteExercise],
-  );
+  const handleDeleteExercise = useCallback((exercise: Exercise) => {
+    routineRepository.deleteExercise(exercise.id).then(() => load());
+  }, [load]);
 
-  const handleReorder = useCallback(
-    (orderedKeys: string[]) => {
-      reorderExercises({
-        exercises: orderedKeys.map((id, index) => ({
-          id: id as Id<'fitness_exercises'>,
-          order: index,
-        })),
-      });
-    },
-    [reorderExercises],
-  );
+  const handleReorder = useCallback((orderedKeys: string[]) => {
+    routineRepository.reorderExercises(
+      orderedKeys.map((id, index) => ({
+        id: id as ExerciseId,
+        order: index,
+      })),
+    ).then(() => load());
+  }, [load]);
 
-  const commitRename = useCallback(
-    (name: string) => {
-      const trimmed = name.trim();
-      if (selectedId && trimmed) {
-        renameRoutine({ routineId: selectedId, name: trimmed });
-      }
-    },
-    [selectedId, renameRoutine],
-  );
+  const commitRename = useCallback((name: string) => {
+    const trimmed = name.trim();
+    if (selectedId && trimmed) {
+      routineRepository.update(selectedId, { name: trimmed }).then(() => load());
+    }
+  }, [selectedId, load]);
 
   return {
     routines,

@@ -4,14 +4,14 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { t } from '@/i18n';
 import { useTheme } from '@/shared/ui/theme';
 import { ChevronDown } from 'lucide-react-native';
-import type { Id } from '@/lib/convex/queries';
+import type { RoutineId } from '@/lib/types/branded';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 type RoutineRailProps = {
   routines: Routine[];
-  selectedId: Id<'fitness_routines'> | null;
-  onSelect: (id: Id<'fitness_routines'>) => void;
+  selectedId: RoutineId | null;
+  onSelect: (id: RoutineId) => void;
   onAdd: () => void;
   children?: React.ReactNode;
 };
@@ -19,9 +19,9 @@ type RoutineRailProps = {
 export function RoutineRail({ routines, selectedId, onSelect, onAdd, children }: RoutineRailProps) {
   const { colors, tokens } = useTheme();
   const [visible, setVisible] = useState(false);
-  const selected = routines.find((r) => r._id === selectedId);
+  const selected = routines.find((r) => r.id === selectedId);
 
-  const handleSelect = (id: Id<'fitness_routines'>) => {
+  const handleSelect = (id: RoutineId) => {
     setVisible(false);
     onSelect(id);
   };
@@ -63,11 +63,11 @@ export function RoutineRail({ routines, selectedId, onSelect, onAdd, children }:
         }}
       >
         {routines.map((item) => {
-          const isActive = item._id === selectedId;
+          const isActive = item.id === selectedId;
           return (
             <Pressable
-              key={item._id}
-              onPress={() => void handleSelect(item._id)}
+              key={item.id}
+              onPress={() => void handleSelect(item.id)}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
