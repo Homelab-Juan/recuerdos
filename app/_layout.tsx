@@ -10,6 +10,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+function AppContent() {
+  useSyncEngine()
+
+  return <AppShell />
+}
+
 export default function RootLayout() {
   useEffect(() => {
     initializeDatabase().catch(err => {
@@ -17,15 +23,13 @@ export default function RootLayout() {
     })
   }, [])
 
-  useSyncEngine()
-
   return (
     <SafeAreaProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <KeyboardProvider>
           <ConvexAuthProvider client={convexClient} storage={secureStorage}>
             <ThemeProvider>
-              <AppShell />
+              <AppContent />
             </ThemeProvider>
           </ConvexAuthProvider>
         </KeyboardProvider>
