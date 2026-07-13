@@ -21,7 +21,7 @@
 - [x] Task 11 — Complete `lib/types/finance.ts` with missing types
 - [x] Task 12 — Add missing Drizzle finance tables + migration
 - [x] Task 13 — Create category + store repositories
-- [ ] Task 14 — Create loan repository (incl. rate periods + amortization events)
+- [x] Task 14 — Create loan repository (incl. rate periods + amortization events)
 - [ ] Task 15 — Create recurring repository
 - [ ] Task 16 — Create budget + budget rules repositories
 - [ ] Task 17 — Create goal + saving repositories
