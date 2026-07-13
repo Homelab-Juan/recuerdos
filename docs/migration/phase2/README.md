@@ -24,7 +24,7 @@
 - [x] Task 14 — Create loan repository (incl. rate periods + amortization events)
 - [x] Task 15 — Create recurring repository
 - [x] Task 16 — Create budget + budget rules repositories
-- [ ] Task 17 — Create goal + saving repositories
+- [x] Task 17 — Create goal + saving repositories
 - [ ] Task 18 — Complete `triggers.ts` parity (JSON fields in monthly summaries)
 - [ ] Task 19 — Expand Convex sync endpoints for remaining finance tables
 - [ ] Task 20 — Migrate finance hooks: stores, categories, forms
