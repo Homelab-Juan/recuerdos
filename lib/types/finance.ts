@@ -1,8 +1,12 @@
 import type {
   AccountId,
+  BudgetId,
+  BudgetRuleId,
   CategoryId,
   GoalId,
+  LoanAmortizationEventId,
   LoanId,
+  LoanRatePeriodId,
   RecurringId,
   SavingId,
   StoreId,
@@ -143,4 +147,156 @@ export type CategoryRow = {
   icon?: string;
   userId: UserId;
   isLeaf: boolean;
+};
+
+export type RecurringFrequency =
+  | "daily"
+  | "weekly"
+  | "semiMonthly"
+  | "monthly"
+  | "intervalMonths"
+  | "yearly"
+  | "intervalYears";
+
+export type Store = {
+  userId: UserId;
+  name: string;
+  isDeleted: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type Loan = {
+  userId: UserId;
+  accountId?: AccountId;
+  name: string;
+  startDate: string;
+  termMonths: number;
+  paymentDay: number;
+  rateType: "fixed" | "variable" | "mixed";
+  mixedFixedMonths?: number;
+  initialRate: number;
+  nextReviewDate?: string;
+  lastReviewedAt?: string;
+  currentInstallment: number;
+  firstInstallment: number;
+  firstInstallmentDayKey: string;
+  remainingPrincipal: number;
+  originalPrincipal?: number;
+  completedAt?: number;
+  totalPaid?: number;
+  isImport?: boolean;
+  importedAsOfDayKey?: string;
+  installmentsAlreadyPaid?: number;
+  firstInstallmentConsumedAt?: number;
+  firstInstallmentOverride?: number;
+  hasProrating?: boolean;
+  recurringId?: RecurringId;
+  counterpartyId?: UserId;
+  isDeleted: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type LoanRatePeriod = {
+  userId: UserId;
+  loanId: LoanId;
+  startDate: string;
+  rate: number;
+  origin: "agreed" | "review";
+  createdAt: number;
+};
+
+export type LoanAmortizationEvent = {
+  userId: UserId;
+  loanId: LoanId;
+  dayKey: string;
+  amount: number;
+  type: "partial" | "full";
+  strategy: "reduce_installment" | "reduce_term";
+  fee: { type: "fixed" | "percentage"; value: number };
+  principalTransactionId?: string;
+  feeTransactionId?: string;
+  createdAt: number;
+};
+
+export type Recurring = {
+  userId: UserId;
+  accountId: AccountId;
+  categoryId: CategoryId;
+  loanId?: LoanId;
+  budgetRuleId?: BudgetRuleId;
+  name: string;
+  amount: number;
+  kind: "income" | "expense" | "billing_cycle";
+  frequency: RecurringFrequency;
+  dayOfMonth: number;
+  dayOfWeek?: number;
+  daysOfMonth?: number[];
+  interval?: number;
+  monthOfYear?: number;
+  hour: number;
+  activateFromDayKey?: string;
+  isActive: boolean;
+  isDeleted: boolean;
+  cycleStatus?: "open" | "pending_payment" | "closed" | "reopened";
+  cycleStartDayKey?: string;
+  cycleEndDayKey?: string;
+  closingTime?: string;
+  timezone?: string;
+  cycleLocale?: "es" | "en";
+  creditAccountId?: AccountId;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type Budget = {
+  userId: UserId;
+  name: string;
+  isDeleted: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type BudgetRule = {
+  userId: UserId;
+  categoryId: CategoryId;
+  budgetId?: BudgetId;
+  pillar: FinancePillar;
+  kind: "fixed" | "goal" | "one_month";
+  amount?: number;
+  frequency?: RecurringFrequency;
+  goalId?: GoalId;
+  monthKey?: string;
+  monthOfYear?: number;
+  isActive: boolean;
+  isDeleted: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type FinanceGoal = {
+  userId: UserId;
+  name: string;
+  pillar: "savings" | "investment";
+  categoryId?: CategoryId;
+  targetAmount: number;
+  startDayKey: string;
+  estimatedGoalDayKey?: string;
+  userMonthlyPace?: number;
+  isActive: boolean;
+  isDeleted: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type Saving = {
+  userId: UserId;
+  name: string;
+  targetAmount: number;
+  targetDate?: string;
+  isDeleted: boolean;
+  createdAt: number;
+  updatedAt: number;
+  totalSaved?: number;
 };
