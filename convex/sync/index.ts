@@ -14,6 +14,9 @@ const TABLE_MAP = {
   fitness_workout_logs: "fitness_workout_logs",
   fitness_exercise_notes: "fitness_exercise_notes",
   fitness_workouts: "fitness_workouts",
+  health_trackers: "health_trackers",
+  health_events: "health_events",
+  health_tracker_items: "health_tracker_items",
 } as const;
 
 type TableName = keyof typeof TABLE_MAP;
@@ -28,6 +31,9 @@ const TABLES: TableName[] = [
   "fitness_workout_logs",
   "fitness_exercise_notes",
   "fitness_workouts",
+  "health_trackers",
+  "health_events",
+  "health_tracker_items",
 ];
 
 const syncChangeValidator = v.object({
@@ -404,16 +410,127 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
-              await ctx.db.delete(
-                "fitness_workouts",
-                recordId as Id<"fitness_workouts">,
-              );
-            }
-            break;
+            await ctx.db.delete(
+              "fitness_workouts",
+              recordId as Id<"fitness_workouts">,
+            );
           }
+          break;
         }
+        case "health_trackers": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("health_trackers", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "health_trackers",
+              recordId as Id<"health_trackers">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "health_trackers",
+              recordId as Id<"health_trackers">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "health_trackers",
+              recordId as Id<"health_trackers">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "health_trackers",
+              recordId as Id<"health_trackers">,
+            );
+          }
+          break;
+        }
+        case "health_events": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("health_events", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "health_events",
+              recordId as Id<"health_events">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "health_events",
+              recordId as Id<"health_events">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "health_events",
+              recordId as Id<"health_events">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "health_events",
+              recordId as Id<"health_events">,
+            );
+          }
+          break;
+        }
+        case "health_tracker_items": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("health_tracker_items", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "health_tracker_items",
+              recordId as Id<"health_tracker_items">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "health_tracker_items",
+              recordId as Id<"health_tracker_items">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "health_tracker_items",
+              recordId as Id<"health_tracker_items">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "health_tracker_items",
+              recordId as Id<"health_tracker_items">,
+            );
+          }
+          break;
+        }
+      }
 
-        accepted.push(recordId);
+      accepted.push(recordId);
       } catch {
         rejected.push(recordId);
       }
