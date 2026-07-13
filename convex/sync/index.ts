@@ -17,6 +17,16 @@ const TABLE_MAP = {
   health_trackers: "health_trackers",
   health_events: "health_events",
   health_tracker_items: "health_tracker_items",
+  finance_stores: "finance_stores",
+  finance_recurring: "finance_recurring",
+  finance_loans: "finance_loans",
+  finance_loan_rate_periods: "finance_loan_rate_periods",
+  finance_loan_amortization_events: "finance_loan_amortization_events",
+  finance_budgets: "finance_budgets",
+  finance_budget_rules: "finance_budget_rules",
+  finance_goals: "finance_goals",
+  finance_savings: "finance_savings",
+  finance_monthly_summaries: "finance_monthly_summaries",
 } as const;
 
 type TableName = keyof typeof TABLE_MAP;
@@ -34,6 +44,16 @@ const TABLES: TableName[] = [
   "health_trackers",
   "health_events",
   "health_tracker_items",
+  "finance_stores",
+  "finance_recurring",
+  "finance_loans",
+  "finance_loan_rate_periods",
+  "finance_loan_amortization_events",
+  "finance_budgets",
+  "finance_budget_rules",
+  "finance_goals",
+  "finance_savings",
+  "finance_monthly_summaries",
 ];
 
 const syncChangeValidator = v.object({
@@ -528,6 +548,340 @@ export const applyChanges = mutation({
           }
           break;
         }
+        case "finance_stores": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("finance_stores", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_stores",
+              recordId as Id<"finance_stores">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "finance_stores",
+              recordId as Id<"finance_stores">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_stores",
+              recordId as Id<"finance_stores">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_stores",
+              recordId as Id<"finance_stores">,
+            );
+          }
+          break;
+        }
+        case "finance_recurring": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("finance_recurring", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_recurring",
+              recordId as Id<"finance_recurring">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "finance_recurring",
+              recordId as Id<"finance_recurring">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_recurring",
+              recordId as Id<"finance_recurring">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_recurring",
+              recordId as Id<"finance_recurring">,
+            );
+          }
+          break;
+        }
+        case "finance_loans": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("finance_loans", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_loans",
+              recordId as Id<"finance_loans">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "finance_loans",
+              recordId as Id<"finance_loans">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_loans",
+              recordId as Id<"finance_loans">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_loans",
+              recordId as Id<"finance_loans">,
+            );
+          }
+          break;
+        }
+        case "finance_loan_rate_periods": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("finance_loan_rate_periods", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_loan_rate_periods",
+              recordId as Id<"finance_loan_rate_periods">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "finance_loan_rate_periods",
+              recordId as Id<"finance_loan_rate_periods">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_loan_rate_periods",
+              recordId as Id<"finance_loan_rate_periods">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_loan_rate_periods",
+              recordId as Id<"finance_loan_rate_periods">,
+            );
+          }
+          break;
+        }
+        case "finance_loan_amortization_events": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("finance_loan_amortization_events", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_loan_amortization_events",
+              recordId as Id<"finance_loan_amortization_events">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "finance_loan_amortization_events",
+              recordId as Id<"finance_loan_amortization_events">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_loan_amortization_events",
+              recordId as Id<"finance_loan_amortization_events">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_loan_amortization_events",
+              recordId as Id<"finance_loan_amortization_events">,
+            );
+          }
+          break;
+        }
+        case "finance_budgets": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("finance_budgets", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_budgets",
+              recordId as Id<"finance_budgets">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "finance_budgets",
+              recordId as Id<"finance_budgets">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_budgets",
+              recordId as Id<"finance_budgets">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_budgets",
+              recordId as Id<"finance_budgets">,
+            );
+          }
+          break;
+        }
+        case "finance_budget_rules": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("finance_budget_rules", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_budget_rules",
+              recordId as Id<"finance_budget_rules">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "finance_budget_rules",
+              recordId as Id<"finance_budget_rules">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_budget_rules",
+              recordId as Id<"finance_budget_rules">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_budget_rules",
+              recordId as Id<"finance_budget_rules">,
+            );
+          }
+          break;
+        }
+        case "finance_goals": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("finance_goals", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_goals",
+              recordId as Id<"finance_goals">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "finance_goals",
+              recordId as Id<"finance_goals">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_goals",
+              recordId as Id<"finance_goals">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_goals",
+              recordId as Id<"finance_goals">,
+            );
+          }
+          break;
+        }
+        case "finance_savings": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.insert("finance_savings", payload);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_savings",
+              recordId as Id<"finance_savings">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "finance_savings",
+              recordId as Id<"finance_savings">,
+              payload,
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_savings",
+              recordId as Id<"finance_savings">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_savings",
+              recordId as Id<"finance_savings">,
+            );
+          }
+          break;
+        }
+        // finance_monthly_summaries is computed server-side — client must NOT push
       }
 
       accepted.push(recordId);
