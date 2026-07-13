@@ -21,8 +21,8 @@ function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
         sqlite.execSync(stmt)
       } catch (e) {
         const msg = String(e)
-        if (msg.includes('already exists')) {
-          console.warn(`[db] ${entry.tag}: table already exists, skipping`)
+        if (msg.includes('already exists') || msg.includes('duplicate column name')) {
+          console.warn(`[db] ${entry.tag}: skipping — ${msg}`)
         } else {
           console.error(`[db] migration ${entry.tag} failed:`, e)
           throw e
