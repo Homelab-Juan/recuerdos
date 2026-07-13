@@ -179,7 +179,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   );
   const selectedCategoryLabel = useMemo(() => {
     if (!form.categoryId) return null;
-    const found = mergedCategoryOptions.find((o) => o.value === form.categoryId);
+    const found = mergedCategoryOptions.find((o) => o.value === (form.categoryId as any));
     return found?.label ?? null;
   }, [mergedCategoryOptions, form.categoryId]);
 
@@ -228,7 +228,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   }, [accountOptions, accountExtraOptions]);
   const selectedAccountLabel = useMemo(() => {
     if (!form.accountId) return null;
-    const found = mergedAccountOptions.find((o) => o.value === form.accountId);
+    const found = mergedAccountOptions.find((o) => o.value === (form.accountId as any));
     return found?.label ?? null;
   }, [mergedAccountOptions, form.accountId]);
 

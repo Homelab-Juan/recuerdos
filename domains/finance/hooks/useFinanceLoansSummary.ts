@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-import { api } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-
-import { useFinanceScope } from './useFinanceScope';
+import { useCurrentUserId } from '@/lib/auth';
+import { loanRepository } from '@/lib/repositories';
+import { nthInstallmentDayKey } from '@/lib/repositories/finance/loanMath';
+import type { Loan } from '@/lib/types/finance';
 
 export type YearlyLoansSummary = {
   /** Per-month sum of loan payments for every active loan. */
@@ -22,31 +22,51 @@ function defaultYear(): number {
   return new Date().getFullYear();
 }
 
+function computeYearlyProjection(loans: Loan[], year: number): YearlyLoansSummary {
+  const byMonth: Record<string, number> = {};
+  let yearTotal = 0;
+
+  for (const loan of loans) {
+    if (loan.isDeleted) continue;
+    for (let k = 1; k <= loan.termMonths; k++) {
+      const dayKey = nthInstallmentDayKey(loan.firstInstallmentDayKey, k, loan.paymentDay);
+      if (dayKey.startsWith(String(year))) {
+        const amount = k === 1 ? loan.firstInstallment : loan.currentInstallment;
+        const month = dayKey.slice(0, 7);
+        byMonth[month] = (byMonth[month] ?? 0) + amount;
+        yearTotal += amount;
+      } else if (dayKey > `${year}-12-31`) {
+        break;
+      }
+    }
+  }
+
+  return { byMonth, yearTotal };
+}
+
 /**
- * Subscribes to the year-aware loan projection consumed by
- * the Year Budget Grid View's "Préstamos extra" summary
- * row. The server query (`getYearlyLoansProjection`) is
- * year-aware: each loan only contributes in the months
- * inside `[startDate, startDate + termMonths)`, so a loan
- * ending mid-year doesn't overcount the back half.
- *
- * Web and tablet only — same scope as the year grid view.
+ * Reads loans from the local repository and computes the year-aware
+ * projection consumed by the Year Budget Grid View's "Préstamos extra"
+ * summary row.
  */
 export function useFinanceLoansSummary(
   yearArg?: number,
 ): UseFinanceLoansSummaryResult {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
+  const userId = useCurrentUserId();
+  const [loans, setLoans] = useState<YearlyLoansSummary | undefined>(undefined);
 
   const year = yearArg ?? defaultYear();
 
-  const loans = useCachedQuery(
-    api['finance/loans'].getYearlyLoansProjection,
-    { year, ...scopeQueryParams },
-  ) as YearlyLoansSummary | undefined;
+  const load = useCallback(async () => {
+    if (!userId) return;
+    const allLoans = await loanRepository.list(userId);
+    setLoans(computeYearlyProjection(allLoans, year));
+  }, [userId, year]);
+
+  useEffect(() => {
+    setLoans(undefined);
+    load();
+  }, [load]);
 
   return {
     isLoading: loans === undefined,

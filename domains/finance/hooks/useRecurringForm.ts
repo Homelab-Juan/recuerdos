@@ -1,9 +1,9 @@
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useState } from 'react';
 
-import { useViewer } from '@/shared/hooks/useViewer';
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id } from '@/lib/convex/queries';
+import { useCurrentUserId } from '@/lib/auth';
+import { recurringRepository } from '@/lib/repositories';
+import type { AccountId, CategoryId, LoanId, RecurringId, UserId } from '@/lib/types/branded';
 
 export type RecurringFrequency =
   | 'daily'
@@ -15,7 +15,7 @@ export type RecurringFrequency =
   | 'intervalYears';
 
 type RecurringFormRecurring = {
-  recurringId: Id<'finance_recurring'>;
+  recurringId: RecurringId;
   name: string;
   amount: number;
   kind: 'income' | 'expense';
@@ -26,10 +26,10 @@ type RecurringFormRecurring = {
   interval?: number;
   monthOfYear?: number;
   hour: number;
-  accountId: Id<'finance_accounts'>;
-  categoryId: Id<'finance_categories'>;
-  userId?: Id<'users'>;
-  loanId?: Id<'finance_loans'>;
+  accountId: AccountId;
+  categoryId: CategoryId;
+  userId?: UserId;
+  loanId?: LoanId;
 };
 
 export type UseRecurringFormReturn = {
@@ -55,16 +55,16 @@ export type UseRecurringFormReturn = {
   setMonthOfYear: (value: string) => void;
   hour: string;
   setHour: (value: string) => void;
-  accountId: Id<'finance_accounts'> | undefined;
-  setAccountId: (value: Id<'finance_accounts'> | undefined) => void;
-  categoryId: Id<'finance_categories'> | undefined;
-  setCategoryId: (value: Id<'finance_categories'> | undefined) => void;
+  accountId: AccountId | undefined;
+  setAccountId: (value: AccountId | undefined) => void;
+  categoryId: CategoryId | undefined;
+  setCategoryId: (value: CategoryId | undefined) => void;
   error: string | null;
   isSubmitting: boolean;
   isDeleting: boolean;
   isEditing: boolean;
   isOwned: boolean;
-  loanId: Id<'finance_loans'> | null;
+  loanId: LoanId | null;
   resetForm: () => void;
   loadForEditing: (recurring: RecurringFormRecurring) => void;
   handleSubmit: () => Promise<boolean>;
@@ -83,16 +83,12 @@ const INITIAL_STATE = {
   interval: '2',
   monthOfYear: '1',
   hour: '0',
-  accountId: undefined as Id<'finance_accounts'> | undefined,
-  categoryId: undefined as Id<'finance_categories'> | undefined,
+  accountId: undefined as AccountId | undefined,
+  categoryId: undefined as CategoryId | undefined,
 };
 
 export function useRecurringForm(): UseRecurringFormReturn {
-  const createRecurringMutation = useConvexMutation(api['finance/recurring'].createRecurring);
-  const updateRecurringMutation = useConvexMutation(api['finance/recurring'].updateRecurring);
-  const deleteRecurringMutation = useConvexMutation(api['finance/recurring'].deleteRecurring);
-  const viewer = useViewer();
-  const currentUserId = viewer?._id ?? null;
+  const currentUserId = useCurrentUserId();
   const [name, setName] = useState(INITIAL_STATE.name);
   const [amount, setAmount] = useState(INITIAL_STATE.amount);
   const [kind, setKind] = useState<UseRecurringFormReturn['kind']>(INITIAL_STATE.kind);
@@ -104,14 +100,14 @@ export function useRecurringForm(): UseRecurringFormReturn {
   const [interval, setInterval] = useState(INITIAL_STATE.interval);
   const [monthOfYear, setMonthOfYear] = useState(INITIAL_STATE.monthOfYear);
   const [hour, setHour] = useState(INITIAL_STATE.hour);
-  const [accountId, setAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL_STATE.accountId);
-  const [categoryId, setCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL_STATE.categoryId);
+  const [accountId, setAccountId] = useState<AccountId | undefined>(INITIAL_STATE.accountId);
+  const [categoryId, setCategoryId] = useState<CategoryId | undefined>(INITIAL_STATE.categoryId);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [editingRecurringId, setEditingRecurringId] = useState<Id<'finance_recurring'> | null>(null);
-  const [editingRecurringOwnerId, setEditingRecurringOwnerId] = useState<Id<'users'> | null>(null);
-  const [editingRecurringLoanId, setEditingRecurringLoanId] = useState<Id<'finance_loans'> | null>(null);
+  const [editingRecurringId, setEditingRecurringId] = useState<RecurringId | null>(null);
+  const [editingRecurringOwnerId, setEditingRecurringOwnerId] = useState<UserId | null>(null);
+  const [editingRecurringLoanId, setEditingRecurringLoanId] = useState<LoanId | null>(null);
 
   const isEditing = editingRecurringId !== null;
   const isOwned = !isEditing || editingRecurringOwnerId === currentUserId;
@@ -166,7 +162,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
     setError(null);
 
     try {
-      await deleteRecurringMutation({ recurringId: editingRecurringId });
+      await recurringRepository.softDelete(editingRecurringId);
       resetForm();
       return true;
     } catch (err) {
@@ -175,7 +171,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
     } finally {
       setIsDeleting(false);
     }
-  }, [deleteRecurringMutation, editingRecurringId, resetForm]);
+  }, [editingRecurringId, resetForm]);
 
   const handleSubmit = useCallback(async () => {
     const parsedAmount = Number.parseFloat(amount.replace(',', '.'));
@@ -239,7 +235,27 @@ export function useRecurringForm(): UseRecurringFormReturn {
     setError(null);
 
     try {
-      const baseArgs = {
+      if (editingRecurringId) {
+        await recurringRepository.update(editingRecurringId, {
+          name: name.trim(),
+          amount: parsedAmount,
+          kind,
+          frequency,
+          dayOfMonth: parsedDay,
+          hour: parsedHour,
+          accountId,
+          categoryId,
+          ...(frequency === 'weekly' ? { dayOfWeek: parsedDayOfWeek } : {}),
+          ...(frequency === 'semiMonthly' ? { daysOfMonth: parsedDaysOfMonth } : {}),
+          ...(frequency === 'intervalMonths' || frequency === 'intervalYears' ? { interval: parsedInterval } : {}),
+          ...(frequency === 'yearly' || frequency === 'intervalYears' ? { monthOfYear: parsedMonthOfYear } : {}),
+        });
+        resetForm();
+        return true;
+      }
+
+      await recurringRepository.create({
+        userId: currentUserId!,
         name: name.trim(),
         amount: parsedAmount,
         kind,
@@ -248,22 +264,13 @@ export function useRecurringForm(): UseRecurringFormReturn {
         hour: parsedHour,
         accountId,
         categoryId,
+        isActive: true,
+        isDeleted: false,
         ...(frequency === 'weekly' ? { dayOfWeek: parsedDayOfWeek } : {}),
         ...(frequency === 'semiMonthly' ? { daysOfMonth: parsedDaysOfMonth } : {}),
         ...(frequency === 'intervalMonths' || frequency === 'intervalYears' ? { interval: parsedInterval } : {}),
         ...(frequency === 'yearly' || frequency === 'intervalYears' ? { monthOfYear: parsedMonthOfYear } : {}),
-      };
-
-      if (editingRecurringId) {
-        await updateRecurringMutation({
-          recurringId: editingRecurringId,
-          ...baseArgs,
-        });
-        resetForm();
-        return true;
-      }
-
-      await createRecurringMutation(baseArgs);
+      });
       resetForm();
       return true;
     } catch (err) {
@@ -273,8 +280,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
       setIsSubmitting(false);
     }
   }, [
-    createRecurringMutation,
-    updateRecurringMutation,
+    currentUserId,
     accountId,
     amount,
     categoryId,

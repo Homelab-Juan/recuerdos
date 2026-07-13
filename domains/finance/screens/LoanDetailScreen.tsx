@@ -145,7 +145,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
 
   const openEdit = () => {
     loanForm.loadForEditing({
-      loanId: loan._id,
+      loanId: loan._id as any,
       name: loan.name,
       // The form's "Cantidad prestada" field is pre-filled from
       // the loan's ORIGINAL disbursement (the v2 schema design
@@ -160,11 +160,11 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
       initialRate: loan.initialRate,
       ...(loan.mixedFixedMonths !== undefined ? { mixedFixedMonths: loan.mixedFixedMonths } : {}),
       ...(loan.nextReviewDate !== undefined ? { nextReviewDate: loan.nextReviewDate } : {}),
-      accountId: loan.accountId,
+      accountId: loan.accountId as any,
       // The category lives on the loan's recurring; use the
       // value surfaced by getLoanDetail so the picker pre-selects
       // the saved category on reopen.
-      ...(detail.categoryId !== undefined ? { categoryId: detail.categoryId } : {}),
+      ...(detail.categoryId !== undefined ? { categoryId: detail.categoryId as any } : {}),
       // The user-saved first-installment override (if any) must
       // also be forwarded to the form, otherwise the field falls
       // back to the engine's value on reopen and the override is
@@ -172,7 +172,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
       ...(loan.firstInstallmentOverride !== undefined
         ? { firstInstallmentOverride: loan.firstInstallmentOverride }
         : {}),
-      userId: loan.userId,
+      userId: loan.userId as any,
     });
     setEditOpen(true);
   };

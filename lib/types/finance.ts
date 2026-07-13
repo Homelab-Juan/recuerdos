@@ -171,6 +171,7 @@ export type Store = {
 export type Loan = {
   userId: UserId;
   accountId?: AccountId;
+  categoryId?: CategoryId;
   name: string;
   startDate: string;
   termMonths: number;
@@ -253,6 +254,7 @@ export type Recurring = {
 };
 
 export type Budget = {
+  id: BudgetId;
   userId: UserId;
   name: string;
   isDeleted: boolean;

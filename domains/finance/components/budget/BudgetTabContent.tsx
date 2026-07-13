@@ -226,7 +226,7 @@ export function BudgetTabContent() {
         <View style={styles.list}>
           {items.map((b) => {
             const isActive = active?._id === b._id;
-            const isOwn = b.userId === viewer?._id;
+            const isOwn = String(b.userId) === String(viewer?._id);
             return (
               <DataCard
                 key={b._id}

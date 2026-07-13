@@ -1,9 +1,18 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api } from '@/lib/convex/queries';
+import { useCurrentUserId } from '@/lib/auth';
+import { goalRepository } from '@/lib/repositories';
 
-import type { FinanceGoal, FinanceGoalProgress } from '../types/finance.types';
+import type { FinanceGoal } from '@/lib/types/finance';
+
+export type FinanceGoalProgress = {
+  goal?: FinanceGoal;
+  currentValue: number;
+  targetValue: number;
+  remainingValue: number;
+  percentComplete: number;
+  daysRemaining: number;
+};
 import { useFinanceScope } from './useFinanceScope';
 
 type FinanceGoalsQueryState = {
@@ -24,7 +33,7 @@ function buildGoalProgress(goal: FinanceGoal | null | undefined, currentValue = 
     };
   }
 
-  const targetValue = goal.targetValue;
+  const targetValue = goal.targetAmount;
   const remainingValue = Math.max(0, targetValue - currentValue);
   const percentComplete = targetValue > 0 ? (currentValue / targetValue) * 100 : 0;
 
@@ -51,9 +60,24 @@ function buildGoalProgress(goal: FinanceGoal | null | undefined, currentValue = 
  * Orchestration hook for finance goals.
  */
 export function useFinanceGoals(enabled = true) {
+  const userId = useCurrentUserId();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  const goals = useCachedQuery(api.finance.goals.listGoals, enabled ? {} : 'skip');
+  const [goals, setGoals] = useState<FinanceGoal[] | undefined>(undefined);
+
+  const load = useCallback(async () => {
+    if (!enabled || !userId) {
+      setGoals([]);
+      return;
+    }
+    const data = await goalRepository.list(userId);
+    setGoals(data);
+  }, [enabled, userId]);
+
+  useEffect(() => {
+    setGoals(undefined);
+    load();
+  }, [load]);
 
   const result = useMemo<FinanceGoalsQueryState>(
     () => ({

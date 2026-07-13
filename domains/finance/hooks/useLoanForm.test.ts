@@ -87,7 +87,7 @@ describe("useLoanForm startsNextMonth auto-default", () => {
     // loadForEditing should not contain a call to setStartsNextMonth
     // or setStartsNextMonthRaw.
     const loadForEditingMatch = content.match(
-      /const loadForEditing[\s\S]*?\};/,
+      /const loadForEditing\s*=\s*useCallback\([\s\S]*?\},\s*\[\s*\]\s*\)/,
     );
     expect(loadForEditingMatch).not.toBeNull();
     expect(loadForEditingMatch![0]).not.toMatch(

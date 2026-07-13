@@ -2,13 +2,14 @@ import { eq, and, desc } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeBudgets, syncMeta } from '@/lib/db/schema'
 import type { Budget } from '@/lib/types/finance'
-import type { BudgetId } from '@/lib/types/branded'
+import type { BudgetId, UserId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 
 function drizzleRowToBudget(row: typeof financeBudgets.$inferSelect): Budget {
   return {
+    id: (row.convexId ?? row.id) as BudgetId,
     userId: row.userId as Budget['userId'],
     name: row.name,
     isDeleted: row.isDeleted,
@@ -45,7 +46,7 @@ async function getById(id: string): Promise<Budget | null> {
 }
 
 async function create(
-  data: Omit<Budget, 'createdAt' | 'updatedAt'>,
+  data: Omit<Budget, 'createdAt' | 'updatedAt' | 'id'>,
 ): Promise<WriteResult<Budget>> {
   const db = await getDb()
   const now = Date.now()
@@ -62,6 +63,7 @@ async function create(
   })
 
   const budget: Budget = {
+    id: recordId as BudgetId,
     ...data,
     createdAt: now,
     updatedAt: now,

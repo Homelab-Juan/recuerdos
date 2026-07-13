@@ -1,16 +1,16 @@
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useViewer } from '@/shared/hooks/useViewer';
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id } from '@/lib/convex/queries';
+import { useCurrentUserId } from '@/lib/auth';
+import { loanRepository } from '@/lib/repositories';
+import type { AccountId, CategoryId, LoanId, UserId } from '@/lib/types/branded';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { isSamePaymentDay } from '@/convex/finance/loanMath';
 
 export type LoanRateType = 'fixed' | 'variable' | 'mixed';
 
 type LoanFormLoan = {
-  loanId: Id<'finance_loans'>;
+  loanId: LoanId;
   name: string;
   /**
    * The loan's original disbursed amount (set at creation, NEVER
@@ -29,9 +29,9 @@ type LoanFormLoan = {
   mixedFixedMonths?: number;
   initialRate: number;
   nextReviewDate?: string;
-  accountId?: Id<'finance_accounts'>;
-  categoryId?: Id<'finance_categories'>;
-  userId?: Id<'users'>;
+  accountId?: AccountId;
+  categoryId?: CategoryId;
+  userId?: UserId;
   /**
    * User-entered override of the prorated first installment. The
    * modal pre-fills this with the engine-computed TIN/365 × days
@@ -81,10 +81,10 @@ export type UseLoanFormReturn = {
   startsNextMonth: boolean;
   setStartsNextMonth: (v: boolean) => void;
   // shared
-  accountId: Id<'finance_accounts'> | undefined;
-  setAccountId: (v: Id<'finance_accounts'> | undefined) => void;
-  categoryId: Id<'finance_categories'> | undefined;
-  setCategoryId: (v: Id<'finance_categories'> | undefined) => void;
+  accountId: AccountId | undefined;
+  setAccountId: (v: AccountId | undefined) => void;
+  categoryId: CategoryId | undefined;
+  setCategoryId: (v: CategoryId | undefined) => void;
   // submit state
   error: string | null;
   isSubmitting: boolean;
@@ -112,16 +112,12 @@ const INITIAL = {
   remainingPrincipalImport: '',
   installmentsAlreadyPaid: '',
   startsNextMonth: false,
-  accountId: undefined as Id<'finance_accounts'> | undefined,
-  categoryId: undefined as Id<'finance_categories'> | undefined,
+  accountId: undefined as AccountId | undefined,
+  categoryId: undefined as CategoryId | undefined,
 };
 
 export function useLoanForm(): UseLoanFormReturn {
-  const createLoanMutation = useConvexMutation(api['finance/loans'].createLoan);
-  const updateLoanMutation = useConvexMutation(api['finance/loans'].updateLoan);
-  const deleteLoanMutation = useConvexMutation(api['finance/loans'].deleteLoan);
-  const viewer = useViewer();
-  const currentUserId = viewer?._id ?? null;
+  const currentUserId = useCurrentUserId();
 
   const [name, setName] = useState(INITIAL.name);
   const [principal, setPrincipal] = useState(INITIAL.principal);
@@ -138,13 +134,13 @@ export function useLoanForm(): UseLoanFormReturn {
   const [isImport, setIsImport] = useState(INITIAL.isImport);
   const [remainingPrincipalImport, setRemainingPrincipalImport] = useState(INITIAL.remainingPrincipalImport);
   const [installmentsAlreadyPaid, setInstallmentsAlreadyPaid] = useState(INITIAL.installmentsAlreadyPaid);
-  const [accountId, setAccountId] = useState<Id<'finance_accounts'> | undefined>(INITIAL.accountId);
-  const [categoryId, setCategoryId] = useState<Id<'finance_categories'> | undefined>(INITIAL.categoryId);
+  const [accountId, setAccountId] = useState<AccountId | undefined>(INITIAL.accountId);
+  const [categoryId, setCategoryId] = useState<CategoryId | undefined>(INITIAL.categoryId);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [editingLoanId, setEditingLoanId] = useState<Id<'finance_loans'> | null>(null);
-  const [editingLoanOwnerId, setEditingLoanOwnerId] = useState<Id<'users'> | null>(null);
+  const [editingLoanId, setEditingLoanId] = useState<LoanId | null>(null);
+  const [editingLoanOwnerId, setEditingLoanOwnerId] = useState<UserId | null>(null);
 
   const [startsNextMonth, setStartsNextMonthRaw] = useState(INITIAL.startsNextMonth);
   const hasTouchedStartsNextMonth = useRef(false);
@@ -153,11 +149,6 @@ export function useLoanForm(): UseLoanFormReturn {
     setStartsNextMonthRaw(v);
   }, []);
 
-  // Auto-default startsNextMonth to true when startDate and paymentDay
-  // are aligned (no proration) in create mode, unless the user has
-  // already manually toggled the Switch in this session. Uses the same
-  // helper as the engine so end-of-month edge cases (clamping, sentinel
-  // 0) are handled identically.
   useEffect(() => {
     if (editingLoanId !== null) return;
     if (hasProrating) return;
@@ -196,12 +187,6 @@ export function useLoanForm(): UseLoanFormReturn {
 
   const loadForEditing = useCallback((loan: LoanFormLoan) => {
     setName(loan.name);
-    // The form's principal field is pre-filled from the loan's
-    // ORIGINAL disbursement, not its current outstanding balance.
-    // Pre-filling with `remainingPrincipal` would silently
-    // corrupt `originalPrincipal` on the next save (the form
-    // would submit the current outstanding as if it were the
-    // disbursed amount).
     setPrincipal(String(loan.originalPrincipal));
     setStartDate(loan.startDate);
     setTermMonths(String(loan.termMonths));
@@ -229,7 +214,7 @@ export function useLoanForm(): UseLoanFormReturn {
     setIsDeleting(true);
     setError(null);
     try {
-      await deleteLoanMutation({ loanId: editingLoanId });
+      await loanRepository.softDelete(editingLoanId);
       resetForm();
       return true;
     } catch (err) {
@@ -238,7 +223,7 @@ export function useLoanForm(): UseLoanFormReturn {
     } finally {
       setIsDeleting(false);
     }
-  }, [deleteLoanMutation, editingLoanId, resetForm]);
+  }, [editingLoanId, resetForm]);
 
   const handleSubmit = useCallback(async (): Promise<boolean> => {
     const parsedPrincipal = Number.parseFloat(principal.replace(',', '.'));
@@ -273,9 +258,6 @@ export function useLoanForm(): UseLoanFormReturn {
         return false;
       }
     }
-    // Parse the optional first-installment override. Empty string
-    // means "no override" — the form will either let the engine
-    // decide (create) or clear the stored override (edit).
     const trimmedOverride = firstInstallmentOverride.trim();
     let parsedOverride: number | null | undefined;
     if (trimmedOverride === '') {
@@ -288,7 +270,6 @@ export function useLoanForm(): UseLoanFormReturn {
       }
       parsedOverride = n;
     }
-    // ── Import-mode validation ─────────────────────────────────
     if (isImport) {
       const parsedRemaining = Number.parseFloat(remainingPrincipalImport.replace(',', '.'));
       if (!Number.isFinite(parsedRemaining) || parsedRemaining <= 0) {
@@ -324,48 +305,52 @@ export function useLoanForm(): UseLoanFormReturn {
     setIsSubmitting(true);
     setError(null);
     try {
-      const baseArgs = {
-        name: name.trim(),
-        principal: parsedPrincipal,
-        startDate,
-        termMonths: parsedTerm,
-        paymentDay: parsedPaymentDay,
-        rateType,
-        initialRate: parsedRate,
-        accountId,
-        categoryId,
-        ...(rateType === 'mixed' && parsedMixed !== undefined ? { mixedFixedMonths: parsedMixed } : {}),
-        // On create: only send the field when the user typed a value.
-        // On edit: always send (null when blank clears, number when set).
-        ...(editingLoanId
-          ? { firstInstallmentOverride: parsedOverride }
-          : parsedOverride !== undefined
-            ? { firstInstallmentOverride: parsedOverride }
-            : {}),
-        ...(hasProrating ? { hasProrating: true } : {}),
-        ...(!editingLoanId && startsNextMonth ? { startsNextMonth: true } : {}),
-        // Import-mode fields (only on create, never on edit).
-        ...(!editingLoanId && isImport
-          ? {
-              isImport: true,
-              remainingPrincipalImport: Number.parseFloat(
-                remainingPrincipalImport.replace(',', '.'),
-              ),
-              ...(installmentsAlreadyPaid.trim() !== ''
-                ? {
-                    installmentsAlreadyPaid: Number.parseInt(
-                      installmentsAlreadyPaid,
-                      10,
-                    ),
-                  }
-                : {}),
-            }
-          : {}),
-      };
       if (editingLoanId) {
-        await updateLoanMutation({ loanId: editingLoanId, ...baseArgs });
+        await loanRepository.update(editingLoanId, {
+          name: name.trim(),
+          originalPrincipal: parsedPrincipal,
+          startDate,
+          termMonths: parsedTerm,
+          paymentDay: parsedPaymentDay,
+          rateType,
+          initialRate: parsedRate,
+          accountId,
+          categoryId,
+          ...(rateType === 'mixed' && parsedMixed !== undefined ? { mixedFixedMonths: parsedMixed } : {}),
+          firstInstallmentOverride: parsedOverride ?? undefined,
+          ...(hasProrating ? { hasProrating: true } : {}),
+        });
       } else {
-        await createLoanMutation(baseArgs);
+        await loanRepository.create({
+          userId: currentUserId!,
+          name: name.trim(),
+          accountId,
+          principal: parsedPrincipal,
+          startDate,
+          termMonths: parsedTerm,
+          paymentDay: parsedPaymentDay,
+          rateType,
+          initialRate: parsedRate,
+          ...(rateType === 'mixed' && parsedMixed !== undefined ? { mixedFixedMonths: parsedMixed } : {}),
+          ...(parsedOverride !== undefined && parsedOverride !== null ? { firstInstallmentOverride: parsedOverride } : {}),
+          ...(hasProrating ? { hasProrating: true } : {}),
+          ...(isImport
+            ? {
+                isImport: true,
+                remainingPrincipalImport: Number.parseFloat(
+                  remainingPrincipalImport.replace(',', '.'),
+                ),
+                ...(installmentsAlreadyPaid.trim() !== ''
+                  ? {
+                      installmentsAlreadyPaid: Number.parseInt(
+                        installmentsAlreadyPaid,
+                        10,
+                      ),
+                    }
+                  : {}),
+              }
+            : {}),
+        });
       }
       resetForm();
       return true;
@@ -376,8 +361,7 @@ export function useLoanForm(): UseLoanFormReturn {
       setIsSubmitting(false);
     }
   }, [
-    createLoanMutation,
-    updateLoanMutation,
+    currentUserId,
     name,
     principal,
     startDate,
