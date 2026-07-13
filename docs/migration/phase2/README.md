@@ -10,7 +10,7 @@
 
 ## Block B — Health (tasks 06–10)
 
-- [ ] Task 06 — Health domain types + Drizzle schema + migration
+- [x] Task 06 — Health domain types + Drizzle schema + migration
 - [ ] Task 07 — Health repositories (trackers + events + dashboard query)
 - [ ] Task 08 — Expand Convex sync endpoints for health tables
 - [ ] Task 09 — Migrate `useHealthDashboard` + `useHealthSettings`
