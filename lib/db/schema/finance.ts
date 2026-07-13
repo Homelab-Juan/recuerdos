@@ -91,6 +91,11 @@ export const financeMonthlySummaries = sqliteTable("finance_monthly_summaries", 
   expense: real("expense").notNull().default(0),
   creditExpense: real("credit_expense").notNull().default(0),
   netBalance: real("net_balance").notNull().default(0),
+  categoryTotals: text("category_totals", { mode: "json" }),
+  accountMovements: text("account_movements", { mode: "json" }),
+  loanPayments: text("loan_payments", { mode: "json" }),
+  savingContributions: text("saving_contributions", { mode: "json" }),
+  recurringTransactions: text("recurring_transactions", { mode: "json" }),
   updatedAt: integer("updated_at").notNull(),
 });
 

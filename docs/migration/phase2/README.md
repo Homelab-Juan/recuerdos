@@ -25,7 +25,7 @@
 - [x] Task 15 — Create recurring repository
 - [x] Task 16 — Create budget + budget rules repositories
 - [x] Task 17 — Create goal + saving repositories
-- [ ] Task 18 — Complete `triggers.ts` parity (JSON fields in monthly summaries)
+- [x] Task 18 — Complete `triggers.ts` parity (JSON fields in monthly summaries)
 - [ ] Task 19 — Expand Convex sync endpoints for remaining finance tables
 - [ ] Task 20 — Migrate finance hooks: stores, categories, forms
 - [ ] Task 21 — Migrate finance hooks: loans, recurring, budgets, goals
