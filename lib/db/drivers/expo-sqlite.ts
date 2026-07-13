@@ -16,18 +16,22 @@ function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
       continue
     }
     const statements = sql.split('--> statement-breakpoint').map((s) => s.trim()).filter(Boolean)
+    let skipped = 0
     for (const stmt of statements) {
       try {
         sqlite.execSync(stmt)
       } catch (e) {
         const msg = String(e)
         if (msg.includes('already exists') || msg.includes('duplicate column name')) {
-          console.warn(`[db] ${entry.tag}: skipping — ${msg}`)
+          skipped++
         } else {
           console.error(`[db] migration ${entry.tag} failed:`, e)
           throw e
         }
       }
+    }
+    if (skipped > 0) {
+      console.log(`[db] ${entry.tag}: ${skipped} statement(s) skipped (already applied)`)
     }
   }
 }
