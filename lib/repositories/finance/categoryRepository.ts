@@ -9,6 +9,7 @@ import { enqueueWrite } from '@/lib/sync/queue'
 
 function drizzleRowToCategory(row: typeof financeCategories.$inferSelect): Category {
   return {
+    id: row.convexId as Category['id'],
     userId: row.userId as Category['userId'],
     name: row.name,
     isDeleted: row.isDeleted,
@@ -51,7 +52,7 @@ async function getById(id: string): Promise<Category | null> {
 }
 
 async function create(
-  data: Omit<Category, 'createdAt' | 'updatedAt'>,
+  data: Omit<Category, 'createdAt' | 'updatedAt' | 'id'>,
 ): Promise<WriteResult<Category>> {
   const db = await getDb()
   const now = Date.now()
@@ -66,6 +67,7 @@ async function create(
 
   const category: Category = {
     ...data,
+    id: recordId as Category['id'],
     createdAt: now,
     updatedAt: now,
   }
@@ -77,12 +79,12 @@ async function create(
     payload: category as unknown as Record<string, unknown>,
   })
 
-  return { data: category, queued: true }
+  return { data: category, queued: true, recordId }
 }
 
 async function update(
   id: string,
-  data: Partial<Omit<Category, 'createdAt' | 'updatedAt'>>,
+  data: Partial<Omit<Category, 'createdAt' | 'updatedAt' | 'id'>>,
 ): Promise<WriteResult<Category>> {
   const db = await getDb()
   const now = Date.now()

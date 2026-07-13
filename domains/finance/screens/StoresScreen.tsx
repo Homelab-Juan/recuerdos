@@ -5,7 +5,7 @@ import { Screen } from '@/shared/ui/layout';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
-import type { Id } from '@/lib/convex/queries';
+import type { StoreId, UserId } from '@/lib/types/branded';
 import { StoreList, type StoreListRow } from '../components';
 import { ShareEntitySheet, StoreFormModal } from '../components/forms';
 import { useStoreForm, useStores } from '../hooks';
@@ -16,7 +16,7 @@ export function StoresScreen() {
   const currentUserId = viewer?._id ?? null;
   const [showStoreModal, setShowStoreModal] = useState(false);
   const [shareTarget, setShareTarget] = useState<StoreListRow | null>(null);
-  const storeForm = useStoreForm(currentUserId);
+  const storeForm = useStoreForm();
 
   const storeRows: StoreListRow[] = stores.map((store: any) => ({
     id: store.id,
@@ -31,9 +31,9 @@ export function StoresScreen() {
 
   const openEditStoreModal = (store: StoreListRow) => {
     storeForm.loadForEditing({
-      storeId: store.id as Id<'finance_stores'>,
+      storeId: store.id as StoreId,
       name: store.name,
-      userId: store.userId as Id<'users'> | undefined,
+      userId: store.userId as UserId | undefined,
     });
     setShowStoreModal(true);
   };

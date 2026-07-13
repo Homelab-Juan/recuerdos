@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 
-import type { Id } from '@/lib/convex/queries';
+import type { CategoryId } from '@/lib/types/branded';
 import { ColorPickerField } from '@/shared/ui/components/sheets/ColorPickerField';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
@@ -14,9 +14,9 @@ import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import type { UseCategoryFormReturn } from '../../hooks/useCategoryForm';
 
 type CategoryOption = {
-  id: Id<'finance_categories'>;
+  id: string;
   name: string;
-  parentIds?: Id<'finance_categories'>[];
+  parentIds?: string[];
   color?: string;
   depth?: number;
 };
@@ -26,9 +26,9 @@ type CategoryFormModalProps = {
   onClose: () => void;
   form: UseCategoryFormReturn;
   parentOptions: CategoryOption[];
-  onEditSubcategory?: (categoryId: Id<'finance_categories'>) => void;
+  onEditSubcategory?: (categoryId: CategoryId) => void;
   onAddSubcategory?: () => void;
-  onSaved?: (category: { id: Id<'finance_categories'>; name: string }) => void;
+  onSaved?: (category: { id: string; name: string }) => void;
 };
 
 export function CategoryFormModal({ visible, onClose, form, parentOptions, onEditSubcategory, onAddSubcategory, onSaved }: CategoryFormModalProps) {
@@ -53,8 +53,8 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
   };
 
   const selectedParentId = form.parentIds[0] ?? null;
-  const handleParentChange = (id: Id<'finance_categories'> | null) => {
-    form.setParentIds(id ? [id] : []);
+  const handleParentChange = (id: string | null) => {
+    form.setParentIds(id ? [id as CategoryId] : []);
   };
 
   const [showParentPicker, setShowParentPicker] = useState(false);
@@ -135,7 +135,7 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
               onClear={() => form.setParentIds([])}
             />
           </SheetSection>
-          <PickerSheet<Id<'finance_categories'>>
+          <PickerSheet<string>
             visible={showParentPicker}
             searchable
             onClose={() => setShowParentPicker(false)}
@@ -156,7 +156,7 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
             {subcategories.map((sub) => (
               <Pressable
                 key={sub.id}
-                onPress={() => onEditSubcategory?.(sub.id)}
+                onPress={() => onEditSubcategory?.(sub.id as CategoryId)}
                 style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
               >
                 <ThemedCard style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 10 }}>

@@ -10,4 +10,5 @@ export interface ListOptions {
 export interface WriteResult<T> {
   data: T
   queued: boolean
+  recordId?: string
 }

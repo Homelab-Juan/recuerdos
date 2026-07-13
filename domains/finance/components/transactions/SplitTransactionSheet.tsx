@@ -1,5 +1,5 @@
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
-import { useViewer } from '@/shared/hooks/useViewer';
+
 import { t } from "@/i18n";
 import { type Id } from "@/lib/convex/queries";
 import { Body, Button, Input } from "@/shared/ui/components";
@@ -107,8 +107,7 @@ export function SplitTransactionSheet({
   const { colors } = useTheme();
 
   // ── Inline category creation ──────────────────────────────────────
-  const viewer = useViewer();
-  const categoryForm = useCategoryForm(viewer?._id ?? null);
+  const categoryForm = useCategoryForm();
   const categoryBaseOptions = React.useMemo(
     () => parentCategories.map((c) => ({ value: c.id, label: c.name, depth: c.depth, leadingDotColor: c.color })),
     [parentCategories],
@@ -151,14 +150,14 @@ export function SplitTransactionSheet({
   }, []);
 
   const handleCategorySaved = React.useCallback(
-    (item: { id: Id<'finance_categories'>; name: string }) => {
+    (item: { id: string; name: string }) => {
       categoryJustSavedRef.current = true;
-      const newOpt = { value: item.id, label: item.name, depth: 0 };
+      const newOpt = { value: item.id as Id<'finance_categories'>, label: item.name, depth: 0 };
       setCategoryExtraOptions((prev) => [...prev, newOpt]);
       const lineKey = pendingLineKeyRef.current;
       if (lineKey) {
         setDrafts((prev) =>
-          prev.map((d) => (d.key === lineKey ? { ...d, categoryId: item.id } : d)),
+          prev.map((d) => (d.key === lineKey ? { ...d, categoryId: item.id as Id<'finance_categories'> } : d)),
         );
       }
       setShowCategoryForm(false);

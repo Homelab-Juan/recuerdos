@@ -81,6 +81,7 @@ export type Account = {
 };
 
 export type Category = {
+  id: CategoryId;
   userId: UserId;
   name: string;
   parentIds?: CategoryId[];
@@ -159,6 +160,7 @@ export type RecurringFrequency =
   | "intervalYears";
 
 export type Store = {
+  id: StoreId;
   userId: UserId;
   name: string;
   isDeleted: boolean;

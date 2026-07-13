@@ -9,6 +9,7 @@ import { enqueueWrite } from '@/lib/sync/queue'
 
 function drizzleRowToStore(row: typeof financeStores.$inferSelect): Store {
   return {
+    id: row.convexId as Store['id'],
     userId: row.userId as Store['userId'],
     name: row.name,
     isDeleted: row.isDeleted,
@@ -45,7 +46,7 @@ async function getById(id: string): Promise<Store | null> {
 }
 
 async function create(
-  data: Omit<Store, 'createdAt' | 'updatedAt'>,
+  data: Omit<Store, 'createdAt' | 'updatedAt' | 'id'>,
 ): Promise<WriteResult<Store>> {
   const db = await getDb()
   const now = Date.now()
@@ -60,6 +61,7 @@ async function create(
 
   const store: Store = {
     ...data,
+    id: recordId as Store['id'],
     createdAt: now,
     updatedAt: now,
   }
@@ -71,12 +73,12 @@ async function create(
     payload: store as unknown as Record<string, unknown>,
   })
 
-  return { data: store, queued: true }
+  return { data: store, queued: true, recordId }
 }
 
 async function update(
   id: string,
-  data: Partial<Omit<Store, 'createdAt' | 'updatedAt'>>,
+  data: Partial<Omit<Store, 'createdAt' | 'updatedAt' | 'id'>>,
 ): Promise<WriteResult<Store>> {
   const db = await getDb()
   const now = Date.now()

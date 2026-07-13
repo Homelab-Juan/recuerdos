@@ -8,7 +8,6 @@ import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useTheme } from '@/shared/ui/theme';
-import { useViewer } from '@/shared/hooks/useViewer';
 import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
 import type { Id } from '@/convex/_generated/dataModel';
 import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
@@ -154,8 +153,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   const showDelete = form.isEditing && form.isOwned;
 
   // ── Inline category creation ──────────────────────────────────────
-  const viewer = useViewer();
-  const categoryForm = useCategoryForm(viewer?._id ?? null);
+  const categoryForm = useCategoryForm();
   const [categoryExtraOptions, setCategoryExtraOptions] = useState<
     { value: Id<'finance_categories'>; label: string; depth: number }[]
   >([]);
@@ -203,9 +201,9 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   }, []);
 
   const handleCategorySaved = useCallback(
-    (item: { id: Id<'finance_categories'>; name: string }) => {
+    (item: { id: string; name: string }) => {
       categoryJustSavedRef.current = true;
-      setCategoryExtraOptions((prev) => [...prev, { value: item.id, label: item.name, depth: 0 }]);
+      setCategoryExtraOptions((prev) => [...prev, { value: item.id as Id<'finance_categories'>, label: item.name, depth: 0 }]);
       form.setCategoryId(item.id as any);
       setShowCategoryForm(false);
     },

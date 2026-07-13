@@ -1,4 +1,3 @@
-import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from "@/i18n";
 import type { Id } from "@/lib/convex/queries";
 import { Body, Input } from "@/shared/ui/components";
@@ -76,8 +75,7 @@ export function BudgetRuleFormModal({
   );
 
   // ── Inline category creation ──────────────────────────────────────
-  const viewer = useViewer();
-  const categoryForm = useCategoryForm(viewer?._id ?? null);
+  const categoryForm = useCategoryForm();
   const [categoryExtraOptions, setCategoryExtraOptions] = React.useState<
     { value: Id<'finance_categories'>; label: string; depth: number }[]
   >([]);
@@ -118,10 +116,10 @@ export function BudgetRuleFormModal({
   }, []);
 
   const handleCategorySaved = React.useCallback(
-    (item: { id: Id<'finance_categories'>; name: string }) => {
+    (item: { id: string; name: string }) => {
       categoryJustSavedRef.current = true;
-      setCategoryExtraOptions((prev) => [...prev, { value: item.id, label: item.name, depth: 0 }]);
-      (form as UseBudgetRuleFormReturn).setCategoryId(item.id);
+      setCategoryExtraOptions((prev) => [...prev, { value: item.id as Id<'finance_categories'>, label: item.name, depth: 0 }]);
+      (form as UseBudgetRuleFormReturn).setCategoryId(item.id as Id<'finance_categories'>);
       setShowCategoryForm(false);
     },
     [form],

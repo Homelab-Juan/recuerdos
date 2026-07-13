@@ -27,7 +27,7 @@
 - [x] Task 17 — Create goal + saving repositories
 - [x] Task 18 — Complete `triggers.ts` parity (JSON fields in monthly summaries)
 - [x] Task 19 — Expand Convex sync endpoints for remaining finance tables
-- [ ] Task 20 — Migrate finance hooks: stores, categories, forms
+- [x] Task 20 — Migrate finance hooks: stores, categories, forms
 - [ ] Task 21 — Migrate finance hooks: loans, recurring, budgets, goals
 
 ## Block D — Sync infrastructure improvements (tasks 22–25)

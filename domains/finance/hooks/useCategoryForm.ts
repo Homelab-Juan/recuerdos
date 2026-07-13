@@ -1,44 +1,23 @@
 import { useCallback, useState } from 'react';
 
-import { useConvexMutation } from '@/lib/convex/mutations';
+import { useCurrentUserId } from '@/lib/auth';
+import { categoryRepository } from '@/lib/repositories/finance/categoryRepository';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
-import { api, type Id } from '@/lib/convex/queries';
-
-// TODO(data-model): migrate parentIds: Id[] → parentId?: Id<"finance_categories">.
-// See follow-up ticket (full call-site list in
-// docs/implementation/finance-sheet-redesign.md §5). The business rule is
-// "one parent per category"; the array is incidental. Until the migration
-// lands, the editor constrains parentIds to length ≤ 1 via the UI, and the
-// CategoryFormModal binds a single-select ChipGroup to parentIds[0].
-//
-// Call sites that need to change in the migration:
-// - convex/schema.ts (finance_categories table)
-// - convex/finance/categories.ts (mutations + readCategoryData + wouldCreateCycle)
-// - convex/finance/visibility.ts (defensive parentIds iteration)
-// - convex/finance/sharedVisibility.ts (listCategoriesByParentId filter)
-// - convex/finance/shareTraversal.ts (listCategoriesByParentId filter)
-// - convex/finance/transactionHelpers.ts (isLeafCategory)
-// - convex/finance/dashboard.ts (defensive parentIds iteration)
-// - convex/finance/budgetEngine.ts (already collapses to [0])
-// - convex/finance/migrateToGoals.ts (seed path)
-// - convex/finance/migrations.ts (historical context; was parentId → parentIds[])
-// - domains/finance/hooks/useCategoryForm.ts (this file; remove TODO + array type)
-// - domains/finance/components/forms/CategoryFormModal.tsx (drop the [0] shim)
-// - domains/finance/components/transactions/CategoryTransactionsModal.tsx (descendant BFS)
+import type { CategoryId, UserId } from '@/lib/types/branded';
 
 type CategoryFormData = {
-  categoryId: Id<'finance_categories'>;
+  categoryId: CategoryId;
   name: string;
-  parentIds?: Id<'finance_categories'>[];
+  parentIds?: CategoryId[];
   color?: string;
-  userId?: Id<'users'>;
+  userId?: UserId;
 };
 
 export type UseCategoryFormReturn = {
   name: string;
   setName: (value: string) => void;
-  parentIds: Id<'finance_categories'>[];
-  setParentIds: (value: Id<'finance_categories'>[]) => void;
+  parentIds: CategoryId[];
+  setParentIds: (value: CategoryId[]) => void;
   color: string | undefined;
   setColor: (value: string | undefined) => void;
   error: string | null;
@@ -46,31 +25,29 @@ export type UseCategoryFormReturn = {
   isDeleting: boolean;
   isEditing: boolean;
   isOwned: boolean;
-  editingCategoryId: Id<'finance_categories'> | null;
+  editingCategoryId: CategoryId | null;
   resetForm: () => void;
   loadForEditing: (category: CategoryFormData) => void;
-  handleSubmit: () => Promise<{ id: Id<'finance_categories'> } | false | null>;
+  handleSubmit: () => Promise<{ id: CategoryId } | false | null>;
   handleDelete: () => Promise<boolean>;
 };
 
 const INITIAL_STATE = {
   name: '',
-  parentIds: [] as Id<'finance_categories'>[],
+  parentIds: [] as CategoryId[],
   color: undefined as string | undefined,
 };
 
-export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategoryFormReturn {
-  const createCategoryMutation = useConvexMutation(api['finance/categories'].createCategory);
-  const updateCategoryMutation = useConvexMutation(api['finance/categories'].updateCategory);
-  const deleteCategoryMutation = useConvexMutation(api['finance/categories'].deleteCategory);
+export function useCategoryForm(): UseCategoryFormReturn {
+  const currentUserId = useCurrentUserId();
   const [name, setName] = useState(INITIAL_STATE.name);
-  const [parentIds, setParentIds] = useState<Id<'finance_categories'>[]>(INITIAL_STATE.parentIds);
+  const [parentIds, setParentIds] = useState<CategoryId[]>(INITIAL_STATE.parentIds);
   const [color, setColor] = useState<string | undefined>(INITIAL_STATE.color);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [editingCategoryId, setEditingCategoryId] = useState<Id<'finance_categories'> | null>(null);
-  const [editingCategoryOwnerId, setEditingCategoryOwnerId] = useState<Id<'users'> | null>(null);
+  const [editingCategoryId, setEditingCategoryId] = useState<CategoryId | null>(null);
+  const [editingCategoryOwnerId, setEditingCategoryOwnerId] = useState<UserId | null>(null);
 
   const resetForm = useCallback(() => {
     setName(INITIAL_STATE.name);
@@ -104,37 +81,38 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
 
     try {
       if (editingCategoryId) {
-        await updateCategoryMutation({
-          categoryId: editingCategoryId,
+        await categoryRepository.update(editingCategoryId, {
           name: name.trim(),
-          parentIds: parentIds.length > 0 ? parentIds : null,
-          color: color ?? null,
+          parentIds: parentIds.length > 0 ? parentIds : undefined,
+          color: color ?? undefined,
         });
         resetForm();
         return { id: editingCategoryId };
       }
 
-      const result = await createCategoryMutation({
+      const result = await categoryRepository.create({
+        userId: currentUserId!,
         name: name.trim(),
-        ...(parentIds.length > 0 ? { parentIds } : {}),
-        ...(color ? { color } : {}),
-      }) as { id: Id<'finance_categories'> };
+        parentIds: parentIds.length > 0 ? parentIds : undefined,
+        color: color ?? undefined,
+        isDeleted: false,
+      });
       resetForm();
-      return result;
+      return { id: result.recordId as CategoryId };
     } catch (err) {
       setError(resolveErrorMessage(err));
       return null;
     } finally {
       setIsSubmitting(false);
     }
-  }, [createCategoryMutation, editingCategoryId, name, parentIds, color, resetForm, updateCategoryMutation]);
+  }, [currentUserId, editingCategoryId, name, parentIds, color, resetForm]);
 
   const handleDelete = useCallback(async () => {
     if (!editingCategoryId) return false;
     setIsDeleting(true);
     setError(null);
     try {
-      await deleteCategoryMutation({ categoryId: editingCategoryId });
+      await categoryRepository.softDelete(editingCategoryId);
       resetForm();
       return true;
     } catch (err) {
@@ -143,7 +121,7 @@ export function useCategoryForm(currentUserId?: Id<'users'> | null): UseCategory
     } finally {
       setIsDeleting(false);
     }
-  }, [deleteCategoryMutation, editingCategoryId, resetForm]);
+  }, [editingCategoryId, resetForm]);
 
   return {
     name,

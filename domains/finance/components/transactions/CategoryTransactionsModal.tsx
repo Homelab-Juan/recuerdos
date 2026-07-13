@@ -48,7 +48,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
 
   const { stores } = useStores();
   const storeList = useMemo(
-    () => stores.map((s) => ({ id: s.id, name: s.name })),
+    () => stores.map((s) => ({ id: s.id as unknown as Id<'finance_stores'>, name: s.name })),
     [stores],
   );
   const form = useTransactionForm(accountList, parentCategoriesForSelector, storeList);
