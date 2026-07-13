@@ -112,7 +112,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const openWeightEditor = (id: string) => {
     const item = (weightHistory ?? []).find((entry) => String(entry.eventId) === id);
     if (!item) return;
-    setEditingWeight({ id: item.eventId, dayKey: item.dayKey, weight: String(item.weight), note: item.note ?? '' });
+    setEditingWeight({ id: item.eventId as Id<'health_events'>, dayKey: item.dayKey, weight: String(item.weight), note: item.note ?? '' });
   };
 
   const openMeasurementsEditor = (id: string) => {
@@ -120,14 +120,14 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
     if (!item) return;
     const values = Object.fromEntries(Object.entries(item.values).map(([key, value]) => [key, String(value)]));
     const fields = Array.from(new Set([...(setup?.measurementFields ?? []), ...Object.keys(item.values)]));
-    setEditingMeasurements({ id: item.eventId, dayKey: item.dayKey, values, note: item.note ?? '', fields });
+    setEditingMeasurements({ id: item.eventId as Id<'health_events'>, dayKey: item.dayKey, values, note: item.note ?? '', fields });
   };
 
   const openHealthMeasurementEditor = (id: string) => {
     const item = (healthMeasurementHistory ?? []).find((entry) => String(entry.eventId) === id);
     if (!item) return;
     const values = Object.fromEntries(Object.entries(item.values).map(([key, value]) => [key, String(value ?? '')]));
-    setEditingHealthMeasurement({ id: item.eventId, type: item.type, occurredAt: item.occurredAt, values, note: item.note ?? '' });
+    setEditingHealthMeasurement({ id: item.eventId as Id<'health_events'>, type: item.type, occurredAt: item.occurredAt, values, note: item.note ?? '' });
   };
 
   if (!setup) {
@@ -180,7 +180,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           onPressDelete={(id) => onConfirmDelete(() => {
             const item = (weightHistory ?? []).find((entry) => String(entry.eventId) === id);
             if (!item) return;
-            void deleteHistoryEntry({ eventId: item.eventId });
+            void deleteHistoryEntry({ eventId: item.eventId as Id<'health_events'> });
           })}
           editLabel={t('common.edit')}
           deleteLabel={t('common.delete')}
@@ -198,7 +198,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           onPressDelete={(id) => onConfirmDelete(() => {
             const item = (measurementHistory ?? []).find((entry) => String(entry.eventId) === id);
             if (!item) return;
-            void deleteHistoryEntry({ eventId: item.eventId });
+            void deleteHistoryEntry({ eventId: item.eventId as Id<'health_events'> });
           })}
           editLabel={t('common.edit')}
           deleteLabel={t('common.delete')}
@@ -216,7 +216,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           onPressDelete={(id) => onConfirmDelete(() => {
             const item = (healthMeasurementHistory ?? []).find((entry) => String(entry.eventId) === id);
             if (!item) return;
-            void deleteHealthMeasurement({ eventId: item.eventId });
+            void deleteHealthMeasurement({ eventId: item.eventId as Id<'health_events'> });
           })}
           editLabel={t('common.edit')}
           deleteLabel={t('common.delete')}
@@ -244,7 +244,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
               onPressEditCycle={(injectionEventId) => {
                 const selected = (injectionCycles ?? []).find((item) => String(item.injection._id) === injectionEventId);
                 if (!selected) return;
-                setEditingInjection({ id: selected.injection._id, dayKey: selected.injection.dayKey, medication: selected.injection.medication, doseMg: String(selected.injection.doseMg), site: selected.injection.site });
+                setEditingInjection({ id: selected.injection._id as Id<'health_events'>, dayKey: selected.injection.dayKey, medication: selected.injection.medication, doseMg: String(selected.injection.doseMg), site: selected.injection.site });
               }}
             />
           ))

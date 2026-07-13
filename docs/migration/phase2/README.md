@@ -14,7 +14,7 @@
 - [x] Task 07 — Health repositories (trackers + events + dashboard query)
 - [x] Task 08 — Expand Convex sync endpoints for health tables
 - [x] Task 09 — Migrate `useHealthDashboard` + `useHealthSettings`
-- [ ] Task 10 — Migrate `useHealthTimeline` + `useInjectionCycle`
+- [x] Task 10 — Migrate `useHealthTimeline` + `useInjectionCycle`
 
 ## Block C — Finance remaining (tasks 11–21)
 
