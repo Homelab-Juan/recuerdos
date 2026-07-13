@@ -1,4 +1,4 @@
-import { eq, and, asc, sql } from 'drizzle-orm'
+import { eq, and, asc, desc, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { healthTrackers, healthEvents, healthTrackerItems } from '@/lib/db/schema'
 import type { HealthTracker, HealthEvent, HealthTrackerItem, TrackerType } from '@/lib/types/health'
@@ -226,7 +226,7 @@ export async function getDashboardData(userId: string, dayKey: string): Promise<
       sql`${healthEvents.parentEventId} is null`,
       sql`${healthEvents.deletedAt} is null`,
     ))
-    .orderBy(asc(healthEvents.occurredAt))
+    .orderBy(desc(healthEvents.occurredAt))
     .limit(1)
     .all()
 

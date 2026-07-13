@@ -543,10 +543,7 @@ export function useHealthDashboard() {
     const tracker = trackers.find((t) => t.type === 'measurement');
     if (!tracker) return;
 
-    const date = new Date(payload.occurredAt);
-    const dayKey = date.getUTCFullYear() +
-      String(date.getUTCMonth() + 1).padStart(2, '0') +
-      String(date.getUTCDate()).padStart(2, '0');
+    const dayKey = toDayKey(new Date(payload.occurredAt));
 
     await eventRepository.create({
       userId,

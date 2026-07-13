@@ -74,7 +74,7 @@ export function useHealthSettings() {
     if (!userId) { setSetup(undefined); return; }
     let cancelled = false;
 
-    trackerRepository.list(userId, { enabled: true }).then((trackers) => {
+    trackerRepository.list(userId, { enabled: true }).then(async (trackers) => {
       if (cancelled) return;
 
       const weightTracker = trackers.find((t) => t.type === 'weight');
@@ -83,9 +83,17 @@ export function useHealthSettings() {
       const medicationTracker = trackers.find((t) => t.type === 'medication');
       const measurementTracker = trackers.find((t) => t.type === 'measurement');
 
-      const latestWeightData: Record<string, unknown> = {};
-      const currentWeightVal =
-        typeof latestWeightData.weight === 'number' ? latestWeightData.weight : undefined;
+      let currentWeightVal: number | undefined;
+      if (weightTracker) {
+        const weightEvents = await eventRepository.listByTracker(userId, weightTracker.id, { limit: 1 });
+        const latestWeightEvent = weightEvents.find((e) => {
+          const d = (e.data ?? {}) as unknown as Record<string, unknown>;
+          return d.entryType === 'weight' && typeof d.weight === 'number';
+        });
+        const latestWeightData = (latestWeightEvent?.data ?? {}) as unknown as Record<string, unknown>;
+        currentWeightVal =
+          typeof latestWeightData.weight === 'number' ? latestWeightData.weight : undefined;
+      }
 
       const medicationConfig = (medicationTracker?.config ?? {}) as Record<string, unknown>;
       const selectedMedication = coerceMedication(
@@ -182,14 +190,15 @@ export function useHealthSettings() {
       const now = Date.now();
       const startDayKey = todayKey;
 
-      let weightTracker: import('@/lib/types/health').HealthTracker | undefined = await trackerRepository.list(userId).then((t) => t.find((tr) => tr.type === 'weight'));
+      const allTrackers = await trackerRepository.list(userId);
+
+      const findTracker = (type: import('@/lib/types/health').TrackerType) =>
+        allTrackers.find((t) => t.type === type);
+
+      let weightTracker = findTracker('weight');
       if (!weightTracker) {
         const result = await trackerRepository.create({
-          userId,
-          type: 'weight',
-          name: 'Weight',
-          enabled: true,
-          sortOrder: 0,
+          userId, type: 'weight', name: 'Weight', enabled: true, sortOrder: 0,
           config: { unit: 'kg' },
         });
         weightTracker = result.data;
@@ -200,99 +209,68 @@ export function useHealthSettings() {
         });
       }
 
-      let stepsTracker = await trackerRepository.list(userId).then((t) => t.find((tr) => tr.type === 'steps'));
+      const stepsTracker = findTracker('steps');
       if (!stepsTracker) {
         await trackerRepository.create({
-          userId,
-          type: 'steps',
-          name: 'Steps',
-          enabled: true,
-          sortOrder: 1,
+          userId, type: 'steps', name: 'Steps', enabled: true, sortOrder: 1,
           config: { defaultDailyGoalSteps: 10000 },
         });
       } else {
         const rawStepsConfig = (stepsTracker.config ?? {}) as Record<string, unknown>;
         const existingDefault = typeof rawStepsConfig.defaultDailyGoalSteps === 'number'
-          ? rawStepsConfig.defaultDailyGoalSteps
-          : 10000;
+          ? rawStepsConfig.defaultDailyGoalSteps : 10000;
         await trackerRepository.update(stepsTracker.id, {
           enabled: true,
           config: { ...rawStepsConfig, defaultDailyGoalSteps: existingDefault },
         });
       }
 
-      let caloriesTracker: import('@/lib/types/health').HealthTracker | undefined = await trackerRepository.list(userId).then((t) => t.find((tr) => tr.type === 'calories'));
+      const caloriesTracker = findTracker('calories');
       if (!caloriesTracker) {
-        const caloriesResult = await trackerRepository.create({
-          userId,
-          type: 'calories',
-          name: 'Calories',
-          enabled: parsedDailyCaloriesGoal !== null,
-          sortOrder: 2,
+        await trackerRepository.create({
+          userId, type: 'calories', name: 'Calories',
+          enabled: parsedDailyCaloriesGoal !== null, sortOrder: 2,
           config: parsedDailyCaloriesGoal !== null
             ? { goalDaily: parsedDailyCaloriesGoal, goalDailyCalories: parsedDailyCaloriesGoal }
             : {},
         });
-        caloriesTracker = caloriesResult.data;
       } else {
         const existingCaloriesConfig = (caloriesTracker.config ?? {}) as Record<string, unknown>;
         const existingDailyGoalCaloriesRaw =
           typeof existingCaloriesConfig.goalDailyCalories === 'number'
             ? existingCaloriesConfig.goalDailyCalories
             : typeof existingCaloriesConfig.goalDaily === 'number'
-              ? existingCaloriesConfig.goalDaily
-              : undefined;
+              ? existingCaloriesConfig.goalDaily : undefined;
         const normalizedDailyGoalCalories =
-          parsedDailyCaloriesGoal === null
-            ? undefined
-            : parsedDailyCaloriesGoal !== undefined
-              ? Math.round(parsedDailyCaloriesGoal)
-              : typeof existingDailyGoalCaloriesRaw === 'number' && existingDailyGoalCaloriesRaw > 0
-                ? Math.round(existingDailyGoalCaloriesRaw)
-                : undefined;
+          parsedDailyCaloriesGoal === null ? undefined
+            : parsedDailyCaloriesGoal !== undefined ? Math.round(parsedDailyCaloriesGoal)
+            : typeof existingDailyGoalCaloriesRaw === 'number' && existingDailyGoalCaloriesRaw > 0
+              ? Math.round(existingDailyGoalCaloriesRaw) : undefined;
 
         if (normalizedDailyGoalCalories !== undefined) {
           await trackerRepository.update(caloriesTracker.id, {
             enabled: true,
-            config: {
-              ...existingCaloriesConfig,
-              goalDaily: normalizedDailyGoalCalories,
-              goalDailyCalories: normalizedDailyGoalCalories,
-            },
+            config: { ...existingCaloriesConfig, goalDaily: normalizedDailyGoalCalories, goalDailyCalories: normalizedDailyGoalCalories },
           });
         } else if (parsedDailyCaloriesGoal === null) {
           const cleaned = { ...existingCaloriesConfig };
           delete cleaned.goalDaily;
           delete cleaned.goalDailyCalories;
-          await trackerRepository.update(caloriesTracker.id, {
-            enabled: false,
-            config: cleaned,
-          });
+          await trackerRepository.update(caloriesTracker.id, { enabled: false, config: cleaned });
         }
       }
 
       const medicationEnabled = medication !== 'none';
-      let medicationTracker = await trackerRepository.list(userId).then((t) => t.find((tr) => tr.type === 'medication'));
+      const medicationTracker = findTracker('medication');
       if (!medicationTracker) {
         await trackerRepository.create({
-          userId,
-          type: 'medication',
-          name: 'Medication',
-          enabled: medicationEnabled,
-          sortOrder: 3,
-          config: {
-            selectedMedication: medication,
-            intervalDays: 7,
-          },
+          userId, type: 'medication', name: 'Medication', enabled: medicationEnabled, sortOrder: 3,
+          config: { selectedMedication: medication, intervalDays: 7 },
         });
       } else {
         await trackerRepository.update(medicationTracker.id, {
           enabled: medicationEnabled,
-          config: {
-            ...((medicationTracker.config as Record<string, unknown>) ?? {}),
-            selectedMedication: medication,
-            intervalDays: 7,
-          },
+          config: { ...((medicationTracker.config as Record<string, unknown>) ?? {}), selectedMedication: medication, intervalDays: 7 },
         });
       }
 
@@ -300,49 +278,37 @@ export function useHealthSettings() {
         (DEFAULT_MEASUREMENT_FIELDS as readonly string[]).includes(field),
       );
       const measurementEnabled = selectedFields.length > 0;
-      let measurementTracker = await trackerRepository.list(userId).then((t) => t.find((tr) => tr.type === 'measurement'));
+      const measurementTracker = findTracker('measurement');
       if (!measurementTracker) {
         await trackerRepository.create({
-          userId,
-          type: 'measurement',
-          name: 'Measurements',
-          enabled: measurementEnabled,
-          sortOrder: 4,
+          userId, type: 'measurement', name: 'Measurements', enabled: measurementEnabled, sortOrder: 4,
           config: { fields: selectedFields },
         });
       } else {
         await trackerRepository.update(measurementTracker.id, {
-          enabled: measurementEnabled,
-          config: { fields: selectedFields },
+          enabled: measurementEnabled, config: { fields: selectedFields },
         });
       }
 
-      const allTrackers = await trackerRepository.list(userId, { enabled: true });
-      const wt = allTrackers.find((t) => t.type === 'weight');
-      if (wt) {
-        const events = await eventRepository.listByTracker(userId, wt.id);
-        const latestWeightEvent = events.find((e) => {
+      if (weightTracker) {
+        const weightEvents = await eventRepository.listByTracker(userId, weightTracker.id, { limit: 1 });
+        const latestWeightEvent = weightEvents.find((e) => {
           const data = (e.data ?? {}) as unknown as Record<string, unknown>;
-          return e.trackerType === 'weight' && data.entryType === 'weight' && typeof data.weight === 'number';
+          return data.entryType === 'weight' && typeof data.weight === 'number';
         });
-        const latestWeightValue = latestWeightEvent
-          ? (latestWeightEvent.data ?? {}) as unknown as Record<string, unknown>
-          : {};
-        const lwv = typeof latestWeightValue.weight === 'number' ? latestWeightValue.weight : undefined;
-        const shouldInsertWeight =
-          lwv === undefined || Math.abs(lwv - cw) > 0.0001;
+        const lwv = latestWeightEvent
+          ? ((latestWeightEvent.data ?? {}) as unknown as Record<string, unknown>).weight as number | undefined
+          : undefined;
+        const shouldInsertWeight = lwv === undefined || Math.abs(lwv - cw) > 0.0001;
 
         if (shouldInsertWeight) {
           await eventRepository.create({
             userId,
-            trackerId: wt.id,
+            trackerId: weightTracker.id,
             trackerType: 'weight',
             occurredAt: now,
             dayKey: startDayKey,
-            data: {
-              entryType: 'weight' as const,
-              weight: cw,
-            } as import('@/lib/types/health').HealthEventData,
+            data: { entryType: 'weight' as const, weight: cw } as import('@/lib/types/health').HealthEventData,
             source: 'setup',
           });
         }
