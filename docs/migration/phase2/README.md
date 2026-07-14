@@ -53,7 +53,7 @@
       to read from local goal + budget rule repos
 - [x] Task 29 — Open billing cycles: migrate `useOpenBillingCycles`
       to local `billingCycleRepository` + sync
-- [ ] Task 30 — Setup status: migrate `useFinanceSetupStatus` to local
+- [x] Task 30 — Setup status: migrate `useFinanceSetupStatus` to local
       repo check (simple existence query)
 
 ### Block C.3 — Migrate form writes from Convex mutations to local repos + sync
