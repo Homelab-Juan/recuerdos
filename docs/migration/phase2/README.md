@@ -40,7 +40,7 @@
 - [x] Task 23 — Budget engine: migrate `usePillarBubbleView`,
       `useBudgetTree`, `useBudgetYearGrid` to local budget repository
       with tree traversal + rollup calculations
-- [ ] Task 24 — Recurring projections: migrate `useRecurringYearGrid`
+- [x] Task 24 — Recurring projections: migrate `useRecurringYearGrid`
       to local recurring repository
 - [ ] Task 25 — Loans detail + projections: migrate `useLoanDetail`,
       `useYearlyLoansProjection`, `useLoanNotifications` to local

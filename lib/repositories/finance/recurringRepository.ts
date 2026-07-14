@@ -6,6 +6,7 @@ import type { RecurringId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { expectedOccurrencesInMonth, enumerateMonths } from './budgetEngine'
 
 function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recurring {
   return {
@@ -232,4 +233,38 @@ async function listUpcoming(
   return rows.map(drizzleRowToRecurring)
 }
 
-export const recurringRepository = { list, getById, create, update, softDelete, listUpcoming }
+async function getYearProjection(
+  userId: string,
+  year: number,
+): Promise<{
+  byCategoryMonth: Record<string, Record<string, number>>
+  yearTotalByCategory: Record<string, number>
+}> {
+  const all = await list(userId)
+  const today = new Date()
+  const months = enumerateMonths(`${year}-01`, `${year + 1}-01`)
+
+  const byCategoryMonth: Record<string, Record<string, number>> = {}
+  const yearTotalByCategory: Record<string, number> = {}
+
+  for (const r of all) {
+    if (r.isDeleted || !r.isActive) continue
+    if (r.loanId) continue
+    for (const monthKey of months) {
+      const occurrences = expectedOccurrencesInMonth(r, monthKey, today)
+      if (occurrences === 0) continue
+      const amount = r.amount * occurrences
+      if (!byCategoryMonth[r.categoryId]) {
+        byCategoryMonth[r.categoryId] = {}
+      }
+      byCategoryMonth[r.categoryId][monthKey] =
+        (byCategoryMonth[r.categoryId][monthKey] ?? 0) + amount
+      yearTotalByCategory[r.categoryId] =
+        (yearTotalByCategory[r.categoryId] ?? 0) + amount
+    }
+  }
+
+  return { byCategoryMonth, yearTotalByCategory }
+}
+
+export const recurringRepository = { list, getById, create, update, softDelete, listUpcoming, getYearProjection }
