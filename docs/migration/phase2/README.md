@@ -69,7 +69,7 @@
 
 ### Block C.4 — Migrate sharing/visibility to local
 
-- [ ] Task 35 — Visibility + grants hooks (`useVisibleAccounts`,
+- [x] Task 35 — Visibility + grants hooks (`useVisibleAccounts`,
       `useSharedAccounts`, `useGrantsForAccount`, `useMyIssuedGrants`,
       `useEntityVisibility`) → local `grantRepository` + sync push
 - [ ] Task 36 — Share modals (`useShareBudgetModal`,
