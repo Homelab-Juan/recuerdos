@@ -1,17 +1,18 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-import { api, type Id } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { useFinanceScope } from './useFinanceScope';
+import { useCurrentUserId } from '@/lib/auth';
+import { useSwipeableTab } from '@/shared/ui/components';
+import { budgetEngineRepository } from '@/lib/repositories';
+import { useActiveBudgetRow } from './useBudgets';
 
 export type PillarViewRow = {
   id: string;
   name: string;
   pillar: 'income' | 'expense' | 'savings' | 'investment';
   color?: string;
-  categoryId?: Id<'finance_categories'>;
-  goalId?: Id<'finance_goals'>;
-  ruleId?: Id<'finance_budget_rules'>;
+  categoryId?: string;
+  goalId?: string;
+  ruleId?: string;
   planned: number;
   realized: number;
   pending: number;
@@ -22,7 +23,7 @@ export type PillarViewRow = {
   frequency?: string;
   monthKey?: string;
   isShared?: boolean;
-  ownerId?: Id<'users'>;
+  ownerId?: string;
 };
 
 export type PillarTotals = {
@@ -62,18 +63,26 @@ export type UsePillarBubbleViewResult = {
 export function usePillarBubbleView(
   monthKey?: string,
 ): UsePillarBubbleViewResult {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
-
   const resolvedMonthKey = monthKey ?? defaultMonthKey();
+  const userId = useCurrentUserId();
+  const { active } = useActiveBudgetRow();
+  const { refreshKey } = useSwipeableTab();
+  const [view, setView] = useState<PillarView | undefined>(undefined);
 
-  const view = useCachedQuery(api['finance/budgetEngine'].getPillarBubbleView, {
-    monthKey: resolvedMonthKey,
-    ...scopeQueryParams,
-  }) as PillarView | undefined;
+  const load = useCallback(async () => {
+    if (!userId) return;
+    const result = await budgetEngineRepository.getPillarBubbleView(
+      userId,
+      resolvedMonthKey,
+      active?._id,
+    );
+    setView(result);
+  }, [userId, resolvedMonthKey, active?._id]);
+
+  useEffect(() => {
+    setView(undefined);
+    load();
+  }, [load, refreshKey]);
 
   return {
     isLoading: view === undefined,
@@ -107,4 +116,4 @@ export function groupRowsByPillar(rows: PillarViewRow[]): Record<Pillar, PillarV
   return groups;
 }
 
-void useCallback;
+

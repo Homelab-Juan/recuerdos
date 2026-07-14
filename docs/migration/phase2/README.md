@@ -37,7 +37,7 @@
 - [x] Task 22 — Dashboard aggregates: migrate `useFinanceDashboard`,
       `useFinanceDashboardAsOf`, `useMonthlySummary` to local
       `dashboardRepository` with SQL aggregations
-- [ ] Task 23 — Budget engine: migrate `usePillarBubbleView`,
+- [x] Task 23 — Budget engine: migrate `usePillarBubbleView`,
       `useBudgetTree`, `useBudgetYearGrid` to local budget repository
       with tree traversal + rollup calculations
 - [ ] Task 24 — Recurring projections: migrate `useRecurringYearGrid`
