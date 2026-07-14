@@ -269,6 +269,21 @@ export const financeLoanAmortizationEvents = sqliteTable("finance_loan_amortizat
   convexId: text("convex_id"),
 });
 
+export const financeSplitItems = sqliteTable("finance_split_items", {
+  id: text("id").primaryKey(),
+  convexId: text("convex_id"),
+  userId: text("user_id").notNull(),
+  transactionId: text("transaction_id").notNull(),
+  order: integer("order").notNull(),
+  amount: real("amount").notNull(),
+  categoryId: text("category_id"),
+  savingId: text("saving_id"),
+  note: text("note"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  syncedAt: integer("synced_at"),
+});
+
 export const financeNotifications = sqliteTable("finance_notifications", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),

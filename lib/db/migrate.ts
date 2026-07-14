@@ -156,6 +156,21 @@ export async function initializeDatabase(): Promise<void> {
 	"convex_id" text
 )`)
 
+  sqlite.execSync(`CREATE TABLE IF NOT EXISTS "finance_split_items" (
+	"id" text PRIMARY KEY NOT NULL,
+	"convex_id" text,
+	"user_id" text NOT NULL,
+	"transaction_id" text NOT NULL,
+	"order" integer NOT NULL,
+	"amount" real NOT NULL,
+	"category_id" text,
+	"saving_id" text,
+	"note" text,
+	"created_at" integer NOT NULL,
+	"updated_at" integer NOT NULL,
+	"synced_at" integer
+)`)
+
   sqlite.execSync(`CREATE TABLE IF NOT EXISTS "sync_meta" (
 	"key" text PRIMARY KEY NOT NULL,
 	"value" text NOT NULL

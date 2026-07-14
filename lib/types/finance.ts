@@ -10,6 +10,7 @@ import type {
   NotificationId,
   RecurringId,
   SavingId,
+  SplitItemId,
   StoreId,
   TransactionId,
   UserId,
@@ -304,6 +305,19 @@ export type Saving = {
   createdAt: number;
   updatedAt: number;
   totalSaved?: number;
+};
+
+export type SplitItem = {
+  id: SplitItemId;
+  userId: UserId;
+  transactionId: TransactionId;
+  order: number;
+  amount: number;
+  categoryId: CategoryId;
+  savingId?: GoalId;
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
 };
 
 export type LoanNotification = {

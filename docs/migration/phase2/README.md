@@ -47,7 +47,7 @@
       loan repository (amortization schedule math locally)
 - [x] Task 26 — Paginated transactions: migrate `usePaginatedTransactions`
       to local cursor-based pagination on `transactionRepository`
-- [ ] Task 27 — Splits: migrate `useSplitItems`, `useSplitTransaction`
+- [x] Task 27 — Splits: migrate `useSplitItems`, `useSplitTransaction`
       to local `splitRepository` + sync
 - [ ] Task 28 — Transfer allocation: migrate `useTransferAllocation`
       to read from local goal + budget rule repos
