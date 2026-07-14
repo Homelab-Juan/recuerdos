@@ -60,7 +60,7 @@ export {
   parseDayKey,
   toDayKey,
   dayDiff,
-} from "@/lib/repositories/finance/loanMath";
+} from "../../lib/repositories/finance/loanMath";
 
 export type {
   AmortizationStrategy,
@@ -71,4 +71,4 @@ export type {
   ReconciliationWarning,
   MergedPayment,
   AmortizationEventInput,
-} from "@/lib/repositories/finance/loanMath";
+} from "../../lib/repositories/finance/loanMath";

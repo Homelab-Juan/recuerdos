@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useCurrentUserId } from '@/lib/auth';
 import { routineRepository } from '@/lib/repositories';
+import { useSwipeableTab } from '@/shared/ui/components';
 import type { ExerciseRef } from '@/lib/types/fitness';
 import type { Exercise, Routine } from '@/domains/routines/types/routine.types';
 import type { ExerciseId, RoutineId } from '@/lib/types/branded';
@@ -20,6 +21,7 @@ function exerciseRefToDomain(ref: ExerciseRef, routineId: RoutineId): Exercise {
 
 export function useRoutines() {
   const userId = useCurrentUserId();
+  const { refreshKey } = useSwipeableTab();
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [selectedId, setSelectedId] = useState<RoutineId | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
@@ -39,7 +41,7 @@ export function useRoutines() {
     }
   }, [userId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, refreshKey]);
 
   useEffect(() => {
     if (!routines.length) return;

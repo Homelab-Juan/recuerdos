@@ -453,10 +453,11 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
+            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
             await ctx.db.patch(
               "health_trackers",
               recordId as Id<"health_trackers">,
-              payload,
+              patchData,
             );
           } else if (operation === "delete") {
             const doc = await ctx.db.get(
@@ -490,10 +491,11 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
+            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
             await ctx.db.patch(
               "health_events",
               recordId as Id<"health_events">,
-              payload,
+              patchData,
             );
           } else if (operation === "delete") {
             const doc = await ctx.db.get(
@@ -527,10 +529,11 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
+            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
             await ctx.db.patch(
               "health_tracker_items",
               recordId as Id<"health_tracker_items">,
-              payload,
+              patchData,
             );
           } else if (operation === "delete") {
             const doc = await ctx.db.get(

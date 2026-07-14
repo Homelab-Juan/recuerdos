@@ -6,6 +6,7 @@ import { routineRepository, workoutRepository } from '@/lib/repositories';
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSwipeableTab } from '@/shared/ui/components';
 import { useActivityDay } from './useActivityDay';
 import type { ExerciseId, RoutineId } from '@/lib/types/branded';
 import type { CalendarAssignment, ExerciseNote, WorkoutLog } from '@/lib/types/fitness';
@@ -40,6 +41,7 @@ function noteFromRepo(r: ExerciseNote): NoteDoc {
 
 export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _weekOffset = 0, pastDays = 14) {
   const userId = useCurrentUserId();
+  const { refreshKey } = useSwipeableTab();
   const dayOpenTimeRef = useRef<number | null>(Date.now());
   const prevSessionRequestTimeRef = useRef<number | null>(null);
   const prevSessionDayKeyRef = useRef<string | null>(null);
@@ -76,7 +78,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       }
     });
     return () => { cancelled = true; };
-  }, [userId, selectedDayKey]);
+  }, [userId, selectedDayKey, refreshKey]);
 
   // ── Load exercises when routine is known ──────────────────────────────
   const prevRoutineRef = useRef<RoutineId | undefined>(undefined);
@@ -104,7 +106,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       })));
     });
     return () => { cancelled = true; };
-  }, [userId, routineId]);
+  }, [userId, routineId, refreshKey]);
 
   // ── Load session data (logs + notes for the selected day) ────────────
   useEffect(() => {
@@ -119,7 +121,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       setRawNotes(notesData);
     });
     return () => { cancelled = true; };
-  }, [userId, selectedDayKey]);
+  }, [userId, selectedDayKey, refreshKey]);
 
   // ── Previous logs/notes ──────────────────────────────────────────────
   useEffect(() => {
@@ -134,7 +136,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       setRawPrevNotes(notesData);
     });
     return () => { cancelled = true; };
-  }, [userId, exerciseIds, selectedDayKey]);
+  }, [userId, exerciseIds, selectedDayKey, refreshKey]);
 
   // ── Load planner routines ────────────────────────────────────────────
   useEffect(() => {
@@ -145,7 +147,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       setPlannerRoutines(data.map((r) => ({ id: r.id, name: r.name })));
     });
     return () => { cancelled = true; };
-  }, [userId, plannerVisible]);
+  }, [userId, plannerVisible, refreshKey]);
 
   // ── Volume for range ─────────────────────────────────────────────────
   const today = new Date();
@@ -160,7 +162,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       setWeekVolume(data);
     });
     return () => { cancelled = true; };
-  }, [userId, stripStartKey, stripEndKey]);
+  }, [userId, stripStartKey, stripEndKey, refreshKey]);
 
   // ── Convex health/steps subscriptions (kept as-is, same position) ────
   const { ingestedWorkouts, stepsHistory, healthSetup, stepsDashboard } = useActivityDay(selectedDayKey);

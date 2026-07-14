@@ -8,6 +8,17 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
+class SafeChart extends React.Component<{ children: React.ReactNode }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
+
 type WeightTrendRange = 'all' | 'last_month';
 
 const wsStyles = StyleSheet.create({
@@ -67,7 +78,12 @@ function formatInt(value?: number): string {
 
 function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: string; weight: number }[]; maxVisiblePoints?: number }) {
   const { colors } = useTheme();
-  const visiblePoints = points.slice(Math.max(0, points.length - maxVisiblePoints));
+
+  // FIX 1: deduplicar por dayKey antes de slicear
+  const visiblePoints = points
+    .filter((item, idx, arr) => arr.findIndex((p) => p.dayKey === item.dayKey) === idx)
+    .slice(Math.max(0, points.length - maxVisiblePoints));
+
   const [chartWidth, setChartWidth] = React.useState(0);
 
   const values = visiblePoints.map((item) => item.weight);
@@ -119,17 +135,19 @@ function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: s
         </View>
 
         <View style={{ flex: 1, height: chartHeight }}>
-          {chartWidth > 0 ? (
-            <Svg width="100%" height="100%" viewBox={`0 0 ${chartWidth} ${chartHeight}`}>
-              <Line x1={0} y1={chartHeight} x2={chartWidth} y2={chartHeight} stroke={colors.border} strokeWidth={1} />
+          {chartWidth > 0 && pointCoords.length > 0 ? (
+            <SafeChart>
+              <Svg width="100%" height="100%" viewBox={`0 0 ${chartWidth} ${chartHeight}`}>
+                <Line x1={0} y1={chartHeight} x2={chartWidth} y2={chartHeight} stroke={colors.border} strokeWidth={1} />
 
-              {areaPath ? <Path d={areaPath} fill="#5BB8AD" opacity={0.18} /> : null}
-              {linePath ? <Path d={linePath} stroke="#5BB8AD" strokeWidth={3} fill="none" /> : null}
+                {areaPath ? <Path d={areaPath} fill="#5BB8AD" opacity={0.18} /> : null}
+                {linePath ? <Path d={linePath} stroke="#5BB8AD" strokeWidth={3} fill="none" /> : null}
 
-              {pointCoords.map((pt) => (
-                <Circle key={pt.dayKey} cx={pt.x} cy={pt.y} r={5.5} fill={colors.card} stroke="#5BB8AD" strokeWidth={3} />
-              ))}
-            </Svg>
+                {pointCoords.filter((pt) => pt && pt.dayKey).map((pt) => (
+                  <Circle key={pt.dayKey} cx={pt.x} cy={pt.y} r={5.5} fill={colors.card} stroke="#5BB8AD" strokeWidth={3} />
+                ))}
+              </Svg>
+            </SafeChart>
           ) : null}
         </View>
       </View>
@@ -140,12 +158,12 @@ function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: s
           className="flex-row justify-between"
           style={{ flex: 1, minHeight: bottomLabelsHeight }}
         >
+          {/* FIX 2: sin SafeChart wrapeando el array de Caption */}
           {(() => {
             const maxLabels = 3;
             const count = visiblePoints.length;
             if (count === 0) return null;
 
-            // Elige índices distribuidos: primero, medio(s), último
             const indices =
               count <= maxLabels
                 ? visiblePoints.map((_, i) => i)
@@ -155,25 +173,26 @@ function WeightTrendBars({ points, maxVisiblePoints = 8 }: { points: { dayKey: s
                     Math.round((i * (count - 1)) / (maxLabels - 1))
                   );
 
-            return indices.map((idx) => {
-              const entry = visiblePoints[idx];
-              const day = entry.dayKey.slice(8, 10);
-              const month = entry.dayKey.slice(5, 7);
-              return (
-                <Caption
-                  key={`${entry.dayKey}_x`}
-                  color="subtext"
-                  numberOfLines={1}
-                  style={{ fontSize: 11 }}
-                >
-                  {`${day}/${month}`}
-                </Caption>
-              );
-            });
+            return indices
+              .map((idx) => visiblePoints[idx])
+              .filter((entry): entry is { dayKey: string; weight: number } => !!entry && !!entry.dayKey)
+              .map((entry) => {
+                const day = entry.dayKey.slice(8, 10);
+                const month = entry.dayKey.slice(5, 7);
+                return (
+                  <Caption
+                    key={`${entry.dayKey}_x`}
+                    color="subtext"
+                    numberOfLines={1}
+                    style={{ fontSize: 11 }}
+                  >
+                    {`${day}/${month}`}
+                  </Caption>
+                );
+              });
           })()}
         </View>
       </View>
-
     </Stack>
   );
 }
@@ -278,7 +297,7 @@ export function HealthDashboardSection({
             <Body color="subtext">{progressPctLabel}</Body>
           </View>
 
-            <View
+          <View
             style={{
               height: 14,
               borderRadius: tokens.radius.xl,
@@ -362,13 +381,13 @@ export function HealthDashboardSection({
 
       <Section title={t('health.progress_title')}>
         <Grid>
-            <StatCard
+          <StatCard
             label={t('health.goal_weight')}
             value={`${dashboard.goalWeight?.toFixed(1) ?? t('common.value_not_available')} ${t('common.unit_kg')}`}
             fixedHeight={progressCardsHeight}
             onMeasureHeight={handleProgressCardMeasure}
             contentAlign="center"
-              cardStyle={{ borderColor: colors.border, backgroundColor: colors.card }}
+            cardStyle={{ borderColor: colors.border, backgroundColor: colors.card }}
           />
           <StatCard
             label={t('health.difference_from_goal')}
@@ -407,8 +426,6 @@ export function HealthDashboardSection({
         </Grid>
       </Section>
 
-
-
       <ChartCard title={t('health.weight_trend')}>
         <Stack space={8}>
           <WeightTrendBars points={filteredWeightHistory} maxVisiblePoints={weightTrendRange === 'last_month' ? 31 : 8} />
@@ -433,7 +450,7 @@ export function HealthDashboardSection({
 
       <Section title={t('health.history_title')}>
         <Card>
-              <Card.Content>
+          <Card.Content>
             <View className="gap-3">
               <Body color="subtext">{t('health.history_open_prompt')}</Body>
               <Button variant="edit" fullWidth={false} label={t('health.open_history')} onPress={onPressOpenHistory} />
@@ -443,4 +460,4 @@ export function HealthDashboardSection({
       </Section>
     </Stack>
   );
-  }
+}

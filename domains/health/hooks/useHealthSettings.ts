@@ -312,6 +312,17 @@ export function useHealthSettings() {
             source: 'setup',
           });
         }
+
+        const weightConfig = {
+          ...(weightTracker.config as Record<string, unknown> ?? {}),
+          unit: 'kg',
+          goalWeight: gw > 0 ? gw : undefined,
+          desiredLossRate: rate > 0 ? rate : undefined,
+        };
+        await trackerRepository.update(weightTracker.id, {
+          enabled: true,
+          config: weightConfig,
+        });
       }
     } finally {
       setSavingSetup(false);

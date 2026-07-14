@@ -29,10 +29,55 @@
 - [x] Task 19 — Expand Convex sync endpoints for remaining finance tables
 - [x] Task 20 — Migrate finance hooks: stores, categories, forms
 - [x] Task 21 — Migrate finance hooks: loans, recurring, budgets, goals
+- [ ] Task 21b — Add `useSwipeableTab` to local-repo hooks inside SwipeableTabs
+      (`useTransactions`, `useStores`, `useBudgets`, `useActiveBudgetRow`)
 
-## Block D — Sync infrastructure improvements (tasks 22–25)
+### Block C.2 — Migrate remaining Convex reads to local repos
 
-- [ ] Task 22 — Fix pull path: upsert pulled records directly into domain tables
-- [ ] Task 23 — Pull pagination for initial sync + progress indicator
-- [ ] Task 24 — `useSyncStatus` hook + offline queue UI in settings
-- [ ] Task 25 — Final verification: typecheck, lint, tests, end-to-end validation
+- [ ] Task 22 — Dashboard aggregates: migrate `useFinanceDashboard`,
+      `useFinanceDashboardAsOf`, `useMonthlySummary` to local
+      `dashboardRepository` with SQL aggregations
+- [ ] Task 23 — Budget engine: migrate `usePillarBubbleView`,
+      `useBudgetTree`, `useBudgetYearGrid` to local budget repository
+      with tree traversal + rollup calculations
+- [ ] Task 24 — Recurring projections: migrate `useRecurringYearGrid`
+      to local recurring repository
+- [ ] Task 25 — Loans detail + projections: migrate `useLoanDetail`,
+      `useYearlyLoansProjection`, `useLoanNotifications` to local
+      loan repository (amortization schedule math locally)
+- [ ] Task 26 — Paginated transactions: migrate `usePaginatedTransactions`
+      to local cursor-based pagination on `transactionRepository`
+- [ ] Task 27 — Splits: migrate `useSplitItems`, `useSplitTransaction`
+      to local `splitRepository` + sync
+- [ ] Task 28 — Transfer allocation: migrate `useTransferAllocation`
+      to read from local goal + budget rule repos
+- [ ] Task 29 — Open billing cycles: migrate `useOpenBillingCycles`
+      to local `billingCycleRepository` + sync
+- [ ] Task 30 — Setup status: migrate `useFinanceSetupStatus` to local
+      repo check (simple existence query)
+
+### Block C.3 — Migrate form writes from Convex mutations to local repos + sync
+
+- [ ] Task 31 — Account form: `useAccountForm` → local `accountRepository`
+      + sync push
+- [ ] Task 32 — Transaction form: `useTransactionForm` → local
+      `transactionRepository` + sync push
+- [ ] Task 33 — Budget rule forms: `useBudgetRuleForm`,
+      `useEditBudgetRuleForm` → local `budgetRuleRepository` + sync push
+- [ ] Task 34 — Loan forms: `useAmortizationForm`, `useRateReviewForm`
+      → local `loanRepository` + sync push
+
+### Block C.4 — Migrate sharing/visibility to local
+
+- [ ] Task 35 — Visibility + grants hooks (`useVisibleAccounts`,
+      `useSharedAccounts`, `useGrantsForAccount`, `useMyIssuedGrants`,
+      `useEntityVisibility`) → local `grantRepository` + sync push
+- [ ] Task 36 — Share modals (`useShareBudgetModal`,
+      `useShareAccountModal`) → local repo + sync push
+
+## Block D — Sync infrastructure improvements (tasks 37–40)
+
+- [ ] Task 37 — Fix pull path: upsert pulled records directly into domain tables
+- [ ] Task 38 — Pull pagination for initial sync + progress indicator
+- [ ] Task 39 — `useSyncStatus` hook + offline queue UI in settings
+- [ ] Task 40 — Final verification: typecheck, lint, tests, end-to-end validation

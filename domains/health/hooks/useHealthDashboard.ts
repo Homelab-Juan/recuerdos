@@ -1,7 +1,8 @@
 import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository, eventRepository } from '@/lib/repositories';
-import { toDayKey } from '@/shared/utils/dateUtils';
+import { dayKeyToDate, toDayKey } from '@/shared/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSwipeableTab } from '@/shared/ui/components';
 import type { HealthQuickAction } from '../types/health.types';
 import type { HealthEvent } from '@/lib/types/health';
 
@@ -76,6 +77,14 @@ function deriveSetupState(
   const currentWeight =
     typeof latestWeightData.weight === 'number' ? latestWeightData.weight : undefined;
 
+  const weightConfig = dataAsRecord(weightTracker?.config);
+  const goalWeight = typeof weightConfig.goalWeight === 'number'
+    ? weightConfig.goalWeight
+    : undefined;
+  const desiredLossRate = typeof weightConfig.desiredLossRate === 'number'
+    ? weightConfig.desiredLossRate
+    : 0.5;
+
   const medicationConfig = dataAsRecord(medicationTracker?.config);
   const medication = coerceMedication(
     typeof medicationConfig.selectedMedication === 'string'
@@ -116,8 +125,8 @@ function deriveSetupState(
     goalForMonth: undefined,
     defaultDailyGoalSteps,
     dailyGoalCalories,
-    goalWeight: undefined,
-    desiredLossRate: 0.5,
+    goalWeight,
+    desiredLossRate,
     medication,
     measurementFields,
   };
@@ -162,6 +171,7 @@ function buildDashboard(
   trackers: import('@/lib/types/health').HealthTracker[],
   todayEvents: HealthEvent[],
   todayKey: string,
+  weightHistory: { dayKey: string; weight: number }[],
 ): DashboardData {
   const weightTracker = trackers.find((t) => t.type === 'weight');
   const stepsTracker = trackers.find((t) => t.type === 'steps');
@@ -212,6 +222,21 @@ function buildDashboard(
     startWeight > goalWeight
       ? Math.max(0, Math.min(100, ((startWeight - currentWeight) / (startWeight - goalWeight)) * 100))
       : undefined;
+
+  let estimatedGoalDayKey: string | undefined = undefined;
+  if (
+    currentWeight !== undefined &&
+    goalWeight !== undefined &&
+    desiredLossRate !== undefined &&
+    desiredLossRate > 0 &&
+    currentWeight > goalWeight
+  ) {
+    const kgToLose = currentWeight - goalWeight;
+    const daysToGoal = (kgToLose / desiredLossRate) * 7;
+    const todayDate = dayKeyToDate(todayKey);
+    const goalDate = new Date(todayDate.getTime() + daysToGoal * 24 * 60 * 60 * 1000);
+    estimatedGoalDayKey = toDayKey(goalDate);
+  }
 
   const hasMedicationTracking = medication !== 'none' && medicationTracker !== undefined && medicationTracker.enabled !== false;
   const intervalDays = 7;
@@ -301,13 +326,13 @@ function buildDashboard(
     goalWeight,
     progressPct,
     differenceFromGoal,
-    estimatedGoalDayKey: undefined,
+    estimatedGoalDayKey,
     desiredLossRate,
     medication,
     nextInjectionInDays,
     latestInjection: injectionEvent ?? null,
     latestSideEffects: effectsEvent ?? null,
-    weightHistory: [],
+    weightHistory,
     stepsHistory: [],
     latestEntries,
   };
@@ -354,6 +379,7 @@ function activeCycleDayFromEvent(
 export function useHealthDashboard() {
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
+  const { refreshKey } = useSwipeableTab();
 
   const [setup, setSetup] = useState<SetupState | undefined>(undefined);
   const [dashboard, setDashboard] = useState<DashboardData | null | undefined>(undefined);
@@ -366,18 +392,37 @@ export function useHealthDashboard() {
     Promise.all([
       trackerRepository.list(userId, { enabled: true }),
       trackerRepository.getDashboardData(userId, todayKey),
-    ]).then(([trackers, dashboardData]) => {
+      trackerRepository.list(userId, { type: 'weight' }),
+    ]).then(async ([trackers, dashboardData, weightTrackers]) => {
       if (cancelled) return;
 
-      const setupState = deriveSetupState(trackers, dashboardData.latestWeight);
+      const weightTracker = weightTrackers.find((t) => t.type === 'weight');
+      let weightHistory: { dayKey: string; weight: number }[] = [];
+      let latestWeightEvent: HealthEvent | null = null;
+      if (weightTracker) {
+        const allWeightEvents = await eventRepository.listByTracker(userId, weightTracker.id, { limit: 1000 });
+        weightHistory = allWeightEvents.map((e) => {
+          const data = dataAsRecord(e.data);
+          if (e.trackerType === 'weight' && typeof data.weight === 'number') {
+            return { dayKey: e.dayKey, weight: data.weight as number };
+          }
+          return null;
+        }).filter((x): x is { dayKey: string; weight: number } => x !== null);
+        // Use the latest weight from all time, not just today
+        if (allWeightEvents.length > 0) {
+          latestWeightEvent = allWeightEvents[0];
+        }
+      }
+
+      const setupState = deriveSetupState(trackers, latestWeightEvent);
       setSetup(setupState);
 
-      const db = buildDashboard(setupState, trackers, dashboardData.todayEvents, todayKey);
+      const db = buildDashboard(setupState, trackers, dashboardData.todayEvents, todayKey, weightHistory);
       setDashboard(db);
     });
 
     return () => { cancelled = true; };
-  }, [userId, todayKey]);
+  }, [userId, todayKey, refreshKey]);
 
   const medications = useMemo(() => {
     if (setup?.medication && setup.medication !== 'none') {

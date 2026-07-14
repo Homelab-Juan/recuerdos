@@ -652,6 +652,40 @@ The `getChangesSince` Convex endpoint may need to inject fields that exist in
 the Drizzle schema but not in the Convex schema (e.g., `userId` for
 `fitness_exercises` via `routine.userId`).
 
+### Sync push: strip Drizzle-only fields before patching
+
+When pushing updates from local SQLite to Convex via `applyChanges`, the
+payload includes Drizzle-specific fields (`id`, `convexId`, `createdAt`,
+`updatedAt`, `syncedAt`, `_id`, `_creationTime`) that are NOT in the Convex
+schema. Convex rejects `ctx.db.patch()` with "Object contains extra field".
+
+**Fix in `convex/sync/index.ts`:** strip Drizzle fields before patching:
+
+```ts
+const {
+  id: _dropId, convexId: _dropCid,
+  createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced,
+  _id: _dropConvexId, _creationTime: _dropCreationTime,
+  ...patchData
+} = payload as Record<string, unknown>;
+await ctx.db.patch(tableName, recordId, patchData);
+```
+
+Apply this to ALL health table cases (`health_trackers`, `health_events`,
+`health_tracker_items`) in `applyChanges`. Fitness tables don't have this
+issue because they don't include `createdAt`/`updatedAt`/`syncedAt` in their
+Drizzle schemas.
+
+### Sync push rejects all changes — check `pushed: 0, conflicts: N`
+
+If `SyncEngine` logs `push result: {"conflicts": N, "pushed": 0}`, the
+`applyChanges` mutation is rejecting all changes. Common causes:
+
+1. **Drizzle fields in payload** — Convex schema rejects unknown fields (see above)
+2. **Wrong recordId** — `recordId` must match the Convex `_id`, not the local PK
+3. **Missing doc** — `ctx.db.get()` returns null; check the doc exists in Convex
+4. **UserId mismatch** — auth context userId ≠ payload.userId
+
 ### Drizzle migrations
 
 - Migration SQL is in `lib/db/migrations/0000_*.sql` and `0001_*.sql`
@@ -680,6 +714,9 @@ the Drizzle schema but not in the Convex schema (e.g., `userId` for
 | `table already exists` | Migration re-runs on restart | `catch (e) { if (e.includes('already exists')) warn else throw }` |
 | `datatype mismatch` | Inserting string ID into integer PK column | Split text-ID vs integer-ID table handling |
 | `NOT NULL constraint failed: fitness_exercises.user_id` | Convex schema lacks `userId` | Inject via routine lookup in `getChangesSince` |
+| Sync push `conflicts: N, pushed: 0` | Drizzle fields (`createdAt`, `updatedAt`, `convexId`, etc.) in payload rejected by Convex | Strip Drizzle-only fields before `ctx.db.patch()` in `applyChanges` |
+| Sync returns 0 changes after first pull | `lastPulledAt` set to `Date.now()` even when 0 changes returned, jumping timestamp to future | Only update `lastPulledAt` when `changes.length > 0` |
+| Health dashboard shows "--" for goal fields | `goalWeight` never persisted to tracker config; `estimatedGoalDayKey` hardcoded undefined | Save `goalWeight`/`desiredLossRate` in tracker config; calculate `estimatedGoalDayKey` from loss rate |
 
 ### Credit account details pattern
 
@@ -693,3 +730,28 @@ When showing inline account details for credit accounts, use `Caption` for label
   </View>
 </View>
 ```
+
+### SwipeableTabs auto-refresh
+
+`SwipeableTabs` keeps all tab screens mounted once shown. **Any hook reading from local SQLite will show stale data when switching tabs** — React effects don't re-run on tab switch.
+
+Fix: call `useSwipeableTab()` from `@/shared/ui/components` and add `refreshKey` to your `useEffect` dependency array:
+
+```tsx
+import { useSwipeableTab } from '@/shared/ui/components';
+
+export function useMyData() {
+  const userId = useCurrentUserId();
+  const { refreshKey } = useSwipeableTab();
+
+  useEffect(() => {
+    // fetch from local SQLite ...
+  }, [userId, refreshKey]);
+}
+```
+
+`refreshKey` increments every time the active tab changes. The effect re-runs, re-reading fresh data from SQLite.
+
+**When to use:** Any hook inside a `SwipeableTabs.Screen` that reads from local repositories (`trackerRepository`, `routineRepository`, `workoutRepository`, etc.).
+
+**When NOT to use:** Hooks that read from Convex (`useCachedQuery`, `useQuery`) — they reactively update on their own.

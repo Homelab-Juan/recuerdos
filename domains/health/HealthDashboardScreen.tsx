@@ -49,7 +49,6 @@ export function HealthDashboardScreen({ onChangeTab }: HealthDashboardScreenProp
   const navigateToHistory = onChangeTab ? () => onChangeTab(1) : () => {};
   const navigateToSettings = onChangeTab ? () => onChangeTab(2) : () => {};
 
-
   useEffect(() => {
     if (!__DEV__) return;
     devHealthLog('dashboard_mount');
