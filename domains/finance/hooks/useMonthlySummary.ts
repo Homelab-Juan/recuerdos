@@ -1,12 +1,26 @@
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api } from '@/lib/convex/queries';
+import { useState, useEffect, useCallback } from 'react';
 
-import { useFinanceScope } from './useFinanceScope';
+import { dashboardRepository } from '@/lib/repositories/finance/dashboardRepository';
+import { useCurrentUserId } from '@/lib/auth';
 
 export function useMonthlySummary(monthKey: string) {
-  const { getScopeQueryParams } = useFinanceScope();
-  return useCachedQuery(api["finance/dashboard"].getMonthlySummary, {
-    monthKey,
-    ...getScopeQueryParams(),
-  });
+  const userId = useCurrentUserId();
+  const [summary, setSummary] = useState<Awaited<ReturnType<typeof dashboardRepository.getMonthlySummary>> | undefined>(undefined);
+
+  const load = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const result = await dashboardRepository.getMonthlySummary(userId, monthKey);
+      setSummary(result);
+    } catch (e) {
+      console.error('[useMonthlySummary] load failed', e);
+      setSummary(undefined);
+    }
+  }, [userId, monthKey]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return summary;
 }

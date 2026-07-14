@@ -34,7 +34,7 @@
 
 ### Block C.2 — Migrate remaining Convex reads to local repos
 
-- [ ] Task 22 — Dashboard aggregates: migrate `useFinanceDashboard`,
+- [x] Task 22 — Dashboard aggregates: migrate `useFinanceDashboard`,
       `useFinanceDashboardAsOf`, `useMonthlySummary` to local
       `dashboardRepository` with SQL aggregations
 - [ ] Task 23 — Budget engine: migrate `usePillarBubbleView`,

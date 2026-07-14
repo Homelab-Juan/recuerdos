@@ -1,20 +1,17 @@
-import { useMemo } from 'react';
+import { useSwipeableTab } from '@/shared/ui/components';
+import type { FinanceDashboard } from '@/lib/repositories/finance/dashboardRepository';
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api } from '@/lib/convex/queries';
-
-import { useFinanceScope } from './useFinanceScope';
+import { useDashboardData } from './useDashboardData';
 
 export function useFinanceDashboardAsOf(dayKey: string) {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  const { refreshKey } = useSwipeableTab();
 
-  const dashboard = useCachedQuery(api["finance/dashboard"].getFinanceDashboardAsOf, {
+  const { data: dashboard, isLoading } = useDashboardData<FinanceDashboard>(
+    'getDashboardAsOf',
     dayKey,
-    ...scopeQueryParams,
-  });
-
-  const isLoading = dashboard === undefined;
+    false,
+    refreshKey,
+  );
 
   return {
     isLoading,
