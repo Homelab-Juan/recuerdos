@@ -195,4 +195,30 @@ async function softDelete(id: string): Promise<WriteResult<BudgetRule>> {
   return { data: previous, queued: true }
 }
 
-export const budgetRuleRepository = { listByBudget, listByUser, listByPillar, getById, create, update, softDelete }
+async function listGoalRulesForUser(
+  userId: string,
+  pillar?: string,
+): Promise<Array<{ ruleId: string; categoryId: string; pillar: string; goalId?: string }>> {
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(financeBudgetRules)
+    .where(
+      and(
+        eq(financeBudgetRules.userId, userId),
+        eq(financeBudgetRules.kind, 'goal'),
+        eq(financeBudgetRules.isDeleted, false),
+        eq(financeBudgetRules.isActive, true),
+        ...(pillar ? [eq(financeBudgetRules.pillar, pillar)] : []),
+      ),
+    )
+
+  return rows.map((r) => ({
+    ruleId: r.id,
+    categoryId: r.categoryId,
+    pillar: r.pillar,
+    goalId: r.goalId ?? undefined,
+  }))
+}
+
+export const budgetRuleRepository = { listByBudget, listByUser, listByPillar, getById, create, update, softDelete, listGoalRulesForUser }

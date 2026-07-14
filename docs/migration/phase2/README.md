@@ -49,7 +49,7 @@
       to local cursor-based pagination on `transactionRepository`
 - [x] Task 27 — Splits: migrate `useSplitItems`, `useSplitTransaction`
       to local `splitRepository` + sync
-- [ ] Task 28 — Transfer allocation: migrate `useTransferAllocation`
+- [x] Task 28 — Transfer allocation: migrate `useTransferAllocation`
       to read from local goal + budget rule repos
 - [ ] Task 29 — Open billing cycles: migrate `useOpenBillingCycles`
       to local `billingCycleRepository` + sync

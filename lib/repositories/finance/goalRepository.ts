@@ -1,11 +1,18 @@
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, isNotNull, isNull } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeGoals } from '@/lib/db/schema'
+import { financeGoals, financeBudgetRules, financeTransactions } from '@/lib/db/schema'
 import type { FinanceGoal } from '@/lib/types/finance'
 import type { GoalId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+
+export interface GoalWithProgress {
+  goalId: string
+  name: string
+  targetAmount: number
+  currentValue: number
+}
 
 export interface GoalListOptions {
   active?: boolean
@@ -174,4 +181,88 @@ async function softDelete(id: GoalId): Promise<WriteResult<FinanceGoal>> {
   return { data: previous, queued: true }
 }
 
-export const goalRepository = { list, getById, create, update, softDelete }
+async function listWithProgress(
+  userId: string,
+  pillar?: 'savings' | 'investment',
+): Promise<GoalWithProgress[]> {
+  const db = await getDb()
+
+  // Load goals for the user
+  const goalRows = await db
+    .select()
+    .from(financeGoals)
+    .where(
+      and(
+        eq(financeGoals.userId, userId),
+        eq(financeGoals.isDeleted, false),
+        eq(financeGoals.isActive, true),
+        ...(pillar ? [eq(financeGoals.pillar, pillar)] : []),
+      ),
+    )
+
+  if (goalRows.length === 0) return []
+
+  // Load budget rules of kind 'goal' to map ruleId → goalId
+  const ruleRows = await db
+    .select({ id: financeBudgetRules.id, goalId: financeBudgetRules.goalId })
+    .from(financeBudgetRules)
+    .where(
+      and(
+        eq(financeBudgetRules.userId, userId),
+        eq(financeBudgetRules.kind, 'goal'),
+        eq(financeBudgetRules.isDeleted, false),
+        eq(financeBudgetRules.isActive, true),
+        isNotNull(financeBudgetRules.goalId),
+      ),
+    )
+
+  const ruleIdToGoalId = new Map<string, string>()
+  for (const r of ruleRows) {
+    if (r.goalId) ruleIdToGoalId.set(r.id, r.goalId)
+  }
+
+  if (ruleIdToGoalId.size === 0) {
+    // No goal rules exist — all goals have zero progress
+    return goalRows.map((g) => ({
+      goalId: g.id,
+      name: g.name,
+      targetAmount: g.targetAmount,
+      currentValue: 0,
+    }))
+  }
+
+  // Load transactions with goalAllocations to compute realized amounts
+  const txRows = await db
+    .select({ goalAllocations: financeTransactions.goalAllocations })
+    .from(financeTransactions)
+    .where(
+      and(
+        eq(financeTransactions.userId, userId),
+        isNull(financeTransactions.deletedAt),
+        isNotNull(financeTransactions.goalAllocations),
+      ),
+    )
+
+  const realizedByGoal = new Map<string, number>()
+  for (const tx of txRows) {
+    const allocations: Array<{ ruleId: string; amount: number }> =
+      (tx.goalAllocations as unknown as Array<{ ruleId: string; amount: number }>) ?? []
+    for (const alloc of allocations) {
+      const goalId = ruleIdToGoalId.get(alloc.ruleId)
+      if (!goalId) continue
+      realizedByGoal.set(
+        goalId,
+        (realizedByGoal.get(goalId) ?? 0) + alloc.amount,
+      )
+    }
+  }
+
+  return goalRows.map((g) => ({
+    goalId: g.id,
+    name: g.name,
+    targetAmount: g.targetAmount,
+    currentValue: realizedByGoal.get(g.id) ?? 0,
+  }))
+}
+
+export const goalRepository = { list, getById, create, update, softDelete, listWithProgress }
