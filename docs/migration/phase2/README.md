@@ -64,7 +64,7 @@
       `transactionRepository` + sync push
 - [x] Task 33 — Budget rule forms: `useBudgetRuleForm`,
       `useEditBudgetRuleForm` → local `budgetRuleRepository` + sync push
-- [ ] Task 34 — Loan forms: `useAmortizationForm`, `useRateReviewForm`
+- [x] Task 34 — Loan forms: `useAmortizationForm`, `useRateReviewForm`
       → local `loanRepository` + sync push
 
 ### Block C.4 — Migrate sharing/visibility to local
