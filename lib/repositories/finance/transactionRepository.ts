@@ -125,7 +125,7 @@ async function getById(id: string): Promise<TransactionRow | null> {
   return row ? toTransactionRow(row) : null
 }
 
-async function create(data: Omit<Transaction, 'createdAt' | 'updatedAt'>): Promise<WriteResult<Transaction>> {
+async function create(data: Omit<Transaction, 'createdAt' | 'updatedAt'>): Promise<WriteResult<Transaction> & { id: string }> {
   const db = await getDb()
   const now = Date.now()
   const recordId = generateId()
@@ -146,7 +146,7 @@ async function create(data: Omit<Transaction, 'createdAt' | 'updatedAt'>): Promi
     payload: transaction as unknown as Record<string, unknown>,
   })
 
-  return { data: transaction, queued: true }
+  return { data: transaction, id: recordId, queued: true }
 }
 
 async function update(
