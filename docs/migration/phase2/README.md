@@ -58,7 +58,7 @@
 
 ### Block C.3 — Migrate form writes from Convex mutations to local repos + sync
 
-- [ ] Task 31 — Account form: `useAccountForm` → local `accountRepository`
+- [x] Task 31 — Account form: `useAccountForm` → local `accountRepository`
       + sync push
 - [ ] Task 32 — Transaction form: `useTransactionForm` → local
       `transactionRepository` + sync push

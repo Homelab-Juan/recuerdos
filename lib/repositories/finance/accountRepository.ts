@@ -111,7 +111,7 @@ async function getById(id: string): Promise<AccountRow | null> {
   return row ? toAccountRow(row, row.movement ?? 0) : null
 }
 
-async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<WriteResult<Account>> {
+async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<WriteResult<Account> & { id: string }> {
   const db = await getDb()
   const now = Date.now()
   const recordId = generateId()
@@ -138,7 +138,7 @@ async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<W
     payload: account as unknown as Record<string, unknown>,
   })
 
-  return { data: account, queued: true }
+  return { data: account, id: recordId, queued: true }
 }
 
 async function update(
