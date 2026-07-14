@@ -2,6 +2,7 @@ import { syncQueue, syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { generateId } from './idGenerator'
 import { eq } from 'drizzle-orm'
+import { getSyncEngine } from './SyncEngine'
 
 interface EnqueueOptions {
   operation: 'insert' | 'update' | 'delete'
@@ -26,6 +27,8 @@ export async function enqueueWrite(opts: EnqueueOptions): Promise<void> {
     retryCount: 0,
     createdAt: Date.now(),
   })
+
+  getSyncEngine()?.push()
 }
 
 async function getClientId(): Promise<string> {

@@ -1,5 +1,5 @@
 import { eq, inArray } from 'drizzle-orm'
-import { syncQueue, syncMeta, fitnessRoutines, fitnessExercises, fitnessCalendarAssignments, fitnessWorkoutLogs, fitnessExerciseNotes, fitnessWorkouts, financeAccounts, financeCategories, financeTransactions } from '@/lib/db/schema'
+import { syncQueue, syncMeta, fitnessRoutines, fitnessExercises, fitnessCalendarAssignments, fitnessWorkoutLogs, fitnessExerciseNotes, fitnessWorkouts, financeAccounts, financeCategories, financeTransactions, healthTrackers, healthEvents, healthTrackerItems } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { generateId } from './idGenerator'
 import type { SyncProvider, SyncChange, SyncResult } from './SyncProvider'
@@ -11,12 +11,15 @@ const DOMAIN_TABLES: Record<string, any> = {
   fitness_workout_logs: fitnessWorkoutLogs,
   fitness_exercise_notes: fitnessExerciseNotes,
   fitness_workouts: fitnessWorkouts,
+  health_trackers: healthTrackers,
+  health_events: healthEvents,
+  health_tracker_items: healthTrackerItems,
   finance_transactions: financeTransactions,
   finance_accounts: financeAccounts,
   finance_categories: financeCategories,
 }
 
-// Tables with text-based primary keys (fit) vs auto-increment integer (finance)
+// Tables with text-based primary keys (fit + health) vs auto-increment integer (finance)
 const TEXT_ID_TABLES = new Set([
   'fitness_routines',
   'fitness_exercises',
@@ -24,6 +27,9 @@ const TEXT_ID_TABLES = new Set([
   'fitness_workout_logs',
   'fitness_exercise_notes',
   'fitness_workouts',
+  'health_trackers',
+  'health_events',
+  'health_tracker_items',
 ])
 
 const BATCH_SIZE = 50
@@ -75,7 +81,7 @@ export class SyncEngine {
     }
   }
 
-  private async push(): Promise<void> {
+  async push(): Promise<void> {
     const db = await getDb()
     const pending = await db
       .select()
@@ -96,6 +102,7 @@ export class SyncEngine {
     }))
 
     const result: SyncResult = await this.provider.push(changes)
+
     const acceptedIds: string[] = []
 
     for (let i = 0; i < pending.length; i++) {
@@ -152,10 +159,12 @@ export class SyncEngine {
       .get()
 
     if (existing) {
-      await db
-        .update(syncMeta)
-        .set({ value: String(timestamp) })
-        .where(eq(syncMeta.key, 'lastPulledAt'))
+      if (changes.length > 0) {
+        await db
+          .update(syncMeta)
+          .set({ value: String(timestamp) })
+          .where(eq(syncMeta.key, 'lastPulledAt'))
+      }
     } else {
       await db
         .insert(syncMeta)
@@ -169,7 +178,6 @@ export class SyncEngine {
 
     for (const change of changes) {
       const convexId = change.recordId
-
       // Skip if already in sync_queue (already pulled)
       const alreadyPulled = await db
         .select()
@@ -227,4 +235,14 @@ export class SyncEngine {
       })
     }
   }
+}
+
+let _instance: SyncEngine | null = null
+
+export function getSyncEngine(): SyncEngine | null {
+  return _instance
+}
+
+export function setSyncEngine(engine: SyncEngine): void {
+  _instance = engine
 }
