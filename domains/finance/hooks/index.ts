@@ -68,6 +68,32 @@ export { useBudgetViewMode } from './useBudgetViewMode';
 export type { PresupuestoViewMode } from './useBudgetViewMode';
 export { useRecurringForm } from './useRecurringForm';
 export { useLoanForm } from './useLoanForm';
+export {
+  useLoanDetail,
+  useLoanList,
+  useSetNextReviewDate,
+  useYearlyLoansProjection,
+} from './useLoanDetail';
+export type {
+  LoanDetail,
+  LoanTranche,
+  AmortizationEvent,
+  InterestBreakdown,
+  InterestYearBucket,
+  LoanListRow,
+  LoanNotificationLite,
+  ReconciliationWarningLite,
+  UseLoanDetailResult,
+  UseLoanListResult,
+  UseYearlyLoansProjectionResult,
+} from './useLoanDetail';
+export {
+  useLoanNotifications,
+  useDismissLoanNotification,
+} from './useLoanNotifications';
+export type {
+  UseLoanNotificationsResult,
+} from './useLoanNotifications';
 export { useTransactions } from './useTransactions';
 export {
   SplitConflictError,

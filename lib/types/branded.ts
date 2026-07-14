@@ -16,3 +16,4 @@ export type ExerciseId   = Brand<string, 'ExerciseId'>
 export type LoanRatePeriodId      = Brand<string, 'LoanRatePeriodId'>
 export type LoanAmortizationEventId = Brand<string, 'LoanAmortizationEventId'>
 export type BudgetRuleId          = Brand<string, 'BudgetRuleId'>
+export type NotificationId        = Brand<string, 'NotificationId'>

@@ -42,7 +42,7 @@
       with tree traversal + rollup calculations
 - [x] Task 24 — Recurring projections: migrate `useRecurringYearGrid`
       to local recurring repository
-- [ ] Task 25 — Loans detail + projections: migrate `useLoanDetail`,
+- [x] Task 25 — Loans detail + projections: migrate `useLoanDetail`,
       `useYearlyLoansProjection`, `useLoanNotifications` to local
       loan repository (amortization schedule math locally)
 - [ ] Task 26 — Paginated transactions: migrate `usePaginatedTransactions`

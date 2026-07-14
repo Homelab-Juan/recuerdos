@@ -7,6 +7,7 @@ import type {
   LoanAmortizationEventId,
   LoanId,
   LoanRatePeriodId,
+  NotificationId,
   RecurringId,
   SavingId,
   StoreId,
@@ -303,4 +304,15 @@ export type Saving = {
   createdAt: number;
   updatedAt: number;
   totalSaved?: number;
+};
+
+export type LoanNotification = {
+  id: NotificationId;
+  userId: UserId;
+  kind: 'loan_rate_review' | 'loan_rate_overdue';
+  loanId: LoanId;
+  dayKey: string;
+  readAt?: number;
+  dismissedAt?: number;
+  createdAt: number;
 };

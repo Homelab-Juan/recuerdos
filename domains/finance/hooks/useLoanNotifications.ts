@@ -1,55 +1,63 @@
-// useLoanNotifications — wraps the listLoanNotifications query and
-// the dismissLoanNotification mutation. The Planificacion banner
-// and the Overview surface subscribe to this stream; dismissing a
-// notification is via the returned callback.
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { useCallback, useMemo } from 'react';
+import { useCurrentUserId } from '@/lib/auth';
+import { loanNotificationRepository } from '@/lib/repositories';
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id } from '@/lib/convex/queries';
+import type { LoanNotificationLite } from './useLoanDetail';
 
 export type LoanNotificationKind = 'loan_rate_review' | 'loan_rate_overdue';
 
-export type LoanNotification = {
-  _id: Id<'finance_notifications'>;
-  userId: Id<'users'>;
-  kind: LoanNotificationKind;
-  loanId: Id<'finance_loans'>;
-  dayKey: string;
-  readAt?: number;
-  dismissedAt?: number;
-  createdAt: number;
-};
-
 export type UseLoanNotificationsResult = {
   isLoading: boolean;
-  notifications: LoanNotification[];
+  notifications: LoanNotificationLite[];
   unreadCount: number;
   overdueCount: number;
 };
 
 export function useLoanNotifications(): UseLoanNotificationsResult {
-  const data = useCachedQuery(api['finance/loans'].listLoanNotifications, {
-    includeDismissed: false,
-  });
-  return useMemo<UseLoanNotificationsResult>(() => {
-    const notifications = (data?.notifications ?? []) as LoanNotification[];
+  const userId = useCurrentUserId();
+  const [notifications, setNotifications] = useState<LoanNotificationLite[] | undefined>(undefined);
+
+  const load = useCallback(async () => {
+    if (!userId) {
+      setNotifications([]);
+      return;
+    }
+    const rows = await loanNotificationRepository.listNotifications(userId, false);
+    setNotifications(
+      rows.map((n) => ({
+        _id: n.id,
+        kind: n.kind,
+        dayKey: n.dayKey,
+        ...(n.readAt != null ? { readAt: n.readAt } : {}),
+        ...(n.dismissedAt != null ? { dismissedAt: n.dismissedAt } : {}),
+      })),
+    );
+  }, [userId]);
+
+  useEffect(() => {
+    setNotifications(undefined);
+    load();
+  }, [load]);
+
+  const result = useMemo<UseLoanNotificationsResult>(() => {
+    const list = notifications ?? [];
     return {
-      isLoading: data === undefined,
-      notifications,
-      unreadCount: notifications.length,
-      overdueCount: notifications.filter((n) => n.kind === 'loan_rate_overdue').length,
+      isLoading: notifications === undefined,
+      notifications: list,
+      unreadCount: list.length,
+      overdueCount: list.filter((n) => n.kind === 'loan_rate_overdue').length,
     };
-  }, [data]);
+  }, [notifications]);
+
+  return result;
 }
 
 export function useDismissLoanNotification() {
-  const dismissMutation = useConvexMutation(api['finance/loans'].dismissLoanNotification);
   return useCallback(
-    async (notificationId: Id<'finance_notifications'>) => {
-      await dismissMutation({ notificationId });
+    async (notificationId: string) => {
+      await loanNotificationRepository.dismiss(notificationId);
     },
-    [dismissMutation],
+    [],
   );
 }

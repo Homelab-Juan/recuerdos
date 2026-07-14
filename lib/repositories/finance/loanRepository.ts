@@ -1,7 +1,12 @@
 import { eq, and, desc } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeLoans, financeLoanRatePeriods, financeLoanAmortizationEvents } from '@/lib/db/schema'
-import type { Loan, LoanRatePeriod, LoanAmortizationEvent } from '@/lib/types/finance'
+import {
+  financeLoans,
+  financeLoanRatePeriods,
+  financeLoanAmortizationEvents,
+  financeNotifications,
+} from '@/lib/db/schema'
+import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification } from '@/lib/types/finance'
 import type { LoanId, LoanRatePeriodId, LoanAmortizationEventId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
@@ -10,6 +15,11 @@ import {
   resolveFirstInstallment,
   ceilToCents,
   nextPaymentDayKeyAfter,
+  frenchInstallment,
+  findActiveTranche,
+  expectedPaymentsUpToNow,
+  computeInterestBreakdown,
+  nthInstallmentDayKey,
 } from './loanMath'
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -413,6 +423,392 @@ async function createAmortizationEvent(
   return { data: event, queued: true }
 }
 
+// ── Month Helpers ─────────────────────────────────────────────────────────
+
+function monthKeyFromDate(date: string | Date): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function shiftMonth(monthKey: string, delta: number): string {
+  const [y, m] = monthKey.split("-").map(Number);
+  const totalMonths = (y * 12 + (m - 1)) + delta;
+  const resultYear = Math.floor(totalMonths / 12);
+  const resultMonth = totalMonths % 12 + 1;
+  return `${resultYear}-${String(resultMonth).padStart(2, "0")}`;
+}
+
+function monthsInYear(year: number): string[] {
+  const months: string[] = [];
+  for (let m = 1; m <= 12; m++) {
+    months.push(`${year}-${String(m).padStart(2, "0")}`);
+  }
+  return months;
+}
+
+// ── Detail ────────────────────────────────────────────────────────────────
+
+type LoanDetailResult = {
+  loan: Loan | null;
+  categoryId: string | undefined;
+  tranches: { startDate: string; rate: number }[];
+  amortizationEvents: LoanAmortizationEvent[];
+  interestBreakdown: ReturnType<typeof computeInterestBreakdown> | null;
+  currentTranche: { startDate: string; rate: number } | null;
+  feeTotal: number;
+  totalPaid: number;
+  originalPrincipal: number;
+  effectiveRemainingPrincipal: number;
+  installmentsRemaining: number;
+  reconciliationWarnings: { dayKey: string; expected: number; actual: number }[];
+  notifications: LoanNotification[];
+};
+
+async function getDetail(loanId: string): Promise<LoanDetailResult> {
+  const db = await getDb()
+
+  const loanRow = await db
+    .select()
+    .from(financeLoans)
+    .where(eq(financeLoans.convexId, loanId))
+    .get()
+
+  if (!loanRow) {
+    return {
+      loan: null,
+      categoryId: undefined,
+      tranches: [],
+      amortizationEvents: [],
+      interestBreakdown: null,
+      currentTranche: null,
+      feeTotal: 0,
+      totalPaid: 0,
+      originalPrincipal: 0,
+      effectiveRemainingPrincipal: 0,
+      installmentsRemaining: 0,
+      reconciliationWarnings: [],
+      notifications: [],
+    }
+  }
+
+  const loan = drizzleRowToLoan(loanRow)
+
+  const [trancheRows, amortRows, notifRows] = await Promise.all([
+    db
+      .select()
+      .from(financeLoanRatePeriods)
+      .where(eq(financeLoanRatePeriods.loanId, loanId))
+      .all(),
+    db
+      .select()
+      .from(financeLoanAmortizationEvents)
+      .where(eq(financeLoanAmortizationEvents.loanId, loanId))
+      .all(),
+    db
+      .select()
+      .from(financeNotifications)
+      .where(
+        and(
+          eq(financeNotifications.loanId, loanId),
+          eq(financeNotifications.userId, loan.userId),
+        ),
+      )
+      .all(),
+  ])
+
+  const tranches = trancheRows
+    .map((t) => ({ startDate: t.startDate, rate: t.rate }))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))
+
+  const amortizationEvents = amortRows
+    .map((a) => ({
+      userId: a.userId as LoanAmortizationEvent['userId'],
+      loanId: a.loanId as LoanAmortizationEvent['loanId'],
+      dayKey: a.dayKey,
+      amount: a.amount,
+      type: a.type as LoanAmortizationEvent['type'],
+      strategy: a.strategy as LoanAmortizationEvent['strategy'],
+      fee: a.fee as LoanAmortizationEvent['fee'],
+      createdAt: a.createdAt,
+    }))
+    .sort((a, b) => a.dayKey.localeCompare(b.dayKey))
+
+  const today = new Date().toISOString().slice(0, 10)
+
+  const originalPrincipal =
+    loan.originalPrincipal !== undefined
+      ? loan.originalPrincipal
+      : Math.max(loan.remainingPrincipal, 0)
+
+  const expectedPayments = expectedPaymentsUpToNow({
+    firstInstallmentDayKey: loan.firstInstallmentDayKey,
+    startDate: loan.startDate,
+    paymentDay: loan.paymentDay,
+    termMonths: loan.termMonths,
+    firstInstallment: loan.firstInstallment,
+    currentInstallment: loan.currentInstallment,
+    today,
+  })
+
+  const filteredExpected = loan.isImport && loan.importedAsOfDayKey
+    ? expectedPayments.filter((p) => p.dayKey > loan.importedAsOfDayKey!)
+    : expectedPayments
+
+  const walkerStartingPrincipal = loan.isImport
+    ? loan.remainingPrincipal
+    : originalPrincipal
+
+  const interestBreakdown = computeInterestBreakdown({
+    loan: {
+      id: loanId,
+      principal: walkerStartingPrincipal,
+      startDate: loan.startDate,
+      paymentDay: loan.paymentDay,
+      termMonths: loan.termMonths,
+      firstInstallmentDayKey: loan.firstInstallmentDayKey,
+    },
+    tranches,
+    amortizationEvents: amortizationEvents.map((a) => ({
+      dayKey: a.dayKey,
+      amount: a.amount,
+      type: a.type,
+    })),
+    executedPayments: filteredExpected,
+  })
+
+  const feeTotal = amortizationEvents.reduce((sum, a) => {
+    if (a.fee && typeof a.fee === 'object' && 'value' in a.fee) {
+      return sum + (typeof a.fee.value === 'number' ? a.fee.value : 0)
+    }
+    return sum
+  }, 0)
+
+  const totalPaid = filteredExpected.reduce((sum, p) => sum + p.amount, 0)
+
+  const progress =
+    loan.isImport && originalPrincipal > 0
+      ? Math.min(1, Math.max(0, 1 - loan.remainingPrincipal / originalPrincipal))
+      : originalPrincipal > 0
+        ? Math.min(1, totalPaid / originalPrincipal)
+        : 0
+
+  const hasProrated =
+    loan.firstInstallmentDayKey !== loan.startDate || loan.hasProrating === true
+  const totalInstallments = loan.termMonths + (hasProrated ? 1 : 0)
+  const paidCount = loan.isImport ? (loan.installmentsAlreadyPaid ?? 0) : 0
+  const installmentsRemaining = Math.max(
+    0,
+    totalInstallments - filteredExpected.length - paidCount,
+  )
+
+  const currentTranche = findActiveTranche(tranches, today)
+
+  return {
+    loan,
+    categoryId: undefined,
+    tranches,
+    amortizationEvents,
+    interestBreakdown: {
+      byYear: interestBreakdown.byYear,
+      totalInterest: interestBreakdown.totalInterest,
+      totalPrincipal: interestBreakdown.totalPrincipal,
+      remainingPrincipal: interestBreakdown.remainingPrincipal,
+    },
+    currentTranche: currentTranche ?? null,
+    feeTotal,
+    totalPaid,
+    originalPrincipal,
+    effectiveRemainingPrincipal: interestBreakdown.remainingPrincipal,
+    installmentsRemaining,
+    reconciliationWarnings: [],
+    notifications: notifRows.map((r) => ({
+      id: r.id as LoanNotification['id'],
+      userId: r.userId as LoanNotification['userId'],
+      kind: r.kind as LoanNotification['kind'],
+      loanId: r.loanId as LoanNotification['loanId'],
+      dayKey: r.dayKey,
+      createdAt: r.createdAt,
+      ...(r.readAt != null ? { readAt: r.readAt } : {}),
+      ...(r.dismissedAt != null ? { dismissedAt: r.dismissedAt } : {}),
+    })),
+  }
+}
+
+// ── Status List ──────────────────────────────────────────────────────────
+
+type LoanStatusRow = {
+  loanId: string;
+  userId: string;
+  name: string;
+  rateType: string;
+  initialRate: number;
+  termMonths: number;
+  startDate: string;
+  paymentDay: number;
+  firstInstallment: number;
+  firstInstallmentDayKey: string;
+  currentInstallment: number;
+  remainingPrincipal: number;
+  totalPaid: number;
+  progress: number;
+  categoryId: string | undefined;
+  firstInstallmentOverride: number | undefined;
+  nextReviewDate: string | undefined;
+  lastReviewedAt: string | undefined;
+  completedAt: number | undefined;
+  isDeleted: boolean;
+}
+
+async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(financeLoans)
+    .where(
+      and(
+        eq(financeLoans.userId, userId),
+        eq(financeLoans.isDeleted, false),
+      ),
+    )
+    .orderBy(desc(financeLoans.createdAt))
+
+  const results: LoanStatusRow[] = []
+
+  for (const row of rows) {
+    const loan = drizzleRowToLoan(row)
+    const today = new Date().toISOString().slice(0, 10)
+
+    const originalPrincipal =
+      loan.originalPrincipal !== undefined
+        ? loan.originalPrincipal
+        : Math.max(loan.remainingPrincipal, 0)
+
+    const expectedPayments = expectedPaymentsUpToNow({
+      firstInstallmentDayKey: loan.firstInstallmentDayKey,
+      startDate: loan.startDate,
+      paymentDay: loan.paymentDay,
+      termMonths: loan.termMonths,
+      firstInstallment: loan.firstInstallment,
+      currentInstallment: loan.currentInstallment,
+      today,
+    })
+
+    const filteredExpected = loan.isImport && loan.importedAsOfDayKey
+      ? expectedPayments.filter((p) => p.dayKey > loan.importedAsOfDayKey!)
+      : expectedPayments
+
+    const totalPaid = filteredExpected.reduce((sum, p) => sum + p.amount, 0)
+
+    const progress =
+      loan.isImport && originalPrincipal > 0
+        ? Math.min(1, Math.max(0, 1 - loan.remainingPrincipal / originalPrincipal))
+        : originalPrincipal > 0
+          ? Math.min(1, totalPaid / originalPrincipal)
+          : 0
+
+    results.push({
+      loanId: row.convexId ?? String(row.id),
+      userId: row.userId,
+      name: row.name,
+      rateType: row.rateType as Loan['rateType'],
+      initialRate: row.initialRate,
+      termMonths: row.termMonths,
+      startDate: row.startDate,
+      paymentDay: row.paymentDay,
+      firstInstallment: row.firstInstallment,
+      firstInstallmentDayKey: row.firstInstallmentDayKey,
+      currentInstallment: row.currentInstallment,
+      remainingPrincipal: loan.remainingPrincipal,
+      totalPaid,
+      progress,
+      categoryId: undefined,
+      firstInstallmentOverride: row.firstInstallmentOverride ?? undefined,
+      nextReviewDate: row.nextReviewDate ?? undefined,
+      lastReviewedAt: row.lastReviewedAt ?? undefined,
+      completedAt: row.completedAt ?? undefined,
+      isDeleted: row.isDeleted,
+    })
+  }
+
+  return results
+}
+
+// ── Year Projection ──────────────────────────────────────────────────────
+
+type YearProjectionResult = {
+  byMonth: Record<string, number>;
+  yearTotal: number;
+};
+
+async function getYearProjection(userId: string, year: number): Promise<YearProjectionResult> {
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(financeLoans)
+    .where(
+      and(
+        eq(financeLoans.userId, userId),
+        eq(financeLoans.isDeleted, false),
+      ),
+    )
+    .all()
+
+  const months = monthsInYear(year)
+  const byMonth: Record<string, number> = Object.fromEntries(months.map((m) => [m, 0]))
+  let yearTotal = 0
+
+  for (const row of rows) {
+    const loan = drizzleRowToLoan(row)
+    if (!Number.isFinite(loan.termMonths) || loan.termMonths <= 0) continue
+
+    const trancheRows = await db
+      .select()
+      .from(financeLoanRatePeriods)
+      .where(eq(financeLoanRatePeriods.loanId, row.convexId ?? String(row.id)))
+      .all()
+
+    const sortedTranches = trancheRows
+      .map((t) => ({ startDate: t.startDate, rate: t.rate }))
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
+
+    const startMonth = monthKeyFromDate(loan.startDate)
+    const effectiveStartMonth =
+      loan.isImport && loan.importedAsOfDayKey
+        ? monthKeyFromDate(loan.importedAsOfDayKey)
+        : startMonth
+    const endMonthExclusive = shiftMonth(startMonth, loan.termMonths)
+
+    for (const monthKey of months) {
+      if (monthKey < effectiveStartMonth || monthKey >= endMonthExclusive) continue
+
+      const [yStr, mStr] = monthKey.split("-")
+      const y = Number(yStr)
+      const m = Number(mStr)
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate()
+      const paymentDayResolved =
+        loan.paymentDay === 0
+          ? lastDay
+          : Math.min(loan.paymentDay, lastDay)
+      const paymentDayKey = `${monthKey}-${String(paymentDayResolved).padStart(2, "0")}`
+
+      const effectiveDayKey =
+        paymentDayKey < loan.startDate ? loan.startDate : paymentDayKey
+      const tranche = findActiveTranche(sortedTranches, effectiveDayKey)
+      if (!tranche) continue
+
+      const installment = ceilToCents(
+        frenchInstallment(loan.remainingPrincipal, tranche.rate, loan.termMonths),
+      )
+      if (!Number.isFinite(installment) || installment <= 0) continue
+
+      byMonth[monthKey] = (byMonth[monthKey] ?? 0) + installment
+      yearTotal += installment
+    }
+  }
+
+  return { byMonth, yearTotal }
+}
+
 export const loanRepository = {
   list,
   getById,
@@ -423,4 +819,7 @@ export const loanRepository = {
   addRatePeriod,
   listAmortizationEvents,
   createAmortizationEvent,
+  getDetail,
+  getStatusList,
+  getYearProjection,
 }

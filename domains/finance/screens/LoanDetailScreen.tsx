@@ -9,7 +9,7 @@ import { Pressable, View } from 'react-native';
 
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api, type Id } from '@/lib/convex/queries';
+import { api } from '@/lib/convex/queries';
 
 import { LoanFormModal } from '../components/forms/LoanFormModal';
 import { AmortizationFormModal } from '../components/forms/AmortizationFormModal';
@@ -35,7 +35,7 @@ import { flattenCategoryTree } from '../utils';
 import type { FinanceCategory } from '../types/finance.types';
 
 type LoanDetailScreenProps = {
-  loanId: Id<'finance_loans'>;
+  loanId: string;
 };
 
 function formatCurrency(amount: number): string {
@@ -101,8 +101,8 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
   // Local form: edit + amortize + rate review.
   // All hooks above the early return to keep hook order stable.
   const loanForm = useLoanForm();
-  const amortizationForm = useAmortizationForm(loanId, detail.loan?.accountId);
-  const rateReviewForm = useRateReviewForm(loanId);
+  const amortizationForm = useAmortizationForm(loanId as any, detail.loan?.accountId as any);
+  const rateReviewForm = useRateReviewForm(loanId as any);
 
   const [editOpen, setEditOpen] = useState(false);
   const [amortizationOpen, setAmortizationOpen] = useState(false);
@@ -578,7 +578,7 @@ function ActionButton({
 
 type ReviewBannerSectionProps = {
   loan: LoanDetail;
-  notifications: { _id: Id<'finance_notifications'>; kind: 'loan_rate_review' | 'loan_rate_overdue'; dayKey: string }[];
+  notifications: { _id: string; kind: 'loan_rate_review' | 'loan_rate_overdue'; dayKey: string }[];
   onSetNextReview: (dayKey: string | null) => Promise<void>;
 };
 
