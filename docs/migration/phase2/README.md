@@ -72,7 +72,7 @@
 - [x] Task 35 — Visibility + grants hooks (`useVisibleAccounts`,
       `useSharedAccounts`, `useGrantsForAccount`, `useMyIssuedGrants`,
       `useEntityVisibility`) → local `grantRepository` + sync push
-- [ ] Task 36 — Share modals (`useShareBudgetModal`,
+- [x] Task 36 — Share modals (`useShareBudgetModal`,
       `useShareAccountModal`) → local repo + sync push
 
 ## Block D — Sync infrastructure improvements (tasks 37–40)

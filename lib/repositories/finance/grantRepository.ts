@@ -1,6 +1,9 @@
 import { eq, and } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { shareGrants } from '@/lib/db/schema'
+import type { WriteResult } from '@/lib/repositories/types'
+import { generateId } from '@/lib/sync/idGenerator'
+import { enqueueWrite } from '@/lib/sync/queue'
 
 export type FinanceGrantListItem = {
   grantId: string
@@ -70,4 +73,72 @@ async function listByGrantee(
   return rows.map(toGrantListItem)
 }
 
-export const grantRepository = { listGrantsForEntity, listMyGrants, listByGrantee }
+async function createGrant(params: {
+  ownerId: string
+  granteeId: string
+  domain: string
+  resourceType: string
+  resourceId: string
+}): Promise<WriteResult<FinanceGrantListItem>> {
+  const db = await getDb()
+  const now = Date.now()
+  const recordId = generateId()
+
+  await db.insert(shareGrants).values({
+    convexId: recordId,
+    ownerId: params.ownerId,
+    granteeId: params.granteeId,
+    domain: params.domain,
+    resourceType: params.resourceType,
+    resourceId: params.resourceId,
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  const grant: FinanceGrantListItem = {
+    grantId: recordId,
+    ownerId: params.ownerId,
+    granteeId: params.granteeId,
+    resourceType: params.resourceType,
+    resourceId: params.resourceId,
+    createdAt: now,
+  }
+
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'share_grants',
+    recordId,
+    payload: grant as unknown as Record<string, unknown>,
+  })
+
+  return { data: grant, queued: true }
+}
+
+async function revokeGrant(grantId: string): Promise<WriteResult<void>> {
+  const db = await getDb()
+
+  const existing = await db
+    .select()
+    .from(shareGrants)
+    .where(eq(shareGrants.convexId, grantId))
+    .get()
+
+  if (!existing) {
+    throw new Error(`Grant not found: ${grantId}`)
+  }
+
+  await db
+    .delete(shareGrants)
+    .where(eq(shareGrants.convexId, grantId))
+
+  await enqueueWrite({
+    operation: 'delete',
+    tableName: 'share_grants',
+    recordId: grantId,
+    payload: { id: grantId, deletedAt: Date.now() },
+  })
+
+  return { data: undefined, queued: true }
+}
+
+export const grantRepository = { listGrantsForEntity, listMyGrants, listByGrantee, createGrant, revokeGrant }
