@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
+import { useSwipeableTab } from '@/shared/ui/components';
 import { budgetRepository, budgetRuleRepository } from '@/lib/repositories';
 import type { BudgetId, UserId } from '@/lib/types/branded';
 
@@ -33,6 +34,7 @@ export function useBudgets(): {
   isLoading: boolean;
 } {
   const userId = useCurrentUserId();
+  const { refreshKey } = useSwipeableTab();
   const [budgets, setBudgets] = useState<BudgetRow[] | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -44,7 +46,7 @@ export function useBudgets(): {
   useEffect(() => {
     setBudgets(undefined);
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   return { budgets, isLoading: budgets === undefined };
 }
@@ -53,6 +55,7 @@ export function useActiveBudgetRow(): {
   active: BudgetRow | null | undefined;
 } {
   const userId = useCurrentUserId();
+  const { refreshKey } = useSwipeableTab();
   const [active, setActive] = useState<BudgetRow | null | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -70,7 +73,7 @@ export function useActiveBudgetRow(): {
   useEffect(() => {
     setActive(undefined);
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   return { active };
 }

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 
 import { transactionRepository } from '@/lib/repositories/finance/transactionRepository';
 import { useCurrentUserId } from '@/lib/auth';
+import { useSwipeableTab } from '@/shared/ui/components';
 import type { TransactionRow, TransactionKind } from '@/lib/types/finance';
 import type { TransactionId, AccountId, CategoryId, LoanId, SavingId, UserId } from '@/lib/types/branded';
 
@@ -55,6 +56,7 @@ type UpdateTransactionArgs = {
 
 export function useTransactions(args: UseTransactionsArgs) {
   const userId = useCurrentUserId();
+  const { refreshKey } = useSwipeableTab();
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -75,7 +77,7 @@ export function useTransactions(args: UseTransactionsArgs) {
     }
   }, [userId, args.monthKey, args.accountId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, refreshKey]);
 
   const createTransaction = async (payload: CreateTransactionArgs) => {
     const t0 = Date.now();

@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
 import { storeRepository } from '@/lib/repositories/finance/storeRepository'
 import { useCurrentUserId } from '@/lib/auth'
+import { useSwipeableTab } from '@/shared/ui/components'
 import type { Store } from '@/lib/types/finance'
 
 export function useStores() {
   const userId = useCurrentUserId()
+  const { refreshKey } = useSwipeableTab()
   const [stores, setStores] = useState<Store[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -21,7 +23,7 @@ export function useStores() {
     }
   }, [userId])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, refreshKey])
 
   return { stores, isLoading }
 }

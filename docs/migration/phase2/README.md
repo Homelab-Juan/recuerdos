@@ -29,7 +29,7 @@
 - [x] Task 19 — Expand Convex sync endpoints for remaining finance tables
 - [x] Task 20 — Migrate finance hooks: stores, categories, forms
 - [x] Task 21 — Migrate finance hooks: loans, recurring, budgets, goals
-- [ ] Task 21b — Add `useSwipeableTab` to local-repo hooks inside SwipeableTabs
+- [x] Task 21b — Add `useSwipeableTab` to local-repo hooks inside SwipeableTabs
       (`useTransactions`, `useStores`, `useBudgets`, `useActiveBudgetRow`)
 
 ### Block C.2 — Migrate remaining Convex reads to local repos
