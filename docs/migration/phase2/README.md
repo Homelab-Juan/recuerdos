@@ -45,7 +45,7 @@
 - [x] Task 25 — Loans detail + projections: migrate `useLoanDetail`,
       `useYearlyLoansProjection`, `useLoanNotifications` to local
       loan repository (amortization schedule math locally)
-- [ ] Task 26 — Paginated transactions: migrate `usePaginatedTransactions`
+- [x] Task 26 — Paginated transactions: migrate `usePaginatedTransactions`
       to local cursor-based pagination on `transactionRepository`
 - [ ] Task 27 — Splits: migrate `useSplitItems`, `useSplitTransaction`
       to local `splitRepository` + sync
