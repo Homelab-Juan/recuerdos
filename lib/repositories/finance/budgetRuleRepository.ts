@@ -88,7 +88,7 @@ async function getById(id: string): Promise<BudgetRule | null> {
 
 async function create(
   data: Omit<BudgetRule, 'createdAt' | 'updatedAt'>,
-): Promise<WriteResult<BudgetRule>> {
+): Promise<WriteResult<BudgetRule> & { id: string }> {
   const db = await getDb()
   const now = Date.now()
   const recordId = generateId()
@@ -125,7 +125,7 @@ async function create(
     payload: budgetRule as unknown as Record<string, unknown>,
   })
 
-  return { data: budgetRule, queued: true }
+  return { data: budgetRule, id: recordId, queued: true }
 }
 
 async function update(

@@ -62,7 +62,7 @@
       + sync push
 - [x] Task 32 — Transaction form: `useTransactionForm` → local
       `transactionRepository` + sync push
-- [ ] Task 33 — Budget rule forms: `useBudgetRuleForm`,
+- [x] Task 33 — Budget rule forms: `useBudgetRuleForm`,
       `useEditBudgetRuleForm` → local `budgetRuleRepository` + sync push
 - [ ] Task 34 — Loan forms: `useAmortizationForm`, `useRateReviewForm`
       → local `loanRepository` + sync push
