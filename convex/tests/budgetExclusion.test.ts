@@ -103,8 +103,8 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
         scope: "personal",
       });
     const totalRealized = result.rows
-      .filter((r) => r.pillar === "expense")
-      .reduce((sum, r) => sum + r.realized, 0);
+      .filter((r: any) => r.pillar === "expense")
+      .reduce((sum: number, r: any) => sum + r.realized, 0);
     // Excluded txs are not counted → realized is 0.
     expect(totalRealized).toBe(0);
   });
@@ -136,8 +136,8 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
     // Realized is signed (expense = negative). Assert the magnitude
     // matches the tx amount; the sign convention is tested elsewhere.
     const totalRealized = result.rows
-      .filter((r) => r.pillar === "expense")
-      .reduce((sum, r) => sum + r.realized, 0);
+      .filter((r: any) => r.pillar === "expense")
+      .reduce((sum: number, r: any) => sum + r.realized, 0);
     expect(Math.abs(totalRealized)).toBe(100);
   });
 
@@ -179,8 +179,8 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
         scope: "personal",
       });
     const totalRealized = result.rows
-      .filter((r) => r.pillar === "expense")
-      .reduce((sum, r) => sum + r.realized, 0);
+      .filter((r: any) => r.pillar === "expense")
+      .reduce((sum: number, r: any) => sum + r.realized, 0);
     expect(totalRealized).toBe(0);
   });
 });

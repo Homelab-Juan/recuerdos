@@ -198,7 +198,7 @@ describe("budgetEngine loaders: owner-side visibility (PR 5)", () => {
     );
 
     const targetRow = view.rows.find(
-      (r) =>
+      (r: any) =>
         !r.isContainer &&
         r.pillar === "expense" &&
         r.categoryId === sharedCategoryId,
@@ -267,7 +267,7 @@ describe("budgetEngine loaders: owner-side visibility (PR 5)", () => {
       { monthKey: "2026-06", scope: "all" },
     );
     const nominaRows = granteeView.rows.filter(
-      (r) => !r.isContainer && r.pillar === "expense" && r.categoryId === granteesCategoryId,
+      (r: any) => !r.isContainer && r.pillar === "expense" && r.categoryId === granteesCategoryId,
     );
     expect(nominaRows.length).toBeGreaterThan(0);
     expect(granteeView.totalsByPillar.expense.planned).toBeGreaterThanOrEqual(350);

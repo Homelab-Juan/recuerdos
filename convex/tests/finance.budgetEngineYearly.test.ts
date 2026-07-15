@@ -79,7 +79,7 @@ describe("getPillarBubbleView — yearly rule active-months guard", () => {
       monthKey: "2026-01",
       scope: "personal",
     });
-    const janRow = jan.rows.find((r) => r.pillar === "expense" && !r.isContainer);
+    const janRow = jan.rows.find((r: any) => r.pillar === "expense" && !r.isContainer);
     console.log("January (active month):");
     console.log(`  row exists: ${!!janRow}`);
     console.log(`  row.planned: ${janRow?.planned}`);
@@ -93,7 +93,7 @@ describe("getPillarBubbleView — yearly rule active-months guard", () => {
       monthKey: "2026-02",
       scope: "personal",
     });
-    const febRow = feb.rows.find((r) => r.pillar === "expense" && !r.isContainer);
+    const febRow = feb.rows.find((r: any) => r.pillar === "expense" && !r.isContainer);
     console.log("February (inactive month):");
     console.log(`  row exists: ${!!febRow}`);
     console.log(`  totalsByPillar.expense.planned: ${feb.totalsByPillar.expense.planned}`);
@@ -108,7 +108,7 @@ describe("getPillarBubbleView — yearly rule active-months guard", () => {
       monthKey: "2026-03",
       scope: "personal",
     });
-    const marRow = mar.rows.find((r) => r.pillar === "expense" && !r.isContainer);
+    const marRow = mar.rows.find((r: any) => r.pillar === "expense" && !r.isContainer);
     console.log("March (inactive month):");
     console.log(`  row exists: ${!!marRow}`);
     console.log(`  totalsByPillar.expense.planned: ${mar.totalsByPillar.expense.planned}`);
@@ -151,7 +151,7 @@ describe("getPillarBubbleView — yearly rule active-months guard", () => {
       monthKey: "2026-01",
       scope: "personal",
     });
-    const janRow = jan.rows.find((r) => r.pillar === "expense" && !r.isContainer);
+    const janRow = jan.rows.find((r: any) => r.pillar === "expense" && !r.isContainer);
     expect(janRow).toBeTruthy();
     expect(janRow!.planned).toBe(1200);
     expect(janRow!.realized).toBe(-50); // expenses are negative

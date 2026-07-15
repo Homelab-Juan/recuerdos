@@ -33,10 +33,11 @@ async function runRestore(setStage: (s: RestoreStage) => void): Promise<void> {
     setStage('finalizing')
     // Tiny delay so the UI shows "almost done" briefly.
     await new Promise(r => setTimeout(r, 250))
-  } catch {
+  } catch (e) {
+    console.error('[restore] failed to restore data:', e)
     await markRestoreFailed()
     setStage('failed')
-    throw new Error('Restore failed')
+    throw e
   }
 }
 

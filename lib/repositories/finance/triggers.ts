@@ -3,6 +3,7 @@ import type { Transaction, TransactionKind } from '@/lib/types/finance'
 import {
   financeAccountBalances,
   financeMonthlySummaries,
+  financeTransactions,
 } from '@/lib/db/schema'
 import type { getDb } from '@/lib/db/driver'
 
@@ -358,6 +359,28 @@ async function updateMonthlySummary(
           updatedAt: now,
         },
       })
+  }
+}
+
+export async function rebuildFinanceAccountBalances(db: DrizzleDb): Promise<void> {
+  const txs = await db
+    .select()
+    .from(financeTransactions)
+    .where(eq(financeTransactions.deletedAt, null as unknown as number))
+    .all()
+
+  const movements = new Map<string, number>()
+  for (const tx of txs) {
+    const delta = computeBalanceDelta(tx.kind as TransactionKind, tx.amount)
+    const current = movements.get(tx.accountId) ?? 0
+    movements.set(tx.accountId, current + delta)
+  }
+
+  const now = Date.now()
+  await db.delete(financeAccountBalances)
+
+  for (const [accountId, movement] of movements) {
+    await db.insert(financeAccountBalances).values({ accountId, movement, updatedAt: now })
   }
 }
 

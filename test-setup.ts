@@ -31,5 +31,6 @@ vi.mock('react-native-quick-crypto', () => {
       createCipheriv: crypto.createCipheriv,
       createDecipheriv: crypto.createDecipheriv,
     },
+    Buffer,
   };
 });

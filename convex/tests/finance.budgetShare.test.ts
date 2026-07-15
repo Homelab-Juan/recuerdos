@@ -137,7 +137,7 @@ describe("finance/budgets share contract", () => {
     // seedBothUsers gives the owner one budget; the insert adds
     // another. Both are own, none are shared.
     expect(rows).toHaveLength(2);
-    expect(rows.every((r) => !r.isShared)).toBe(true);
+    expect(rows.every((r: any) => !r.isShared)).toBe(true);
   });
 
   it("listBudgets surfaces a budget shared with the user via a budget-root grant", async () => {
@@ -154,7 +154,7 @@ describe("finance/budgets share contract", () => {
     const asGrantee = t.withIdentity({ subject: granteeId });
     const rows = await asGrantee.query(api.finance.budgets.listBudgets, {});
     expect(rows).toHaveLength(2); // 1 own + 1 shared
-    const shared = rows.find((r) => r._id === budgetId);
+    const shared = rows.find((r: any) => r._id === budgetId);
     expect(shared).toBeTruthy();
     expect(shared!.isShared).toBe(true);
     expect(shared!.sharedFrom).toBe(ownerId);

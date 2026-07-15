@@ -56,7 +56,7 @@ describe("finance/budgets: listBudgets", () => {
     const asUser = t.withIdentity({ subject: userId });
     const rows = await asUser.query(api.finance.budgets.listBudgets, {});
     expect(rows).toHaveLength(2);
-    expect(rows.map((r) => r.name)).toEqual(["Mi presupuesto", "Vacaciones"]);
+    expect(rows.map((r: any) => r.name)).toEqual(["Mi presupuesto", "Vacaciones"]);
   });
 
   it("returns an empty list when the user has no budgets", async () => {

@@ -1015,7 +1015,7 @@ export const getChangesSinceImpl = internalQuery({
 
 // Thin action wrapper. Actions are not reactive subscriptions, so this does not
 // re-execute on every write. The actual DB work happens in `getChangesSinceImpl`.
-export const getChangesSince = action({
+export const getChangesSince: any = action({
   args: {
     since: v.number(),
     cursor: v.optional(v.union(v.string(), v.null())),

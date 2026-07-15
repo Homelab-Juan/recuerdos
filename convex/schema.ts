@@ -168,6 +168,7 @@ const schema = defineSchema({
   users: defineTable({
     ...authTables.users.validator.fields,
     activeBudgetId: v.optional(v.id("finance_budgets")),
+    syncEncryptionSalt: v.optional(v.string()),
   })
     .index("email", ["email"])
     .index("phone", ["phone"]),

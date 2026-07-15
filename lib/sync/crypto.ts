@@ -1,4 +1,4 @@
-import QuickCrypto from 'react-native-quick-crypto'
+import QuickCrypto, { Buffer } from 'react-native-quick-crypto'
 
 const PBKDF2_ITERATIONS = 100_000
 const PBKDF2_KEYLEN = 32 // 32 bytes = AES-256

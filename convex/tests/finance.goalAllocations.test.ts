@@ -4,7 +4,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import schema from "../schema";
 
 const modules = import.meta.glob([
@@ -140,7 +140,7 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
     expect(tx?.goalAllocations).toHaveLength(2);
     // Sum of allocations = 30 (matches the transaction amount).
     const sum = (tx?.goalAllocations ?? []).reduce(
-      (s, a) => s + a.amount,
+      (s: number, a: any) => s + a.amount,
       0,
     );
     expect(sum).toBe(30);
@@ -250,7 +250,7 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         goalAllocations: [{ ruleId: ruleId as Id<"finance_budget_rules">, amount: 100, order: 0 }],
       },
     );
-    const tx = await t.run(async (ctx) => ctx.db.get(id));
+    const tx = await t.run(async (ctx) => ctx.db.get(id)) as Doc<"finance_transactions"> | null;
     expect(tx).toBeTruthy();
     // The transaction is attributed to the owner (account.userId),
     // not the grantee.

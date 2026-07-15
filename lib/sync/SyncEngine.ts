@@ -1,7 +1,8 @@
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { syncQueue, syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { TABLE_MAP } from './tableMap'
+import { rebuildFinanceAccountBalances } from '@/lib/repositories/finance/triggers'
 import type { SyncProvider, SyncChange, SyncResult, PullResult } from './SyncProvider'
 import type { RestoreStage } from './restoreState'
 
@@ -198,12 +199,20 @@ export class SyncEngine {
     let cursor: string | null = null
     let hasMore = true
     let totalPulled = 0
+    let pulledFinanceTransactions = false
 
     while (hasMore) {
-      const result: PullResult = await this.provider.pull(since, cursor ?? undefined)
+      let result: PullResult
+      try {
+        result = await this.provider.pull(since, cursor ?? undefined)
+      } catch (e) {
+        console.error('[sync] pull failed:', e)
+        throw e
+      }
 
       if (result.changes.length > 0) {
-        await this.applyPulledRecords(result.changes)
+        const hadFinance = await this.applyPulledRecords(result.changes)
+        if (hadFinance) pulledFinanceTransactions = true
         totalPulled += result.changes.length
       }
 
@@ -234,13 +243,23 @@ export class SyncEngine {
       // Yield to UI thread between pages
       if (hasMore) await new Promise((r) => setTimeout(r, 50))
     }
+
+    if (pulledFinanceTransactions) {
+      const rebuildDb = await getDb()
+      await rebuildFinanceAccountBalances(rebuildDb)
+    }
   }
 
-  private async applyPulledRecords(changes: SyncChange[]): Promise<void> {
+  private async applyPulledRecords(changes: SyncChange[]): Promise<boolean> {
     const db = await getDb()
     const now = Date.now()
+    let hasFinanceTransactions = false
 
     for (const change of changes) {
+      if (change.tableName === 'finance_transactions') {
+        hasFinanceTransactions = true
+      }
+
       const mapping = TABLE_MAP[change.tableName]
       if (!mapping) {
         console.warn(`[sync] unknown table: ${change.tableName}`)
@@ -252,24 +271,50 @@ export class SyncEngine {
       const payload = { ...change.payload } as Record<string, unknown>
 
       // Strip system fields from the payload that we manage locally
+      const convexCreatedAt = payload._creationTime as number | undefined
       delete payload._id // Convex internal ID — stored in convexId
       delete payload._creationTime // Convex internal timestamp
 
-      const existing = await db
-        .select()
-        .from(table)
-        .where(eq(table[idColumn], convexId))
-        .get()
+      // Inject createdAt/updatedAt for tables that have them in Drizzle
+      // but not in the Convex schema (fitness tables, etc.)
+      if (payload.createdAt === undefined) {
+        payload.createdAt = convexCreatedAt ?? now
+      }
+      if (payload.updatedAt === undefined) {
+        payload.updatedAt = now
+      }
+
+      let existing
+      if (change.tableName === 'finance_monthly_summaries') {
+        // This table uses (userId, monthKey) as its local PK, not convexId
+        const uid = payload.userId as string | undefined
+        const mk = payload.monthKey as string | undefined
+        if (uid && mk) {
+          existing = await db
+            .select()
+            .from(table)
+            .where(and(eq((table as any).userId, uid), eq((table as any).monthKey, mk)))
+            .get()
+        }
+      } else {
+        existing = await db
+          .select()
+          .from(table)
+          .where(eq(table[idColumn], convexId))
+          .get()
+      }
 
       if (existing) {
         // Update: server wins (last-write-wins).
         // IMPORTANT: Do NOT overwrite the local 'id' column.
         // Only update domain fields and syncedAt.
         const { id: _dropId, ...domainFields } = payload
+        const matchCol = change.tableName === 'finance_monthly_summaries' ? table.id : table[idColumn]
+        const matchVal = change.tableName === 'finance_monthly_summaries' ? existing.id : convexId
         await db
           .update(table)
           .set({ ...domainFields, syncedAt: now })
-          .where(eq(table[idColumn], convexId))
+          .where(eq(matchCol, matchVal))
       } else {
         // Insert: use the payload's id if present (client-generated UUID),
         // or let SQLite auto-generate for integer PK tables.
@@ -287,9 +332,20 @@ export class SyncEngine {
         if (isTextId) {
           insertData.id = convexId
         }
+        // finance_monthly_summaries uses userId_monthKey as its local PK
+        // to match the trigger format, avoiding duplicate rows
+        if (change.tableName === 'finance_monthly_summaries') {
+          const uid = insertData.userId as string
+          const mk = insertData.monthKey as string
+          if (uid && mk) {
+            insertData.id = `${uid}_${mk}`
+          }
+        }
         await db.insert(table).values(insertData)
       }
     }
+
+    return hasFinanceTransactions
   }
 }
 

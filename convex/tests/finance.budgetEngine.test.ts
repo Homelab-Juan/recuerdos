@@ -140,7 +140,7 @@ describe("presupuesto engine (PR 3)", () => {
         scope: "personal",
       });
 
-    const row = result.rows.find((r) => r.pillar === "expense" && !r.isContainer);
+    const row = result.rows.find((r: any) => r.pillar === "expense" && !r.isContainer);
     expect(row).toBeTruthy();
     expect(row!.planned).toBe(450);
     expect(row!.realized).toBe(-200); // expenses are negative
@@ -228,10 +228,10 @@ describe("presupuesto engine (PR 3)", () => {
     // We expect the savings container + two goal rows. The first rule
     // should show realized=100, the second realized=-30.
     const goalRows = result.rows.filter(
-      (r) => r.pillar === "savings" && !r.isContainer,
+      (r: any) => r.pillar === "savings" && !r.isContainer,
     );
     expect(goalRows).toHaveLength(2);
-    const sum = goalRows.reduce((s, r) => s + r.realized, 0);
+    const sum = goalRows.reduce((s: number, r: any) => s + r.realized, 0);
     expect(sum).toBe(70);
   });
 
@@ -299,7 +299,7 @@ describe("presupuesto engine (PR 3)", () => {
       });
 
     const sharedRow = result.rows.find(
-      (r) => r.pillar === "expense" && !r.isContainer && r.isShared,
+      (r: any) => r.pillar === "expense" && !r.isContainer && r.isShared,
     );
     expect(sharedRow).toBeTruthy();
     expect(sharedRow!.ownerId).toBe(ownerId);
@@ -326,7 +326,7 @@ describe("presupuesto engine (PR 3)", () => {
         scope: "personal",
       });
     const juneRow = june.rows.find(
-      (r) => r.pillar === "expense" && !r.isContainer,
+      (r: any) => r.pillar === "expense" && !r.isContainer,
     );
     expect(juneRow?.planned).toBe(80);
 
@@ -337,7 +337,7 @@ describe("presupuesto engine (PR 3)", () => {
         scope: "personal",
       });
     const julyExpenseRows = july.rows.filter(
-      (r) => r.pillar === "expense" && !r.isContainer,
+      (r: any) => r.pillar === "expense" && !r.isContainer,
     );
     expect(julyExpenseRows).toHaveLength(0);
   });
@@ -418,7 +418,7 @@ describe("presupuesto engine (PR 3)", () => {
       });
 
     const parentRow = view.rows.find(
-      (r) => r.isContainer && r.categoryId === parentId,
+      (r: any) => r.isContainer && r.categoryId === parentId,
     );
     expect(parentRow).toBeTruthy();
     expect(parentRow?.name).toBe("Coche");
@@ -524,7 +524,7 @@ describe("getPillarBubbleView — shared scope dedup", () => {
     // emit 3 rows and add 3100 × 3 = 9300 to income.planned. The
     // fix dedupes by `_id` so exactly one row is emitted.
     const nominaRows = view.rows.filter(
-      (r) => !r.isContainer && r.pillar === "income" && r.categoryId === childCategoryId,
+      (r: any) => !r.isContainer && r.pillar === "income" && r.categoryId === childCategoryId,
     );
     expect(nominaRows).toHaveLength(1);
     expect(nominaRows[0]?.planned).toBe(3100);

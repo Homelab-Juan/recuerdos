@@ -123,7 +123,7 @@ export const ensureSyncSalt = mutation({
 
     const bytes = new Uint8Array(16);
     crypto.getRandomValues(bytes);
-    const salt = Buffer.from(bytes).toString("base64");
+    const salt = btoa(String.fromCharCode(...bytes));
 
     await ctx.db.patch(userId, { syncEncryptionSalt: salt } as any);
     return salt;

@@ -4,7 +4,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import schema from "../schema";
 
 const modules = import.meta.glob([
@@ -106,7 +106,7 @@ describe("createTransactionWithAllocations (PR 6)", () => {
       },
     );
 
-    const tx = await t.run(async (ctx) => ctx.db.get(id));
+    const tx = await t.run(async (ctx) => ctx.db.get(id)) as Doc<"finance_transactions"> | null;
     expect(tx).toMatchObject({
       userId,
       accountId,
