@@ -3,9 +3,9 @@ import { AppShell } from '@/components/layout/AppShell';
 import { convexClient } from '@/lib/convex/client';
 import { initializeDatabase } from '@/lib/db/migrate';
 import { secureStorage } from '@/lib/mmkv';
+import { AuthRootProvider } from '@/lib/auth';
 import { useSyncEngine } from '@/lib/sync/useSyncEngine';
 import { ThemeProvider } from '@/shared/ui/theme';
-import { ConvexAuthProvider } from '@convex-dev/auth/react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -27,11 +27,11 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <KeyboardProvider>
-          <ConvexAuthProvider client={convexClient} storage={secureStorage}>
+          <AuthRootProvider client={convexClient} storage={secureStorage}>
             <ThemeProvider>
               <AppContent />
             </ThemeProvider>
-          </ConvexAuthProvider>
+          </AuthRootProvider>
         </KeyboardProvider>
       </GestureHandlerRootView>
     </SafeAreaProvider>

@@ -1,6 +1,6 @@
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useViewer } from '@/shared/hooks/useViewer';
-import { useAuthClient } from '@/lib/auth/authClient';
+import { useSignOut } from '@/lib/auth';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import * as Clipboard from 'expo-clipboard';
@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 export function useUserSettings() {
   const user = useViewer();
   const router = useRouter();
-  const { signOut } = useAuthClient();
+  const { signOut } = useSignOut();
   const ingestionSecret = useCachedQuery(api.users.getExternalIngestionSecret, {});
   const ensureIngestionSecretMutation = useConvexMutation(api.users.ensureExternalIngestionSecret);
   const regenerateIngestionSecretMutation = useConvexMutation(api.users.regenerateExternalIngestionSecret);

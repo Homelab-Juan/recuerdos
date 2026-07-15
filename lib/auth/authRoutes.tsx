@@ -1,36 +1,42 @@
 import { t } from '@/i18n';
-import { AuthLoading, Authenticated, Unauthenticated } from 'convex/react';
+import { useAuthState } from './useAuthState';
 import { Redirect } from 'expo-router';
-import { Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      <AuthLoading>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Text>{t('app.loading')}</Text>
-        </View>
-      </AuthLoading>
-      <Unauthenticated>
-        <Redirect href="/auth/signin" />
-      </Unauthenticated>
-      <Authenticated>{children}</Authenticated>
-    </>
-  );
+  const { isLoaded, isAuthenticated } = useAuthState();
+
+  if (!isLoaded) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator />
+        <Text>{t('app.loading')}</Text>
+      </View>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Redirect href="/auth/signin" />;
+  }
+
+  return <>{children}</>;
 }
 
 export function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      <AuthLoading>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Text>{t('app.loading')}</Text>
-        </View>
-      </AuthLoading>
-      <Authenticated>
-        <Redirect href="/" />
-      </Authenticated>
-      <Unauthenticated>{children}</Unauthenticated>
-    </>
-  );
+  const { isLoaded, isAuthenticated } = useAuthState();
+
+  if (!isLoaded) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator />
+        <Text>{t('app.loading')}</Text>
+      </View>
+    );
+  }
+
+  if (isAuthenticated) {
+    return <Redirect href="/" />;
+  }
+
+  return <>{children}</>;
 }

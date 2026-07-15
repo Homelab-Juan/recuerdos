@@ -29,7 +29,7 @@ but the **application code path** no longer touches either directly outside of
       `{ userId, isLoaded, isAuthenticated }` shape internally)
 - [x] Task 03 — Create `lib/auth/useSignIn.ts` and `lib/auth/useSignOut.ts`
       thin wrappers around Convex Auth
-- [ ] Task 04 — Migrate `authClient.ts`, `authRoutes.tsx`, `AppShell.tsx`,
+- [x] Task 04 — Migrate `authClient.ts`, `authRoutes.tsx`, `AppShell.tsx`,
       and consumer files to the new public auth API
 - [ ] Task 05 — Verification: grep invariants confirm only `lib/auth/`
       and `lib/sync/` import from `convex/react`
