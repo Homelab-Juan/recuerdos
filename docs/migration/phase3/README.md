@@ -23,7 +23,7 @@ but the **application code path** no longer touches either directly outside of
 
 ## Block A — Auth decoupling (tasks 01–05)
 
-- [ ] Task 01 — Audit `convex/react` / `@convex-dev/auth/react` imports outside
+- [x] Task 01 — Audit `convex/react` / `@convex-dev/auth/react` imports outside
       `lib/auth/`
 - [ ] Task 02 — Create `lib/auth/useAuthState.ts` (implements the
       `{ userId, isLoaded, isAuthenticated }` shape internally)
