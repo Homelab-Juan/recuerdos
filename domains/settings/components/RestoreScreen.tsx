@@ -1,9 +1,8 @@
+import type { RestoreStage } from '@/lib/sync/restoreState'
 import { Body, Button, TitleL } from '@/shared/ui/components'
 import { Screen } from '@/shared/ui/layout'
 import { ActivityIndicator, View } from 'react-native'
 import { t } from '@/i18n'
-
-export type RestoreStage = 'connecting' | 'downloading' | 'finalizing' | 'failed'
 
 export interface RestoreScreenProps {
   /** Current stage shown to the user. */

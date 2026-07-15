@@ -3,6 +3,7 @@ import { syncQueue, syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { TABLE_MAP } from './tableMap'
 import type { SyncProvider, SyncChange, SyncResult, PullResult } from './SyncProvider'
+import type { RestoreStage } from './restoreState'
 
 type Listener = () => void
 
@@ -104,6 +105,28 @@ export class SyncEngine {
     return () => {
       this.listeners.delete(listener)
     }
+  }
+
+  async pullAll(onStage?: (stage: RestoreStage) => void): Promise<void> {
+    // Reset lastPulledAt so the full sync starts from scratch.
+    const db = await getDb()
+    const existing = await db
+      .select()
+      .from(syncMeta)
+      .where(eq(syncMeta.key, 'lastPulledAt'))
+      .get()
+    if (existing) {
+      await db.update(syncMeta)
+        .set({ value: '0' })
+        .where(eq(syncMeta.key, 'lastPulledAt'))
+    } else {
+      await db.insert(syncMeta).values({ key: 'lastPulledAt', value: '0' })
+    }
+
+    onStage?.('downloading')
+    await this.pull()
+
+    onStage?.('finalizing')
   }
 
   async push(): Promise<void> {

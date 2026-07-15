@@ -1,0 +1,80 @@
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useAuthState } from '@/lib/auth'
+import {
+  getRestoreState,
+  markRestoreDone,
+  markRestoreFailed,
+  markRestorePending,
+  needsRestore,
+  type RestoreStage,
+} from '@/lib/sync/restoreState'
+import { getSyncEngine } from '@/lib/sync/SyncEngine'
+
+export interface RestoreController {
+  status: 'idle' | 'pending' | 'done' | 'failed'
+  stage: RestoreStage | null
+  /** Manually re-trigger the restore (used by the Retry button). */
+  retry: () => void
+}
+
+async function runRestore(setStage: (s: RestoreStage) => void): Promise<void> {
+  try {
+    await markRestorePending()
+    setStage('connecting')
+    const engine = getSyncEngine()
+    if (!engine) {
+      await markRestoreFailed()
+      setStage('failed')
+      throw new Error('SyncEngine not available')
+    }
+    setStage('downloading')
+    await engine.pullAll(setStage)
+    await markRestoreDone()
+    setStage('finalizing')
+    // Tiny delay so the UI shows "almost done" briefly.
+    await new Promise(r => setTimeout(r, 250))
+  } catch {
+    await markRestoreFailed()
+    setStage('failed')
+    throw new Error('Restore failed')
+  }
+}
+
+export function useRestore(): RestoreController {
+  const { isLoaded, isAuthenticated } = useAuthState()
+  const [status, setStatus] = useState<'idle' | 'pending' | 'done' | 'failed'>('idle')
+  const [stage, setStage] = useState<RestoreStage | null>(null)
+  const triggeredRef = useRef(false)
+
+  // Initial detection
+  useEffect(() => {
+    if (!isLoaded || !isAuthenticated) return
+    if (triggeredRef.current) return
+    void (async () => {
+      const current = await getRestoreState()
+      const required = await needsRestore()
+      if (!required) {
+        setStatus('done')
+        return
+      }
+      triggeredRef.current = true
+      setStatus('pending')
+      try {
+        await runRestore(setStage)
+        setStatus('done')
+      } catch {
+        setStatus('failed')
+      }
+    })()
+  }, [isLoaded, isAuthenticated])
+
+  const retry = useCallback(() => {
+    triggeredRef.current = false
+    setStatus('pending')
+    void runRestore(setStage)
+      .then(() => setStatus('done'))
+      .catch(() => setStatus('failed'))
+  }, [])
+
+  return { status, stage, retry }
+}

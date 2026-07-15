@@ -2,6 +2,21 @@ import { eq } from 'drizzle-orm'
 import { syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 
+/**
+ * Stages surfaced by `useRestore()` and consumed by `RestoreScreen`.
+ *   - 'idle'      reserved for future preflight hooks
+ *   - 'connecting' before the WebSocket / HTTPS connection opens
+ *   - 'downloading' actively pulling from the cloud replica
+ *   - 'finalizing'  applying rows locally; UI shows "almost done"
+ *   - 'failed'      sync_engine dropped the restore; show Retry
+ */
+export type RestoreStage =
+  | 'idle'
+  | 'connecting'
+  | 'downloading'
+  | 'finalizing'
+  | 'failed'
+
 export type RestoreState = 'idle' | 'pending' | 'done' | 'failed'
 
 const KEY = 'restoreState'
