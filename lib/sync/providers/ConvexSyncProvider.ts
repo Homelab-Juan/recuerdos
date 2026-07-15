@@ -13,7 +13,10 @@ export class ConvexSyncProvider implements SyncProvider {
   }
 
   async pull(since: number, cursor?: string): Promise<PullResult> {
-    const result = await convexClient.query(api['sync/index'].getChangesSince, {
+    // Action (not query) so Convex does not treat this as a reactive
+    // subscription re-executing on every write to 23 tables. The actual DB
+    // work lives in `internal["sync/index"].getChangesSinceImpl`.
+    const result = await convexClient.action(api['sync/index'].getChangesSince, {
       since,
       cursor: cursor ?? null,
       batchSize: 200,

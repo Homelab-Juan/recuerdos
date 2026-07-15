@@ -1,7 +1,8 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { mutation, query } from "../_generated/server";
+import { internal } from "../_generated/api";
+import { action, internalQuery, mutation } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 
 const TABLE_MAP = {
@@ -897,7 +898,11 @@ export const applyChanges = mutation({
   },
 });
 
-export const getChangesSince = query({
+// Internal query that owns all ctx.db access. Exposed as a public action so the
+// client can call it via ConvexSyncProvider without Convex treating it as a
+// reactive subscription (queries are re-executed on every write to any table
+// they read, which was 143MB of DB I/O across 23 tables).
+export const getChangesSinceImpl = internalQuery({
   args: {
     since: v.number(),
     cursor: v.optional(v.string()),
@@ -984,5 +989,33 @@ export const getChangesSince = query({
     }
 
     return { results, cursor: null, hasMore: false };
+  },
+});
+
+// Thin action wrapper. Actions are not reactive subscriptions, so this does not
+// re-execute on every write. The actual DB work happens in `getChangesSinceImpl`.
+export const getChangesSince = action({
+  args: {
+    since: v.number(),
+    cursor: v.optional(v.string()),
+    batchSize: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    // Local type annotation breaks the same-file circularity between this
+    // action's signature and the generated type for `getChangesSinceImpl`.
+    // Also explicitly type-checks the assignment so future drift in
+    // `getChangesSinceImpl`'s shape surfaces here.
+    const result: {
+      results: Array<{
+        tableName: string;
+        recordId: string;
+        convexId: string;
+        payload: Record<string, unknown>;
+        serverTimestamp: number;
+      }>;
+      cursor: string | null;
+      hasMore: boolean;
+    } = await ctx.runQuery(internal.sync.index.getChangesSinceImpl, args);
+    return result;
   },
 });
