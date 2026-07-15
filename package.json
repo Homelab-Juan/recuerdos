@@ -63,6 +63,7 @@
     "react-native-keyboard-aware-scroll-view": "^0.9.5",
     "react-native-keyboard-controller": "1.21.6",
     "react-native-nitro-modules": "^0.35.2",
+    "react-native-quick-crypto": "^1.1.6",
     "react-native-reanimated": "4.3.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "4.25.2",

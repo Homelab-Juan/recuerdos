@@ -11,3 +11,5 @@ export {
   markRestoreFailed,
 } from './restoreState'
 export type { RestoreState } from './restoreState'
+export { payloadCrypto, generateSaltB64 } from './crypto'
+export type { PayloadCrypto } from './crypto'

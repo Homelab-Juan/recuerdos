@@ -52,7 +52,7 @@ but the **application code path** no longer touches either directly outside of
 
 ## Block D — Sync payload encryption (tasks 12–16)
 
-- [ ] Task 12 — Encryption module: PBKDF2 → AES-256-GCM, interface
+- [x] Task 12 — Encryption module: PBKDF2 → AES-256-GCM, interface
       abstraction (provider-agnostic to leave a key-rotation hook)
 - [ ] Task 13 — Encrypt payloads in `enqueueWrite` before inserting
       into `sync_queue`
