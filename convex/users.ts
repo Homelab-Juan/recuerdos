@@ -1,5 +1,5 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { MutationCtx } from "./_generated/server";
 import { mutation, query } from "./_generated/server";
 import { requireAuth } from "./authHelpers";
@@ -97,6 +97,36 @@ export const ensureExternalIngestionSecret = mutation({
     });
 
     return { secret, createdAt: now };
+  },
+});
+
+export const getSyncSalt = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return null;
+    const user = await ctx.db.get(userId);
+    if (!user) return null;
+    return (user as { syncEncryptionSalt?: string }).syncEncryptionSalt ?? null;
+  },
+});
+
+export const ensureSyncSalt = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await requireAuth(ctx);
+    const user = await ctx.db.get(userId);
+    if (!user) throw new ConvexError({ code: "not_found" });
+
+    const existing = (user as { syncEncryptionSalt?: string }).syncEncryptionSalt;
+    if (existing) return existing as string;
+
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    const salt = Buffer.from(bytes).toString("base64");
+
+    await ctx.db.patch(userId, { syncEncryptionSalt: salt } as any);
+    return salt;
   },
 });
 

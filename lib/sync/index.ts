@@ -13,4 +13,4 @@ export {
 export type { RestoreState } from './restoreState'
 export { payloadCrypto, generateSaltB64 } from './crypto'
 export type { PayloadCrypto } from './crypto'
-export { loadEncryptionKey, storeEncryptionKey, clearEncryptionKey } from './keyStore'
+export { loadEncryptionKey, ensureEncryptionKeyForUser, clearEncryptionKey } from './keyStore'

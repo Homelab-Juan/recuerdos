@@ -58,7 +58,7 @@ but the **application code path** no longer touches either directly outside of
       into `sync_queue`
 - [x] Task 14 — Decrypt/encrypt in `ConvexSyncProvider.pull/push`
       (server stores ciphertext as-is)
-- [ ] Task 15 — Persistence: store derived key in `expo-secure-store` and
+- [x] Task 15 — Persistence: store derived key in `expo-secure-store` and
       load via `lib/auth`
 - [ ] Task 16 — Verification: end-to-end roundtrip — write → encrypt → push →
       pull → decrypt → reads identical to plaintext

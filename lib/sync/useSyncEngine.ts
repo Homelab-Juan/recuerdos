@@ -2,29 +2,46 @@ import { useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 import { SyncEngine, setSyncEngine } from './SyncEngine'
 import { ConvexSyncProvider } from './providers/ConvexSyncProvider'
-import { useCurrentUserId } from '@/lib/auth/useCurrentUserId'
+import { useAuthState } from '@/lib/auth'
+import { ensureEncryptionKeyForUser } from './keyStore'
+import { convexClient } from '@/lib/convex/client'
 
 export function useSyncEngine() {
-  const userId = useCurrentUserId()
+  const { isLoaded, isAuthenticated, userId } = useAuthState()
   const engineRef = useRef<SyncEngine | null>(null)
+  const subRef = useRef<ReturnType<typeof AppState.addEventListener> | null>(null)
 
   useEffect(() => {
-    if (!userId) return
+    if (!isLoaded || !isAuthenticated || !userId) return
 
-    const provider = new ConvexSyncProvider()
-    const engine = new SyncEngine(provider)
-    engineRef.current = engine
-    setSyncEngine(engine)
-    engine.start(30_000)
+    let cancelled = false
 
-    const sub = AppState.addEventListener('change', state => {
-      if (state === 'active') engine.sync()
-    })
+    void (async () => {
+      await ensureEncryptionKeyForUser(userId, convexClient)
+      if (cancelled) return
+
+      const provider = new ConvexSyncProvider()
+      const engine = new SyncEngine(provider)
+      engineRef.current = engine
+      setSyncEngine(engine)
+      engine.start(30_000)
+
+      subRef.current = AppState.addEventListener('change', (state) => {
+        if (state !== 'active') return
+        void engine.sync()
+      })
+
+      void engine.sync()
+    })()
 
     return () => {
-      sub.remove()
-      engine.stop()
-      engineRef.current = null
+      cancelled = true
+      subRef.current?.remove()
+      subRef.current = null
+      if (engineRef.current) {
+        engineRef.current.stop()
+        engineRef.current = null
+      }
     }
-  }, [userId])
+  }, [isLoaded, isAuthenticated, userId])
 }
