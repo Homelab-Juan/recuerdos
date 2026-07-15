@@ -46,7 +46,7 @@ but the **application code path** no longer touches either directly outside of
 
 - [x] Task 09 — First-launch detector (`sync_meta` key
       `restoreState`, helper module)
-- [ ] Task 10 — `RestoreScreen` UI: blocking, progress, retry on error
+- [x] Task 10 — `RestoreScreen` UI: blocking, progress, retry on error
 - [ ] Task 11 — Wire restore into `AppShell` (gates main UI until
       `restoreState === 'done'`)
 

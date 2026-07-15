@@ -1014,6 +1014,14 @@ const en = {
     stuckQueue: 'Sync queue stuck (> 60 s)',
     lastPulled: 'Last download: {date}',
     neverPulled: 'No data downloaded yet',
+    restore: {
+      title: 'Restoring your data',
+      connecting: 'Connecting to server…',
+      downloading: 'Downloading your data…',
+      finalizing: 'Almost done…',
+      failed: 'Restore failed',
+      retry: 'Retry',
+    },
   },
   accessibility: {
     open_social: "Open social",

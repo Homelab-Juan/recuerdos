@@ -1014,6 +1014,14 @@ const es = {
     stuckQueue: 'Cola de sincronización estancada (> 60 s)',
     lastPulled: 'Última descarga: {date}',
     neverPulled: 'Aún no se ha descargado nada',
+    restore: {
+      title: 'Restaurando tus datos',
+      connecting: 'Conectando con el servidor…',
+      downloading: 'Descargando tus datos…',
+      finalizing: 'Casi listo…',
+      failed: 'No se pudo restaurar',
+      retry: 'Reintentar',
+    },
   },
   accessibility: {
     open_social: "Abrir social",
