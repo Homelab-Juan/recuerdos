@@ -25,7 +25,7 @@ but the **application code path** no longer touches either directly outside of
 
 - [x] Task 01 — Audit `convex/react` / `@convex-dev/auth/react` imports outside
       `lib/auth/`
-- [ ] Task 02 — Create `lib/auth/useAuthState.ts` (implements the
+- [x] Task 02 — Create `lib/auth/useAuthState.ts` (implements the
       `{ userId, isLoaded, isAuthenticated }` shape internally)
 - [ ] Task 03 — Create `lib/auth/useSignIn.ts` and `lib/auth/useSignOut.ts`
       thin wrappers around Convex Auth
