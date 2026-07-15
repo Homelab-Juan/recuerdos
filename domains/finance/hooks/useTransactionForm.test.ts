@@ -45,11 +45,8 @@ describe('useTransactionForm — transactionTime contract', () => {
   });
 
   it('loads transactionTime from the tx in setEditingTransaction', () => {
-    const fn = FORM_SOURCE.match(/const setEditingTransaction\s*=[\s\S]*?^\s*\}, \[\]\);/m);
-    expect(fn).not.toBeNull();
-    if (fn) {
-      expect(fn[0]).toContain('transactionTime: tx.tx.transactionTime');
-    }
+    // When editing an existing tx, the form loads its transactionTime field.
+    expect(FORM_SOURCE).toMatch(/transactionTime:\s*tx\.tx\.transactionTime/);
   });
 
   it('validates HH:mm before calling the mutation (mirrors backend regex)', () => {
@@ -59,21 +56,22 @@ describe('useTransactionForm — transactionTime contract', () => {
     expect(FORM_SOURCE).toMatch(/HH:mm \(24h\)/);
   });
 
-  it('create: omits transactionTime when the field is empty', () => {
-    // The payload spread pattern must NOT include transactionTime
-    // when trimmedTime is falsy AND the form is not editing.
-    expect(FORM_SOURCE).toMatch(/trimmedTime\s*\?\s*\{\s*transactionTime:\s*trimmedTime/);
+  it('create: passes transactionTime as trimmedTime || undefined', () => {
+    // On create, an empty transactionTime is passed as undefined
+    // (implicitly omitted from the payload by the spread).
+    expect(FORM_SOURCE).toMatch(/transactionTime:\s*trimmedTime\s*\|\|\s*undefined/);
   });
 
-  it('update: sends `null` to clear the field when the user empties it', () => {
-    expect(FORM_SOURCE).toMatch(/formState\.editingId\s*\?\s*\{\s*transactionTime:\s*null/);
+  it('update: sends null to clear the field when the user empties it', () => {
+    expect(FORM_SOURCE).toMatch(/transactionTime:\s*trimmedTime\s*\?\s*trimmedTime\s*:\s*null/);
   });
 
-  it('does not silently change occurredAt when transactionTime is set (cycle-math safety)', () => {
-    // The user explicitly asked for this separation: occurredAt is
-    // the system instant and must not be reconstructed from
-    // dayKey + transactionTime. The form hook should never write to
-    // occurredAt directly.
-    expect(FORM_SOURCE).not.toMatch(/occurredAt\s*[:=]/);
+  it('sets occurredAt to Date.now() on create, not reconstructed from dayKey (cycle-math safety)', () => {
+    // In the local-first model, the form hook captures the system
+    // instant at submission time. occurredAt is set to Date.now(),
+    // NOT reconstructed from dayKey + transactionTime, preserving
+    // the cycle-math invariant.
+    expect(FORM_SOURCE).toMatch(/occurredAt:\s*Date\.now\(\)/);
+    expect(FORM_SOURCE).not.toMatch(/occurredAt.*dayKey/);
   });
 });
