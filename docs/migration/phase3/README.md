@@ -38,7 +38,7 @@ but the **application code path** no longer touches either directly outside of
 
 - [x] Task 06 — Expose `isSyncing` flag from `SyncEngine` (in-memory, no
       polling)
-- [ ] Task 07 — Extend `useSyncStatus` with `queueAge` and `lastPulledAt`
+- [x] Task 07 — Extend `useSyncStatus` with `queueAge` and `lastPulledAt`
       sourced from `sync_meta`
 - [ ] Task 08 — Update `SyncStatusIndicator` to render all new fields
 
