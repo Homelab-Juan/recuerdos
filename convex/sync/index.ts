@@ -902,10 +902,12 @@ export const applyChanges = mutation({
 // client can call it via ConvexSyncProvider without Convex treating it as a
 // reactive subscription (queries are re-executed on every write to any table
 // they read, which was 143MB of DB I/O across 23 tables).
+// Uses `.take()` with a manual `_creationTime` cursor instead of `.paginate()`
+// to avoid Convex's single-paginated-query-per-function restriction.
 export const getChangesSinceImpl = internalQuery({
   args: {
     since: v.number(),
-    cursor: v.optional(v.string()),
+    cursor: v.optional(v.union(v.string(), v.null())),
     batchSize: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -922,35 +924,55 @@ export const getChangesSinceImpl = internalQuery({
 
     if (!userId) return { results, cursor: null, hasMore: false };
 
-    // Parse cursor: { tableIndex: number; continueCursor: string | null }
-    const parsedCursor: { tableIndex: number; continueCursor: string | null } | null =
-      args.cursor ? JSON.parse(args.cursor) : null;
+    // Cursor: { tableIndex: number; continueCursor: { t, id } | null }
+    // continueCursor is the (creationTime, _id) of the last doc returned in
+    // the previous page. Next page = (_creationTime > since) AND
+    //   (_creationTime < c.t OR (_creationTime == c.t AND _id < c.id))
+    // Both _creationTime and _id are needed because a bulk import / shared
+    // transaction can produce many rows with the identical _creationTime;
+    // using only the timestamp would silently drop tied rows past the
+    // batch boundary.
+    const parsedCursor:
+      | { tableIndex: number; continueCursor: { t: number; id: string } | null }
+      | null = args.cursor ? JSON.parse(args.cursor) : null;
     let currentTableIndex = parsedCursor?.tableIndex ?? 0;
-    let continueCursor: string | null = parsedCursor?.continueCursor ?? null;
+    let continueCursor: { t: number; id: string } | null =
+      parsedCursor?.continueCursor ?? null;
 
-    // Paginate one table at a time. When a table is fully drained, move to the next.
-    // Return partial results if a table still has more pages.
     while (currentTableIndex < TABLES.length) {
       const tableName = TABLES[currentTableIndex];
       const table = TABLE_MAP[tableName];
 
-      const page = await ctx.db
+      const filter: (q: any) => any = continueCursor
+        ? (q) =>
+            q.and(
+              q.gt(q.field("_creationTime"), args.since),
+              q.or(
+                q.lt(q.field("_creationTime"), continueCursor!.t),
+                q.and(
+                  q.eq(q.field("_creationTime"), continueCursor!.t),
+                  q.lt(q.field("_id"), continueCursor!.id),
+                ),
+              ),
+            )
+        : (q) => q.gt(q.field("_creationTime"), args.since);
+
+      const docs = await ctx.db
         .query(table)
-        .filter((q) => q.gt(q.field("_creationTime"), args.since))
+        .filter(filter)
         .order("desc")
-        .paginate({ numItems: batchSize, cursor: continueCursor ?? null });
+        .take(batchSize);
 
       if (tableName === "fitness_exercises") {
-        // Exercises don't have userId directly — resolve ownership via parent routine
         const routineIds = [
-          ...new Set(page.page.map((d: any) => d.routineId)),
+          ...new Set(docs.map((d: any) => d.routineId)),
         ] as Id<"fitness_routines">[];
         const routines = new Map(
           (await Promise.all(
             routineIds.map((rid) => ctx.db.get("fitness_routines", rid)),
           )).filter(Boolean).map((r) => [r!._id, r!]),
         );
-        for (const doc of page.page) {
+        for (const doc of docs) {
           const routine = routines.get((doc as any).routineId as Id<"fitness_routines">);
           if (!routine || routine.userId !== userId) continue;
           results.push({
@@ -962,7 +984,7 @@ export const getChangesSinceImpl = internalQuery({
           });
         }
       } else {
-        for (const doc of page.page) {
+        for (const doc of docs) {
           if ((doc as any).userId !== userId) continue;
           results.push({
             tableName,
@@ -974,15 +996,14 @@ export const getChangesSinceImpl = internalQuery({
         }
       }
 
-      if (page.isDone) {
-        // This table is fully drained — advance to the next table
+      if (docs.length < batchSize) {
         currentTableIndex++;
         continueCursor = null;
       } else {
-        // This table has more pages — return partial results with a cursor
+        const last = docs[docs.length - 1] as { _creationTime: number; _id: string };
         const nextCursor = JSON.stringify({
           tableIndex: currentTableIndex,
-          continueCursor: page.continueCursor,
+          continueCursor: { t: last._creationTime, id: last._id },
         });
         return { results, cursor: nextCursor, hasMore: true };
       }
@@ -997,25 +1018,9 @@ export const getChangesSinceImpl = internalQuery({
 export const getChangesSince = action({
   args: {
     since: v.number(),
-    cursor: v.optional(v.string()),
+    cursor: v.optional(v.union(v.string(), v.null())),
     batchSize: v.optional(v.number()),
   },
-  handler: async (ctx, args) => {
-    // Local type annotation breaks the same-file circularity between this
-    // action's signature and the generated type for `getChangesSinceImpl`.
-    // Also explicitly type-checks the assignment so future drift in
-    // `getChangesSinceImpl`'s shape surfaces here.
-    const result: {
-      results: Array<{
-        tableName: string;
-        recordId: string;
-        convexId: string;
-        payload: Record<string, unknown>;
-        serverTimestamp: number;
-      }>;
-      cursor: string | null;
-      hasMore: boolean;
-    } = await ctx.runQuery(internal.sync.index.getChangesSinceImpl, args);
-    return result;
-  },
+  handler: (ctx, args) =>
+    ctx.runQuery(internal.sync.index.getChangesSinceImpl, args),
 });

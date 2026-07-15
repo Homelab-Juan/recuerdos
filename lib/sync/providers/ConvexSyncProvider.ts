@@ -18,7 +18,7 @@ export class ConvexSyncProvider implements SyncProvider {
     // work lives in `internal["sync/index"].getChangesSinceImpl`.
     const result = await convexClient.action(api['sync/index'].getChangesSince, {
       since,
-      cursor: cursor ?? null,
+      ...(cursor ? { cursor } : {}),
       batchSize: 200,
     })
     const changes: SyncChange[] = result.results.map((r) => ({
