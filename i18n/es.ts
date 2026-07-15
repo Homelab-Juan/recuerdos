@@ -1010,6 +1010,10 @@ const es = {
   sync: {
     pendingWrites: 'escrituras pendientes',
     conflicts: 'conflictos',
+    syncingNow: 'Sincronizando…',
+    stuckQueue: 'Cola de sincronización estancada (> 60 s)',
+    lastPulled: 'Última descarga: {date}',
+    neverPulled: 'Aún no se ha descargado nada',
   },
   accessibility: {
     open_social: "Abrir social",

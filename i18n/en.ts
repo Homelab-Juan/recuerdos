@@ -1010,6 +1010,10 @@ const en = {
   sync: {
     pendingWrites: 'pending writes',
     conflicts: 'conflicts',
+    syncingNow: 'Syncing…',
+    stuckQueue: 'Sync queue stuck (> 60 s)',
+    lastPulled: 'Last download: {date}',
+    neverPulled: 'No data downloaded yet',
   },
   accessibility: {
     open_social: "Open social",

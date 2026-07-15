@@ -40,7 +40,7 @@ but the **application code path** no longer touches either directly outside of
       polling)
 - [x] Task 07 — Extend `useSyncStatus` with `queueAge` and `lastPulledAt`
       sourced from `sync_meta`
-- [ ] Task 08 — Update `SyncStatusIndicator` to render all new fields
+- [x] Task 08 — Update `SyncStatusIndicator` to render all new fields
 
 ## Block C — New device restore flow (tasks 09–11)
 
