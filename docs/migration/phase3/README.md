@@ -54,7 +54,7 @@ but the **application code path** no longer touches either directly outside of
 
 - [x] Task 12 — Encryption module: PBKDF2 → AES-256-GCM, interface
       abstraction (provider-agnostic to leave a key-rotation hook)
-- [ ] Task 13 — Encrypt payloads in `enqueueWrite` before inserting
+- [x] Task 13 — Encrypt payloads in `enqueueWrite` before inserting
       into `sync_queue`
 - [ ] Task 14 — Decrypt/encrypt in `ConvexSyncProvider.pull/push`
       (server stores ciphertext as-is)

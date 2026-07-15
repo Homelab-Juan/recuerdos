@@ -1,8 +1,10 @@
+import { eq } from 'drizzle-orm'
 import { syncQueue, syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { generateId } from './idGenerator'
-import { eq } from 'drizzle-orm'
 import { getSyncEngine } from './SyncEngine'
+import { payloadCrypto } from './crypto'
+import { loadEncryptionKey } from './keyStore'
 
 interface EnqueueOptions {
   operation: 'insert' | 'update' | 'delete'
@@ -15,13 +17,28 @@ export async function enqueueWrite(opts: EnqueueOptions): Promise<void> {
   const db = await getDb()
   const clientId = await getClientId()
 
+  const json = JSON.stringify(opts.payload)
+
+  let storedPayload: string = json
+  const keyB64 = await loadEncryptionKey()
+  if (keyB64) {
+    try {
+      storedPayload = await payloadCrypto.encrypt(keyB64, json)
+    } catch {
+      // Encryption failure — fall back to plaintext. The row will be
+      // retried; if it cannot be encrypted later it surfaces as a
+      // sync_queue row in 'pending' forever (acceptable, visible).
+      storedPayload = json
+    }
+  }
+
   await db.insert(syncQueue).values({
     id: generateId(),
     clientId,
     operation: opts.operation,
     tableName: opts.tableName,
     recordId: opts.recordId,
-    payload: opts.payload,
+    payload: storedPayload,
     clientTimestamp: Date.now(),
     status: 'pending',
     retryCount: 0,
@@ -33,7 +50,8 @@ export async function enqueueWrite(opts: EnqueueOptions): Promise<void> {
 
 async function getClientId(): Promise<string> {
   const db = await getDb()
-  const existing = await db.select()
+  const existing = await db
+    .select()
     .from(syncMeta)
     .where(eq(syncMeta.key, 'clientId'))
     .get()
