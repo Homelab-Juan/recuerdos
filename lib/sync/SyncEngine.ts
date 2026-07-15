@@ -4,6 +4,8 @@ import { getDb } from '@/lib/db/driver'
 import { TABLE_MAP } from './tableMap'
 import type { SyncProvider, SyncChange, SyncResult, PullResult } from './SyncProvider'
 
+type Listener = () => void
+
 // Tables with text-based primary keys — the Convex _id must be stored as the local PK `id`
 const TEXT_ID_TABLES = new Set([
   'fitness_routines',
@@ -31,7 +33,8 @@ const RETRY_BACKOFF_MS = [1000, 5000, 30000]
 export class SyncEngine {
   private provider: SyncProvider
   private intervalId: ReturnType<typeof setInterval> | null = null
-  private syncing = false
+  private isSyncingGetter: boolean = false
+  private listeners = new Set<Listener>()
   private onProgress?: (info: { pulled: number; stage: string }) => void
 
   constructor(provider: SyncProvider) {
@@ -67,14 +70,39 @@ export class SyncEngine {
     }
   }
 
+  private setSyncing(value: boolean): void {
+    if (this.isSyncingGetter === value) return
+    this.isSyncingGetter = value
+    for (const cb of this.listeners) cb()
+  }
+
   async sync(): Promise<void> {
-    if (this.syncing || !this.provider.isOnline()) return
-    this.syncing = true
+    if (this.isSyncingGetter || !this.provider.isOnline()) return
+    this.setSyncing(true)
     try {
       await this.push()
       await this.pull()
     } finally {
-      this.syncing = false
+      this.setSyncing(false)
+    }
+  }
+
+  /**
+   * Whether the engine is currently pushing or pulling. Read directly from
+   * the singleton for synchronous consumption; subscribe for changes.
+   */
+  get isSyncing(): boolean {
+    return this.isSyncingGetter
+  }
+
+  /**
+   * Subscribe to sync-in-flight transitions. Returns an unsubscribe
+   * function. The callback fires synchronously on every transition.
+   */
+  subscribeIsSyncing(listener: Listener): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
     }
   }
 

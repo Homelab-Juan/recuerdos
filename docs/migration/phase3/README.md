@@ -36,7 +36,7 @@ but the **application code path** no longer touches either directly outside of
 
 ## Block B — `useSyncStatus` completion (tasks 06–08)
 
-- [ ] Task 06 — Expose `isSyncing` flag from `SyncEngine` (in-memory, no
+- [x] Task 06 — Expose `isSyncing` flag from `SyncEngine` (in-memory, no
       polling)
 - [ ] Task 07 — Extend `useSyncStatus` with `queueAge` and `lastPulledAt`
       sourced from `sync_meta`
