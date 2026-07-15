@@ -70,7 +70,7 @@ but the **application code path** no longer touches either directly outside of
 
 ## Block F — Final verification (task 18)
 
-- [ ] Task 18 — `npx tsc --noEmit`, `npm run lint`, `npm run check-domains`,
+- [x] Task 18 — `npx tsc --noEmit`, `npm run lint`, `npm run check-domains`,
       `npm run test`, plus the manual end-to-end checklist
 
 ## Invariants (must hold after Phase 3)
