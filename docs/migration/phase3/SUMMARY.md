@@ -23,8 +23,7 @@ application code touched.
 - `docs/migration/phase3/task-15-persist-derived-key.md`
 - `docs/migration/phase3/task-16-encryption-verification.md`
 - `docs/migration/phase3/task-17-sync-queue-pruning.md`
-- `docs/migration/phase3/task-18-turso-evaluation.md`
-- `docs/migration/phase3/task-19-final-verification.md`
+- `docs/migration/phase3/task-18-final-verification.md`
 
 Total: 20 files (line count: see `wc -l docs/migration/phase3/*.md` after the latest edits).
 
@@ -58,7 +57,7 @@ Total: 20 files (line count: see `wc -l docs/migration/phase3/*.md` after the la
 
 1. Begin executing Phase 3 with `task-01-audit-auth-imports.md` (the
    audit confirms the migration surface).
-2. Walk through all 19 task files against the current source tree to
+2. Walk through all 18 task files against the current source tree to
    detect any drift introduced between plan-finalisation and execution.
 3. Schedule a design review on the encryption block (Tasks 12–16):
    confirm `react-native-quick-crypto` works on iOS after

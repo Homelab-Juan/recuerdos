@@ -68,15 +68,9 @@ but the **application code path** no longer touches either directly outside of
 - [x] Task 17 — Background prune of `sync_queue` entries with
       `status='synced'` and `createdAt < now-30d` on `AppState === 'active'`
 
-## Block F — Turso evaluation (task 18)
+## Block F — Final verification (task 18)
 
-- [ ] Task 18 — `docs/migration/phase3/turso-evaluation.md` (free tier vs
-      expected volume, schema migration path, `TursoSyncProvider` outline,
-      auth-replacement options, recommendation: defer to Phase 4)
-
-## Block G — Final verification (task 19)
-
-- [ ] Task 19 — `npx tsc --noEmit`, `npm run lint`, `npm run check-domains`,
+- [ ] Task 18 — `npx tsc --noEmit`, `npm run lint`, `npm run check-domains`,
       `npm run test`, plus the manual end-to-end checklist
 
 ## Invariants (must hold after Phase 3)
