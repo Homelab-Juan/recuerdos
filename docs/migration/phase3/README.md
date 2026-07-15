@@ -27,7 +27,7 @@ but the **application code path** no longer touches either directly outside of
       `lib/auth/`
 - [x] Task 02 — Create `lib/auth/useAuthState.ts` (implements the
       `{ userId, isLoaded, isAuthenticated }` shape internally)
-- [ ] Task 03 — Create `lib/auth/useSignIn.ts` and `lib/auth/useSignOut.ts`
+- [x] Task 03 — Create `lib/auth/useSignIn.ts` and `lib/auth/useSignOut.ts`
       thin wrappers around Convex Auth
 - [ ] Task 04 — Migrate `authClient.ts`, `authRoutes.tsx`, `AppShell.tsx`,
       and consumer files to the new public auth API
