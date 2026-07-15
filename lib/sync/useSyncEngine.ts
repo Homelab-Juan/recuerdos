@@ -5,6 +5,7 @@ import { ConvexSyncProvider } from './providers/ConvexSyncProvider'
 import { useAuthState } from '@/lib/auth'
 import { ensureEncryptionKeyForUser } from './keyStore'
 import { convexClient } from '@/lib/convex/client'
+import { pruneSyncedQueue } from './prune'
 
 export function useSyncEngine() {
   const { isLoaded, isAuthenticated, userId } = useAuthState()
@@ -28,10 +29,11 @@ export function useSyncEngine() {
 
       subRef.current = AppState.addEventListener('change', (state) => {
         if (state !== 'active') return
+        void pruneSyncedQueue().catch(() => {})
         void engine.sync()
       })
 
-      void engine.sync()
+      void pruneSyncedQueue().catch(() => {})
     })()
 
     return () => {

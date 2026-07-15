@@ -65,7 +65,7 @@ but the **application code path** no longer touches either directly outside of
 
 ## Block E — Sync queue pruning (task 17)
 
-- [ ] Task 17 — Background prune of `sync_queue` entries with
+- [x] Task 17 — Background prune of `sync_queue` entries with
       `status='synced'` and `createdAt < now-30d` on `AppState === 'active'`
 
 ## Block F — Turso evaluation (task 18)
