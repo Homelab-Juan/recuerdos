@@ -5,6 +5,7 @@ import { useTheme } from '@/shared/ui/theme';
 import { ScrollView, View } from 'react-native';
 import { IngestionSecretCard } from './components/IngestionSecretCard';
 import { ProfileCard } from './components/ProfileCard';
+import { SyncStatusIndicator } from './components/SyncStatusIndicator';
 import { ThemeSelector } from './components/ThemeSelector';
 import { useUserSettings } from './hooks/useUserSettings';
 
@@ -23,6 +24,7 @@ export function SettingsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }} keyboardShouldPersistTaps="handled">
+        <SyncStatusIndicator />
         <Stack space={16}>
           <ThemedFrame>
             <ProfileCard name={user.name} email={user.email} image={user.image} initials={initials} />

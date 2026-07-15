@@ -1007,6 +1007,10 @@ const es = {
   sidebar: {
     sections: "Secciones",
   },
+  sync: {
+    pendingWrites: 'escrituras pendientes',
+    conflicts: 'conflictos',
+  },
   accessibility: {
     open_social: "Abrir social",
     open_sidebar: "Abrir menú lateral",

@@ -79,5 +79,5 @@
 
 - [x] Task 37 — Fix pull path: upsert pulled records directly into domain tables
 - [x] Task 38 — Pull pagination for initial sync + progress indicator
-- [ ] Task 39 — `useSyncStatus` hook + offline queue UI in settings
+- [x] Task 39 — `useSyncStatus` hook + offline queue UI in settings
 - [ ] Task 40 — Final verification: typecheck, lint, tests, end-to-end validation
