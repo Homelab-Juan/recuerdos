@@ -56,7 +56,7 @@ but the **application code path** no longer touches either directly outside of
       abstraction (provider-agnostic to leave a key-rotation hook)
 - [x] Task 13 — Encrypt payloads in `enqueueWrite` before inserting
       into `sync_queue`
-- [ ] Task 14 — Decrypt/encrypt in `ConvexSyncProvider.pull/push`
+- [x] Task 14 — Decrypt/encrypt in `ConvexSyncProvider.pull/push`
       (server stores ciphertext as-is)
 - [ ] Task 15 — Persistence: store derived key in `expo-secure-store` and
       load via `lib/auth`
