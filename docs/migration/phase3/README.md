@@ -60,7 +60,7 @@ but the **application code path** no longer touches either directly outside of
       (server stores ciphertext as-is)
 - [x] Task 15 — Persistence: store derived key in `expo-secure-store` and
       load via `lib/auth`
-- [ ] Task 16 — Verification: end-to-end roundtrip — write → encrypt → push →
+- [x] Task 16 — Verification: end-to-end roundtrip — write → encrypt → push →
       pull → decrypt → reads identical to plaintext
 
 ## Block E — Sync queue pruning (task 17)
