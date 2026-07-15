@@ -31,7 +31,7 @@ but the **application code path** no longer touches either directly outside of
       thin wrappers around Convex Auth
 - [x] Task 04 — Migrate `authClient.ts`, `authRoutes.tsx`, `AppShell.tsx`,
       and consumer files to the new public auth API
-- [ ] Task 05 — Verification: grep invariants confirm only `lib/auth/`
+- [x] Task 05 — Verification: grep invariants confirm only `lib/auth/`
       and `lib/sync/` import from `convex/react`
 
 ## Block B — `useSyncStatus` completion (tasks 06–08)
