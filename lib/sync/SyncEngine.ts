@@ -1,25 +1,10 @@
 import { eq, inArray } from 'drizzle-orm'
-import { syncQueue, syncMeta, fitnessRoutines, fitnessExercises, fitnessCalendarAssignments, fitnessWorkoutLogs, fitnessExerciseNotes, fitnessWorkouts, financeAccounts, financeCategories, financeTransactions, healthTrackers, healthEvents, healthTrackerItems } from '@/lib/db/schema'
+import { syncQueue, syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
-import { generateId } from './idGenerator'
-import type { SyncProvider, SyncChange, SyncResult } from './SyncProvider'
+import { TABLE_MAP } from './tableMap'
+import type { SyncProvider, SyncChange, SyncResult, PullResult } from './SyncProvider'
 
-const DOMAIN_TABLES: Record<string, any> = {
-  fitness_routines: fitnessRoutines,
-  fitness_exercises: fitnessExercises,
-  fitness_calendar_assignments: fitnessCalendarAssignments,
-  fitness_workout_logs: fitnessWorkoutLogs,
-  fitness_exercise_notes: fitnessExerciseNotes,
-  fitness_workouts: fitnessWorkouts,
-  health_trackers: healthTrackers,
-  health_events: healthEvents,
-  health_tracker_items: healthTrackerItems,
-  finance_transactions: financeTransactions,
-  finance_accounts: financeAccounts,
-  finance_categories: financeCategories,
-}
-
-// Tables with text-based primary keys (fit + health) vs auto-increment integer (finance)
+// Tables with text-based primary keys — the Convex _id must be stored as the local PK `id`
 const TEXT_ID_TABLES = new Set([
   'fitness_routines',
   'fitness_exercises',
@@ -30,6 +15,13 @@ const TEXT_ID_TABLES = new Set([
   'health_trackers',
   'health_events',
   'health_tracker_items',
+  'finance_budgets',
+  'finance_budget_rules',
+  'finance_goals',
+  'finance_savings',
+  'finance_loan_rate_periods',
+  'finance_loan_amortization_events',
+  'finance_monthly_summaries',
 ])
 
 const BATCH_SIZE = 50
@@ -40,9 +32,14 @@ export class SyncEngine {
   private provider: SyncProvider
   private intervalId: ReturnType<typeof setInterval> | null = null
   private syncing = false
+  private onProgress?: (info: { pulled: number; stage: string }) => void
 
   constructor(provider: SyncProvider) {
     this.provider = provider
+  }
+
+  setProgressCallback(cb: (info: { pulled: number; stage: string }) => void): void {
+    this.onProgress = cb
   }
 
   async start(intervalMs: number): Promise<void> {
@@ -146,29 +143,45 @@ export class SyncEngine {
       .get()
 
     const since = meta ? parseInt(meta.value, 10) : 0
-    const { changes, timestamp } = await this.provider.pull(since)
 
-    if (changes.length > 0) {
-      await this.applyPulledRecords(changes)
-    }
+    let cursor: string | null = null
+    let hasMore = true
+    let totalPulled = 0
 
-    const existing = await db
-      .select()
-      .from(syncMeta)
-      .where(eq(syncMeta.key, 'lastPulledAt'))
-      .get()
+    while (hasMore) {
+      const result: PullResult = await this.provider.pull(since, cursor ?? undefined)
 
-    if (existing) {
-      if (changes.length > 0) {
+      if (result.changes.length > 0) {
+        await this.applyPulledRecords(result.changes)
+        totalPulled += result.changes.length
+      }
+
+      cursor = result.cursor
+      hasMore = result.hasMore
+
+      // Update lastPulledAt incrementally after each page so partial syncs
+      // don't re-pull everything on restart.
+      const existing = await db
+        .select()
+        .from(syncMeta)
+        .where(eq(syncMeta.key, 'lastPulledAt'))
+        .get()
+
+      if (existing) {
         await db
           .update(syncMeta)
-          .set({ value: String(timestamp) })
+          .set({ value: String(result.timestamp) })
           .where(eq(syncMeta.key, 'lastPulledAt'))
+      } else {
+        await db
+          .insert(syncMeta)
+          .values({ key: 'lastPulledAt', value: String(result.timestamp) })
       }
-    } else {
-      await db
-        .insert(syncMeta)
-        .values({ key: 'lastPulledAt', value: String(timestamp) })
+
+      this.onProgress?.({ pulled: totalPulled, stage: 'pulling' })
+
+      // Yield to UI thread between pages
+      if (hasMore) await new Promise((r) => setTimeout(r, 50))
     }
   }
 
@@ -177,62 +190,54 @@ export class SyncEngine {
     const now = Date.now()
 
     for (const change of changes) {
-      const convexId = change.recordId
-      // Skip if already in sync_queue (already pulled)
-      const alreadyPulled = await db
-        .select()
-        .from(syncQueue)
-        .where(eq(syncQueue.recordId, convexId))
-        .get()
-
-      if (alreadyPulled) continue
-
-      // Apply to domain table if we know how to map it
-      const domainTable = DOMAIN_TABLES[change.tableName]
-      if (domainTable) {
-        const { _id, _creationTime: convexCreatedAt, ...data } = change.payload as Record<string, unknown>
-        const existing = await db
-          .select()
-          .from(domainTable)
-          .where(eq(domainTable.convexId, convexId))
-          .get()
-
-        if (existing) {
-          const { id: _dropId, convexId: _dropCid, ...rest } = data
-          await db
-            .update(domainTable)
-            .set({ ...rest, updatedAt: now, syncedAt: now })
-            .where(eq(domainTable.convexId, convexId))
-        } else {
-          const isTextId = TEXT_ID_TABLES.has(change.tableName)
-          const { id: _srcId, ...insertData } = data
-          const values: Record<string, unknown> = {
-            ...insertData,
-            convexId,
-            createdAt: (data.createdAt as number) ?? (convexCreatedAt as number) ?? now,
-            updatedAt: now,
-            syncedAt: now,
-          }
-          if (isTextId) {
-            values.id = convexId
-          }
-          await db.insert(domainTable).values(values)
-        }
+      const mapping = TABLE_MAP[change.tableName]
+      if (!mapping) {
+        console.warn(`[sync] unknown table: ${change.tableName}`)
+        continue
       }
 
-      // Track in sync_queue so we don't re-pull
-      await db.insert(syncQueue).values({
-        id: generateId(),
-        clientId: '',
-        operation: change.operation,
-        tableName: change.tableName,
-        recordId: change.recordId,
-        payload: change.payload,
-        clientTimestamp: change.clientTimestamp,
-        status: 'synced',
-        retryCount: 0,
-        createdAt: now,
-      })
+      const { table, idColumn } = mapping
+      const convexId = change.recordId
+      const payload = { ...change.payload } as Record<string, unknown>
+
+      // Strip system fields from the payload that we manage locally
+      delete payload._id // Convex internal ID — stored in convexId
+      delete payload._creationTime // Convex internal timestamp
+
+      const existing = await db
+        .select()
+        .from(table)
+        .where(eq(table[idColumn], convexId))
+        .get()
+
+      if (existing) {
+        // Update: server wins (last-write-wins).
+        // IMPORTANT: Do NOT overwrite the local 'id' column.
+        // Only update domain fields and syncedAt.
+        const { id: _dropId, ...domainFields } = payload
+        await db
+          .update(table)
+          .set({ ...domainFields, syncedAt: now })
+          .where(eq(table[idColumn], convexId))
+      } else {
+        // Insert: use the payload's id if present (client-generated UUID),
+        // or let SQLite auto-generate for integer PK tables.
+        // Set convexId for future match lookups (skip for tables where
+        // idColumn === 'id', meaning the Convex _id IS the local PK).
+        const isTextId = TEXT_ID_TABLES.has(change.tableName)
+        const insertData: Record<string, unknown> = {
+          ...payload,
+          syncedAt: now,
+        }
+        if (idColumn !== 'id') {
+          insertData.convexId = convexId
+        }
+        // For text-PK tables, the Convex _id serves as the local PK
+        if (isTextId) {
+          insertData.id = convexId
+        }
+        await db.insert(table).values(insertData)
+      }
     }
   }
 }

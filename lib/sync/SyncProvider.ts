@@ -21,9 +21,16 @@ export interface RemoteRecord {
   serverTimestamp: number
 }
 
+export interface PullResult {
+  changes: SyncChange[]
+  timestamp: number
+  cursor: string | null
+  hasMore: boolean
+}
+
 export interface SyncProvider {
   push(changes: SyncChange[]): Promise<SyncResult>
-  pull(since: number): Promise<{ changes: SyncChange[]; timestamp: number }>
+  pull(since: number, cursor?: string): Promise<PullResult>
   subscribe(callback: (changes: SyncChange[]) => void): () => void
   authenticate(token: string): Promise<void>
   isOnline(): boolean

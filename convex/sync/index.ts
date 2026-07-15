@@ -898,9 +898,14 @@ export const applyChanges = mutation({
 });
 
 export const getChangesSince = query({
-  args: { since: v.number() },
+  args: {
+    since: v.number(),
+    cursor: v.optional(v.string()),
+    batchSize: v.optional(v.number()),
+  },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
+    const batchSize = args.batchSize ?? 200;
     const now = Date.now();
     const results: Array<{
       tableName: string;
@@ -910,37 +915,39 @@ export const getChangesSince = query({
       serverTimestamp: number;
     }> = [];
 
-    if (!userId) return results;
+    if (!userId) return { results, cursor: null, hasMore: false };
 
-    const MAX_ROWS = 5000;
+    // Parse cursor: { tableIndex: number; continueCursor: string | null }
+    const parsedCursor: { tableIndex: number; continueCursor: string | null } | null =
+      args.cursor ? JSON.parse(args.cursor) : null;
+    let currentTableIndex = parsedCursor?.tableIndex ?? 0;
+    let continueCursor: string | null = parsedCursor?.continueCursor ?? null;
 
-    for (const tableName of TABLES) {
+    // Paginate one table at a time. When a table is fully drained, move to the next.
+    // Return partial results if a table still has more pages.
+    while (currentTableIndex < TABLES.length) {
+      const tableName = TABLES[currentTableIndex];
       const table = TABLE_MAP[tableName];
-      const docs = await ctx.db
+
+      const page = await ctx.db
         .query(table)
+        .filter((q) => q.gt(q.field("_creationTime"), args.since))
         .order("desc")
-        .take(MAX_ROWS);
+        .paginate({ numItems: batchSize, cursor: continueCursor ?? null });
 
       if (tableName === "fitness_exercises") {
+        // Exercises don't have userId directly — resolve ownership via parent routine
         const routineIds = [
-          ...new Set(docs.map((d: any) => d.routineId)),
+          ...new Set(page.page.map((d: any) => d.routineId)),
         ] as Id<"fitness_routines">[];
         const routines = new Map(
           (await Promise.all(
             routineIds.map((rid) => ctx.db.get("fitness_routines", rid)),
           )).filter(Boolean).map((r) => [r!._id, r!]),
         );
-        for (const doc of docs) {
+        for (const doc of page.page) {
           const routine = routines.get((doc as any).routineId as Id<"fitness_routines">);
-          const owned = routine?.userId === userId;
-          if (
-            !owned ||
-            (doc._creationTime <= args.since &&
-              (!("updatedAt" in doc) ||
-                (doc as any).updatedAt <= args.since))
-          ) {
-            continue;
-          }
+          if (!routine || routine.userId !== userId) continue;
           results.push({
             tableName,
             recordId: doc._id,
@@ -950,16 +957,8 @@ export const getChangesSince = query({
           });
         }
       } else {
-        for (const doc of docs) {
-          if (
-            (doc as any).userId !== userId ||
-            (doc._creationTime <= args.since &&
-              (!("updatedAt" in doc) ||
-                (doc as any).updatedAt <= args.since))
-          ) {
-            continue;
-          }
-
+        for (const doc of page.page) {
+          if ((doc as any).userId !== userId) continue;
           results.push({
             tableName,
             recordId: doc._id,
@@ -969,8 +968,21 @@ export const getChangesSince = query({
           });
         }
       }
+
+      if (page.isDone) {
+        // This table is fully drained — advance to the next table
+        currentTableIndex++;
+        continueCursor = null;
+      } else {
+        // This table has more pages — return partial results with a cursor
+        const nextCursor = JSON.stringify({
+          tableIndex: currentTableIndex,
+          continueCursor: page.continueCursor,
+        });
+        return { results, cursor: nextCursor, hasMore: true };
+      }
     }
 
-    return results;
+    return { results, cursor: null, hasMore: false };
   },
 });

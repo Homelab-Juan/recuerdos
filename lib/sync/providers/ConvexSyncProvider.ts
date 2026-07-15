@@ -1,6 +1,6 @@
 import { convexClient } from '@/lib/convex/client'
 import { api } from '@/convex/_generated/api'
-import type { SyncProvider, SyncChange, SyncResult } from '../SyncProvider'
+import type { SyncProvider, SyncChange, SyncResult, PullResult } from '../SyncProvider'
 
 export class ConvexSyncProvider implements SyncProvider {
   async push(changes: SyncChange[]): Promise<SyncResult> {
@@ -12,9 +12,13 @@ export class ConvexSyncProvider implements SyncProvider {
     }
   }
 
-  async pull(since: number): Promise<{ changes: SyncChange[]; timestamp: number }> {
-    const records = await convexClient.query(api['sync/index'].getChangesSince, { since })
-    const changes: SyncChange[] = records.map((r) => ({
+  async pull(since: number, cursor?: string): Promise<PullResult> {
+    const result = await convexClient.query(api['sync/index'].getChangesSince, {
+      since,
+      cursor: cursor ?? null,
+      batchSize: 200,
+    })
+    const changes: SyncChange[] = result.results.map((r) => ({
       tableName: r.tableName,
       recordId: r.convexId,
       operation: 'insert' as const,
@@ -22,10 +26,10 @@ export class ConvexSyncProvider implements SyncProvider {
       clientId: '',
       clientTimestamp: r.serverTimestamp,
     }))
-    const timestamp = records.length > 0
-      ? Math.max(...records.map((r) => r.serverTimestamp))
+    const timestamp = changes.length > 0
+      ? Math.max(...changes.map((c) => c.clientTimestamp))
       : Date.now()
-    return { changes, timestamp }
+    return { changes, timestamp, cursor: result.cursor, hasMore: result.hasMore }
   }
 
   subscribe(_callback: (changes: SyncChange[]) => void): () => void {
