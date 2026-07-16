@@ -1,0 +1,51 @@
+# Fixes — Local-First Migration Completion
+
+**Status:** Planning  
+**Goal:** Close the remaining gaps identified in the local-first migration audit and bring the implementation to 100% completion.  
+**Style:** Same task-per-file format as `docs/migration/phase{1,2,3,4}`.
+
+---
+
+## Block A — Data integrity & sync hardening
+
+- [ ] Task 01 — Fix `syncQueue.payload` schema/type mismatch
+- [ ] Task 02 — Fix transfer balance bug in `lib/repositories/finance/triggers.ts`
+- [ ] Task 03 — Harden `finance_monthly_summaries` trigger parity
+- [ ] Task 04 — Implement real-time sync subscription in `ConvexSyncProvider`
+- [ ] Task 05 — Clean up soft-delete remnants in health/fitness repositories
+
+## Block B — Health domain completion
+
+- [ ] Task 06 — Migrate health history reads (`refData`) off Convex
+- [ ] Task 07 — Migrate health history edits to `eventRepository`
+- [ ] Task 08 — Migrate health history deletes to `eventRepository`
+- [ ] Task 09 — Remove remaining `Id<'health_events'>` usage from health UI
+
+## Block C — Finance remaining Convex reads
+
+- [ ] Task 10 — Migrate `useFinanceScreenData` hooks to local repositories
+- [ ] Task 11 — Migrate `TransactionsScreen` Convex reads to local
+- [ ] Task 12 — Migrate `BudgetScreen` Convex reads/mutations to local
+- [ ] Task 13 — Migrate `LoanDetailScreen` Convex reads to local
+- [ ] Task 14 — Migrate finance create-FAB lookup reads to local
+- [ ] Task 15 — Migrate finance share modals to local repositories
+
+## Block D — Cross-domain & social
+
+- [ ] Task 16 — Decide social domain scope (migrate vs. document out-of-scope)
+- [ ] Task 17 — Migrate settings ingestion secret to local-first path
+- [ ] Task 18 — Migrate home dashboard finance read to local
+- [ ] Task 19 — Migrate workouts/activity remaining Convex reads to local
+
+## Block E — Test & quality fixes
+
+- [ ] Task 20 — Fix `financeUnifiedBudget.test.ts` regression
+- [ ] Task 21 — Add unit tests for `triggers.ts` transfer logic
+- [ ] Task 22 — Fix pre-existing lint errors in `components/ui/Sidebar.tsx`
+- [ ] Task 23 — Add regression test for health tab reactivity
+
+## Block F — Final verification
+
+- [ ] Task 24 — Run full verification suite
+- [ ] Task 25 — Update migration audit document
+- [ ] Task 26 — Archive or merge `docs/fixes-local-first` into phase docs
