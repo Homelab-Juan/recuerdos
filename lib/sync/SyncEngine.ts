@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { syncQueue, syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { TABLE_MAP } from './tableMap'
-import { rebuildFinanceAccountBalances } from '@/lib/repositories/finance/triggers'
+import { rebuildFinanceAccountBalances, rebuildFinanceMonthlySummaries } from '@/lib/repositories/finance/triggers'
 import type { SyncProvider, SyncChange, SyncResult, PullResult } from './SyncProvider'
 import type { RestoreStage } from './restoreState'
 
@@ -280,6 +280,7 @@ export class SyncEngine {
     if (pulledFinanceTransactions) {
       const rebuildDb = await getDb()
       await rebuildFinanceAccountBalances(rebuildDb)
+      await rebuildFinanceMonthlySummaries(rebuildDb)
     }
   }
 

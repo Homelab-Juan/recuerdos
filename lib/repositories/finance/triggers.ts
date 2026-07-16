@@ -1,7 +1,8 @@
-import { eq, sql } from 'drizzle-orm'
+import { eq, sql, inArray, and } from 'drizzle-orm'
 import type { Transaction, TransactionKind } from '@/lib/types/finance'
 import {
   financeAccountBalances,
+  financeAccounts,
   financeMonthlySummaries,
   financeTransactions,
 } from '@/lib/db/schema'
@@ -209,13 +210,23 @@ function computeRecurringTransactionsDelta(
   return result
 }
 
-function accumulateDelta(target: MonthDelta, source: Transaction, sign: 1 | -1): void {
+export function accumulateDelta(
+  target: MonthDelta,
+  source: Transaction,
+  sign: 1 | -1,
+  creditAccountIds: Set<string>,
+): void {
+  if (source.excludeFromBudget) return
+
   const amount = sign * source.amount
 
   if (source.kind === 'income') {
     target.income += amount
   } else if (source.kind === 'expense') {
     target.expense += amount
+    if (creditAccountIds.has(source.accountId)) {
+      target.creditExpense += amount
+    }
   }
 
   const catDelta = computeCategoryTotalsDelta(source, sign)
@@ -248,7 +259,7 @@ function accumulateDelta(target: MonthDelta, source: Transaction, sign: 1 | -1):
   }
 }
 
-function emptyMonthDelta(userId: string, monthKey: string): MonthDelta {
+export function emptyMonthDelta(userId: string, monthKey: string): MonthDelta {
   return {
     monthKey,
     userId,
@@ -261,6 +272,20 @@ function emptyMonthDelta(userId: string, monthKey: string): MonthDelta {
     savingContributions: new Map(),
     recurringTransactions: new Map(),
   }
+}
+
+async function loadCreditAccountIds(
+  db: DrizzleDb,
+  accountIds: string[],
+): Promise<Set<string>> {
+  const uniqueIds = [...new Set(accountIds.filter(Boolean))]
+  if (uniqueIds.length === 0) return new Set()
+  const rows = await db
+    .select({ convexId: financeAccounts.convexId })
+    .from(financeAccounts)
+    .where(and(eq(financeAccounts.type, 'credit'), inArray(financeAccounts.convexId, uniqueIds)))
+    .all()
+  return new Set(rows.map((r) => r.convexId).filter((id): id is string => id !== null && id !== undefined))
 }
 
 function applyDeltasToArr<T extends { amount: number }>(
@@ -302,6 +327,14 @@ async function updateMonthlySummary(
       ? transaction
       : undefined
 
+  const relevantAccountIds = [
+    transaction.accountId,
+    transaction.toAccountId,
+    previousTransaction?.accountId,
+    previousTransaction?.toAccountId,
+  ].filter(Boolean) as string[]
+  const creditAccountIds = await loadCreditAccountIds(db, relevantAccountIds)
+
   const monthDeltas = new Map<string, MonthDelta>()
 
   function addToMonth(source: Transaction, sign: 1 | -1) {
@@ -309,7 +342,7 @@ async function updateMonthlySummary(
     if (!monthDeltas.has(monthKey)) {
       monthDeltas.set(monthKey, emptyMonthDelta(source.userId, monthKey))
     }
-    accumulateDelta(monthDeltas.get(monthKey)!, source, sign)
+    accumulateDelta(monthDeltas.get(monthKey)!, source, sign, creditAccountIds)
   }
 
   if (sourceForReverse) addToMonth(sourceForReverse, -1)
@@ -430,6 +463,54 @@ export async function rebuildFinanceAccountBalances(db: DrizzleDb): Promise<void
 
   for (const [accountId, movement] of movements) {
     await db.insert(financeAccountBalances).values({ accountId, movement, updatedAt: now })
+  }
+}
+
+export async function rebuildFinanceMonthlySummaries(db: DrizzleDb): Promise<void> {
+  const [txs, accounts] = await Promise.all([
+    db.select().from(financeTransactions).all(),
+    db
+      .select({ convexId: financeAccounts.convexId, type: financeAccounts.type })
+      .from(financeAccounts)
+      .all(),
+  ])
+
+  const creditAccountIds = new Set(
+    accounts
+      .filter((a) => a.type === 'credit')
+      .map((a) => a.convexId)
+      .filter((id): id is string => id !== null && id !== undefined),
+  )
+
+  const monthDeltas = new Map<string, MonthDelta>()
+  for (const tx of txs) {
+    const monthKey = tx.dayKey.substring(0, 7)
+    if (!monthDeltas.has(monthKey)) {
+      monthDeltas.set(monthKey, emptyMonthDelta(tx.userId, monthKey))
+    }
+    accumulateDelta(monthDeltas.get(monthKey)!, tx as unknown as Transaction, 1, creditAccountIds)
+  }
+
+  const now = Date.now()
+  await db.delete(financeMonthlySummaries)
+
+  for (const delta of monthDeltas.values()) {
+    const id = `${delta.userId}_${delta.monthKey}`
+    await db.insert(financeMonthlySummaries).values({
+      id,
+      userId: delta.userId,
+      monthKey: delta.monthKey,
+      income: delta.income,
+      expense: delta.expense,
+      creditExpense: delta.creditExpense,
+      netBalance: delta.income - delta.expense,
+      categoryTotals: delta.categoryTotals,
+      accountMovements: delta.accountMovements,
+      loanPayments: [...delta.loanPayments].map(([loanId, amount]) => ({ loanId, amount })),
+      savingContributions: [...delta.savingContributions].map(([savingId, amount]) => ({ savingId, amount })),
+      recurringTransactions: [...delta.recurringTransactions].map(([recurringId, amount]) => ({ recurringId, amount })),
+      updatedAt: now,
+    })
   }
 }
 
