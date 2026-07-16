@@ -1,0 +1,182 @@
+/// <reference types="vite/client" />
+
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+
+import { internal } from "../_generated/api";
+import schema from "../schema";
+
+const modules = import.meta.glob([
+  "../**/*.ts",
+  "!../**/*.test.ts",
+  "!../tests/**/*.ts",
+]);
+
+describe("sync.getChangesSinceImpl", () => {
+  it("returns only the caller's rows (user-scoped), not other users'", async () => {
+    const t = convexTest({ schema, modules });
+
+    const userA = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const userB = await t.run(async (ctx) => ctx.db.insert("users", {}));
+
+    const now = Date.now();
+    const accountA = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId: userA,
+        name: "Cash A",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId: userB,
+        name: "Cash B",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    );
+
+    // Seed transactions for both users — enough that a global scan would
+    // easily pick up B's rows if user scoping were broken.
+    for (let i = 0; i < 5; i++) {
+      await t.run(async (ctx) =>
+        ctx.db.insert("finance_transactions", {
+          userId: userA,
+          accountId: accountA,
+          amount: 10 + i,
+          kind: "expense",
+          occurredAt: now,
+          dayKey: "2026-07-01",
+          createdAt: now,
+          updatedAt: now,
+        }),
+      );
+    }
+    const accountB = await t.run(async (ctx) =>
+      ctx.db
+        .query("finance_accounts")
+        .withIndex("by_userId", (q) => q.eq("userId", userB))
+        .first(),
+    );
+    for (let i = 0; i < 20; i++) {
+      await t.run(async (ctx) =>
+        ctx.db.insert("finance_transactions", {
+          userId: userB,
+          accountId: accountB!._id,
+          amount: 100 + i,
+          kind: "expense",
+          occurredAt: now,
+          dayKey: "2026-07-01",
+          createdAt: now,
+          updatedAt: now,
+        }),
+      );
+    }
+
+    // Walk the full pull for user A.
+    const seenTxIds = new Set<string>();
+    let cursor: string | null = null;
+    let hasMore = true;
+    let pages = 0;
+    while (hasMore && pages < 50) {
+      pages++;
+      const page: {
+        results: Array<{ tableName: string; convexId: string; payload: any }>;
+        cursor: string | null;
+        hasMore: boolean;
+      } = await t
+        .withIdentity({ subject: userA })
+        .query(internal.sync.index.getChangesSinceImpl, {
+          since: 0,
+          cursor,
+          batchSize: 50,
+        });
+
+      for (const row of page.results) {
+        if (row.tableName === "finance_transactions") {
+          seenTxIds.add(row.convexId);
+          expect(row.payload.userId).toBe(userA);
+        }
+        if (row.tableName === "finance_accounts") {
+          expect(row.payload.userId).toBe(userA);
+        }
+      }
+      cursor = page.cursor;
+      hasMore = page.hasMore;
+    }
+
+    expect(seenTxIds.size).toBe(5);
+  });
+
+  it("includes updates via updatedAt when _creationTime is older than since", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId,
+        name: "Checking",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      }),
+    );
+
+    // Point `since` after the row's _creationTime so only updatedAt can match.
+    const creationTime = await t.run(async (ctx) => {
+      const doc = await ctx.db.get(accountId);
+      return doc!._creationTime;
+    });
+    const since = creationTime + 1_000;
+    await t.run(async (ctx) => {
+      await ctx.db.patch(accountId, {
+        name: "Checking renamed",
+        updatedAt: since + 1_000,
+      });
+    });
+
+    const all: Array<{ tableName: string; payload: any }> = [];
+    let cursor: string | null = null;
+    let hasMore = true;
+    let guard = 0;
+    while (hasMore && guard < 40) {
+      guard++;
+      const next = await t
+        .withIdentity({ subject: userId })
+        .query(internal.sync.index.getChangesSinceImpl, {
+          since,
+          cursor,
+          batchSize: 50,
+        });
+      all.push(...next.results);
+      cursor = next.cursor;
+      hasMore = next.hasMore;
+    }
+
+    const accounts = all.filter((r) => r.tableName === "finance_accounts");
+    expect(accounts.length).toBe(1);
+    expect(accounts[0].payload.name).toBe("Checking renamed");
+  });
+
+  it("returns empty for unauthenticated callers", async () => {
+    const t = convexTest({ schema, modules });
+    const page = await t.query(internal.sync.index.getChangesSinceImpl, {
+      since: 0,
+      cursor: null,
+    });
+    expect(page.results).toEqual([]);
+    expect(page.hasMore).toBe(false);
+  });
+});

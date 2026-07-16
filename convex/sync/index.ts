@@ -898,12 +898,158 @@ export const applyChanges = mutation({
   },
 });
 
+// Per-table sync strategy. Every read MUST be scoped to the calling user via
+// an index (or a parent ownership path). The previous implementation scanned
+// each table by `_creationTime` globally and filtered `userId` in JS — that
+// multi-tenant full scan was the source of ~70MB DB I/O per pull.
+//
+// Index names are the first field of a composite when no plain `by_user*`
+// index exists; Convex allows equality on a prefix of the index.
+type SyncTableStrategy =
+  | { kind: "user"; index: string }
+  | { kind: "via_routines" }
+  | { kind: "via_loans"; childIndex: string };
+
+const TABLE_SYNC_STRATEGY: Record<TableName, SyncTableStrategy> = {
+  finance_transactions: { kind: "user", index: "by_user_time" },
+  finance_accounts: { kind: "user", index: "by_userId" },
+  finance_categories: { kind: "user", index: "by_userId" },
+  fitness_routines: { kind: "user", index: "by_user" },
+  fitness_exercises: { kind: "via_routines" },
+  fitness_calendar_assignments: { kind: "user", index: "by_user_day" },
+  fitness_workout_logs: { kind: "user", index: "by_user_day" },
+  fitness_exercise_notes: { kind: "user", index: "by_user_day" },
+  fitness_workouts: { kind: "user", index: "by_user" },
+  health_trackers: { kind: "user", index: "by_user" },
+  health_events: { kind: "user", index: "by_user_day" },
+  health_tracker_items: { kind: "user", index: "by_user_tracker" },
+  finance_stores: { kind: "user", index: "by_userId" },
+  finance_recurring: { kind: "user", index: "by_userId" },
+  finance_loans: { kind: "user", index: "by_userId" },
+  finance_loan_rate_periods: { kind: "via_loans", childIndex: "by_loanId" },
+  finance_loan_amortization_events: {
+    kind: "via_loans",
+    childIndex: "by_loanId",
+  },
+  finance_budgets: { kind: "user", index: "by_user" },
+  finance_budget_rules: { kind: "user", index: "by_user_pillar_active" },
+  finance_goals: { kind: "user", index: "by_user_active" },
+  finance_savings: { kind: "user", index: "by_userId" },
+  finance_monthly_summaries: { kind: "user", index: "by_userId_monthKey" },
+};
+
+type SyncChangeRow = {
+  tableName: string;
+  recordId: string;
+  convexId: string;
+  payload: Record<string, unknown>;
+  serverTimestamp: number;
+};
+
+type PullCursor = {
+  tableIndex: number;
+  /** Offset into the filtered, user-scoped result set for the current table. */
+  offset: number;
+};
+
+function isChangedSince(
+  doc: { _creationTime: number; updatedAt?: number },
+  since: number,
+): boolean {
+  if (doc._creationTime > since) return true;
+  if (typeof doc.updatedAt === "number" && doc.updatedAt > since) return true;
+  return false;
+}
+
+function toSyncRow(
+  tableName: TableName,
+  doc: { _id: string } & Record<string, unknown>,
+  now: number,
+  extraPayload?: Record<string, unknown>,
+): SyncChangeRow {
+  return {
+    tableName,
+    recordId: doc._id,
+    convexId: doc._id,
+    payload: { ...doc, ...extraPayload },
+    serverTimestamp: now,
+  };
+}
+
+/**
+ * Load every row the caller owns for one table, then apply the `since` filter.
+ * User-scoped indexes keep this proportional to the caller's data — never the
+ * whole multi-tenant table.
+ *
+ * Child tables without `userId` (exercises, loan rate periods / amortization)
+ * are loaded via the parent's ownership index.
+ */
+async function loadUserTableChanges(
+  ctx: { db: any },
+  tableName: TableName,
+  userId: Id<"users">,
+  since: number,
+): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
+  const strategy = TABLE_SYNC_STRATEGY[tableName];
+  const table = TABLE_MAP[tableName];
+
+  if (strategy.kind === "user") {
+    const docs = await ctx.db
+      .query(table)
+      .withIndex(strategy.index, (q: any) => q.eq("userId", userId))
+      .collect();
+    return docs.filter((d: any) => isChangedSince(d, since));
+  }
+
+  if (strategy.kind === "via_routines") {
+    const routines = await ctx.db
+      .query("fitness_routines")
+      .withIndex("by_user", (q: any) => q.eq("userId", userId))
+      .collect();
+    const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> =
+      [];
+    for (const routine of routines) {
+      const exercises = await ctx.db
+        .query("fitness_exercises")
+        .withIndex("by_routine", (q: any) => q.eq("routineId", routine._id))
+        .collect();
+      for (const ex of exercises) {
+        if (!isChangedSince(ex, since)) continue;
+        // Inject userId for local Drizzle NOT NULL (Convex schema has no userId).
+        out.push({ ...ex, userId });
+      }
+    }
+    return out;
+  }
+
+  // via_loans
+  const loans = await ctx.db
+    .query("finance_loans")
+    .withIndex("by_userId", (q: any) => q.eq("userId", userId))
+    .collect();
+  const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> =
+    [];
+  for (const loan of loans) {
+    const children = await ctx.db
+      .query(table)
+      .withIndex(strategy.childIndex, (q: any) => q.eq("loanId", loan._id))
+      .collect();
+    for (const child of children) {
+      if (!isChangedSince(child, since)) continue;
+      out.push(child);
+    }
+  }
+  return out;
+}
+
 // Internal query that owns all ctx.db access. Exposed as a public action so the
 // client can call it via ConvexSyncProvider without Convex treating it as a
 // reactive subscription (queries are re-executed on every write to any table
 // they read, which was 143MB of DB I/O across 23 tables).
-// Uses `.take()` with a manual `_creationTime` cursor instead of `.paginate()`
-// to avoid Convex's single-paginated-query-per-function restriction.
+//
+// Reads are user-scoped via indexes (see TABLE_SYNC_STRATEGY). Each invocation
+// loads exactly one table for the caller (never a global multi-tenant scan),
+// then paginates that filtered set by offset.
 export const getChangesSinceImpl = internalQuery({
   args: {
     since: v.number(),
@@ -914,99 +1060,99 @@ export const getChangesSinceImpl = internalQuery({
     const userId = await getAuthUserId(ctx);
     const batchSize = args.batchSize ?? 200;
     const now = Date.now();
-    const results: Array<{
-      tableName: string;
-      recordId: string;
-      convexId: string;
-      payload: Record<string, unknown>;
-      serverTimestamp: number;
-    }> = [];
+    const results: SyncChangeRow[] = [];
 
     if (!userId) return { results, cursor: null, hasMore: false };
 
-    // Cursor: { tableIndex: number; continueCursor: { t, id } | null }
-    // continueCursor is the (creationTime, _id) of the last doc returned in
-    // the previous page. Next page = (_creationTime > since) AND
-    //   (_creationTime < c.t OR (_creationTime == c.t AND _id < c.id))
-    // Both _creationTime and _id are needed because a bulk import / shared
-    // transaction can produce many rows with the identical _creationTime;
-    // using only the timestamp would silently drop tied rows past the
-    // batch boundary.
-    const parsedCursor:
-      | { tableIndex: number; continueCursor: { t: number; id: string } | null }
-      | null = args.cursor ? JSON.parse(args.cursor) : null;
-    let currentTableIndex = parsedCursor?.tableIndex ?? 0;
-    let continueCursor: { t: number; id: string } | null =
-      parsedCursor?.continueCursor ?? null;
+    // Cursor v2: { tableIndex, offset } into the user-scoped filtered set.
+    // Legacy v1 cursors used { tableIndex, continueCursor: { t, id } }; treat
+    // those as a restart of that table (offset 0) so old clients recover.
+    let tableIndex = 0;
+    let offset = 0;
+    if (args.cursor) {
+      try {
+        const raw = JSON.parse(args.cursor) as {
+          tableIndex?: number;
+          offset?: number;
+        };
+        tableIndex = raw.tableIndex ?? 0;
+        offset = typeof raw.offset === "number" ? raw.offset : 0;
+      } catch {
+        tableIndex = 0;
+        offset = 0;
+      }
+    }
 
-    while (currentTableIndex < TABLES.length) {
-      const tableName = TABLES[currentTableIndex];
-      const table = TABLE_MAP[tableName];
+    // Skip empty tables cheaply: walk forward until we find one with changes or
+    // exhaust TABLES. Each empty table is still one indexed collect (user-scoped,
+    // typically tiny). Cap the number of empty tables per call so a sparse
+    // account does not open 23 queries in one transaction.
+    const maxEmptyTables = 6;
+    let emptyVisited = 0;
 
-      const filter: (q: any) => any = continueCursor
-        ? (q) =>
-            q.and(
-              q.gt(q.field("_creationTime"), args.since),
-              q.or(
-                q.lt(q.field("_creationTime"), continueCursor!.t),
-                q.and(
-                  q.eq(q.field("_creationTime"), continueCursor!.t),
-                  q.lt(q.field("_id"), continueCursor!.id),
-                ),
-              ),
-            )
-        : (q) => q.gt(q.field("_creationTime"), args.since);
+    while (tableIndex < TABLES.length) {
+      const tableName = TABLES[tableIndex];
+      const changed = await loadUserTableChanges(
+        ctx,
+        tableName,
+        userId,
+        args.since,
+      );
 
-      const docs = await ctx.db
-        .query(table)
-        .filter(filter)
-        .order("desc")
-        .take(batchSize);
-
-      if (tableName === "fitness_exercises") {
-        const routineIds = [
-          ...new Set(docs.map((d: any) => d.routineId)),
-        ] as Id<"fitness_routines">[];
-        const routines = new Map(
-          (await Promise.all(
-            routineIds.map((rid) => ctx.db.get("fitness_routines", rid)),
-          )).filter(Boolean).map((r) => [r!._id, r!]),
-        );
-        for (const doc of docs) {
-          const routine = routines.get((doc as any).routineId as Id<"fitness_routines">);
-          if (!routine || routine.userId !== userId) continue;
-          results.push({
-            tableName,
-            recordId: doc._id,
-            convexId: doc._id,
-            payload: { ...doc, userId: routine.userId },
-            serverTimestamp: now,
-          });
+      // Stable order for offset pagination across calls.
+      changed.sort((a, b) => {
+        if (a._creationTime !== b._creationTime) {
+          return b._creationTime - a._creationTime;
         }
-      } else {
-        for (const doc of docs) {
-          if ((doc as any).userId !== userId) continue;
-          results.push({
-            tableName,
-            recordId: doc._id,
-            convexId: doc._id,
-            payload: { ...doc },
-            serverTimestamp: now,
-          });
+        return a._id < b._id ? 1 : a._id > b._id ? -1 : 0;
+      });
+
+      if (changed.length === 0) {
+        tableIndex++;
+        offset = 0;
+        emptyVisited++;
+        if (emptyVisited >= maxEmptyTables && tableIndex < TABLES.length) {
+          return {
+            results,
+            cursor: JSON.stringify({
+              tableIndex,
+              offset: 0,
+            } satisfies PullCursor),
+            hasMore: true,
+          };
         }
+        continue;
       }
 
-      if (docs.length < batchSize) {
-        currentTableIndex++;
-        continueCursor = null;
-      } else {
-        const last = docs[docs.length - 1] as { _creationTime: number; _id: string };
-        const nextCursor = JSON.stringify({
-          tableIndex: currentTableIndex,
-          continueCursor: { t: last._creationTime, id: last._id },
-        });
-        return { results, cursor: nextCursor, hasMore: true };
+      const page = changed.slice(offset, offset + batchSize);
+      for (const doc of page) {
+        results.push(toSyncRow(tableName, doc, now));
       }
+
+      if (offset + batchSize < changed.length) {
+        return {
+          results,
+          cursor: JSON.stringify({
+            tableIndex,
+            offset: offset + batchSize,
+          } satisfies PullCursor),
+          hasMore: true,
+        };
+      }
+
+      // This table is done. Point the cursor at the next table (if any).
+      const nextTable = tableIndex + 1;
+      return {
+        results,
+        cursor:
+          nextTable < TABLES.length
+            ? JSON.stringify({
+                tableIndex: nextTable,
+                offset: 0,
+              } satisfies PullCursor)
+            : null,
+        hasMore: nextTable < TABLES.length,
+      };
     }
 
     return { results, cursor: null, hasMore: false };
