@@ -65,7 +65,6 @@ async function realizedExcludingTransaction(
   let total = 0;
   for (const tx of rows) {
     if (tx.dayKey < startKey || tx.dayKey >= nextMonth) continue;
-    if (tx.deletedAt) continue;
     if (excludeTxId && tx._id === excludeTxId) continue;
     if (userId && tx.userId !== userId) continue;
     if (!tx.goalAllocations) continue;

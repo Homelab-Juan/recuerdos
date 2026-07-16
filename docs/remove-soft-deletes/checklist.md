@@ -40,20 +40,20 @@
 - [x] `convex/finance/budgetRules.ts`: archiveBudgetRule and archiveBudgetRuleFromMonth now do ctx.db.delete()
 - [x] `convex/sync/index.ts`: applyChanges already uses ctx.db.delete() — no changes needed
 
-## Commit 4 — Convex Backend: Triggers, Helpers, Misc
+## Commit 4 — Convex Backend: Triggers, Helpers, Misc ✅
 
-- [ ] `convex/finance/transactionHelpers.ts`: Clean up deletedAt refs (3 spots)
-- [ ] `convex/finance/dashboard.ts`: Remove deletedAt filters
-- [ ] `convex/finance/summaryTrigger.ts`: Remove deletedAt check
-- [ ] `convex/finance/functions.ts`: Remove deletedAt guards in trigger
-- [ ] `convex/finance/visibilityLoader.ts`: Remove isDeleted filters
-- [ ] `convex/finance/transactionEnhancements.ts`: Remove deletedAt refs
-- [ ] `convex/finance/grants.ts`: Remove isDeleted checks
-- [ ] `convex/finance/access.ts`: Remove isDeleted checks
-- [ ] `convex/finance/sharedAccess.ts`: Remove isDeleted filters
-- [ ] `convex/finance/cycleAccumulation.ts`: Remove deletedAt refs
-- [ ] `convex/authHelpers.ts`: Remove isDeleted checks
-- [ ] `convex/shared/` helpers: Remove any refs
+- [x] `convex/finance/transactionHelpers.ts`: Already clean (0 refs)
+- [x] `convex/finance/dashboard.ts`: Already clean (0 refs)
+- [x] `convex/finance/summaryTrigger.ts`: Already clean (0 refs)
+- [x] `convex/finance/functions.ts`: Already clean (0 refs)
+- [x] `convex/finance/visibilityLoader.ts`: Already clean (0 refs)
+- [x] `convex/finance/transactionEnhancements.ts`: Removed `if (tx.deletedAt) continue;` (1 ref)
+- [x] `convex/finance/grants.ts`: Already clean (0 refs)
+- [x] `convex/finance/access.ts`: Already clean (0 refs)
+- [x] `convex/finance/sharedAccess.ts`: Already clean (0 refs)
+- [x] `convex/finance/cycleAccumulation.ts`: Already clean (0 refs)
+- [x] `convex/authHelpers.ts`: Skipped — `deletedAt` check is on `health_events`, not finance
+- [x] `convex/shared/` helpers: Already clean (0 refs)
 
 ## Commit 5 — Local Repos + Sync Layer
 
