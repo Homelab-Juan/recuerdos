@@ -19,15 +19,15 @@
 - [x] Update migrations `index.ts`
 - [x] Run `npx convex codegen`
 
-## Commit 2 — Convex Backend: Core Entities
+## Commit 2 — Convex Backend: Core Entities ✅
 
-- [ ] `convex/finance/accounts.ts`: Index rename, remove filters, hard delete
-- [ ] `convex/finance/categories.ts`: Index rename, remove filters, hard delete, remove restoreCategory
-- [ ] `convex/finance/stores.ts`: Index rename, remove filters, hard delete
-- [ ] `convex/finance/updateTransaction.ts`: Rename to deleteTransaction, hard delete, remove initial_balance guard
-- [ ] `convex/finance/splits.ts`: Remove initial_balance delete guard
-- [ ] `convex/finance/transactions.ts` (barrel): Update export name
-- [ ] `convex/finance/listTransactions.ts`: Remove deletedAt filter
+- [x] `convex/finance/accounts.ts`: Index rename, remove filters, hard delete
+- [x] `convex/finance/categories.ts`: Index rename, remove filters, hard delete, remove restoreCategory
+- [x] `convex/finance/stores.ts`: Index rename, remove filters, hard delete
+- [x] `convex/finance/updateTransaction.ts`: Rename to deleteTransaction, hard delete, remove initial_balance guard
+- [x] `convex/finance/splits.ts`: Remove initial_balance delete guard
+- [x] `convex/finance/transactions.ts` (barrel): Update export name
+- [x] `convex/finance/listTransactions.ts`: Remove deletedAt filter
 
 ## Commit 3 — Convex Backend: Loans, Recurring, Budgets, Sync
 
