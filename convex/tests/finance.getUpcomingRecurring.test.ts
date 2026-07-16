@@ -32,7 +32,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -41,7 +40,6 @@ async function setup(
     ctx.db.insert("finance_categories", {
       userId,
       name: "General",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -113,7 +111,7 @@ async function insertTx(
       occurredAt: Date.parse(overrides.dayKey + "T12:00:00Z"),
       source: "manual",
       ...(overrides.recurringId ? { recurringId: overrides.recurringId } : {}),
-      ...(overrides.deletedAt !== undefined ? { deletedAt: overrides.deletedAt } : { deletedAt: undefined }),
+      ...(overrides.deletedAt !== undefined ? { deletedAt: overrides.deletedAt } : { }),
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -291,7 +289,6 @@ describe("getUpcomingRecurring", () => {
         firstInstallment: 100,
         firstInstallmentDayKey: "2026-01-15",
         remainingPrincipal: 1000,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -324,7 +321,7 @@ describe("getUpcomingRecurring", () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryId } = await setup(t);
     await insertRecurring(t, { userId, accountId, categoryId, frequency: "monthly", dayOfMonth: 15, isActive: false });
-    await insertRecurring(t, { userId, accountId, categoryId, frequency: "monthly", dayOfMonth: 20, isDeleted: true });
+    await insertRecurring(t, { userId, accountId, categoryId, frequency: "monthly", dayOfMonth: 20, });
 
     const result = await queryUpcoming(t, userId);
     expect(result.upcoming).toEqual([]);

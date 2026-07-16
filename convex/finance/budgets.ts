@@ -66,7 +66,7 @@ export const listBudgets = query({
       listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN),
     ]);
     const ownBudgets = ownedRows
-      .filter((r) => !r.isDeleted)
+      
       .map((b) => ({ ...b, isShared: false as const }));
 
     // Find budget-root grants and load the referenced budget docs.
@@ -77,7 +77,7 @@ export const listBudgets = query({
     }
     const sharedBudgetDocs = (await Promise.all(
       Array.from(sharedBudgetIds).map((id) => ctx.db.get(id)),
-    )).filter((b): b is Doc<"finance_budgets"> => b !== null && !b.isDeleted);
+    )).filter((b): b is Doc<"finance_budgets"> => b !== null );
     // Filter out budgets the user already owns (a self-share is
     // possible but should not surface as "shared").
     const rawSharedBudgets = sharedBudgetDocs.filter(
@@ -152,7 +152,7 @@ async function loadActiveBudgetDoc(
   const user = await ctx.db.get(userId);
   if (!user || !user.activeBudgetId) return null;
   const budget = await ctx.db.get(user.activeBudgetId);
-  if (!budget || budget.isDeleted) return null;
+  if (!budget) return null;
   if (budget.userId === userId) return budget;
   // Check if a budget-root grant gives access.
   const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
@@ -173,7 +173,7 @@ export const getBudget = query({
   handler: async (ctx, args): Promise<Doc<"finance_budgets"> | null> => {
     const userId = await requireAuth(ctx);
     const budget = await ctx.db.get(args.budgetId);
-    if (!budget || budget.isDeleted) return null;
+    if (!budget) return null;
     if (budget.userId === userId) return budget;
     // Check if a budget-root grant gives access.
     const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
@@ -218,7 +218,6 @@ export const createBudget = mutation({
     const budgetId = await ctx.db.insert("finance_budgets", {
       userId,
       name: trimmed,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -232,7 +231,7 @@ export const createBudget = mutation({
         if (recurring.budgetRuleId) {
           // Recurring already has a linked budget rule — move it to the new budget.
           const rule = await ctx.db.get(recurring.budgetRuleId);
-          if (rule && rule.isActive && !rule.isDeleted) {
+          if (rule && rule.isActive ) {
             await ctx.db.patch(recurring.budgetRuleId, { budgetId, updatedAt: now });
           }
         } else {
@@ -248,7 +247,6 @@ export const createBudget = mutation({
             frequency: recurring.frequency,
             monthOfYear: recurring.monthOfYear,
             isActive: true,
-            isDeleted: false,
             createdAt: now,
             updatedAt: now,
           });
@@ -281,7 +279,7 @@ export const duplicateBudget = mutation({
   handler: async (ctx, args): Promise<Id<"finance_budgets">> => {
     const userId = await requireAuth(ctx);
     const source = await ctx.db.get(args.budgetId);
-    if (!source || source.isDeleted) {
+    if (!source) {
       throw new Error("Presupuesto no encontrado");
     }
     if (source.userId !== userId) {
@@ -299,7 +297,6 @@ export const duplicateBudget = mutation({
     const newBudgetId = await ctx.db.insert("finance_budgets", {
       userId,
       name: newName,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -311,8 +308,7 @@ export const duplicateBudget = mutation({
       .collect();
 
     for (const rule of rules) {
-      if (rule.isDeleted) continue;
-      await ctx.db.insert("finance_budget_rules", {
+            await ctx.db.insert("finance_budget_rules", {
         userId,
         categoryId: rule.categoryId,
         budgetId: newBudgetId,
@@ -324,7 +320,6 @@ export const duplicateBudget = mutation({
         monthKey: rule.monthKey,
         monthOfYear: rule.monthOfYear,
         isActive: true,
-        isDeleted: false,
         createdAt: now,
         updatedAt: now,
       });
@@ -345,7 +340,7 @@ export const updateBudget = mutation({
   handler: async (ctx, args): Promise<void> => {
     const userId = await requireAuth(ctx);
     const budget = await ctx.db.get(args.budgetId);
-    if (!budget || budget.isDeleted) {
+    if (!budget) {
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
@@ -385,7 +380,7 @@ export const archiveBudget = mutation({
   handler: async (ctx, args): Promise<void> => {
     const userId = await requireAuth(ctx);
     const budget = await ctx.db.get(args.budgetId);
-    if (!budget || budget.isDeleted) {
+    if (!budget) {
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
@@ -403,8 +398,7 @@ export const archiveBudget = mutation({
       .withIndex("by_budget", (q) => q.eq("budgetId", args.budgetId))
       .take(300);
     for (const rule of rules) {
-      if (rule.isDeleted) continue;
-      await ctx.db.patch(rule._id, { budgetId: undefined, updatedAt: now });
+            await ctx.db.patch(rule._id, { budgetId: undefined, updatedAt: now });
     }
     // Clear active if it points at the archived budget.
     const user = await ctx.db.get(userId);
@@ -412,7 +406,6 @@ export const archiveBudget = mutation({
       await ctx.db.patch(userId, { activeBudgetId: undefined });
     }
     await ctx.db.patch(args.budgetId, {
-      isDeleted: true,
       updatedAt: now,
     });
   },
@@ -435,7 +428,7 @@ export const setActiveBudget = mutation({
   handler: async (ctx, args): Promise<void> => {
     const userId = await requireAuth(ctx);
     const budget = await ctx.db.get(args.budgetId);
-    if (!budget || budget.isDeleted) {
+    if (!budget) {
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
@@ -550,7 +543,7 @@ export const syncBudgetWithRecurrings = mutation({
   handler: async (ctx, args): Promise<void> => {
     const userId = await requireAuth(ctx);
     const budget = await ctx.db.get(args.budgetId);
-    if (!budget || budget.isDeleted) {
+    if (!budget) {
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
@@ -573,7 +566,7 @@ export const syncBudgetWithRecurrings = mutation({
       if (ruleId) {
         // Rule exists — move it to this budget if needed.
         const rule = await ctx.db.get(ruleId);
-        if (!rule || rule.isDeleted || !rule.isActive) {
+        if (!rule || !rule.isActive) {
           // Rule doesn't exist or is inactive — create a new one.
           ruleId = undefined;
         } else if (rule.budgetId !== args.budgetId) {
@@ -595,7 +588,6 @@ export const syncBudgetWithRecurrings = mutation({
           frequency: recurring.frequency,
           monthOfYear: recurring.monthOfYear,
           isActive: true,
-          isDeleted: false,
           createdAt: now,
           updatedAt: now,
         });

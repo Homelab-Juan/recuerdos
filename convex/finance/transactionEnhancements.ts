@@ -204,7 +204,6 @@ export const createTransactionWithAllocations = mutation({
       occurredAt,
       dayKey: args.dayKey,
       source: args.source?.trim() || "manual",
-      deletedAt: undefined,
       createdAt: now,
       updatedAt: now,
     });
@@ -239,7 +238,7 @@ export const updateTransactionWithAllocations = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const tx = await ctx.db.get(args.transactionId);
-    if (!tx || tx.deletedAt) throw new Error("Transacción no encontrada");
+    if (!tx) throw new Error("Transacción no encontrada");
     if (tx.userId !== userId) throw new Error("No tienes acceso a esta transacción");
 
     const nextAmount = args.amount ?? tx.amount;

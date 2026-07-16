@@ -23,7 +23,6 @@ async function seedBothUsers(
     const ob = await ctx.db.insert("finance_budgets", {
       userId: ownerId,
       name: "Owner budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -31,7 +30,6 @@ async function seedBothUsers(
     const gb = await ctx.db.insert("finance_budgets", {
       userId: granteeId,
       name: "Grantee budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -53,7 +51,6 @@ async function insertBudget(
       userId: args.userId,
       ...(args.budgetId ? { _id: args.budgetId } : {}),
       name: args.name ?? "Shared budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -71,7 +68,6 @@ async function insertCategory(
     ctx.db.insert("finance_categories", {
       userId: args.userId,
       name: args.name ?? "Cat",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -97,7 +93,6 @@ async function insertRule(
       amount: args.amount ?? 100,
       frequency: "monthly",
       isActive: true,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),

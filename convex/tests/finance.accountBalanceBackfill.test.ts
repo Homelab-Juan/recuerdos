@@ -33,7 +33,6 @@ async function account(
       currency: "EUR",
       initialBalance: overrides.initialBalance ?? 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),

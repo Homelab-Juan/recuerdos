@@ -91,9 +91,8 @@ export type FinanceSplitStatus = "draft" | "final";
  * Centralized here so all budget aggregators stay in sync.
  */
 export function isBudgetedTransaction(
-  tx: Pick<Doc<"finance_transactions">, "kind" | "deletedAt" | "excludeFromBudget">,
+  tx: Pick<Doc<"finance_transactions">, "kind" | "excludeFromBudget">,
 ): boolean {
-  if (tx.deletedAt !== undefined) return false;
   if (tx.excludeFromBudget === true) return false;
   if (tx.kind === "transfer" || tx.kind === "initial_balance") return false;
   return true;
@@ -132,7 +131,6 @@ export type FinanceTransactionRow = FinanceTransactionData & {
   _id: Id<"finance_transactions">;
   dayKey: string;
   occurredAt: number;
-  deletedAt?: number;
 };
 
 export async function requireOwnedItem(
@@ -141,7 +139,7 @@ export async function requireOwnedItem(
   itemId: Id<"finance_accounts">,
 ): Promise<Doc<"finance_accounts">> {
   const item = await ctx.db.get(itemId);
-  if (!item || item.isDeleted) throw new ConvexError({ code: "not_found" });
+  if (!item) throw new ConvexError({ code: "not_found" });
   assertUserHasAccess(item, userId);
   return item;
 }
@@ -170,7 +168,7 @@ export async function requireAccessibleAccount(
   accountId: Id<"finance_accounts">,
 ): Promise<SharedAccountAccess> {
   const account = await ctx.db.get(accountId);
-  if (!account || account.isDeleted) throw new ConvexError({ code: "not_found" });
+  if (!account) throw new ConvexError({ code: "not_found" });
 
   if (account.userId === userId) {
     return { account, isShared: false, ownerId: userId };
@@ -189,7 +187,7 @@ export async function requireOwnedCategory(
   categoryId: Id<"finance_categories">,
 ): Promise<Doc<"finance_categories">> {
   const category = await ctx.db.get(categoryId);
-  if (!category || category.isDeleted) throw new ConvexError({ code: "not_found" });
+  if (!category) throw new ConvexError({ code: "not_found" });
   assertUserHasAccess(category, userId);
   return category;
 }
@@ -210,7 +208,7 @@ export async function requireAccessibleCategory(
   categoryId: Id<"finance_categories">,
 ): Promise<SharedCategoryAccess> {
   const category = await ctx.db.get(categoryId);
-  if (!category || category.isDeleted) throw new ConvexError({ code: "not_found" });
+  if (!category) throw new ConvexError({ code: "not_found" });
 
   if (category.userId === userId) {
     return { category, isShared: false, ownerId: userId };
@@ -233,7 +231,7 @@ export async function requireAccessibleStore(
   storeId: Id<"finance_stores">,
 ): Promise<Doc<"finance_stores">> {
   const store = await ctx.db.get(storeId);
-  if (!store || store.isDeleted) throw new ConvexError({ code: "not_found" });
+  if (!store) throw new ConvexError({ code: "not_found" });
 
   if (store.userId === userId) {
     return store;
@@ -252,7 +250,7 @@ export async function requireOwnedLoan(
   loanId: Id<"finance_loans">,
 ): Promise<Doc<"finance_loans">> {
   const loan = await ctx.db.get(loanId);
-  if (!loan || loan.isDeleted) throw new ConvexError({ code: "not_found" });
+  if (!loan) throw new ConvexError({ code: "not_found" });
   assertUserHasAccess(loan, userId);
   return loan;
 }
@@ -263,7 +261,7 @@ export async function requireOwnedSaving(
   savingId: Id<"finance_savings">,
 ): Promise<Doc<"finance_savings">> {
   const saving = await ctx.db.get(savingId);
-  if (!saving || saving.isDeleted) throw new ConvexError({ code: "not_found" });
+  if (!saving) throw new ConvexError({ code: "not_found" });
   assertUserHasAccess(saving, userId);
   return saving;
 }
@@ -463,7 +461,6 @@ export function coerceTransactionFromDoc(doc: Doc<"finance_transactions">): Fina
     _id: doc._id,
     dayKey: doc.dayKey,
     occurredAt: doc.occurredAt,
-    deletedAt: doc.deletedAt,
     accountId: doc.accountId,
     ...(doc.name ? { name: doc.name } : {}),
     amount,
@@ -504,7 +501,7 @@ export async function isLeafCategory(
 ): Promise<boolean> {
   const children = await ctx.db
     .query("finance_categories")
-    .withIndex("by_userId_isDeleted", (q) => q.eq("userId", category.userId).eq("isDeleted", false))
+    .withIndex("by_userId", (q) => q.eq("userId", category.userId))
     .take(MAX_SCOPED_QUERY_ROWS);
   return children.filter((child) => child.parentIds?.includes(categoryId)).length === 0;
 }
@@ -669,7 +666,7 @@ async function loadExpandedLinesForAccounts(
     seen.add(doc._id);
     if (doc.occurredAt < startMs || doc.occurredAt >= endMsExclusive) continue;
     const row = coerceTransactionFromDoc(doc);
-    if (!row || row.deletedAt || isDraftSplit(row)) continue;
+    if (!row || isDraftSplit(row)) continue;
     rows.push(row);
   }
 

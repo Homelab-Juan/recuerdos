@@ -61,7 +61,6 @@ async function createInitialTransaction(
     occurredAt,
     dayKey,
     source: "initial_balance",
-    deletedAt: undefined,
     createdAt: now,
     updatedAt: now,
   });
@@ -128,7 +127,7 @@ export async function getFinanceAccounts(
       existingSharedAccountIds.map((id) => ctx.db.get(id)),
     );
     const ownedRows = await getOwnedAccounts(ctx, userId);
-    return dedupeById([...ownedRows, ...sharedAccounts.filter((a): a is Doc<"finance_accounts"> => a !== null && !a.isDeleted)]);
+    return dedupeById([...ownedRows, ...sharedAccounts.filter((a): a is Doc<"finance_accounts"> => a !== null )]);
   }
 
   if (normalizedScope.scope === "shared") {
@@ -152,7 +151,7 @@ async function getOwnedAccounts(
 ): Promise<Doc<"finance_accounts">[]> {
   return await ctx.db
     .query("finance_accounts")
-    .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
     .take(MAX_SCOPED_QUERY_ROWS);
 }
 
@@ -225,7 +224,6 @@ export const createAccount = mutation({
       currency: args.currency?.trim() || "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
       parentAccountId: args.parentAccountId,
@@ -277,7 +275,6 @@ export const updateAccount = mutation({
     name: v.optional(v.string()),
     type: v.optional(v.union(v.literal("checking"), v.literal("savings"), v.literal("investment"), v.literal("credit"))),
     currency: v.optional(v.string()),
-    archived: v.optional(v.boolean()),
     parentAccountId: v.optional(v.id("finance_accounts")),
     creditLimit: v.optional(v.number()),
     paymentDay: v.optional(v.number()),
@@ -339,7 +336,6 @@ export const updateAccount = mutation({
       name: nextName,
       type: nextType,
       currency: nextCurrency,
-      isDeleted: args.archived ?? false ? true : account.isDeleted,
       updatedAt: Date.now(),
       parentAccountId: nextParentAccountId,
       creditLimit: nextCreditLimit,
@@ -366,7 +362,6 @@ export const deleteAccount = mutation({
     const now = Date.now();
 
     await ctx.db.patch(account._id, {
-      isDeleted: true,
       updatedAt: now,
     });
 
@@ -376,9 +371,7 @@ export const deleteAccount = mutation({
       .collect();
 
     for (const tx of transactions) {
-      if (!tx.deletedAt) {
-        await ctx.db.patch(tx._id, { deletedAt: now, updatedAt: now });
-      }
+      await ctx.db.patch(tx._id, { updatedAt: now });
     }
 
     return { ok: true };

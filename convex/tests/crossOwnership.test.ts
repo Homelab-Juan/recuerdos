@@ -90,7 +90,6 @@ async function createFixture(): Promise<Fixture> {
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -104,7 +103,6 @@ async function createFixture(): Promise<Fixture> {
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -114,7 +112,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_categories", {
       userId: userA,
       name: "A's cat",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -124,7 +121,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_categories", {
       userId: userB,
       name: "B's cat",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -134,7 +130,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_categories", {
       userId: userA,
       name: "A's private cat",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -144,7 +139,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_stores", {
       userId: userA,
       name: "A's store",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -154,7 +148,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_stores", {
       userId: userB,
       name: "B's store",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -164,7 +157,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_budgets", {
       userId: userA,
       name: "A's budget",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -174,7 +166,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_budgets", {
       userId: userB,
       name: "B's budget",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -748,21 +739,21 @@ describe("Budget rules visibility — shared budget", () => {
     const budgetA = await t.run(async (ctx) =>
       ctx.db.insert("finance_budgets", {
         userId: userA, name: "A's budget",
-        isDeleted: false, createdAt: 1, updatedAt: 1,
+        createdAt: 1, updatedAt: 1,
       }),
     );
 
     const catA = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
         userId: userA, name: "A's shared cat",
-        isDeleted: false, createdAt: 1, updatedAt: 1,
+        createdAt: 1, updatedAt: 1,
       }),
     );
 
     const catC = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
         userId: userA, name: "A's private cat",
-        isDeleted: false, createdAt: 1, updatedAt: 1,
+        createdAt: 1, updatedAt: 1,
       }),
     );
 
@@ -875,7 +866,6 @@ describe("Recurring", () => {
           dayOfMonth: 15,
           hour: 0,
           isActive: true,
-          isDeleted: false,
           createdAt: 1,
           updatedAt: 1,
         }),
@@ -952,7 +942,6 @@ describe("Goal", () => {
           startDayKey: "2026-01-01",
           categoryId: cat,
           isActive: true,
-          isDeleted: false,
           createdAt: 1,
           updatedAt: 1,
         }),
@@ -997,7 +986,6 @@ describe("Goal", () => {
         startDayKey: "2026-01-01",
         categoryId: cat,
         isActive: true,
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -1093,7 +1081,6 @@ describe("BudgetRule", () => {
           amount: 100,
           frequency: "monthly",
           isActive: true,
-          isDeleted: false,
           createdAt: 1,
           updatedAt: 1,
         }),
@@ -1279,7 +1266,6 @@ describe("Non-member denied on shared-aware ops", () => {
         dayOfMonth: 15,
         hour: 0,
         isActive: true,
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -1392,7 +1378,6 @@ describe("Unsharing transition", () => {
             dayOfMonth: 15,
             hour: 0,
             isActive: true,
-            isDeleted: false,
             createdAt: 1,
             updatedAt: 1,
           }),

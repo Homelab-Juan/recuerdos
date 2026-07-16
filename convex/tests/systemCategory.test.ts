@@ -55,7 +55,6 @@ async function setupUserWithAccount(t: ReturnType<typeof convexTest>): Promise<{
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -68,7 +67,6 @@ async function setupUserWithAccount(t: ReturnType<typeof convexTest>): Promise<{
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       parentAccountId: checkingId,
       resetDay: 26,
       paymentDay: 0,
@@ -90,8 +88,8 @@ describe("system categories — billing-cycle placeholder", () => {
     const before = await t.run(async (ctx) =>
       ctx.db
         .query("finance_categories")
-        .withIndex("by_userId_isDeleted", (q) =>
-          q.eq("userId", userId).eq("isDeleted", false))
+        .withIndex("by_userId", (q) =>
+          q.eq("userId", userId))
         .collect(),
     );
     expect(before.length).toBe(0);
@@ -108,8 +106,8 @@ describe("system categories — billing-cycle placeholder", () => {
     const after = await t.run(async (ctx) =>
       ctx.db
         .query("finance_categories")
-        .withIndex("by_userId_isDeleted", (q) =>
-          q.eq("userId", userId).eq("isDeleted", false))
+        .withIndex("by_userId", (q) =>
+          q.eq("userId", userId))
         .collect(),
     );
     expect(after.length).toBe(1);
@@ -138,7 +136,6 @@ describe("system categories — billing-cycle placeholder", () => {
       ctx.db.insert("finance_categories", {
         userId,
         name: "Groceries",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -153,8 +150,8 @@ describe("system categories — billing-cycle placeholder", () => {
     const after = await t.run(async (ctx) =>
       ctx.db
         .query("finance_categories")
-        .withIndex("by_userId_isDeleted", (q) =>
-          q.eq("userId", userId).eq("isDeleted", false))
+        .withIndex("by_userId", (q) =>
+          q.eq("userId", userId))
         .collect(),
     );
     // No new categories created.
@@ -202,8 +199,8 @@ describe("system categories — billing-cycle placeholder", () => {
     const categories = await t.run(async (ctx) =>
       ctx.db
         .query("finance_categories")
-        .withIndex("by_userId_isDeleted", (q) =>
-          q.eq("userId", userId).eq("isDeleted", false))
+        .withIndex("by_userId", (q) =>
+          q.eq("userId", userId))
         .collect(),
     );
     expect(categories.length).toBe(1);
@@ -235,8 +232,8 @@ describe("system categories — billing-cycle placeholder", () => {
     const allInDb = await t.run(async (ctx) =>
       ctx.db
         .query("finance_categories")
-        .withIndex("by_userId_isDeleted", (q) =>
-          q.eq("userId", userId).eq("isDeleted", false))
+        .withIndex("by_userId", (q) =>
+          q.eq("userId", userId))
         .collect(),
     );
     expect(allInDb.length).toBe(1);
@@ -259,7 +256,6 @@ describe("system categories — billing-cycle placeholder", () => {
       ctx.db.insert("finance_categories", {
         userId,
         name: "Coffee",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),

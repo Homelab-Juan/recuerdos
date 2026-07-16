@@ -56,7 +56,7 @@ export const updateTransaction = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const current = await ctx.db.get(args.transactionId);
-    if (!current || current.deletedAt) throw new Error("Movimiento no encontrada");
+    if (!current) throw new Error("Movimiento no encontrada");
 
     // Validate transactionTime up front so a bad value fails before
     // we touch the doc. The same validator is shared with the
@@ -156,7 +156,7 @@ export const updateTransaction = mutation({
       const groupedRows = groupedDocs
         .map(coerceTransactionFromDoc)
         .filter((row): row is NonNullable<typeof row> => row !== null)
-        .filter((row) => !row.deletedAt)
+        
         .map((row) => {
           if (row._id !== args.transactionId) return row;
           return { ...row, kind: next.kind, splitGroupId: next.splitGroupId, splitStatus: next.splitStatus };
@@ -231,7 +231,7 @@ export const softDeleteTransaction = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
         const tx = await ctx.db.get(args.transactionId);
-    if (!tx || tx.deletedAt) throw new Error("Movimiento no encontrada");
+    if (!tx) throw new Error("Movimiento no encontrada");
 
     if (tx.kind === "initial_balance") throw new Error("No se puede eliminar el saldo inicial, solo modificarlo");
 
@@ -256,7 +256,7 @@ export const softDeleteTransaction = mutation({
       }
     }
 
-    await ctx.db.patch(tx._id, { deletedAt: Date.now(), updatedAt: Date.now() });
+    await ctx.db.patch(tx._id, { updatedAt: Date.now() });
 
     // Credit-card billing cycle hook. Reverse the contribution. The
     // helper handles all three branches (current open cycle, reopen

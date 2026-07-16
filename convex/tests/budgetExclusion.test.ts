@@ -25,7 +25,6 @@ async function setup(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Groceries",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -38,7 +37,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -49,7 +47,6 @@ async function setup(
     const id = await ctx.db.insert("finance_budgets", {
       userId,
       name: "Test budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -68,7 +65,6 @@ async function setup(
       amount: 200,
       frequency: "monthly",
       isActive: true,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -152,7 +148,6 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),

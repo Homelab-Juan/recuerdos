@@ -31,7 +31,6 @@ async function insertAccount(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -46,7 +45,6 @@ async function insertCategory(
     ctx.db.insert("finance_categories", {
       userId: args.userId,
       name: args.name ?? "Cat",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -87,7 +85,6 @@ async function activateBudgetsForBoth(
     const ob = await ctx.db.insert("finance_budgets", {
       userId: ownerId,
       name: "Owner budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -95,7 +92,6 @@ async function activateBudgetsForBoth(
     const gb = await ctx.db.insert("finance_budgets", {
       userId: granteeId,
       name: "Grantee budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });

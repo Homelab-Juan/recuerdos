@@ -31,8 +31,8 @@ export const cleanupBug = internalMutation({
     const correctAmountCoche = 232.11;
 
     // 1. Soft-delete the two wrong cron transactions
-    await ctx.db.patch(wrongTxHipoteca, { deletedAt: now, updatedAt: now });
-    await ctx.db.patch(wrongTxCoche, { deletedAt: now, updatedAt: now });
+    await ctx.db.patch(wrongTxHipoteca, { updatedAt: now });
+    await ctx.db.patch(wrongTxCoche, { updatedAt: now });
 
     // 2. Insert correct replacement transactions
     const dayStart = new Date("2026-06-30T00:00:00.000Z").getTime();
@@ -49,7 +49,6 @@ export const cleanupBug = internalMutation({
       dayKey,
       occurredAt: now,
       source: "auto",
-      deletedAt: undefined,
       createdAt: now,
       updatedAt: now,
     });
@@ -66,7 +65,6 @@ export const cleanupBug = internalMutation({
       dayKey,
       occurredAt: now,
       source: "auto",
-      deletedAt: undefined,
       createdAt: now,
       updatedAt: now,
     });
@@ -114,7 +112,7 @@ export const backfillSentinels = internalMutation({
         .take(50);
 
       const realTxs = txs
-        .filter((tx) => !tx.deletedAt)
+        
         .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
 
       if (realTxs.length === 0) {

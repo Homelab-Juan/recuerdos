@@ -49,8 +49,7 @@ export async function getFinanceStores(
   // Query owned stores once and pass to visibility loader.
   const ownedRows = await ctx.db
     .query("finance_stores")
-    .withIndex("by_userId_isDeleted", (q) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q) => q.eq("userId", userId),
     )
     .take(MAX_SCOPED_QUERY_ROWS);
 
@@ -66,7 +65,7 @@ export async function getFinanceStores(
   const missingStoreIds = visibleStoreIds.filter((id) => !loadedStoreIds.has(id));
   const visibleStoreDocs = (
     await Promise.all(missingStoreIds.map((id) => ctx.db.get(id)))
-  ).filter((row): row is Doc<"finance_stores"> => row !== null && !row.isDeleted);
+  ).filter((row): row is Doc<"finance_stores"> => row !== null );
 
   return dedupeById([
     ...ownedRows,
@@ -105,7 +104,6 @@ export const createStore = mutation({
     const id = await ctx.db.insert("finance_stores", {
       userId,
       name: normalizeName(args.name),
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -141,7 +139,6 @@ export const deleteStore = mutation({
     const store = await requireAccessibleStore(ctx, userId, args.storeId);
 
     await ctx.db.patch(store._id, {
-      isDeleted: true,
       updatedAt: Date.now(),
     });
 

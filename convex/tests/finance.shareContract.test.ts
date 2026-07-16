@@ -20,7 +20,6 @@ async function setupAccountGrantFixture(t: ReturnType<typeof convexTest>) {
     const ob = await ctx.db.insert("finance_budgets", {
       userId: ownerId,
       name: "Owner budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -28,7 +27,6 @@ async function setupAccountGrantFixture(t: ReturnType<typeof convexTest>) {
     const gb = await ctx.db.insert("finance_budgets", {
       userId: granteeId,
       name: "Grantee budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -42,7 +40,6 @@ async function setupAccountGrantFixture(t: ReturnType<typeof convexTest>) {
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -51,7 +48,6 @@ async function setupAccountGrantFixture(t: ReturnType<typeof convexTest>) {
     ctx.db.insert("finance_categories", {
       userId: ownerId,
       name: "Cat",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -77,7 +73,6 @@ async function setupCategoryGrantFixture(t: ReturnType<typeof convexTest>) {
     const ob = await ctx.db.insert("finance_budgets", {
       userId: ownerId,
       name: "Owner budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -85,7 +80,6 @@ async function setupCategoryGrantFixture(t: ReturnType<typeof convexTest>) {
     const gb = await ctx.db.insert("finance_budgets", {
       userId: granteeId,
       name: "Grantee budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -95,7 +89,6 @@ async function setupCategoryGrantFixture(t: ReturnType<typeof convexTest>) {
     ctx.db.insert("finance_categories", {
       userId: ownerId,
       name: "Cat",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -128,7 +121,6 @@ describe("finance share contract: budget_rule + goal extension", () => {
         amount: 100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -142,7 +134,6 @@ describe("finance share contract: budget_rule + goal extension", () => {
         targetAmount: 1000,
         startDayKey: "2026-01-01",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -157,7 +148,6 @@ describe("finance share contract: budget_rule + goal extension", () => {
         kind: "goal",
         goalId,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -181,11 +171,11 @@ describe("finance share contract: budget_rule + goal extension", () => {
     // Both users need an active budget (required by budget engine).
     await t.run(async (ctx) => {
       const ob = await ctx.db.insert("finance_budgets", {
-        userId: ownerId, name: "OB", isDeleted: false, createdAt: 0, updatedAt: 0,
+        userId: ownerId, name: "OB", createdAt: 0, updatedAt: 0,
       });
       await ctx.db.patch(ownerId, { activeBudgetId: ob });
       const gb = await ctx.db.insert("finance_budgets", {
-        userId: granteeId, name: "GB", isDeleted: false, createdAt: 0, updatedAt: 0,
+        userId: granteeId, name: "GB", createdAt: 0, updatedAt: 0,
       });
       await ctx.db.patch(granteeId, { activeBudgetId: gb });
     });
@@ -196,13 +186,13 @@ describe("finance share contract: budget_rule + goal extension", () => {
       ctx.db.insert("finance_accounts", {
         userId: ownerId, name: "Sabadell", type: "checking",
         currency: "EUR", initialBalance: 0, currentBalance: 0,
-        isDeleted: false, createdAt: 0, updatedAt: 0,
+        createdAt: 0, updatedAt: 0,
       }),
     );
     const categoryId = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
         userId: ownerId, name: "Nomina",
-        isDeleted: false, createdAt: 0, updatedAt: 0,
+        createdAt: 0, updatedAt: 0,
       }),
     );
     await t.run(async (ctx) =>
@@ -252,7 +242,6 @@ describe("finance share contract: budget_rule + goal extension", () => {
         amount: 50,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -280,7 +269,6 @@ describe("finance share contract: budget_rule + goal extension", () => {
         targetAmount: 1000,
         startDayKey: "2026-01-01",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -295,7 +283,6 @@ describe("finance share contract: budget_rule + goal extension", () => {
         kind: "goal",
         goalId,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),

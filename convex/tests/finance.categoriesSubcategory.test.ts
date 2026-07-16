@@ -29,7 +29,6 @@ async function createTestContext() {
       parentIds: undefined,
       color: undefined,
       icon: undefined,
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     });
@@ -151,7 +150,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -189,7 +187,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -202,7 +199,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [level1Id],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 3,
         updatedAt: 3,
       });
@@ -229,7 +225,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: undefined,
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       });
@@ -243,7 +238,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [privateCategoryId],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -279,7 +273,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -321,7 +314,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: true,
         createdAt: 1,
         updatedAt: 2,
       });
@@ -361,7 +353,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -398,7 +389,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -433,7 +423,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -446,7 +435,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
         parentIds: [level1Id],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 3,
         updatedAt: 3,
       });
@@ -506,7 +494,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });

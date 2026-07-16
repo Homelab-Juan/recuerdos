@@ -30,7 +30,7 @@ export async function getFinanceSavings(
 ): Promise<Doc<"finance_savings">[]> {
   return await ctx.db
     .query("finance_savings")
-    .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
     .take(MAX_SCOPED_QUERY_ROWS);
 }
 
@@ -51,7 +51,6 @@ export const createSavingGoal = mutation({
       name: args.name.trim(),
       targetAmount: args.targetAmount,
       ...(args.targetDate ? { targetDate: args.targetDate } : {}),
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });

@@ -26,7 +26,6 @@ async function setup(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Anual",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -39,7 +38,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -48,7 +46,6 @@ async function setup(
     const id = await ctx.db.insert("finance_budgets", {
       userId,
       name: "Test budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });

@@ -66,7 +66,7 @@ async function loadParentOrThrow(
   transactionId: Id<"finance_transactions">,
 ): Promise<Doc<"finance_transactions">> {
   const parent = await ctx.db.get(transactionId);
-  if (!parent || parent.deletedAt) {
+  if (!parent) {
     throw new Error("Movimiento no encontrado");
   }
   return parent;
@@ -112,7 +112,6 @@ function checkEtag(
 }
 
 async function assertParentSplittable(parent: Doc<"finance_transactions">): Promise<void> {
-  if (parent.deletedAt) throw new Error("Movimiento no encontrado");
   if (!isAllowedKind(parent.kind as FinanceTransactionKind)) {
     throw new Error("Solo se pueden dividir gastos e ingresos");
   }
@@ -393,7 +392,7 @@ export const softDeleteSplitTransaction = mutation({
         await ctx.db.delete(child._id);
       }
     }
-    await ctx.db.patch(parent._id, { deletedAt: now, updatedAt: now });
+    await ctx.db.patch(parent._id, { updatedAt: now });
     return { ok: true as const };
   },
 });

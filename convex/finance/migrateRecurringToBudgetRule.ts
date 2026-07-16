@@ -32,8 +32,7 @@ export const migrateRecurringToBudgetRule = internalMutation({
     // This includes loan-linked recurrings — they also need budget rules.
     const recurrings = await ctx.db
       .query("finance_recurring")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
+      .withIndex("by_userId", (q) => q.eq("userId", userId),
       )
       .filter((q) =>
         q.and(
@@ -67,7 +66,7 @@ export const migrateRecurringToBudgetRule = internalMutation({
 
       let budgetRuleId: Id<"finance_budget_rules"> | undefined;
 
-      if (existingRule && existingRule.isActive && !existingRule.isDeleted && existingRule.pillar === pillar) {
+      if (existingRule && existingRule.isActive  && existingRule.pillar === pillar) {
         // Rule exists — link to it.
         budgetRuleId = existingRule._id;
       } else if (!existingRule) {
@@ -82,7 +81,6 @@ export const migrateRecurringToBudgetRule = internalMutation({
           frequency: recurring.frequency,
           monthOfYear: recurring.monthOfYear,
           isActive: true,
-          isDeleted: false,
           createdAt: Date.now(),
           updatedAt: Date.now(),
         });

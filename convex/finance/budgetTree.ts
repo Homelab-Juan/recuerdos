@@ -303,7 +303,7 @@ async function getActiveBudgetIdInternal(
   const user = await ctx.db.get(userId);
   if (!user || !user.activeBudgetId) return null;
   const budget = await ctx.db.get(user.activeBudgetId);
-  if (!budget || budget.isDeleted) return null;
+  if (!budget) return null;
   if (budget.userId !== userId) {
     // Shared budget — verify the user has an active grant for it.
     const budgetGrants = await listGrantsForResource(ctx, {
@@ -382,7 +382,7 @@ function buildTreeForMonth(
   // even when reached through both the owned and the shared path.
   const realizedByRule = new Map<Id<"finance_budget_rules">, number>();
   for (const rule of allRules) {
-    if (rule.isDeleted || !rule.isActive) continue;
+    if (!rule.isActive) continue;
     if (rule.kind !== "goal") continue;
     realizedByRule.set(rule._id, realizedForRule(rule._id, transactions));
   }
@@ -424,7 +424,7 @@ function buildTreeForMonth(
   // rule's contribution for that (category, pillar) entirely.
   const overriddenPairs = new Set<string>();
   for (const r of allRules) {
-    if (r.isDeleted || !r.isActive) continue;
+    if (!r.isActive) continue;
     if (r.kind === "one_month" && r.monthKey === monthKey) {
       overriddenPairs.add(`${r.categoryId}::${r.pillar}`);
     }
@@ -441,7 +441,7 @@ function buildTreeForMonth(
   // entry and a recent expense entry on the same category.)
   const pillarByCategory = new Map<Id<"finance_categories">, FinancePillar>();
   for (const r of allRules) {
-    if (r.isDeleted || !r.isActive) continue;
+    if (!r.isActive) continue;
     if (pillarByCategory.has(r.categoryId)) continue;
     pillarByCategory.set(r.categoryId, r.pillar as FinancePillar);
   }
@@ -490,7 +490,7 @@ function buildTreeForMonth(
   // `r.kind === "income" ? r.amount : -r.amount`.
   const plannedByCategory = new Map<Id<"finance_categories">, number>();
   for (const r of allRules) {
-    if (r.isDeleted || !r.isActive) continue;
+    if (!r.isActive) continue;
 
     // A one_month rule for this (category, pillar, month) replaces
     // the fixed/goal rule's contribution entirely for this month.
@@ -567,7 +567,7 @@ function buildTreeForMonth(
   // recurring on an accessible account, the category belongs to
   // that pillar.
   for (const r of allRecurrings) {
-    if (r.isDeleted || !r.isActive) continue;
+    if (!r.isActive) continue;
     if (pillarByCategory.has(r.categoryId)) continue;
     if (!accountTypeMap.has(r.accountId)) continue;
     if (materializedByRecurring.has(r._id)) continue;
@@ -576,7 +576,7 @@ function buildTreeForMonth(
   }
   const pendingByCategory = new Map<Id<"finance_categories">, number>();
   for (const r of allRecurrings) {
-    if (r.isDeleted || !r.isActive) continue;
+    if (!r.isActive) continue;
     if (r.kind !== "income" && r.kind !== "expense") continue;
     if (!accountTypeMap.has(r.accountId)) continue;
     if (materializedByRecurring.has(r._id)) continue;
@@ -698,7 +698,7 @@ function buildTreeForMonth(
     }
   }
   for (const r of allRecurrings) {
-    if (r.isDeleted || !r.isActive) continue;
+    if (!r.isActive) continue;
     if (!accountTypeMap.has(r.accountId)) continue;
     if (materializedByRecurring.has(r._id)) continue;
     // No `expectedOccurrencesInMonth` gate: that helper is a
@@ -732,7 +732,7 @@ function buildTreeForMonth(
   // drops it anyway, but we keep the set tight to match the
   // intended "this month only" semantics.
   for (const r of allRules) {
-    if (r.isDeleted || !r.isActive) continue;
+    if (!r.isActive) continue;
     if (r.kind === "goal") continue;
     if (r.kind === "one_month" && r.monthKey !== monthKey) continue;
     if (r.pillar === "income") {
@@ -865,7 +865,6 @@ async function loadActiveRules(
   const merged = userRules;
   return merged.filter(
     (r: Doc<"finance_budget_rules">) =>
-      !r.isDeleted &&
       r.isActive &&
       (r.budgetId === budgetId ||
         (r.budgetId === undefined && r.kind !== "one_month")) &&
@@ -898,7 +897,6 @@ async function loadActiveGoals(
   const merged = userGoals;
   return merged.filter(
     (g: Doc<"finance_goals">) =>
-      !g.isDeleted &&
       g.isActive &&
       (g.userId === userId || (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId))),
   );
@@ -1017,14 +1015,14 @@ async function loadAccounts(
   userId: Id<"users">,
   _scope: ScopeArgs,
 ): Promise<Doc<"finance_accounts">[]> {
-  // Read the user's own accounts via the `by_userId_isDeleted`
+  // Read the user's own accounts via the `by_userId`
   // index, plus per-group reads for the user's groups. Bounded by
   // the user's account/group count rather than the whole
   // deployment's accounts.
   const userAccounts = await ctx.db
     .query("finance_accounts")
-    .withIndex("by_userId_isDeleted", (q: any) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q: any) =>
+      q.eq("userId", userId),
     )
     .take(MAX_SCAN);
   const seen = new Set<string>();
@@ -1036,7 +1034,6 @@ async function loadAccounts(
   }
   return merged.filter(
     (a: Doc<"finance_accounts">) =>
-      !a.isDeleted &&
       a.userId === userId,
   );
 }
@@ -1053,8 +1050,8 @@ async function loadCategories(
   // isSystem — the budget tree needs the full set to build its
   // structure.
   //
-  // Read path: use the `by_userId_isDeleted` and
-  // `by_groupId_isDeleted` indexes so each query is bounded by
+  // Read path: use the `by_userId` and
+  // `by_groupId` indexes so each query is bounded by
   // the user's own data.
   const visibleCategoryIdsResolved = visibleCategoryIds ?? await loadUserVisibleCategoryIds(
     ctx,
@@ -1063,8 +1060,8 @@ async function loadCategories(
   const visibleCategorySet = new Set(visibleCategoryIdsResolved);
   const userCategories = await ctx.db
     .query("finance_categories")
-    .withIndex("by_userId_isDeleted", (q: any) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q: any) =>
+      q.eq("userId", userId),
     )
     .take(MAX_SCAN);
   // Plus the visible-category set (categories reachable through
@@ -1078,7 +1075,7 @@ async function loadCategories(
   const visibleDocs = (
     await Promise.all(visibleMissing.map((id) => ctx.db.get(id)))
   ).filter(
-    (c): c is Doc<"finance_categories"> => c !== null && !c.isDeleted,
+    (c): c is Doc<"finance_categories"> => c !== null ,
   );
   const seen = new Set<string>();
   const merged: Doc<"finance_categories">[] = [];
@@ -1089,7 +1086,6 @@ async function loadCategories(
   }
   return merged.filter(
     (c: Doc<"finance_categories">) =>
-      !c.isDeleted &&
       (c.userId === userId || visibleCategorySet.has(c._id)),
   );
 }
@@ -1101,7 +1097,7 @@ async function loadRecurring(
 ): Promise<Doc<"finance_recurring">[]> {
   // Shared-account-aware access pattern (mirrors
   // `getFinanceRecurring` in ./recurring). Without
-  // `by_accountId_isDeleted` + the social_share_grants
+  // `by_accountId` + the social_share_grants
   // fallback, recurrings on a shared account (e.g. a grantee's
   // loan-linked recurring on the owner's account) would be
   // invisible to the budget tree even though the owner sees
@@ -1111,12 +1107,12 @@ async function loadRecurring(
   // (no full table scan), then add the
   // shared-account ids from the grants table. The recurring
   // table itself is then queried per account via
-  // `by_accountId_isDeleted` — bounded by the number of
+  // `by_accountId` — bounded by the number of
   // accounts the user can see.
   const userAccounts = await ctx.db
     .query("finance_accounts")
-    .withIndex("by_userId_isDeleted", (q: any) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q: any) =>
+      q.eq("userId", userId),
     )
     .take(MAX_SCAN);
   const accountIds = new Set<Id<"finance_accounts">>();
@@ -1127,12 +1123,12 @@ async function loadRecurring(
       accountIds.add(g.resourceId as Id<"finance_accounts">);
     }
   }
-  // User's own recurrings via the existing `by_userId_isDeleted`
+  // User's own recurrings via the existing `by_userId`
   // index.
   const userRecurring = await ctx.db
     .query("finance_recurring")
-    .withIndex("by_userId_isDeleted", (q: any) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q: any) =>
+      q.eq("userId", userId),
     )
     .take(MAX_SCAN);
   // Recurrings on any account the user can see (covers the
@@ -1143,8 +1139,8 @@ async function loadRecurring(
       Array.from(accountIds).map((accountId) =>
         ctx.db
           .query("finance_recurring")
-          .withIndex("by_accountId_isDeleted", (q: any) =>
-            q.eq("accountId", accountId).eq("isDeleted", false),
+          .withIndex("by_accountId", (q: any) =>
+            q.eq("accountId", accountId),
           )
           .take(MAX_SCAN),
       ),

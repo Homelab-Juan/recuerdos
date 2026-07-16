@@ -176,7 +176,6 @@ async function createAutoPaymentTransaction(
     // this tx via by_recurringId_dayKey to patch its amount in
     // place when a late transaction reopens the cycle.
     recurringId: cycle._id,
-    deletedAt: undefined,
     createdAt: now,
     updatedAt: now,
   });
@@ -229,7 +228,7 @@ export const resetAndOpenNext = internalMutation({
     }
 
     const creditAccount = await ctx.db.get("finance_accounts", cycle.creditAccountId);
-    if (!creditAccount || creditAccount.isDeleted) {
+    if (!creditAccount) {
       // The credit account was deleted between open and reset;
       // just mark the cycle pending_payment and don't open the next.
       await ctx.db.patch(cycle._id, {
@@ -336,7 +335,7 @@ export const closePendingCycle = internalMutation({
     if (!cycle.creditAccountId) return { skipped: true, reason: "missing_credit_account_id" };
 
     const creditAccount = await ctx.db.get("finance_accounts", cycle.creditAccountId);
-    if (!creditAccount || creditAccount.isDeleted) {
+    if (!creditAccount) {
       // The credit account was deleted between reset and close;
       // just mark the cycle closed and don't create the payment.
       await ctx.db.patch(cycle._id, { cycleStatus: "closed", updatedAt: Date.now() });

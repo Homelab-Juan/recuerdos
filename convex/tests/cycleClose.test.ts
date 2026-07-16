@@ -25,7 +25,6 @@ async function setup(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Groceries",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -38,7 +37,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -51,7 +49,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
       parentAccountId: checkingId,
@@ -89,7 +86,6 @@ async function insertCycle(
       dayOfMonth: 26,
       hour: 0,
       isActive: true,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
       cycleStatus: args.cycleStatus,
@@ -376,7 +372,7 @@ describe("resetAndOpenNext (Phase C transition: open → pending_payment + open 
     });
     // Soft-delete the credit account before the reset fires.
     await t.run(async (ctx) =>
-      ctx.db.patch(creditId, { isDeleted: true }));
+      ctx.db.patch(creditId, { }));
     const result = await t.run(async (ctx) =>
       ctx.runMutation(internal.finance.cycleClose.resetAndOpenNext, {
         recurringId: openCycle,

@@ -31,7 +31,6 @@ async function insertAccount(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -46,7 +45,6 @@ async function insertCategory(
     ctx.db.insert("finance_categories", {
       userId: args.userId,
       name: args.name ?? "Cat",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
