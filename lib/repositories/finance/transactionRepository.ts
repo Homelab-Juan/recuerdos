@@ -80,7 +80,6 @@ function drizzleRowToTransaction(row: typeof financeTransactions.$inferSelect): 
     dayKey: row.dayKey,
     transactionTime: row.transactionTime ?? undefined,
     source: row.source ?? undefined,
-    deletedAt: row.deletedAt ?? undefined,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     excludeFromBudget: row.excludeFromBudget ?? undefined,
@@ -95,7 +94,7 @@ async function list(
   limit: number = 100,
 ): Promise<TransactionRow[]> {
   const db = await getDb()
-  const conditions = [eq(financeTransactions.userId, userId), isNull(financeTransactions.deletedAt)]
+  const conditions = [eq(financeTransactions.userId, userId)]
 
   if (filters?.dayKey) {
     conditions.push(eq(financeTransactions.dayKey, filters.dayKey))
@@ -185,9 +184,8 @@ async function update(
   return { data: newTransaction, queued: true }
 }
 
-async function softDelete(id: string): Promise<WriteResult<Transaction>> {
+async function deleteTransaction(id: string): Promise<WriteResult<Transaction>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -202,8 +200,7 @@ async function softDelete(id: string): Promise<WriteResult<Transaction>> {
   const previousTransaction = drizzleRowToTransaction(existing)
 
   await db
-    .update(financeTransactions)
-    .set({ deletedAt: now, updatedAt: now })
+    .delete(financeTransactions)
     .where(eq(financeTransactions.id, Number(id)))
 
   await applyTransactionTriggers(db, 'delete', previousTransaction, previousTransaction)
@@ -211,7 +208,7 @@ async function softDelete(id: string): Promise<WriteResult<Transaction>> {
     operation: 'delete',
     tableName: 'finance_transactions',
     recordId: existing.convexId ?? String(existing.id),
-    payload: { id: existing.convexId ?? String(existing.id), deletedAt: now },
+    payload: { id: existing.convexId ?? String(existing.id) },
   })
 
   return { data: previousTransaction, queued: true }
@@ -228,10 +225,7 @@ async function listPage(
   const rows = await db
     .select()
     .from(financeTransactions)
-    .where(and(
-      eq(financeTransactions.userId, userId),
-      isNull(financeTransactions.deletedAt),
-    ))
+    .where(eq(financeTransactions.userId, userId))
     .orderBy(desc(financeTransactions.occurredAt))
     .limit(limit + 1)
     .offset(offset)
@@ -285,7 +279,6 @@ async function attachRunningBalances(
     .from(financeTransactions)
     .where(and(
       eq(financeTransactions.userId, userId),
-      isNull(financeTransactions.deletedAt),
       sql`occurred_at > ${newestOccurredAt} OR (occurred_at = ${newestOccurredAt} AND (convex_id > ${newestId} OR (convex_id IS NULL AND id > ${pageRows[0].id})))`,
     ))
     .orderBy(desc(financeTransactions.occurredAt))
@@ -340,4 +333,4 @@ async function attachRunningBalances(
   return enriched
 }
 
-export const transactionRepository = { list, listPage, getById, create, update, softDelete }
+export const transactionRepository = { list, listPage, getById, create, update, deleteTransaction }

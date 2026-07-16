@@ -45,7 +45,6 @@ function drizzleRowToLoan(row: typeof financeLoans.$inferSelect): Loan {
     firstInstallment: row.firstInstallment,
     firstInstallmentDayKey: row.firstInstallmentDayKey,
     remainingPrincipal: row.remainingPrincipal,
-    isDeleted: row.isDeleted,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...(row.accountId ? { accountId: row.accountId as Loan['accountId'] } : {}),
@@ -118,10 +117,7 @@ async function list(userId: string): Promise<Loan[]> {
     .select()
     .from(financeLoans)
     .where(
-      and(
-        eq(financeLoans.userId, userId),
-        eq(financeLoans.isDeleted, false),
-      ),
+      eq(financeLoans.userId, userId),
     )
     .orderBy(desc(financeLoans.createdAt))
 
@@ -195,7 +191,6 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
       ? { hasProrating: data.hasProrating }
       : {}),
     accountId: data.accountId,
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
     ...(data.isImport
@@ -231,7 +226,6 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
     firstInstallmentDayKey,
     remainingPrincipal: data.isImport ? data.remainingPrincipalImport! : data.principal,
     originalPrincipal: data.principal,
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
     ...(data.mixedFixedMonths !== undefined ? { mixedFixedMonths: data.mixedFixedMonths } : {}),
@@ -293,9 +287,8 @@ async function update(
   return { data: updated, queued: true }
 }
 
-async function softDelete(id: string): Promise<WriteResult<Loan>> {
+async function deleteLoan(id: string): Promise<WriteResult<Loan>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -310,15 +303,14 @@ async function softDelete(id: string): Promise<WriteResult<Loan>> {
   const previous = drizzleRowToLoan(existing)
 
   await db
-    .update(financeLoans)
-    .set({ isDeleted: true, updatedAt: now })
+    .delete(financeLoans)
     .where(eq(financeLoans.convexId, id))
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_loans',
     recordId: existing.convexId ?? String(existing.id),
-    payload: { id: existing.convexId ?? String(existing.id), deletedAt: now },
+    payload: { id: existing.convexId ?? String(existing.id) },
   })
 
   return { data: previous, queued: true }
@@ -656,7 +648,6 @@ type LoanStatusRow = {
   nextReviewDate: string | undefined;
   lastReviewedAt: string | undefined;
   completedAt: number | undefined;
-  isDeleted: boolean;
 }
 
 async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
@@ -664,12 +655,7 @@ async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
   const rows = await db
     .select()
     .from(financeLoans)
-    .where(
-      and(
-        eq(financeLoans.userId, userId),
-        eq(financeLoans.isDeleted, false),
-      ),
-    )
+    .where(eq(financeLoans.userId, userId))
     .orderBy(desc(financeLoans.createdAt))
 
   const results: LoanStatusRow[] = []
@@ -726,7 +712,6 @@ async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
       nextReviewDate: row.nextReviewDate ?? undefined,
       lastReviewedAt: row.lastReviewedAt ?? undefined,
       completedAt: row.completedAt ?? undefined,
-      isDeleted: row.isDeleted,
     })
   }
 
@@ -745,12 +730,7 @@ async function getYearProjection(userId: string, year: number): Promise<YearProj
   const rows = await db
     .select()
     .from(financeLoans)
-    .where(
-      and(
-        eq(financeLoans.userId, userId),
-        eq(financeLoans.isDeleted, false),
-      ),
-    )
+    .where(eq(financeLoans.userId, userId))
     .all()
 
   const months = monthsInYear(year)
@@ -814,7 +794,7 @@ export const loanRepository = {
   getById,
   create,
   update,
-  softDelete,
+  deleteLoan,
   listRatePeriods,
   addRatePeriod,
   listAmortizationEvents,

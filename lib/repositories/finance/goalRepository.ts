@@ -1,4 +1,4 @@
-import { eq, and, desc, isNotNull, isNull } from 'drizzle-orm'
+import { eq, and, desc, isNotNull } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeGoals, financeBudgetRules, financeTransactions } from '@/lib/db/schema'
 import type { FinanceGoal } from '@/lib/types/finance'
@@ -30,7 +30,6 @@ function drizzleRowToGoal(row: typeof financeGoals.$inferSelect): FinanceGoal {
     estimatedGoalDayKey: row.estimatedGoalDayKey ?? undefined,
     userMonthlyPace: row.userMonthlyPace ?? undefined,
     isActive: row.isActive,
-    isDeleted: row.isDeleted,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -40,7 +39,6 @@ async function list(userId: string, opts?: GoalListOptions): Promise<FinanceGoal
   const db = await getDb()
   const conditions = [
     eq(financeGoals.userId, userId),
-    eq(financeGoals.isDeleted, false),
   ]
   if (opts?.active !== undefined) {
     conditions.push(eq(financeGoals.isActive, opts.active))
@@ -86,7 +84,6 @@ async function create(
     estimatedGoalDayKey: data.estimatedGoalDayKey ?? null,
     userMonthlyPace: data.userMonthlyPace ?? null,
     isActive: data.isActive,
-    isDeleted: data.isDeleted,
     convexId: recordId,
     createdAt: now,
     updatedAt: now,
@@ -150,9 +147,8 @@ async function update(
   return { data: updated, queued: true }
 }
 
-async function softDelete(id: GoalId): Promise<WriteResult<FinanceGoal>> {
+async function deleteGoal(id: GoalId): Promise<WriteResult<FinanceGoal>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -167,15 +163,14 @@ async function softDelete(id: GoalId): Promise<WriteResult<FinanceGoal>> {
   const previous = drizzleRowToGoal(existing)
 
   await db
-    .update(financeGoals)
-    .set({ isDeleted: true, updatedAt: now })
+    .delete(financeGoals)
     .where(eq(financeGoals.convexId, id))
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_goals',
     recordId: existing.convexId ?? existing.id,
-    payload: { id: existing.convexId ?? existing.id, deletedAt: now },
+    payload: { id: existing.convexId ?? existing.id },
   })
 
   return { data: previous, queued: true }
@@ -194,7 +189,6 @@ async function listWithProgress(
     .where(
       and(
         eq(financeGoals.userId, userId),
-        eq(financeGoals.isDeleted, false),
         eq(financeGoals.isActive, true),
         ...(pillar ? [eq(financeGoals.pillar, pillar)] : []),
       ),
@@ -210,7 +204,6 @@ async function listWithProgress(
       and(
         eq(financeBudgetRules.userId, userId),
         eq(financeBudgetRules.kind, 'goal'),
-        eq(financeBudgetRules.isDeleted, false),
         eq(financeBudgetRules.isActive, true),
         isNotNull(financeBudgetRules.goalId),
       ),
@@ -238,7 +231,6 @@ async function listWithProgress(
     .where(
       and(
         eq(financeTransactions.userId, userId),
-        isNull(financeTransactions.deletedAt),
         isNotNull(financeTransactions.goalAllocations),
       ),
     )
@@ -265,4 +257,4 @@ async function listWithProgress(
   }))
 }
 
-export const goalRepository = { list, getById, create, update, softDelete, listWithProgress }
+export const goalRepository = { list, getById, create, update, deleteGoal, listWithProgress }

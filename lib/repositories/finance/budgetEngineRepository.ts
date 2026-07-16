@@ -67,7 +67,6 @@ async function loadRules(userId: string, budgetId: string) {
     .where(
       and(
         eq(financeBudgetRules.userId, userId),
-        eq(financeBudgetRules.isDeleted, false),
         eq(financeBudgetRules.isActive, true),
       ),
     )
@@ -86,7 +85,6 @@ async function loadGoals(userId: string) {
     .where(
       and(
         eq(financeGoals.userId, userId),
-        eq(financeGoals.isDeleted, false),
         eq(financeGoals.isActive, true),
       ),
     )
@@ -97,7 +95,6 @@ async function loadCategories(userId: string) {
   return await db
     .select()
     .from(financeCategories)
-    .where(eq(financeCategories.isDeleted, false))
 }
 
 async function loadAccounts(userId: string) {
@@ -108,7 +105,6 @@ async function loadAccounts(userId: string) {
     .where(
       and(
         eq(financeAccounts.userId, userId),
-        eq(financeAccounts.isDeleted, false),
       ),
     )
 }
@@ -121,7 +117,6 @@ async function loadRecurring(userId: string) {
     .where(
       and(
         eq(financeRecurring.userId, userId),
-        eq(financeRecurring.isDeleted, false),
         eq(financeRecurring.isActive, true),
       ),
     )
@@ -131,7 +126,6 @@ async function loadRecurring(userId: string) {
   const accountRecurring = await db
     .select()
     .from(financeRecurring)
-    .where(eq(financeRecurring.isDeleted, false))
   const all = [...rows]
   for (const r of accountRecurring) {
     if (r.userId !== userId && accountIds.has(r.accountId)) {
@@ -167,7 +161,7 @@ function txToExpandedLine(
     ...(t.splitGroupId ? { splitGroupId: t.splitGroupId } : {}),
     ...(t.splitStatus ? { splitStatus: t.splitStatus as 'draft' | 'final' } : {}),
     ...(t.excludeFromBudget != null ? { excludeFromBudget: t.excludeFromBudget } : {}),
-    ...(t.deletedAt != null ? { deletedAt: t.deletedAt } : {}),
+
     ...(t.savingId ? { savingId: t.savingId } : {}),
     ...(t.pillar ? { pillar: t.pillar as ExpandedLine['pillar'] } : {}),
     ...(t.goalAllocations
@@ -187,8 +181,7 @@ async function loadTransactionsInRange(
     .from(financeTransactions)
     .where(
       and(
-        eq(financeTransactions.userId, userId),
-        eq(financeTransactions.deletedAt, null as unknown as number),
+      eq(financeTransactions.userId, userId),
       ),
     )
   const inRange = all.filter(

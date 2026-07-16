@@ -12,7 +12,6 @@ function drizzleRowToBudget(row: typeof financeBudgets.$inferSelect): Budget {
     id: (row.convexId ?? row.id) as BudgetId,
     userId: row.userId as Budget['userId'],
     name: row.name,
-    isDeleted: row.isDeleted,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -23,12 +22,7 @@ async function list(userId: string): Promise<Budget[]> {
   const rows = await db
     .select()
     .from(financeBudgets)
-    .where(
-      and(
-        eq(financeBudgets.userId, userId),
-        eq(financeBudgets.isDeleted, false),
-      ),
-    )
+    .where(eq(financeBudgets.userId, userId))
     .orderBy(desc(financeBudgets.createdAt))
 
   return rows.map(drizzleRowToBudget)
@@ -56,7 +50,6 @@ async function create(
     id: recordId,
     userId: data.userId,
     name: data.name,
-    isDeleted: false,
     convexId: recordId,
     createdAt: now,
     updatedAt: now,
@@ -115,9 +108,8 @@ async function update(
   return { data: updated, queued: true }
 }
 
-async function softDelete(id: string): Promise<WriteResult<Budget>> {
+async function deleteBudget(id: string): Promise<WriteResult<Budget>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -132,15 +124,14 @@ async function softDelete(id: string): Promise<WriteResult<Budget>> {
   const previous = drizzleRowToBudget(existing)
 
   await db
-    .update(financeBudgets)
-    .set({ isDeleted: true, updatedAt: now })
+    .delete(financeBudgets)
     .where(eq(financeBudgets.convexId, id))
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_budgets',
     recordId: existing.convexId ?? existing.id,
-    payload: { id: existing.convexId ?? existing.id, deletedAt: now },
+    payload: { id: existing.convexId ?? existing.id },
   })
 
   return { data: previous, queued: true }
@@ -159,12 +150,7 @@ async function getActive(userId: string): Promise<Budget | null> {
   const row = await db
     .select()
     .from(financeBudgets)
-    .where(
-      and(
-        eq(financeBudgets.convexId, meta.value),
-        eq(financeBudgets.isDeleted, false),
-      ),
-    )
+    .where(eq(financeBudgets.convexId, meta.value))
     .get()
 
   return row ? drizzleRowToBudget(row) : null
@@ -191,4 +177,4 @@ async function setActive(userId: string, budgetId: string): Promise<void> {
   }
 }
 
-export const budgetRepository = { list, getById, create, update, softDelete, getActive, setActive }
+export const budgetRepository = { list, getById, create, update, deleteBudget, getActive, setActive }

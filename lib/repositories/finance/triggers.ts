@@ -83,7 +83,7 @@ function computeCategoryTotalsDelta(
   tx: Transaction,
   sign: 1 | -1,
 ): Record<string, number> {
-  if (tx.deletedAt || tx.excludeFromBudget) return {}
+  if (tx.excludeFromBudget) return {}
   if ((tx.kind === 'income' || tx.kind === 'expense') && tx.categoryId) {
     return { [tx.categoryId]: sign * tx.amount }
   }
@@ -94,7 +94,7 @@ function computeAccountMovementsDelta(
   tx: Transaction,
   sign: 1 | -1,
 ): Record<string, { totalIn: number; totalOut: number }> {
-  if (tx.deletedAt || tx.excludeFromBudget) return {}
+  if (tx.excludeFromBudget) return {}
   const amount = sign * tx.amount
   if (tx.kind === 'income' || tx.kind === 'initial_balance') {
     return { [tx.accountId]: { totalIn: amount, totalOut: 0 } }
@@ -119,7 +119,7 @@ function computeLoanPaymentsDelta(
   sign: 1 | -1,
 ): Map<string, number> {
   const result = new Map<string, number>()
-  if (tx.deletedAt || tx.excludeFromBudget) return result
+  if (tx.excludeFromBudget) return result
   if (
     tx.kind === 'expense' &&
     tx.loanId &&
@@ -135,7 +135,7 @@ function computeSavingContributionsDelta(
   sign: 1 | -1,
 ): Map<string, number> {
   const result = new Map<string, number>()
-  if (tx.deletedAt || tx.excludeFromBudget) return result
+  if (tx.excludeFromBudget) return result
   if (
     tx.kind === 'expense' &&
     tx.savingId &&
@@ -152,7 +152,7 @@ function computeRecurringTransactionsDelta(
   sign: 1 | -1,
 ): Map<string, number> {
   const result = new Map<string, number>()
-  if (tx.deletedAt || tx.excludeFromBudget) return result
+  if (tx.excludeFromBudget) return result
   if (tx.recurringId) {
     result.set(tx.recurringId, sign * tx.amount)
   }
@@ -366,7 +366,6 @@ export async function rebuildFinanceAccountBalances(db: DrizzleDb): Promise<void
   const txs = await db
     .select()
     .from(financeTransactions)
-    .where(eq(financeTransactions.deletedAt, null as unknown as number))
     .all()
 
   const movements = new Map<string, number>()

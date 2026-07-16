@@ -55,22 +55,27 @@
 - [x] `convex/authHelpers.ts`: Skipped — `deletedAt` check is on `health_events`, not finance
 - [x] `convex/shared/` helpers: Already clean (0 refs)
 
-## Commit 5 — Local Repos + Sync Layer
+## Commit 5 — Local Repos + Sync Layer ✅
 
-- [ ] `lib/repositories/finance/transactionRepository.ts`
-- [ ] `lib/repositories/finance/accountRepository.ts`
-- [ ] `lib/repositories/finance/categoryRepository.ts`
-- [ ] `lib/repositories/finance/storeRepository.ts`
-- [ ] `lib/repositories/finance/loanRepository.ts`
-- [ ] `lib/repositories/finance/recurringRepository.ts`
-- [ ] `lib/repositories/finance/savingsRepository.ts`
-- [ ] `lib/repositories/finance/goalRepository.ts`
-- [ ] `lib/repositories/finance/budgetRepository.ts`
-- [ ] `lib/repositories/finance/budgetRuleRepository.ts`
-- [ ] `lib/repositories/finance/triggers.ts`
-- [ ] `lib/repositories/finance/dashboardRepository.ts`
-- [ ] `lib/repositories/finance/budgetEngine.ts`
-- [ ] `lib/sync/SyncEngine.ts`: Remove deletedAt handling in applyPulledRecords
+- [x] `lib/types/finance.ts`: Remove `deletedAt`/`isDeleted` fields
+- [x] `lib/db/schema/finance.ts`: Remove `isDeleted` from `financeGoals` (missed in Commit 1)
+- [x] `lib/repositories/finance/transactionRepository.ts`: Remove `deletedAt`, `softDelete`→`deleteTransaction`
+- [x] `lib/repositories/finance/accountRepository.ts`: Remove `isDeleted`, `softDelete`→`deleteAccount`
+- [x] `lib/repositories/finance/categoryRepository.ts`: Remove `isDeleted`, `softDelete`→`deleteCategory`
+- [x] `lib/repositories/finance/storeRepository.ts`: Remove `isDeleted`, `softDelete`→`deleteStore`
+- [x] `lib/repositories/finance/loanRepository.ts`: Remove `isDeleted`, `softDelete`→`deleteLoan`
+- [x] `lib/repositories/finance/recurringRepository.ts`: Remove `isDeleted`, `softDelete`→`deleteRecurring`
+- [x] `lib/repositories/finance/savingRepository.ts`: Remove `isDeleted`, `softDelete`→`deleteSaving`
+- [x] `lib/repositories/finance/goalRepository.ts`: Remove `isDeleted`/`deletedAt`, `softDelete`→`deleteGoal`
+- [x] `lib/repositories/finance/budgetRepository.ts`: Remove `isDeleted`, `softDelete`→`deleteBudget`
+- [x] `lib/repositories/finance/budgetRuleRepository.ts`: Remove `isDeleted`, `softDelete`→`deleteBudgetRule`
+- [x] `lib/repositories/finance/triggers.ts`: Remove `tx.deletedAt` checks, `deletedAt` filter in `rebuildFinanceAccountBalances`
+- [x] `lib/repositories/finance/dashboardRepository.ts`: Remove `isDeleted`/`deletedAt` filters
+- [x] `lib/repositories/finance/budgetEngine.ts`: Remove `deletedAt` from `ExpandedLine`, `isBudgetedTransaction`, all `rule.isDeleted` checks
+- [x] `lib/repositories/finance/budgetEngineRepository.ts`: Remove `isDeleted`/`deletedAt` filters
+- [x] `lib/repositories/finance/billingCycleRepository.ts`: Remove `isDeleted` filters
+- [x] `lib/repositories/finance/grantRepository.ts`: Remove `deletedAt` from sync payload
+- [x] `lib/sync/SyncEngine.ts`: Already clean — no changes needed
 
 ## Commit 6 — Frontend
 

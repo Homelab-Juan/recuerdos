@@ -14,7 +14,6 @@ function drizzleRowToSaving(row: typeof financeSavings.$inferSelect): Saving {
     targetAmount: row.targetAmount,
     targetDate: row.targetDate ?? undefined,
     totalSaved: row.totalSaved ?? undefined,
-    isDeleted: row.isDeleted,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -25,12 +24,7 @@ async function list(userId: string): Promise<Saving[]> {
   const rows = await db
     .select()
     .from(financeSavings)
-    .where(
-      and(
-        eq(financeSavings.userId, userId),
-        eq(financeSavings.isDeleted, false),
-      ),
-    )
+    .where(eq(financeSavings.userId, userId))
     .orderBy(desc(financeSavings.createdAt))
 
   return rows.map(drizzleRowToSaving)
@@ -61,7 +55,6 @@ async function create(
     targetAmount: data.targetAmount,
     targetDate: data.targetDate ?? null,
     totalSaved: data.totalSaved ?? null,
-    isDeleted: data.isDeleted,
     convexId: recordId,
     createdAt: now,
     updatedAt: now,
@@ -123,9 +116,8 @@ async function update(
   return { data: updated, queued: true }
 }
 
-async function softDelete(id: SavingId): Promise<WriteResult<Saving>> {
+async function deleteSaving(id: SavingId): Promise<WriteResult<Saving>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -140,18 +132,17 @@ async function softDelete(id: SavingId): Promise<WriteResult<Saving>> {
   const previous = drizzleRowToSaving(existing)
 
   await db
-    .update(financeSavings)
-    .set({ isDeleted: true, updatedAt: now })
+    .delete(financeSavings)
     .where(eq(financeSavings.convexId, id))
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_savings',
     recordId: existing.convexId ?? existing.id,
-    payload: { id: existing.convexId ?? existing.id, deletedAt: now },
+    payload: { id: existing.convexId ?? existing.id },
   })
 
   return { data: previous, queued: true }
 }
 
-export const savingRepository = { list, getById, create, update, softDelete }
+export const savingRepository = { list, getById, create, update, deleteSaving }

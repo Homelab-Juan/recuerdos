@@ -181,13 +181,12 @@ function getAccountId(a: { convexId?: string | null; id: number | string }): str
 }
 
 function groupTotalsByCategory(
-  categories: { id: string; name: string; parentIds?: string[] | null; isDeleted: boolean }[],
+  categories: { id: string; name: string; parentIds?: string[] | null }[],
   baseTotals: Map<string, number>,
 ): { rows: DashboardCategoryRow[] } {
-  const active = categories.filter((c) => !c.isDeleted)
   const categoryMap = new Map<string, { id: string; name: string; parentIds?: string[] | null }>()
   const childrenMap = new Map<string, string[]>()
-  for (const c of active) {
+  for (const c of categories) {
     categoryMap.set(c.id, c)
     for (const pid of c.parentIds ?? []) {
       const list = childrenMap.get(pid) ?? []
@@ -197,7 +196,7 @@ function groupTotalsByCategory(
   }
 
   const totals = new Map<string, number>(baseTotals)
-  const byDepth = [...active].sort((a, b) => {
+  const byDepth = [...categories].sort((a, b) => {
     const depthOf = (item: { id: string; parentIds?: string[] | null }, visited = new Set<string>()): number => {
       const pids = item.parentIds ?? []
       if (pids.length === 0) return 0
@@ -219,7 +218,7 @@ function groupTotalsByCategory(
     }
   }
 
-  const rows = active.map((c) => ({
+  const rows = categories.map((c) => ({
     categoryId: c.id,
     ...(c.parentIds?.length ? { parentIds: c.parentIds } : {}),
     name: c.name,
@@ -232,10 +231,10 @@ function groupTotalsByCategory(
 }
 
 function buildAccountRows(
-  accountDocs: { id: string; userId: string; name: string; type: string; currency: string; initialBalance: number; isDeleted: boolean; parentAccountId?: string | null; creditLimit?: number | null; paymentDay?: number | null; resetDay?: number | null; installmentMonths?: number | null; interestRate?: number | null; closingTime?: string | null; timezone?: string | null }[],
+  accountDocs: { id: string; userId: string; name: string; type: string; currency: string; initialBalance: number; parentAccountId?: string | null; creditLimit?: number | null; paymentDay?: number | null; resetDay?: number | null; installmentMonths?: number | null; interestRate?: number | null; closingTime?: string | null; timezone?: string | null }[],
   movementByAccount: Map<string, number>,
 ): DashboardAccountRow[] {
-  return accountDocs.filter((a) => !a.isDeleted).map((a) => {
+  return accountDocs.map((a) => {
     const movement = movementByAccount.get(a.id) ?? 0
     return {
       accountId: a.id,
@@ -268,11 +267,11 @@ function buildAccountsPayload(rows: DashboardAccountRow[]): DashboardAccountsPay
 }
 
 function buildLoansPayload(
-  activeLoanDocs: { id: string; name: string; totalPaid?: number | null; remainingPrincipal: number; initialRate: number; termMonths: number; startDate: string; rateType: string; isDeleted: boolean }[],
+  activeLoanDocs: { id: string; name: string; totalPaid?: number | null; remainingPrincipal: number; initialRate: number; termMonths: number; startDate: string; rateType: string }[],
 ): DashboardLoansPayload {
   return {
     currency: 'EUR' as const,
-    loans: activeLoanDocs.filter((l) => !l.isDeleted).map((loan) => {
+    loans: activeLoanDocs.map((loan) => {
       const totalPaid = loan.totalPaid ?? 0
       const original = loan.remainingPrincipal + totalPaid
       return {
@@ -287,9 +286,9 @@ function buildLoansPayload(
 }
 
 function buildSavingsPayload(
-  docs: { id: string; name: string; targetAmount: number; targetDate?: string | null; totalSaved?: number | null; isDeleted: boolean }[],
+  docs: { id: string; name: string; targetAmount: number; targetDate?: string | null; totalSaved?: number | null }[],
 ): DashboardSavingRow[] {
-  return docs.filter((s) => !s.isDeleted).map((s) => {
+  return docs.map((s) => {
     const saved = s.totalSaved ?? 0
     return {
       savingId: s.id, name: s.name, targetAmount: s.targetAmount,
@@ -301,12 +300,11 @@ function buildSavingsPayload(
 }
 
 function computeLoansSummary(
-  docs: { id: string; remainingPrincipal: number; currentInstallment: number; isDeleted: boolean }[],
+  docs: { id: string; remainingPrincipal: number; currentInstallment: number }[],
 ): DashboardLoansSummary {
-  const active = docs.filter((l) => !l.isDeleted)
   return {
-    totalRemaining: active.reduce((s, l) => s + Math.max(l.remainingPrincipal, 0), 0),
-    totalMonthlyPayment: active.reduce((s, l) => s + l.currentInstallment, 0),
+    totalRemaining: docs.reduce((s, l) => s + Math.max(l.remainingPrincipal, 0), 0),
+    totalMonthlyPayment: docs.reduce((s, l) => s + l.currentInstallment, 0),
   }
 }
 
@@ -330,22 +328,22 @@ function computeRecurringSummary(input: {
 function computeEffective(
   totals: { income: number; expense: number },
   userId: string,
-  recurringDocs: { id: string; userId: string; isDeleted: boolean; isActive: boolean; kind: string; loanId?: string | null; amount: number; frequency: string; interval?: number }[],
-  activeLoans: { id: string; currentInstallment: number; isDeleted: boolean }[],
+  recurringDocs: { id: string; userId: string; isActive: boolean; kind: string; loanId?: string | null; amount: number; frequency: string; interval?: number }[],
+  activeLoans: { id: string; currentInstallment: number }[],
   paidRecurringIds: Set<string>,
   paidLoanIds: Set<string>,
   paidRecurringTotals: Map<string, number>,
 ) {
   const loansMonthly = activeLoans.reduce((s, l) => s + l.currentInstallment, 0)
   const nonLoanR = recurringDocs.filter(
-    (r) => r.userId === userId && !r.loanId && !r.isDeleted && r.isActive && r.kind !== 'income' && r.kind !== 'billing_cycle',
+    (r) => r.userId === userId && !r.loanId && r.isActive && r.kind !== 'income' && r.kind !== 'billing_cycle',
   )
   const rs = computeRecurringSummary({ nonLoanRecurring: nonLoanR, paidRecurringIds, paidRecurringTotals })
   const effectiveFijos = rs.effectiveCost + loansMonthly
   let effIncome = totals.income
   let effExpense = totals.expense
   for (const r of recurringDocs) {
-    if (r.isDeleted || !r.isActive || r.loanId) continue
+    if (!r.isActive || r.loanId) continue
     if (paidRecurringIds.has(r.id)) continue
     const m = getMonthlyAmount(r)
     if (r.kind === 'income') effIncome += m
@@ -422,7 +420,7 @@ async function getMonthlySummary(
     db.select().from(financeMonthlySummaries)
       .where(and(eq(financeMonthlySummaries.userId, userId), eq(financeMonthlySummaries.monthKey, monthKey)))
       .get(),
-    db.select().from(financeCategories).where(eq(financeCategories.isDeleted, false)),
+    db.select().from(financeCategories),
   ])
 
   const baseTotals = new Map<string, number>()
@@ -438,7 +436,7 @@ async function getMonthlySummary(
     creditExpense: summary?.creditExpense ?? 0,
     netBalance: summary?.netBalance ?? 0,
     categories: groupTotalsByCategory(
-      categoryRows.map((c) => ({ id: getAccountId(c), name: c.name, parentIds: c.parentIds as string[] | null | undefined, isDeleted: c.isDeleted })),
+      categoryRows.map((c) => ({ id: getAccountId(c), name: c.name, parentIds: c.parentIds as string[] | null | undefined })),
       baseTotals,
     ).rows,
   }
@@ -452,8 +450,8 @@ async function loadEntityRows(userId: string) {
     db.select().from(financeAccounts).where(eq(financeAccounts.userId, userId)),
     db.select().from(financeLoans).where(eq(financeLoans.userId, userId)),
     db.select().from(financeSavings).where(eq(financeSavings.userId, userId)),
-    db.select().from(financeRecurring).where(and(eq(financeRecurring.userId, userId), eq(financeRecurring.isDeleted, false))),
-    db.select().from(financeCategories).where(eq(financeCategories.isDeleted, false)),
+    db.select().from(financeRecurring).where(eq(financeRecurring.userId, userId)),
+    db.select().from(financeCategories),
     db.select().from(financeAccountBalances),
   ])
   return { accountRows, loanRows, savingRows, recurringRows, categoryRows, balanceRows }
@@ -462,7 +460,7 @@ async function loadEntityRows(userId: string) {
 function toAccountDoc(a: typeof financeAccounts.$inferSelect) {
   return {
     id: getAccountId(a), userId: a.userId, name: a.name, type: a.type,
-    currency: a.currency, initialBalance: a.initialBalance, isDeleted: a.isDeleted,
+    currency: a.currency, initialBalance: a.initialBalance,
     parentAccountId: a.parentAccountId, creditLimit: a.creditLimit,
     paymentDay: a.paymentDay, resetDay: a.resetDay,
     installmentMonths: a.installmentMonths, interestRate: a.interestRate,
@@ -475,27 +473,27 @@ function toLoanDoc(l: typeof financeLoans.$inferSelect) {
     id: getAccountId(l), name: l.name, totalPaid: l.totalPaid,
     remainingPrincipal: l.remainingPrincipal, initialRate: l.initialRate,
     termMonths: l.termMonths, startDate: l.startDate, rateType: l.rateType,
-    currentInstallment: l.currentInstallment, isDeleted: l.isDeleted,
+    currentInstallment: l.currentInstallment,
   }
 }
 
 function toSavingDoc(s: typeof financeSavings.$inferSelect) {
   return {
     id: getAccountId(s), name: s.name, targetAmount: s.targetAmount,
-    targetDate: s.targetDate, totalSaved: s.totalSaved, isDeleted: s.isDeleted,
+    targetDate: s.targetDate, totalSaved: s.totalSaved,
   }
 }
 
 function toRecurringDoc(r: typeof financeRecurring.$inferSelect) {
   return {
-    id: getAccountId(r), userId: r.userId, isDeleted: r.isDeleted,
+    id: getAccountId(r), userId: r.userId,
     isActive: r.isActive, kind: r.kind, loanId: r.loanId, amount: r.amount,
     frequency: r.frequency, interval: r.interval ?? undefined,
   }
 }
 
 function toCategoryDoc(c: typeof financeCategories.$inferSelect) {
-  return { id: getAccountId(c), name: c.name, parentIds: c.parentIds as string[] | null | undefined, isDeleted: c.isDeleted }
+  return { id: getAccountId(c), name: c.name, parentIds: c.parentIds as string[] | null | undefined }
 }
 
 async function getFullDashboard(
@@ -566,7 +564,7 @@ async function getDashboardAsOf(
 
   const accountTypeMap = new Map(accountRows.map((a) => [getAccountId(a), a.type]))
   const movementByAccount = new Map(balanceRows.map((r) => [r.accountId, r.movement]))
-  const activeAccountIds = accountRows.filter((a) => !a.isDeleted).map(getAccountId)
+  const activeAccountIds = accountRows.map(getAccountId)
 
   const accountDocs = accountRows.map(toAccountDoc)
   const loanDocs = loanRows.map(toLoanDoc)
@@ -618,7 +616,7 @@ async function getDashboardAsOf(
 
     const db2 = await getDb()
     const monthTxs = await db2.select().from(financeTransactions)
-      .where(and(eq(financeTransactions.userId, userId), eq(financeTransactions.deletedAt, null as unknown as number)))
+      .where(eq(financeTransactions.userId, userId))
 
     const filteredTxs = monthTxs.filter((tx) => tx.dayKey >= `${monthKey}-01` && tx.dayKey <= `${monthKey}-31`)
 
@@ -633,7 +631,7 @@ async function getDashboardAsOf(
   // ── Case 2: Current month, mid-month ────────────────────────────────
   const db = await getDb()
   const allMonthTxs = await db.select().from(financeTransactions)
-    .where(and(eq(financeTransactions.userId, userId), eq(financeTransactions.deletedAt, null as unknown as number)))
+    .where(eq(financeTransactions.userId, userId))
 
   const filteredTxs = allMonthTxs.filter((tx) => tx.dayKey >= `${monthKey}-01` && tx.dayKey <= `${monthKey}-31` && !tx.excludeFromBudget && tx.kind !== 'transfer' && tx.kind !== 'initial_balance' && !isDraftSplit(tx))
 

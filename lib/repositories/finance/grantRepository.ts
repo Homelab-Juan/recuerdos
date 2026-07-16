@@ -135,7 +135,7 @@ async function revokeGrant(grantId: string): Promise<WriteResult<void>> {
     operation: 'delete',
     tableName: 'share_grants',
     recordId: grantId,
-    payload: { id: grantId, deletedAt: Date.now() },
+    payload: { id: grantId },
   })
 
   return { data: undefined, queued: true }

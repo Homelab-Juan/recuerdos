@@ -54,7 +54,6 @@ export type Transaction = {
   dayKey: string;
   transactionTime?: string;
   source?: string;
-  deletedAt?: number;
   createdAt: number;
   updatedAt: number;
   excludeFromBudget?: boolean;
@@ -69,7 +68,6 @@ export type Account = {
   currency: string;
   initialBalance: number;
   currentBalance: number;
-  isDeleted: boolean;
   createdAt: number;
   updatedAt: number;
   parentAccountId?: AccountId;
@@ -92,7 +90,6 @@ export type Category = {
   icon?: string;
   monthlyBudget?: number;
   isSystem?: boolean;
-  isDeleted: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -165,7 +162,6 @@ export type Store = {
   id: StoreId;
   userId: UserId;
   name: string;
-  isDeleted: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -198,7 +194,6 @@ export type Loan = {
   hasProrating?: boolean;
   recurringId?: RecurringId;
   counterpartyId?: UserId;
-  isDeleted: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -243,7 +238,6 @@ export type Recurring = {
   hour: number;
   activateFromDayKey?: string;
   isActive: boolean;
-  isDeleted: boolean;
   cycleStatus?: "open" | "pending_payment" | "closed" | "reopened";
   cycleStartDayKey?: string;
   cycleEndDayKey?: string;
@@ -259,7 +253,6 @@ export type Budget = {
   id: BudgetId;
   userId: UserId;
   name: string;
-  isDeleted: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -276,7 +269,6 @@ export type BudgetRule = {
   monthKey?: string;
   monthOfYear?: number;
   isActive: boolean;
-  isDeleted: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -291,7 +283,6 @@ export type FinanceGoal = {
   estimatedGoalDayKey?: string;
   userMonthlyPace?: number;
   isActive: boolean;
-  isDeleted: boolean;
   createdAt: number;
   updatedAt: number;
 };
@@ -301,7 +292,6 @@ export type Saving = {
   name: string;
   targetAmount: number;
   targetDate?: string;
-  isDeleted: boolean;
   createdAt: number;
   updatedAt: number;
   totalSaved?: number;

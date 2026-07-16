@@ -12,7 +12,6 @@ function drizzleRowToStore(row: typeof financeStores.$inferSelect): Store {
     id: row.convexId as Store['id'],
     userId: row.userId as Store['userId'],
     name: row.name,
-    isDeleted: row.isDeleted,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -23,12 +22,7 @@ async function list(userId: string): Promise<Store[]> {
   const rows = await db
     .select()
     .from(financeStores)
-    .where(
-      and(
-        eq(financeStores.userId, userId),
-        eq(financeStores.isDeleted, false),
-      ),
-    )
+    .where(eq(financeStores.userId, userId))
     .orderBy(desc(financeStores.createdAt))
 
   return rows.map(drizzleRowToStore)
@@ -112,9 +106,8 @@ async function update(
   return { data: updated, queued: true }
 }
 
-async function softDelete(id: string): Promise<WriteResult<Store>> {
+async function deleteStore(id: string): Promise<WriteResult<Store>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -129,18 +122,17 @@ async function softDelete(id: string): Promise<WriteResult<Store>> {
   const previous = drizzleRowToStore(existing)
 
   await db
-    .update(financeStores)
-    .set({ isDeleted: true, updatedAt: now })
+    .delete(financeStores)
     .where(eq(financeStores.convexId, id))
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_stores',
     recordId: existing.convexId ?? String(existing.id),
-    payload: { id: existing.convexId ?? String(existing.id), deletedAt: now },
+    payload: { id: existing.convexId ?? String(existing.id) },
   })
 
   return { data: previous, queued: true }
 }
 
-export const storeRepository = { list, getById, create, update, softDelete }
+export const storeRepository = { list, getById, create, update, deleteStore }

@@ -20,7 +20,6 @@ function drizzleRowToBudgetRule(row: typeof financeBudgetRules.$inferSelect): Bu
     monthKey: row.monthKey ?? undefined,
     monthOfYear: row.monthOfYear ?? undefined,
     isActive: row.isActive,
-    isDeleted: row.isDeleted,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -31,12 +30,7 @@ async function listByBudget(budgetId: string): Promise<BudgetRule[]> {
   const rows = await db
     .select()
     .from(financeBudgetRules)
-    .where(
-      and(
-        eq(financeBudgetRules.budgetId, budgetId),
-        eq(financeBudgetRules.isDeleted, false),
-      ),
-    )
+    .where(eq(financeBudgetRules.budgetId, budgetId))
     .orderBy(desc(financeBudgetRules.createdAt))
 
   return rows.map(drizzleRowToBudgetRule)
@@ -47,12 +41,7 @@ async function listByUser(userId: string): Promise<BudgetRule[]> {
   const rows = await db
     .select()
     .from(financeBudgetRules)
-    .where(
-      and(
-        eq(financeBudgetRules.userId, userId),
-        eq(financeBudgetRules.isDeleted, false),
-      ),
-    )
+    .where(eq(financeBudgetRules.userId, userId))
     .orderBy(desc(financeBudgetRules.createdAt))
 
   return rows.map(drizzleRowToBudgetRule)
@@ -67,7 +56,6 @@ async function listByPillar(userId: string, pillar: FinancePillar): Promise<Budg
       and(
         eq(financeBudgetRules.userId, userId),
         eq(financeBudgetRules.pillar, pillar),
-        eq(financeBudgetRules.isDeleted, false),
       ),
     )
     .orderBy(desc(financeBudgetRules.createdAt))
@@ -106,7 +94,6 @@ async function create(
     monthKey: data.monthKey ?? null,
     monthOfYear: data.monthOfYear ?? null,
     isActive: data.isActive,
-    isDeleted: false,
     convexId: recordId,
     createdAt: now,
     updatedAt: now,
@@ -164,9 +151,8 @@ async function update(
   return { data: updated, queued: true }
 }
 
-async function softDelete(id: string): Promise<WriteResult<BudgetRule>> {
+async function deleteBudgetRule(id: string): Promise<WriteResult<BudgetRule>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -181,15 +167,14 @@ async function softDelete(id: string): Promise<WriteResult<BudgetRule>> {
   const previous = drizzleRowToBudgetRule(existing)
 
   await db
-    .update(financeBudgetRules)
-    .set({ isDeleted: true, updatedAt: now })
+    .delete(financeBudgetRules)
     .where(eq(financeBudgetRules.convexId, id))
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_budget_rules',
     recordId: existing.convexId ?? existing.id,
-    payload: { id: existing.convexId ?? existing.id, deletedAt: now },
+    payload: { id: existing.convexId ?? existing.id },
   })
 
   return { data: previous, queued: true }
@@ -207,7 +192,6 @@ async function listGoalRulesForUser(
       and(
         eq(financeBudgetRules.userId, userId),
         eq(financeBudgetRules.kind, 'goal'),
-        eq(financeBudgetRules.isDeleted, false),
         eq(financeBudgetRules.isActive, true),
         ...(pillar ? [eq(financeBudgetRules.pillar, pillar)] : []),
       ),
@@ -221,4 +205,4 @@ async function listGoalRulesForUser(
   }))
 }
 
-export const budgetRuleRepository = { listByBudget, listByUser, listByPillar, getById, create, update, softDelete, listGoalRulesForUser }
+export const budgetRuleRepository = { listByBudget, listByUser, listByPillar, getById, create, update, deleteBudgetRule, listGoalRulesForUser }

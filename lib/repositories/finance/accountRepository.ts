@@ -54,7 +54,6 @@ function drizzleRowToAccount(row: typeof financeAccounts.$inferSelect): Account 
     currency: row.currency,
     initialBalance: row.initialBalance,
     currentBalance: row.currentBalance,
-    isDeleted: row.isDeleted,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...(row.parentAccountId ? { parentAccountId: row.parentAccountId as AccountId } : {}),
@@ -83,7 +82,6 @@ const accountColumns = {
   interestRate: financeAccounts.interestRate,
   closingTime: financeAccounts.closingTime,
   timezone: financeAccounts.timezone,
-  isDeleted: financeAccounts.isDeleted,
   createdAt: financeAccounts.createdAt,
   updatedAt: financeAccounts.updatedAt,
 }
@@ -230,9 +228,8 @@ async function update(
   return { data: newAccount, queued: true }
 }
 
-async function softDelete(id: string): Promise<WriteResult<Account>> {
+async function deleteAccount(id: string): Promise<WriteResult<Account>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -247,18 +244,17 @@ async function softDelete(id: string): Promise<WriteResult<Account>> {
   const previousAccount = drizzleRowToAccount(existing)
 
   await db
-    .update(financeAccounts)
-    .set({ isDeleted: true, updatedAt: now })
+    .delete(financeAccounts)
     .where(eq(financeAccounts.convexId, id))
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_accounts',
     recordId: existing.convexId ?? String(existing.id),
-    payload: { id: existing.convexId ?? String(existing.id), deletedAt: now },
+    payload: { id: existing.convexId ?? String(existing.id) },
   })
 
   return { data: previousAccount, queued: true }
 }
 
-export const accountRepository = { list, getById, create, update, softDelete }
+export const accountRepository = { list, getById, create, update, deleteAccount }

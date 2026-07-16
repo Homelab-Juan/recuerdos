@@ -25,7 +25,6 @@ function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recur
     hour: row.hour,
     activateFromDayKey: row.activateFromDayKey ?? undefined,
     isActive: row.isActive,
-    isDeleted: row.isDeleted,
     cycleStatus: row.cycleStatus as Recurring['cycleStatus'],
     cycleStartDayKey: row.cycleStartDayKey ?? undefined,
     cycleEndDayKey: row.cycleEndDayKey ?? undefined,
@@ -45,10 +44,7 @@ async function list(userId: string): Promise<Recurring[]> {
   const rows = await db
     .select()
     .from(financeRecurring)
-    .where(and(
-      eq(financeRecurring.userId, userId),
-      eq(financeRecurring.isDeleted, false),
-    ))
+    .where(eq(financeRecurring.userId, userId))
     .orderBy(desc(financeRecurring.createdAt))
 
   return rows.map(drizzleRowToRecurring)
@@ -86,7 +82,6 @@ async function create(data: Omit<Recurring, 'createdAt' | 'updatedAt'>): Promise
     hour: data.hour,
     activateFromDayKey: data.activateFromDayKey ?? null,
     isActive: data.isActive,
-    isDeleted: data.isDeleted,
     cycleStatus: data.cycleStatus ?? null,
     cycleStartDayKey: data.cycleStartDayKey ?? null,
     cycleEndDayKey: data.cycleEndDayKey ?? null,
@@ -155,7 +150,6 @@ async function update(
       hour: patch.hour ?? existing.hour,
       activateFromDayKey: patch.activateFromDayKey ?? existing.activateFromDayKey,
       isActive: patch.isActive ?? existing.isActive,
-      isDeleted: patch.isDeleted ?? existing.isDeleted,
       cycleStatus: patch.cycleStatus ?? existing.cycleStatus,
       cycleStartDayKey: patch.cycleStartDayKey ?? existing.cycleStartDayKey,
       cycleEndDayKey: patch.cycleEndDayKey ?? existing.cycleEndDayKey,
@@ -181,9 +175,8 @@ async function update(
   return { data: updated, queued: true }
 }
 
-async function softDelete(id: RecurringId): Promise<WriteResult<Recurring>> {
+async function deleteRecurring(id: RecurringId): Promise<WriteResult<Recurring>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -198,15 +191,14 @@ async function softDelete(id: RecurringId): Promise<WriteResult<Recurring>> {
   const previous = drizzleRowToRecurring(existing)
 
   await db
-    .update(financeRecurring)
-    .set({ isDeleted: true, updatedAt: now })
+    .delete(financeRecurring)
     .where(eq(financeRecurring.convexId, id))
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_recurring',
     recordId: existing.convexId ?? String(existing.id),
-    payload: { id: existing.convexId ?? String(existing.id), deletedAt: now },
+    payload: { id: existing.convexId ?? String(existing.id) },
   })
 
   return { data: previous, queued: true }
@@ -224,7 +216,6 @@ async function listUpcoming(
     .where(and(
       eq(financeRecurring.userId, userId),
       eq(financeRecurring.isActive, true),
-      eq(financeRecurring.isDeleted, false),
       gte(financeRecurring.cycleStartDayKey ?? '', fromDayKey),
       lte(financeRecurring.cycleEndDayKey ?? '', toDayKey),
     ))
@@ -248,7 +239,7 @@ async function getYearProjection(
   const yearTotalByCategory: Record<string, number> = {}
 
   for (const r of all) {
-    if (r.isDeleted || !r.isActive) continue
+    if (!r.isActive) continue
     if (r.loanId) continue
     for (const monthKey of months) {
       const occurrences = expectedOccurrencesInMonth(r, monthKey, today)
@@ -267,4 +258,5 @@ async function getYearProjection(
   return { byCategoryMonth, yearTotalByCategory }
 }
 
-export const recurringRepository = { list, getById, create, update, softDelete, listUpcoming, getYearProjection }
+export const recurringRepository = { list, getById, create, update,  deleteRecurring,
+  listUpcoming, getYearProjection }

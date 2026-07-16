@@ -12,7 +12,6 @@ function drizzleRowToCategory(row: typeof financeCategories.$inferSelect): Categ
     id: row.convexId as Category['id'],
     userId: row.userId as Category['userId'],
     name: row.name,
-    isDeleted: row.isDeleted,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...(row.parentIds ? { parentIds: row.parentIds as CategoryId[] } : {}),
@@ -29,12 +28,7 @@ async function list(userId: string): Promise<Category[]> {
   const rows = await db
     .select()
     .from(financeCategories)
-    .where(
-      and(
-        eq(financeCategories.userId, userId),
-        eq(financeCategories.isDeleted, false),
-      ),
-    )
+    .where(eq(financeCategories.userId, userId))
     .orderBy(desc(financeCategories.createdAt))
 
   return rows.map(drizzleRowToCategory)
@@ -118,9 +112,8 @@ async function update(
   return { data: updated, queued: true }
 }
 
-async function softDelete(id: string): Promise<WriteResult<Category>> {
+async function deleteCategory(id: string): Promise<WriteResult<Category>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -135,18 +128,17 @@ async function softDelete(id: string): Promise<WriteResult<Category>> {
   const previous = drizzleRowToCategory(existing)
 
   await db
-    .update(financeCategories)
-    .set({ isDeleted: true, updatedAt: now })
+    .delete(financeCategories)
     .where(eq(financeCategories.convexId, id))
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_categories',
     recordId: existing.convexId ?? String(existing.id),
-    payload: { id: existing.convexId ?? String(existing.id), deletedAt: now },
+    payload: { id: existing.convexId ?? String(existing.id) },
   })
 
   return { data: previous, queued: true }
 }
 
-export const categoryRepository = { list, getById, create, update, softDelete }
+export const categoryRepository = { list, getById, create, update, deleteCategory }

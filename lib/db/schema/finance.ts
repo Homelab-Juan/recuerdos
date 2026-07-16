@@ -212,7 +212,6 @@ export const financeGoals = sqliteTable("finance_goals", {
   estimatedGoalDayKey: text("estimated_goal_day_key"),
   userMonthlyPace: real("user_monthly_pace"),
   isActive: integer("is_active", { mode: "boolean" }).notNull(),
-  isDeleted: integer("is_deleted", { mode: "boolean" }).notNull(),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),
   syncedAt: integer("synced_at"),

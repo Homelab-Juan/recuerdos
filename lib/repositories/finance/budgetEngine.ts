@@ -41,7 +41,6 @@ export type ExpandedLine = {
   splitGroupId?: string
   splitStatus?: 'draft' | 'final'
   excludeFromBudget?: boolean
-  deletedAt?: number
 }
 
 export type PillarRow = {
@@ -339,9 +338,8 @@ export function expectedOccurrencesInMonth(
 // ── Transaction helpers ──────────────────────────────────────────────────
 
 export function isBudgetedTransaction(
-  tx: Pick<ExpandedLine, 'kind' | 'deletedAt' | 'excludeFromBudget'>,
+  tx: Pick<ExpandedLine, 'kind' | 'excludeFromBudget'>,
 ): boolean {
-  if (tx.deletedAt !== undefined) return false
   if (tx.excludeFromBudget === true) return false
   if (tx.kind === 'transfer' || tx.kind === 'initial_balance') return false
   return true
@@ -498,7 +496,7 @@ export function buildPillarBubbleView(
   for (const a of accounts) accountTypeMap.set(a.id as string ?? a._id as string, a.type as string)
 
   const sharedMonthTxs = sharedTransactions.filter(
-    (t) => t.dayKey.slice(0, 7) === monthKey && t.deletedAt === undefined && t.kind !== 'transfer' && t.kind !== 'initial_balance',
+    (t) => t.dayKey.slice(0, 7) === monthKey && t.kind !== 'transfer' && t.kind !== 'initial_balance',
   )
 
   const monthTxs: ExpandedLine[] = [
@@ -512,7 +510,7 @@ export function buildPillarBubbleView(
     realizedByRule.set(rule.id as string ?? rule._id as string, realizedForRule(rule.id as string ?? rule._id as string, monthTxs))
   }
   for (const rule of sharedRulesToRender) {
-    if (rule.isDeleted || !rule.isActive) continue
+    if (!rule.isActive) continue
     if (rule.kind !== 'goal') continue
     realizedByRule.set(rule._id as string ?? rule.id as string, realizedForRule(rule._id as string ?? rule.id as string, monthTxs))
   }
@@ -538,7 +536,7 @@ export function buildPillarBubbleView(
 
   const pendingByRecurringKey = new Map<string, number>()
   for (const r of recurrings) {
-    if (r.isDeleted || !r.isActive) continue
+    if (!r.isActive) continue
     if (r.kind !== 'income' && r.kind !== 'expense') continue
     if (r.loanId) continue
     if (!accountTypeMap.has(r.accountId as string)) continue
@@ -663,7 +661,7 @@ export function buildPillarBubbleView(
 
     const pillars = new Set<FinancePillar>()
     for (const rule of rules) {
-      if (rule.isDeleted || !rule.isActive) continue
+      if (!rule.isActive) continue
       if (rule.categoryId === (cat.id as string ?? cat._id as string)) {
         pillars.add(rule.pillar as FinancePillar)
       }
@@ -710,7 +708,7 @@ export function buildPillarBubbleView(
         pending += pendingByCategory.get(key) ?? 0
       }
       for (const rule of rules) {
-        if (rule.isDeleted || !rule.isActive) continue
+        if (!rule.isActive) continue
         if (rule.pillar !== pillar) continue
         if (!childCategoryIds.includes(rule.categoryId as string)) continue
         if (rule.kind === 'fixed' && rule.amount != null && rule.frequency) {
@@ -757,7 +755,7 @@ export function buildPillarBubbleView(
 
   const sharedChildKeysByParent = new Map<string, Array<{ categoryId: string; pillar: FinancePillar }>>()
   for (const rule of sharedRulesToRender) {
-    if (rule.isDeleted || !rule.isActive) continue
+    if (!rule.isActive) continue
     const childCategory = categoryById.get(rule.categoryId as string)
     if (!childCategory) continue
     const parentIds = childCategory.parentIds as string[] | undefined
@@ -874,7 +872,7 @@ export function buildTreeForMonth(
 
   const realizedByRule = new Map<string, number>()
   for (const rule of allRules) {
-    if (rule.isDeleted || !rule.isActive) continue
+    if (!rule.isActive) continue
     if (rule.kind !== 'goal') continue
     realizedByRule.set(rule._id as string ?? rule.id as string, realizedForRule(rule._id as string ?? rule.id as string, transactions))
   }
@@ -900,7 +898,7 @@ export function buildTreeForMonth(
 
   const overriddenPairs = new Set<string>()
   for (const r of allRules) {
-    if (r.isDeleted || !r.isActive) continue
+    if (!r.isActive) continue
     if (r.kind === 'one_month' && r.monthKey === monthKey) {
       overriddenPairs.add(`${r.categoryId}::${r.pillar}`)
     }
@@ -908,7 +906,7 @@ export function buildTreeForMonth(
 
   const pillarByCategory = new Map<string, FinancePillar>()
   for (const r of allRules) {
-    if (r.isDeleted || !r.isActive) continue
+    if (!r.isActive) continue
     if (pillarByCategory.has(r.categoryId as string)) continue
     pillarByCategory.set(r.categoryId as string, r.pillar as FinancePillar)
   }
@@ -933,7 +931,7 @@ export function buildTreeForMonth(
 
   const plannedByCategory = new Map<string, number>()
   for (const r of allRules) {
-    if (r.isDeleted || !r.isActive) continue
+    if (!r.isActive) continue
     if (r.kind !== 'one_month' && overriddenPairs.has(`${r.categoryId}::${r.pillar}`)) {
       continue
     }
@@ -966,7 +964,7 @@ export function buildTreeForMonth(
   }
 
   for (const r of allRecurrings) {
-    if (r.isDeleted || !r.isActive) continue
+    if (!r.isActive) continue
     if (pillarByCategory.has(r.categoryId as string)) continue
     if (!accountTypeMap.has(r.accountId as string)) continue
     if (materializedByRecurring.has(r._id as string ?? r.id as string)) continue
@@ -976,7 +974,7 @@ export function buildTreeForMonth(
 
   const pendingByCategory = new Map<string, number>()
   for (const r of allRecurrings) {
-    if (r.isDeleted || !r.isActive) continue
+    if (!r.isActive) continue
     if (r.kind !== 'income' && r.kind !== 'expense') continue
     if (!accountTypeMap.has(r.accountId as string)) continue
     if (materializedByRecurring.has(r._id as string ?? r.id as string)) continue
@@ -1063,7 +1061,7 @@ export function buildTreeForMonth(
     }
   }
   for (const r of allRecurrings) {
-    if (r.isDeleted || !r.isActive) continue
+    if (!r.isActive) continue
     if (!accountTypeMap.has(r.accountId as string)) continue
     if (materializedByRecurring.has(r._id as string ?? r.id as string)) continue
     if (r.kind === 'income') {
@@ -1073,7 +1071,7 @@ export function buildTreeForMonth(
     }
   }
   for (const r of allRules) {
-    if (r.isDeleted || !r.isActive) continue
+    if (!r.isActive) continue
     if (r.kind === 'goal') continue
     if (r.kind === 'one_month' && r.monthKey !== monthKey) continue
     if (r.pillar === 'income') {

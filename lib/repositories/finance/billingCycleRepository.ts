@@ -38,11 +38,9 @@ async function listOpen(userId: string): Promise<OpenBillingCycleRow[]> {
     .where(
       and(
         eq(financeRecurring.userId, userId),
-        eq(financeRecurring.isDeleted, false),
         eq(financeRecurring.kind, 'billing_cycle'),
         eq(financeRecurring.cycleStatus, 'open'),
         eq(financeAccounts.type, 'credit'),
-        eq(financeAccounts.isDeleted, false),
       ),
     )
 
