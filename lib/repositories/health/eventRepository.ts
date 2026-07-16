@@ -131,7 +131,7 @@ async function create(data: Omit<HealthEvent, 'createdAt' | 'updatedAt' | 'id'>)
   return { data: event, queued: true }
 }
 
-async function update(id: string, patch: Partial<Pick<HealthEvent, 'data' | 'cycleDay' | 'cycleLength' | 'source'>>): Promise<WriteResult<HealthEvent>> {
+async function update(id: string, patch: Partial<Pick<HealthEvent, 'data' | 'cycleDay' | 'cycleLength' | 'source' | 'dayKey' | 'occurredAt'>>): Promise<WriteResult<HealthEvent>> {
   const db = await getDb()
   const now = Date.now()
 
@@ -150,6 +150,8 @@ async function update(id: string, patch: Partial<Pick<HealthEvent, 'data' | 'cyc
   if (patch.cycleDay !== undefined) updateData.cycleDay = patch.cycleDay
   if (patch.cycleLength !== undefined) updateData.cycleLength = patch.cycleLength
   if (patch.source !== undefined) updateData.source = patch.source
+  if (patch.dayKey !== undefined) updateData.dayKey = patch.dayKey
+  if (patch.occurredAt !== undefined) updateData.occurredAt = patch.occurredAt
 
   await db
     .update(healthEvents)
