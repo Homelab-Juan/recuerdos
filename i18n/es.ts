@@ -306,7 +306,6 @@ const es = {
     validation_time_format: "La hora debe tener el formato HH:mm (24h).",
     validation_scope_mismatch: "La cuenta y la categoría deben ser del mismo ámbito (personal o grupo).",
     validation_not_found: "La cuenta o categoría seleccionada ya no está disponible.",
-    validation_initial_balance_delete: "El saldo inicial no se puede eliminar, solo modificar.",
     transaction_withdraw: "Retirar",
     transaction_contribute: "Aportar",
     transaction_net: "Neto",

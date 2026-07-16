@@ -69,7 +69,7 @@ async function makeExpense(
   accountId: Id<"finance_accounts">,
   categoryId: Id<"finance_categories">,
   amount: number,
-  opts: { isSplit?: boolean; deletedAt?: number; recurringId?: Id<"finance_recurring"> } = {},
+  opts: { isSplit?: boolean; recurringId?: Id<"finance_recurring"> } = {},
 ): Promise<Id<"finance_transactions">> {
   return await t.run(async (ctx) =>
     ctx.db.insert("finance_transactions", {
@@ -81,7 +81,6 @@ async function makeExpense(
       dayKey: "2026-06-15",
       occurredAt: Date.parse("2026-06-15T12:00:00Z"),
       source: "manual",
-      ...(opts.deletedAt !== undefined ? { deletedAt: opts.deletedAt } : {}),
       ...(opts.isSplit !== undefined ? { isSplit: opts.isSplit } : {}),
       ...(opts.recurringId ? { recurringId: opts.recurringId } : {}),
       createdAt: 0,

@@ -48,7 +48,6 @@ async function tx(
     kind: "income" | "expense" | "transfer" | "initial_balance";
     toAccountId: Id<"finance_accounts">;
     dayKey: string;
-    deletedAt: number;
   }> = {},
 ): Promise<Id<"finance_transactions">> {
   return await t.run(async (ctx) =>
@@ -63,7 +62,6 @@ async function tx(
       createdAt: 0,
       updatedAt: 0,
       ...(overrides.toAccountId !== undefined ? { toAccountId: overrides.toAccountId } : {}),
-      ...(overrides.deletedAt !== undefined ? { deletedAt: overrides.deletedAt } : {}),
     }),
   );
 }
@@ -83,7 +81,6 @@ async function computeMovement(
     for await (const row of (ctx.db as any)
       .query("finance_transactions")
       .withIndex("by_account_day", (q: any) => q.eq("accountId", accountId))) {
-      if (row.deletedAt) continue;
       if (row.kind === "transfer") movement -= row.amount;
       else if (row.kind === "expense") movement -= row.amount;
       else movement += row.amount;
@@ -91,7 +88,7 @@ async function computeMovement(
 
     // Second pass: incoming transfers (credit side).
     for await (const row of ctx.db.query("finance_transactions")) {
-      if (row.deletedAt || row.kind !== "transfer" || row.toAccountId !== accountId) continue;
+      if (row.kind !== "transfer" || row.toAccountId !== accountId) continue;
       movement += row.amount;
     }
 
@@ -126,7 +123,6 @@ describe("account balance backfill", () => {
         .withIndex("by_user_account_time", (q: any) => q.eq("userId", owner).eq("accountId", aid))
         .collect();
       for (const row of rows) {
-        if (row.deletedAt) continue;
         if (row.kind === "transfer") wrong -= row.amount;
         else if (row.kind === "expense") wrong -= row.amount;
         else wrong += row.amount;
@@ -160,17 +156,21 @@ describe("account balance backfill", () => {
     expect(movement).toBe(1200);
   });
 
-  it("ignores soft-deleted transactions regardless of userId", async () => {
+  it("ignores hard-deleted transactions regardless of userId", async () => {
     const t = convexTest({ schema, modules });
     const owner = await user(t);
     const sharer = await user(t);
     const aid = await account(t, owner, { name: "Shared" });
 
     await tx(t, owner, aid, { amount: 1000, kind: "initial_balance", dayKey: "2026-07-01" });
-    // Deleted expense (owner) – must be ignored.
-    await tx(t, owner, aid, { amount: 999, kind: "expense", dayKey: "2026-07-02", deletedAt: 100 });
-    // Deleted expense (sharer) – must be ignored.
-    await tx(t, sharer, aid, { amount: 888, kind: "expense", dayKey: "2026-07-03", deletedAt: 200 });
+    const expenseOwner = await tx(t, owner, aid, { amount: 999, kind: "expense", dayKey: "2026-07-02" });
+    const expenseSharer = await tx(t, sharer, aid, { amount: 888, kind: "expense", dayKey: "2026-07-03" });
+
+    // Hard-delete both expenses via direct DB access.
+    await t.run(async (ctx) => {
+      await ctx.db.delete("finance_transactions", expenseOwner);
+      await ctx.db.delete("finance_transactions", expenseSharer);
+    });
 
     const movement = await computeMovement(t, aid);
     expect(movement).toBe(1000);

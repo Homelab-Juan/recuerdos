@@ -306,7 +306,6 @@ const en = {
     validation_time_format: "Time must be in HH:mm (24h) format.",
     validation_scope_mismatch: "Account and category must have the same scope (personal or group).",
     validation_not_found: "The selected account or category is no longer available.",
-    validation_initial_balance_delete: "Initial balance cannot be deleted, only modified.",
     transaction_withdraw: "Withdraw",
     transaction_contribute: "Contribute",
     transaction_net: "Net",

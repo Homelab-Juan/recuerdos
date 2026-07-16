@@ -99,16 +99,21 @@
 - [x] `useFinanceLoansSummary.ts`: Remove `loan.isDeleted` filter
 - [x] `useLoanDetail.ts`: Remove `isDeleted` from `LoanListRow` type
 
-## Commit 7 — Tests + i18n
+## Commit 7 — Tests + i18n ✅
 
-- [ ] `convex/tests/`: Update all test files that reference isDeleted/deletedAt
-- [ ] Frontend contract tests: Update assertions
-- [ ] Local repo tests: Update if any
-- [ ] `i18n/es.ts`: Remove `validation_initial_balance_delete`
-- [ ] `i18n/en.ts`: Remove `validation_initial_balance_delete`
-- [ ] Remove any other soft-delete-related i18n keys
+- [x] `convex/tests/`: Update all test files that reference isDeleted/deletedAt
+  - `finance.getUpcomingRecurring.test.ts`: Remove `isDeleted`/`deletedAt` from helpers, update soft-delete test to hard-delete
+  - `finance.splits.test.ts`: Remove `deletedAt` from `makeExpense` opts
+  - `finance.accountBalanceBackfill.test.ts`: Remove `deletedAt` from helpers + old-approach code, update test to hard-delete
+  - `transactionTime.test.ts`: Rename `txApi.softDeleteTransaction` → `txApi.deleteTransaction`
+  - `cycleAccumulation.test.ts`: Rename `txApi.softDeleteTransaction` → `txApi.deleteTransaction`, update test descriptions
+  - `crossOwnership.test.ts`: Update comment (`softDeleteTransaction` → `deleteTransaction`)
+  - `finance.loans.test.ts`: Update `isDeleted` comments
+- [x] `i18n/es.ts`: Remove `validation_initial_balance_delete`
+- [x] `i18n/en.ts`: Remove `validation_initial_balance_delete`
+- [x] Remove any other soft-delete-related i18n keys (none found)
 
-## Final Validation
+## Final Validation (for commit 8)
 
 - [ ] `npx convex codegen`
 - [ ] `npx tsc --noEmit`

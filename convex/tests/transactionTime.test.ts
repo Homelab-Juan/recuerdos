@@ -261,7 +261,7 @@ describe("finance_transactions.transactionTime", () => {
     expect(after?.transactionTime).toBeUndefined();
   });
 
-  it("softDeleteTransaction does not require or read transactionTime", async () => {
+  it("deleteTransaction does not require or read transactionTime", async () => {
     const t = convexTest({ schema, modules });
     const { userId, checkingId } = await setup(t);
 
@@ -277,11 +277,11 @@ describe("finance_transactions.transactionTime", () => {
 
     await t
       .withIdentity({ subject: userId })
-      .mutation(txApi.softDeleteTransaction, { transactionId: id });
+      .mutation(txApi.deleteTransaction, { transactionId: id });
 
     const after = await t.run(async (ctx) => ctx.db.get("finance_transactions", id));
-    // Time is preserved on the deleted row.
-    expect(after?.transactionTime).toBe("09:00");
+    // With hard deletes, the row is gone from the DB.
+    expect(after).toBeNull();
   });
 
   it("closePendingCycle does NOT set transactionTime on the auto-generated payment", async () => {

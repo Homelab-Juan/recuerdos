@@ -5,7 +5,7 @@
 //   - getLoanStatus / getYearlyLoansProjection / getLoanDetail (reads)
 //   - applyRateReview (rate review mutation + tranche insertion)
 //   - recordAmortization (two-transactions model, completedAt vs
-//     isDeleted, fee breakdown exclusion)
+//     completedAt, fee breakdown exclusion)
 //   - seedRateReviewNotifications (dedup, overdue flip)
 //   - processRecurringDueDates (firstInstallmentConsumedAt sentinel,
 //     including the deletion case — see the dedicated describe block)
@@ -1115,7 +1115,7 @@ describe("finance.loans: applyRateReview", () => {
   });
 });
 
-// ── recordAmortization (two-transactions model, completedAt vs isDeleted) ─
+// ── recordAmortization (two-transactions model, completedAt) ─
 
 describe("finance.loans: recordAmortization", () => {
   it("writes TWO transactions: principal leg (loanId SET) + fee leg (loanId UNSET), both sharing loanAmortizationEventId", async () => {
@@ -1167,7 +1167,7 @@ describe("finance.loans: recordAmortization", () => {
     expect(feeTx!.categoryId).toBe(categoryId);
   });
 
-  it("for a FULL amortization, sets loan.completedAt and does NOT set isDeleted", async () => {
+  it("for a FULL amortization, sets loan.completedAt", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryId } = await setupFull(t);
     const { id: loanId, recurringId } = await createFixedLoan(t, userId, accountId, categoryId);

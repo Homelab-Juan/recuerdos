@@ -534,7 +534,7 @@ describe("Transaction", () => {
     }
   });
 
-  // updateTransaction + softDeleteTransaction are zero-FK (operate on existing tx)
+  // updateTransaction + deleteTransaction are zero-FK (operate on existing tx)
   for (const op of ["updateTransaction", "deleteTransaction"] as const) {
     const rows = zeroFkMatrix("Transaction", op);
     it.each(rows)("$name", async (row) => {
