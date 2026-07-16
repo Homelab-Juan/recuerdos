@@ -41,28 +41,78 @@ async function applyBalanceDelta(
     })
 }
 
+type BalanceDelta = { accountId: string; delta: number }
+
+export function computeBalanceDeltas(
+  operation: TriggerOperation,
+  transaction: Transaction,
+  previousTransaction?: Transaction,
+): BalanceDelta[] {
+  if (operation === 'insert') {
+    const delta = computeBalanceDelta(transaction.kind, transaction.amount)
+    const result: BalanceDelta[] = [{ accountId: transaction.accountId, delta }]
+    if (transaction.toAccountId) {
+      result.push({ accountId: transaction.toAccountId, delta: -delta })
+    }
+    return result
+  }
+
+  if (operation === 'update' && previousTransaction) {
+    const oldDelta = computeBalanceDelta(
+      previousTransaction.kind,
+      previousTransaction.amount,
+    )
+    const newDelta = computeBalanceDelta(transaction.kind, transaction.amount)
+    const result: BalanceDelta[] = []
+
+    if (previousTransaction.accountId === transaction.accountId) {
+      result.push({ accountId: transaction.accountId, delta: newDelta - oldDelta })
+    } else {
+      result.push({ accountId: previousTransaction.accountId, delta: -oldDelta })
+      result.push({ accountId: transaction.accountId, delta: newDelta })
+    }
+
+    if (previousTransaction.toAccountId) {
+      result.push({
+        accountId: previousTransaction.toAccountId,
+        delta: oldDelta,
+      })
+    }
+    if (transaction.toAccountId) {
+      result.push({
+        accountId: transaction.toAccountId,
+        delta: -newDelta,
+      })
+    }
+    return result
+  }
+
+  if (operation === 'delete' && previousTransaction) {
+    const delta = computeBalanceDelta(
+      previousTransaction.kind,
+      previousTransaction.amount,
+    )
+    const result: BalanceDelta[] = [
+      { accountId: previousTransaction.accountId, delta: -delta },
+    ]
+    if (previousTransaction.toAccountId) {
+      result.push({ accountId: previousTransaction.toAccountId, delta })
+    }
+    return result
+  }
+
+  return []
+}
+
 async function updateAccountBalance(
   db: DrizzleDb,
   operation: TriggerOperation,
   transaction: Transaction,
   previousTransaction?: Transaction,
 ): Promise<void> {
-  if (operation === 'insert') {
-    const delta = computeBalanceDelta(transaction.kind, transaction.amount)
-    await applyBalanceDelta(db, transaction.accountId, delta)
-  } else if (operation === 'update' && previousTransaction) {
-    const oldDelta = computeBalanceDelta(
-      previousTransaction.kind,
-      previousTransaction.amount,
-    )
-    const newDelta = computeBalanceDelta(transaction.kind, transaction.amount)
-    await applyBalanceDelta(db, transaction.accountId, newDelta - oldDelta)
-  } else if (operation === 'delete' && previousTransaction) {
-    const delta = computeBalanceDelta(
-      previousTransaction.kind,
-      previousTransaction.amount,
-    )
-    await applyBalanceDelta(db, previousTransaction.accountId, -delta)
+  const deltas = computeBalanceDeltas(operation, transaction, previousTransaction)
+  for (const { accountId, delta } of deltas) {
+    await applyBalanceDelta(db, accountId, delta)
   }
 }
 
