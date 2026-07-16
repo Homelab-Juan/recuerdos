@@ -95,7 +95,7 @@ async function list(
   limit: number = 100,
 ): Promise<TransactionRow[]> {
   const db = await getDb()
-  const conditions = [eq(financeTransactions.userId, userId)]
+  const conditions = [eq(financeTransactions.userId, userId), isNull(financeTransactions.deletedAt)]
 
   if (filters?.dayKey) {
     conditions.push(eq(financeTransactions.dayKey, filters.dayKey))

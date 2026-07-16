@@ -1,11 +1,12 @@
 import { eq, and, desc } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeAccounts, financeAccountBalances } from '@/lib/db/schema'
-import type { Account, AccountRow, AccountType } from '@/lib/types/finance'
+import { financeAccounts, financeAccountBalances, financeTransactions } from '@/lib/db/schema'
+import type { Account, AccountRow, AccountType, Transaction } from '@/lib/types/finance'
 import type { AccountId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { applyTransactionTriggers } from './triggers'
 
 function toAccountRow(
   fields: {
@@ -119,14 +120,16 @@ async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<W
   await db.insert(financeAccounts).values({
     ...(data as unknown as typeof financeAccounts.$inferInsert),
     convexId: recordId,
-    currentBalance: data.initialBalance,
+    initialBalance: 0,
+    currentBalance: 0,
     createdAt: now,
     updatedAt: now,
   })
 
   const account: Account = {
     ...data,
-    currentBalance: data.initialBalance,
+    initialBalance: 0,
+    currentBalance: 0,
     createdAt: now,
     updatedAt: now,
   }
@@ -137,6 +140,56 @@ async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<W
     recordId,
     payload: account as unknown as Record<string, unknown>,
   })
+
+  // Create an initial_balance transaction to represent the account's
+  // starting balance — keeps the transaction list accurate and is
+  // consistent with how the Convex mutation (createAccount) works.
+  const requestedInitialBalance = data.initialBalance ?? 0
+  if (requestedInitialBalance !== 0 && data.type !== 'credit') {
+    const txId = generateId()
+    const dayKey = new Date().toISOString().split('T')[0]
+    const occurredAt = Math.max(
+      Date.UTC(
+        Number.parseInt(dayKey.split('-')[0], 10),
+        Number.parseInt(dayKey.split('-')[1], 10) - 1,
+        Number.parseInt(dayKey.split('-')[2], 10),
+      ),
+      now,
+    )
+
+    await db.insert(financeTransactions).values({
+      convexId: txId,
+      userId: data.userId,
+      accountId: recordId,
+      amount: requestedInitialBalance,
+      kind: 'initial_balance',
+      occurredAt,
+      dayKey,
+      source: 'initial_balance',
+      createdAt: now,
+      updatedAt: now,
+    } as unknown as typeof financeTransactions.$inferInsert)
+
+    const transaction = {
+      userId: data.userId,
+      accountId: recordId,
+      amount: requestedInitialBalance,
+      kind: 'initial_balance' as const,
+      occurredAt,
+      dayKey,
+      source: 'initial_balance',
+      createdAt: now,
+      updatedAt: now,
+    } as Transaction
+
+    await applyTransactionTriggers(db, 'insert', transaction)
+    await enqueueWrite({
+      operation: 'insert',
+      tableName: 'finance_transactions',
+      recordId: txId,
+      payload: transaction as unknown as Record<string, unknown>,
+    })
+  }
 
   return { data: account, id: recordId, queued: true }
 }
