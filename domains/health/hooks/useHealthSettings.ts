@@ -2,7 +2,7 @@ import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository, eventRepository } from '@/lib/repositories';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { parseLocalizedDecimal } from '@/shared/utils/numberUtils';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const DEFAULT_MEDICATIONS = [
   'mounjaro',
@@ -59,7 +59,6 @@ interface SetupState {
 export function useHealthSettings() {
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
-
   const [setup, setSetup] = useState<SetupState | undefined>(undefined);
   const [savingSetup, setSavingSetup] = useState(false);
 
@@ -69,6 +68,24 @@ export function useHealthSettings() {
   const [lossRate, setLossRate] = useState('0.5');
   const [medication, setMedication] = useState<string>('none');
   const [measurementFields, setMeasurementFields] = useState<string[]>([]);
+
+  const medicationRef = useRef(medication);
+  const measurementFieldsRef = useRef(measurementFields);
+
+  const handleSetMedication = useCallback((value: string) => {
+    medicationRef.current = value;
+    setMedication(value);
+  }, []);
+
+  const toggleMeasureField = useCallback((field: string) => {
+    setMeasurementFields((prev) => {
+      const next = prev.includes(field)
+        ? prev.filter((item) => item !== field)
+        : [...prev, field];
+      measurementFieldsRef.current = next;
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (!userId) { setSetup(undefined); return; }
@@ -110,6 +127,14 @@ export function useHealthSettings() {
         (item): item is string => typeof item === 'string',
       );
 
+      const weightConfig = (weightTracker?.config ?? {}) as Record<string, unknown>;
+      const savedGoalWeight = typeof weightConfig.goalWeight === 'number'
+        ? weightConfig.goalWeight
+        : undefined;
+      const savedDesiredLossRate = typeof weightConfig.desiredLossRate === 'number'
+        ? weightConfig.desiredLossRate
+        : 0.5;
+
       const stepsConfig = (stepsTracker?.config ?? {}) as Record<string, unknown>;
       const defaultDailyGoalSteps = typeof stepsConfig.defaultDailyGoalSteps === 'number'
         ? stepsConfig.defaultDailyGoalSteps
@@ -134,8 +159,8 @@ export function useHealthSettings() {
         goalForMonth: undefined,
         defaultDailyGoalSteps,
         dailyGoalCalories,
-        goalWeight: undefined,
-        desiredLossRate: 0.5,
+        goalWeight: savedGoalWeight,
+        desiredLossRate: savedDesiredLossRate,
         medication: selectedMedication,
         measurementFields: measurementFieldsVal,
       });
@@ -163,12 +188,6 @@ export function useHealthSettings() {
     setMeasurementFields(setup.measurementFields ?? []);
   }, [setup]);
 
-  const toggleMeasureField = useCallback((field: string) => {
-    setMeasurementFields((prev) =>
-      prev.includes(field) ? prev.filter((item) => item !== field) : [...prev, field],
-    );
-  }, []);
-
   const handleSaveSetup = useCallback(async () => {
     if (!userId) return;
 
@@ -183,8 +202,6 @@ export function useHealthSettings() {
         })()
       : null;
 
-    if (Number.isNaN(cw) || Number.isNaN(gw) || Number.isNaN(rate)) return;
-
     setSavingSetup(true);
     try {
       const now = Date.now();
@@ -195,18 +212,22 @@ export function useHealthSettings() {
       const findTracker = (type: import('@/lib/types/health').TrackerType) =>
         allTrackers.find((t) => t.type === type);
 
-      let weightTracker = findTracker('weight');
-      if (!weightTracker) {
-        const result = await trackerRepository.create({
-          userId, type: 'weight', name: 'Weight', enabled: true, sortOrder: 0,
-          config: { unit: 'kg' },
-        });
-        weightTracker = result.data;
-      } else {
-        await trackerRepository.update(weightTracker.id, {
-          enabled: true,
-          config: { ...(weightTracker.config as Record<string, unknown> ?? {}), unit: 'kg' },
-        });
+      const hasValidWeight = !Number.isNaN(cw);
+      let weightTracker: import('@/lib/types/health').HealthTracker | undefined;
+      if (hasValidWeight) {
+        weightTracker = findTracker('weight');
+        if (!weightTracker) {
+          const result = await trackerRepository.create({
+            userId, type: 'weight', name: 'Weight', enabled: true, sortOrder: 0,
+            config: { unit: 'kg' },
+          });
+          weightTracker = result.data;
+        } else {
+          await trackerRepository.update(weightTracker.id, {
+            enabled: true,
+            config: { ...(weightTracker.config as Record<string, unknown> ?? {}), unit: 'kg' },
+          });
+        }
       }
 
       const stepsTracker = findTracker('steps');
@@ -260,21 +281,21 @@ export function useHealthSettings() {
         }
       }
 
-      const medicationEnabled = medication !== 'none';
+      const medicationEnabled = medicationRef.current !== 'none';
       const medicationTracker = findTracker('medication');
       if (!medicationTracker) {
         await trackerRepository.create({
           userId, type: 'medication', name: 'Medication', enabled: medicationEnabled, sortOrder: 3,
-          config: { selectedMedication: medication, intervalDays: 7 },
+          config: { selectedMedication: medicationRef.current, intervalDays: 7 },
         });
       } else {
         await trackerRepository.update(medicationTracker.id, {
           enabled: medicationEnabled,
-          config: { ...((medicationTracker.config as Record<string, unknown>) ?? {}), selectedMedication: medication, intervalDays: 7 },
+          config: { ...((medicationTracker.config as Record<string, unknown>) ?? {}), selectedMedication: medicationRef.current, intervalDays: 7 },
         });
       }
 
-      const selectedFields = measurementFields.filter((field) =>
+      const selectedFields = measurementFieldsRef.current.filter((field) =>
         (DEFAULT_MEASUREMENT_FIELDS as readonly string[]).includes(field),
       );
       const measurementEnabled = selectedFields.length > 0;
@@ -327,7 +348,7 @@ export function useHealthSettings() {
     } finally {
       setSavingSetup(false);
     }
-  }, [userId, currentWeight, goalWeight, lossRate, dailyCaloriesGoal, medication, measurementFields, todayKey]);
+  }, [userId, currentWeight, goalWeight, lossRate, dailyCaloriesGoal, todayKey]);
 
   return {
     isLoading: !setup,
@@ -344,7 +365,7 @@ export function useHealthSettings() {
     setDailyCaloriesGoal,
     setGoalWeight,
     setLossRate,
-    setMedication,
+    setMedication: handleSetMedication,
     toggleMeasureField,
     handleSaveSetup,
   };

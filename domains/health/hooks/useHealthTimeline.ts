@@ -1,6 +1,7 @@
 import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository, eventRepository } from '@/lib/repositories';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSwipeableTab } from '@/shared/ui/components';
 import type { HealthEvent } from '@/lib/types/health';
 
 function dataAsRecord(data: unknown): Record<string, unknown> {
@@ -78,7 +79,8 @@ export function useHealthTimeline(
   includeInjectionCycles = true,
 ) {
   const userId = useCurrentUserId();
-  const prevEnabledRef = useRef(enabled);
+  const { refreshKey } = useSwipeableTab();
+  const prevEnabledRef = useRef<boolean | undefined>(undefined);
   const [data, setData] = useState<HealthTimelineData | undefined>(undefined);
 
   useEffect(() => {
@@ -224,7 +226,7 @@ export function useHealthTimeline(
     });
 
     return () => { cancelled = true; };
-  }, [userId, enabled, todayKey, limit, includeInjectionCycles]);
+  }, [userId, enabled, todayKey, limit, includeInjectionCycles, refreshKey]);
 
   return data ?? {
     weightHistory: undefined,

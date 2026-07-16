@@ -1,9 +1,8 @@
 import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository, eventRepository } from '@/lib/repositories';
 import { dayKeyToDate, toDayKey } from '@/shared/utils/dateUtils';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSwipeableTab } from '@/shared/ui/components';
-import type { HealthQuickAction } from '../types/health.types';
 import type { HealthEvent } from '@/lib/types/health';
 
 const DEFAULT_MEDICATIONS = [
@@ -15,18 +14,6 @@ const DEFAULT_MEDICATIONS = [
   'tirzepatide',
   'none',
 ] as const;
-
-const DEFAULT_SIDE_EFFECTS = [
-  'nausea',
-  'fatigue',
-  'headache',
-  'constipation',
-  'diarrhea',
-  'bloating',
-  'none',
-] as const;
-
-const INJECTION_CYCLE_LENGTH = 7;
 
 type MedicationOption = (typeof DEFAULT_MEDICATIONS)[number];
 
@@ -338,44 +325,6 @@ function buildDashboard(
   };
 }
 
-interface ActiveCycleDayData {
-  injectionEventId: string;
-  injectionDayKey: string;
-  medication: string;
-  doseMg: number;
-  cycleDay: number;
-  cycleLength: number;
-  dayKey: string;
-  existingEffects: { effect: string; severity?: number }[];
-  existingNotes: string;
-}
-
-function activeCycleDayFromEvent(
-  event: HealthEvent | null,
-): ActiveCycleDayData | null {
-  if (!event) return null;
-  const data = dataAsRecord(event.data);
-  if (data.entryType !== 'health' || data.subType !== 'injection') return null;
-  const payload = data.payload as Record<string, unknown> | null;
-  if (!payload || typeof payload.medication !== 'string' || typeof payload.doseMg !== 'number') return null;
-
-  const cycleLength = typeof event.cycleLength === 'number' && event.cycleLength > 0
-    ? event.cycleLength
-    : INJECTION_CYCLE_LENGTH;
-
-  return {
-    injectionEventId: event.id,
-    injectionDayKey: event.dayKey,
-    medication: payload.medication,
-    doseMg: payload.doseMg,
-    cycleDay: event.cycleDay ?? 1,
-    cycleLength,
-    dayKey: event.dayKey,
-    existingEffects: [],
-    existingNotes: '',
-  };
-}
-
 export function useHealthDashboard() {
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
@@ -383,7 +332,6 @@ export function useHealthDashboard() {
 
   const [setup, setSetup] = useState<SetupState | undefined>(undefined);
   const [dashboard, setDashboard] = useState<DashboardData | null | undefined>(undefined);
-  const [activeAction, setActiveAction] = useState<HealthQuickAction>(null);
 
   useEffect(() => {
     if (!userId) { setSetup(undefined); return; }
@@ -401,13 +349,14 @@ export function useHealthDashboard() {
       let latestWeightEvent: HealthEvent | null = null;
       if (weightTracker) {
         const allWeightEvents = await eventRepository.listByTracker(userId, weightTracker.id, { limit: 1000 });
+        if (cancelled) return;
         weightHistory = allWeightEvents.map((e) => {
           const data = dataAsRecord(e.data);
           if (e.trackerType === 'weight' && typeof data.weight === 'number') {
             return { dayKey: e.dayKey, weight: data.weight as number };
           }
           return null;
-        }).filter((x): x is { dayKey: string; weight: number } => x !== null);
+        }).filter((x): x is { dayKey: string; weight: number } => x !== null).reverse();
         // Use the latest weight from all time, not just today
         if (allWeightEvents.length > 0) {
           latestWeightEvent = allWeightEvents[0];
@@ -424,218 +373,19 @@ export function useHealthDashboard() {
     return () => { cancelled = true; };
   }, [userId, todayKey, refreshKey]);
 
-  const medications = useMemo(() => {
-    if (setup?.medication && setup.medication !== 'none') {
-      return [setup.medication, ...DEFAULT_MEDICATIONS.filter((m) => m !== setup.medication && m !== 'none'), 'none'] as const;
-    }
-    return DEFAULT_MEDICATIONS;
-  }, [setup?.medication]);
-
-  const sideEffects = DEFAULT_SIDE_EFFECTS as readonly string[];
-
   const hasMedicationTracking = setup?.medication !== 'none';
-
-  const activeCycleDay = useMemo(() => {
-    if (!userId || !dashboard) return null;
-    return activeCycleDayFromEvent(dashboard.latestInjection);
-  }, [userId, dashboard?.latestInjection]);
-
-  useEffect(() => {
-    if (!setup) return;
-    if (!setup.isConfigured && activeAction !== null) {
-      setActiveAction(null);
-    }
-  }, [setup, activeAction]);
-
-  useEffect(() => {
-    if (!hasMedicationTracking && (activeAction === 'injection' || activeAction === 'effects')) {
-      setActiveAction(null);
-    }
-  }, [hasMedicationTracking, activeAction]);
-
-  const closeAction = useCallback(() => {
-    setActiveAction(null);
-  }, []);
-
-  const withClose = useCallback(<T extends (...args: never[]) => Promise<unknown>>(fn: T): T => {
-    return (async (...args: Parameters<T>) => {
-      try {
-        return await fn(...args);
-      } finally {
-        setActiveAction(null);
-      }
-    }) as T;
-  }, []);
-
-  const handleLogWeight = withClose(async (payload: { dayKey: string; weight: number; note?: string }) => {
-    if (!userId) return;
-    const now = Date.now();
-    const trackers = await trackerRepository.list(userId, { enabled: true });
-    const tracker = trackers.find((t) => t.type === 'weight');
-    if (!tracker) return;
-
-    await eventRepository.create({
-      userId,
-      trackerId: tracker.id,
-      trackerType: 'weight',
-      occurredAt: now,
-      dayKey: payload.dayKey,
-      data: {
-        entryType: 'weight' as const,
-        weight: payload.weight,
-        ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
-      } as import('@/lib/types/health').HealthEventData,
-      source: 'manual',
-    });
-  });
-
-  const handleLogInjection = withClose(async (payload: { dayKey: string; medication: string; doseMg: number; site: string; notes?: string }) => {
-    if (!userId) return;
-    const now = Date.now();
-    const trackers = await trackerRepository.list(userId, { enabled: true });
-    const tracker = trackers.find((t) => t.type === 'medication');
-    if (!tracker) return;
-
-    const result = await eventRepository.create({
-      userId,
-      trackerId: tracker.id,
-      trackerType: 'medication',
-      occurredAt: now,
-      dayKey: payload.dayKey,
-      cycleLength: INJECTION_CYCLE_LENGTH,
-      data: {
-        entryType: 'health' as const,
-        subType: 'injection' as const,
-        payload: {
-          medication: payload.medication,
-          doseMg: payload.doseMg,
-          site: payload.site,
-          cycleLength: INJECTION_CYCLE_LENGTH,
-          ...(payload.notes?.trim() ? { notes: payload.notes.trim() } : {}),
-        },
-      } as import('@/lib/types/health').HealthEventData,
-      source: 'manual',
-    });
-
-    await trackerRepository.update(tracker.id, {
-      enabled: payload.medication !== 'none',
-      config: {
-        ...((tracker.config as Record<string, unknown>) ?? {}),
-        selectedMedication: payload.medication,
-      },
-    });
-  });
-
-  const handleLogEffects = withClose(async (selectedEffects: { effect: string; severity?: number }[], notes: string) => {
-    if (!userId) return;
-    if (!activeCycleDay) return;
-    if (selectedEffects.length === 0 && !notes.trim()) return;
-
-    const now = Date.now();
-    const parentEvent = await eventRepository.getById(activeCycleDay.injectionEventId);
-    if (!parentEvent) return;
-
-    await eventRepository.create({
-      userId,
-      trackerId: parentEvent.trackerId,
-      trackerType: parentEvent.trackerType,
-      occurredAt: now,
-      dayKey: activeCycleDay.dayKey,
-      parentEventId: activeCycleDay.injectionEventId,
-      cycleDay: activeCycleDay.cycleDay,
-      cycleLength: activeCycleDay.cycleLength,
-      data: {
-        entryType: 'health' as const,
-        subType: 'injection_day_effects' as const,
-        payload: {
-          sideEffects: selectedEffects,
-          ...(notes.trim() ? { notes: notes.trim() } : {}),
-        },
-      } as import('@/lib/types/health').HealthEventData,
-      source: 'manual',
-    });
-  });
-
-  const handleLogMeasurements = withClose(async (payload: { dayKey: string; values: Record<string, number>; note?: string }) => {
-    if (!userId) return;
-    if (Object.keys(payload.values).length === 0) return;
-
-    const now = Date.now();
-    const trackers = await trackerRepository.list(userId, { enabled: true });
-    const tracker = trackers.find((t) => t.type === 'measurement');
-    if (!tracker) return;
-
-    await eventRepository.create({
-      userId,
-      trackerId: tracker.id,
-      trackerType: 'measurement',
-      occurredAt: now,
-      dayKey: payload.dayKey,
-      data: {
-        entryType: 'measurements' as const,
-        ...payload.values,
-        ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
-      } as import('@/lib/types/health').HealthEventData,
-      source: 'manual',
-    });
-  });
-
-  const handleCreateHealthMeasurement = withClose(async (payload: { type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, number>; note?: string }) => {
-    if (!userId) return;
-
-    const now = Date.now();
-    const trackers = await trackerRepository.list(userId, { enabled: true });
-    const tracker = trackers.find((t) => t.type === 'measurement');
-    if (!tracker) return;
-
-    const dayKey = toDayKey(new Date(payload.occurredAt));
-
-    await eventRepository.create({
-      userId,
-      trackerId: tracker.id,
-      trackerType: 'measurement',
-      occurredAt: payload.occurredAt,
-      dayKey,
-      data: {
-        entryType: 'health' as const,
-        subType: 'measurement' as const,
-        payload: {
-          type: payload.type,
-          values: payload.values,
-          unit: payload.type === 'blood_pressure' ? 'mmHg' : 'mg/dL',
-          ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
-        },
-      } as import('@/lib/types/health').HealthEventData,
-      source: 'manual',
-    });
-  });
 
   const showSetup = !setup?.isConfigured;
   const showDashboardLoading = !showSetup && dashboard === undefined;
   const showDashboardEmpty = !showSetup && dashboard === null;
-  const showEffectsNoCycle = !showSetup && hasMedicationTracking && activeAction === 'effects' && !activeCycleDay;
-  const showEffectsEditor = !showSetup && activeAction === 'effects' && Boolean(activeCycleDay);
 
   return {
     isLoading: !setup,
     setup,
     dashboard,
     hasMedicationTracking,
-    activeCycleDay,
-    medications,
-    sideEffects,
-    activeAction,
     showSetup,
     showDashboardLoading,
     showDashboardEmpty,
-    showEffectsNoCycle,
-    showEffectsEditor,
-    setActiveAction,
-    closeAction,
-    handleLogWeight,
-    handleLogInjection,
-    handleLogEffects,
-    handleLogMeasurements,
-    handleCreateHealthMeasurement,
   };
 }

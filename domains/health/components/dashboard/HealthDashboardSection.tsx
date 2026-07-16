@@ -63,8 +63,6 @@ type HealthDashboardSectionProps = {
   onPressOpenSettings: () => void;
   showInjectionFeatures?: boolean;
   optionLabel: (domain: 'medication' | 'injection_sites', value: string) => string;
-  onPressOpenHistory: () => void;
-  quickActions?: React.ReactNode;
 };
 
 function clamp(value: number, min: number, max: number) {
@@ -202,8 +200,6 @@ export function HealthDashboardSection({
   onPressOpenSettings,
   showInjectionFeatures = true,
   optionLabel,
-  onPressOpenHistory,
-  quickActions,
 }: HealthDashboardSectionProps) {
   const { colors, tokens } = useTheme();
   const progressPct = clamp(dashboard.progressPct ?? 0, 0, 100);
@@ -377,8 +373,6 @@ export function HealthDashboardSection({
         </ThemedCard>
       ) : null}
 
-      {quickActions}
-
       <Section title={t('health.progress_title')}>
         <Grid>
           <StatCard
@@ -448,16 +442,6 @@ export function HealthDashboardSection({
         </Stack>
       </ChartCard>
 
-      <Section title={t('health.history_title')}>
-        <Card>
-          <Card.Content>
-            <View className="gap-3">
-              <Body color="subtext">{t('health.history_open_prompt')}</Body>
-              <Button variant="edit" fullWidth={false} label={t('health.open_history')} onPress={onPressOpenHistory} />
-            </View>
-          </Card.Content>
-        </Card>
-      </Section>
     </Stack>
   );
 }
