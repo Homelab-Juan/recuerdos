@@ -450,10 +450,7 @@ export const archiveBudgetRule = mutation({
       canWriteArchive = true;
     }
     void canWriteArchive;
-    await ctx.db.patch(args.ruleId, {
-      isActive: false,
-      updatedAt: Date.now(),
-    });
+    await ctx.db.delete(args.ruleId);
     return { ok: true };
   },
 });
@@ -633,12 +630,9 @@ export const archiveBudgetRuleFromMonth = mutation({
     }
     await assertUserCanWrite(ctx, rule, userId, "category", rule.categoryId);
 
-    // one_month: already month-specific, just archive.
+    // one_month: already month-specific, just hard-delete.
     if (rule.kind === "one_month") {
-      await ctx.db.patch(args.ruleId, {
-        isActive: false,
-        updatedAt: Date.now(),
-      });
+      await ctx.db.delete(args.ruleId);
       return { ok: true, detached: false };
     }
 
@@ -780,11 +774,8 @@ export const archiveBudgetRuleFromMonth = mutation({
       updatedAt: now,
     });
 
-    // Archive the original rule.
-    await ctx.db.patch(args.ruleId, {
-      isActive: false,
-      updatedAt: now,
-    });
+    // Hard-delete the original rule.
+    await ctx.db.delete(args.ruleId);
 
     return {
       ok: true,

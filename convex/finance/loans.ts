@@ -1080,23 +1080,51 @@ export const deleteLoan = mutation({
     
     const loan = await requireOwnedLoan(ctx, userId, args.loanId);
 
-    const now = Date.now();
-    await ctx.db.patch(loan._id, { updatedAt: now });
-    if (loan.recurringId) {
-      await ctx.db.patch(loan.recurringId, { updatedAt: now });
+    // Cascade hard delete: clean up loanId on transactions, delete rate periods,
+    // amortization events, notifications, recurring, then loan.
+    const [ratePeriods, amortEvents, openNotifications, loanTransactions] = await Promise.all([
+      ctx.db
+        .query("finance_loan_rate_periods")
+        .withIndex("by_loanId", (q) => q.eq("loanId", loan._id))
+        .take(MAX_SCOPED_QUERY_ROWS),
+      ctx.db
+        .query("finance_loan_amortization_events")
+        .withIndex("by_loanId", (q) => q.eq("loanId", loan._id))
+        .take(MAX_SCOPED_QUERY_ROWS),
+      ctx.db
+        .query("finance_notifications")
+        .withIndex("by_userId_loanId_dayKey", (q) =>
+          q.eq("userId", userId).eq("loanId", loan._id),
+        )
+        .take(MAX_SCOPED_QUERY_ROWS),
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_loanId", (q) => q.eq("loanId", loan._id))
+        .take(MAX_SCOPED_QUERY_ROWS),
+    ]);
+
+    for (const rp of ratePeriods) {
+      await ctx.db.delete(rp._id);
     }
-    // Dismiss any open rate-review notifications for this loan.
-    const openNotifications = await ctx.db
-      .query("finance_notifications")
-      .withIndex("by_userId_loanId_dayKey", (q) =>
-        q.eq("userId", userId).eq("loanId", loan._id),
-      )
-      .take(MAX_SCOPED_QUERY_ROWS);
+    for (const ae of amortEvents) {
+      await ctx.db.delete(ae._id);
+    }
     for (const n of openNotifications) {
-      if (!n.dismissedAt) {
-        await ctx.db.patch(n._id, { dismissedAt: now });
-      }
+      await ctx.db.delete(n._id);
     }
+
+    // Nullify loanId on related transactions so they don't have dangling refs.
+    for (const tx of loanTransactions) {
+      await ctx.db.patch(tx._id, { loanId: undefined, updatedAt: Date.now() });
+    }
+
+    // Delete the associated recurring (loan-linked recurrings have no budget rules).
+    if (loan.recurringId) {
+      await ctx.db.delete(loan.recurringId);
+    }
+
+    // Finally, delete the loan itself.
+    await ctx.db.delete(loan._id);
 
     return { ok: true };
   },

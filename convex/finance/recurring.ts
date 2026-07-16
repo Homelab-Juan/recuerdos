@@ -520,22 +520,12 @@ export const deleteRecurring = mutation({
       throw new Error("No se puede eliminar un pago recurrente vinculado a un prestamo");
     }
 
-    const now = Date.now();
-
     // Delete the linked budget rule if it exists.
     if (recurring.budgetRuleId) {
-      const rule = await ctx.db.get(recurring.budgetRuleId);
-      if (rule ) {
-        await ctx.db.patch(recurring.budgetRuleId, {
-          isActive: false,
-          updatedAt: now,
-        });
-      }
+      await ctx.db.delete(recurring.budgetRuleId);
     }
 
-    await ctx.db.patch(recurring._id, {
-      updatedAt: now,
-    });
+    await ctx.db.delete(recurring._id);
 
     return { ok: true };
   },

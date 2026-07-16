@@ -365,14 +365,14 @@ export const updateBudget = mutation({
 });
 
 /**
- * Soft-deletes a budget and detaches its rules (their `budgetId`
+ * Hard-deletes a budget and detaches its rules (their `budgetId`
  * becomes null; the rules are "unbudgeted" and invisible to the
- * engine). If the archived budget was the user's active, the
+ * engine). If the deleted budget was the user's active, the
  * active is cleared so the engine returns an empty tree + the UI
  * shows the "no active budget" empty state.
  *
- * Only the owner can archive. PR 3 will also let the grantee
- * archive a budget they were shared (if the share is write-enabled,
+ * Only the owner can delete. PR 3 also lets the grantee
+ * delete a budget they were shared (if the share is write-enabled,
  * which the budget share always is).
  */
 export const archiveBudget = mutation({
@@ -392,7 +392,7 @@ export const archiveBudget = mutation({
     }
     const now = Date.now();
     // Detach rules: this is the rule's `budgetId = null` walk. The
-    // engine filter (PR 2) treats null-budgetId rules as invisible.
+    // engine filter treats null-budgetId rules as invisible.
     const rules = await ctx.db
       .query("finance_budget_rules")
       .withIndex("by_budget", (q) => q.eq("budgetId", args.budgetId))
@@ -400,14 +400,13 @@ export const archiveBudget = mutation({
     for (const rule of rules) {
             await ctx.db.patch(rule._id, { budgetId: undefined, updatedAt: now });
     }
-    // Clear active if it points at the archived budget.
+    // Clear active if it points at the deleted budget.
     const user = await ctx.db.get(userId);
     if (user && user.activeBudgetId === args.budgetId) {
       await ctx.db.patch(userId, { activeBudgetId: undefined });
     }
-    await ctx.db.patch(args.budgetId, {
-      updatedAt: now,
-    });
+    // Hard-delete the budget.
+    await ctx.db.delete(args.budgetId);
   },
 });
 

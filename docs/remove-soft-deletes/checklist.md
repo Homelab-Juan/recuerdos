@@ -29,16 +29,16 @@
 - [x] `convex/finance/transactions.ts` (barrel): Update export name
 - [x] `convex/finance/listTransactions.ts`: Remove deletedAt filter
 
-## Commit 3 — Convex Backend: Loans, Recurring, Budgets, Sync
+## Commit 3 — Convex Backend: Loans, Recurring, Budgets, Sync ✅
 
-- [ ] `convex/finance/loans.ts`: Index rename, remove filters, cascade delete
-- [ ] `convex/finance/recurring.ts`: Index rename, remove filters
-- [ ] `convex/finance/savings.ts`: Index rename, remove filters
-- [ ] `convex/finance/goals.ts`: Remove isDeleted filters
-- [ ] `convex/finance/financeGoals.ts`: Remove isDeleted filters
-- [ ] `convex/finance/budgets.ts`: Hard delete instead of archive
-- [ ] `convex/finance/budgetRules.ts`: Hard delete instead of archive
-- [ ] `convex/sync/index.ts`: Update applyChanges for hard deletes
+- [x] `convex/finance/loans.ts`: Cascade hard delete (rate periods, amort events, notifications, recurring, loanId cleanup, loan)
+- [x] `convex/finance/recurring.ts`: Hard delete (recurring + linked budget rule)
+- [x] `convex/finance/savings.ts`: Already clean — no isDeleted refs
+- [x] `convex/finance/goals.ts`: Already clean — no isDeleted refs
+- [x] `convex/finance/financeGoals.ts`: Already clean — no isDeleted refs
+- [x] `convex/finance/budgets.ts`: archiveBudget now does ctx.db.delete()
+- [x] `convex/finance/budgetRules.ts`: archiveBudgetRule and archiveBudgetRuleFromMonth now do ctx.db.delete()
+- [x] `convex/sync/index.ts`: applyChanges already uses ctx.db.delete() — no changes needed
 
 ## Commit 4 — Convex Backend: Triggers, Helpers, Misc
 
