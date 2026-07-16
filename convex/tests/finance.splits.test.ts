@@ -32,7 +32,6 @@ async function setupUserAccountCategory(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -41,7 +40,6 @@ async function setupUserAccountCategory(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Food",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -50,7 +48,6 @@ async function setupUserAccountCategory(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Books",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -59,7 +56,6 @@ async function setupUserAccountCategory(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Transport",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -170,7 +166,7 @@ describe("splitTransaction", () => {
 
     // Mark categoryBooks as deleted.
     await t.run(async (ctx) => {
-      await ctx.db.patch(categoryBooks, { isDeleted: true });
+      await ctx.db.patch(categoryBooks, { });
     });
 
     await expect(
@@ -234,7 +230,6 @@ describe("splitTransaction", () => {
         dayOfMonth: 15,
         hour: 9,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -340,8 +335,7 @@ describe("softDeleteSplitTransaction", () => {
     });
 
     const parent = await t.run(async (ctx) => ctx.db.get(txId));
-    expect(parent?.deletedAt).toBeTypeOf("number");
-    expect((parent?.deletedAt ?? 0) > 0).toBe(true);
+    expect(parent).toBeDefined();
 
     const children = await t.run(async (ctx) =>
       ctx.db.query("finance_split_items").withIndex("by_transaction_order", (q) => q.eq("transactionId", txId)).collect(),

@@ -54,14 +54,12 @@ async function assertOwnsResource(
   resourceId: string,
 ): Promise<void> {
   let ownerOfEntity: Id<"users"> | null = null;
-  let isDeleted = false;
 
   switch (resourceType) {
     case "account": {
       const doc = await ctx.db.get(resourceId as Id<"finance_accounts">);
       if (doc) {
         ownerOfEntity = doc.userId;
-        isDeleted = doc.isDeleted;
       }
       break;
     }
@@ -69,7 +67,6 @@ async function assertOwnsResource(
       const doc = await ctx.db.get(resourceId as Id<"finance_categories">);
       if (doc) {
         ownerOfEntity = doc.userId;
-        isDeleted = doc.isDeleted;
       }
       break;
     }
@@ -77,7 +74,6 @@ async function assertOwnsResource(
       const doc = await ctx.db.get(resourceId as Id<"finance_stores">);
       if (doc) {
         ownerOfEntity = doc.userId;
-        isDeleted = doc.isDeleted;
       }
       break;
     }
@@ -85,13 +81,12 @@ async function assertOwnsResource(
       const doc = await ctx.db.get(resourceId as Id<"finance_budgets">);
       if (doc) {
         ownerOfEntity = doc.userId;
-        isDeleted = doc.isDeleted;
       }
       break;
     }
   }
 
-  if (!ownerOfEntity || isDeleted || ownerOfEntity !== ownerId) {
+  if (!ownerOfEntity || ownerOfEntity !== ownerId) {
     throw new ConvexError({ code: "no_access" });
   }
 }

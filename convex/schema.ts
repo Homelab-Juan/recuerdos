@@ -401,7 +401,6 @@ const schema = defineSchema({
     // `occurredAt`).
     transactionTime: v.optional(v.string()),
     source: v.optional(v.string()),
-    deletedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
     // Excludes this tx from bubbles/pillars/budget aggregations while
@@ -462,7 +461,6 @@ const schema = defineSchema({
     currency: v.string(),
     initialBalance: v.number(),
     currentBalance: v.number(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
     parentAccountId: v.optional(v.id("finance_accounts")),
@@ -486,7 +484,7 @@ const schema = defineSchema({
     // account does not shift the already-scheduled payment.
     timezone: v.optional(v.string()),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_userId", ["userId"])
     .index("by_userId_type", ["userId", "type"])
     .index("by_parentAccountId", ["parentAccountId"]),
 
@@ -514,11 +512,10 @@ const schema = defineSchema({
     // the flag is generic so future system categories can use the
     // same mechanism.
     isSystem: v.optional(v.boolean()),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_userId", ["userId"])
     .index("by_parentId", ["parentId"]),
 
   finance_recurring: defineTable({
@@ -550,7 +547,6 @@ const schema = defineSchema({
     // on loan creation to defer the first payment to the next month.
     activateFromDayKey: v.optional(v.string()),
     isActive: v.boolean(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
     // ── Billing-cycle fields (only set when kind === "billing_cycle") ──
@@ -609,7 +605,7 @@ const schema = defineSchema({
     // relationship for cycle lookups.
     creditAccountId: v.optional(v.id("finance_accounts")),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_userId", ["userId"])
     .index("by_userId_accountId", ["userId", "accountId"])
     // Shared-account access: a recurring created on an
     // account that the caller can see (their own, in their
@@ -617,8 +613,8 @@ const schema = defineSchema({
     // caller — even when the recurring's userId is someone
     // else's (e.g. a grantee created the recurring on the
     // owner's shared account). Mirrors the
-    // `by_accountId_isDeleted` index on `finance_loans`.
-    .index("by_accountId_isDeleted", ["accountId", "isDeleted"])
+    // `by_accountId` index on `finance_loans`.
+    .index("by_accountId", ["accountId"])
     .index("by_loanId", ["loanId"])
     // Cycle lookups: "the current open cycle for this account" is a
     // single-row query against (creditAccountId, cycleStatus="open").
@@ -713,13 +709,12 @@ const schema = defineSchema({
     // shared
     recurringId: v.optional(v.id("finance_recurring")),
     counterpartyId: v.optional(v.id("users")),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_userId", ["userId"])
     .index("by_userId_startDate", ["userId", "startDate"])
-    .index("by_accountId_isDeleted", ["accountId", "isDeleted"])
+    .index("by_accountId", ["accountId"])
     .index("by_userId_nextReviewDate", ["userId", "nextReviewDate"])
     .index("by_nextReviewDate", ["nextReviewDate"]),
 
@@ -796,7 +791,6 @@ const schema = defineSchema({
     name: v.string(),
     targetAmount: v.number(),
     targetDate: v.optional(v.string()),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
     // Maintained by the finance_transactions trigger (functions.ts).
@@ -805,7 +799,7 @@ const schema = defineSchema({
     // on every dashboard load.
     totalSaved: v.optional(v.number()),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_userId", ["userId"])
     .index("by_userId_targetDate", ["userId", "targetDate"]),
 
   // Maintained by the finance_transactions trigger (functions.ts).
@@ -857,11 +851,10 @@ const schema = defineSchema({
   finance_stores: defineTable({
     userId: v.id("users"),
     name: v.string(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"]),
+    .index("by_userId", ["userId"]),
 
   // ── NEW (PR 1, widen phase) ────────────────────────────────────────
   // Dynamic goal records for the Savings / Investment pillars. The
@@ -879,7 +872,6 @@ const schema = defineSchema({
     estimatedGoalDayKey: v.optional(v.string()),
     userMonthlyPace: v.optional(v.number()),
     isActive: v.boolean(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -909,7 +901,6 @@ const schema = defineSchema({
   finance_budgets: defineTable({
     userId: v.id("users"),
     name: v.string(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -949,7 +940,6 @@ const schema = defineSchema({
     // that month of every year, and zero in other months.
     monthOfYear: v.optional(v.number()),
     isActive: v.boolean(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

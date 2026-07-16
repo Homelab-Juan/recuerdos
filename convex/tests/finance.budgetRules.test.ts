@@ -25,7 +25,6 @@ async function setup(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Comida",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -34,7 +33,6 @@ async function setup(
     const id = await ctx.db.insert("finance_budgets", {
       userId,
       name: "Test budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -171,7 +169,6 @@ describe("finance_budget_rules CRUD (PR 5)", () => {
     const after = await t.run(async (ctx) =>
       ctx.db.query("finance_budget_rules").first(),
     );
-    expect(after?.isDeleted).toBe(true);
     expect(after?.isActive).toBe(false);
   });
 
@@ -254,7 +251,6 @@ describe("finance_budget_rules write delegation (grants)", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Shared cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -276,7 +272,6 @@ describe("finance_budget_rules write delegation (grants)", () => {
       const ob = await ctx.db.insert("finance_budgets", {
         userId: ownerId,
         name: "Owner budget",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       });
@@ -284,7 +279,6 @@ describe("finance_budget_rules write delegation (grants)", () => {
       const gb = await ctx.db.insert("finance_budgets", {
         userId: granteeId,
         name: "Grantee budget",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       });
@@ -385,7 +379,7 @@ describe("finance_budget_rules write delegation (grants)", () => {
     const rule = await t.run(async (ctx) =>
       ctx.db.get(id as Id<"finance_budget_rules">),
     ) as Doc<"finance_budget_rules"> | null;
-    expect(rule?.isDeleted).toBe(true);
+    expect(rule?.isActive).toBe(false);
   });
 
   it("listBudgetRules tags shared rules with isShared + ownerId", async () => {
@@ -506,7 +500,6 @@ describe("finance_goals CRUD (PR 5)", () => {
     });
     await asUser.mutation(api.finance.financeGoals.archiveGoal, { goalId: id });
     const after = await t.run(async (ctx) => ctx.db.get(id)) as Doc<"finance_goals"> | null;
-    expect(after?.isDeleted).toBe(true);
     expect(after?.isActive).toBe(false);
   });
 });
@@ -724,7 +717,6 @@ describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
         ...(args.frequency ? { frequency: args.frequency } : {}),
         ...(args.monthOfYear !== undefined ? { monthOfYear: args.monthOfYear } : {}),
         isActive: true,
-        isDeleted: false,
         createdAt: args.createdAt,
         updatedAt: args.createdAt,
       }),
@@ -754,7 +746,6 @@ describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
 
     // Original is archived.
     const original = await t.run(async (ctx) => ctx.db.get(ruleId)) as Doc<"finance_budget_rules"> | null;
-    expect(original?.isDeleted).toBe(true);
     expect(original?.isActive).toBe(false);
 
     // Five past one_month rules (March-July 2026) at 100 EUR.
@@ -850,7 +841,6 @@ describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
         amount: 80,
         monthKey: "2026-08",
         isActive: true,
-        isDeleted: false,
         createdAt: Date.UTC(2026, 7, 1),
         updatedAt: Date.UTC(2026, 7, 1),
       }),
@@ -863,7 +853,6 @@ describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
     expect(result).toEqual({ ok: true, detached: false });
 
     const after = await t.run(async (ctx) => ctx.db.get(oneMonthId)) as Doc<"finance_budget_rules"> | null;
-    expect(after?.isDeleted).toBe(true);
     expect(after?.isActive).toBe(false);
     // No NEW one_month rules were created (the original is
     // still there but archived, so filter by isActive).
@@ -891,7 +880,6 @@ describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
         targetAmount: 1000,
         startDayKey: "2026-01-01",
         isActive: true,
-        isDeleted: false,
         createdAt: Date.UTC(2026, 0, 1),
         updatedAt: Date.UTC(2026, 0, 1),
       }),
@@ -905,7 +893,6 @@ describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
         kind: "goal",
         goalId,
         isActive: true,
-        isDeleted: false,
         createdAt: Date.UTC(2026, 0, 1),
         updatedAt: Date.UTC(2026, 0, 1),
       }),
@@ -943,7 +930,6 @@ describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
         amount: 50,
         monthKey: "2026-06",
         isActive: true,
-        isDeleted: false,
         createdAt: Date.UTC(2026, 5, 1),
         updatedAt: Date.UTC(2026, 5, 1),
       }),
@@ -1053,7 +1039,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
     expect(rule?.pillar).toBe("expense");
     expect(rule?.categoryId).toBe(categoryId);
     expect(rule?.isActive).toBe(true);
-    expect(rule?.isDeleted).toBe(false);
   });
 
   it("updates the existing one_month rule instead of creating a duplicate (idempotency)", async () => {
@@ -1181,7 +1166,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
         amount: 100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1222,7 +1206,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Nómina J",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1244,7 +1227,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       const id = await ctx.db.insert("finance_budgets", {
         userId: granteeId,
         name: "Grantee budget",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       });
@@ -1288,7 +1270,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Private cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1322,7 +1303,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1331,7 +1311,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Nómina J",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1353,7 +1332,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       const id = await ctx.db.insert("finance_budgets", {
         userId: granteeId,
         name: "Grantee budget",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       });
@@ -1383,7 +1361,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Ingresos",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1394,7 +1371,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
         name: "Nómina J",
         parentId: parentCategoryId,
         parentIds: [parentCategoryId],
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1416,7 +1392,6 @@ describe("setBudgetForMonth (year-grid cell edit)", () => {
       const id = await ctx.db.insert("finance_budgets", {
         userId: granteeId,
         name: "Grantee budget",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       });
@@ -1448,7 +1423,6 @@ describe("updateBudgetRule (Editar form): shared cascade", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Nómina J",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1462,7 +1436,6 @@ describe("updateBudgetRule (Editar form): shared cascade", () => {
         amount: 3100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1512,7 +1485,6 @@ describe("updateBudgetRule (Editar form): shared cascade", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1521,7 +1493,6 @@ describe("updateBudgetRule (Editar form): shared cascade", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Nómina J",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1535,7 +1506,6 @@ describe("updateBudgetRule (Editar form): shared cascade", () => {
         amount: 3100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1570,7 +1540,6 @@ describe("updateBudgetRule (Editar form): shared cascade", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Private cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1584,7 +1553,6 @@ describe("updateBudgetRule (Editar form): shared cascade", () => {
         amount: 100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1623,7 +1591,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
         amount: 100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt,
         updatedAt: createdAt,
       }),
@@ -1657,7 +1624,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
         amount: 100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt,
         updatedAt: createdAt,
       }),
@@ -1705,7 +1671,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
         amount: 3000,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt,
         updatedAt: createdAt,
       }),
@@ -1744,7 +1709,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
         amount: 100,
         monthKey: "2026-04",
         isActive: true,
-        isDeleted: false,
         createdAt: Date.UTC(2026, 3, 1),
         updatedAt: Date.UTC(2026, 3, 1),
       }),
@@ -1779,7 +1743,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
         amount: 100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt,
         updatedAt: createdAt,
       }),
@@ -1796,7 +1759,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
         amount: 999,
         monthKey: existingMonthKey,
         isActive: true,
-        isDeleted: false,
         createdAt: Date.UTC(2026, 2, 1),
         updatedAt: Date.UTC(2026, 2, 1),
       }),
@@ -1834,7 +1796,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
       ctx.db.insert("finance_categories", {
         userId,
         name: "Transporte",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1851,7 +1812,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
         amount: 100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt,
         updatedAt: createdAt,
       }),
@@ -1866,7 +1826,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
         amount: 50,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt,
         updatedAt: createdAt,
       }),
@@ -1904,7 +1863,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
         amount: 100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: Date.UTC(2026, 6, 1), // July 2026
         updatedAt: Date.UTC(2026, 6, 1),
       }),
@@ -1937,7 +1895,6 @@ describe("updateBudgetRule: freeze past months on amount change", () => {
         amount: 100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: Date.UTC(2015, 0, 1), // Jan 2015 — very old
         updatedAt: Date.UTC(2015, 0, 1),
       }),

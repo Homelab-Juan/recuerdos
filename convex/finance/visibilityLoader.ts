@@ -51,7 +51,7 @@ export type LoadUserVisibleStoreIdsOptions = {
  *    is the grantee and the grant root is a finance account
  *
  * Group accounts are NOT included here on purpose: every consumer
- * already loads its own group accounts via `by_groupId_isDeleted` when
+ * already loads its own group accounts via `by_groupId` when
  * the scope is "all" or "group", and inlining that path into the
  * helper would duplicate scope logic that lives in the consumer. The
  * helper is the missing piece (the OWNED + grants-as-grantee path),
@@ -65,8 +65,7 @@ export async function loadUserVisibleAccountIds(
   const [ownedRows, grantRows] = await Promise.all([
     ctx.db
       .query("finance_accounts")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
+      .withIndex("by_userId", (q) => q.eq("userId", userId),
       )
       .take(MAX_SCOPED_QUERY_ROWS),
     existingGrants ? Promise.resolve(existingGrants) : listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN),
@@ -110,8 +109,7 @@ export async function loadUserVisibleBudgetIds(
 
   const ids = new Set<Id<"finance_budgets">>();
   for (const budget of ownedRows) {
-    if (budget.isDeleted) continue;
-    ids.add(budget._id);
+        ids.add(budget._id);
   }
   for (const grant of grantRows) {
     if (grant.resourceType !== "budget") continue;
@@ -142,8 +140,7 @@ export async function loadUserVisibleRecurrings(
     loadUserVisibleAccountIds(ctx, userId),
     ctx.db
       .query("finance_recurring")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
+      .withIndex("by_userId", (q) => q.eq("userId", userId),
       )
       .take(MAX_SCOPED_QUERY_ROWS),
   ]);
@@ -164,7 +161,7 @@ export async function loadUserVisibleRecurrings(
     );
     const validAccounts: Doc<"finance_accounts">[] = [];
     for (const a of accountRows) {
-      if (a && !a.isDeleted) validAccounts.push(a);
+      if (a ) validAccounts.push(a);
     }
     const accountRecurrings = await collectRecurringsOnVisibleAccounts(
       ctx,
@@ -209,8 +206,7 @@ export async function loadUserVisibleCategoryIds(
 
   const ownedRows = options?.ownedCategoryDocs ?? await ctx.db
     .query("finance_categories")
-    .withIndex("by_userId_isDeleted", (q) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q) => q.eq("userId", userId),
     )
     .take(MAX_SCOPED_QUERY_ROWS);
 
@@ -225,7 +221,7 @@ export async function loadUserVisibleCategoryIds(
       visibleAccountIds.map((id) => ctx.db.get(id)),
     );
     for (const a of accountRows) {
-      if (a && !a.isDeleted) validAccounts.push(a);
+      if (a ) validAccounts.push(a);
     }
 
     const hasSnapshots =
@@ -255,7 +251,7 @@ export async function loadUserVisibleCategoryIds(
     // to the account owner, so a grantee-created recurring on a
     // shared account (with userId=grantee) is missed by the
     // snapshot builder (which filters by account.userId). The
-    // broader by_accountId_isDeleted index catches all.
+    // broader by_accountId index catches all.
     recurringRows = await collectRecurringsOnVisibleAccounts(ctx, validAccounts);
     for (const r of recurringRows) {
       if (r.categoryId) ids.add(r.categoryId);
@@ -375,7 +371,7 @@ async function expandWithDescendants(
       (uid) =>
         ctx.db
           .query("finance_categories")
-          .withIndex("by_userId_isDeleted", (q) => q.eq("userId", uid).eq("isDeleted", false))
+          .withIndex("by_userId", (q) => q.eq("userId", uid))
           .take(MAX_SCOPED_QUERY_ROWS),
     ),
   );
@@ -419,8 +415,7 @@ export async function loadUserVisibleStoreIds(
 
   const ownedRows = options?.ownedStoreDocs ?? await ctx.db
     .query("finance_stores")
-    .withIndex("by_userId_isDeleted", (q) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q) => q.eq("userId", userId),
     )
     .take(MAX_SCOPED_QUERY_ROWS);
 
@@ -470,7 +465,7 @@ async function collectTransactionsOnVisibleAccounts(
   );
   const validAccounts: Doc<"finance_accounts">[] = [];
   for (const account of accounts) {
-    if (account && !account.isDeleted) validAccounts.push(account);
+    if (account ) validAccounts.push(account);
   }
 
   // Build one query per (account, index) pair. Parallelize
@@ -491,7 +486,6 @@ async function collectTransactionsOnVisibleAccounts(
   const seen = new Set<string>();
   const deduped: Doc<"finance_transactions">[] = [];
   for (const tx of txRows) {
-    if (tx.deletedAt) continue;
     if (seen.has(tx._id)) continue;
     seen.add(tx._id);
     deduped.push(tx);
@@ -505,7 +499,7 @@ async function collectTransactionsOnVisibleAccounts(
  * (see `createTransaction.ts:78`), so a recurring created by a
  * grantee on the owner's shared account has `userId = grantee`,
  * not the account's userId. The right lookup is
- * `by_accountId_isDeleted` directly — the index exists on
+ * `by_accountId` directly — the index exists on
  * `finance_recurring` for this purpose (see `schema.ts:684`).
  *
  * `billing_cycle` rows are bookkeeping (not user-facing
@@ -522,8 +516,7 @@ export async function collectRecurringsOnVisibleAccounts(
       validAccounts.map((account) =>
         ctx.db
           .query("finance_recurring")
-          .withIndex("by_accountId_isDeleted", (q) =>
-            q.eq("accountId", account._id).eq("isDeleted", false),
+          .withIndex("by_accountId", (q) => q.eq("accountId", account._id),
           )
           .take(MAX_SCOPED_QUERY_ROWS),
       ),

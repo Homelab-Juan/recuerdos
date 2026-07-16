@@ -69,7 +69,7 @@ async function requireOwnedLoan(
   loanId: Id<"finance_loans">,
 ): Promise<Doc<"finance_loans">> {
   const loan = await ctx.db.get(loanId);
-  if (!loan || loan.isDeleted) {
+  if (!loan) {
     throw new ConvexError({ code: "not_found" });
   }
   if (loan.userId === userId) return loan;
@@ -174,7 +174,7 @@ async function computeLoanMetricsForLoan(
           .take(MAX_SCOPED_QUERY_ROWS)
       )
         .filter((tx) => {
-          if (tx.deletedAt || tx.kind !== "expense") return false;
+          if (tx.kind !== "expense") return false;
           const isProratedFirst = tx.dayKey === loan.firstInstallmentDayKey && loan.firstInstallmentDayKey !== loan.startDate;
           if (isProratedFirst && tx.dayKey > opts.today) return false;
           return true;
@@ -305,7 +305,7 @@ async function computeLoanMetricsForLoan(
         .map((id) => ctx.db.get(id)),
     );
     feeTotal = feeLegDocs.reduce(
-      (sum, tx) => (tx && !tx.deletedAt ? sum + tx.amount : sum),
+      (sum, tx) => (tx ? sum + tx.amount : sum),
       0,
     );
   }
@@ -376,23 +376,20 @@ export async function getFinanceLoans(
     existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
     ctx.db
       .query("finance_loans")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
+      .withIndex("by_userId", (q) => q.eq("userId", userId),
       )
       .take(MAX_SCOPED_QUERY_ROWS),
     (async () => {
       const userAccounts = await ctx.db
         .query("finance_accounts")
-        .withIndex("by_userId_isDeleted", (q) =>
-          q.eq("userId", userId).eq("isDeleted", false),
+        .withIndex("by_userId", (q) => q.eq("userId", userId),
         )
         .take(MAX_SCOPED_QUERY_ROWS);
       const loansByAccount = await Promise.all(
         userAccounts.map((account) =>
           ctx.db
             .query("finance_loans")
-            .withIndex("by_accountId_isDeleted", (q) =>
-              q.eq("accountId", account._id).eq("isDeleted", false),
+            .withIndex("by_accountId", (q) => q.eq("accountId", account._id),
             )
             .take(MAX_SCOPED_QUERY_ROWS),
         ),
@@ -638,7 +635,6 @@ export const createLoan = mutation({
       // imports it's already set above.
       recurringId: undefined,
       counterpartyId: undefined,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -677,7 +673,6 @@ export const createLoan = mutation({
       hour: 0,
       ...(activateFromDayKey ? { activateFromDayKey } : {}),
       isActive: true,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -695,7 +690,7 @@ export const createLoan = mutation({
           q.eq("userId", userId).eq("categoryId", args.categoryId),
         )
         .first();
-      if (existingRule && existingRule.isActive && !existingRule.isDeleted) {
+      if (existingRule && existingRule.isActive ) {
         loanBudgetRuleId = existingRule._id;
         if (existingRule.budgetId !== activeBudgetId || existingRule.amount !== regularInstallment) {
           await ctx.db.patch(existingRule._id, {
@@ -714,7 +709,6 @@ export const createLoan = mutation({
           amount: regularInstallment,
           frequency: "monthly",
           isActive: true,
-          isDeleted: false,
           createdAt: now,
           updatedAt: now,
         });
@@ -738,7 +732,6 @@ export const createLoan = mutation({
         dayKey: firstInstallmentDayKey,
         occurredAt: now,
         source: "auto",
-        deletedAt: undefined,
         createdAt: now,
         updatedAt: now,
       });
@@ -1008,7 +1001,6 @@ export const updateLoan = mutation({
               dayKey: newDayKey,
               occurredAt: now,
               source: "auto",
-              deletedAt: undefined,
               createdAt: now,
               updatedAt: now,
             });
@@ -1089,9 +1081,9 @@ export const deleteLoan = mutation({
     const loan = await requireOwnedLoan(ctx, userId, args.loanId);
 
     const now = Date.now();
-    await ctx.db.patch(loan._id, { isDeleted: true, updatedAt: now });
+    await ctx.db.patch(loan._id, { updatedAt: now });
     if (loan.recurringId) {
-      await ctx.db.patch(loan.recurringId, { isDeleted: true, updatedAt: now });
+      await ctx.db.patch(loan.recurringId, { updatedAt: now });
     }
     // Dismiss any open rate-review notifications for this loan.
     const openNotifications = await ctx.db
@@ -1154,8 +1146,7 @@ export const getLoanStatus = query({
       nextReviewDate: string | undefined;
       lastReviewedAt: string | undefined;
       completedAt: number | undefined;
-      isDeleted: boolean;
-    }> = [];
+          }> = [];
 
     for (const loan of loans) {
       if (seen.has(loan._id)) continue;
@@ -1179,7 +1170,7 @@ export const getLoanStatus = query({
         ? await ctx.db.get(loan.recurringId)
         : null;
       const categoryId =
-        recurring && !recurring.isDeleted ? recurring.categoryId : undefined;
+        recurring  ? recurring.categoryId : undefined;
       rows.push({
         loanId: loan._id,
         userId: loan.userId,
@@ -1207,7 +1198,7 @@ export const getLoanStatus = query({
         nextReviewDate: loan.nextReviewDate,
         lastReviewedAt: loan.lastReviewedAt,
         completedAt: loan.completedAt,
-        isDeleted: loan.isDeleted,
+
       });
     }
 
@@ -1243,8 +1234,7 @@ export const getYearlyLoansProjection = query({
     let yearTotal = 0;
 
     for (const loan of loans) {
-      if (loan.isDeleted) continue;
-      if (!Number.isFinite(loan.termMonths) || loan.termMonths <= 0) continue;
+            if (!Number.isFinite(loan.termMonths) || loan.termMonths <= 0) continue;
 
       const [tranches, amorts] = await Promise.all([
         ctx.db
@@ -1371,7 +1361,7 @@ export const getLoanDetail = query({
       ? await ctx.db.get(loan.recurringId)
       : null;
     const categoryId =
-      recurring && !recurring.isDeleted ? recurring.categoryId : undefined;
+      recurring  ? recurring.categoryId : undefined;
 
     // The detail view also needs the raw tranche and amortization
     // event rows (for the rate-periods and amortization-events
@@ -1604,7 +1594,7 @@ export const recordAmortization = mutation({
       );
     }
     const recurring = await ctx.db.get(loan.recurringId);
-    if (!recurring || recurring.isDeleted) {
+    if (!recurring) {
       throw new Error("El recurrente del préstamo no está disponible");
     }
     const categoryId = recurring.categoryId;
@@ -1879,8 +1869,7 @@ export const seedRateReviewNotifications = internalMutation({
     let flipped = 0;
 
     for (const loan of batch) {
-      if (loan.isDeleted) continue;
-      if (loan.completedAt !== undefined) continue;
+            if (loan.completedAt !== undefined) continue;
       if (!loan.nextReviewDate) continue;
       const daysUntil = dayDiff(today, loan.nextReviewDate);
 

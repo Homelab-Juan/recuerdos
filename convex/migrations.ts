@@ -22,14 +22,13 @@ export const backfillAccountBalances = migrations.define({
     for await (const tx of ctx.db
       .query("finance_transactions")
       .withIndex("by_account_day", (q) => q.eq("accountId", account._id))) {
-      if (tx.deletedAt) continue;
       if (tx.kind === "transfer") movement -= tx.amount;
       else if (tx.kind === "expense") movement -= tx.amount;
       else movement += tx.amount; // income, initial_balance
     }
     // Transfers into this account (toAccountId) from any user.
     for await (const tx of ctx.db.query("finance_transactions")) {
-      if (tx.deletedAt || tx.kind !== "transfer" || tx.toAccountId !== account._id) continue;
+      if (tx.kind !== "transfer" || tx.toAccountId !== account._id) continue;
       movement += tx.amount;
     }
     const existing = await ctx.db

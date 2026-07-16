@@ -170,7 +170,7 @@ export const getPillarBubbleView = query({
     // shared snapshot happens to contain a split parent, we exclude
     // the parent and let the owned-side expansion produce its lines.
     const sharedMonthTxs = sharedTransactions.filter(
-      (t) => t.dayKey.slice(0, 7) === args.monthKey && !t.deletedAt && t.isSplit !== true,
+      (t) => t.dayKey.slice(0, 7) === args.monthKey && t.isSplit !== true,
     );
 
     const monthTxs: ExpandedLine[] = [
@@ -208,7 +208,7 @@ export const getPillarBubbleView = query({
       realizedByRule.set(rule._id, realizedForRule(rule._id, monthTxs));
     }
     for (const rule of sharedRulesToRender) {
-      if (rule.isDeleted || !rule.isActive) continue;
+      if (!rule.isActive) continue;
       if (rule.kind !== "goal") continue;
       realizedByRule.set(rule._id, realizedForRule(rule._id, monthTxs));
     }
@@ -237,7 +237,7 @@ export const getPillarBubbleView = query({
     // Pending: future-dated recurring occurrences this month
     const pendingByRecurringKey = new Map<string, number>();
     for (const r of recurrings) {
-      if (r.isDeleted || !r.isActive) continue;
+      if (!r.isActive) continue;
       if (r.kind !== "income" && r.kind !== "expense") continue;
       if (r.loanId) continue;
       if (!accountTypeMap.has(r.accountId)) continue;
@@ -369,7 +369,7 @@ export const getPillarBubbleView = query({
       const pillars = new Set<FinancePillar>();
       // Pillars from active budget rules
       for (const rule of rules) {
-        if (rule.isDeleted || !rule.isActive) continue;
+        if (!rule.isActive) continue;
         if (rule.categoryId === cat._id) {
           pillars.add(rule.pillar as FinancePillar);
         }
@@ -424,7 +424,7 @@ export const getPillarBubbleView = query({
         }
         // Planned for parent = sum of child rules' planned values.
         for (const rule of rules) {
-          if (rule.isDeleted || !rule.isActive) continue;
+          if (!rule.isActive) continue;
           if (rule.pillar !== pillar) continue;
           if (!childCategoryIds.includes(rule.categoryId)) continue;
           if (rule.kind === "fixed" && rule.amount != null && rule.frequency) {
@@ -473,7 +473,7 @@ export const getPillarBubbleView = query({
     // pillar totals — without this, multiple grants reaching the same
     // rule would push N rows and multiply the totals.
     for (const rule of sharedRulesToRender) {
-      if (rule.isDeleted || !rule.isActive) continue;
+      if (!rule.isActive) continue;
       const category = categoryById.get(rule.categoryId);
       const catName = category?.name ?? "Sin categoría";
 
@@ -561,7 +561,7 @@ export const getPillarBubbleView = query({
       { parentId: Id<"finance_categories">; pillar: FinancePillar }
     >();
     for (const rule of sharedRulesToRender) {
-      if (rule.isDeleted || !rule.isActive) continue;
+      if (!rule.isActive) continue;
       const childCategory = categoryById.get(rule.categoryId);
       if (!childCategory) continue;
       const parentIds = childCategory.parentIds ?? [];
@@ -577,7 +577,7 @@ export const getPillarBubbleView = query({
       Array<{ categoryId: Id<"finance_categories">; pillar: FinancePillar }>
     >();
     for (const rule of sharedRulesToRender) {
-      if (rule.isDeleted || !rule.isActive) continue;
+      if (!rule.isActive) continue;
       const info = sharedChildToParent.get(rule.categoryId);
       if (!info) continue;
       const list = sharedChildKeysByParent.get(info.parentId) ?? [];
@@ -677,7 +677,6 @@ async function loadActiveRules(
   const all = await q.take(MAX_SCAN);
   return all.filter(
     (r: Doc<"finance_budget_rules">) =>
-      !r.isDeleted &&
       r.isActive &&
       (r.budgetId === undefined || r.budgetId === budgetId) &&
       (r.userId === userId || (r.categoryId !== undefined && visibleCategorySet.has(r.categoryId))),
@@ -691,7 +690,7 @@ async function getActiveBudgetIdInternal(
   const user = await ctx.db.get(userId);
   if (!user || !user.activeBudgetId) return null;
   const budget = await ctx.db.get(user.activeBudgetId);
-  if (!budget || budget.isDeleted) return null;
+  if (!budget) return null;
   if (budget.userId !== userId) return null;
   return budget._id;
 }
@@ -712,7 +711,6 @@ async function loadActiveGoals(
   const all = await ctx.db.query("finance_goals").take(MAX_SCAN);
   return all.filter(
     (g: Doc<"finance_goals">) =>
-      !g.isDeleted &&
       g.isActive &&
       (g.userId === userId || (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId))),
   );
@@ -763,7 +761,6 @@ async function loadAccounts(
   const all = await ctx.db.query("finance_accounts").take(MAX_SCAN);
   return all.filter(
     (a: Doc<"finance_accounts">) =>
-      !a.isDeleted &&
       a.userId === userId,
   );
 }
@@ -787,7 +784,6 @@ async function loadCategories(
   const all = await ctx.db.query("finance_categories").take(MAX_SCAN);
   return all.filter(
     (c: Doc<"finance_categories">) =>
-      !c.isDeleted &&
       (c.userId === userId || visibleCategorySet.has(c._id)),
   );
 }
@@ -809,7 +805,6 @@ async function loadRecurring(
   const all = await ctx.db.query("finance_recurring").take(MAX_SCAN);
   return all.filter(
     (r: Doc<"finance_recurring">) =>
-      !r.isDeleted &&
       r.isActive &&
       (r.userId === userId || visibleAccountSet.has(r.accountId)),
   );

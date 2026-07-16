@@ -182,7 +182,7 @@ export const paginatedListTransactions = query({
       .withIndex("by_user_time", (q) => q.eq("userId", userId))
       .order("desc")
       .paginate(args.paginationOpts);
-    const parents = result.page.filter((row) => !row.deletedAt);
+    const parents = result.page;
     const itemsByParent = await batchLoadSplitItems(ctx, parents.filter((r) => r.isSplit).map((r) => r._id));
     const lines = expandSplits(parents, itemsByParent);
     return {
@@ -469,7 +469,6 @@ export const listTransactionsPage = query({
     // using strict lexicographic comparison on the composite key.
     const pageDocs: Doc<"finance_transactions">[] = [];
     for (const doc of rawDocs) {
-      if (doc.deletedAt) continue;
       if (cursor) {
         if (doc.occurredAt > cursor.occurredAt) continue;
         if (doc.occurredAt === cursor.occurredAt && doc._id.localeCompare(cursor.id) >= 0) continue;

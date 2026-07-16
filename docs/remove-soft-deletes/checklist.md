@@ -1,22 +1,23 @@
 # Purge Finance Soft-Deletes — Progress Checklist
 
-## Commit 1 — Schema (Phases 1 + 2)
+## Commit 1 — Schema (Phases 1 + 2) ✅
 
-- [ ] `convex/schema.ts`: Remove `deletedAt` from `finance_transactions`
-- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_accounts`
-- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_categories`
-- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_recurring`
-- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_loans`
-- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_savings`
-- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_stores`
-- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_goals`
-- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_budgets`
-- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_budget_rules`
-- [ ] `convex/schema.ts`: Handle `isActive` on `finance_recurring` / `finance_goals`
-- [ ] `convex/schema.ts`: Rename indexes (8 changes)
-- [ ] `lib/db/schema/finance.ts`: Remove columns from all 10 tables
-- [ ] Run `npx drizzle-kit generate` + update migration index
-- [ ] Run `npx convex codegen`
+- [x] `convex/schema.ts`: Remove `deletedAt` from `finance_transactions`
+- [x] `convex/schema.ts`: Remove `isDeleted` from `finance_accounts`
+- [x] `convex/schema.ts`: Remove `isDeleted` from `finance_categories`
+- [x] `convex/schema.ts`: Remove `isDeleted` from `finance_recurring`
+- [x] `convex/schema.ts`: Remove `isDeleted` from `finance_loans`
+- [x] `convex/schema.ts`: Remove `isDeleted` from `finance_savings`
+- [x] `convex/schema.ts`: Remove `isDeleted` from `finance_stores`
+- [x] `convex/schema.ts`: Remove `isDeleted` from `finance_goals`
+- [x] `convex/schema.ts`: Remove `isDeleted` from `finance_budgets`
+- [x] `convex/schema.ts`: Remove `isDeleted` from `finance_budget_rules`
+- [x] `convex/schema.ts`: `isActive` preserved as required `v.boolean()` (feature toggle, not soft-delete)
+- [x] `convex/schema.ts`: Rename indexes: `by_userId_isDeleted`→`by_userId`, `by_accountId_isDeleted`→`by_accountId` (7 renames)
+- [x] `lib/db/schema/finance.ts`: Remove `isDeleted` from 9 tables + `deletedAt` from `financeTransactions`
+- [x] Run `npx drizzle-kit generate` — created `0006_parched_lucky_pierre.sql`
+- [x] Update migrations `index.ts`
+- [x] Run `npx convex codegen`
 
 ## Commit 2 — Convex Backend: Core Entities
 

@@ -26,7 +26,6 @@ describe("finance/budgets: listBudgets", () => {
       ctx.db.insert("finance_budgets", {
         userId,
         name: "Vacaciones",
-        isDeleted: false,
         createdAt: 200,
         updatedAt: 200,
       }),
@@ -35,7 +34,6 @@ describe("finance/budgets: listBudgets", () => {
       ctx.db.insert("finance_budgets", {
         userId,
         name: "Mi presupuesto",
-        isDeleted: false,
         createdAt: 100,
         updatedAt: 100,
       }),
@@ -44,7 +42,6 @@ describe("finance/budgets: listBudgets", () => {
       ctx.db.insert("finance_budgets", {
         userId,
         name: "Archivado",
-        isDeleted: true,
         createdAt: 50,
         updatedAt: 50,
       }),
@@ -76,7 +73,6 @@ describe("finance/budgets: listBudgets", () => {
       ctx.db.insert("finance_budgets", {
         userId: alice,
         name: "Alice's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -85,7 +81,6 @@ describe("finance/budgets: listBudgets", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -121,7 +116,6 @@ describe("finance/budgets: getActiveBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId,
         name: "Mi presupuesto",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -142,7 +136,6 @@ describe("finance/budgets: getActiveBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId,
         name: "Archived",
-        isDeleted: true,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -164,7 +157,6 @@ describe("finance/budgets: getActiveBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -192,7 +184,6 @@ describe("finance/budgets: createBudget", () => {
     expect(rows[0]._id).toBe(id);
     expect(rows[0].userId).toBe(userId);
     expect(rows[0].name).toBe("Mi presupuesto");
-    expect(rows[0].isDeleted).toBe(false);
   });
 
   it("trims whitespace from the name", async () => {
@@ -244,7 +235,6 @@ describe("finance/budgets: createBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId,
         name: "First",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -285,7 +275,6 @@ describe("finance/budgets: updateBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -348,7 +337,6 @@ describe("finance/budgets: archiveBudget", () => {
       ctx.db.insert("finance_categories", {
         userId,
         name: "Cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -367,7 +355,6 @@ describe("finance/budgets: archiveBudget", () => {
         amount: 50,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -386,7 +373,6 @@ describe("finance/budgets: archiveBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -440,7 +426,6 @@ describe("finance/budgets: setActiveBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -477,7 +462,6 @@ describe("finance/budgets: getBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -527,7 +511,6 @@ describe("finance/budgets: devWipeAllFinanceData", () => {
       ctx.db.insert("finance_categories", {
         userId,
         name: "Cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -542,7 +525,6 @@ describe("finance/budgets: devWipeAllFinanceData", () => {
         amount: 10,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),

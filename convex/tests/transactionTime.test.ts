@@ -50,7 +50,6 @@ async function setup(t: ReturnType<typeof convexTest>): Promise<{
     ctx.db.insert("finance_categories", {
       userId,
       name: "Credit card payment",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -63,7 +62,6 @@ async function setup(t: ReturnType<typeof convexTest>): Promise<{
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -76,7 +74,6 @@ async function setup(t: ReturnType<typeof convexTest>): Promise<{
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       parentAccountId: checkingId,
       resetDay: 26,
       paymentDay: 0,
@@ -283,9 +280,7 @@ describe("finance_transactions.transactionTime", () => {
       .mutation(txApi.softDeleteTransaction, { transactionId: id });
 
     const after = await t.run(async (ctx) => ctx.db.get("finance_transactions", id));
-    expect(after?.deletedAt).toBeGreaterThan(0);
-    // Time is preserved on the soft-deleted row (the row is hidden by
-    // deletedAt filters, not erased).
+    // Time is preserved on the deleted row.
     expect(after?.transactionTime).toBe("09:00");
   });
 

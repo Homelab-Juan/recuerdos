@@ -95,7 +95,7 @@ export const processRecurringDueDates = internalMutation({
     const dayKey = toDayKey(today);
 
     const allRecurring = await ctx.db.query("finance_recurring").take(500);
-    const activeRecurring = allRecurring.filter((r) => !r.isDeleted && r.isActive);
+    const activeRecurring = allRecurring.filter((r) => r.isActive);
 
     let created = 0;
     let firstInstallmentsCreated = 0;
@@ -128,11 +128,8 @@ export const processRecurringDueDates = internalMutation({
                .gte("dayKey", `${dayKey.slice(0, 7)}-01`)
                .lte("dayKey", `${dayKey.slice(0, 7)}-31`))
             .collect();
-      // Skip only if a non-deleted transaction exists — soft-deleted
-      // ones are treated as removed so the cron re-creates the slot
-      // (e.g. user deletes a manual pre-emptive tx → cron should
-      // still fire).
-      if (existing.some((tx) => tx.deletedAt === undefined)) continue;
+      // Skip if a transaction already exists for this recurring.
+      if (existing.length > 0) continue;
 
       // ── Orphan adoption for monthly+ frequencies ──────────────
       // If no non-deleted transaction with this recurringId exists,
@@ -151,7 +148,6 @@ export const processRecurringDueDates = internalMutation({
           (tx) =>
             tx.categoryId === r.categoryId &&
             tx.userId === r.userId &&
-            tx.deletedAt === undefined &&
             tx.recurringId === undefined,
         );
         if (orphan) {
@@ -181,7 +177,7 @@ export const processRecurringDueDates = internalMutation({
             .query("finance_transactions")
             .withIndex("by_recurringId", (q) => q.eq("recurringId", r._id))
             .take(1);
-          const hasPriorTx = priorRealTx.some((tx) => tx.deletedAt === undefined);
+          const hasPriorTx = priorRealTx.length > 0;
           if (hasPriorTx) {
             await ctx.db.patch(loan._id, {
               firstInstallmentConsumedAt: now,
@@ -210,7 +206,6 @@ export const processRecurringDueDates = internalMutation({
         dayKey,
         occurredAt: now,
         source: "auto",
-        deletedAt: undefined,
         createdAt: now,
         updatedAt: now,
       });

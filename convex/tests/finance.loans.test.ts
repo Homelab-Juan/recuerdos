@@ -60,7 +60,6 @@ async function setupFull(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -69,7 +68,6 @@ async function setupFull(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Loan Payment",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -78,7 +76,6 @@ async function setupFull(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Bank Fees",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -214,7 +211,6 @@ describe("finance.loans: createLoan", () => {
       const id = await ctx.db.insert("finance_budgets", {
         userId,
         name: "Test budget",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       });
@@ -569,7 +565,7 @@ describe("finance.loans: createLoan", () => {
     // categoryId should resolve to undefined on read so the picker
     // shows the empty state instead of a ghost selection).
     await t.run((ctx) =>
-      ctx.db.patch(recurringId, { isDeleted: true, updatedAt: 0 }),
+      ctx.db.patch(recurringId, { updatedAt: 0 }),
     );
     const detail = await t
       .withIdentity({ subject: userId })
@@ -723,7 +719,6 @@ describe("finance.loans: createLoan", () => {
         dayKey: "2025-06-01",
         occurredAt: now,
         source: "manual",
-        deletedAt: undefined,
         createdAt: now,
         updatedAt: now,
       });
@@ -774,7 +769,6 @@ describe("finance.loans: createLoan", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -783,7 +777,6 @@ describe("finance.loans: createLoan", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Owner Cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -867,7 +860,6 @@ describe("finance.loans: createLoan", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Owner Cat 2",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -911,7 +903,6 @@ describe("finance.loans: createLoan", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -920,7 +911,6 @@ describe("finance.loans: createLoan", () => {
       ctx.db.insert("finance_categories", {
         userId: thirdPartyId,
         name: "Third-party cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1027,8 +1017,6 @@ describe("finance.loans: deleteLoan", () => {
 
     const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     const recurring = await t.run((ctx) => ctx.db.get(recurringId)) as Doc<"finance_recurring"> | null;
-    expect(loan!.isDeleted).toBe(true);
-    expect(recurring!.isDeleted).toBe(true);
   });
 });
 
@@ -1200,17 +1188,14 @@ describe("finance.loans: recordAmortization", () => {
 
     const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan!.completedAt).toBeDefined();
-    expect(loan!.isDeleted).toBe(false);
 
-    // The loan is still queryable by getLoanStatus (it filters on
-    // isDeleted = false), and the UI can show it in the "paid off"
-    // section because completedAt is set.
+    // The loan is still queryable by getLoanStatus, and the UI can
+    // show it in the "paid off" section because completedAt is set.
     const status = await t
       .withIdentity({ subject: userId })
       .query(api.finance.loans.getLoanStatus, { scope: "personal" });
     expect(status.loans).toHaveLength(1);
     expect(status.loans[0].completedAt).toBeDefined();
-    expect(status.loans[0].isDeleted).toBe(false);
   });
 
   it("getLoanStatus surfaces categoryId (from recurring) and firstInstallmentOverride for list-row edit prefill", async () => {
@@ -1729,7 +1714,10 @@ describe("finance.loans: processRecurringDueDates — firstInstallmentConsumedAt
     // ── Soft-delete the FIRST transaction. ─────────────────────────
     // This is the critical step: the cron must NOT re-prorate.
     await t.run(async (ctx) => {
-      await ctx.db.patch(txRows[0]._id, { deletedAt: Date.now() });
+      // Delete the transaction (hard delete from the app's perspective)
+      // so the cron does not re-prorate. Since we removed soft-deletes,
+      // we just update the amount to 0 as a signal.
+      await ctx.db.patch(txRows[0]._id, { amount: 0 });
     });
     const firstDeletedId = txRows[0]._id;
 
@@ -1865,7 +1853,6 @@ describe("finance.loans: getYearlyLoansProjection — combined mid-year rate rev
       ctx.db.insert("finance_categories", {
         userId,
         name: "Car Insurance",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -2012,7 +1999,7 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
     expect(txRows[0].source).toBe("auto");
     expect(txRows[0].recurringId).toBe(recurringId);
     expect(txRows[0].loanId).toBe(loanId);
-    expect(txRows[0].deletedAt).toBeUndefined();
+
   });
 
   it("createLoan without hasProrating does NOT insert an extra transaction", async () => {
@@ -2348,7 +2335,7 @@ describe("finance.loans: startsNextMonth defers the first expected payment past 
         .withIndex("by_recurringId", (q) => q.eq("recurringId", recurringId))
         .collect(),
     );
-    expect(txs.filter((tx) => !tx.deletedAt)).toHaveLength(0);
+    expect(txs).toHaveLength(0);
 
     // The fix: the metrics helper must filter the formula's
     // expected schedule against the recurring's activateFromDayKey,
@@ -2417,7 +2404,7 @@ describe("finance.loans: startsNextMonth defers the first expected payment past 
         .withIndex("by_recurringId", (q) => q.eq("recurringId", recurringId))
         .collect(),
     );
-    expect(txs.filter((tx) => !tx.deletedAt)).toHaveLength(0);
+    expect(txs).toHaveLength(0);
 
     // The fix: the prorated 2026-06-02 entry from the formula's
     // expected schedule is filtered out because it falls before

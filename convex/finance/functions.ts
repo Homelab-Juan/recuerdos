@@ -24,17 +24,17 @@ triggers.register("finance_transactions", async (ctx, change) => {
   const accountTypeMap = new Map<Id<"finance_accounts">, "checking" | "savings" | "investment" | "credit">();
   for (const accountId of affectedAccountIds) {
     const account = await ctx.db.get(accountId);
-    if (account && !account.isDeleted) {
+    if (account ) {
       accountTypeMap.set(accountId, account.type);
     }
   }
 
   // ── 1. Update finance_account_balances (existing behavior) ────────────
   for (const accountId of affectedAccountIds) {
-    const before = (oldDoc && !oldDoc.deletedAt)
+    const before = oldDoc
       ? movementForAccount(oldDoc.amount, oldDoc.kind, accountId, oldDoc.accountId, oldDoc.toAccountId)
       : 0;
-    const after = (newDoc && !newDoc.deletedAt)
+    const after = newDoc
       ? movementForAccount(newDoc.amount, newDoc.kind, accountId, newDoc.accountId, newDoc.toAccountId)
       : 0;
     const delta = after - before;
