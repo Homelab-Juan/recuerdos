@@ -258,9 +258,7 @@ export const deleteCategory = mutation({
       throw new ConvexError({ code: "finance_category_has_subcategories" });
     }
 
-    await ctx.db.patch(category._id, {
-      updatedAt: Date.now(),
-    });
+    await ctx.db.delete(category._id);
 
     return { ok: true };
   },

@@ -355,9 +355,8 @@ function userIdFor(f: Fixture, actor: Actor): Id<"users"> {
 // ─────────────────────────────────────────────────────────────
 
 describe("Account", () => {
-  const ops = ["updateAccount", "deleteAccount"] as const;
-  for (const op of ops) {
-    const rows = zeroFkMatrix("Account", op);
+  describe("updateAccount", () => {
+    const rows = zeroFkMatrix("Account", "updateAccount");
     it.each(rows)("$name", async (row) => {
       const f = await createFixture();
       const caller = asUser(f.t, userIdFor(f, row.actor));
@@ -365,16 +364,10 @@ describe("Account", () => {
       const accId = accountFor(f, row.entityCreator);
 
       const call = async () => {
-        if (op === "updateAccount") {
-          await caller.mutation(api.finance.accounts.updateAccount, {
-            accountId: accId,
-            name: "Updated",
-          });
-        } else {
-          await caller.mutation(api.finance.accounts.deleteAccount, {
-            accountId: accId,
-          });
-        }
+        await caller.mutation(api.finance.accounts.updateAccount, {
+          accountId: accId,
+          name: "Updated",
+        });
       };
 
       if (row.expectSuccess) {
@@ -383,7 +376,44 @@ describe("Account", () => {
         await expect(call()).rejects.toThrow();
       }
     });
-  }
+  });
+
+  describe("deleteAccount", () => {
+    // Only the owner can delete an account. Build a matrix where
+    // expectSuccess = true only when actor === entityCreator.
+    const rows: TestRow[] = [];
+    for (const ec of ["A", "B"] as Actor[]) {
+      for (const a of ["A", "B", "C"] as Actor[]) {
+        const expected = a === ec;
+        rows.push({
+          name: `Account.deleteAccount: created by ${ec}, acted by ${a} → ${
+            expected ? "succeeds (owner)" : "denied"
+          }`,
+          entityCreator: ec,
+          actor: a,
+          expectSuccess: expected,
+        });
+      }
+    }
+
+    it.each(rows)("$name", async (row) => {
+      const f = await createFixture();
+      const caller = asUser(f.t, userIdFor(f, row.actor));
+      const accId = accountFor(f, row.entityCreator);
+
+      const call = async () => {
+        await caller.mutation(api.finance.accounts.deleteAccount, {
+          accountId: accId,
+        });
+      };
+
+      if (row.expectSuccess) {
+        await expect(call()).resolves.not.toThrow();
+      } else {
+        await expect(call()).rejects.toThrow();
+      }
+    });
+  });
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -505,7 +535,7 @@ describe("Transaction", () => {
   });
 
   // updateTransaction + softDeleteTransaction are zero-FK (operate on existing tx)
-  for (const op of ["updateTransaction", "softDeleteTransaction"] as const) {
+  for (const op of ["updateTransaction", "deleteTransaction"] as const) {
     const rows = zeroFkMatrix("Transaction", op);
     it.each(rows)("$name", async (row) => {
       const f = await createFixture();
@@ -537,7 +567,7 @@ describe("Transaction", () => {
           );
         } else {
           await caller.mutation(
-            api.finance.updateTransaction.softDeleteTransaction,
+            api.finance.updateTransaction.deleteTransaction,
             { transactionId: txId },
           );
         }

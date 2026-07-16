@@ -12,7 +12,7 @@ export { createLoan, deleteLoan, getLoanDetail, getLoanStatus, getYearlyLoansPro
 export { createRecurring, deleteRecurring, getRecurringYearProjection, listRecurring, updateRecurring } from "./recurring";
 export { createSavingGoal, listSavingsStatus } from "./savings";
 export { createStore, deleteStore, listStores, updateStore } from "./stores";
-export { createTransaction, listTransactions, softDeleteTransaction, updateTransaction } from "./transactions";
+export { createTransaction, listTransactions, deleteTransaction, updateTransaction } from "./transactions";
 
 // Goal-oriented engine (PR 1-3): pillar bubble view, goal math helpers.
 export { getPillarBubbleView } from "./budgetEngine";

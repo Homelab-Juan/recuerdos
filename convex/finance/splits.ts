@@ -368,15 +368,12 @@ export const unSplitTransaction = mutation({
   },
 });
 
-export const softDeleteSplitTransaction = mutation({
+export const deleteSplitTransaction = mutation({
   args: { transactionId: v.id("finance_transactions") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
 
     const parent = await loadParentOrThrow(ctx, args.transactionId);
-    if (parent.kind === "initial_balance") {
-      throw new Error("No se puede eliminar el saldo inicial, solo modificarlo");
-    }
 
     const accountAccess = parent.accountId
       ? await requireAccessibleAccount(ctx, userId, parent.accountId)
@@ -385,14 +382,13 @@ export const softDeleteSplitTransaction = mutation({
       throw new Error("Movimiento no encontrado");
     }
 
-    const now = Date.now();
     if (parent.isSplit === true) {
       const children = await loadExistingSplitItems(ctx, parent._id);
       for (const child of children) {
         await ctx.db.delete(child._id);
       }
     }
-    await ctx.db.patch(parent._id, { updatedAt: now });
+    await ctx.db.delete(parent._id);
     return { ok: true as const };
   },
 });

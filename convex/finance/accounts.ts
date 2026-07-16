@@ -359,11 +359,20 @@ export const deleteAccount = mutation({
     const userId = await requireAuth(ctx);
     const { account } = await requireAccessibleAccount(ctx, userId, args.accountId);
 
-    const now = Date.now();
+    // Only the owner can delete an account.
+    if (account.userId !== userId) {
+      throw new ConvexError({ code: "not_found" });
+    }
 
-    await ctx.db.patch(account._id, {
-      updatedAt: now,
-    });
+    // Cascade delete: balance ledger entries, then transactions (with
+    // their split items), then the account itself.
+    const balanceLedger = await ctx.db
+      .query("finance_account_balances")
+      .withIndex("by_account", (q) => q.eq("accountId", args.accountId))
+      .unique();
+    if (balanceLedger) {
+      await ctx.db.delete(balanceLedger._id);
+    }
 
     const transactions = await ctx.db
       .query("finance_transactions")
@@ -371,8 +380,18 @@ export const deleteAccount = mutation({
       .collect();
 
     for (const tx of transactions) {
-      await ctx.db.patch(tx._id, { updatedAt: now });
+      // Hard-delete split items first.
+      const splitItems = await ctx.db
+        .query("finance_split_items")
+        .withIndex("by_transaction_order", (q) => q.eq("transactionId", tx._id))
+        .collect();
+      for (const item of splitItems) {
+        await ctx.db.delete(item._id);
+      }
+      await ctx.db.delete(tx._id);
     }
+
+    await ctx.db.delete(account._id);
 
     return { ok: true };
   },

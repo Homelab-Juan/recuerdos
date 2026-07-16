@@ -138,9 +138,7 @@ export const deleteStore = mutation({
     const userId = await requireAuth(ctx);
     const store = await requireAccessibleStore(ctx, userId, args.storeId);
 
-    await ctx.db.patch(store._id, {
-      updatedAt: Date.now(),
-    });
+    await ctx.db.delete(store._id);
 
     return { ok: true };
   },

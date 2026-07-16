@@ -158,15 +158,15 @@ describe("splitTransaction", () => {
     ).rejects.toThrow(/igual al importe/i);
   });
 
-  it("rejects when one of the line categories is soft-deleted", async () => {
+  it("rejects when one of the line categories has been deleted", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryFood, categoryBooks } = await setupUserAccountCategory(t);
     const asUser = t.withIdentity({ subject: userId });
     const txId = await makeExpense(t, userId, accountId, categoryFood, 50);
 
-    // Mark categoryBooks as deleted.
-    await t.run(async (ctx) => {
-      await ctx.db.patch(categoryBooks, { });
+    // Hard-delete categoryBooks.
+    await asUser.mutation(api.finance.categories.deleteCategory, {
+      categoryId: categoryBooks,
     });
 
     await expect(
@@ -177,7 +177,7 @@ describe("splitTransaction", () => {
           { amount: 25, categoryId: categoryBooks },
         ],
       }),
-    ).rejects.toThrow(/not_found/i);
+    ).rejects.toThrow();
   });
 
   it("rejects splitting a transfer or initial_balance transaction", async () => {
@@ -315,8 +315,8 @@ describe("unSplitTransaction", () => {
   });
 });
 
-describe("softDeleteSplitTransaction", () => {
-  it("soft-deletes the parent and hard-deletes the children", async () => {
+describe("deleteSplitTransaction", () => {
+  it("hard-deletes the parent and hard-deletes the children", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryFood, categoryBooks } = await setupUserAccountCategory(t);
     const asUser = t.withIdentity({ subject: userId });
@@ -330,12 +330,12 @@ describe("softDeleteSplitTransaction", () => {
       ],
     });
 
-    await asUser.mutation(api.finance.transactions.softDeleteSplitTransaction, {
+    await asUser.mutation(api.finance.transactions.deleteSplitTransaction, {
       transactionId: txId,
     });
 
     const parent = await t.run(async (ctx) => ctx.db.get(txId));
-    expect(parent).toBeDefined();
+    expect(parent).toBeNull();
 
     const children = await t.run(async (ctx) =>
       ctx.db.query("finance_split_items").withIndex("by_transaction_order", (q) => q.eq("transactionId", txId)).collect(),

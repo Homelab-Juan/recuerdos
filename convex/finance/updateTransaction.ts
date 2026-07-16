@@ -226,14 +226,12 @@ export const updateTransaction = mutation({
   },
 });
 
-export const softDeleteTransaction = mutation({
+export const deleteTransaction = mutation({
   args: { transactionId: v.id("finance_transactions") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
         const tx = await ctx.db.get(args.transactionId);
     if (!tx) throw new Error("Movimiento no encontrada");
-
-    if (tx.kind === "initial_balance") throw new Error("No se puede eliminar el saldo inicial, solo modificarlo");
 
     const accountAccess = tx.accountId
       ? await requireAccessibleAccount(ctx, userId, tx.accountId)
@@ -243,8 +241,8 @@ export const softDeleteTransaction = mutation({
     }
 
     // If the parent is a split (`isSplit: true`), hard-delete the
-    // children in the same transaction. The parent is then
-    // soft-deleted so it does not show up in any list. The combined
+    // children in the same transaction. The parent is then also
+    // hard-deleted so it does not show up in any list. The combined
     // effect is "the transaction and its split lines are gone".
     if (tx.isSplit === true) {
       const children = await ctx.db
@@ -256,13 +254,13 @@ export const softDeleteTransaction = mutation({
       }
     }
 
-    await ctx.db.patch(tx._id, { updatedAt: Date.now() });
+    await ctx.db.delete(tx._id);
 
     // Credit-card billing cycle hook. Reverse the contribution. The
     // helper handles all three branches (current open cycle, reopen
     // of a closed cycle, or no-op for transactions not in any cycle).
-    // Atomic with the soft-delete above: a failure rolls back the
-    // soft-delete too. No-op for non-credit accounts.
+    // Atomic with the delete above: a failure rolls back the delete
+    // too. No-op for non-credit accounts.
     await applyTransactionToCreditCardCycle(
       ctx,
       {
