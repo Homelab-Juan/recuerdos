@@ -77,7 +77,7 @@ export function useRoutines() {
 
   const handleDelete = useCallback(() => {
     if (!selectedRoutine) return;
-    routineRepository.softDelete(selectedRoutine.id).then(() => load());
+    routineRepository.delete(selectedRoutine.id).then(() => load());
   }, [selectedRoutine, load]);
 
   const handleAddExercise = useCallback(async (values: {

@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, gte, sql } from 'drizzle-orm'
+import { eq, and, desc, asc, gte } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { healthEvents } from '@/lib/db/schema'
 import type { HealthEvent, TrackerType } from '@/lib/types/health'
@@ -19,7 +19,6 @@ function drizzleRowToEvent(row: typeof healthEvents.$inferSelect): HealthEvent {
     cycleLength: row.cycleLength ?? undefined,
     data: row.data as HealthEvent['data'],
     source: row.source ?? undefined,
-    deletedAt: row.deletedAt ?? undefined,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -32,10 +31,9 @@ export interface EventListOptions {
 
 async function listByTracker(userId: string, trackerId: string, opts?: EventListOptions): Promise<HealthEvent[]> {
   const db = await getDb()
-  const conditions: (ReturnType<typeof eq> | ReturnType<typeof gte> | ReturnType<typeof sql>)[] = [
+  const conditions: (ReturnType<typeof eq> | ReturnType<typeof gte>)[] = [
     eq(healthEvents.userId, userId),
     eq(healthEvents.trackerId, trackerId),
-    sql`${healthEvents.deletedAt} is null`,
   ]
 
   if (opts?.since) {
@@ -61,7 +59,6 @@ async function listByDay(userId: string, dayKey: string): Promise<HealthEvent[]>
     .where(and(
       eq(healthEvents.userId, userId),
       eq(healthEvents.dayKey, dayKey),
-      sql`${healthEvents.deletedAt} is null`,
     ))
     .orderBy(asc(healthEvents.occurredAt))
     .all()
@@ -77,7 +74,6 @@ async function listByParent(userId: string, parentEventId: string): Promise<Heal
     .where(and(
       eq(healthEvents.userId, userId),
       eq(healthEvents.parentEventId, parentEventId),
-      sql`${healthEvents.deletedAt} is null`,
     ))
     .orderBy(asc(healthEvents.cycleDay ?? 999))
     .all()
@@ -172,9 +168,8 @@ async function update(id: string, patch: Partial<Pick<HealthEvent, 'data' | 'cyc
   return { data: updated, queued: true }
 }
 
-async function softDelete(id: string): Promise<WriteResult<HealthEvent>> {
+async function deleteEvent(id: string): Promise<WriteResult<HealthEvent>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -187,20 +182,17 @@ async function softDelete(id: string): Promise<WriteResult<HealthEvent>> {
   }
 
   await db
-    .update(healthEvents)
-    .set({ deletedAt: now, updatedAt: now })
+    .delete(healthEvents)
     .where(eq(healthEvents.id, id))
-
-  const deleted = drizzleRowToEvent({ ...existing, deletedAt: now, updatedAt: now })
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'health_events',
     recordId: existing.convexId ?? existing.id,
-    payload: { id: existing.convexId ?? existing.id, deletedAt: now },
+    payload: { id: existing.convexId ?? existing.id },
   })
 
-  return { data: deleted, queued: true }
+  return { data: drizzleRowToEvent(existing), queued: true }
 }
 
 export const eventRepository = {
@@ -210,5 +202,5 @@ export const eventRepository = {
   getById,
   create,
   update,
-  softDelete,
+  delete: deleteEvent,
 }

@@ -1,4 +1,4 @@
-import { eq, and, asc, desc, sql } from 'drizzle-orm'
+import { eq, and, asc, desc, isNull } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { healthTrackers, healthEvents, healthTrackerItems } from '@/lib/db/schema'
 import type { HealthTracker, HealthEvent, HealthTrackerItem, TrackerType } from '@/lib/types/health'
@@ -35,7 +35,6 @@ function drizzleRowToEvent(row: typeof healthEvents.$inferSelect): HealthEvent {
     cycleLength: row.cycleLength ?? undefined,
     data: row.data as HealthEvent['data'],
     source: row.source ?? undefined,
-    deletedAt: row.deletedAt ?? undefined,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -211,7 +210,6 @@ export async function getDashboardData(userId: string, dayKey: string): Promise<
     .where(and(
       eq(healthEvents.userId, userId),
       eq(healthEvents.dayKey, dayKey),
-      sql`${healthEvents.deletedAt} is null`,
     ))
     .all()
 
@@ -223,8 +221,7 @@ export async function getDashboardData(userId: string, dayKey: string): Promise<
     .where(and(
       eq(healthEvents.userId, userId),
       eq(healthEvents.trackerType, 'medication'),
-      sql`${healthEvents.parentEventId} is null`,
-      sql`${healthEvents.deletedAt} is null`,
+      isNull(healthEvents.parentEventId),
     ))
     .orderBy(desc(healthEvents.occurredAt))
     .limit(1)

@@ -13,8 +13,6 @@ function drizzleRowToRoutine(row: typeof fitnessRoutines.$inferSelect): Routine 
     userId: row.userId as Routine['userId'],
     name: row.name,
     exercises: (row.exercises ?? []) as ExerciseRef[],
-    isDeleted: row.isDeleted,
-    deletedAt: row.deletedAt ?? undefined,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -43,7 +41,6 @@ async function rebuildRoutineExercises(
     .all()
 
   const refs = rows
-    .filter(e => !e.deletedAt)
     .sort((a, b) => a.order - b.order)
     .map(exerciseRowToRef)
 
@@ -60,7 +57,7 @@ async function list(userId: string): Promise<Routine[]> {
   const rows = await db
     .select()
     .from(fitnessRoutines)
-    .where(and(eq(fitnessRoutines.userId, userId), eq(fitnessRoutines.isDeleted, false)))
+    .where(eq(fitnessRoutines.userId, userId))
     .all()
 
   return rows.map(drizzleRowToRoutine)
@@ -88,7 +85,6 @@ async function create(data: Pick<Routine, 'userId' | 'name'> & { exercises?: Exe
     userId: data.userId,
     name: data.name,
     exercises: exercises as unknown as typeof fitnessRoutines.$inferInsert['exercises'],
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
     convexId: recordId,
@@ -118,7 +114,6 @@ async function create(data: Pick<Routine, 'userId' | 'name'> & { exercises?: Exe
     userId: data.userId,
     name: data.name,
     exercises,
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
   }
@@ -165,9 +160,8 @@ async function update(
   return { data: updated, queued: true }
 }
 
-async function softDelete(id: RoutineId): Promise<WriteResult<Routine>> {
+async function deleteRoutine(id: RoutineId): Promise<WriteResult<Routine>> {
   const db = await getDb()
-  const now = Date.now()
 
   const existing = await db
     .select()
@@ -177,24 +171,12 @@ async function softDelete(id: RoutineId): Promise<WriteResult<Routine>> {
 
   if (!existing) throw new Error(`Routine not found: ${id}`)
 
+  const previous = drizzleRowToRoutine(existing)
   const exercises = await db
     .select()
     .from(fitnessExercises)
     .where(eq(fitnessExercises.routineId, id))
     .all()
-
-  for (const ex of exercises) {
-    await db
-      .update(fitnessExercises)
-      .set({ deletedAt: now, updatedAt: now })
-      .where(eq(fitnessExercises.id, ex.id))
-    await enqueueWrite({
-      operation: 'delete',
-      tableName: 'fitness_exercises',
-      recordId: ex.convexId ?? ex.id,
-      payload: { id: ex.convexId ?? ex.id, deletedAt: now },
-    })
-  }
 
   const assignments = await db
     .select()
@@ -202,8 +184,28 @@ async function softDelete(id: RoutineId): Promise<WriteResult<Routine>> {
     .where(eq(fitnessCalendarAssignments.routineId, id))
     .all()
 
+  await db.transaction(async (tx) => {
+    for (const ex of exercises) {
+      await tx.delete(fitnessExercises).where(eq(fitnessExercises.id, ex.id))
+    }
+
+    for (const a of assignments) {
+      await tx.delete(fitnessCalendarAssignments).where(eq(fitnessCalendarAssignments.id, a.id))
+    }
+
+    await tx.delete(fitnessRoutines).where(eq(fitnessRoutines.id, id))
+  })
+
+  for (const ex of exercises) {
+    await enqueueWrite({
+      operation: 'delete',
+      tableName: 'fitness_exercises',
+      recordId: ex.convexId ?? ex.id,
+      payload: { id: ex.convexId ?? ex.id },
+    })
+  }
+
   for (const a of assignments) {
-    await db.delete(fitnessCalendarAssignments).where(eq(fitnessCalendarAssignments.id, a.id))
     await enqueueWrite({
       operation: 'delete',
       tableName: 'fitness_calendar_assignments',
@@ -212,18 +214,11 @@ async function softDelete(id: RoutineId): Promise<WriteResult<Routine>> {
     })
   }
 
-  const previous = drizzleRowToRoutine(existing)
-
-  await db
-    .update(fitnessRoutines)
-    .set({ isDeleted: true, deletedAt: now, updatedAt: now })
-    .where(eq(fitnessRoutines.id, id))
-
   await enqueueWrite({
     operation: 'delete',
     tableName: 'fitness_routines',
     recordId: existing.convexId ?? existing.id,
-    payload: { id: existing.convexId ?? existing.id, deletedAt: now },
+    payload: { id: existing.convexId ?? existing.id },
   })
 
   return { data: previous, queued: true }
@@ -238,7 +233,7 @@ async function listExercises(routineId: RoutineId): Promise<ExerciseRef[]> {
     .orderBy(asc(fitnessExercises.order))
     .all()
 
-  return rows.filter(e => !e.deletedAt).map(exerciseRowToRef)
+  return rows.map(exerciseRowToRef)
 }
 
 async function addExercise(
@@ -359,10 +354,7 @@ async function deleteExercise(exerciseId: ExerciseId): Promise<WriteResult<Routi
 
   if (!existing) throw new Error(`Exercise not found: ${exerciseId}`)
 
-  await db
-    .update(fitnessExercises)
-    .set({ deletedAt: now, updatedAt: now })
-    .where(eq(fitnessExercises.id, exerciseId))
+  await db.delete(fitnessExercises).where(eq(fitnessExercises.id, exerciseId))
 
   await rebuildRoutineExercises(db, existing.routineId!)
 
@@ -378,7 +370,7 @@ async function deleteExercise(exerciseId: ExerciseId): Promise<WriteResult<Routi
     operation: 'delete',
     tableName: 'fitness_exercises',
     recordId: existing.convexId ?? existing.id,
-    payload: { id: existing.convexId ?? existing.id, deletedAt: now },
+    payload: { id: existing.convexId ?? existing.id },
   })
 
   return { data: updated, queued: true }
@@ -436,7 +428,7 @@ export const routineRepository = {
   getById,
   create,
   update,
-  softDelete,
+  delete: deleteRoutine,
   listExercises,
   addExercise,
   updateExercise,

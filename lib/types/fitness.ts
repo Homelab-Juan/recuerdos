@@ -5,8 +5,6 @@ export interface Routine {
   userId: UserId;
   name: string;
   exercises: ExerciseRef[];
-  isDeleted: boolean;
-  deletedAt?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -65,8 +63,6 @@ export interface Workout {
   healthKitData?: Record<string, unknown>;
   userMeta?: Record<string, unknown>;
   source?: string;
-  isDeleted: boolean;
-  deletedAt?: number;
   createdAt: number;
   updatedAt: number;
 }

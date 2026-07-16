@@ -28,7 +28,6 @@ export interface HealthEvent {
   cycleLength?: number
   data: HealthEventData
   source?: string
-  deletedAt?: number
   createdAt: number
   updatedAt: number
 }
@@ -59,7 +58,6 @@ export interface HealthTrackerItem {
   attributes?: Record<string, unknown>
   tags?: string[]
   archivedAt?: number
-  deletedAt?: number
   createdAt: number
   updatedAt: number
 }

@@ -63,8 +63,6 @@ function drizzleRowToWorkout(row: typeof fitnessWorkouts.$inferSelect): Workout 
     healthKitData: row.healthKitData as Workout['healthKitData'] ?? undefined,
     userMeta: row.userMeta as Workout['userMeta'] ?? undefined,
     source: row.source ?? undefined,
-    isDeleted: row.isDeleted,
-    deletedAt: row.deletedAt ?? undefined,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -477,7 +475,6 @@ async function listWorkouts(userId: string, opts?: ListOptions): Promise<Workout
 
   const conditions = [
     eq(fitnessWorkouts.userId, userId),
-    eq(fitnessWorkouts.isDeleted, false),
   ]
 
   if (opts?.since) {
