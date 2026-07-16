@@ -31,7 +31,7 @@ export interface PullResult {
 export interface SyncProvider {
   push(changes: SyncChange[]): Promise<SyncResult>
   pull(since: number, cursor?: string): Promise<PullResult>
-  subscribe(callback: (changes: SyncChange[]) => void): () => void
+  subscribe(callback: () => void): () => void
   authenticate(token: string): Promise<void>
   isOnline(): boolean
 }

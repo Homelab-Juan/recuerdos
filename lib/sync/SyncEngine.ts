@@ -35,6 +35,7 @@ const RETRY_BACKOFF_MS = [1000, 5000, 30000]
 export class SyncEngine {
   private provider: SyncProvider
   private intervalId: ReturnType<typeof setInterval> | null = null
+  private unsubscribe?: () => void
   private isSyncingGetter: boolean = false
   private listeners = new Set<Listener>()
   private onProgress?: (info: { pulled: number; stage: string }) => void
@@ -57,9 +58,9 @@ export class SyncEngine {
       }
     }
 
-    this.provider.subscribe(async () => {
+    this.unsubscribe = this.provider.subscribe(() => {
       if (this.provider.isOnline()) {
-        await this.sync()
+        this.sync()
       }
     })
 
@@ -75,6 +76,8 @@ export class SyncEngine {
       clearInterval(this.intervalId)
       this.intervalId = null
     }
+    this.unsubscribe?.()
+    this.unsubscribe = undefined
   }
 
   /**

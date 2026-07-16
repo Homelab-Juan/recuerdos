@@ -99,8 +99,15 @@ export class ConvexSyncProvider implements SyncProvider {
     return { changes, timestamp, cursor: result.cursor, hasMore: result.hasMore }
   }
 
-  subscribe(_callback: (changes: SyncChange[]) => void): () => void {
-    return () => {}
+  subscribe(callback: () => void): () => void {
+    let wasConnected = convexClient.connectionState().isWebSocketConnected
+    return convexClient.subscribeToConnectionState((state) => {
+      const isConnected = state.isWebSocketConnected
+      if (isConnected && !wasConnected) {
+        callback()
+      }
+      wasConnected = isConnected
+    })
   }
 
   async authenticate(_token: string): Promise<void> {
