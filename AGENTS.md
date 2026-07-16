@@ -107,17 +107,30 @@ talks to Convex. Keep that chain intact.
 
 ## Convex Dev DB queries
 
+> **`npx convex dev` is always running in the background.** It watches for
+> changes to `convex/` files and automatically deploys them to the dev
+> deployment. You do **not** need to run any deploy command manually during
+> development — just save the file and `convex dev` picks it up.
+>
+> **After every change to a Convex file** (adding, renaming, or modifying a
+> function or schema), run:
+> ```bash
+> npx convex codegen
+> ```
+> This regenerates `convex/_generated/` types so the frontend `api.*` references
+> stay in sync. Do this before running TypeScript checks or tests.
+
 Query the dev deployment directly from CLI (most reliable way to debug):
 
 ```bash
 # Inline query (no auth needed — runs as admin):
-npx convex run --deployment dev --inline-query '
+npx convex run --inline-query '
   const txs = await ctx.db.query("finance_transactions").take(20);
   return txs.length;
 '
 
 # With userId filter (simulate auth):
-npx convex run --deployment dev --inline-query '
+npx convex run --inline-query '
   const userId = "k17ed979pchh074bpyya7rwpsh8199cb";
   const txs = await ctx.db.query("finance_transactions")
     .withIndex("by_user_time", (q) => q.eq("userId", userId))
@@ -126,51 +139,55 @@ npx convex run --deployment dev --inline-query '
 '
 
 # Call an exported query function (⚠️ getAuthUserId() returns null from CLI):
-npx convex run --deployment dev 'finance/listTransactions:listTransactions' '{"scope":"personal"}'
+npx convex run 'finance/listTransactions:listTransactions' '{"scope":"personal"}'
 
 # If function requires auth, write a temp debug query taking userId param:
 # 1. Create convex/finance/debugQuery.ts with query that uses the param directly
-# 2. Push + run: npx convex run --deployment dev --push '<module>:<fn>' '{"userId":"..."}'
-# 3. Delete the file after debugging
-
-# Push latest code to dev before running:
-npx convex run --deployment dev --push '<module>:<fn>' '<args>'
+# 2. Run: npx convex run '<module>:<fn>' '{"userId":"..."}'
+#    (convex dev already deployed it — no --push needed)
+# 3. Delete the file after debugging; run npx convex codegen to clean up types
 ```
 
 Key facts:
 - **Dev deployment**: `joyous-goldfinch-620` (set via `CONVEX_DEPLOYMENT=dev:joyous-goldfinch-620` in `.env.local`)
 - **Prod deployment**: `mild-echidna-341` (via `.env.prod`). **Never deploy to prod by accident.**
-- `npx convex dev` runs auto-sync (port 3210 not needed — syncs to cloud dev deployment)
-- Default `npx convex run` (no `--deployment`) targets **prod** — always add `--deployment dev`
-- `npx convex deploy` targets **prod** — use `npx convex deploy --deployment dev` for dev
-- `npx convex codegen` regenerates `convex/_generated/` types (run after renaming/adding files)
+- `npx convex dev` runs continuously, auto-syncing every `convex/` save to the cloud dev deployment. **It is always running — do not stop it.**
+- `npx convex run` (bare, no flags) targets **dev** by default
+- `npx convex run --prod` targets prod — use with caution
+- `npx convex deploy` targets **prod** (intended for CI via `CONVEX_DEPLOY_KEY`). It has **no `--deployment` flag** — use `--env-file` to select a target via env file.
 
 ## Production Safety — Convex CLI ops
 
 Accidentally running a mutation on prod can corrupt real user data. Follow these
 rules strictly when using `npx convex run` outside of normal dev work.
 
-### Defaults (dangerous)
-- `npx convex run` (no `--deployment`) targets **prod**
-- `npx convex deploy` targets **prod**
-- `npx convex run --deployment dev` targets dev
+### Defaults
 
-**Always type `--deployment dev` explicitly for non-prod work.**
-Never rely on env vars or .convex/project.json to save you.
+- `npx convex run` (bare) targets **dev** (your personal dev deployment)
+- `npx convex run --prod` or `npx convex run --deployment prod` targets **prod**
+- `npx convex deploy` targets **prod** and has **no `--deployment` flag**
+  - In CI: driven by `CONVEX_DEPLOY_KEY`
+  - Locally: use `--env-file .env.prod` to load the prod deployment config
+- `npx convex dev` targets dev (always running, always syncing)
+
+**To run against prod, you must pass `--prod` or `--deployment prod` explicitly.**
+Never rely on env vars or `.convex/project.json` to save you.
 
 ### Rules for prod mutations
 
 1. **Prefer using an existing mutation** with `--identity` flag instead of
    writing inline code. For example:
    ```bash
-   npx convex run --deployment prod --identity '{"subject":"<userId>","name":"user"}' \
+   npx convex run --prod --identity '{"subject":"<userId>","name":"user"}' \
      'finance/budgetRules:archiveBudgetRule' '{"ruleId":"<id>"}'
    ```
    Existing mutations enforce auth + ownership and prevent orphan writes.
 
-2. **Never use `--push`** with prod. The tool rejects it, but don't try to
-   work around it. Push goes through `npx convex deploy` which is a separate
-   action.
+2. **`npx convex deploy` has no `--deployment` flag.** Don't try to pass one.
+   To deploy to a specific target locally, use `--env-file`:
+   ```bash
+   npx convex deploy --env-file .env.prod
+   ```
 
 3. **Inline queries are read-only** (`ctx.db` methods available depend on the
    function type — `--inline-query` runs as a query, not a mutation). You
@@ -179,12 +196,12 @@ Never rely on env vars or .convex/project.json to save you.
 4. **Temp debug file pattern** — when a mutation doesn't exist and you must
    write one:
    - Name it `convex/<domain>/_debug<Purpose>.ts`
-   - Push + run via `--deployment dev` (never prod)
-   - For prod, write the file, push to dev, **then call it with prod's
-     deployment flag** using `npx convex run --deployment prod <module>:<fn>`
-     (no `--push`, the function must already exist in prod)
-   - **Delete the file immediately after** and run `npx convex codegen` if
-     the file was registered in the generated API
+   - Since `npx convex dev` is running, it will auto-deploy to dev immediately
+   - Run via `npx convex run '<module>:<fn>' '<args>'` (targets dev by default)
+   - For prod, run `npx convex run --prod '<module>:<fn>' '<args>'` (the function
+     must already be deployed to prod separately)
+   - **Delete the file immediately after** and run `npx convex codegen` to
+     clean up the generated API types
 
 5. **Prefer soft-delete** mutations (like `archiveBudgetRule`) over hard
    deletes. They preserve referential integrity and are easy to revert.
@@ -196,15 +213,17 @@ Never rely on env vars or .convex/project.json to save you.
 
 | Command | Targets |
 |---------|---------|
-| `npx convex run` (bare) | prod |
+| `npx convex run` (bare) | dev |
 | `npx convex run --deployment dev` | dev |
 | `npx convex run --deployment prod` | prod |
-| `npx convex run --deployment <custom>` | custom |
-| `npx convex dev` (auto-sync) | dev (per .env or project config) |
+| `npx convex run --prod` | prod |
+| `npx convex dev` (auto-sync) | dev (per `.env.local`) |
+| `npx convex deploy` | prod (no `--deployment` flag exists) |
+| `npx convex deploy --env-file .env.prod` | prod (via env file) |
 
 When in doubt, run a harmless inline query first:
 ```bash
-npx convex run --deployment prod --inline-query 'return "checking which deployment"'
+npx convex run --inline-query 'return "checking which deployment"'
 ```
 
 ## Convex Cost & Performance Rules (mandatory)
@@ -247,12 +266,17 @@ these as hard rules — violating them is a regression, not a style nit.
 Run after any change (and before considering work done):
 
 ```bash
-npx tsc --noEmit          # typecheck (authoritative)
-npm run test              # vitest (see flaky note below)
-npm run lint              # expo lint + domain-boundary check
-npm run check-domains     # boundary check only
+npx convex codegen       # ALWAYS after any convex/ file change
+npx tsc --noEmit         # typecheck (authoritative)
+npm run test             # vitest (see flaky note below)
+npm run lint             # expo lint + domain-boundary check
+npm run check-domains    # boundary check only
 ```
 
+- **After every Convex change:** run `npx convex codegen` to regenerate
+  `convex/_generated/`. Skipping this causes stale `api.*` types and broken
+  TypeScript. `npx convex dev` deploys the code automatically, but codegen
+  for the frontend types must be run manually.
 - **Test baseline:** ~1165 tests pass (a few pre-existing failures in
   `finance.dashboardQueries`, `finance.loans`, `LoanDetailScreen`, and
   `financeUnifiedBudget` are unrelated to most work). A rotating convex
@@ -717,6 +741,7 @@ If `SyncEngine` logs `push result: {"conflicts": N, "pushed": 0}`, the
 | Sync push `conflicts: N, pushed: 0` | Drizzle fields (`createdAt`, `updatedAt`, `convexId`, etc.) in payload rejected by Convex | Strip Drizzle-only fields before `ctx.db.patch()` in `applyChanges` |
 | Sync returns 0 changes after first pull | `lastPulledAt` set to `Date.now()` even when 0 changes returned, jumping timestamp to future | Only update `lastPulledAt` when `changes.length > 0` |
 | Health dashboard shows "--" for goal fields | `goalWeight` never persisted to tracker config; `estimatedGoalDayKey` hardcoded undefined | Save `goalWeight`/`desiredLossRate` in tracker config; calculate `estimatedGoalDayKey` from loss rate |
+| Stale `api.*` types after adding/renaming Convex function | `convex/_generated/` not regenerated | Run `npx convex codegen` |
 
 ### Credit account details pattern
 

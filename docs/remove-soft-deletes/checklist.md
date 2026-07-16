@@ -1,0 +1,101 @@
+# Purge Finance Soft-Deletes — Progress Checklist
+
+## Commit 1 — Schema (Phases 1 + 2)
+
+- [ ] `convex/schema.ts`: Remove `deletedAt` from `finance_transactions`
+- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_accounts`
+- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_categories`
+- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_recurring`
+- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_loans`
+- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_savings`
+- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_stores`
+- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_goals`
+- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_budgets`
+- [ ] `convex/schema.ts`: Remove `isDeleted` from `finance_budget_rules`
+- [ ] `convex/schema.ts`: Handle `isActive` on `finance_recurring` / `finance_goals`
+- [ ] `convex/schema.ts`: Rename indexes (8 changes)
+- [ ] `lib/db/schema/finance.ts`: Remove columns from all 10 tables
+- [ ] Run `npx drizzle-kit generate` + update migration index
+- [ ] Run `npx convex codegen`
+
+## Commit 2 — Convex Backend: Core Entities
+
+- [ ] `convex/finance/accounts.ts`: Index rename, remove filters, hard delete
+- [ ] `convex/finance/categories.ts`: Index rename, remove filters, hard delete, remove restoreCategory
+- [ ] `convex/finance/stores.ts`: Index rename, remove filters, hard delete
+- [ ] `convex/finance/updateTransaction.ts`: Rename to deleteTransaction, hard delete, remove initial_balance guard
+- [ ] `convex/finance/splits.ts`: Remove initial_balance delete guard
+- [ ] `convex/finance/transactions.ts` (barrel): Update export name
+- [ ] `convex/finance/listTransactions.ts`: Remove deletedAt filter
+
+## Commit 3 — Convex Backend: Loans, Recurring, Budgets, Sync
+
+- [ ] `convex/finance/loans.ts`: Index rename, remove filters, cascade delete
+- [ ] `convex/finance/recurring.ts`: Index rename, remove filters
+- [ ] `convex/finance/savings.ts`: Index rename, remove filters
+- [ ] `convex/finance/goals.ts`: Remove isDeleted filters
+- [ ] `convex/finance/financeGoals.ts`: Remove isDeleted filters
+- [ ] `convex/finance/budgets.ts`: Hard delete instead of archive
+- [ ] `convex/finance/budgetRules.ts`: Hard delete instead of archive
+- [ ] `convex/sync/index.ts`: Update applyChanges for hard deletes
+
+## Commit 4 — Convex Backend: Triggers, Helpers, Misc
+
+- [ ] `convex/finance/transactionHelpers.ts`: Clean up deletedAt refs (3 spots)
+- [ ] `convex/finance/dashboard.ts`: Remove deletedAt filters
+- [ ] `convex/finance/summaryTrigger.ts`: Remove deletedAt check
+- [ ] `convex/finance/functions.ts`: Remove deletedAt guards in trigger
+- [ ] `convex/finance/visibilityLoader.ts`: Remove isDeleted filters
+- [ ] `convex/finance/transactionEnhancements.ts`: Remove deletedAt refs
+- [ ] `convex/finance/grants.ts`: Remove isDeleted checks
+- [ ] `convex/finance/access.ts`: Remove isDeleted checks
+- [ ] `convex/finance/sharedAccess.ts`: Remove isDeleted filters
+- [ ] `convex/finance/cycleAccumulation.ts`: Remove deletedAt refs
+- [ ] `convex/authHelpers.ts`: Remove isDeleted checks
+- [ ] `convex/shared/` helpers: Remove any refs
+
+## Commit 5 — Local Repos + Sync Layer
+
+- [ ] `lib/repositories/finance/transactionRepository.ts`
+- [ ] `lib/repositories/finance/accountRepository.ts`
+- [ ] `lib/repositories/finance/categoryRepository.ts`
+- [ ] `lib/repositories/finance/storeRepository.ts`
+- [ ] `lib/repositories/finance/loanRepository.ts`
+- [ ] `lib/repositories/finance/recurringRepository.ts`
+- [ ] `lib/repositories/finance/savingsRepository.ts`
+- [ ] `lib/repositories/finance/goalRepository.ts`
+- [ ] `lib/repositories/finance/budgetRepository.ts`
+- [ ] `lib/repositories/finance/budgetRuleRepository.ts`
+- [ ] `lib/repositories/finance/triggers.ts`
+- [ ] `lib/repositories/finance/dashboardRepository.ts`
+- [ ] `lib/repositories/finance/budgetEngine.ts`
+- [ ] `lib/sync/SyncEngine.ts`: Remove deletedAt handling in applyPulledRecords
+
+## Commit 6 — Frontend
+
+- [ ] `FinanceTransactionEditorModal.tsx`: Remove initial_balance delete guard
+- [ ] `useTransactionForm.ts`: Remove initial_balance delete guard
+- [ ] `useAccountForm.ts`: Remove isDeleted reliance
+- [ ] `AccountFormModal.tsx`: Remove archive/delete toggle
+- [ ] `AccountsScreen.tsx`: Clean up delete handling
+- [ ] `CategoriesScreen.tsx`: Clean up delete handling
+- [ ] `StoresScreen.tsx`: Clean up delete handling
+- [ ] Any other `isDeleted` / `deletedAt` refs in `domains/finance/`
+
+## Commit 7 — Tests + i18n
+
+- [ ] `convex/tests/`: Update all test files that reference isDeleted/deletedAt
+- [ ] Frontend contract tests: Update assertions
+- [ ] Local repo tests: Update if any
+- [ ] `i18n/es.ts`: Remove `validation_initial_balance_delete`
+- [ ] `i18n/en.ts`: Remove `validation_initial_balance_delete`
+- [ ] Remove any other soft-delete-related i18n keys
+
+## Final Validation
+
+- [ ] `npx convex codegen`
+- [ ] `npx tsc --noEmit`
+- [ ] `npm run test`
+- [ ] `npm run lint`
+- [ ] `npm run check-domains`
+- [ ] Remove `_debugPurgeSoftDeletes.ts` and `_debugPurgeAllFinance.ts`
