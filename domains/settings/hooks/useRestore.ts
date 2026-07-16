@@ -8,7 +8,7 @@ import {
   needsRestore,
   type RestoreStage,
 } from '@/lib/sync/restoreState'
-import { getSyncEngine } from '@/lib/sync/SyncEngine'
+import { getSyncEngine, type SyncEngine } from '@/lib/sync/SyncEngine'
 
 export interface RestoreController {
   status: 'idle' | 'pending' | 'done' | 'failed'
@@ -17,16 +17,23 @@ export interface RestoreController {
   retry: () => void
 }
 
+async function waitForEngine(
+  maxRetries = 20,
+  delayMs = 250,
+): Promise<SyncEngine> {
+  for (let i = 0; i < maxRetries; i++) {
+    const engine = getSyncEngine()
+    if (engine) return engine
+    await new Promise((r) => setTimeout(r, delayMs))
+  }
+  throw new Error('SyncEngine not available')
+}
+
 async function runRestore(setStage: (s: RestoreStage) => void): Promise<void> {
   try {
     await markRestorePending()
     setStage('connecting')
-    const engine = getSyncEngine()
-    if (!engine) {
-      await markRestoreFailed()
-      setStage('failed')
-      throw new Error('SyncEngine not available')
-    }
+    const engine = await waitForEngine()
     setStage('downloading')
     await engine.pullAll(setStage)
     await markRestoreDone()

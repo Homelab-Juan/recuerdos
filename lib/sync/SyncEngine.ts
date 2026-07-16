@@ -49,7 +49,12 @@ export class SyncEngine {
 
   async start(intervalMs: number): Promise<void> {
     if (this.provider.isOnline()) {
-      await this.sync()
+      // If lastPulledAt is '0' or missing, a full restore (pullAll) will handle
+      // the initial data pull — skip the redundant sync here.
+      const shouldSkip = await this.hasNeverSynced()
+      if (!shouldSkip) {
+        await this.sync()
+      }
     }
 
     this.provider.subscribe(async () => {
@@ -69,6 +74,25 @@ export class SyncEngine {
     if (this.intervalId !== null) {
       clearInterval(this.intervalId)
       this.intervalId = null
+    }
+  }
+
+  /**
+   * True when no data has ever been synced (fresh install or DB reset).
+   * In this case start() skips its initial sync because pullAll() will
+   * handle the full pull during the restore flow.
+   */
+  private async hasNeverSynced(): Promise<boolean> {
+    try {
+      const db = await getDb()
+      const meta = await db
+        .select()
+        .from(syncMeta)
+        .where(eq(syncMeta.key, 'lastPulledAt'))
+        .get()
+      return !meta || meta.value === '0'
+    } catch {
+      return true
     }
   }
 
@@ -109,25 +133,34 @@ export class SyncEngine {
   }
 
   async pullAll(onStage?: (stage: RestoreStage) => void): Promise<void> {
-    // Reset lastPulledAt so the full sync starts from scratch.
-    const db = await getDb()
-    const existing = await db
-      .select()
-      .from(syncMeta)
-      .where(eq(syncMeta.key, 'lastPulledAt'))
-      .get()
-    if (existing) {
-      await db.update(syncMeta)
-        .set({ value: '0' })
-        .where(eq(syncMeta.key, 'lastPulledAt'))
-    } else {
-      await db.insert(syncMeta).values({ key: 'lastPulledAt', value: '0' })
+    // Wait for any in-progress sync to finish, then block new ones.
+    while (this.isSyncingGetter) {
+      await new Promise((r) => setTimeout(r, 100))
     }
+    this.setSyncing(true)
+    try {
+      // Reset lastPulledAt so the full sync starts from scratch.
+      const db = await getDb()
+      const existing = await db
+        .select()
+        .from(syncMeta)
+        .where(eq(syncMeta.key, 'lastPulledAt'))
+        .get()
+      if (existing) {
+        await db.update(syncMeta)
+          .set({ value: '0' })
+          .where(eq(syncMeta.key, 'lastPulledAt'))
+      } else {
+        await db.insert(syncMeta).values({ key: 'lastPulledAt', value: '0' })
+      }
 
-    onStage?.('downloading')
-    await this.pull()
+      onStage?.('downloading')
+      await this.pull()
 
-    onStage?.('finalizing')
+      onStage?.('finalizing')
+    } finally {
+      this.setSyncing(false)
+    }
   }
 
   async push(): Promise<void> {

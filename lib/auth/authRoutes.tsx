@@ -1,10 +1,23 @@
 import { t } from '@/i18n';
 import { useAuthState } from './useAuthState';
-import { Redirect } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isLoaded, isAuthenticated } = useAuthState();
+  const router = useRouter();
+  const redirectedRef = useRef(false);
+
+  useEffect(() => {
+    if (isLoaded && !isAuthenticated && !redirectedRef.current) {
+      redirectedRef.current = true;
+      router.replace('/auth/signin');
+    }
+    if (isAuthenticated) {
+      redirectedRef.current = false;
+    }
+  }, [isLoaded, isAuthenticated, router]);
 
   if (!isLoaded) {
     return (
@@ -13,10 +26,6 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
         <Text>{t('app.loading')}</Text>
       </View>
     );
-  }
-
-  if (!isAuthenticated) {
-    return <Redirect href="/auth/signin" />;
   }
 
   return <>{children}</>;
@@ -24,6 +33,18 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 export function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
   const { isLoaded, isAuthenticated } = useAuthState();
+  const router = useRouter();
+  const redirectedRef = useRef(false);
+
+  useEffect(() => {
+    if (isLoaded && isAuthenticated && !redirectedRef.current) {
+      redirectedRef.current = true;
+      router.replace('/');
+    }
+    if (!isAuthenticated) {
+      redirectedRef.current = false;
+    }
+  }, [isLoaded, isAuthenticated, router]);
 
   if (!isLoaded) {
     return (
@@ -32,10 +53,6 @@ export function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
         <Text>{t('app.loading')}</Text>
       </View>
     );
-  }
-
-  if (isAuthenticated) {
-    return <Redirect href="/" />;
   }
 
   return <>{children}</>;
