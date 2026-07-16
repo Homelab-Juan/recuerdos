@@ -1,4 +1,3 @@
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository } from '@/lib/repositories';
 import { t } from '@/i18n';
@@ -24,7 +23,7 @@ import { InjectionDayEditor } from './components/editors/InjectionDayEditor';
 import { useHealthTimeline } from './hooks/useHealthTimeline';
 import { useInjectionCycle } from './hooks/useInjectionCycle';
 import type { HealthHistoryTab } from './types/health.types';
-import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants';
+import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants/healthDefaults';
 import { measurementCountLabel } from './healthFormatting';
 
 type LocalHistorySetup = {
@@ -44,7 +43,6 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const { refreshKey } = useSwipeableTab();
   // Local setup — matches configuration/dashboard (SQLite), not Convex cloud state.
   const [setup, setSetup] = React.useState<LocalHistorySetup | undefined>(undefined);
-  const refData = useCachedQuery(api["health/dashboard"].getReferenceData, {});
 
   React.useEffect(() => {
     if (!userId) {
@@ -105,9 +103,9 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const logInjectionDayEffects = useConvexMutation(api["health/medication"].logInjectionDayEffects);
   const deleteInjectionDayEffects = useConvexMutation(api["health/medication"].deleteInjectionDayEffects);
 
-  const sideEffectOptions = (refData?.sideEffects ?? DEFAULT_SIDE_EFFECTS) as readonly string[];
-  const medicationOptions = (refData?.medications ?? DEFAULT_MEDICATIONS) as readonly string[];
-  const measurementOptions = (refData?.measurementFields ?? DEFAULT_MEASUREMENT_FIELDS) as readonly string[];
+  const sideEffectOptions = DEFAULT_SIDE_EFFECTS as readonly string[];
+  const medicationOptions = DEFAULT_MEDICATIONS as readonly string[];
+  const measurementOptions = DEFAULT_MEASUREMENT_FIELDS as readonly string[];
 
   const tabLabels = {
     weights: t('health.history_tab_weights'),
@@ -136,14 +134,14 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
     devHealthLog('history_query_state', {
       setupState: setup === undefined ? 'loading' : setup === null ? 'null' : 'ready',
       isConfigured: setup?.isConfigured,
-      refDataState: refData === undefined ? 'loading' : refData === null ? 'null' : 'ready',
+      refDataState: 'ready',
       weightsState: weightHistory === undefined ? 'loading' : 'ready',
       measurementsState: measurementHistory === undefined ? 'loading' : 'ready',
       constantsState: healthMeasurementHistory === undefined ? 'loading' : 'ready',
       injectionsState: injectionCycles === undefined ? 'loading' : 'ready',
       activeTab,
     });
-  }, [setup, refData, weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles, activeTab]);
+  }, [setup, weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles, activeTab]);
 
   const onConfirmDelete = React.useCallback((onConfirm: () => void) => {
     Alert.alert(t('health.history_delete_title'), t('health.history_delete_confirm'), [
