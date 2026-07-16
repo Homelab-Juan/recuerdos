@@ -95,7 +95,6 @@ export function useCategoryForm(): UseCategoryFormReturn {
         name: name.trim(),
         parentIds: parentIds.length > 0 ? parentIds : undefined,
         color: color ?? undefined,
-        isDeleted: false,
       });
       resetForm();
       return { id: result.recordId as CategoryId };
@@ -112,7 +111,7 @@ export function useCategoryForm(): UseCategoryFormReturn {
     setIsDeleting(true);
     setError(null);
     try {
-      await categoryRepository.softDelete(editingCategoryId);
+      await categoryRepository.deleteCategory(editingCategoryId);
       resetForm();
       return true;
     } catch (err) {

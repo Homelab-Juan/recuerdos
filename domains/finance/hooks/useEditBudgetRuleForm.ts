@@ -255,7 +255,7 @@ export function useEditBudgetRuleForm(
     setIsSubmitting(true)
     setError(null)
     try {
-      await budgetRuleRepository.softDelete(ruleId as string)
+      await budgetRuleRepository.deleteBudgetRule(ruleId as string)
       return true
     } catch (e) {
       const message = resolveErrorMessage(e)

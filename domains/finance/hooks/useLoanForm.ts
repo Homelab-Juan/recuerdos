@@ -214,7 +214,7 @@ export function useLoanForm(): UseLoanFormReturn {
     setIsDeleting(true);
     setError(null);
     try {
-      await loanRepository.softDelete(editingLoanId);
+      await loanRepository.deleteLoan(editingLoanId);
       resetForm();
       return true;
     } catch (err) {

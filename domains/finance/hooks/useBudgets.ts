@@ -9,7 +9,6 @@ export type BudgetRow = {
   _id: BudgetId;
   userId: UserId;
   name: string;
-  isDeleted: boolean;
   createdAt: number;
   updatedAt: number;
   isShared: boolean;
@@ -17,12 +16,11 @@ export type BudgetRow = {
   sharedFromName?: string;
 };
 
-function toBudgetRow(b: { id: BudgetId; userId: UserId; name: string; isDeleted: boolean; createdAt: number; updatedAt: number }): BudgetRow {
+function toBudgetRow(b: { id: BudgetId; userId: UserId; name: string; createdAt: number; updatedAt: number }): BudgetRow {
   return {
     _id: b.id,
     userId: b.userId,
     name: b.name,
-    isDeleted: b.isDeleted,
     createdAt: b.createdAt,
     updatedAt: b.updatedAt,
     isShared: false,
@@ -89,7 +87,6 @@ export function useCreateBudget(): {
       const result = await budgetRepository.create({
         userId: userId!,
         name: args.name,
-        isDeleted: false,
       });
       return result.data.id;
     },
@@ -119,7 +116,7 @@ export function useArchiveBudget(): {
 } {
   const archiveBudget = useCallback(
     async (args: { budgetId: BudgetId }) => {
-      await budgetRepository.softDelete(args.budgetId);
+      await budgetRepository.deleteBudget(args.budgetId);
     },
     [],
   );
@@ -157,7 +154,6 @@ export function useDuplicateBudget(): {
       const result = await budgetRepository.create({
         userId: userId!,
         name: `${original.name} (copia)`,
-        isDeleted: false,
       });
 
       const rules = await budgetRuleRepository.listByBudget(args.budgetId);
@@ -174,7 +170,6 @@ export function useDuplicateBudget(): {
           monthKey: rule.monthKey,
           monthOfYear: rule.monthOfYear,
           isActive: rule.isActive,
-          isDeleted: false,
         });
       }
 

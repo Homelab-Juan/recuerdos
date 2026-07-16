@@ -77,16 +77,27 @@
 - [x] `lib/repositories/finance/grantRepository.ts`: Remove `deletedAt` from sync payload
 - [x] `lib/sync/SyncEngine.ts`: Already clean — no changes needed
 
-## Commit 6 — Frontend
+## Commit 6 — Frontend ✅
 
-- [ ] `FinanceTransactionEditorModal.tsx`: Remove initial_balance delete guard
-- [ ] `useTransactionForm.ts`: Remove initial_balance delete guard
-- [ ] `useAccountForm.ts`: Remove isDeleted reliance
-- [ ] `AccountFormModal.tsx`: Remove archive/delete toggle
-- [ ] `AccountsScreen.tsx`: Clean up delete handling
-- [ ] `CategoriesScreen.tsx`: Clean up delete handling
-- [ ] `StoresScreen.tsx`: Clean up delete handling
-- [ ] Any other `isDeleted` / `deletedAt` refs in `domains/finance/`
+- [x] `FinanceTransactionEditorModal.tsx`: Remove initial_balance delete guard
+- [x] `useTransactionForm.ts`: Remove initial_balance delete guard in error handler
+- [x] `useAccountForm.ts`: Remove `isDeleted: false`, rename `softDelete`→`deleteAccount`
+- [x] `useCategoryForm.ts`: Remove `isDeleted: false`, rename `softDelete`→`deleteCategory`
+- [x] `useStoreForm.ts`: Remove `isDeleted: false`, rename `softDelete`→`deleteStore`
+- [x] `useLoanForm.ts`: Rename `softDelete`→`deleteLoan`
+- [x] `useRecurringForm.ts`: Remove `isDeleted: false`, rename `softDelete`→`deleteRecurring`
+- [x] `useGoalForm.ts`: Remove `isDeleted: false`
+- [x] `useBudgets.ts`: Remove `isDeleted` from type/`toBudgetRow`/create calls, rename `softDelete`→`deleteBudget`
+- [x] `useBudgetRuleForm.ts`: Remove `isDeleted: false` from create calls
+- [x] `useEditBudgetRuleForm.ts`: Rename `softDelete`→`deleteBudgetRule`
+- [x] `useTransactions.ts`: Rename `softDeleteTransaction`→`deleteTransaction`
+- [x] `useFinanceTransactions.ts`: Update ref to `deleteTransaction`
+- [x] `useSplitTransaction.ts`: Rename `softDeleteSplitTransaction`→`deleteSplitTransaction`
+- [x] `finance.types.ts`: Remove `isDeleted` from `FinanceAccount`
+- [x] `RecurrentesScreen.tsx`: Remove `loan.isDeleted` filter + `isDeleted` from `LoanRow` type
+- [x] `PlanningTabContent.tsx`: Remove `loan.isDeleted` filter + `isDeleted` from `LoanRow` type
+- [x] `useFinanceLoansSummary.ts`: Remove `loan.isDeleted` filter
+- [x] `useLoanDetail.ts`: Remove `isDeleted` from `LoanListRow` type
 
 ## Commit 7 — Tests + i18n
 

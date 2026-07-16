@@ -121,11 +121,11 @@ export function useTransactions(args: UseTransactionsArgs) {
     }
   };
 
-  const softDeleteTransaction = async (transactionId: TransactionId) => {
+  const deleteTransaction = async (transactionId: TransactionId) => {
     const t0 = Date.now();
     devFinanceLog('tx_delete_start', { transactionId });
     try {
-      const result = await transactionRepository.softDelete(transactionId);
+      const result = await transactionRepository.deleteTransaction(transactionId);
       await load();
       devFinanceLog('tx_delete_ok', { ms: Date.now() - t0 });
       return result;
@@ -148,6 +148,6 @@ export function useTransactions(args: UseTransactionsArgs) {
     isLoading,
     createTransaction,
     updateTransaction,
-    softDeleteTransaction,
+    deleteTransaction,
   };
 }

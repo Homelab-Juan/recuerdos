@@ -162,7 +162,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
     setError(null);
 
     try {
-      await recurringRepository.softDelete(editingRecurringId);
+      await recurringRepository.deleteRecurring(editingRecurringId);
       resetForm();
       return true;
     } catch (err) {
@@ -265,7 +265,6 @@ export function useRecurringForm(): UseRecurringFormReturn {
         accountId,
         categoryId,
         isActive: true,
-        isDeleted: false,
         ...(frequency === 'weekly' ? { dayOfWeek: parsedDayOfWeek } : {}),
         ...(frequency === 'semiMonthly' ? { daysOfMonth: parsedDaysOfMonth } : {}),
         ...(frequency === 'intervalMonths' || frequency === 'intervalYears' ? { interval: parsedInterval } : {}),

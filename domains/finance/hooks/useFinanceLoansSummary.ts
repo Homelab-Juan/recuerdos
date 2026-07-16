@@ -27,7 +27,6 @@ function computeYearlyProjection(loans: Loan[], year: number): YearlyLoansSummar
   let yearTotal = 0;
 
   for (const loan of loans) {
-    if (loan.isDeleted) continue;
     for (let k = 1; k <= loan.termMonths; k++) {
       const dayKey = nthInstallmentDayKey(loan.firstInstallmentDayKey, k, loan.paymentDay);
       if (dayKey.startsWith(String(year))) {

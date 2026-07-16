@@ -192,7 +192,6 @@ export type LoanListRow = {
   nextReviewDate?: string;
   lastReviewedAt?: string;
   completedAt?: number;
-  isDeleted: boolean;
 };
 
 export type UseLoanListResult = {

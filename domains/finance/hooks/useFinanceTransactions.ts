@@ -19,8 +19,8 @@ export function useFinanceTransactions() {
   const accountList = data.accounts.map((a) => ({ id: a.id, name: a.name }));
   const storeList = stores.map((s) => ({ id: s.id as unknown as Id<'finance_stores'>, name: s.name }));
   const handleDelete = useCallback(
-    async (id: Id<'finance_transactions'>) => { await txOps.softDeleteTransaction(id as unknown as TransactionId); },
-    [txOps.softDeleteTransaction],
+    async (id: Id<'finance_transactions'>) => { await txOps.deleteTransaction(id as unknown as TransactionId); },
+    [txOps.deleteTransaction],
   );
   const form = useTransactionForm(accountList, data.categoryTreeForSelector, storeList, handleDelete);
 

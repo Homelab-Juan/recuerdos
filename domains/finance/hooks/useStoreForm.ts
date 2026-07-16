@@ -77,7 +77,6 @@ export function useStoreForm(): UseStoreFormReturn {
       const result = await storeRepository.create({
         userId: currentUserId!,
         name: name.trim(),
-        isDeleted: false,
       });
       resetForm();
       return { id: result.recordId as StoreId };
@@ -94,7 +93,7 @@ export function useStoreForm(): UseStoreFormReturn {
     setIsDeleting(true);
     setError(null);
     try {
-      await storeRepository.softDelete(editingStoreId);
+      await storeRepository.deleteStore(editingStoreId);
       resetForm();
       return true;
     } catch (err) {

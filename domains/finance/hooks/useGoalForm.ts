@@ -84,7 +84,6 @@ export function useGoalForm(
           ? { userMonthlyPace: Number.parseFloat(pace.replace(",", ".")) }
           : {}),
         isActive: true,
-        isDeleted: false,
       });
       resetForm();
       return true;

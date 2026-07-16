@@ -179,7 +179,7 @@ export function useAccountForm(): UseAccountFormReturn {
     setError(null)
 
     try {
-      await accountRepository.softDelete(editingAccountId)
+      await accountRepository.deleteAccount(editingAccountId)
       resetForm()
       return true
     } catch (err) {
@@ -280,7 +280,6 @@ export function useAccountForm(): UseAccountFormReturn {
         type,
         currency,
         initialBalance: parsedBalance,
-        isDeleted: false,
         currentBalance: parsedBalance,
         parentAccountId,
         creditLimit: parsedCreditLimit,

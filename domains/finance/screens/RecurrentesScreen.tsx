@@ -153,7 +153,6 @@ function buildUnifiedList(
   }
 
   for (const loan of loanRows) {
-    if (loan.isDeleted) continue;
     const isShared = currentUserId !== null && loan.userId !== currentUserId;
     items.push({
       type: 'loan',
@@ -190,7 +189,6 @@ type LoanRow = {
   nextReviewDate?: string;
   lastReviewedAt?: string;
   completedAt?: number;
-  isDeleted?: boolean;
 };
 
 type RecurringRow = {

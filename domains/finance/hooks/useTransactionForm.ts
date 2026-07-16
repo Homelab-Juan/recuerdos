@@ -362,9 +362,7 @@ export function useTransactionForm(
         ? t('finance.validation_scope_mismatch')
         : lowerMessage.includes('no encontrado')
           ? t('finance.validation_not_found')
-          : lowerMessage.includes('saldo inicial')
-            ? t('finance.validation_initial_balance_delete')
-            : errorMessage
+          : errorMessage
       setError(userFriendlyMessage)
       return null
     } finally {

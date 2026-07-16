@@ -181,7 +181,7 @@ type UseSplitTransactionReturn = {
   unSplitTransaction: (
     args: { transactionId: Id<"finance_transactions">; restoreCategoryId?: Id<"finance_categories">; expectedParentUpdatedAt?: number },
   ) => Promise<{ ok: true; parentUpdatedAt: number }>;
-  softDeleteSplitTransaction: (
+  deleteSplitTransaction: (
     args: { transactionId: Id<"finance_transactions"> },
   ) => Promise<{ ok: true }>;
 };
@@ -294,15 +294,15 @@ export function useSplitTransaction(): UseSplitTransactionReturn {
     [uid],
   );
 
-  const softDeleteSplitTransaction = useCallback(
+  const deleteSplitTransaction = useCallback(
     async (args: { transactionId: Id<"finance_transactions"> }) => {
       const txId = args.transactionId as unknown as string;
       await splitRepository.unSplit(txId);
-      await transactionRepository.softDelete(txId);
+      await transactionRepository.deleteTransaction(txId);
       return { ok: true as const };
     },
     [uid],
   );
 
-  return { splitTransaction, updateSplitTransaction, unSplitTransaction, softDeleteSplitTransaction };
+  return { splitTransaction, updateSplitTransaction, unSplitTransaction, deleteSplitTransaction };
 }

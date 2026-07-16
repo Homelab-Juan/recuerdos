@@ -115,7 +115,6 @@ export function useBudgetRuleForm(
           kind: "one_month",
           amount: parsed,
           isActive: true,
-          isDeleted: false,
         } as any)
       } else {
         const monthOfYear =
@@ -130,7 +129,6 @@ export function useBudgetRuleForm(
           frequency,
           ...(monthOfYear !== undefined ? { monthOfYear } : {}),
           isActive: true,
-          isDeleted: false,
         } as any)
       }
       resetForm()
