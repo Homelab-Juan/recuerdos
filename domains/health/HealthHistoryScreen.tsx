@@ -2,6 +2,7 @@ import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository } from '@/lib/repositories';
 import { t } from '@/i18n';
 import { eventRepository } from '@/lib/repositories';
+import type { HealthEventId } from '@/lib/types/branded';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
@@ -76,11 +77,11 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   }, [userId, refreshKey]);
 
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
-  const [editingWeight, setEditingWeight] = React.useState<null | { id: string; dayKey: string; weight: string; note: string }>(null);
-  const [editingMeasurements, setEditingMeasurements] = React.useState<null | { id: string; dayKey: string; values: Record<string, string>; note: string; fields: string[] }>(null);
-  const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | { id: string; type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, string>; note: string }>(null);
-  const [editingInjection, setEditingInjection] = React.useState<null | { id: string; dayKey: string; medication: string; doseMg: string; site: string }>(null);
-  const [editingCycle, setEditingCycle] = React.useState<{ injectionEventId: string; cycleDay: number } | null>(null);
+  const [editingWeight, setEditingWeight] = React.useState<null | { id: HealthEventId; dayKey: string; weight: string; note: string }>(null);
+  const [editingMeasurements, setEditingMeasurements] = React.useState<null | { id: HealthEventId; dayKey: string; values: Record<string, string>; note: string; fields: string[] }>(null);
+  const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | { id: HealthEventId; type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, string>; note: string }>(null);
+  const [editingInjection, setEditingInjection] = React.useState<null | { id: HealthEventId; dayKey: string; medication: string; doseMg: string; site: string }>(null);
+  const [editingCycle, setEditingCycle] = React.useState<{ injectionEventId: HealthEventId; cycleDay: number } | null>(null);
   const [localRefresh, setLocalRefresh] = React.useState(0);
   const refresh = React.useCallback(() => setLocalRefresh((prev) => prev + 1), []);
   const hasMedicationTracking = setup?.medication !== 'none';
@@ -144,7 +145,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const openWeightEditor = (id: string) => {
     const item = (weightHistory ?? []).find((entry) => String(entry.eventId) === id);
     if (!item) return;
-    setEditingWeight({ id: item.eventId, dayKey: item.dayKey, weight: String(item.weight), note: item.note ?? '' });
+    setEditingWeight({ id: item.eventId as HealthEventId, dayKey: item.dayKey, weight: String(item.weight), note: item.note ?? '' });
   };
 
   const openMeasurementsEditor = (id: string) => {
@@ -152,14 +153,14 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
     if (!item) return;
     const values = Object.fromEntries(Object.entries(item.values).map(([key, value]) => [key, String(value)]));
     const fields = Array.from(new Set([...(setup?.measurementFields ?? []), ...Object.keys(item.values)]));
-    setEditingMeasurements({ id: item.eventId, dayKey: item.dayKey, values, note: item.note ?? '', fields });
+    setEditingMeasurements({ id: item.eventId as HealthEventId, dayKey: item.dayKey, values, note: item.note ?? '', fields });
   };
 
   const openHealthMeasurementEditor = (id: string) => {
     const item = (healthMeasurementHistory ?? []).find((entry) => String(entry.eventId) === id);
     if (!item) return;
     const values = Object.fromEntries(Object.entries(item.values).map(([key, value]) => [key, String(value ?? '')]));
-    setEditingHealthMeasurement({ id: item.eventId, type: item.type, occurredAt: item.occurredAt, values, note: item.note ?? '' });
+    setEditingHealthMeasurement({ id: item.eventId as HealthEventId, type: item.type, occurredAt: item.occurredAt, values, note: item.note ?? '' });
   };
 
   if (!setup) {
@@ -275,7 +276,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
               key={String(cycle.injection._id)}
               cycle={{ ...cycle, injection: { ...cycle.injection, _id: String(cycle.injection._id) } }}
               optionLabel={optionLabel}
-              onPressDay={(injectionEventId, cycleDay) => setEditingCycle({ injectionEventId, cycleDay })}
+              onPressDay={(injectionEventId, cycleDay) => setEditingCycle({ injectionEventId: injectionEventId as HealthEventId, cycleDay })}
               selectedCycleDay={selectedCycleDay?.cycleDay ?? null}
               isActiveCycle={Boolean(selectedCycle && String(selectedCycle.injection._id) === String(cycle.injection._id))}
               isTodayCycle={String(cycle.injection.dayKey) === String(todayKey)}
@@ -293,7 +294,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
               onPressEditCycle={(injectionEventId) => {
                 const selected = (injectionCycles ?? []).find((item) => String(item.injection._id) === injectionEventId);
                 if (!selected) return;
-                setEditingInjection({ id: selected.injection._id, dayKey: selected.injection.dayKey, medication: selected.injection.medication, doseMg: String(selected.injection.doseMg), site: selected.injection.site });
+                setEditingInjection({ id: selected.injection._id as HealthEventId, dayKey: selected.injection.dayKey, medication: selected.injection.medication, doseMg: String(selected.injection.doseMg), site: selected.injection.site });
               }}
             />
           ))

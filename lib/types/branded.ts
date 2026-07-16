@@ -11,6 +11,7 @@ export type GoalId       = Brand<string, 'GoalId'>
 export type SavingId     = Brand<string, 'SavingId'>
 export type UserId       = Brand<string, 'UserId'>
 export type TrackerId    = Brand<string, 'TrackerId'>
+export type HealthEventId = Brand<string, 'HealthEventId'>
 export type RoutineId    = Brand<string, 'RoutineId'>
 export type ExerciseId   = Brand<string, 'ExerciseId'>
 export type LoanRatePeriodId      = Brand<string, 'LoanRatePeriodId'>
