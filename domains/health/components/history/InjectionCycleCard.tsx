@@ -5,6 +5,7 @@ import { useTheme } from '@/shared/ui/theme';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, View } from 'react-native';
+import { formatDate } from '../../healthFormatting';
 
 type InjectionCycleCardProps = {
   cycle: {
@@ -37,15 +38,7 @@ export function InjectionCycleCard({
   isTodayCycle = false,
 }: InjectionCycleCardProps) {
   const { colors, tokens } = useTheme();
-  const dateText = (() => {
-    try {
-      return new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' }).format(
-        new Date(`${cycle.injection.dayKey}T12:00:00`),
-      );
-    } catch {
-      return cycle.injection.dayKey;
-    }
-  })();
+  const dateText = formatDate(cycle.injection.dayKey);
 
   return (
     <DataCard

@@ -1,4 +1,6 @@
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { useCurrentUserId } from '@/lib/auth';
+import { trackerRepository } from '@/lib/repositories';
 import { t } from '@/i18n';
 import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
@@ -6,7 +8,7 @@ import { toDayKey } from '@/shared/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, ScrollView, View } from 'react-native';
-import { Body, Card, EmptyState } from '@/shared/ui/components';
+import { Body, Card, EmptyState, useSwipeableTab } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
 import {
@@ -25,15 +27,56 @@ import type { HealthHistoryTab } from './types/health.types';
 import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants';
 import { measurementCountLabel } from './healthFormatting';
 
+type LocalHistorySetup = {
+  isConfigured: boolean;
+  medication: string;
+  measurementFields: string[];
+};
+
 type HealthHistoryScreenProps = {
   onChangeTab?: (tab: number) => void;
 };
 
 export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const router = useRouter();
+  const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
-  const setup = useCachedQuery(api["health/dashboard"].getSetupState, {});
+  const { refreshKey } = useSwipeableTab();
+  // Local setup — matches configuration/dashboard (SQLite), not Convex cloud state.
+  const [setup, setSetup] = React.useState<LocalHistorySetup | undefined>(undefined);
   const refData = useCachedQuery(api["health/dashboard"].getReferenceData, {});
+
+  React.useEffect(() => {
+    if (!userId) {
+      setSetup(undefined);
+      return;
+    }
+    let cancelled = false;
+    void trackerRepository.list(userId, { enabled: true }).then((trackers) => {
+      if (cancelled) return;
+      const weightTracker = trackers.find((tracker) => tracker.type === 'weight');
+      const medicationTracker = trackers.find((tracker) => tracker.type === 'medication');
+      const measurementTracker = trackers.find((tracker) => tracker.type === 'measurement');
+      const medicationConfig = (medicationTracker?.config ?? {}) as Record<string, unknown>;
+      const measurementConfig = (measurementTracker?.config ?? {}) as Record<string, unknown>;
+      const selectedFieldsRaw = Array.isArray(measurementConfig.fields)
+        ? measurementConfig.fields
+        : [];
+      setSetup({
+        isConfigured: Boolean(weightTracker),
+        medication:
+          typeof medicationConfig.selectedMedication === 'string'
+            ? medicationConfig.selectedMedication
+            : 'none',
+        measurementFields: selectedFieldsRaw.filter(
+          (item): item is string => typeof item === 'string',
+        ),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, refreshKey]);
 
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
   const [editingWeight, setEditingWeight] = React.useState<null | { id: Id<'health_events'>; dayKey: string; weight: string; note: string }>(null);

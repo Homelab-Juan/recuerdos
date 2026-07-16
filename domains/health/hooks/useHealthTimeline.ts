@@ -84,19 +84,23 @@ export function useHealthTimeline(
   const [data, setData] = useState<HealthTimelineData | undefined>(undefined);
 
   useEffect(() => {
-    if (enabled === prevEnabledRef.current) return;
-    prevEnabledRef.current = enabled;
-
+    // Only clear state when enabled transitions off — never skip reloads when
+    // refreshKey / other deps change while still enabled (local SQLite reads
+    // must re-run after config saves on other SwipeableTabs screens).
     if (!enabled) {
-      setData({
-        weightHistory: [],
-        measurementHistory: [],
-        healthMeasurementHistory: [],
-        injectionCycles: [],
-      });
+      if (prevEnabledRef.current !== false) {
+        setData({
+          weightHistory: [],
+          measurementHistory: [],
+          healthMeasurementHistory: [],
+          injectionCycles: [],
+        });
+        prevEnabledRef.current = false;
+      }
       return;
     }
 
+    prevEnabledRef.current = true;
     if (!userId) return;
 
     let cancelled = false;

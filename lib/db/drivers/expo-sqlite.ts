@@ -22,7 +22,15 @@ function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
         sqlite.execSync(stmt)
       } catch (e) {
         const msg = String(e)
-        if (msg.includes('already exists') || msg.includes('duplicate column name')) {
+        // Migrations re-run on every launch (no applied-migrations table).
+        // Treat already-applied DDL as success so restarts stay idempotent:
+        // CREATE → "already exists", ADD COLUMN → "duplicate column name",
+        // DROP COLUMN → "no such column".
+        if (
+          msg.includes('already exists') ||
+          msg.includes('duplicate column name') ||
+          msg.includes('no such column')
+        ) {
           skipped++
         } else {
           console.error(`[db] migration ${entry.tag} failed:`, e)

@@ -1,25 +1,73 @@
 import { t } from '@/i18n';
+import { dayKeyToDate } from '@/shared/utils/dateUtils';
 
 export function optionLabel(domain: 'medication' | 'effects' | 'measurements' | 'injection_sites', value: string): string {
   return t(`${domain}.${value}`);
 }
 
+/**
+ * Locale-aware short date that always includes the calendar year.
+ * Some RN/web ICU builds drop `year` from `format()` even when requested;
+ * assemble from parts and fall back to getFullYear() when needed.
+ */
 export function formatDate(dayKey: string): string {
-  const d = new Date(`${dayKey}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return dayKey;
-  try {
-    return new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
-  } catch {
+  if (typeof dayKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) {
     return dayKey;
+  }
+  const d = dayKeyToDate(dayKey);
+  if (Number.isNaN(d.getTime())) return dayKey;
+
+  const year = String(d.getFullYear());
+  try {
+    const parts = new Intl.DateTimeFormat(undefined, {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).formatToParts(d);
+    const yearPart = parts.find((part) => part.type === 'year')?.value?.trim();
+    if (yearPart) {
+      return parts.map((part) => part.value).join('');
+    }
+
+    const monthDay = new Intl.DateTimeFormat(undefined, {
+      day: '2-digit',
+      month: 'short',
+    }).format(d);
+    return `${monthDay.replace(/[,\s]+$/u, '')}, ${year}`;
+  } catch {
+    try {
+      const monthDay = new Intl.DateTimeFormat(undefined, {
+        day: '2-digit',
+        month: 'short',
+      }).format(d);
+      return `${monthDay.replace(/[,\s]+$/u, '')}, ${year}`;
+    } catch {
+      return dayKey;
+    }
   }
 }
 
 export function formatDateTime(timestamp: number): string {
   const d = new Date(timestamp);
   if (Number.isNaN(d.getTime())) return '';
+  const year = String(d.getFullYear());
   try {
-    const datePart = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
-    const timePart = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    const dateParts = new Intl.DateTimeFormat(undefined, {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).formatToParts(d);
+    const yearPart = dateParts.find((part) => part.type === 'year')?.value?.trim();
+    const datePart = yearPart
+      ? dateParts.map((part) => part.value).join('')
+      : `${new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short' })
+          .format(d)
+          .replace(/[,\s]+$/u, '')}, ${year}`;
+    const timePart = new Intl.DateTimeFormat(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(d);
     return `${datePart} - ${timePart}`;
   } catch {
     return '';
