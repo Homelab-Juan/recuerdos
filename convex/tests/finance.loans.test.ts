@@ -552,7 +552,7 @@ describe("finance.loans: createLoan", () => {
     expect(detail!.categoryId).toBe(categoryId);
   });
 
-  it("getLoanDetail returns undefined categoryId when the recurring is missing or soft-deleted", async () => {
+  it("getLoanDetail returns undefined categoryId when the recurring is missing or deleted", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryId } = await setupFull(t);
     const { id: loanId, recurringId } = await createFixedLoan(
@@ -561,11 +561,11 @@ describe("finance.loans: createLoan", () => {
       accountId,
       categoryId,
     );
-    // Soft-delete the recurring; the loan is left intact (its
+    // Hard-delete the recurring; the loan is left intact (its
     // categoryId should resolve to undefined on read so the picker
     // shows the empty state instead of a ghost selection).
     await t.run((ctx) =>
-      ctx.db.patch(recurringId, { updatedAt: 0 }),
+      ctx.db.delete("finance_recurring", recurringId),
     );
     const detail = await t
       .withIdentity({ subject: userId })

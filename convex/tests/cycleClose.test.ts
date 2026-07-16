@@ -370,9 +370,9 @@ describe("resetAndOpenNext (Phase C transition: open → pending_payment + open 
       cycleEndDayKey: "2024-02-26",
       amount: 200,
     });
-    // Soft-delete the credit account before the reset fires.
+    // Hard-delete the credit account before the reset fires.
     await t.run(async (ctx) =>
-      ctx.db.patch(creditId, { }));
+      ctx.db.delete("finance_accounts", creditId));
     const result = await t.run(async (ctx) =>
       ctx.runMutation(internal.finance.cycleClose.resetAndOpenNext, {
         recurringId: openCycle,

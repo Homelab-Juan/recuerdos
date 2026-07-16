@@ -18,7 +18,7 @@ async function seedUser(t: ReturnType<typeof convexTest>): Promise<Id<"users">> 
 }
 
 describe("finance/budgets: listBudgets", () => {
-  it("returns the user's own non-deleted budgets, sorted by createdAt", async () => {
+  it("returns the user's own budgets, sorted by createdAt", async () => {
     const t = convexTest({ schema, modules });
     const userId = await seedUser(t);
 
@@ -38,17 +38,8 @@ describe("finance/budgets: listBudgets", () => {
         updatedAt: 100,
       }),
     );
-    const deleted = await t.run(async (ctx) =>
-      ctx.db.insert("finance_budgets", {
-        userId,
-        name: "Archivado",
-        createdAt: 50,
-        updatedAt: 50,
-      }),
-    );
     void second;
     void first;
-    void deleted;
 
     const asUser = t.withIdentity({ subject: userId });
     const rows = await asUser.query(api.finance.budgets.listBudgets, {});
@@ -129,21 +120,14 @@ describe("finance/budgets: getActiveBudget", () => {
     expect(budget!._id).toBe(budgetId);
   });
 
-  it("returns null when the active budget is soft-deleted", async () => {
+  it("returns null when the active budget is deleted", async () => {
     const t = convexTest({ schema, modules });
     const userId = await seedUser(t);
-    const budgetId = await t.run(async (ctx) =>
-      ctx.db.insert("finance_budgets", {
-        userId,
-        name: "Archived",
-        createdAt: 1,
-        updatedAt: 1,
-      }),
-    );
-    await t.run(async (ctx) => {
-      await ctx.db.patch(userId, { activeBudgetId: budgetId });
-    });
     const asUser = t.withIdentity({ subject: userId });
+    const budgetId = await asUser.mutation(api.finance.budgets.createBudget, {
+      name: "Archived",
+    });
+    await asUser.mutation(api.finance.budgets.archiveBudget, { budgetId });
     expect(
       await asUser.query(api.finance.budgets.getActiveBudget, {}),
     ).toBeNull();
@@ -305,7 +289,7 @@ describe("finance/budgets: updateBudget", () => {
 });
 
 describe("finance/budgets: archiveBudget", () => {
-  it("soft-deletes a budget the caller owns", async () => {
+  it("deletes a budget the caller owns", async () => {
     const t = convexTest({ schema, modules });
     const userId = await seedUser(t);
     const asUser = t.withIdentity({ subject: userId });
@@ -472,7 +456,7 @@ describe("finance/budgets: getBudget", () => {
     ).toBeNull();
   });
 
-  it("returns null for a soft-deleted budget", async () => {
+  it("returns null for a deleted budget", async () => {
     const t = convexTest({ schema, modules });
     const userId = await seedUser(t);
     const asUser = t.withIdentity({ subject: userId });

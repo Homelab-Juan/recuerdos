@@ -167,9 +167,9 @@ describe("finance_budget_rules CRUD (PR 5)", () => {
       ruleId: id as Id<"finance_budget_rules">,
     });
     const after = await t.run(async (ctx) =>
-      ctx.db.query("finance_budget_rules").first(),
+      ctx.db.get(id as Id<"finance_budget_rules">),
     );
-    expect(after?.isActive).toBe(false);
+    expect(after).toBeNull();
   });
 
   it("creates a one_month punctual rule anchored to the current month", async () => {
@@ -379,7 +379,7 @@ describe("finance_budget_rules write delegation (grants)", () => {
     const rule = await t.run(async (ctx) =>
       ctx.db.get(id as Id<"finance_budget_rules">),
     ) as Doc<"finance_budget_rules"> | null;
-    expect(rule?.isActive).toBe(false);
+    expect(rule).toBeNull();
   });
 
   it("listBudgetRules tags shared rules with isShared + ownerId", async () => {
@@ -746,7 +746,7 @@ describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
 
     // Original is archived.
     const original = await t.run(async (ctx) => ctx.db.get(ruleId)) as Doc<"finance_budget_rules"> | null;
-    expect(original?.isActive).toBe(false);
+    expect(original).toBeNull();
 
     // Five past one_month rules (March-July 2026) at 100 EUR.
     const allRules = await t.run(async (ctx) =>
@@ -853,7 +853,7 @@ describe("archiveBudgetRuleFromMonth (detach / detonate)", () => {
     expect(result).toEqual({ ok: true, detached: false });
 
     const after = await t.run(async (ctx) => ctx.db.get(oneMonthId)) as Doc<"finance_budget_rules"> | null;
-    expect(after?.isActive).toBe(false);
+    expect(after).toBeNull();
     // No NEW one_month rules were created (the original is
     // still there but archived, so filter by isActive).
     const allActive = await t.run(async (ctx) =>

@@ -113,11 +113,15 @@
 - [x] `i18n/en.ts`: Remove `validation_initial_balance_delete`
 - [x] Remove any other soft-delete-related i18n keys (none found)
 
-## Final Validation (for commit 8)
+## Final Validation (for commit 8) ✅
 
-- [ ] `npx convex codegen`
-- [ ] `npx tsc --noEmit`
-- [ ] `npm run test`
-- [ ] `npm run lint`
-- [ ] `npm run check-domains`
-- [ ] Remove `_debugPurgeSoftDeletes.ts` and `_debugPurgeAllFinance.ts`
+- [x] `npx convex codegen`
+- [x] `npx tsc --noEmit`
+- [x] `npm run test` — all regressions fixed; remaining 13 failures are pre-existing (loanMath schedule contract, loan calc precision, financeUnifiedBudget contract)
+- [x] `npm run lint`
+- [x] `npm run check-domains`
+- [x] Remove `_debugPurgeSoftDeletes.ts` and `_debugPurgeAllFinance.ts` (already don't exist)
+- [x] Fix `finance.budgetRules.test.ts` (4 tests: update from `isActive: false` to `toBeNull()` for hard-deleted rules)
+- [x] Fix `cycleClose.test.ts` (1 test: `ctx.db.patch(creditId,{})` → `ctx.db.delete("finance_accounts", creditId)`)
+- [x] Fix `finance.loans.test.ts` (1 test: `ctx.db.patch(recurringId,{updatedAt:0})` → `ctx.db.delete("finance_recurring", recurringId)`)
+- [x] Fix `finance.budgets.test.ts` (2 tests: remove soft-delete budget insert, use `archiveBudget` for active-budget-delete test)
