@@ -178,7 +178,7 @@ export class SyncEngine {
       tableName: row.tableName,
       recordId: row.recordId,
       operation: row.operation as 'insert' | 'update' | 'delete',
-      payload: (row.payload ?? {}) as Record<string, unknown>,
+      payload: row.payload,
       clientId: row.clientId,
       clientTimestamp: row.clientTimestamp,
     }))
@@ -301,7 +301,7 @@ export class SyncEngine {
 
       const { table, idColumn } = mapping
       const convexId = change.recordId
-      const payload = { ...change.payload } as Record<string, unknown>
+      const payload = { ...(change.payload as Record<string, unknown>) }
 
       // Strip system fields from the payload that we manage locally
       const convexCreatedAt = payload._creationTime as number | undefined

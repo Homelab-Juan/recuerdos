@@ -2,7 +2,7 @@ export interface SyncChange {
   tableName: string
   recordId: string
   operation: 'insert' | 'update' | 'delete'
-  payload: Record<string, unknown>
+  payload: Record<string, unknown> | string
   clientId: string
   clientTimestamp: number
 }

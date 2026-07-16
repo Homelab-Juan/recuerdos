@@ -153,7 +153,11 @@ describe("sync.getChangesSinceImpl", () => {
     let guard = 0;
     while (hasMore && guard < 40) {
       guard++;
-      const next = await t
+      const next: {
+        results: Array<{ tableName: string; payload: any }>;
+        cursor: string | null;
+        hasMore: boolean;
+      } = await t
         .withIdentity({ subject: userId })
         .query(internal.sync.index.getChangesSinceImpl, {
           since,
