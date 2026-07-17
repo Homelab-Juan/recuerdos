@@ -35,7 +35,7 @@
 - [x] Task 16 — Decide social domain scope (migrate vs. document out-of-scope)  
   **Decision:** Option B — keep social on Convex and document as out-of-scope for the local-first migration. Social data is multi-user and not part of the core offline use-case; revisit later.
 - [x] Task 17 — Migrate settings ingestion secret to local-first path
-- [ ] Task 18 — Migrate home dashboard finance read to local
+- [x] Task 18 — Migrate home dashboard finance read to local
 - [ ] Task 19 — Migrate workouts/activity remaining Convex reads to local
 
 ## Block E — Test & quality fixes
