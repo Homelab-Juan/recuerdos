@@ -51,13 +51,18 @@ export class ConvexSyncProvider implements SyncProvider {
     const keyB64 = await loadEncryptionKey()
 
     const changes: SyncChange[] = []
+    let skippedCiphertextCount = 0
+    let minSkippedTimestamp = Infinity
     for (const r of result.results) {
       let payload: Record<string, unknown>
       const raw = r.payload
 
       if (typeof raw === 'string' && isEnvelope(raw)) {
         if (!keyB64) {
-          // No key — skip this row entirely, do not apply.
+          skippedCiphertextCount++
+          if (r.serverTimestamp < minSkippedTimestamp) {
+            minSkippedTimestamp = r.serverTimestamp
+          }
           console.warn(
             '[sync] pull: ciphertext row received but no key loaded; skipping',
             { tableName: r.tableName, recordId: r.convexId },
@@ -68,6 +73,10 @@ export class ConvexSyncProvider implements SyncProvider {
           const plaintext = await payloadCrypto.decrypt(keyB64, raw)
           payload = JSON.parse(plaintext)
         } catch (err) {
+          skippedCiphertextCount++
+          if (r.serverTimestamp < minSkippedTimestamp) {
+            minSkippedTimestamp = r.serverTimestamp
+          }
           console.warn(
             '[sync] pull: decrypt failed; skipping row',
             { tableName: r.tableName, recordId: r.convexId, err: String(err) },
@@ -95,9 +104,20 @@ export class ConvexSyncProvider implements SyncProvider {
       })
     }
 
-    const timestamp = changes.length > 0
-      ? Math.max(...changes.map((c) => c.clientTimestamp))
-      : Date.now()
+    // Timestamp determines where the next pull starts (lastPulledAt).
+    // If any ciphertext rows were skipped, we must NOT advance past the
+    // earliest skipped row, even if other rows in the page applied
+    // successfully. Re-fetching already-applied rows is safe (upserts
+    // are idempotent). If no rows were applied and none were skipped,
+    // there's nothing new — use Date.now() as a no-op advancement.
+    let timestamp: number
+    if (skippedCiphertextCount > 0) {
+      timestamp = minSkippedTimestamp - 1
+    } else if (changes.length > 0) {
+      timestamp = Math.max(...changes.map((c) => c.clientTimestamp))
+    } else {
+      timestamp = Date.now()
+    }
     return { changes, timestamp, cursor: result.cursor, hasMore: result.hasMore }
   }
 
