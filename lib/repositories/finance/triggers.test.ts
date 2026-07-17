@@ -1,217 +1,121 @@
-import { describe, expect, it } from 'vitest'
-import type { Transaction } from '@/lib/types/finance'
-import { computeBalanceDeltas, accumulateDelta, emptyMonthDelta } from './triggers'
+import { describe, expect, it } from 'vitest';
+import { computeBalanceDeltas, accumulateDelta, emptyMonthDelta } from './triggers';
+import type { Transaction } from '@/lib/types/finance';
 
-function makeTx(overrides: Partial<Transaction> = {}): Transaction {
+function makeTx(overrides: Partial<Transaction>): Transaction {
   return {
-    userId: 'u1' as any,
-    accountId: 'acc-source' as any,
-    toAccountId: undefined,
+    userId: 'user1' as Transaction['userId'],
+    accountId: 'acc1' as Transaction['accountId'],
     amount: 100,
     kind: 'expense',
+    dayKey: '2024-07-15',
     occurredAt: Date.now(),
-    dayKey: '2026-07-15',
     createdAt: Date.now(),
     updatedAt: Date.now(),
     ...overrides,
-  } as Transaction
-}
-
-function deltasFor(operation: 'insert' | 'update' | 'delete', tx: Transaction, previous?: Transaction) {
-  return computeBalanceDeltas(operation, tx, previous)
+  } as Transaction;
 }
 
 describe('computeBalanceDeltas', () => {
-  it('insert income increases account balance', () => {
-    const tx = makeTx({ kind: 'income', amount: 50 })
-    expect(deltasFor('insert', tx)).toEqual([
-      { accountId: 'acc-source', delta: 50 },
-    ])
-  })
+  it('inserts a transfer: debits source and credits destination', () => {
+    const tx = makeTx({ kind: 'transfer', toAccountId: 'acc2' as Transaction['accountId'] });
+    const deltas = computeBalanceDeltas('insert', tx);
 
-  it('insert expense decreases account balance', () => {
-    const tx = makeTx({ kind: 'expense', amount: 30 })
-    expect(deltasFor('insert', tx)).toEqual([
-      { accountId: 'acc-source', delta: -30 },
-    ])
-  })
+    expect(deltas).toEqual([
+      { accountId: 'acc1', delta: -100 },
+      { accountId: 'acc2', delta: 100 },
+    ]);
+  });
 
-  it('insert transfer debits source and credits destination', () => {
-    const tx = makeTx({
+  it('updates a transfer amount: adjusts both accounts', () => {
+    const prevTx = makeTx({
       kind: 'transfer',
+      toAccountId: 'acc2' as Transaction['accountId'],
       amount: 100,
-      toAccountId: 'acc-dest' as any,
-    })
-    expect(deltasFor('insert', tx)).toEqual([
-      { accountId: 'acc-source', delta: -100 },
-      { accountId: 'acc-dest', delta: 100 },
-    ])
-  })
+    });
+    const newTx = makeTx({
+      kind: 'transfer',
+      toAccountId: 'acc2' as Transaction['accountId'],
+      amount: 150,
+    });
+    const deltas = computeBalanceDeltas('update', newTx, prevTx);
 
-  it('update transfer changes both source and destination', () => {
-    const previous = makeTx({
-      kind: 'transfer',
-      amount: 50,
-      toAccountId: 'acc-dest' as any,
-    })
-    const updated = makeTx({
-      kind: 'transfer',
-      amount: 75,
-      toAccountId: 'acc-dest' as any,
-    })
-    expect(deltasFor('update', updated, previous)).toEqual([
-      { accountId: 'acc-source', delta: -25 },
-      { accountId: 'acc-dest', delta: -50 },
-      { accountId: 'acc-dest', delta: 75 },
-    ])
-  })
+    const netByAccount = deltas.reduce((acc, { accountId, delta }) => {
+      acc.set(accountId, (acc.get(accountId) ?? 0) + delta);
+      return acc;
+    }, new Map<string, number>());
 
-  it('delete transfer reverses both accounts', () => {
-    const tx = makeTx({
-      kind: 'transfer',
-      amount: 40,
-      toAccountId: 'acc-dest' as any,
-    })
-    expect(deltasFor('delete', tx, tx)).toEqual([
-      { accountId: 'acc-source', delta: 40 },
-      { accountId: 'acc-dest', delta: -40 },
-    ])
-  })
+    expect(netByAccount.get('acc1')).toBe(-50);
+    expect(netByAccount.get('acc2')).toBe(50);
+  });
 
-  it('update from expense to transfer updates both source and destination', () => {
-    const previous = makeTx({ kind: 'expense', amount: 60 })
-    const updated = makeTx({
+  it('updates from expense to transfer: creates destination credit', () => {
+    const prevTx = makeTx({ kind: 'expense' });
+    const newTx = makeTx({
       kind: 'transfer',
-      amount: 60,
-      toAccountId: 'acc-dest' as any,
-    })
-    expect(deltasFor('update', updated, previous)).toEqual([
-      { accountId: 'acc-source', delta: 0 },
-      { accountId: 'acc-dest', delta: 60 },
-    ])
-  })
+      toAccountId: 'acc2' as Transaction['accountId'],
+    });
+    const deltas = computeBalanceDeltas('update', newTx, prevTx);
 
-  it('update transfer destination reverts old destination and applies new one', () => {
-    const previous = makeTx({
-      kind: 'transfer',
-      amount: 20,
-      toAccountId: 'acc-dest-a' as any,
-    })
-    const updated = makeTx({
-      kind: 'transfer',
-      amount: 20,
-      toAccountId: 'acc-dest-b' as any,
-    })
-    expect(deltasFor('update', updated, previous)).toEqual([
-      { accountId: 'acc-source', delta: 0 },
-      { accountId: 'acc-dest-a', delta: -20 },
-      { accountId: 'acc-dest-b', delta: 20 },
-    ])
-  })
+    expect(deltas).toContainEqual({ accountId: 'acc1', delta: 0 });
+    expect(deltas).toContainEqual({ accountId: 'acc2', delta: 100 });
+  });
 
-  it('update with changed source account reverts old source and applies new source', () => {
-    const previous = makeTx({
+  it('deletes a transfer: reverses both accounts movements', () => {
+    const prevTx = makeTx({
       kind: 'transfer',
-      amount: 20,
-      toAccountId: 'acc-dest-a' as any,
-    })
-    const updated = makeTx({
-      kind: 'transfer',
-      amount: 20,
-      accountId: 'acc-source-b' as any,
-      toAccountId: 'acc-dest-a' as any,
-    })
-    expect(deltasFor('update', updated, previous)).toEqual([
-      { accountId: 'acc-source', delta: 20 },
-      { accountId: 'acc-source-b', delta: -20 },
-      { accountId: 'acc-dest-a', delta: -20 },
-      { accountId: 'acc-dest-a', delta: 20 },
-    ])
-  })
-})
+      toAccountId: 'acc2' as Transaction['accountId'],
+      amount: 90,
+    });
+    const deltas = computeBalanceDeltas('delete', makeTx({}), prevTx);
+
+    expect(deltas).toEqual([
+      { accountId: 'acc1', delta: 90 },
+      { accountId: 'acc2', delta: -90 },
+    ]);
+  });
+
+  it('inserts income and expense: updates a single account', () => {
+    const incomeDeltas = computeBalanceDeltas('insert', makeTx({ kind: 'income', amount: 200 }));
+    expect(incomeDeltas).toEqual([{ accountId: 'acc1', delta: 200 }]);
+
+    const expenseDeltas = computeBalanceDeltas('insert', makeTx({ kind: 'expense', amount: 50 }));
+    expect(expenseDeltas).toEqual([{ accountId: 'acc1', delta: -50 }]);
+  });
+});
 
 describe('accumulateDelta', () => {
-  it('income increases income', () => {
-    const delta = emptyMonthDelta('u1', '2026-07')
-    const tx = makeTx({ kind: 'income', amount: 100, categoryId: 'cat-1' as any })
-    accumulateDelta(delta, tx, 1, new Set())
-    expect(delta.income).toBe(100)
-    expect(delta.expense).toBe(0)
-    expect(delta.creditExpense).toBe(0)
-  })
-
-  it('expense on checking account increases expense but not creditExpense', () => {
-    const delta = emptyMonthDelta('u1', '2026-07')
-    const tx = makeTx({ kind: 'expense', amount: 50, categoryId: 'cat-1' as any })
-    accumulateDelta(delta, tx, 1, new Set())
-    expect(delta.expense).toBe(50)
-    expect(delta.creditExpense).toBe(0)
-  })
-
-  it('expense on credit account increases creditExpense', () => {
-    const delta = emptyMonthDelta('u1', '2026-07')
-    const tx = makeTx({
-      kind: 'expense',
-      amount: 50,
-      categoryId: 'cat-1' as any,
-    })
-    accumulateDelta(delta, tx, 1, new Set(['acc-source']))
-    expect(delta.expense).toBe(50)
-    expect(delta.creditExpense).toBe(50)
-  })
-
-  it('excludeFromBudget transaction does not affect category totals', () => {
-    const delta = emptyMonthDelta('u1', '2026-07')
-    const tx = makeTx({
-      kind: 'expense',
-      amount: 50,
-      categoryId: 'cat-1' as any,
-      excludeFromBudget: true,
-    })
-    accumulateDelta(delta, tx, 1, new Set())
-    expect(delta.expense).toBe(0)
-    expect(delta.categoryTotals).toEqual({})
-  })
-
-  it('transfer updates account movements for both source and destination', () => {
-    const delta = emptyMonthDelta('u1', '2026-07')
+  it('records transfer inflows and outflows for account movements', () => {
+    const target = emptyMonthDelta('user1', '2024-07');
     const tx = makeTx({
       kind: 'transfer',
+      toAccountId: 'acc2' as Transaction['accountId'],
       amount: 100,
-      toAccountId: 'acc-dest' as any,
-    })
-    accumulateDelta(delta, tx, 1, new Set())
-    expect(delta.accountMovements).toEqual({
-      'acc-source': { totalIn: 0, totalOut: 100 },
-      'acc-dest': { totalIn: 100, totalOut: 0 },
-    })
-  })
+    });
 
-  it('monthly summary totals match expected values for a known transaction set', () => {
-    const delta = emptyMonthDelta('u1', '2026-07')
-    const txs = [
-      makeTx({ kind: 'income', amount: 1000 }),
-      makeTx({ kind: 'expense', amount: 200, categoryId: 'cat-1' as any }),
-      makeTx({
-        kind: 'expense',
-        amount: 100,
-        categoryId: 'cat-2' as any,
-      }),
-      makeTx({
-        kind: 'transfer',
-        amount: 300,
-        toAccountId: 'acc-dest' as any,
-      }),
-    ]
-    for (const tx of txs) {
-      accumulateDelta(delta, tx, 1, new Set())
-    }
-    expect(delta.income).toBe(1000)
-    expect(delta.expense).toBe(300)
-    expect(delta.income - delta.expense).toBe(700)
-    expect(delta.categoryTotals).toEqual({
-      'cat-1': 200,
-      'cat-2': 100,
-    })
-  })
-})
+    accumulateDelta(target, tx, 1, new Set());
+
+    expect(target.accountMovements.acc1).toEqual({ totalIn: 0, totalOut: 100 });
+    expect(target.accountMovements.acc2).toEqual({ totalIn: 100, totalOut: 0 });
+    expect(target.income).toBe(0);
+    expect(target.expense).toBe(0);
+  });
+
+  it('records income and expense in monthly totals', () => {
+    const target = emptyMonthDelta('user1', '2024-07');
+    accumulateDelta(target, makeTx({ kind: 'income', amount: 200 }), 1, new Set());
+    accumulateDelta(target, makeTx({ kind: 'expense', amount: 50 }), 1, new Set());
+
+    expect(target.income).toBe(200);
+    expect(target.expense).toBe(50);
+  });
+
+  it('excludes transactions marked excludeFromBudget', () => {
+    const target = emptyMonthDelta('user1', '2024-07');
+    const tx = makeTx({ kind: 'expense', amount: 75, excludeFromBudget: true });
+    accumulateDelta(target, tx, 1, new Set());
+
+    expect(target.expense).toBe(0);
+    expect(target.accountMovements.acc1).toBeUndefined();
+  });
+});

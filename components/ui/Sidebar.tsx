@@ -1,6 +1,6 @@
 import { useTheme } from '@/shared/ui/theme';
 import { t } from '@/i18n';
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   Animated,
   Dimensions,
@@ -31,8 +31,8 @@ const DRAWER_WIDTH = Math.min(320, SCREEN_WIDTH * 0.82);
 export function Sidebar({ isOpen, onClose, items }: SidebarProps) {
   const { colors, themeName } = useTheme();
   const isModern = themeName === 'modern';
-  const translateX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
+  const translateX = useMemo(() => new Animated.Value(-DRAWER_WIDTH), []);
+  const backdropOpacity = useMemo(() => new Animated.Value(0), []);
 
   useEffect(() => {
     Animated.parallel([
@@ -47,7 +47,7 @@ export function Sidebar({ isOpen, onClose, items }: SidebarProps) {
         useNativeDriver: true,
       }),
     ]).start();
-  }, [backdropOpacity, isOpen, translateX]);
+  }, [isOpen, translateX, backdropOpacity]);
 
   const borderColor = colors.outlineVariant ?? colors.border;
   const dividerColor = colors.outlineVariant ?? colors.border;
