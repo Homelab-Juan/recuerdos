@@ -192,11 +192,10 @@ export class SyncEngine {
 
     const acceptedIds: string[] = []
 
-    for (let i = 0; i < pending.length; i++) {
-      const row = pending[i]
-      if (i < result.pushed) {
+    for (const row of pending) {
+      if (result.accepted.includes(row.id)) {
         acceptedIds.push(row.id)
-      } else {
+      } else if (result.rejected.includes(row.id)) {
         const newRetryCount = row.retryCount + 1
         if (newRetryCount >= RETRY_LIMIT) {
           await db
@@ -209,11 +208,13 @@ export class SyncEngine {
             .set({
               retryCount: newRetryCount,
               status: 'pending',
-              lastError: result.conflicts > 0 ? 'conflict' : undefined,
+              lastError: 'conflict',
             })
             .where(eq(syncQueue.id, row.id))
         }
       }
+      // Row not in either list: leave it as pending for the next cycle
+      // (shouldn't happen in practice, but safe fallback).
     }
 
     if (acceptedIds.length > 0) {

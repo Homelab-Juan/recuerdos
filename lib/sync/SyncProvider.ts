@@ -11,6 +11,8 @@ export interface SyncResult {
   pushed: number
   pulled: number
   conflicts: number
+  accepted: string[]
+  rejected: string[]
 }
 
 export interface RemoteRecord {

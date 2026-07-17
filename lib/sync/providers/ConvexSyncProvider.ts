@@ -36,6 +36,8 @@ export class ConvexSyncProvider implements SyncProvider {
       pushed: result.accepted.length,
       pulled: 0,
       conflicts: result.rejected.length,
+      accepted: result.accepted,
+      rejected: result.rejected,
     }
   }
 
