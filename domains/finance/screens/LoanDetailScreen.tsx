@@ -8,8 +8,6 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { toDayKey } from '@/shared/utils/dateUtils';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api } from '@/lib/convex/queries';
 
 import { LoanFormModal } from '../components/forms/LoanFormModal';
 import { AmortizationFormModal } from '../components/forms/AmortizationFormModal';
@@ -18,7 +16,6 @@ import { useLoanForm } from '../hooks/useLoanForm';
 import { useAmortizationForm } from '../hooks/useAmortizationForm';
 import { useRateReviewForm } from '../hooks/useRateReviewForm';
 import { useVisibleAccounts } from '../hooks/useFinanceSharing';
-import { useFinanceScope } from '../hooks/useFinanceScope';
 import {
   useLoanDetail,
   useSetNextReviewDate,
@@ -82,21 +79,15 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
   const { colors } = useTheme();
   const { singleColumn } = useResponsiveLayout();
   const { accounts } = useVisibleAccounts();
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  const setNextReviewDate = useSetNextReviewDate();
+  const detail = useLoanDetail(loanId);
   // Fetch the full category tree for the loan's edit modal. We use
   // the flattened-with-depth form so the picker indents
   // subcategories (same UX as Movimientos).
-  const rawCategories = useCachedQuery(
-    api['finance/categories'].listCategories,
-    scopeQueryParams,
-  ) as FinanceCategory[] | undefined;
   const categoryTree = useMemo(
-    () => flattenCategoryTree(rawCategories ?? []),
-    [rawCategories],
+    () => flattenCategoryTree((detail.categories ?? []) as unknown as FinanceCategory[]),
+    [detail.categories],
   );
-  const setNextReviewDate = useSetNextReviewDate();
-  const detail = useLoanDetail(loanId);
 
   // Local form: edit + amortize + rate review.
   // All hooks above the early return to keep hook order stable.

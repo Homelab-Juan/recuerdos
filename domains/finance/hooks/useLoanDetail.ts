@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
-import { loanRepository, loanNotificationRepository } from '@/lib/repositories';
-import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification } from '@/lib/types/finance';
+import { loanRepository, loanNotificationRepository, categoryRepository } from '@/lib/repositories';
+import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification, Category } from '@/lib/types/finance';
 
 export type LoanRateType = 'fixed' | 'variable' | 'mixed';
 export type AmortizationType = 'partial' | 'full';
@@ -60,6 +60,7 @@ export type UseLoanDetailResult = {
   installmentsRemaining: number;
   reconciliationWarnings: ReconciliationWarningLite[];
   notifications: LoanNotificationLite[];
+  categories: Category[];
 };
 
 export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
@@ -83,12 +84,16 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
         installmentsRemaining: 0,
         reconciliationWarnings: [],
         notifications: [],
+        categories: [],
       });
       return;
     }
 
     let cancelled = false;
-    const detail = await loanRepository.getDetail(loanId);
+    const [detail, categories] = await Promise.all([
+      loanRepository.getDetail(loanId),
+      categoryRepository.list(userId),
+    ]);
     if (cancelled) return;
 
     if (!detail.loan) {
@@ -107,6 +112,7 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
         installmentsRemaining: 0,
         reconciliationWarnings: [],
         notifications: [],
+        categories: categories ?? [],
       });
       return;
     }
@@ -142,6 +148,7 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
         ...(n.readAt != null ? { readAt: n.readAt } : {}),
         ...(n.dismissedAt != null ? { dismissedAt: n.dismissedAt } : {}),
       })),
+      categories: categories ?? [],
     });
 
     return () => { cancelled = true; };
@@ -167,6 +174,7 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
     installmentsRemaining: 0,
     reconciliationWarnings: [],
     notifications: [],
+    categories: [],
   };
 }
 

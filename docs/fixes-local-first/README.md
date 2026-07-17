@@ -26,7 +26,7 @@
 - [x] Task 10 — Migrate `useFinanceScreenData` hooks to local repositories
 - [x] Task 11 — Migrate `TransactionsScreen` Convex reads to local
 - [x] Task 12 — Migrate `BudgetScreen` Convex reads/mutations to local
-- [ ] Task 13 — Migrate `LoanDetailScreen` Convex reads to local
+- [x] Task 13 — Migrate `LoanDetailScreen` Convex reads to local
 - [ ] Task 14 — Migrate finance create-FAB lookup reads to local
 - [ ] Task 15 — Migrate finance share modals to local repositories
 
