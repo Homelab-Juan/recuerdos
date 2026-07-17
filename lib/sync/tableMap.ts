@@ -12,6 +12,9 @@ import {
   financeSavings,
   financeLoanRatePeriods,
   financeLoanAmortizationEvents,
+  financeSplitItems,
+  financeNotifications,
+  shareGrants,
 } from "@/lib/db/schema";
 import {
   fitnessRoutines,
@@ -67,4 +70,7 @@ export const TABLE_MAP: Record<string, TableMapping> = {
   health_trackers: { table: healthTrackers, idColumn: "convexId" },
   health_events: { table: healthEvents, idColumn: "convexId" },
   health_tracker_items: { table: healthTrackerItems, idColumn: "convexId" },
+  finance_split_items: { table: financeSplitItems, idColumn: "convexId" },
+  finance_notifications: { table: financeNotifications, idColumn: "convexId" },
+  share_grants: { table: shareGrants, idColumn: "convexId" },
 };

@@ -26,6 +26,8 @@ const TEXT_ID_TABLES = new Set([
   'finance_loan_rate_periods',
   'finance_loan_amortization_events',
   'finance_monthly_summaries',
+  'finance_split_items',
+  'finance_notifications',
 ])
 
 const BATCH_SIZE = 50

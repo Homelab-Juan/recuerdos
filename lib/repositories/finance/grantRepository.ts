@@ -99,6 +99,7 @@ async function createGrant(params: {
     grantId: recordId,
     ownerId: params.ownerId,
     granteeId: params.granteeId,
+    domain: params.domain,
     resourceType: params.resourceType,
     resourceId: params.resourceId,
     createdAt: now,
@@ -108,7 +109,13 @@ async function createGrant(params: {
     operation: 'insert',
     tableName: 'share_grants',
     recordId,
-    payload: grant as unknown as Record<string, unknown>,
+    payload: {
+      ownerId: params.ownerId,
+      granteeId: params.granteeId,
+      domain: params.domain,
+      resourceType: params.resourceType,
+      resourceId: params.resourceId,
+    },
   })
 
   return { data: grant, queued: true }

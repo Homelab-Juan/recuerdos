@@ -28,6 +28,9 @@ const TABLE_MAP = {
   finance_goals: "finance_goals",
   finance_savings: "finance_savings",
   finance_monthly_summaries: "finance_monthly_summaries",
+  finance_split_items: "finance_split_items",
+  finance_notifications: "finance_notifications",
+  share_grants: "share_grants",
 } as const;
 
 type TableName = keyof typeof TABLE_MAP;
@@ -55,6 +58,9 @@ const TABLES: TableName[] = [
   "finance_goals",
   "finance_savings",
   "finance_monthly_summaries",
+  "finance_split_items",
+  "finance_notifications",
+  "share_grants",
 ];
 
 const syncChangeValidator = v.object({
@@ -885,6 +891,84 @@ export const applyChanges = mutation({
           }
           break;
         }
+        case "finance_split_items": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
+            await ctx.db.insert("finance_split_items", insertData as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get("finance_split_items", recordId as Id<"finance_split_items">);
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+            await ctx.db.patch("finance_split_items", recordId as Id<"finance_split_items">, patchData);
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get("finance_split_items", recordId as Id<"finance_split_items">);
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete("finance_split_items", recordId as Id<"finance_split_items">);
+          }
+          break;
+        }
+        case "finance_notifications": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
+            await ctx.db.insert("finance_notifications", insertData as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get("finance_notifications", recordId as Id<"finance_notifications">);
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+            await ctx.db.patch("finance_notifications", recordId as Id<"finance_notifications">, patchData);
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get("finance_notifications", recordId as Id<"finance_notifications">);
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete("finance_notifications", recordId as Id<"finance_notifications">);
+          }
+          break;
+        }
+        case "share_grants": {
+          if (operation === "insert") {
+            if (payload.ownerId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, updatedAt: _dropUpdated, syncedAt: _dropSynced, grantId: _dropGrantId, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
+            await ctx.db.insert("share_grants", insertData as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get("share_grants", recordId as Id<"share_grants">);
+            if (!doc || doc.ownerId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, updatedAt: _dropUpdated, syncedAt: _dropSynced, grantId: _dropGrantId, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+            await ctx.db.patch("share_grants", recordId as Id<"share_grants">, patchData);
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get("share_grants", recordId as Id<"share_grants">);
+            if (!doc || doc.ownerId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete("share_grants", recordId as Id<"share_grants">);
+          }
+          break;
+        }
         // finance_monthly_summaries is computed server-side — client must NOT push
       }
 
@@ -906,7 +990,7 @@ export const applyChanges = mutation({
 // Index names are the first field of a composite when no plain `by_user*`
 // index exists; Convex allows equality on a prefix of the index.
 type SyncTableStrategy =
-  | { kind: "user"; index: string }
+  | { kind: "user"; index: string; field?: string }
   | { kind: "via_routines" }
   | { kind: "via_loans"; childIndex: string };
 
@@ -936,6 +1020,9 @@ const TABLE_SYNC_STRATEGY: Record<TableName, SyncTableStrategy> = {
   finance_goals: { kind: "user", index: "by_user_active" },
   finance_savings: { kind: "user", index: "by_userId" },
   finance_monthly_summaries: { kind: "user", index: "by_userId_monthKey" },
+  finance_split_items: { kind: "user", index: "by_user" },
+  finance_notifications: { kind: "user", index: "by_userId_kind" },
+  share_grants: { kind: "user", index: "by_owner_resource", field: "ownerId" },
 };
 
 type SyncChangeRow = {
@@ -994,9 +1081,10 @@ async function loadUserTableChanges(
   const table = TABLE_MAP[tableName];
 
   if (strategy.kind === "user") {
+    const field = strategy.field ?? "userId";
     const docs = await ctx.db
       .query(table)
-      .withIndex(strategy.index, (q: any) => q.eq("userId", userId))
+      .withIndex(strategy.index, (q: any) => q.eq(field, userId))
       .collect();
     return docs.filter((d: any) => isChangedSince(d, since));
   }
