@@ -95,6 +95,7 @@ export type {
   UseLoanNotificationsResult,
 } from './useLoanNotifications';
 export { useTransactions } from './useTransactions';
+export { useTransactionsScreenData } from './useTransactionsScreenData';
 export {
   SplitConflictError,
   useSplitItems,

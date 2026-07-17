@@ -1,4 +1,5 @@
 import { t, getLocale } from '@/i18n';
+import type { UpcomingRecurringEntry } from '@/lib/repositories/finance/recurringRepository';
 import { Body, DataCard } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react-native';
@@ -9,21 +10,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-export type UpcomingRecurringEntry = {
-  recurringId: string;
-  name: string;
-  amount: number;
-  kind: string;
-  frequency: string;
-  dayOfMonth: number;
-  daysOfMonth?: number[];
-  interval?: number;
-  monthOfYear?: number;
-  accountId: string;
-  categoryId: string;
-  loanId?: string;
-  nextDayKey: string;
-};
+export type { UpcomingRecurringEntry };
 
 type Props = {
   entries: UpcomingRecurringEntry[];

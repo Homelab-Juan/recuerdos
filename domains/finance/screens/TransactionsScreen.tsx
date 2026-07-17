@@ -1,6 +1,5 @@
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
-import { api, type Id } from '@/lib/convex/queries';
+import type { Id } from '@/lib/convex/queries';
 import { Body, Caption, Chip, EmptyState, FloatingActionButton, Micro } from '@/shared/ui/components';
 import { FilterActiveBadge } from '@/shared/ui/components/sheets/FilterActiveBadge';
 import { Screen } from '@/shared/ui/layout';
@@ -18,7 +17,7 @@ import {
   type UpcomingRecurringEntry,
 } from '../components';
 import type { FinanceTransactionFilter } from '../hooks';
-import { useFinanceScope, useFinanceTransactions } from '../hooks';
+import { useFinanceScope, useFinanceTransactions, useTransactionsScreenData } from '../hooks';
 import type { FinanceTransactionRowItem } from '../types/finance.types';
 
 type FilterType = FinanceTransactionFilter;
@@ -86,13 +85,8 @@ export function TransactionsScreen() {
     accountMap,
     categoryTreeForSelector,
   } = useFinanceTransactions();
-  const { scope, setScope, getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  const hasTransactions = useCachedQuery((api as any)['finance/dashboard'].hasAnyTransactions, scopeQueryParams);
-  const upcomingRecurring = useCachedQuery(
-    (api as any)['finance/recurring'].getUpcomingRecurring,
-    scopeQueryParams,
-  );
+  const { scope, setScope } = useFinanceScope();
+  const { hasTransactions, upcomingRecurring } = useTransactionsScreenData();
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [isFiltersSheetOpen, setIsFiltersSheetOpen] = useState(false);
   const [filtersState, setFiltersState] = useState<FiltersSheetState>(EMPTY_FILTERS);
@@ -237,7 +231,7 @@ export function TransactionsScreen() {
   }, [filtersState]);
 
   const upcomingEntries = useMemo(
-    () => (upcomingRecurring?.upcoming ?? []) as UpcomingRecurringEntry[],
+    () => upcomingRecurring ?? [],
     [upcomingRecurring],
   );
 

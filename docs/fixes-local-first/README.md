@@ -8,23 +8,23 @@
 
 ## Block A — Data integrity & sync hardening
 
-- [ ] Task 01 — Fix `syncQueue.payload` schema/type mismatch
-- [ ] Task 02 — Fix transfer balance bug in `lib/repositories/finance/triggers.ts`
-- [ ] Task 03 — Harden `finance_monthly_summaries` trigger parity
-- [ ] Task 04 — Implement real-time sync subscription in `ConvexSyncProvider`
-- [ ] Task 05 — Clean up soft-delete remnants in health/fitness repositories
+- [x] Task 01 — Fix `syncQueue.payload` schema/type mismatch
+- [x] Task 02 — Fix transfer balance bug in `lib/repositories/finance/triggers.ts`
+- [x] Task 03 — Harden `finance_monthly_summaries` trigger parity
+- [x] Task 04 — Implement real-time sync subscription in `ConvexSyncProvider`
+- [x] Task 05 — Clean up soft-delete remnants in health/fitness repositories
 
 ## Block B — Health domain completion
 
-- [ ] Task 06 — Migrate health history reads (`refData`) off Convex
-- [ ] Task 07 — Migrate health history edits to `eventRepository`
-- [ ] Task 08 — Migrate health history deletes to `eventRepository`
-- [ ] Task 09 — Remove remaining `Id<'health_events'>` usage from health UI
+- [x] Task 06 — Migrate health history reads (`refData`) off Convex
+- [x] Task 07 — Migrate health history edits to `eventRepository`
+- [x] Task 08 — Migrate health history deletes to `eventRepository`
+- [x] Task 09 — Remove remaining `Id<'health_events'>` usage from health UI
 
 ## Block C — Finance remaining Convex reads
 
-- [ ] Task 10 — Migrate `useFinanceScreenData` hooks to local repositories
-- [ ] Task 11 — Migrate `TransactionsScreen` Convex reads to local
+- [x] Task 10 — Migrate `useFinanceScreenData` hooks to local repositories
+- [x] Task 11 — Migrate `TransactionsScreen` Convex reads to local
 - [ ] Task 12 — Migrate `BudgetScreen` Convex reads/mutations to local
 - [ ] Task 13 — Migrate `LoanDetailScreen` Convex reads to local
 - [ ] Task 14 — Migrate finance create-FAB lookup reads to local
