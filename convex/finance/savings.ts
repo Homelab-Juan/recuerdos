@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { ensureDayKey } from "../shared/dateUtils";
 import { type ScopeArgs } from "./scope";
 import { listAllFinanceTransactions } from "./transactions";
@@ -55,6 +56,7 @@ export const createSavingGoal = mutation({
       updatedAt: now,
     });
 
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });

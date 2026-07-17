@@ -25,7 +25,7 @@ export function useSyncEngine() {
       const engine = new SyncEngine(provider)
       engineRef.current = engine
       setSyncEngine(engine)
-      engine.start(30_000)
+      engine.start(60_000)
 
       subRef.current = AppState.addEventListener('change', (state) => {
         if (state !== 'active') return

@@ -21,6 +21,7 @@ import {
   MAX_TRACKER_EVENT_ROWS,
 } from "../shared/constants";
 import { addDays, dayDiff, toDayKey } from "../shared/dateUtils";
+import { bumpWatermark } from "../sync/watermark";
 
 export const logInjection = mutation({
   args: {
@@ -84,6 +85,7 @@ export const logInjection = mutation({
       },
     });
 
+    await bumpWatermark(ctx, userId);
     return { injectionEventId };
   },
 });
@@ -114,6 +116,7 @@ export const logInjectionDayEffects = mutation({
       args.notes?.trim(),
     );
 
+    await bumpWatermark(ctx, userId);
     return { childEventId };
   },
 });
@@ -183,6 +186,7 @@ export const logSideEffects = mutation({
       args.notes?.trim(),
     );
 
+    await bumpWatermark(ctx, userId);
     return { childEventId, injectionEventId: parentInjection._id, cycleDay };
   },
 });
@@ -496,6 +500,7 @@ export const updateInjectionEntry = mutation({
       },
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -536,6 +541,7 @@ export const deleteInjectionDayEffects = mutation({
       updatedAt: Date.now(),
     });
 
+    await bumpWatermark(ctx, userId);
     return { deleted: true };
   },
 });

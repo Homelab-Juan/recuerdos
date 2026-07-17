@@ -1,6 +1,7 @@
 import type { Id } from "../_generated/dataModel";
 import { v } from "convex/values";
 import { internalMutation } from "./functions";
+import { bumpWatermark } from "../sync/watermark";
 
 export const cleanupBug = internalMutation({
   args: {
@@ -79,6 +80,8 @@ export const cleanupBug = internalMutation({
       updatedAt: now,
     });
 
+    await bumpWatermark(ctx, userId);
+
     return {
       deleted: [wrongTxHipoteca, wrongTxCoche],
       inserted: [
@@ -95,6 +98,7 @@ export const backfillSentinels = internalMutation({
     const loans = await ctx.db.query("finance_loans").take(100);
     const patched: string[] = [];
     const skipped: string[] = [];
+    const ownersToBump = new Set<Id<"users">>();
 
     for (const loan of loans) {
       if (loan.firstInstallmentConsumedAt !== undefined) {
@@ -127,7 +131,12 @@ export const backfillSentinels = internalMutation({
         firstInstallmentConsumedAt: dayStart,
         updatedAt: Date.now(),
       });
+      ownersToBump.add(loan.userId);
       patched.push(`${loan.name}: ${earliestDayKey}`);
+    }
+
+    for (const ownerId of ownersToBump) {
+      await bumpWatermark(ctx, ownerId);
     }
 
     return { patched, skipped };

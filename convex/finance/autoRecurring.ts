@@ -23,10 +23,12 @@
 // test advance time deterministically; production callers omit it.
 
 import { v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
 import { toDayKey } from "../shared/dateUtils";
 import { applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import { internalMutation } from "./functions";
 import { resolveDayOfMonth } from "./recurring";
+import { bumpWatermark } from "../sync/watermark";
 
 function isDueToday(
   r: { frequency: string; dayOfMonth: number; dayOfWeek?: number; daysOfMonth?: number[]; interval?: number; monthOfYear?: number; createdAt: number },
@@ -99,6 +101,7 @@ export const processRecurringDueDates = internalMutation({
 
     let created = 0;
     let firstInstallmentsCreated = 0;
+    const ownersToBump = new Set<Id<"users">>();
 
     for (const r of activeRecurring) {
       // billing_cycle rows are bookkeeping for the credit-card cycle
@@ -152,6 +155,7 @@ export const processRecurringDueDates = internalMutation({
         );
         if (orphan) {
           await ctx.db.patch(orphan._id, { recurringId: r._id, updatedAt: now });
+          ownersToBump.add(r.userId);
           continue;
         }
       }
@@ -183,6 +187,7 @@ export const processRecurringDueDates = internalMutation({
               firstInstallmentConsumedAt: now,
               updatedAt: now,
             });
+            ownersToBump.add(r.userId);
           } else {
             amount = loan.firstInstallment;
             await ctx.db.patch(loan._id, {
@@ -190,6 +195,7 @@ export const processRecurringDueDates = internalMutation({
               updatedAt: now,
             });
             firstInstallmentsCreated++;
+            ownersToBump.add(r.userId);
           }
         }
       }
@@ -209,6 +215,7 @@ export const processRecurringDueDates = internalMutation({
         createdAt: now,
         updatedAt: now,
       });
+      ownersToBump.add(r.userId);
 
       // Credit-card billing cycle: attribute the auto-generated tx to
       // the correct cycle (open, pending_payment, closed, or none).
@@ -224,6 +231,10 @@ export const processRecurringDueDates = internalMutation({
       }, +1);
 
       created++;
+    }
+
+    for (const userId of ownersToBump) {
+      await bumpWatermark(ctx, userId);
     }
 
     return {

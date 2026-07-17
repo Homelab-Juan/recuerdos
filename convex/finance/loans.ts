@@ -58,6 +58,7 @@ import {
     requireAccessibleAccount,
     requireAccessibleCategory,
 } from "./transactionHelpers";
+import { bumpWatermark } from "../sync/watermark";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
 
@@ -750,6 +751,7 @@ export const createLoan = mutation({
       });
     }
 
+    await bumpWatermark(ctx, userId);
     return { id: loanId, recurringId };
   },
 });
@@ -1067,6 +1069,7 @@ export const updateLoan = mutation({
       });
     }
 
+    await bumpWatermark(ctx, userId);
     return { ok: true };
   },
 });
@@ -1126,6 +1129,7 @@ export const deleteLoan = mutation({
     // Finally, delete the loan itself.
     await ctx.db.delete(loan._id);
 
+    await bumpWatermark(ctx, userId);
     return { ok: true };
   },
 });
@@ -1532,6 +1536,7 @@ export const applyRateReview = mutation({
       }
     }
 
+    await bumpWatermark(ctx, userId);
     return { ok: true, newInstallment };
   },
 });
@@ -1728,6 +1733,7 @@ export const recordAmortization = mutation({
       });
     }
 
+    await bumpWatermark(ctx, userId);
     return {
       eventId,
       principalTransactionId: principalTxId,
@@ -1765,6 +1771,7 @@ export const setNextReviewDate = mutation({
       nextReviewDate: args.nextReviewDate ?? undefined,
       updatedAt: now,
     });
+    await bumpWatermark(ctx, userId);
     return { ok: true };
   },
 });
@@ -1798,6 +1805,7 @@ export const dismissLoanNotification = mutation({
     if (!n) throw new Error("Notificación no encontrada");
     if (n.userId !== userId) throw new ConvexError({ code: "not_found" });
     await ctx.db.patch(n._id, { dismissedAt: Date.now() });
+    await bumpWatermark(ctx, userId);
     return { ok: true };
   },
 });
@@ -1895,6 +1903,7 @@ export const seedRateReviewNotifications = internalMutation({
 
     let seeded = 0;
     let flipped = 0;
+    const ownersToBump = new Set<Id<"users">>();
 
     for (const loan of batch) {
             if (loan.completedAt !== undefined) continue;
@@ -1941,8 +1950,13 @@ export const seedRateReviewNotifications = internalMutation({
         ) {
           await ctx.db.patch(existing._id, { kind: "loan_rate_overdue" });
           flipped++;
+          ownersToBump.add(loan.userId);
         }
       }
+    }
+
+    for (const ownerId of ownersToBump) {
+      await bumpWatermark(ctx, ownerId);
     }
 
     // ── Self-chain if there's more ───────────────────────────────

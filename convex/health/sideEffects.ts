@@ -11,6 +11,7 @@ import {
   HistorySideEffectRow,
   getHealthSubtype,
 } from "./eventUtils";
+import { bumpWatermark } from "../sync/watermark";
 
 export const listSideEffectsHistory = query({
   args: {
@@ -73,6 +74,7 @@ export const updateSideEffectsEntry = mutation({
         },
         updatedAt: Date.now(),
       });
+      await bumpWatermark(ctx, userId);
       return;
     }
 

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import { mutation } from "./functions";
 import {
@@ -204,6 +205,7 @@ export const createTransaction = mutation({
     }
 
     await ctx.db.patch(account._id, { updatedAt: now });
+    await bumpWatermark(ctx, transactionUserId);
     console.log(`LOG  [finance] createTransaction_ok ${JSON.stringify({ eventId, dayKey: args.dayKey, kind: args.kind, amount: args.amount, userId: transactionUserId })}`);
     return { id: eventId };
   },

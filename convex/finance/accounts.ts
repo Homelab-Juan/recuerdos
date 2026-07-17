@@ -7,6 +7,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { openBillingCycle } from "./cycleOpen";
 import { mutation } from "./functions";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
@@ -265,6 +266,7 @@ export const createAccount = mutation({
       }
     }
 
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });
@@ -347,6 +349,7 @@ export const updateAccount = mutation({
       timezone: nextTimezone,
     });
 
+    await bumpWatermark(ctx, account.userId);
     return { ok: true };
   },
 });
@@ -392,6 +395,7 @@ export const deleteAccount = mutation({
     }
 
     await ctx.db.delete(account._id);
+    await bumpWatermark(ctx, account.userId);
 
     return { ok: true };
   },

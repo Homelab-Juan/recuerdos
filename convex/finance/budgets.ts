@@ -28,6 +28,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { listGrantsForGrantee } from "../shared/sharing/grants";
 import { FINANCE_DOMAIN } from "./access";
 import { assertUserCanWrite } from "./transactionHelpers";
@@ -262,6 +263,7 @@ export const createBudget = mutation({
     if (user && !user.activeBudgetId) {
       await ctx.db.patch(userId, { activeBudgetId: budgetId });
     }
+    await bumpWatermark(ctx, userId);
     return budgetId;
   },
 });
@@ -325,6 +327,7 @@ export const duplicateBudget = mutation({
       });
     }
 
+    await bumpWatermark(ctx, userId);
     return newBudgetId;
   },
 });
@@ -361,6 +364,7 @@ export const updateBudget = mutation({
       name: trimmed,
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, budget.userId);
   },
 });
 
@@ -407,6 +411,7 @@ export const archiveBudget = mutation({
     }
     // Hard-delete the budget.
     await ctx.db.delete(args.budgetId);
+    await bumpWatermark(ctx, budget.userId);
   },
 });
 
@@ -443,6 +448,7 @@ export const setActiveBudget = mutation({
     const user = await ctx.db.get(userId);
     if (user && user.activeBudgetId === args.budgetId) return;
     await ctx.db.patch(userId, { activeBudgetId: args.budgetId });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -526,6 +532,7 @@ export const devWipeAllFinanceData = mutation({
     userPages = userRows.length;
     deleted["users.activeBudgetId reset"] = userPages;
 
+    await bumpWatermark(ctx, userId);
     return { deleted };
   },
 });
@@ -602,5 +609,6 @@ export const syncBudgetWithRecurrings = mutation({
         });
       }
     }
+    await bumpWatermark(ctx, budget.userId);
   },
 });

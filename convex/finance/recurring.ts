@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { toDayKey } from "../shared/dateUtils";
 import { expectedOccurrencesInMonth } from "./budgetEngine";
 import { monthsInYear } from "./monthKeys";
@@ -407,6 +408,7 @@ export const createRecurring = mutation({
       updatedAt: now,
     });
 
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });
@@ -504,6 +506,7 @@ export const updateRecurring = mutation({
       updatedAt: now,
     });
 
+    await bumpWatermark(ctx, recurring.userId);
     return { ok: true };
   },
 });
@@ -526,6 +529,7 @@ export const deleteRecurring = mutation({
     }
 
     await ctx.db.delete(recurring._id);
+    await bumpWatermark(ctx, recurring.userId);
 
     return { ok: true };
   },

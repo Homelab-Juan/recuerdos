@@ -25,6 +25,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { mutation } from "./functions";
 import {
     batchLoadSplitItems,
@@ -237,6 +238,7 @@ export const splitTransaction = mutation({
     });
 
     await applySplit(ctx, parent, args.items);
+    await bumpWatermark(ctx, parent.userId);
 
     return {
       ok: true as const,
@@ -299,6 +301,7 @@ export const updateSplitTransaction = mutation({
     });
 
     await applySplit(ctx, parent, args.items);
+    await bumpWatermark(ctx, parent.userId);
 
     return {
       ok: true as const,
@@ -363,6 +366,7 @@ export const unSplitTransaction = mutation({
       categoryId: restoreCategoryId,
       updatedAt: now,
     });
+    await bumpWatermark(ctx, parent.userId);
 
     return { ok: true as const, parentUpdatedAt: now };
   },
@@ -389,6 +393,7 @@ export const deleteSplitTransaction = mutation({
       }
     }
     await ctx.db.delete(parent._id);
+    await bumpWatermark(ctx, parent.userId);
     return { ok: true as const };
   },
 });

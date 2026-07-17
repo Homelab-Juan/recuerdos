@@ -80,6 +80,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { adjustCreditAccountBalance } from "./transactionHelpers";
+import { bumpWatermark } from "../sync/watermark";
 
 type TxKind = "income" | "expense" | "transfer" | "initial_balance";
 
@@ -223,6 +224,7 @@ export async function applyTransactionToCreditCardCycle(
     if (currentFlag === "unattributed") {
       await ctx.db.patch(tx._id, { cycleAttributionStatus: undefined });
     }
+    await bumpWatermark(ctx, tx.userId);
     return;
   }
 
@@ -285,6 +287,7 @@ export async function applyTransactionToCreditCardCycle(
     if (currentFlag === "unattributed") {
       await ctx.db.patch(tx._id, { cycleAttributionStatus: undefined });
     }
+    await bumpWatermark(ctx, tx.userId);
     return;
   }
 
@@ -353,6 +356,7 @@ export async function applyTransactionToCreditCardCycle(
     if (currentFlag === "unattributed") {
       await ctx.db.patch(tx._id, { cycleAttributionStatus: undefined });
     }
+    await bumpWatermark(ctx, tx.userId);
     return;
   }
 
@@ -360,6 +364,7 @@ export async function applyTransactionToCreditCardCycle(
   if (currentFlag !== "unattributed") {
     await ctx.db.patch(tx._id, { cycleAttributionStatus: "unattributed" });
   }
+  await bumpWatermark(ctx, tx.userId);
 }
 
 /**

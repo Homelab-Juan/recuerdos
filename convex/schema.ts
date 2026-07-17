@@ -871,6 +871,17 @@ const schema = defineSchema({
   })
     .index("by_user_hash", ["userId", "requestHash"])
     .index("by_user_receivedAt", ["userId", "receivedAt"]),
+
+  // ── Sync watermarks ───────────────────────────────────────────────────────
+  // One small document per user that is bumped on every write to a synced
+  // table. Clients subscribe reactively to this (and to the watermarks of
+  // users who share data with them) to trigger near-instant cross-device sync
+  // without subscribing to all 23+ domain tables.
+  sync_watermarks: defineTable({
+    userId: v.id("users"),
+    ts: v.number(),
+  })
+    .index("by_user", ["userId"]),
 });
 
 export default schema;

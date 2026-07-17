@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { ensureDayKey } from "../shared/dateUtils";
 import { applyTransactionDiffToCycles, applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import { mutation } from "./functions";
@@ -222,6 +223,7 @@ export const updateTransaction = mutation({
       userId: transactionUserId,
     });
 
+    await bumpWatermark(ctx, transactionUserId);
     return { ok: true };
   },
 });
@@ -276,6 +278,7 @@ export const deleteTransaction = mutation({
       -1,
     );
 
+    await bumpWatermark(ctx, tx.userId);
     return { ok: true };
   },
 });

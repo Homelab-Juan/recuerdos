@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { internalMutation, query } from "../_generated/server";
 import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import { bumpWatermark } from "../sync/watermark";
 
 const MONTHLY_BUDGET_CLEAR_BATCH = 200;
 
@@ -21,11 +23,17 @@ export const clearCategoryMonthlyBudget = internalMutation({
       .take(MONTHLY_BUDGET_CLEAR_BATCH);
 
     let cleared = 0;
+    const ownersToBump = new Set<Id<"users">>();
     for (const doc of docs) {
       if (doc.monthlyBudget !== undefined) {
         await ctx.db.patch(doc._id, { monthlyBudget: undefined });
+        ownersToBump.add(doc.userId);
         cleared += 1;
       }
+    }
+
+    for (const userId of ownersToBump) {
+      await bumpWatermark(ctx, userId);
     }
 
     const isDone = docs.length < MONTHLY_BUDGET_CLEAR_BATCH;
@@ -43,6 +51,7 @@ export const stripOldCategoryFields = internalMutation({
       .query("finance_categories")
       .collect();
 
+    const ownersToBump = new Set<Id<"users">>();
     for (const cat of categories) {
       const patch: Record<string, unknown> = {};
 
@@ -53,7 +62,12 @@ export const stripOldCategoryFields = internalMutation({
 
       if (Object.keys(patch).length > 0) {
         await ctx.db.patch(cat._id, patch);
+        ownersToBump.add(cat.userId);
       }
+    }
+
+    for (const userId of ownersToBump) {
+      await bumpWatermark(ctx, userId);
     }
 
     return { migrated: categories.length };

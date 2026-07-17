@@ -19,6 +19,7 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { ensureDayKey } from "../shared/dateUtils";
 import { planMonthlyContribution, type GoalInputs } from "./goalMath";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
@@ -126,6 +127,7 @@ export const createGoal = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });
@@ -186,6 +188,7 @@ export const updateGoal = mutation({
     if (args.isActive !== undefined) patch.isActive = args.isActive;
 
     await ctx.db.patch(args.goalId, patch);
+    await bumpWatermark(ctx, goal.userId);
     return { ok: true };
   },
 });
@@ -211,6 +214,7 @@ export const archiveGoal = mutation({
       isActive: false,
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, goal.userId);
     return { ok: true };
   },
 });

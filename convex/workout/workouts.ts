@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 
 export const getWorkoutsForUser = query({
   args: {
@@ -104,6 +105,7 @@ export const updateWorkoutUserMetadata = mutation({
       updatedAt: Date.now(),
     });
 
+    await bumpWatermark(ctx, userId);
     return { ok: true };
   },
 });
@@ -127,6 +129,7 @@ export const deleteWorkout = mutation({
       updatedAt: Date.now(),
     });
 
+    await bumpWatermark(ctx, userId);
     return { ok: true };
   },
 });

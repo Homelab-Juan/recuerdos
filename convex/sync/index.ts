@@ -4,8 +4,9 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { action, internalQuery, mutation } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "./watermark";
 
-const TABLE_MAP = {
+export const TABLE_MAP = {
   finance_transactions: "finance_transactions",
   finance_accounts: "finance_accounts",
   finance_categories: "finance_categories",
@@ -35,7 +36,7 @@ const TABLE_MAP = {
 
 type TableName = keyof typeof TABLE_MAP;
 
-const TABLES: TableName[] = [
+export const TABLES: TableName[] = [
   "finance_transactions",
   "finance_accounts",
   "finance_categories",
@@ -987,6 +988,10 @@ export const applyChanges = mutation({
       } catch {
         rejected.push(recordId);
       }
+    }
+
+    if (accepted.length > 0) {
+      await bumpWatermark(ctx, userId);
     }
 
     return { accepted, rejected };

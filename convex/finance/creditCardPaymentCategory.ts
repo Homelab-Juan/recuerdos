@@ -13,6 +13,7 @@
 
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { bumpWatermark } from "../sync/watermark";
 
 type Locale = "es" | "en";
 
@@ -70,5 +71,6 @@ export async function findOrCreateCreditCardPaymentCategory(
     createdAt: now,
     updatedAt: now,
   });
+  await bumpWatermark(ctx, args.userId);
   return { categoryId, wasCreated: true };
 }

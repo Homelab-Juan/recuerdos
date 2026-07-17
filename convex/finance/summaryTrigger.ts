@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isDraftSplit } from "./transactionHelpers";
+import { bumpWatermark } from "../sync/watermark";
 
 function getMonthKey(dayKey: string): string {
   return dayKey.slice(0, 7);
@@ -343,4 +344,6 @@ export async function applyTransactionToSummaries(
       });
     }
   }
+
+  await bumpWatermark(ctx, userId);
 }

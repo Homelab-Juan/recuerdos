@@ -19,6 +19,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { toDayKey } from "../shared/dateUtils";
 import { listGrantsForGrantee, listGrantsForResource } from "../shared/sharing/grants";
 import {
@@ -277,6 +278,7 @@ export const createBudgetRule = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });
@@ -422,6 +424,7 @@ export const updateBudgetRule = mutation({
       ...(args.isActive !== undefined ? { isActive: args.isActive } : {}),
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, rule.userId);
     return { ok: true };
   },
 });
@@ -451,6 +454,7 @@ export const archiveBudgetRule = mutation({
     }
     void canWriteArchive;
     await ctx.db.delete(args.ruleId);
+    await bumpWatermark(ctx, rule.userId);
     return { ok: true };
   },
 });
@@ -557,6 +561,7 @@ export const setBudgetForMonth = mutation({
         updatedAt: now,
         ...(existing.budgetId === undefined ? { budgetId } : {}),
       });
+      await bumpWatermark(ctx, userId);
       return { ruleId: existing._id, created: false };
     }
 
@@ -572,6 +577,7 @@ export const setBudgetForMonth = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    await bumpWatermark(ctx, userId);
     return { ruleId: newId, created: true };
   },
 });
@@ -776,6 +782,7 @@ export const archiveBudgetRuleFromMonth = mutation({
 
     // Hard-delete the original rule.
     await ctx.db.delete(args.ruleId);
+    await bumpWatermark(ctx, rule.userId);
 
     return {
       ok: true,

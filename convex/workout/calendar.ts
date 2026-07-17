@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { requireRoutineOwner } from "./helpers";
+import { bumpWatermark } from "../sync/watermark";
 
 // ─── Calendar assignment queries ──────────────────────────────────────────────
 //
@@ -102,13 +103,16 @@ export const assignRoutine = mutation({
 
     if (existing) {
       await ctx.db.patch(existing._id, { routineId });
+      await bumpWatermark(ctx, userId);
       return existing._id;
     }
-    return await ctx.db.insert("fitness_calendar_assignments", {
+    const id = await ctx.db.insert("fitness_calendar_assignments", {
       userId,
       dayKey,
       routineId,
     });
+    await bumpWatermark(ctx, userId);
+    return id;
   },
 });
 
@@ -127,5 +131,6 @@ export const unassignDay = mutation({
       )
       .unique();
     if (existing) await ctx.db.delete(existing._id);
+    await bumpWatermark(ctx, userId);
   },
 });

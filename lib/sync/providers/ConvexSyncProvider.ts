@@ -122,14 +122,29 @@ export class ConvexSyncProvider implements SyncProvider {
   }
 
   subscribe(callback: () => void): () => void {
-    let wasConnected = convexClient.connectionState().isWebSocketConnected
-    return convexClient.subscribeToConnectionState((state) => {
-      const isConnected = state.isWebSocketConnected
-      if (isConnected && !wasConnected) {
+    // Subscribe to the watermark document. It only reads `sync_watermarks`
+    // and `share_grants`, so it re-fires cheaply when the caller's own
+    // watermark changes or when a sharer's watermark changes — without
+    // subscribing to all 23+ domain tables.
+    const watcher = convexClient.watchQuery(api['sync/watermark'].watch, {})
+    let lastSnapshot = ''
+
+    function buildSnapshot(result: { ts: number; ownerTs: Record<string, number> } | null): string {
+      if (!result) return ''
+      const ownerEntries = Object.entries(result.ownerTs).sort(([a], [b]) => a.localeCompare(b))
+      return JSON.stringify({ ts: result.ts, ownerTs: ownerEntries })
+    }
+
+    const unsubscribe = watcher.onUpdate(() => {
+      const result = watcher.localQueryResult()
+      const snapshot = buildSnapshot(result)
+      const changed = snapshot !== lastSnapshot
+      if (changed && convexClient.connectionState().isWebSocketConnected) {
+        lastSnapshot = snapshot
         callback()
       }
-      wasConnected = isConnected
     })
+    return unsubscribe
   }
 
   async authenticate(_token: string): Promise<void> {

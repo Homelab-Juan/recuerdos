@@ -9,6 +9,7 @@ import {
   validateMonthKey,
   normalizeLegacyStepsConfig,
 } from "../shared/monthlyGoalResolver";
+import { bumpWatermark } from "../sync/watermark";
 
 export const logSteps = mutation({
   args: {
@@ -45,6 +46,7 @@ export const logSteps = mutation({
     });
 
     await ctx.db.patch(tracker._id, { lastEventAt: now });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -101,6 +103,7 @@ export const setMonthlyStepsGoal = mutation({
       config: nextConfig,
     });
 
+    await bumpWatermark(ctx, userId);
     return { monthKey, dailyGoalSteps: normalizedGoal };
   },
 });
@@ -175,5 +178,6 @@ export const updateStepsEntry = mutation({
       data: nextData as any,
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, userId);
   },
 });

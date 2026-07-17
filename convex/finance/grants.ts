@@ -3,6 +3,7 @@ import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { bumpWatermark } from "../sync/watermark";
 import {
     createGrant,
     deleteGrant,
@@ -123,11 +124,13 @@ export const createShareGrant = mutation({
       resourceId: args.resourceId,
     };
 
-    return await createGrant(ctx, {
+    const grant = await createGrant(ctx, {
       ownerId,
       granteeId: args.granteeId,
       resource,
     });
+    await bumpWatermark(ctx, ownerId);
+    return grant;
   },
 });
 
@@ -144,6 +147,7 @@ export const revokeShareGrant = mutation({
       throw new ConvexError({ code: "no_access" });
     }
     await deleteGrant(ctx, args.grantId);
+    await bumpWatermark(ctx, grant.ownerId);
     return { revoked: true };
   },
 });

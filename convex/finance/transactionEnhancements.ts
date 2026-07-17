@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { applyTransactionDiffToCycles, applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import { mutation } from "./functions";
 import {
@@ -222,6 +223,7 @@ export const createTransactionWithAllocations = mutation({
     );
 
     await ctx.db.patch(accountAccess.account._id, { updatedAt: now });
+    await bumpWatermark(ctx, transactionUserId);
     return { id: eventId };
   },
 });
@@ -311,6 +313,7 @@ export const updateTransactionWithAllocations = mutation({
       );
     }
 
+    await bumpWatermark(ctx, tx.userId);
     return { ok: true };
   },
 });
