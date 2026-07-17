@@ -1,15 +1,13 @@
 import type { Exercise, Log, NoteDoc, Routine } from '@/domains/workouts/types/workout.types';
 import { useCurrentUserId } from '@/lib/auth';
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api } from '@/lib/convex/queries';
-import { routineRepository, workoutRepository } from '@/lib/repositories';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { routineRepository, trackerRepository, workoutRepository } from '@/lib/repositories';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { useActivityDay } from './useActivityDay';
 import type { ExerciseId, RoutineId } from '@/lib/types/branded';
 import type { CalendarAssignment, ExerciseNote, WorkoutLog } from '@/lib/types/fitness';
+import type { HealthTracker } from '@/lib/types/health';
 
 function devLog(event: string, data?: Record<string, unknown>) {
   if (__DEV__) console.log(`[workout] ${event}`, data);
@@ -17,18 +15,6 @@ function devLog(event: string, data?: Record<string, unknown>) {
 
 function monthKeyFromDayKey(dayKey: string): string {
   return dayKey.substring(0, 7);
-}
-
-function collectMonthKeys(startKey: string, endKey: string): string[] {
-  const months = new Set<string>();
-  let current = startKey;
-  while (current <= endKey) {
-    months.add(monthKeyFromDayKey(current));
-    const d = new Date(current + 'T12:00:00Z');
-    d.setUTCDate(d.getUTCDate() + 1);
-    current = toDayKey(d);
-  }
-  return Array.from(months).sort();
 }
 
 function logFromRepo(r: WorkoutLog): Log {
@@ -164,20 +150,24 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
     return () => { cancelled = true; };
   }, [userId, stripStartKey, stripEndKey, refreshKey]);
 
-  // ── Convex health/steps subscriptions (kept as-is, same position) ────
-  const { ingestedWorkouts, stepsHistory, healthSetup, stepsDashboard } = useActivityDay(selectedDayKey);
+  // ── Local health/steps data ─────────────────────────────────────────
+  const { ingestedWorkouts, stepsHistory, healthSetup, stepsDashboard, stepsTracker, refreshSteps } = useActivityDay(selectedDayKey);
 
-  const visibleMonthKeys = useMemo(
-    () => collectMonthKeys(stripStartKey, stripEndKey),
-    [stripStartKey, stripEndKey],
-  );
-  const monthlyGoalsData = useCachedQuery(
-    api["health/dashboard"].getStepsGoalsForRange,
-    visibleMonthKeys.length > 0 ? { monthKeys: visibleMonthKeys } : 'skip',
-  );
+  const monthlyGoalsData = useMemo(() => {
+    const goals: Record<string, { goal: number; isOverride: boolean }> = {};
+    const monthlyGoals = stepsTracker?.config?.monthlyGoals as
+      | Record<string, { goal: number; updatedAt?: number }>
+      | undefined;
+    if (monthlyGoals) {
+      for (const [mk, data] of Object.entries(monthlyGoals)) {
+        if (data && typeof data.goal === 'number' && data.goal > 0) {
+          goals[mk] = { goal: data.goal, isOverride: true };
+        }
+      }
+    }
+    return goals;
+  }, [stepsTracker]);
 
-  // ── Mutations (health steps goal still uses Convex) ──────────────────
-  const setMonthlyStepsGoal = useConvexMutation(api["health/steps"].setMonthlyStepsGoal);
   const [editingStepsGoal, setEditingStepsGoal] = useState(false);
 
   const handleLog = useCallback(
@@ -255,15 +245,39 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
 
   const handleSaveStepsGoal = useCallback(
     async (value: string) => {
+      if (!userId) return;
       const parsed = Number.parseInt(value.trim(), 10);
       if (Number.isNaN(parsed) || parsed <= 0) return;
       try {
-        await setMonthlyStepsGoal({ monthKey, dailyGoalSteps: parsed });
+        const now = Date.now();
+        const monthlyGoals = {
+          ...(stepsTracker?.config?.monthlyGoals as Record<string, { goal: number; updatedAt?: number }> | undefined),
+          [monthKey]: { goal: parsed, updatedAt: now },
+        };
+        if (stepsTracker) {
+          await trackerRepository.update(stepsTracker.id, {
+            config: { ...stepsTracker.config, monthlyGoals },
+          });
+        } else {
+          await trackerRepository.create({
+            userId,
+            type: 'steps',
+            name: 'Steps',
+            enabled: true,
+            sortOrder: 0,
+            config: {
+              unit: 'steps',
+              defaultDailyGoalSteps: parsed,
+              monthlyGoals,
+            },
+          });
+        }
+        refreshSteps();
       } finally {
         setEditingStepsGoal(false);
       }
     },
-    [setMonthlyStepsGoal, monthKey],
+    [monthKey, stepsTracker, userId, refreshSteps],
   );
 
   const handleStartEditingStepsGoal = useCallback(() => {
