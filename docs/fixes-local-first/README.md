@@ -43,7 +43,7 @@
 - [x] Task 20 — Fix `financeUnifiedBudget.test.ts` regression
 - [ ] Task 21 — Add unit tests for `triggers.ts` transfer logic
 - [x] Task 22 — Fix pre-existing lint errors in `components/ui/Sidebar.tsx`
-- [ ] Task 23 — Add regression test for health tab reactivity
+- [x] Task 23 — Add regression test for health tab reactivity
 
 ## Block F — Final verification
 
