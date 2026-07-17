@@ -4,6 +4,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
 const modules = import.meta.glob([
@@ -438,6 +439,115 @@ describe("applyChanges", () => {
 
     expect(result.accepted).toEqual([]);
     expect(result.rejected).toEqual(["grant-1"]);
+  });
+
+  // ── Regression test: 6 tables with Drizzle-only fields in payload ──
+  // These tables have Local-first Drizzle fields (id, createdAt, updatedAt,
+  // syncedAt, convexId) that are NOT in the Convex schema. The applyChanges
+  // handler must strip them before ctx.db.insert(). Fitness_exercises also
+  // has userId (Drizzle-only, Convex derives ownership via routine) and
+  // fitness_routines has exercises (local JSON cache column).
+  // See Step 0a of the sync optimization audit for the per-table strip list.
+  describe.each([
+    ["fitness_routines", ["userId", "name", "exercises", "createdAt", "updatedAt", "syncedAt", "convexId", "_id", "_creationTime"] as const],
+    ["fitness_exercises",  ["userId", "routineId", "name", "sets", "reps", "order", "createdAt", "updatedAt", "syncedAt", "convexId", "_id", "_creationTime"] as const],
+    ["fitness_calendar_assignments", ["userId", "dayKey", "routineId", "createdAt", "updatedAt", "syncedAt", "convexId", "_id", "_creationTime"] as const],
+    ["fitness_workout_logs", ["userId", "exerciseId", "dayKey", "setNumber", "reps", "weight", "createdAt", "updatedAt", "syncedAt", "convexId", "_id", "_creationTime"] as const],
+    ["fitness_exercise_notes", ["userId", "exerciseId", "dayKey", "notes", "createdAt", "updatedAt", "syncedAt", "convexId", "_id", "_creationTime"] as const],
+    ["health_trackers", ["userId", "type", "name", "enabled", "sortOrder", "config", "createdAt", "updatedAt", "syncedAt", "convexId", "_id", "_creationTime"] as const],
+  ] as const)("regression: Drizzle-field insert to $table_name", (tableName, payloadKeys) => {
+    it(`accepts insert with Drizzle-only fields in payload`, async () => {
+      const t = convexTest({ schema, modules });
+      const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+      const now = Date.now();
+
+      // Seed parent data where needed
+      let routineId: string | undefined;
+      let exerciseId: string | undefined;
+      if (tableName === "fitness_exercises" || tableName === "fitness_calendar_assignments") {
+        routineId = await t.run(async (ctx) =>
+          ctx.db.insert("fitness_routines", { userId, name: "Test Routine" })
+        );
+      }
+      if (tableName === "fitness_workout_logs" || tableName === "fitness_exercise_notes") {
+        routineId = await t.run(async (ctx) =>
+          ctx.db.insert("fitness_routines", { userId, name: "Parent Routine" })
+        );
+        exerciseId = await t.run(async (ctx) =>
+          ctx.db.insert("fitness_exercises", {
+            routineId: routineId! as Id<"fitness_routines">,
+            name: "Test Exercise",
+            sets: 3,
+            reps: 10,
+            order: 1,
+          })
+        );
+      }
+
+      // Build a payload with ALL fields the local Drizzle row would have
+      const payload: Record<string, unknown> = {};
+      for (const key of payloadKeys) {
+        if (key === "userId" || key === "_id") {
+          payload[key] = userId;
+        } else if ((key as string) === "ownerId") {
+          payload[key] = userId;
+        } else if (key === "routineId") {
+          payload[key] = routineId!;
+        } else if (key === "exerciseId") {
+          payload[key] = exerciseId ?? (routineId ?? "ex-mock");
+        } else if (key === "dayKey") {
+          payload[key] = "2026-07-17";
+        } else if (key === "name") {
+          payload[key] = "Test Name";
+        } else if (key === "type") {
+          payload[key] = "measurement";
+        } else if (key === "enabled") {
+          payload[key] = true;
+        } else if (key === "sortOrder") {
+          payload[key] = 0;
+        } else if (key === "config") {
+          payload[key] = {};
+        } else if (key === "sets") {
+          payload[key] = 3;
+        } else if (key === "reps") {
+          payload[key] = 10;
+        } else if (key === "order") {
+          payload[key] = 1;
+        } else if (key === "weight") {
+          payload[key] = 50;
+        } else if (key === "setNumber") {
+          payload[key] = 1;
+        } else if (key === "notes") {
+          payload[key] = "test note";
+        } else if (key === "exercises") {
+          payload[key] = [];
+        } else if (key === "_creationTime") {
+          payload[key] = now;
+        } else if (key === "createdAt" || key === "updatedAt" || key === "syncedAt" || key === "convexId") {
+          payload[key] = now;
+        }
+      }
+
+      const recordId = `regression-${tableName}-${now}`;
+      const result = await t
+        .withIdentity({ subject: userId })
+        .mutation(api.sync.index.applyChanges, {
+          changes: [{
+            tableName,
+            recordId,
+            operation: "insert" as const,
+            payload,
+            clientId: "regression-test",
+            clientTimestamp: now,
+          }],
+        });
+
+      // BEFORE THE FIX: this is expected to fail with Convex "extra field"
+      // rejection, causing the change to be REJECTED (in the catch block).
+      // AFTER THE FIX: the Drizzle fields are stripped and the insert
+      // succeeds — accepted will contain recordId.
+      expect(result.accepted).toContain(recordId);
+    });
   });
 
   it("validates ownership on update/delete for share_grants", async () => {

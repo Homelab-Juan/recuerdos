@@ -174,6 +174,79 @@ describe("sync.getChangesSinceImpl", () => {
     expect(accounts[0].payload.name).toBe("Checking renamed");
   });
 
+  it("zero-change pull: range pushdown returns empty when since is after all data", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const now = Date.now();
+
+    // Seed across all three strategy kinds: updatedAt, _creationTime, and child tables
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId, name: "C", type: "checking", currency: "EUR",
+        initialBalance: 0, currentBalance: 0, createdAt: now, updatedAt: now,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId, accountId, amount: 10, kind: "expense", occurredAt: now,
+        dayKey: "2026-07-01", createdAt: now, updatedAt: now,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("health_trackers", {
+        userId, type: "weight", name: "Scale", enabled: true, sortOrder: 0, config: {},
+      }),
+    );
+    const routineId = await t.run(async (ctx) =>
+      ctx.db.insert("fitness_routines", { userId, name: "R" }),
+    );
+    const exId = await t.run(async (ctx) =>
+      ctx.db.insert("fitness_exercises", {
+        routineId, name: "E", sets: 3, reps: 10, order: 1,
+      }),
+    );
+
+    // Pull with since set to far future → zero changes expected.
+    // Because of the maxEmptyTables=6 batching, we must drain until hasMore=false.
+    const future = now + 86_400_000;
+    let cur: string | null = null;
+    let totalRows = 0;
+    for (let i = 0; i < 10; i++) {
+      const page: {
+        results: Array<{ tableName: string }>;
+        cursor: string | null;
+        hasMore: boolean;
+      } = await t
+        .withIdentity({ subject: userId })
+        .query(internal.sync.index.getChangesSinceImpl, { since: future, cursor: cur });
+      totalRows += page.results.length;
+      cur = page.cursor;
+      if (!page.hasMore) break;
+    }
+    expect(totalRows).toBe(0);
+
+    // Pull with since=0 → all rows returned (paginate to drain all tables)
+    cur = null;
+    const seenTables = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      const page: {
+        results: Array<{ tableName: string }>;
+        cursor: string | null;
+        hasMore: boolean;
+      } = await t
+        .withIdentity({ subject: userId })
+        .query(internal.sync.index.getChangesSinceImpl, { since: 0, cursor: cur });
+      for (const r of page.results) seenTables.add(r.tableName);
+      cur = page.cursor;
+      if (!page.hasMore) break;
+    }
+    expect(seenTables.has("finance_accounts")).toBe(true);
+    expect(seenTables.has("finance_transactions")).toBe(true);
+    expect(seenTables.has("health_trackers")).toBe(true);
+    expect(seenTables.has("fitness_routines")).toBe(true);
+    expect(seenTables.has("fitness_exercises")).toBe(true);
+  });
+
   it("returns empty for unauthenticated callers", async () => {
     const t = convexTest({ schema, modules });
     const page = await t.query(internal.sync.index.getChangesSinceImpl, {
