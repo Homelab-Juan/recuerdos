@@ -27,6 +27,7 @@ export type {
 export { useFinanceScope } from './useFinanceScope';
 export { useFinanceScreen } from './useFinanceScreen';
 export { useFinanceAccountsData, useFinancePlanningData, usePaginatedTransactionsData } from './useFinanceScreenData';
+export { useBudgetScreenData } from './useBudgetScreenData';
 export type { FinanceTransactionFilter } from './useFinanceScreenData';
 export { useFinanceSetupStatus } from './useFinanceSetupStatus';
 export { useFinanceTransactions } from './useFinanceTransactions';
