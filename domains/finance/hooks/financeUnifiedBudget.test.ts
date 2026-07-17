@@ -82,7 +82,7 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).not.toContain("t('finance.tab_planning')");
     expect(src).not.toContain("t('finance.tab_budgets')");
     expect(src).not.toContain("t('finance.tab_accounts')");
-    expect(src).toContain('PlanningTabContent');
+    expect(src).toContain('BudgetTabContent');
     expect(src).not.toContain('CuentasTabContent');
   });
 

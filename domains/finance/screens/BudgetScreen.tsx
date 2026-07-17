@@ -336,10 +336,11 @@ export function BudgetScreen() {
     </>
   );
 
+  const recurrentesContent = <BudgetTabContent />;
   const plantillasContent = <BudgetTabContent />;
 
   const TAB_INDEX: Record<PresupuestoActiveTab, number> = { bubbles: 0, recurrentes: 1, plantillas: 2 };
-  const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'plantillas' };
+  const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'recurrentes', 2: 'plantillas' };
 
   return (
     <>
@@ -356,6 +357,12 @@ export function BudgetScreen() {
             >
               <CategoriesStoresBar />
               {bubblesContent}
+            </Screen>
+          </SwipeableTabs.Screen>
+          <SwipeableTabs.Screen title={t('finance.tab_recurrentes')}>
+            <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
+              <CategoriesStoresBar />
+              {recurrentesContent}
             </Screen>
           </SwipeableTabs.Screen>
           <SwipeableTabs.Screen title={t('finance.tab_plantillas')}>
