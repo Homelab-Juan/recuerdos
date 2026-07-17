@@ -5,6 +5,7 @@ import {
   financeLoanRatePeriods,
   financeLoanAmortizationEvents,
   financeNotifications,
+  financeRecurring,
 } from '@/lib/db/schema'
 import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification } from '@/lib/types/finance'
 import type { LoanId, LoanRatePeriodId, LoanAmortizationEventId } from '@/lib/types/branded'
@@ -628,11 +629,13 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
 
 // ── Status List ──────────────────────────────────────────────────────────
 
-type LoanStatusRow = {
+export type LoanStatusRow = {
   loanId: string;
   userId: string;
+  accountId: string;
+  recurringId: string | undefined;
   name: string;
-  rateType: string;
+  rateType: 'fixed' | 'variable' | 'mixed';
   initialRate: number;
   termMonths: number;
   startDate: string;
@@ -643,6 +646,7 @@ type LoanStatusRow = {
   remainingPrincipal: number;
   totalPaid: number;
   progress: number;
+  originalPrincipal: number;
   categoryId: string | undefined;
   firstInstallmentOverride: number | undefined;
   nextReviewDate: string | undefined;
@@ -652,12 +656,19 @@ type LoanStatusRow = {
 
 async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
   const db = await getDb()
-  const rows = await db
-    .select()
-    .from(financeLoans)
-    .where(eq(financeLoans.userId, userId))
-    .orderBy(desc(financeLoans.createdAt))
+  const [rows, recurringRows] = await Promise.all([
+    db
+      .select()
+      .from(financeLoans)
+      .where(eq(financeLoans.userId, userId))
+      .orderBy(desc(financeLoans.createdAt)),
+    db
+      .select()
+      .from(financeRecurring)
+      .where(eq(financeRecurring.userId, userId)),
+  ])
 
+  const recurringById = new Map(recurringRows.map((r) => [r.convexId ?? String(r.id), r]))
   const results: LoanStatusRow[] = []
 
   for (const row of rows) {
@@ -692,9 +703,14 @@ async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
           ? Math.min(1, totalPaid / originalPrincipal)
           : 0
 
+    const recurringRow = loan.recurringId ? recurringById.get(loan.recurringId) : undefined
+    const categoryId = recurringRow?.categoryId ?? undefined
+
     results.push({
       loanId: row.convexId ?? String(row.id),
       userId: row.userId,
+      accountId: row.accountId ?? '',
+      recurringId: loan.recurringId,
       name: row.name,
       rateType: row.rateType as Loan['rateType'],
       initialRate: row.initialRate,
@@ -707,7 +723,8 @@ async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
       remainingPrincipal: loan.remainingPrincipal,
       totalPaid,
       progress,
-      categoryId: undefined,
+      originalPrincipal,
+      categoryId,
       firstInstallmentOverride: row.firstInstallmentOverride ?? undefined,
       nextReviewDate: row.nextReviewDate ?? undefined,
       lastReviewedAt: row.lastReviewedAt ?? undefined,

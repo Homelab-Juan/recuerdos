@@ -1,9 +1,28 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { useCurrentUserId } from '@/lib/auth';
 import { t } from '@/i18n';
-import { api } from '@/lib/convex/queries';
 import { getTodayKey } from '@/shared/utils/dateUtils';
+import { categoryRepository, loanRepository, recurringRepository } from '@/lib/repositories';
+import type { LoanStatusRow } from '@/lib/repositories/finance/loanRepository';
+
+type RecurringRow = {
+  recurringId: string;
+  userId: string;
+  name: string;
+  amount: number;
+  kind: string;
+  frequency: string;
+  dayOfMonth: number;
+  dayOfWeek?: number;
+  daysOfMonth?: number[];
+  interval?: number;
+  monthOfYear?: number;
+  hour: number;
+  accountId: string;
+  categoryId: string;
+  loanId?: string;
+};
 
 import type { FinanceCategory, FinanceTransaction, FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../types/finance.types';
 import {
@@ -13,7 +32,6 @@ import {
     formatFinanceRelativeDay,
 } from '../utils';
 import { toMonthKey, useFinanceDashboard } from './useFinanceDashboard';
-import { useFinanceScope } from './useFinanceScope';
 import { useVisibleAccounts } from './useFinanceSharing';
 import { usePaginatedTransactions } from './usePaginatedTransactions';
 import { useStores } from './useStores';
@@ -98,14 +116,24 @@ export function useFinanceOverviewData(monthKey: string) {
 }
 
 export function useFinanceTransactionsData(monthKey: string, filter: FinanceTransactionFilter) {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  const userId = useCurrentUserId();
+  const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
+
+  useEffect(() => {
+    if (!userId) {
+      setCategories(undefined);
+      return;
+    }
+    let cancelled = false;
+    categoryRepository.list(userId).then((rows) => {
+      if (cancelled) return;
+      setCategories(rows as unknown as FinanceCategory[]);
+    });
+    return () => { cancelled = true; };
+  }, [userId]);
 
   const transactionState = useTransactions({ monthKey });
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
-  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams) as
-    | FinanceCategory[]
-    | undefined;
   const { stores } = useStores();
 
   const isLoading = transactionState.isLoading || accountsLoading || categories === undefined;
@@ -221,14 +249,24 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
 }
 
 export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  const userId = useCurrentUserId();
+  const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
+
+  useEffect(() => {
+    if (!userId) {
+      setCategories(undefined);
+      return;
+    }
+    let cancelled = false;
+    categoryRepository.list(userId).then((rows) => {
+      if (cancelled) return;
+      setCategories(rows as unknown as FinanceCategory[]);
+    });
+    return () => { cancelled = true; };
+  }, [userId]);
 
   const paginatedState = usePaginatedTransactions();
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
-  const categories = useCachedQuery(api['finance/categories'].listCategories, scopeQueryParams) as
-    | FinanceCategory[]
-    | undefined;
   const { stores } = useStores();
 
   const isLoading = paginatedState.isLoadingFirst || accountsLoading || categories === undefined;
@@ -334,18 +372,24 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
 }
 
 export function useFinanceAccountsData() {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  const userId = useCurrentUserId();
+  const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard(toMonthKey(new Date()));
+  const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
 
-  const dashboard = useCachedQuery(api["finance/dashboard"].getFinanceDashboard, {
-    monthKey: toMonthKey(new Date()),
-    scope: 'all',
-  });
+  useEffect(() => {
+    if (!userId) {
+      setCategories(undefined);
+      return;
+    }
+    let cancelled = false;
+    categoryRepository.list(userId).then((rows) => {
+      if (cancelled) return;
+      setCategories(rows as unknown as FinanceCategory[]);
+    });
+    return () => { cancelled = true; };
+  }, [userId]);
 
-  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams) as
-    | FinanceCategory[]
-    | undefined;
-  const isLoading = dashboard === undefined || categories === undefined;
+  const isLoading = dashboardLoading || categories === undefined;
 
   // A category is a "root" if it has no parents, OR its first
   // parent is not in the visible list (the orphan case — the
@@ -373,14 +417,53 @@ export function useFinanceAccountsData() {
 }
 
 export function useFinancePlanningData() {
+  const userId = useCurrentUserId();
   const { monthKey, isLoading: dashboardLoading } = useFinanceDashboard();
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  const categories = useCachedQuery(api["finance/categories"].listCategories, scopeQueryParams) as
-    | FinanceCategory[]
-    | undefined;
-  const loanStatus = useCachedQuery(api["finance/loans"].getLoanStatus, scopeQueryParams);
-  const recurringStatus = useCachedQuery(api["finance/recurring"].listRecurring, scopeQueryParams);
+  const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
+  const [loanStatus, setLoanStatus] = useState<{ loans: LoanStatusRow[] } | undefined>(undefined);
+  const [recurringStatus, setRecurringStatus] = useState<{ recurring: RecurringRow[] } | undefined>(undefined);
+
+  useEffect(() => {
+    if (!userId) {
+      setCategories(undefined);
+      return;
+    }
+    let cancelled = false;
+    categoryRepository.list(userId).then((rows) => {
+      if (cancelled) return;
+      setCategories(rows as unknown as FinanceCategory[]);
+    });
+    return () => { cancelled = true; };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) {
+      setLoanStatus(undefined);
+      return;
+    }
+    let cancelled = false;
+    loanRepository.getStatusList(userId).then((rows) => {
+      if (cancelled) return;
+      setLoanStatus({ loans: rows });
+    });
+    return () => { cancelled = true; };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) {
+      setRecurringStatus(undefined);
+      return;
+    }
+    let cancelled = false;
+    recurringRepository.list(userId).then((rows) => {
+      if (cancelled) return;
+      setRecurringStatus({
+        recurring: rows.map((r) => ({ ...r, recurringId: r.id })) as RecurringRow[],
+      });
+    });
+    return () => { cancelled = true; };
+  }, [userId]);
+
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
 
   const isLoading = dashboardLoading || categories === undefined || loanStatus === undefined || recurringStatus === undefined || accountsLoading;

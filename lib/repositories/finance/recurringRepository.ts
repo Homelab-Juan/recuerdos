@@ -8,8 +8,9 @@ import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 import { expectedOccurrencesInMonth, enumerateMonths } from './budgetEngine'
 
-function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recurring {
+function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recurring & { id: string } {
   return {
+    id: row.convexId ?? String(row.id),
     userId: row.userId as Recurring['userId'],
     accountId: row.accountId as Recurring['accountId'],
     categoryId: row.categoryId as Recurring['categoryId'],
@@ -39,7 +40,7 @@ function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recur
   }
 }
 
-async function list(userId: string): Promise<Recurring[]> {
+async function list(userId: string): Promise<Array<Recurring & { id: string }>> {
   const db = await getDb()
   const rows = await db
     .select()
