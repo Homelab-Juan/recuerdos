@@ -6,7 +6,7 @@ export default defineConfig({
     environment: 'edge-runtime',
     globals: true,
     include: ['**/*.test.ts', '**/*.test.tsx'],
-    exclude: ['node_modules', 'dist', '.expo', '**/finance.proration.test.ts'],
+    exclude: ['node_modules', 'dist', '.expo', '.opencode', '**/finance.proration.test.ts'],
     setupFiles: ['./test-setup.ts'],
     coverage: {
       provider: 'v8',

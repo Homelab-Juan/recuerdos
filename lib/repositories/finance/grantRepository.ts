@@ -9,6 +9,7 @@ export type FinanceGrantListItem = {
   grantId: string
   ownerId: string
   granteeId: string
+  domain: string
   resourceType: string
   resourceId: string
   createdAt: number
@@ -19,6 +20,7 @@ function toGrantListItem(row: typeof shareGrants.$inferSelect): FinanceGrantList
     grantId: row.convexId ?? String(row.id),
     ownerId: row.ownerId,
     granteeId: row.granteeId,
+    domain: row.domain,
     resourceType: row.resourceType,
     resourceId: row.resourceId,
     createdAt: row.createdAt,

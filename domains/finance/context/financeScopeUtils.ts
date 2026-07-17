@@ -18,14 +18,10 @@ export function normalizeStoredState(value: unknown): FinanceScopeState {
   const candidate = value as Partial<FinanceScopeState>;
   if (!isFinanceScope(candidate.scope)) return DEFAULT_FINANCE_SCOPE_STATE;
 
+  // Retired scopes fall back to "personal"; "all" and "personal" are
+  // the only persisted states in the Mine/All model.
   if (candidate.scope === 'group' || candidate.scope === 'shared') {
-    return DEFAULT_FINANCE_SCOPE_STATE;
-  }
-
-  // Always start at "all" on fresh load. The UI toggle lets the user
-  // switch to "personal" during the session.
-  if (candidate.scope === 'personal') {
-    return DEFAULT_FINANCE_SCOPE_STATE;
+    return { scope: 'personal' };
   }
 
   return { scope: candidate.scope };

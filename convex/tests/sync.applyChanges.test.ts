@@ -33,7 +33,7 @@ describe("applyChanges", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .mutation(api["sync/index"].applyChanges, {
+      .mutation(api.sync.index.applyChanges, {
         changes: [
           {
             tableName: "finance_transactions",
@@ -80,7 +80,7 @@ describe("applyChanges", () => {
 
     const result = await t
       .withIdentity({ subject: userA })
-      .mutation(api["sync/index"].applyChanges, {
+      .mutation(api.sync.index.applyChanges, {
         changes: [
           {
             tableName: "finance_transactions",
@@ -113,7 +113,7 @@ describe("applyChanges", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .mutation(api["sync/index"].applyChanges, {
+      .mutation(api.sync.index.applyChanges, {
         changes: [
           {
             tableName: "nonexistent_table",
@@ -146,7 +146,7 @@ describe("applyChanges", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .mutation(api["sync/index"].applyChanges, {
+      .mutation(api.sync.index.applyChanges, {
         changes: [
           {
             tableName: "finance_categories",
@@ -173,7 +173,7 @@ describe("applyChanges", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .mutation(api["sync/index"].applyChanges, {
+      .mutation(api.sync.index.applyChanges, {
         changes: [
           {
             tableName: "finance_categories",
@@ -206,7 +206,7 @@ describe("applyChanges", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .mutation(api["sync/index"].applyChanges, {
+      .mutation(api.sync.index.applyChanges, {
         changes: [
           {
             tableName: "finance_stores",
@@ -246,7 +246,7 @@ describe("applyChanges", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .mutation(api["sync/index"].applyChanges, {
+      .mutation(api.sync.index.applyChanges, {
         changes: [
           // Item 0: unknown table → rejected
           {
@@ -357,7 +357,7 @@ describe("applyChanges", () => {
 
     const result = await t
       .withIdentity({ subject: userId })
-      .mutation(api["sync/index"].applyChanges, {
+      .mutation(api.sync.index.applyChanges, {
         changes: [
           {
             tableName: "finance_split_items",
@@ -417,7 +417,7 @@ describe("applyChanges", () => {
 
     const result = await t
       .withIdentity({ subject: userA })
-      .mutation(api["sync/index"].applyChanges, {
+      .mutation(api.sync.index.applyChanges, {
         changes: [
           {
             tableName: "share_grants",
@@ -462,7 +462,7 @@ describe("applyChanges", () => {
     // userB tries to delete it → should reject
     const result = await t
       .withIdentity({ subject: userB })
-      .mutation(api["sync/index"].applyChanges, {
+      .mutation(api.sync.index.applyChanges, {
         changes: [
           {
             tableName: "share_grants",

@@ -47,6 +47,8 @@
 
 ## Block F — Final verification
 
-- [ ] Task 24 — Run full verification suite
+- [x] Task 24 — Run full verification suite
+  - `convex codegen`, `tsc --noEmit`, `lint`, and `check-domains` pass.
+  - Test suite: 1141/1147 pass. Remaining 6 failures are pre-existing (documented in baseline): `finance.dashboardQueries`, `finance.loanMath`, `finance.loans`, `LoanDetailScreen`.
 - [ ] Task 25 — Update migration audit document
 - [ ] Task 26 — Archive or merge `docs/fixes-local-first` into phase docs

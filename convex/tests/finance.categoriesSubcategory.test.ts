@@ -319,6 +319,12 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
       });
     });
 
+    // Hard-delete the subcategory; it should no longer appear via
+    // descendant expansion now that soft-deletes have been removed.
+    await t.run(async (ctx) => {
+      await ctx.db.delete(deletedSubId);
+    });
+
     const result = await t.run(async (ctx) =>
       getFinanceCategories(ctx, ownerA, { scope: "all" }),
     );
