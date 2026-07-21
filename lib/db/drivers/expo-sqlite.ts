@@ -21,7 +21,7 @@ function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
       try {
         sqlite.execSync(stmt)
       } catch (e) {
-        const msg = String(e)
+        const msg = (e as Error)?.message ?? String(e)
         // Migrations re-run on every launch (no applied-migrations table).
         // Treat already-applied DDL as success so restarts stay idempotent:
         // CREATE → "already exists", ADD COLUMN → "duplicate column name",

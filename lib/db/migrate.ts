@@ -1,9 +1,13 @@
+import { Platform } from 'react-native'
 import { getExpoSqliteNative } from './drivers/expo-sqlite'
 
 let dbInitialized = false
 
 export async function initializeDatabase(): Promise<void> {
   if (dbInitialized) return
+
+  // On web, the wa-sqlite driver handles everything — skip here.
+  if (Platform.OS === 'web') return
 
   const sqlite = getExpoSqliteNative()
   sqlite.execSync('PRAGMA journal_mode = WAL;')

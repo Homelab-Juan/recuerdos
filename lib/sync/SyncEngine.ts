@@ -30,6 +30,34 @@ const TEXT_ID_TABLES = new Set([
   'finance_notifications',
 ])
 
+// Web SQLite can store omitted/undefined JSON-mode text columns as an empty
+// string, which Drizzle's SQLiteTextJson then fails to parse. Ensure every
+// JSON-mode text column has a real value before we write it.
+function isJsonTextColumn(col: unknown): col is { columnType: 'SQLiteTextJson' } {
+  return (
+    col !== null &&
+    typeof col === 'object' &&
+    'columnType' in col &&
+    (col as { columnType: string }).columnType === 'SQLiteTextJson'
+  )
+}
+
+function normalizeJsonTextColumns(
+  table: any,
+  record: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...record }
+  for (const key of Object.keys(table)) {
+    const col = table[key]
+    if (!isJsonTextColumn(col)) continue
+    const value = out[key]
+    if (value === undefined || value === '') {
+      out[key] = null
+    }
+  }
+  return out
+}
+
 const BATCH_SIZE = 50
 const RETRY_LIMIT = 3
 const RETRY_BACKOFF_MS = [1000, 5000, 30000]
@@ -331,14 +359,14 @@ export class SyncEngine {
         const mk = payload.monthKey as string | undefined
         if (uid && mk) {
           existing = await db
-            .select()
+            .select({ id: table.id })
             .from(table)
             .where(and(eq((table as any).userId, uid), eq((table as any).monthKey, mk)))
             .get()
         }
       } else {
         existing = await db
-          .select()
+          .select({ id: table[idColumn] })
           .from(table)
           .where(eq(table[idColumn], convexId))
           .get()
@@ -349,11 +377,12 @@ export class SyncEngine {
         // IMPORTANT: Do NOT overwrite the local 'id' column.
         // Only update domain fields and syncedAt.
         const { id: _dropId, ...domainFields } = payload
+        const normalizedDomainFields = normalizeJsonTextColumns(table, domainFields)
         const matchCol = change.tableName === 'finance_monthly_summaries' ? table.id : table[idColumn]
         const matchVal = change.tableName === 'finance_monthly_summaries' ? existing.id : convexId
         await db
           .update(table)
-          .set({ ...domainFields, syncedAt: now })
+          .set({ ...normalizedDomainFields, syncedAt: now })
           .where(eq(matchCol, matchVal))
       } else {
         // Insert: use the payload's id if present (client-generated UUID),
@@ -381,7 +410,8 @@ export class SyncEngine {
             insertData.id = `${uid}_${mk}`
           }
         }
-        await db.insert(table).values(insertData)
+        const normalizedInsertData = normalizeJsonTextColumns(table, insertData)
+        await db.insert(table).values(normalizedInsertData)
       }
     }
 

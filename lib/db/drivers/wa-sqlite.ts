@@ -1,5 +1,5 @@
 import * as ExpoSQLite from 'expo-sqlite'
-import { drizzle } from 'drizzle-orm/expo-sqlite'
+import { drizzle } from './wa-sqlite-async'
 import * as schema from '../schema'
 import migrationConfig from '../migrations'
 
@@ -7,7 +7,7 @@ let _sqlite: ExpoSQLite.SQLiteDatabase | null = null
 let _db: ReturnType<typeof drizzle> | null = null
 let _migrated = false
 
-function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
+async function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
   for (const entry of migrationConfig.journal.entries) {
     const key = 'm' + entry.idx.toString().padStart(4, '0')
     const sql = migrationConfig.migrations[key]
@@ -19,13 +19,9 @@ function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
     let skipped = 0
     for (const stmt of statements) {
       try {
-        sqlite.execSync(stmt)
+        await sqlite.execAsync(stmt)
       } catch (e) {
-        const msg = String(e)
-        // Migrations re-run on every launch (no applied-migrations table).
-        // Treat already-applied DDL as success so restarts stay idempotent:
-        // CREATE → "already exists", ADD COLUMN → "duplicate column name",
-        // DROP COLUMN → "no such column".
+        const msg = (e as Error)?.message ?? String(e)
         if (
           msg.includes('already exists') ||
           msg.includes('duplicate column name') ||
@@ -44,28 +40,26 @@ function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
   }
 }
 
-function ensureOpen() {
-  if (typeof navigator !== 'undefined') {
-    navigator.storage.getDirectory().catch(() => {
-      console.error('[wa-sqlite] OPFS unavailable — SQLite will not persist on web')
-    })
-  }
+async function ensureOpen() {
   if (!_sqlite) {
-    _sqlite = ExpoSQLite.openDatabaseSync('bitacora.db')
+    // Use :memory: on web — AccessHandlePoolVFS + OPFS is unreliable in the
+    // current expo-sqlite web build. Data is re-pulled from Convex on each
+    // page load via the sync engine.
+    _sqlite = await ExpoSQLite.openDatabaseAsync(':memory:')
     _db = drizzle(_sqlite, { schema })
   }
   return { sqlite: _sqlite, db: _db! }
 }
 
-export function getWaSqliteDb() {
-  const { sqlite, db } = ensureOpen()
+export async function getWaSqliteDb() {
+  const { sqlite, db } = await ensureOpen()
   if (!_migrated) {
     _migrated = true
-    runMigrations(sqlite)
+    await runMigrations(sqlite)
   }
   return db
 }
 
-export function getWaSqliteNative() {
-  return ensureOpen().sqlite
+export async function getWaSqliteNative() {
+  return (await ensureOpen()).sqlite
 }

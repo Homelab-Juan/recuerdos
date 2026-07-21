@@ -100,7 +100,7 @@ function createWebCrypto(): PayloadCrypto {
       'raw', enc.encode(passphrase) as unknown as ArrayBuffer, 'PBKDF2', false, ['deriveKey'],
     )
     const key = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: salt as unknown as ArrayBuffer, iterations: PBKDF2_ITERATIONS, hash: PBKDF2_DIGEST },
+      { name: 'PBKDF2', salt: salt as unknown as ArrayBuffer, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
       keyMaterial,
       { name: 'AES-GCM', length: 256 },
       true,
