@@ -424,7 +424,8 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
-              await ctx.db.insert("fitness_workouts", payload);
+              const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
+              await ctx.db.insert("fitness_workouts", cleanPayload as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "fitness_workouts",
@@ -495,27 +496,28 @@ export const applyChanges = mutation({
           break;
         }
         case "health_events": {
-          if (operation === "insert") {
-            if (payload.userId !== userId) {
-              rejected.push(recordId);
-              continue;
-            }
-            await ctx.db.insert("health_events", payload);
-          } else if (operation === "update") {
-            const doc = await ctx.db.get(
-              "health_events",
-              recordId as Id<"health_events">,
-            );
-            if (!doc || doc.userId !== userId) {
-              rejected.push(recordId);
-              continue;
-            }
-            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
-            await ctx.db.patch(
-              "health_events",
-              recordId as Id<"health_events">,
-              patchData,
-            );
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
+              await ctx.db.insert("health_events", cleanPayload as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "health_events",
+                recordId as Id<"health_events">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+              await ctx.db.patch(
+                "health_events",
+                recordId as Id<"health_events">,
+                patchData,
+              );
           } else if (operation === "delete") {
             const doc = await ctx.db.get(
               "health_events",
@@ -533,27 +535,28 @@ export const applyChanges = mutation({
           break;
         }
         case "health_tracker_items": {
-          if (operation === "insert") {
-            if (payload.userId !== userId) {
-              rejected.push(recordId);
-              continue;
-            }
-            await ctx.db.insert("health_tracker_items", payload);
-          } else if (operation === "update") {
-            const doc = await ctx.db.get(
-              "health_tracker_items",
-              recordId as Id<"health_tracker_items">,
-            );
-            if (!doc || doc.userId !== userId) {
-              rejected.push(recordId);
-              continue;
-            }
-            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
-            await ctx.db.patch(
-              "health_tracker_items",
-              recordId as Id<"health_tracker_items">,
-              patchData,
-            );
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
+              await ctx.db.insert("health_tracker_items", cleanPayload as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "health_tracker_items",
+                recordId as Id<"health_tracker_items">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+              await ctx.db.patch(
+                "health_tracker_items",
+                recordId as Id<"health_tracker_items">,
+                patchData,
+              );
           } else if (operation === "delete") {
             const doc = await ctx.db.get(
               "health_tracker_items",

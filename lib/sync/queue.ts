@@ -45,7 +45,7 @@ export async function enqueueWrite(opts: EnqueueOptions): Promise<void> {
     createdAt: Date.now(),
   })
 
-  getSyncEngine()?.push()
+  getSyncEngine()?.push().catch((err) => console.error('[sync] push failed:', err))
 }
 
 async function getClientId(): Promise<string> {
