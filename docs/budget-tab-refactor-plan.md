@@ -233,6 +233,149 @@ modals). Only attempt after Tasks 1-9 are complete and shared helpers are
 fully extracted. Needs its own dedicated planning session before any code is
 touched — do not fold into a "quick" session.
 
+### Task 10 — Scoping notes (pre-implementation)
+
+> **Scope of this session:** investigation and written scoping only. No
+> application code was changed. The actual merge remains gated until these
+> notes are reviewed and explicit go-ahead is given.
+
+#### 1. Current divergence inventory
+
+The shared pure helpers (`buildRowLayout`, `computePillarSubtotals`) already
+extracted in Tasks 9 and 11 are now consumed by both components. What
+remains is structural, behavioral, and presentational divergence.
+
+| Area | `YearGridView.tsx` | `PlanningYearGrid.tsx` | Category |
+|------|--------------------|------------------------|----------|
+| **Data ownership** | Self-contained: calls `useBudgetYearGrid`, `useRecurringYearGrid`, `useFinanceLoansSummary`, and `useCachedQuery(api['finance/budgetRules'].listBudgetRules…)` itself. | Receives `grid` and `recurring` as props; only fetches `categories` locally (`BudgetScreen.tsx:286`). | Behaviorally different on purpose (container vs. presentational). |
+| **Year selector / SummaryBlock** | Embeds its own year selector (`goPrevYear`/`goNextYear`) and renders `<SummaryBlock grid={grid} loans={loans} />`. | No year selector or summary block; `BudgetScreen` owns both. | Cosmetic/prop-driven (can be optional). |
+| **Column widths** | Fixed `NAME_COLUMN_WIDTH = 200`, `CELL_WIDTH = 86`. | Measures container via `onLayout` and computes responsive `cellWidth` / `nameWidth` from `useWindowDimensions`. | Cosmetic/prop-driven (`responsive={true}` or `width` prop). |
+| **Current-month highlight** | Highlights current month in header with `borderLeftWidth/borderRightWidth: 2` on the header cells. | Overlays the current-month header cell with a semi-transparent `colors.primary` background and bold text. | Cosmetic/prop-driven (style variant). |
+| **Quarter-end borders** | Not present. | Adds `borderRightWidth: 2.5` for Mar/Jun/Sep (`isQuarterEnd`). | Cosmetic/prop-driven. |
+| **Alternating row stripes** | None; rows use `colors.card`. | Odd rows use `stripeBg = '#EBE8E0'` in both name and data cells. | Cosmetic/prop-driven. |
+| **Name-cell edit affordance** | Leaf categories with a rule show a chevron and call `onEditCategory`; parents toggle disclosure. | Only parents toggle disclosure; leaf rules are **not** clickable for editing. | Behaviorally different on purpose. |
+| **One-month override pencil** | Builds `oneMonthByCategoryMonth` / `oneMonthRuleIdByCategoryMonth` from `allRules`; passes `hasOneMonth` + `onPencilEdit` to `EditableBudgetCell`. | Not present. | Behaviorally different on purpose. |
+| **Recurring sub-line in cell** | Passes `recurringAmount` to `EditableBudgetCell` so a small “Rec: X €” label appears. | Does not pass recurring amount. | Behaviorally different on purpose. |
+| **Keyboard navigation** | Full focus model: `focusedCell`, `visibleRowOrder`, `onMove`, `onEnter`, arrow-key handling wired to `EditableBudgetCell`. | Not present. | Behaviorally different on purpose (and high-risk). |
+| **Cell extra props** | Passes `isFocused`, `onMove`, `onEnter`. | Passes `deviation`, `showDeviation`, `stripeBg`, `quarterEnd`, `width`. | Mostly cosmetic/prop-driven; needs unified `EditableBudgetCell` usage. |
+| **Subtotal rendering** | `SubtotalCells` shows plain planned sums via `computePillarSubtotals`. | `PillarSubtotalCells` shows planned sums **plus** deviation badges on each subtotal cell. | Behaviorally different on purpose. |
+| **Deviation badges** | Not present. | `getDeviation` / `DeviationCell` / `PillarSubtotalCells` driven by `showDeviation` prop. | Behaviorally different on purpose. |
+| **Loading / empty states** | Renders `finance.year_grid_loading` while loading and `finance.year_grid_empty` when no data. | Only renders empty state; loader is handled by `BudgetScreen`. | Cosmetic/prop-driven. |
+| **Shape-month selection** | Picks the month with the most visible nodes (`planned > 0 \|\| realized !== 0`) and also a separate `firstMonthWithData` for `visibleRowOrder`. | Picks the month with the most visible nodes using the same filter, but no separate `firstMonthWithData` logic. | **Unclear why they differ** — likely historical; needs a decision. |
+
+**Things that are now identical after Tasks 9/11:**
+- Pillar order and labels.
+- `buildRowLayout` for depth-first hierarchical rows.
+- `computePillarSubtotals` for visible-leaf aggregation.
+- The 6 unconditionally-constructed form hooks (`useBudgetRuleForm` × 4 + `useGoalForm` × 2) and `useYearGridCreate`.
+- Modal wiring (`RuleTypePickerModal`, `BudgetRuleFormModal`, `GoalFormModal`).
+- Basic two-pane layout (sticky left column + horizontal-scroll right pane).
+
+**Items flagged as *unclear why they differ*:**
+1. *Shape-month selection:* `YearGridView` computes `firstMonthWithData` only to derive the keyboard `visibleRowOrder`, while `PlanningYearGrid` uses a single shape-month pass. Unifying them means either dropping the keyboard-only row order or sharing the same shape-month hook/helper.
+2. *Name-cell edit affordance for leaf rules:* `YearGridView` exposes `onEditCategory`/`onEditOneMonth`, but no caller currently uses them; `PlanningYearGrid` intentionally omits them. We need to decide whether the merged component supports clickable leaf rules at all.
+3. *Current-month highlight style:* border vs. overlay. Purely cosmetic, but the two components currently look materially different for the same data.
+
+#### 2. Risk surface
+
+| Concern | `YearGridView` | `PlanningYearGrid` | Merge risk |
+|---------|----------------|--------------------|------------|
+| **Keyboard navigation** | `focusedCell`, `visibleRowOrder`, `onMove`, `onEnter` plus `requestAnimationFrame` focus in `EditableBudgetCell`. | Not present. | **High** — focus state is ordering-sensitive and depends on the exact visible row set. Moving it behind a prop requires verifying arrow-key/Enter/Escape behavior end-to-end. |
+| **Cell editing state** | Local `isEditing`/`draft` inside `EditableBudgetCell`; parent supplies `isFocused` + `onEnter`. | Same local edit state, but no focus/enter wiring. | **Medium** — `EditableBudgetCell` is already shared; the risk is in how the parent wires `onMove`/`onEnter` vs. `deviation`/`stripeBg`. |
+| **Optimistic update wiring (M5)** | `EditableBudgetCell` optimistically updates `listBudgetRules` on `setBudgetForMonth`. | Same mutation is used when a cell is edited, but the component never reads `listBudgetRules`. | **Medium** — behavior is unchanged, but if we drop the rules-list lookup (one-month pencil), we need to confirm the optimistic update still has a cache key to update or is harmless. |
+| **Disclosure / expand-collapse** | `collapsed` (pillars) + `collapsedParents` (parents). | `collapsedPillars` + `collapsedParents`. | **Low** — pure local state; just rename/standardize the type from `Set<string>` to `Set<Id<'finance_categories'>>`. |
+| **6 unconditionally-constructed form hooks (M8)** | `useBudgetRuleForm` × 4 + `useGoalForm` × 2, all built before any early return. | Identical. | **High if reordered** — React hook order must stay stable. Any refactor must keep them before any conditional return. |
+| **Modal / create-flow wiring** | `useYearGridCreate`, `RuleTypePickerModal`, `BudgetRuleFormModal`, `GoalFormModal`. | Identical. | **Low** — extract into a shared sub-component or custom hook. |
+| **Data fetching ownership** | Fetches `grid`, `recurring`, `loans`, `allRules` internally. | Receives `grid`/`recurring` as props; fetches only `categories`. | **High** — merging the data layer incorrectly could duplicate subscriptions or break reactivity. Recommended: keep the merged component presentational and let the caller own data. |
+| **Deviation computation** | Not present. | `getDeviation` compares planned vs. `actualRealized` for every cell and subtotal. | **Low** — self-contained pure helper; can be enabled with `showDeviation` prop. |
+| **Responsive sizing** | Fixed widths. | Container-measured widths. | **Low** — can be driven by a `responsive` or `layout` prop. |
+
+#### 3. External dependents
+
+```
+domains/finance/screens/BudgetScreen.tsx:286
+  <PlanningYearGrid
+    year={tableYear}
+    grid={tableGrid.grid}
+    recurring={tableRecurring.recurring}
+    showDeviation={showDeviation}
+  />
+```
+
+- **`PlanningYearGrid`** has **one caller**: `BudgetScreen.tsx`. It relies on props `year`, `grid`, `recurring`, and `showDeviation`.
+- **`YearGridView`** has **no active callers**. It is still exported from `domains/finance/components/index.ts` line 43, but no file imports or renders it. Its public props are `year?`, `onEditCategory?`, and `onEditOneMonth?`.
+
+**Public API that must survive in a merged component:**
+- `year: number`
+- `grid: BudgetYearGrid`
+- `recurring?: RecurringYearGrid`
+- `showDeviation?: boolean`
+
+**API that can be made optional or removed:**
+- `onEditCategory` / `onEditOneMonth` — currently unused. If we keep keyboard navigation / one-month pencil, we may optionally expose them; otherwise they can be dropped.
+
+#### 4. Proposed merged component shape
+
+Recommendation: a **single presentational component** (rename `PlanningYearGrid` → `YearGrid`) with optional feature flags, rather than two components or a heavy `variant` enum that hides unrelated behavior.
+
+```ts
+// Strawman API — not code, for review.
+type YearGridProps = {
+  year: number;
+  grid: BudgetYearGrid;
+  recurring?: RecurringYearGrid;
+  showDeviation?: boolean;          // enables deviation badges (Planning behavior)
+  responsiveColumns?: boolean;      // switches fixed widths ↔ container-measured widths
+  enableKeyboardNav?: boolean;      // YearGridView feature
+  enableOneMonthPencil?: boolean;     // requires rules list + onEditOneMonth
+  enableLeafEdit?: boolean;           // onEditCategory for leaf rules
+  onEditCategory?: (categoryId: Id<'finance_categories'>) => void;
+  onEditOneMonth?: (ruleId: Id<'finance_budget_rules'>) => void;
+  rules?: { categoryId; kind; monthKey?; ruleId }[]; // for one-month pencil
+  summaryLoans?: YearlyLoansSummary; // render SummaryBlock when provided
+  loading?: boolean;                // if undefined, component shows its own spinner
+};
+```
+
+- **Core layout and shared helpers:** `buildRowLayout`, `computePillarSubtotals`, the left/right pane, section headers, and the create-flow modals become the merged component’s body.
+- **Deviation / Planning features:** live behind `showDeviation` and are pure presentational additions.
+- **Keyboard / YearGridView features:** live behind `enableKeyboardNav` + `enableOneMonthPencil` and require the caller to pass `rules` and the edit callbacks.
+- **Data fetching:** remove all internal fetching from the merged component. `BudgetScreen` will pass `grid`, `recurring`, and `showDeviation`; a future caller that wants the full `YearGridView` behavior can pass `rules`, `summaryLoans`, etc.
+- **Year selector / SummaryBlock:** move out of the component entirely. `BudgetScreen` already owns the year selector and deviation toggle; it can also own the summary block if desired.
+
+This design lets us delete `YearGridView` and keep `PlanningYearGrid`’s simpler, prop-driven API, while absorbing the useful (but currently unused) `YearGridView` features as opt-ins.
+
+#### 5. Test plan for the merge itself
+
+Because the merge is mostly UI/interaction behavior, the following manual checklist should be run on a dev build (or web build with mouse/keyboard) **before** deleting `YearGridView` and **after** the merged component lands.
+
+**Setup:** seed a year with income, expense, savings, investment, parent/child categories, at least one recurring rule, one `one_month` override, and one loan.
+
+- [ ] **Cell edit + save:** tap/click a cell, type a new amount, press Enter/blur. Verify the cell updates immediately (optimistic), the rules list updates, and the summary / subtotals recompute.
+- [ ] **Cell edit + cancel:** press Escape (web) or tap outside. Verify the cell reverts to the live amount.
+- [ ] **One-month pencil:** in a view with `enableOneMonthPencil`, verify the pencil icon appears only on cells with a one-month rule and opens the full rule form.
+- [ ] **Keyboard navigation (if retained):** use arrow keys to move focus between cells; press Enter to open edit; press Escape to cancel. Verify focus stays in sync with expand/collapse state.
+- [ ] **Expand/collapse pillar:** tap a section header; verify rows hide, subtotal row remains, and the chevron flips. Tap again to expand.
+- [ ] **Expand/collapse parent:** tap a parent category row; verify children hide and the parent row shows the aggregate. Verify subtotals update.
+- [ ] **Switch year:** click prev/next year. Verify grid reloads, current-month highlight moves, and no stale focus/keyboard state remains.
+- [ ] **Create flow:** tap the `+` in a section header; choose Fixed or Goal; fill and save. Verify the new rule/goal appears in the grid and modals close cleanly.
+- [ ] **Deviation toggle:** in Planning mode, toggle `showDeviation`. Verify badges appear/disappear on both data cells and subtotal cells without changing numbers.
+- [ ] **Responsive resize (web):** resize the browser window; verify column widths recalculate and the layout does not overflow.
+- [ ] **Snapshot comparison:** generate a snapshot of both the old `YearGridView` and the old `PlanningYearGrid` with the same fixture data, then compare with the merged output. Differences should only be intentional (e.g., removed duplicate year selector).
+
+#### 6. Recommended sequencing
+
+Do **not** attempt a single big-bang replacement. The smallest safe increments, once go-ahead is given, would be:
+
+1. **10a — Dead-code confirmation + public API freeze.** Verify `YearGridView` has no hidden callers; lock the merged component’s prop surface. Update `components/index.ts` export only when the new component is ready.
+2. **10b — Extract pure presentational pieces without behavior changes.** Pull out shared JSX such as `YearGridSectionHeader`, `YearGridNameCell`, `YearGridMonthHeader`, and `YearGridCreateModals`. Keep both components rendering as before while delegating to the new primitives.
+3. **10c — Unify disclosure state and types.** Rename `collapsedPillars`/`collapsed` and standardize `collapsedParents` to `Set<Id<'finance_categories'>>`. Add a comparison test or snapshot to prove subtotals still match.
+4. **10d — Merge the component shell.** Choose the final component file name, move the `PlanningYearGrid` body into it, and add the optional `YearGridView` features behind flags (`enableKeyboardNav`, `enableOneMonthPencil`, etc.). Wire `BudgetScreen` to the new component.
+5. **10e — Delete `YearGridView` and clean exports.** Once the new component passes the manual checklist and no `YearGridView` caller remains, remove the old file and update the barrel export.
+6. **10f — Regression run.** Run `npx tsc --noEmit`, `npm run lint`, `npm run check-domains`, and the manual checklist above. Only then update the plan doc and mark Task 10 done.
+
+No executable sub-tasks have been created yet; this sequencing is a planning artifact for review.
+
 ### Task 11 — Cleanup pass (minor findings, can be batched into one session)
 
 Batch the audit's MINOR-severity findings into a single low-risk cleanup
@@ -316,7 +459,7 @@ _(Update this section after every session. One entry per task.)_
 | 7    | Done | 2026-07-22 | Created shared `useBudgetPillarViewData` hook; migrated BubbleCanvas and PillarListView/PillarCategoryList to consume it; both views now share the same data assembly (tree, transactions, recurring, leaf R overrides, pillar totals, drill-in rows). | None. |
 | 8    | Done | 2026-07-22 | Extracted shared `convex/finance/budgetMath.ts` with `getMonthlyAmount`, `expectedOccurrencesInMonth`, `isBudgetedTransaction`; both Convex and local-first engine now import from it. 77 targeted tests passed; lint and domain-boundary checks clean. | Remaining duplicates: `planMonthlyContribution`, `realizedForRule`, `computePlannedForRule`, and the larger `buildPillarBubbleView`/`buildTreeForMonth` bodies. |
 | 9    | Done | 2026-07-22 | Extracted shared `computePillarSubtotals` into `yearGridSubtotals.ts`; comparison tests confirm both legacy `SubtotalCells` and `PillarSubtotalCells` algorithms match. Updated `YearGridView` and `PlanningYearGrid` to consume it. | None. |
-| 10   | Blocked (deferred) | | | |
+| 10   | Scoped — awaiting go-ahead | 2026-07-22 | Pre-merge investigation complete; scoping notes added to plan. Awaiting explicit go-ahead before incremental merge. | See Task 10 scoping notes. |
 | 11   | Done | 2026-07-22 | Cleanup pass: removed dead suppressions in BudgetScreen; simplified BubbleCanvas loading guard; rewrote `countVisibleRows` to derive from `getVisibleLeafNodes`; shared `defaultMonthKey`/`toMonthKey` via `useFinanceDashboard`. M4 (`recurringStatus: any` in PillarListView) already resolved by earlier tasks. | None. |
 | 12   | Done | 2026-07-22 | Made `loadSharedBudgetData` grant-type-aware (account→all owner rules + account recurring; category→category subtree rules/goals; budget→budget rules/goals; store→none). Added functional tests with in-memory fake DB that fail before the fix and pass after. | None. |
 
