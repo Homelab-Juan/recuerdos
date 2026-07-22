@@ -5,7 +5,7 @@
 // payload. Replaces the Convex `getPillarBubbleView` / `getBudgetTree` /
 // `getBudgetTreeForYear` queries.
 
-import { eq, and } from 'drizzle-orm'
+import { eq, and, inArray } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import {
   financeBudgetRules,
@@ -14,6 +14,7 @@ import {
   financeTransactions,
   financeAccounts,
   financeRecurring,
+  shareGrants,
 } from '@/lib/db/schema'
 import {
   buildPillarBubbleView,
@@ -202,6 +203,93 @@ async function loadTransactionsInRange(
   }).map(txToExpandedLine)
 }
 
+// ── Shared budget data (grantee-side) ────────────────────────────────────
+//
+// The Convex path uses `loadSharedFinanceSnapshots` + `collectSharedDocs` to
+// gather budget rules, goals, categories, and recurring owned by other users
+// who have granted the current user access via `share_grants`.
+//
+// The local-first path has `share_grants` synced to SQLite (via
+// `grantRepository`), and all finance tables are also synced with a `userId`
+// column. This function replicates the Convex logic: find all finance-domain
+// grants where the current user is the grantee, collect the unique owner IDs,
+// and load those owners' active budget rules, goals, and recurring.
+//
+// `sharedCategories` is intentionally empty — the existing `loadCategories`
+// already loads ALL categories from local SQLite without a `userId` filter, so
+// shared categories are already present in the `categories` array.
+//
+// `sharedTransactions` is intentionally empty — matching the Convex behavior
+// where `SharedFinanceSnapshot.transactions` is always `[]` (transactions on
+// shared accounts flow through the unified account-id transaction loaders, not
+// through the shared snapshot path).
+
+async function loadSharedBudgetData(
+  userId: string,
+): Promise<{
+  sharedRules: Array<Record<string, unknown>>
+  sharedGoals: Array<Record<string, unknown>>
+  sharedRecurring: Array<Record<string, unknown>>
+}> {
+  const db = await getDb()
+
+  // Find all finance share grants where this user is the grantee
+  const grants = await db
+    .select()
+    .from(shareGrants)
+    .where(
+      and(eq(shareGrants.granteeId, userId), eq(shareGrants.domain, 'finance')),
+    )
+
+  if (grants.length === 0) {
+    return { sharedRules: [], sharedGoals: [], sharedRecurring: [] }
+  }
+
+  // Unique owner IDs from the grants
+  const ownerIds = [...new Set(grants.map((g) => g.ownerId))]
+
+  // Load active budget rules, goals, and recurring owned by the grant
+  // owners. Using `inArray` pushes the owner-ID filter into the SQL query
+  // instead of loading the full table and filtering in JS. The dataset is
+  // small (personal finance app, at most a handful of shared users), but
+  // `inArray` is cleaner and avoids loading unrelated rows.
+  const [sharedRulesRows, sharedGoalsRows, sharedRecurringRows] = await Promise.all([
+    db
+      .select()
+      .from(financeBudgetRules)
+      .where(
+        and(
+          inArray(financeBudgetRules.userId, ownerIds),
+          eq(financeBudgetRules.isActive, true),
+        ),
+      ),
+    db
+      .select()
+      .from(financeGoals)
+      .where(
+        and(
+          inArray(financeGoals.userId, ownerIds),
+          eq(financeGoals.isActive, true),
+        ),
+      ),
+    db
+      .select()
+      .from(financeRecurring)
+      .where(
+        and(
+          inArray(financeRecurring.userId, ownerIds),
+          eq(financeRecurring.isActive, true),
+        ),
+      ),
+  ])
+
+  return {
+    sharedRules: sharedRulesRows as unknown as Array<Record<string, unknown>>,
+    sharedGoals: sharedGoalsRows as unknown as Array<Record<string, unknown>>,
+    sharedRecurring: sharedRecurringRows as unknown as Array<Record<string, unknown>>,
+  }
+}
+
 // ── Repository methods ───────────────────────────────────────────────────
 
 async function getPillarBubbleView(
@@ -217,12 +305,13 @@ async function getPillarBubbleView(
   const budgetId = budgetIdArg ?? (await getActiveBudgetId(userId))
   if (!budgetId) return emptyPillarView(monthKey)
 
-  const [rules, goals, categories, accounts, recurrings] = await Promise.all([
+  const [rules, goals, categories, accounts, recurrings, sharedBudgetData] = await Promise.all([
     loadRules(userId, budgetId),
     loadGoals(userId),
     loadCategories(userId),
     loadAccounts(userId),
     loadRecurring(userId),
+    loadSharedBudgetData(userId),
   ])
 
   const { startDayKey, endDayKeyExclusive } = await import('./budgetEngine').then(
@@ -242,8 +331,8 @@ async function getPillarBubbleView(
     accounts: accounts as unknown as Array<Record<string, unknown>>,
     categories: categories as unknown as Array<Record<string, unknown>>,
     recurrings: recurrings as unknown as Array<Record<string, unknown>>,
-    sharedRules: [],
-    sharedGoals: [],
+    sharedRules: sharedBudgetData.sharedRules,
+    sharedGoals: sharedBudgetData.sharedGoals,
     sharedCategories: [],
     sharedTransactions: [],
   })
@@ -262,12 +351,13 @@ async function getBudgetTree(
   const budgetId = budgetIdArg ?? (await getActiveBudgetId(userId))
   if (!budgetId) return emptyBudgetTree(monthKey)
 
-  const [rules, goals, categories, accounts, recurrings] = await Promise.all([
+  const [rules, goals, categories, accounts, recurrings, sharedBudgetData] = await Promise.all([
     loadRules(userId, budgetId),
     loadGoals(userId),
     loadCategories(userId),
     loadAccounts(userId),
     loadRecurring(userId),
+    loadSharedBudgetData(userId),
   ])
 
   const { startDayKey, endDayKeyExclusive } = await import('./budgetEngine').then(
@@ -287,10 +377,10 @@ async function getBudgetTree(
       accounts: accounts as unknown as Array<Record<string, unknown>>,
       categories: categories as unknown as Array<Record<string, unknown>>,
       recurrings: recurrings as unknown as Array<Record<string, unknown>>,
-      sharedRules: [],
-      sharedGoals: [],
+      sharedRules: sharedBudgetData.sharedRules,
+      sharedGoals: sharedBudgetData.sharedGoals,
       sharedCategories: [],
-      sharedRecurring: [],
+      sharedRecurring: sharedBudgetData.sharedRecurring,
     },
     monthKey,
     today,
@@ -328,12 +418,13 @@ async function getBudgetTreeForYear(
     }
   }
 
-  const [rules, goals, categories, accounts, recurrings] = await Promise.all([
+  const [rules, goals, categories, accounts, recurrings, sharedBudgetData] = await Promise.all([
     loadRules(userId, budgetId),
     loadGoals(userId),
     loadCategories(userId),
     loadAccounts(userId),
     loadRecurring(userId),
+    loadSharedBudgetData(userId),
   ])
 
   const allTransactions = await loadTransactionsInRange(
@@ -352,10 +443,10 @@ async function getBudgetTreeForYear(
         accounts: accounts as unknown as Array<Record<string, unknown>>,
         categories: categories as unknown as Array<Record<string, unknown>>,
         recurrings: recurrings as unknown as Array<Record<string, unknown>>,
-        sharedRules: [],
-        sharedGoals: [],
+        sharedRules: sharedBudgetData.sharedRules,
+        sharedGoals: sharedBudgetData.sharedGoals,
         sharedCategories: [],
-        sharedRecurring: [],
+        sharedRecurring: sharedBudgetData.sharedRecurring,
       },
       monthKey,
       today,

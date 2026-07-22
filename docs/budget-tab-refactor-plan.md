@@ -268,7 +268,7 @@ _(Update this section after every session. One entry per task.)_
 | Task | Status | Date | Summary | Follow-ups filed |
 |------|--------|------|---------|-------------------|
 | 1    | Done | 2026-07-22 | Confirmed all 3 root-cause hypotheses with code traces; no code changes. | Hypothesis (b) is broader than expected — popup also reads categories from Convex. |
-| 2    | Not started — unblocked | 2026-07-22 | Go-ahead given; Task 1 confirmed severe user-facing bug (shared rules/goals invisible). | |
+| 2    | Done | 2026-07-22 | Added `loadSharedBudgetData()` to budgetEngineRepository; wired into all 3 query methods replacing hardcoded empty shared arrays. | Follow-up: local path loads all grant-owner rules (not grant-type-scoped like Convex). |
 | 3    | Not started | | | |
 | 4    | Not started | | | |
 | 5    | Not started | | | |
@@ -441,3 +441,41 @@ shared budgets.
 **Recommended priority order (now reflected in the task list):** (c) →
 Task 2 (high impact) → (b) → Task 3 (structural, scoping first) → (a)
 → Tasks 4/5 (maintenance, no current symptom).
+
+---
+
+### Task 2 — Implementation notes (2026-07-22)
+
+**What changed:**
+- `lib/repositories/finance/budgetEngineRepository.ts`: Added
+  `loadSharedBudgetData(userId)` — queries the local `share_grants` table
+  for finance-domain grants where the user is the grantee, collects unique
+  owner IDs, and loads those owners' active budget rules, goals, and
+  recurring via `inArray` SQL filters.
+- Wired `loadSharedBudgetData` into all three query methods
+  (`getPillarBubbleView`, `getBudgetTree`, `getBudgetTreeForYear`),
+  replacing the hardcoded `sharedRules: []`, `sharedGoals: []`,
+  `sharedRecurring: []` arrays.
+- `sharedCategories` remains `[]` intentionally — `loadCategories` already
+  loads ALL categories from local SQLite without a `userId` filter, so
+  shared categories are already present in the `categories` array.
+- `sharedTransactions` remains `[]` intentionally — matches Convex
+  behavior where `SharedFinanceSnapshot.transactions` is always empty
+  (transactions on shared accounts flow through the unified account-id
+  transaction loaders, `loadTransactionsInRange` already handles this).
+- Added `lib/repositories/finance/budgetEngineRepository.test.ts` —
+  10 source-contract tests verifying the function exists, queries grants
+  correctly, uses `inArray`, wires into all 3 methods, and no longer
+  hardcodes empty shared arrays.
+
+**Known limitation (follow-up item):**
+The local path loads ALL active rules/goals/recurring from any owner who
+has ANY finance grant with the user. The Convex path scopes shared data by
+grant type (account → all owner rules, category → subtree rules, budget →
+budget rules). The local version is a **superset** — it may surface budget
+rules for categories the grantee doesn't have explicit access to. This is
+strictly better than the previous behavior (everything invisible) and the
+engine deduplicates by ID, but a future task could add grant-type-aware
+filtering for precision.
+
+No real bugs were found during this task (ground rule 4).
