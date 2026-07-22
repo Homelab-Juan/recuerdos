@@ -8,6 +8,9 @@ import type { FinancePillar } from '@/lib/types/finance'
 import type { RecurringFrequency } from '@/convex/finance/budgetMath'
 import { getMonthlyAmount, expectedOccurrencesInMonth, isBudgetedTransaction } from '@/convex/finance/budgetMath'
 
+// Re-export so consumers (e.g. recurringRepository) can import from this module.
+export { getMonthlyAmount, expectedOccurrencesInMonth, isBudgetedTransaction }
+
 export type { RecurringFrequency }
 
 // ── Types ─────────────────────────────────────────────────────────────────
