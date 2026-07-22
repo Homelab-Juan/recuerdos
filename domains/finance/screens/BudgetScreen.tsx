@@ -16,6 +16,7 @@ import { GlobalCreateFab, PillarListView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
 import { BudgetTabContent } from '../components/budget/BudgetTabContent';
+import { PlanningTabContent } from '../components/budget/PlanningTabContent';
 import { BudgetSwitcher } from '../components/budget/BudgetSwitcher';
 import { PlanningYearGrid } from '../components/budget/PlanningYearGrid';
 import {
@@ -336,7 +337,7 @@ export function BudgetScreen() {
     </>
   );
 
-  const recurrentesContent = <BudgetTabContent />;
+  const recurrentesContent = <PlanningTabContent />;
   const plantillasContent = <BudgetTabContent />;
 
   const TAB_INDEX: Record<PresupuestoActiveTab, number> = { bubbles: 0, recurrentes: 1, plantillas: 2 };
