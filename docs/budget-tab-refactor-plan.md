@@ -333,6 +333,8 @@ type YearGridProps = {
   enableKeyboardNav?: boolean;      // arrow-key focus + Enter to edit
   enableOneMonthPencil?: boolean;     // requires `rules` + `onEditOneMonth`; independent of `enableLeafEdit`
   enableLeafEdit?: boolean;           // requires `rules` + `onEditCategory`; independent of `enableOneMonthPencil`
+  /** Show the recurring reference sub-line inside each data cell. Default false to match the old PlanningYearGrid behavior. */
+  showRecurringSubline?: boolean;
   onEditCategory?: (categoryId: Id<'finance_categories'>) => void;
   onEditOneMonth?: (ruleId: Id<'finance_budget_rules'>) => void;
   rules?: { ruleId: Id<'finance_budget_rules'>; categoryId: Id<'finance_categories'>; kind: 'fixed' | 'goal' | 'one_month'; monthKey?: string }[];
@@ -499,7 +501,7 @@ _(Update this section after every session. One entry per task.)_
 | 7    | Done | 2026-07-22 | Created shared `useBudgetPillarViewData` hook; migrated BubbleCanvas and PillarListView/PillarCategoryList to consume it; both views now share the same data assembly (tree, transactions, recurring, leaf R overrides, pillar totals, drill-in rows). | None. |
 | 8    | Done | 2026-07-22 | Extracted shared `convex/finance/budgetMath.ts` with `getMonthlyAmount`, `expectedOccurrencesInMonth`, `isBudgetedTransaction`; both Convex and local-first engine now import from it. 77 targeted tests passed; lint and domain-boundary checks clean. | Remaining duplicates: `planMonthlyContribution`, `realizedForRule`, `computePlannedForRule`, and the larger `buildPillarBubbleView`/`buildTreeForMonth` bodies. |
 | 9    | Done | 2026-07-22 | Extracted shared `computePillarSubtotals` into `yearGridSubtotals.ts`; comparison tests confirm both legacy `SubtotalCells` and `PillarSubtotalCells` algorithms match. Updated `YearGridView` and `PlanningYearGrid` to consume it. | None. |
-| 10   | 10a done — awaiting 10b | 2026-07-22 | Dead-code confirmed; leaf-edit kept as opt-in; API frozen; zero-internal-fetching constraint locked. | Proceed to 10b after approval. |
+| 10   | 10b done — awaiting 10c | 2026-07-22 | Merged PlanningYearGrid + YearGridView into presentational `YearGrid.tsx`; extracted `yearGridPrimitives.tsx`; `BudgetScreen` now passes `grid`, `recurring`, `categories`, and `rules`; old files deleted; tests, tsc, lint, and domain-boundary checks pass. | Documented `showRecurringSubline` prop addition; proceed to 10c (unify disclosure state/types) when ready. |
 | 11   | Done | 2026-07-22 | Cleanup pass: removed dead suppressions in BudgetScreen; simplified BubbleCanvas loading guard; rewrote `countVisibleRows` to derive from `getVisibleLeafNodes`; shared `defaultMonthKey`/`toMonthKey` via `useFinanceDashboard`. M4 (`recurringStatus: any` in PillarListView) already resolved by earlier tasks. | None. |
 | 12   | Done | 2026-07-22 | Made `loadSharedBudgetData` grant-type-aware (account→all owner rules + account recurring; category→category subtree rules/goals; budget→budget rules/goals; store→none). Added functional tests with in-memory fake DB that fail before the fix and pass after. | None. |
 

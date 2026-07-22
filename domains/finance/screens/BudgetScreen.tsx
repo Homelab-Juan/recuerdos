@@ -17,7 +17,7 @@ import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
 import { BudgetTabContent } from '../components/budget/BudgetTabContent';
 import { PlanningTabContent } from '../components/budget/PlanningTabContent';
 import { BudgetSwitcher } from '../components/budget/BudgetSwitcher';
-import { PlanningYearGrid } from '../components/budget/PlanningYearGrid';
+import { YearGrid } from '../components/budget/YearGrid';
 import {
   useBudgetTree,
   useBudgetYearGrid,
@@ -283,7 +283,14 @@ export function BudgetScreen() {
             </TouchableOpacity>
           </View>
           {tableGrid.grid ? (
-            <PlanningYearGrid year={tableYear} grid={tableGrid.grid} recurring={tableRecurring.recurring} showDeviation={showDeviation} />
+            <YearGrid
+              year={tableYear}
+              grid={tableGrid.grid}
+              recurring={tableRecurring.recurring}
+              showDeviation={showDeviation}
+              categories={(categories ?? []) as unknown as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[]; isLeaf: boolean }[]}
+              rules={(allRules ?? []).map((r) => ({ id: r.ruleId, categoryId: r.categoryId, kind: r.kind, monthKey: r.monthKey }))}
+            />
           ) : (
             <Body color="subtext" align="center" style={{ paddingVertical: 60 }}>
               {t('common.loading')}
