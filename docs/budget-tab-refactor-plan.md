@@ -251,6 +251,45 @@ session:
 Only do this after the structural tasks above, so it doesn't create merge
 noise while bigger refactors are in flight.
 
+### Task 12 — Grant-type-aware filtering for shared budget data (follow-up from Task 2)
+
+Goal: Task 2 added `loadSharedBudgetData()` to the local-first repository to
+fix shared rules/goals/recurring being completely invisible. However, per its
+own implementation notes, the local version is a **superset** compared to the
+Convex path: it loads ALL active rules/goals/recurring from any owner the
+user has ANY finance-domain grant with, rather than scoping by grant type the
+way Convex does (account grant → all of that owner's rules; category grant →
+only rules for that category's subtree; budget grant → only budget rules).
+
+This means a user could see budget rules or goals for categories they were
+not explicitly granted access to, if they have a narrower grant (e.g. a
+single shared account) with that owner.
+
+Steps:
+1. Re-read the Convex implementation of grant-type scoping (referenced in
+   Task 2's notes — `collectSharedDocs` and the snapshot/grant system in
+   `convex/finance/budgetEngine.ts` and related sharing modules) to confirm
+   exactly how grant type maps to visible data today.
+2. Write a test that constructs a user with a narrow grant (e.g. account-only)
+   to another user who also has unrelated budget rules/goals outside that
+   grant's scope, and confirms whether the CURRENT local implementation
+   incorrectly surfaces those out-of-scope rules/goals. This should fail
+   before the fix and pass after — confirming this is a real bug, not just a
+   theoretical one, before spending effort on it.
+3. If step 2 confirms a real leak: modify `loadSharedBudgetData` in
+   `lib/repositories/finance/budgetEngineRepository.ts` to filter by grant
+   type, matching Convex's scoping rules, instead of loading everything from
+   any granting owner.
+4. If step 2 does NOT reproduce a leak (e.g. because all grant types in
+   practice already scope to full account/budget access in this app's data
+   model), document why in the Findings log and close this task without a
+   code change — do not filter something that isn't actually broken.
+5. Update existing Task 2 tests plus new tests to cover the grant-type
+   scoping behavior.
+
+This task should NOT touch UI components — it's scoped entirely to the
+repository layer.
+
 ## Explicitly out of scope for this plan
 
 - Any rewrite of the bubble/pillar/table UI from scratch.
@@ -279,6 +318,7 @@ _(Update this section after every session. One entry per task.)_
 | 9    | Done | 2026-07-22 | Extracted shared `computePillarSubtotals` into `yearGridSubtotals.ts`; comparison tests confirm both legacy `SubtotalCells` and `PillarSubtotalCells` algorithms match. Updated `YearGridView` and `PlanningYearGrid` to consume it. | None. |
 | 10   | Blocked (deferred) | | | |
 | 11   | Done | 2026-07-22 | Cleanup pass: removed dead suppressions in BudgetScreen; simplified BubbleCanvas loading guard; rewrote `countVisibleRows` to derive from `getVisibleLeafNodes`; shared `defaultMonthKey`/`toMonthKey` via `useFinanceDashboard`. M4 (`recurringStatus: any` in PillarListView) already resolved by earlier tasks. | None. |
+| 12   | Not started | | | |
 
 ## Findings log
 
