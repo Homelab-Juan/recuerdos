@@ -14,6 +14,35 @@ list, year grid/table) based on the audit findings. It exists so that:
   (Convex/SQLite → pure computation → hook → component) is sound. The problem is
   duplicated and inconsistent logic, not a bad design.
 
+## Task list reorder (2026-07-22, driven by Task 1 findings)
+
+The original task list was ordered audit-finding-by-finding (C1 → H3 → H4 → C2
+→ H1 → merge → cleanup). Task 1's investigation confirmed that only hypotheses
+(b) and (c) cause **current** user-facing bugs, while (a) is a drift risk with
+no current symptom. The list has been reordered to tackle the confirmed
+high-severity bug first, then the structural mixed-source issue, then the
+duplication cleanup, then the larger structural dedup, then the year-grid
+extraction, then the deferred merge, and finally the cleanup pass.
+
+**Old → new task number mapping:**
+
+| Old # | New # | Task |
+|-------|-------|------|
+| 1 | 1 | Confirm root-cause hypothesis |
+| 6 | 2 | Fix shared budget rules gap |
+| 5 | 3 | Mixed Convex/SQLite data sources |
+| 2 | 4 | Unify leaf R-override computation |
+| 3 | 5 | Unify "apply leaf R override" logic |
+| 4 | 6 | Extract shared hasDescendantInSet + category-visibility helpers |
+| 4.5 | 7 | Consolidate single shared data hook |
+| 7 | 8 | Deduplicate budget engine |
+| 8 | 9 | Extract year-grid subtotal logic |
+| 9 | 10 | Merge YearGridView (still deferred, still gated) |
+| 10 | 11 | Cleanup pass |
+
+All task content is preserved verbatim — only numbering, ordering, and
+cross-references have changed.
+
 ## Ground rules for whoever executes this plan
 
 1. **Audit before fix.** Before touching a task's files, re-read the relevant
@@ -35,9 +64,9 @@ list, year grid/table) based on the audit findings. It exists so that:
    summary of what changed, note any follow-up items discovered, and log any
    deviation from the plan.
 6. **Do not merge YearGridView and PlanningYearGrid components** until every
-   other task is done. That merge is explicitly deferred (see Task 8).
+   other task is done. That merge is explicitly deferred (see Task 10).
 
-## Task list (in order — do not reorder without discussion)
+## Task list (in order)
 
 ### Task 1 — Confirm root-cause hypothesis for data mismatches (investigation only, no code changes)
 
@@ -55,7 +84,38 @@ Deliverable: a short written note (in this doc, under "Findings log" below)
 confirming or ruling out each hypothesis with a concrete repro or code trace.
 No code changes in this session.
 
-### Task 2 — Unify leaf R-override computation (audit C1)
+### Task 2 — Fix shared budget rules gap in local-first repository (Data Consistency Risk #3)
+
+> **Unblocked 2026-07-22.** Task 1 confirmed hypothesis (c) as a severe,
+> real user-facing bug — shared budget rules and goals are completely
+> invisible in the local-first path. Explicit go-ahead has been given to
+> proceed with implementation. The original gate ("confirm with us before
+> starting") is lifted.
+
+Flag as high priority if Task 1 confirms this is causing real user-facing
+bugs (shared budgets invisible in local-first path). Otherwise, scope only —
+this is explicitly a cross-cutting local-first gap, not strictly a Budget tab
+UI problem. ~~Confirm with us before starting implementation; this may need its
+own dedicated plan given sync engine involvement.~~ (Gate lifted — see note
+above.)
+
+### Task 3 — Investigate and resolve mixed Convex/SQLite data sources in BubbleCanvas (audit H4)
+
+Depends on Task 1 findings. Goal: BubbleCanvas reads the budget tree from
+SQLite (local-first) but reads transactions and recurring status from Convex
+for the popup. This is a structural issue, not a quick fix — this session
+should focus on scoping the fix, not necessarily completing it:
+
+1. Determine what it would take for the local repository to surface
+   transaction + recurring data with the same pillar-filtering logic the
+   Convex queries provide.
+2. If feasible in one session, implement it. If not, write up the scoped
+   plan as a follow-up task (Task 3b) with concrete steps, and note this is
+   part of the broader local-first migration (per memory: Phase 4 of that
+   migration was paused — this may need to stay paused too; flag for
+   discussion rather than assuming it should be done now).
+
+### Task 4 — Unify leaf R-override computation (audit C1)
 
 Goal: There are two independent implementations of per-pillar R override
 computation: `computeLeafROverridesByPillar` (bubbleData.ts) and the inline
@@ -73,7 +133,7 @@ Steps:
 5. Re-run the comparison test plus existing unit tests (bubbleData.test.ts,
    pillarListLogic.test.ts) to confirm no regression.
 
-### Task 3 — Unify "apply leaf R override" logic (audit H3)
+### Task 5 — Unify "apply leaf R override" logic (audit H3)
 
 Goal: `applyBubbleLeafROverride` (bubbleData.ts) and `applyPillarListR`
 (pillarListLogic.ts) are identical logic. Merge into a single pure function in
@@ -81,10 +141,10 @@ Goal: `applyBubbleLeafROverride` (bubbleData.ts) and `applyPillarListR`
 exist yet) and update both call sites.
 
 This is listed as "quick patch" effort in the audit — should be a small,
-low-risk session. Good candidate to pair with Task 2 only if Task 2 finishes
+low-risk session. Good candidate to pair with Task 4 only if Task 4 finishes
 early with time to spare; otherwise keep separate.
 
-### Task 4 — Extract shared `hasDescendantInSet` and category-visibility helpers (audit "Logic Duplication" table)
+### Task 6 — Extract shared `hasDescendantInSet` and category-visibility helpers (audit "Logic Duplication" table)
 
 Goal: `hasDescendantInSet` is privately duplicated in bubbleData.ts and
 pillarListLogic.ts. Similarly `dataNodesInPillar` (bubble) and
@@ -98,65 +158,41 @@ Steps:
    instead of maintaining separate logic. If behavior differs, document why
    before merging.
 
-### Task 4.5 — Consolidate into a single shared data hook for bubbles + pillars
+### Task 7 — Consolidate into a single shared data hook for bubbles + pillars
 
-Goal: Tasks 2-4 extract individual duplicated functions into shared utilities, 
-but BubbleCanvas and PillarListView still each call their own combination of 
-hooks (useBudgetTree, useTransactions, useCachedQuery, plus the newly-shared 
-utilities) and assemble the final view-model independently. This task goes 
+Goal: Tasks 4-6 extract individual duplicated functions into shared utilities,
+but BubbleCanvas and PillarListView still each call their own combination of
+hooks (useBudgetTree, useTransactions, useCachedQuery, plus the newly-shared
+utilities) and assemble the final view-model independently. This task goes
 one level further: create a single shared hook — e.g. `useBudgetPillarViewData
-(monthKey)` — that internally uses the shared utilities from Tasks 2-4 and 
-returns ONE unified data shape (per-pillar totals, per-category R overrides, 
-visible leaf nodes, drill-in peer sets) that both BubbleCanvas and 
+(monthKey)` — that internally uses the shared utilities from Tasks 4-6 and
+returns ONE unified data shape (per-pillar totals, per-category R overrides,
+visible leaf nodes, drill-in peer sets) that both BubbleCanvas and
 PillarListView consume identically.
 
-The two components should, after this task, differ ONLY in how they render 
-that data (SVG bubbles + wave-fill animation vs. cards/rows/progress bars) — 
+The two components should, after this task, differ ONLY in how they render
+that data (SVG bubbles + wave-fill animation vs. cards/rows/progress bars) —
 not in what data they compute or how they compute it.
 
 Steps:
-1. Confirm Tasks 2-4 are done first — this task assumes the shared utilities 
+1. Confirm Tasks 4-6 are done first — this task assumes the shared utilities
    already exist.
-2. Define the unified data shape needed by both views. Note: BubbleCanvas 
-   currently uses Convex directly for transaction/recurring popup data (H4) — 
-   decide whether this hook also owns that, or whether popup data stays a 
-   separate concern for now (recommend keeping it separate until Task 5 
+2. Define the unified data shape needed by both views. Note: BubbleCanvas
+   currently uses Convex directly for transaction/recurring popup data (H4) —
+   decide whether this hook also owns that, or whether popup data stays a
+   separate concern for now (recommend keeping it separate until Task 3
    resolves the mixed-source issue, to avoid conflating two different fixes).
-3. Implement the hook, migrate BubbleCanvas to consume it (removing its inline 
-   useMemo computations per audit finding C3), migrate PillarListView to 
+3. Implement the hook, migrate BubbleCanvas to consume it (removing its inline
+   useMemo computations per audit finding C3), migrate PillarListView to
    consume it.
-4. Verify both views render identically to before for the same test data 
+4. Verify both views render identically to before for the same test data
    (visual/snapshot check plus existing unit tests).
 
-This is a natural checkpoint before Task 5, since a single data hook makes it 
-much easier to fix the Convex/SQLite mixed-source problem in one place instead 
+This is a natural checkpoint before Task 3, since a single data hook makes it
+much easier to fix the Convex/SQLite mixed-source problem in one place instead
 of two.
 
-### Task 5 — Investigate and resolve mixed Convex/SQLite data sources in BubbleCanvas (audit H4)
-
-Depends on Task 1 findings. Goal: BubbleCanvas reads the budget tree from
-SQLite (local-first) but reads transactions and recurring status from Convex
-for the popup. This is a structural issue, not a quick fix — this session
-should focus on scoping the fix, not necessarily completing it:
-
-1. Determine what it would take for the local repository to surface
-   transaction + recurring data with the same pillar-filtering logic the
-   Convex queries provide.
-2. If feasible in one session, implement it. If not, write up the scoped
-   plan as a follow-up task (Task 5b) with concrete steps, and note this is
-   part of the broader local-first migration (per memory: Phase 4 of that
-   migration was paused — this may need to stay paused too; flag for
-   discussion rather than assuming it should be done now).
-
-### Task 6 — Fix shared budget rules gap in local-first repository (Data Consistency Risk #3)
-
-Flag as high priority if Task 1 confirms this is causing real user-facing
-bugs (shared budgets invisible in local-first path). Otherwise, scope only —
-this is explicitly a cross-cutting local-first gap, not strictly a Budget tab
-UI problem. Confirm with us before starting implementation; this may need its
-own dedicated plan given sync engine involvement.
-
-### Task 7 — Deduplicate the local repository's copy of the budget engine (audit C2)
+### Task 8 — Deduplicate the local repository's copy of the budget engine (audit C2)
 
 Goal: `lib/repositories/finance/budgetEngine.ts` (~1122 lines) is a manually
 ported mirror of `convex/finance/budgetEngine.ts` and
@@ -164,10 +200,10 @@ ported mirror of `convex/finance/budgetEngine.ts` and
 `Array<Record<string, unknown>>`).
 
 This is the largest task — split across multiple sessions if needed:
-- 7a: Inventory exactly which functions differ between the Convex and local
+- 8a: Inventory exactly which functions differ between the Convex and local
   versions (there may be legitimate differences due to data shape — Convex
   `Doc` types vs plain objects — vs. accidental drift).
-- 7b: Extract genuinely shared pure logic (e.g. `computePlannedForRule`,
+- 8b: Extract genuinely shared pure logic (e.g. `computePlannedForRule`,
   duplicated per audit M6) into a shared module that both Convex functions and
   the local repository import, if the runtime environments allow this
   (confirm Convex functions can import from a shared non-Convex-specific path).
@@ -175,9 +211,9 @@ This is the largest task — split across multiple sessions if needed:
   next-best option (e.g. a codegen step, or accept the duplication with a
   clear sync mechanism like a comment linking both files + a test that fails
   if they drift).
-- 7c: Clean up type erosion once logic is deduplicated or clearly justified.
+- 8c: Clean up type erosion once logic is deduplicated or clearly justified.
 
-### Task 8 — Extract shared year-grid subtotal/row-layout logic (audit H1, M6 partial)
+### Task 9 — Extract shared year-grid subtotal/row-layout logic (audit H1, M6 partial)
 
 Goal: `YearGridView.tsx` (1299 lines) and `PlanningYearGrid.tsx` (904 lines)
 have ~60-70% overlapping logic. `buildRowLayout` in yearGridLayout.ts is
@@ -189,15 +225,15 @@ Steps:
    logic) into a shared pure function, used by both components.
 2. Do NOT merge the two components in this task. Stop here.
 
-### Task 9 — (Deferred, do not start without explicit go-ahead) Merge YearGridView and PlanningYearGrid
+### Task 10 — (Deferred, do not start without explicit go-ahead) Merge YearGridView and PlanningYearGrid
 
 Explicitly flagged high-risk in the audit (2200+ combined lines, keyboard
 navigation, cell editing, optimistic updates, disclosure state, create-flow
-modals). Only attempt after Tasks 1-8 are complete and shared helpers are
+modals). Only attempt after Tasks 1-9 are complete and shared helpers are
 fully extracted. Needs its own dedicated planning session before any code is
 touched — do not fold into a "quick" session.
 
-### Task 10 — Cleanup pass (minor findings, can be batched into one session)
+### Task 11 — Cleanup pass (minor findings, can be batched into one session)
 
 Batch the audit's MINOR-severity findings into a single low-risk cleanup
 session:
@@ -223,7 +259,7 @@ noise while bigger refactors are in flight.
   count) — these are real findings (M1, M3, Performance Concerns #5) but
   should be a separate, later pass once the logic is unified. Trying to
   optimize duplicated code first just means optimizing it twice.
-- The YearGridView/PlanningYearGrid component merge (Task 9) beyond scoping.
+- The YearGridView/PlanningYearGrid component merge (Task 10) beyond scoping.
 
 ## Progress log
 
@@ -232,15 +268,16 @@ _(Update this section after every session. One entry per task.)_
 | Task | Status | Date | Summary | Follow-ups filed |
 |------|--------|------|---------|-------------------|
 | 1    | Done | 2026-07-22 | Confirmed all 3 root-cause hypotheses with code traces; no code changes. | Hypothesis (b) is broader than expected — popup also reads categories from Convex. |
-| 2    | Not started | | | |
+| 2    | Not started — unblocked | 2026-07-22 | Go-ahead given; Task 1 confirmed severe user-facing bug (shared rules/goals invisible). | |
 | 3    | Not started | | | |
 | 4    | Not started | | | |
 | 5    | Not started | | | |
 | 6    | Not started | | | |
 | 7    | Not started | | | |
 | 8    | Not started | | | |
-| 9    | Blocked (deferred) | | | |
-| 10   | Not started | | | |
+| 9    | Not started | | | |
+| 10   | Blocked (deferred) | | | |
+| 11   | Not started | | | |
 
 ## Findings log
 
@@ -282,7 +319,7 @@ receive the same inputs — `useTransactions({ monthKey })` for transactions
 and `useCachedQuery(api['finance/recurring'].listRecurring, …)` for
 recurring status — and call the same pure function. The outputs are
 guaranteed identical today. The duplication is a **maintenance hazard**
-(drift risk), not a current symptom. Tasks 2 and 3 address this.
+(drift risk), not a current symptom. Tasks 4 and 5 address this.
 
 ---
 
@@ -320,7 +357,7 @@ descendant IDs. If a category exists in Convex but not yet in local
 SQLite (or has a different ID after sync), the popup could list wrong
 categories or miss transactions.
 
-**Scope note for Task 5:** fixing this requires either (1) moving
+**Scope note for Task 3:** fixing this requires either (1) moving
 recurring + categories to local-first reads, or (2) accepting the mix
 and adding a consistency guard. A local `recurringRepository` already
 exists (`lib/repositories/finance/recurringRepository.ts`) and is used
@@ -388,9 +425,8 @@ Budget tab (bubble, pillar list, and year grid).
 This directly causes the "numbers feel off" symptom for any user with
 shared budgets.
 
-**This confirms Task 6 is high priority** — but per the plan, Task 6
-requires explicit go-ahead before implementation due to sync engine
-involvement.
+**This confirms Task 2 is high priority** — go-ahead has been given
+(2026-07-22); the gate is lifted.
 
 ---
 
@@ -402,6 +438,6 @@ involvement.
 | (b) Mixed Convex/SQLite sources | Confirmed | Yes — potential staleness when local/remote out of sync; popup also mixes category sources |
 | (c) Empty shared arrays | Confirmed | **Yes — severe** — shared rules/goals completely invisible in local-first path |
 
-**Recommended priority order:** (c) → Task 6 (high impact, but gated) →
-(b) → Task 5 (structural, scoping first) → (a) → Tasks 2/3 (maintenance,
-no current symptom).
+**Recommended priority order (now reflected in the task list):** (c) →
+Task 2 (high impact) → (b) → Task 3 (structural, scoping first) → (a)
+→ Tasks 4/5 (maintenance, no current symptom).
