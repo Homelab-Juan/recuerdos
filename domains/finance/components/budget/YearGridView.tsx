@@ -51,6 +51,7 @@ import { EditableBudgetCell } from './EditableBudgetCell';
 import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
 import { SummaryBlock } from './SummaryBlock';
 import { buildRowLayout } from './yearGridLayout';
+import { computePillarSubtotals } from './yearGridSubtotals';
 
 const CELL_WIDTH = 86;
 const NAME_COLUMN_WIDTH = 200;
@@ -1033,67 +1034,15 @@ function SubtotalCells({
    * Disclosure state from `YearGridView`. The subtotal must
    * NOT double-count a parent's own data when its children are
    * visible (and conversely must include the parent's aggregate
-   * when its children are hidden). We compute the "visible
-   * leaves" set on the fly from the tree — for each month,
-   * the subtotal sums `planned` over nodes that are either a
-   * leaf (`childIds.length === 0`) or a parent whose id is in
-   * `collapsedParents`.
+   * when its children are hidden). The shared helper computes
+   * the "visible leaves" set on the fly from the tree.
    */
   collapsedParents: ReadonlySet<Id<'finance_categories'>>;
 }) {
   const { colors } = useTheme();
-  // Sum the section's planned across "visible leaves" in each
-  // month. The engine's `planned` on a parent is the aggregate
-  // over descendants; counting the parent AND its children
-  // would double-count, so we walk the same per-section
-  // hierarchy used for rendering and accumulate only the rows
-  // that are "leaves in the visible tree" (real leaves or
-  // collapsed parents). The result is invariant under
-  // disclosure state — a collapsed parent's row contributes
-  // its own aggregate, an expanded parent's row is excluded
-  // and its children contribute their own values, and the sum
-  // is the same either way.
-  const monthSums = useMemo(() => {
-    return grid.months.map((m) => {
-      const tree = grid.byMonth[m];
-      if (!tree) return 0;
-      let sum = 0;
-      const visit = (node: BudgetTreeNode) => {
-        const isParent = node.childIds.length > 0;
-        if (isParent) {
-          if (collapsedParents.has(node.categoryId as Id<'finance_categories'>)) {
-            // Collapsed parent: count its aggregate, skip
-            // children (they would double-count).
-            sum += node.planned;
-            return;
-          }
-          // Expanded parent: skip the parent (its children
-          // will be summed), recurse into children.
-          for (const childId of node.childIds) {
-            const child = tree.byCategoryId[childId];
-            if (child) visit(child);
-          }
-          return;
-        }
-        // Leaf: count it.
-        sum += node.planned;
-      };
-      // Roots = pillar nodes whose parent is not in the tree
-      // (or who have no parent). Same rule as the row layout.
-      for (const n of tree.nodes) {
-        if (n.pillar !== pillar) continue;
-        const parentId = n.parentId;
-        const parentInTree =
-          parentId !== undefined && tree.byCategoryId[parentId] !== undefined;
-        if (parentInTree) continue;
-        visit(n);
-      }
-      return sum;
-    });
-  }, [grid, pillar, collapsedParents]);
-  const yearTotal = useMemo(
-    () => monthSums.reduce((acc, v) => acc + v, 0),
-    [monthSums],
+  const { planned: monthSums, yearPlanned: yearTotal } = useMemo(
+    () => computePillarSubtotals(grid, pillar, collapsedParents as ReadonlySet<string>),
+    [grid, pillar, collapsedParents],
   );
 
   return (

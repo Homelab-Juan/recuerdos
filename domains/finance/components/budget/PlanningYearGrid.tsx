@@ -28,6 +28,7 @@ import { GoalFormModal } from '../create/GoalFormModal';
 import { RuleTypePickerModal } from '../create/RuleTypePickerModal';
 import { EditableBudgetCell } from './EditableBudgetCell';
 import { buildRowLayout } from './yearGridLayout';
+import { computePillarSubtotals } from './yearGridSubtotals';
 import { PILLAR_COLORS, PILLAR_ORDER, type Pillar } from './pillarColors';
 
 const DEFAULT_CELL_WIDTH = 86;
@@ -668,41 +669,21 @@ function PillarSubtotalCells({
   const currentMonthKey = grid.today.slice(0, 7);
 
   const monthData = useMemo(() => {
-    return grid.months.map((m) => {
-      const tree = grid.byMonth[m];
-      if (!tree) return { plannedSum: 0, actualSum: 0 };
-      let plannedSum = 0;
-      let actualSum = 0;
-      const visit = (node: BudgetTreeNode) => {
-        if (node.childIds.length > 0) {
-          if (collapsedParents.has(node.categoryId)) {
-            plannedSum += node.planned;
-            actualSum += node.actualRealized ?? 0;
-            return;
-          }
-          for (const childId of node.childIds) {
-            const child = tree.byCategoryId[childId];
-            if (child) visit(child);
-          }
-          return;
-        }
-        plannedSum += node.planned;
-        actualSum += node.actualRealized ?? 0;
-      };
-      for (const n of tree.nodes) {
-        if (n.pillar !== pillar) continue;
-        const parentId = n.parentId;
-        const parentInTree =
-          parentId !== undefined && tree.byCategoryId[parentId] !== undefined;
-        if (parentInTree) continue;
-        visit(n);
-      }
-      return { plannedSum, actualSum };
-    });
+    const subtotals = computePillarSubtotals(grid, pillar, collapsedParents);
+    return subtotals.planned.map((plannedSum, i) => ({
+      plannedSum,
+      actualSum: subtotals.actualRealized[i] ?? 0,
+    }));
   }, [grid, pillar, collapsedParents]);
 
-  const yearPlanned = useMemo(() => monthData.reduce((acc, d) => acc + d.plannedSum, 0), [monthData]);
-  const yearActual = useMemo(() => monthData.reduce((acc, d) => acc + d.actualSum, 0), [monthData]);
+  const yearPlanned = useMemo(
+    () => monthData.reduce((acc, d) => acc + d.plannedSum, 0),
+    [monthData],
+  );
+  const yearActual = useMemo(
+    () => monthData.reduce((acc, d) => acc + d.actualSum, 0),
+    [monthData],
+  );
 
   return (
     <View style={styles.row}>
