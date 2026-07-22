@@ -3,12 +3,10 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { t } from '@/i18n';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api } from '@/lib/convex/queries';
 import { Body } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 
-import { useFinanceScope, useTransactions } from '../../hooks';
+import { useFinanceScope, useRecurringStatus, useTransactions } from '../../hooks';
 import { useBudgetTree, type BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
 import {
@@ -73,23 +71,23 @@ export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth, a
     [getScopeQueryParams],
   );
   const { transactions } = useTransactions({ monthKey });
-  const recurringStatus: any = useCachedQuery(
-    api['finance/recurring'].listRecurring,
-    { ...scopeQueryParams, monthKey },
-  );
+  // Local-first recurring status (replaces Convex listRecurring query).
+  const recurringStatus = useRecurringStatus(monthKey);
 
   // SAME pillar totals as BubbleCanvas — `computeRealizedForPillar`
   // for each pillar. Used by the cards AND the category list
   // headers so the flat view's numbers match the bubble view's.
+  const recurringData = recurringStatus.recurring ? { recurring: recurringStatus.recurring } : undefined;
+
   const pillarTotals = useMemo(() => {
     const txs = (transactions as any[]) ?? [];
     return {
-      income: computeRealizedForPillar('income', txs, recurringStatus),
-      expense: computeRealizedForPillar('expense', txs, recurringStatus),
-      savings: computeRealizedForPillar('savings', txs, recurringStatus),
-      investment: computeRealizedForPillar('investment', txs, recurringStatus),
+      income: computeRealizedForPillar('income', txs, recurringData),
+      expense: computeRealizedForPillar('expense', txs, recurringData),
+      savings: computeRealizedForPillar('savings', txs, recurringData),
+      investment: computeRealizedForPillar('investment', txs, recurringData),
     };
-  }, [transactions, recurringStatus]);
+  }, [transactions, recurringData]);
 
   // SAME per-pillar R overrides as the bubble view uses for
   // its leaf bubbles — but computed for EVERY pillar a category
@@ -108,21 +106,21 @@ export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth, a
       investment: {},
     };
     for (const catId of tree.incomeCategoryIds) {
-      result.income[catId] = computeRealizedForCategoryPillar(catId, 'income', txs, recurringStatus);
+      result.income[catId] = computeRealizedForCategoryPillar(catId, 'income', txs, recurringData);
     }
     for (const catId of tree.expenseCategoryIds) {
-      result.expense[catId] = computeRealizedForCategoryPillar(catId, 'expense', txs, recurringStatus);
+      result.expense[catId] = computeRealizedForCategoryPillar(catId, 'expense', txs, recurringData);
     }
     for (const node of tree.nodes) {
       if (node.isContainer || node.childIds.length > 0) continue;
       if (node.pillar === 'savings') {
-        result.savings[node.categoryId] = computeRealizedForCategoryPillar(node.categoryId, 'savings', txs, recurringStatus);
+        result.savings[node.categoryId] = computeRealizedForCategoryPillar(node.categoryId, 'savings', txs, recurringData);
       } else if (node.pillar === 'investment') {
-        result.investment[node.categoryId] = computeRealizedForCategoryPillar(node.categoryId, 'investment', txs, recurringStatus);
+        result.investment[node.categoryId] = computeRealizedForCategoryPillar(node.categoryId, 'investment', txs, recurringData);
       }
     }
     return result;
-  }, [tree, transactions, recurringStatus]);
+  }, [tree, transactions, recurringData]);
 
   const [mode, setMode] = useState<ListMode>({ kind: 'pillars' });
   const [popup, setPopup] = useState<RowPopupState | null>(null);

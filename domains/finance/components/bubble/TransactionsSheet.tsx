@@ -34,6 +34,7 @@ import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 
 import {
     useFinanceScope,
+    useRecurringStatus,
     useStores,
     useTransactions,
     useVisibleAccounts,
@@ -134,12 +135,12 @@ export function TransactionsSheet({
     (api as any)['finance/categories'].listCategories,
     scopeQueryParams,
   );
-  const recurringStatus: any = useCachedQuery(api['finance/recurring'].listRecurring, {
-    ...scopeQueryParams,
-    monthKey,
-  });
+  // Local-first recurring status (replaces Convex listRecurring query).
+  // Same shape: { recurring: [...] } with optional actualAmount per row.
+  const recurringStatus = useRecurringStatus(monthKey);
+  const recurringData = recurringStatus.recurring ? { recurring: recurringStatus.recurring } : undefined;
   const isLoading =
-    txLoading || categories === undefined || recurringStatus === undefined;
+    txLoading || categories === undefined || recurringStatus.isLoading;
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const accountList = useMemo(
@@ -249,8 +250,8 @@ export function TransactionsSheet({
   }, [categoryId, aggregate, categories, effectiveTargetCategoryIds, pillar]);
 
   const pendingRecurring = useMemo(() => {
-    if (!recurringStatus?.recurring) return [];
-    const rows = recurringStatus.recurring as any[];
+    if (!recurringData?.recurring) return [];
+    const rows = recurringData.recurring as any[];
     return rows.filter((r: any) => {
       // Loan-linked recurrings are INCLUDED — the auto-recurring
       // cron materializes the loan's installments as real
@@ -298,7 +299,7 @@ export function TransactionsSheet({
       loanId: r.loanId,
       categoryId: r.categoryId,
     }));
-  }, [categoryId, aggregate, targetCategoryIds, recurringStatus, pillar]);
+  }, [categoryId, aggregate, targetCategoryIds, recurringData, pillar]);
 
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();

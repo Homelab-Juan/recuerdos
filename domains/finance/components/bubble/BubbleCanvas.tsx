@@ -29,11 +29,9 @@ import {
 } from 'react-native-reanimated';
 
 import { t } from '@/i18n';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api } from '@/lib/convex/queries';
 import { Body } from '@/shared/ui/components';
 
-import { useFinanceScope, useTransactions } from '../../hooks';
+import { useFinanceScope, useRecurringStatus, useTransactions } from '../../hooks';
 import { useBudgetTree, type BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { Bubble, type BubbleSlot } from './Bubble';
 import { BubbleBreadcrumb } from './BubbleBreadcrumb';
@@ -117,10 +115,9 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
     [getScopeQueryParams],
   );
   const { transactions } = useTransactions({ monthKey });
-  const recurringStatus: any = useCachedQuery(
-    api['finance/recurring'].listRecurring,
-    { ...scopeQueryParams, monthKey },
-  );
+  // Local-first recurring status (replaces Convex listRecurring query).
+  // Same shape: { recurring: [...] } with optional actualAmount per row.
+  const recurringStatus = useRecurringStatus(monthKey);
   const [path, setPath] = useState<BudgetTreeNode[]>([]);
   const [overflowExpanded, setOverflowExpanded] = useState<
     BubbleNode[] | null
@@ -191,11 +188,10 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
   // in the pillar view.
   const leafROverridesByPillar = useMemo(
     () =>
-      tree
-        ? computeLeafROverridesByPillar(
+      tree          ? computeLeafROverridesByPillar(
             tree,
             (transactions as any[]) ?? [],
-            recurringStatus,
+            recurringStatus.recurring ? { recurring: recurringStatus.recurring } : undefined,
           )
         : ({ income: {}, expense: {}, savings: {}, investment: {} } as Record<
             PillarKind,
@@ -215,7 +211,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
         ? computeRealizedForPillar(
             "income",
             (transactions as any[]) ?? [],
-            recurringStatus,
+            recurringStatus.recurring ? { recurring: recurringStatus.recurring } : undefined,
           )
         : 0,
     [path, recurringStatus, transactions],

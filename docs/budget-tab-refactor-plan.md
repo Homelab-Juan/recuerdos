@@ -269,7 +269,7 @@ _(Update this section after every session. One entry per task.)_
 |------|--------|------|---------|-------------------|
 | 1    | Done | 2026-07-22 | Confirmed all 3 root-cause hypotheses with code traces; no code changes. | Hypothesis (b) is broader than expected — popup also reads categories from Convex. |
 | 2    | Done | 2026-07-22 | Added `loadSharedBudgetData()` to budgetEngineRepository; wired into all 3 query methods replacing hardcoded empty shared arrays. | Follow-up: local path loads all grant-owner rules (not grant-type-scoped like Convex). |
-| 3    | Not started | | | |
+| 3    | Done | 2026-07-22 | Replaced Convex `listRecurring` with local `recurringRepository.listRecurringStatus` in BubbleCanvas, PillarListView, TransactionsSheet. Fixed `lte`→`lt` boundary bug. | Task 3b: TransactionsSheet still uses Convex `listCategories` for aggregate descendant walk + transaction form. |
 | 4    | Not started | | | |
 | 5    | Not started | | | |
 | 6    | Not started | | | |
@@ -479,3 +479,63 @@ engine deduplicates by ID, but a future task could add grant-type-aware
 filtering for precision.
 
 No real bugs were found during this task (ground rule 4).
+
+---
+
+### Task 3 — Implementation notes (2026-07-22)
+
+**What changed:**
+- `lib/repositories/finance/recurringRepository.ts`: Added
+  `listRecurringStatus(userId, monthKey?)` — loads own active recurring
+  + recurring on shared accounts from local SQLite, computes
+  `actualAmount` (sum of transactions by `recurringId` in the given
+  month). Returns `{ recurring: RecurringStatusRow[] }` matching the
+  Convex `listRecurring` query shape.
+- `domains/finance/hooks/useRecurringStatus.ts` (new): Hook that calls
+  `recurringRepository.listRecurringStatus` with `useSwipeableTab`
+  reactivity (`refreshKey` + `writeCount`). Returns
+  `{ recurring, isLoading }`.
+- `domains/finance/hooks/index.ts`: Exported `useRecurringStatus` and
+  `RecurringStatusRow` type from the hooks barrel.
+- `domains/finance/components/bubble/BubbleCanvas.tsx`: Replaced
+  `useCachedQuery(api['finance/recurring'].listRecurring, ...)` with
+  `useRecurringStatus(monthKey)`. Wrapped result as
+  `recurringStatus.recurring ? { recurring: recurringStatus.recurring } : undefined`
+  to match the shape expected by `computeRealizedForPillar` /
+  `computeRealizedForCategoryPillar`.
+- `domains/finance/components/budget/PillarListView.tsx`: Same
+  replacement.
+- `domains/finance/components/bubble/TransactionsSheet.tsx`: Same
+  replacement for recurring. The Convex `listCategories` query is
+  **intentionally kept** (deferred to Task 3b) — it's used for the
+  aggregate descendant walk and the transaction form's parent selector,
+  which is a more complex migration.
+- `domains/finance/hooks/useRecurringStatus.test.ts` (new): 19
+  source-contract tests verifying the hook exists, imports
+  `recurringRepository`, uses `useSwipeableTab`, the repository function
+  computes `actualAmount`, loads shared-account recurring, filters
+  billing_cycle rows, uses `lt` (not `lte`) for the exclusive end
+  boundary, and all 3 components no longer use
+  `useCachedQuery(api['finance/recurring'].listRecurring)`.
+
+**Bug found and fixed (per ground rule 4):**
+The initial implementation used `lte(financeTransactions.dayKey,
+endDayKeyExclusive)` for the month-range transaction query.
+`monthDayKeyRange` returns `endDayKeyExclusive` as the first day of the
+**next** month (an exclusive boundary). Using `lte` (≤) would incorrectly
+include transactions from the first day of the next month. Fixed to
+`lt` (<). This was caught by the code reviewer before commit and fixed
+in the same session — no separate bug report needed.
+
+**Follow-up (Task 3b):**
+`TransactionsSheet.tsx` still uses
+`useCachedQuery(api['finance/categories'].listCategories)` for:
+1. The aggregate descendant walk (finding child categories to sum
+   transactions across).
+2. The transaction form's parent-category selector.
+
+A local `categoryRepository` exists, but the migration is more complex
+because the aggregate walk depends on the full category tree shape
+(parent-child relationships). This should be a separate scoped task.
+
+No other real bugs were found during this task.

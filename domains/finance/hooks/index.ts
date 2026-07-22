@@ -95,6 +95,7 @@ export {
 export type {
   UseLoanNotificationsResult,
 } from './useLoanNotifications';
+export { useRecurringStatus } from './useRecurringStatus';
 export { useTransactions } from './useTransactions';
 export { useTransactionsScreenData } from './useTransactionsScreenData';
 export {

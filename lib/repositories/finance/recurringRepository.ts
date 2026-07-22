@@ -1,13 +1,13 @@
-import { eq, and, desc, gte, lte, isNotNull } from 'drizzle-orm'
+import { eq, and, desc, gte, lte, lt, isNotNull, inArray } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeRecurring, financeTransactions } from '@/lib/db/schema'
+import { financeRecurring, financeTransactions, financeAccounts } from '@/lib/db/schema'
 import { toDayKey } from '@/shared/utils/dateUtils'
 import type { Recurring } from '@/lib/types/finance'
 import type { RecurringId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
-import { expectedOccurrencesInMonth, enumerateMonths } from './budgetEngine'
+import { expectedOccurrencesInMonth, enumerateMonths, monthDayKeyRange } from './budgetEngine'
 
 function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recurring & { id: string } {
   return {
@@ -549,5 +549,129 @@ async function getYearProjection(
   return { byCategoryMonth, yearTotalByCategory }
 }
 
+// ── Recurring status (local replacement for Convex listRecurring) ──────────
+//
+// Returns the same shape as the Convex `listRecurring` query:
+// `{ recurring: [...] }` where each row has `recurringId`, `name`, `amount`,
+// `kind`, `frequency`, `dayOfMonth`, `accountId`, `categoryId`, and
+// optionally `actualAmount` (when `monthKey` is provided).
+//
+// `actualAmount` is the sum of transaction amounts linked to each recurring
+// in the given month — used by `filteredRealized.ts` and `TransactionsSheet`
+// to determine whether a recurring has already been materialized.
+//
+// Loads own recurring + recurring on shared accounts (same logic as
+// `budgetEngineRepository.loadRecurring`).
+
+export type RecurringStatusRow = {
+  recurringId: string
+  userId: string
+  name: string
+  amount: number
+  kind: string
+  frequency: string
+  dayOfMonth: number
+  dayOfWeek?: number
+  daysOfMonth?: number[]
+  interval?: number
+  monthOfYear?: number
+  hour: number | undefined
+  accountId: string
+  categoryId: string
+  loanId?: string
+  actualAmount?: number
+}
+
+async function listRecurringStatus(
+  userId: string,
+  monthKey?: string,
+): Promise<{ recurring: RecurringStatusRow[] }> {
+  const db = await getDb()
+
+  // Load own active recurring
+  const ownRows = await db
+    .select()
+    .from(financeRecurring)
+    .where(eq(financeRecurring.userId, userId))
+
+  // Load recurring on shared accounts (same logic as budgetEngineRepository)
+  const accounts = await db
+    .select()
+    .from(financeAccounts)
+    .where(eq(financeAccounts.userId, userId))
+  const accountIds = new Set(accounts.map((a) => a.convexId ?? String(a.id)))
+  const allRecurringRows = await db.select().from(financeRecurring)
+  const sharedAccountRecurring = allRecurringRows.filter(
+    (r) => r.userId !== userId && accountIds.has(r.accountId),
+  )
+
+  // Merge + dedup by local id
+  const seen = new Set<number>()
+  const merged = [...ownRows, ...sharedAccountRecurring].filter((r) => {
+    if (seen.has(r.id)) return false
+    seen.add(r.id)
+    return true
+  })
+
+  // Filter active + non billing_cycle (matches Convex listRecurring)
+  const active = merged.filter((r) => r.isActive && r.kind !== 'billing_cycle')
+
+  // Compute actualAmount if monthKey is provided
+  let actualAmountById: Map<string, number> | undefined
+  if (monthKey) {
+    const { startDayKey, endDayKeyExclusive } = monthDayKeyRange(monthKey)
+    // Load all transactions in the month range that have a recurringId.
+    // No userId filter — local SQLite has all synced transactions, and
+    // recurring IDs are globally unique (Convex IDs), so transactions
+    // from other users' recurrings won't affect the per-recurring sum.
+    const txRows = await db
+      .select({
+        recurringId: financeTransactions.recurringId,
+        amount: financeTransactions.amount,
+      })
+      .from(financeTransactions)
+      .where(
+        and(
+          isNotNull(financeTransactions.recurringId),
+          gte(financeTransactions.dayKey, startDayKey),
+          lt(financeTransactions.dayKey, endDayKeyExclusive),
+        ),
+      )
+    actualAmountById = new Map<string, number>()
+    for (const tx of txRows) {
+      if (!tx.recurringId) continue
+      actualAmountById.set(
+        tx.recurringId,
+        (actualAmountById.get(tx.recurringId) ?? 0) + tx.amount,
+      )
+    }
+  }
+
+  const rows: RecurringStatusRow[] = active.map((r) => {
+    const data = drizzleRowToRecurring(r)
+    const actualAmount = actualAmountById?.get(data.id)
+    return {
+      recurringId: data.id,
+      userId: data.userId as string,
+      name: data.name,
+      amount: data.amount,
+      kind: data.kind,
+      frequency: data.frequency,
+      dayOfMonth: data.dayOfMonth,
+      ...(data.dayOfWeek !== undefined ? { dayOfWeek: data.dayOfWeek } : {}),
+      ...(data.daysOfMonth ? { daysOfMonth: data.daysOfMonth } : {}),
+      ...(data.interval !== undefined ? { interval: data.interval } : {}),
+      ...(data.monthOfYear !== undefined ? { monthOfYear: data.monthOfYear } : {}),
+      hour: data.hour,
+      accountId: data.accountId as string,
+      categoryId: data.categoryId as string,
+      ...(data.loanId ? { loanId: data.loanId as string } : {}),
+      ...(actualAmount !== undefined ? { actualAmount } : {}),
+    }
+  })
+
+  return { recurring: rows }
+}
+
 export const recurringRepository = { list, getById, create, update,  deleteRecurring,
-  listUpcoming, getYearProjection }
+  listUpcoming, getYearProjection, listRecurringStatus }
