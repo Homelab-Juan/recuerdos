@@ -224,7 +224,7 @@ async function loadTransactionsInRange(
 // shared accounts flow through the unified account-id transaction loaders, not
 // through the shared snapshot path).
 
-async function loadSharedBudgetData(
+export async function loadSharedBudgetData(
   userId: string,
 ): Promise<{
   sharedRules: Array<Record<string, unknown>>
@@ -249,11 +249,18 @@ async function loadSharedBudgetData(
   const ownerIds = [...new Set(grants.map((g) => g.ownerId))]
 
   // Load active budget rules, goals, and recurring owned by the grant
-  // owners. Using `inArray` pushes the owner-ID filter into the SQL query
-  // instead of loading the full table and filtering in JS. The dataset is
-  // small (personal finance app, at most a handful of shared users), but
-  // `inArray` is cleaner and avoids loading unrelated rows.
-  const [sharedRulesRows, sharedGoalsRows, sharedRecurringRows] = await Promise.all([
+  // owners. We still load at the owner level, then apply grant-type-aware
+  // filtering in JS to match Convex's scoping rules:
+  //   - account grant  → all rules/goals for that owner; recurring on that account
+  //   - category grant → rules/goals for that category + descendants
+  //   - budget grant   → rules/goals for that budget
+  //   - store grant    → no budget data
+  const [
+    sharedRulesRows,
+    sharedGoalsRows,
+    sharedCategoriesRows,
+    sharedRecurringRows,
+  ] = await Promise.all([
     db
       .select()
       .from(financeBudgetRules)
@@ -274,6 +281,10 @@ async function loadSharedBudgetData(
       ),
     db
       .select()
+      .from(financeCategories)
+      .where(inArray(financeCategories.userId, ownerIds)),
+    db
+      .select()
       .from(financeRecurring)
       .where(
         and(
@@ -283,11 +294,118 @@ async function loadSharedBudgetData(
       ),
   ])
 
-  return {
-    sharedRules: sharedRulesRows as unknown as Array<Record<string, unknown>>,
-    sharedGoals: sharedGoalsRows as unknown as Array<Record<string, unknown>>,
-    sharedRecurring: sharedRecurringRows as unknown as Array<Record<string, unknown>>,
+  const allowedRuleIds = new Set<string | number>()
+  const allowedGoalIds = new Set<string | number>()
+  const allowedRecurringIds = new Set<string | number>()
+
+  for (const grant of grants) {
+    if (grant.resourceType === 'account') {
+      // Account grant exposes the owner's entire budget plan, but only
+      // recurring scheduled on the granted account.
+      for (const rule of sharedRulesRows) {
+        if (rule.userId === grant.ownerId) allowedRuleIds.add(rule.id)
+      }
+      for (const goal of sharedGoalsRows) {
+        if (goal.userId === grant.ownerId) allowedGoalIds.add(goal.id)
+      }
+      for (const r of sharedRecurringRows) {
+        if (r.userId === grant.ownerId && r.accountId === grant.resourceId) {
+          allowedRecurringIds.add(r.id)
+        }
+      }
+    } else if (grant.resourceType === 'category') {
+      // Category grant exposes rules/goals for the granted category and
+      // any descendants; recurring is not included.
+      const allowedCategoryIds = getCategorySubtreeIds(
+        sharedCategoriesRows,
+        grant.resourceId,
+      )
+      for (const rule of sharedRulesRows) {
+        if (
+          rule.userId === grant.ownerId &&
+          allowedCategoryIds.has(rule.categoryId)
+        ) {
+          allowedRuleIds.add(rule.id)
+        }
+      }
+      for (const goal of sharedGoalsRows) {
+        if (
+          goal.userId === grant.ownerId &&
+          goal.categoryId &&
+          allowedCategoryIds.has(goal.categoryId)
+        ) {
+          allowedGoalIds.add(goal.id)
+        }
+      }
+    } else if (grant.resourceType === 'budget') {
+      // Budget grant exposes rules belonging to that budget and goals
+      // reachable through those rules.
+      for (const rule of sharedRulesRows) {
+        if (
+          rule.userId === grant.ownerId &&
+          rule.budgetId === grant.resourceId
+        ) {
+          allowedRuleIds.add(rule.id)
+        }
+      }
+      const budgetGoalIds = new Set<string | number>(
+        sharedRulesRows
+          .filter(
+            (r) =>
+              r.userId === grant.ownerId &&
+              r.budgetId === grant.resourceId &&
+              r.goalId,
+          )
+          .map((r) => r.goalId as string | number),
+      )
+      for (const goal of sharedGoalsRows) {
+        if (
+          goal.userId === grant.ownerId &&
+          budgetGoalIds.has(goal.id)
+        ) {
+          allowedGoalIds.add(goal.id)
+        }
+      }
+    }
+    // store grant → no budget data is shared
   }
+
+  const sharedRules = sharedRulesRows.filter((r) => allowedRuleIds.has(r.id))
+  const sharedGoals = sharedGoalsRows.filter((g) => allowedGoalIds.has(g.id))
+  const sharedRecurring = sharedRecurringRows.filter((r) =>
+    allowedRecurringIds.has(r.id),
+  )
+
+  return {
+    sharedRules: sharedRules as unknown as Array<Record<string, unknown>>,
+    sharedGoals: sharedGoals as unknown as Array<Record<string, unknown>>,
+    sharedRecurring: sharedRecurring as unknown as Array<Record<string, unknown>>,
+  }
+}
+
+function getCategorySubtreeIds(
+  categories: Array<
+    Pick<typeof financeCategories.$inferSelect, 'convexId' | 'parentIds'>
+  >,
+  rootConvexId: string,
+): Set<string> {
+  const result = new Set<string>()
+  const byConvexId = new Map<string, string[]>()
+  for (const cat of categories) {
+    if (!cat.convexId) continue
+    byConvexId.set(cat.convexId, (cat.parentIds as string[]) ?? [])
+  }
+
+  function add(id: string) {
+    if (result.has(id)) return
+    result.add(id)
+    for (const [convexId, parentIds] of byConvexId.entries()) {
+      if (parentIds.includes(id)) add(convexId)
+    }
+  }
+
+  if (byConvexId.has(rootConvexId)) add(rootConvexId)
+  return result
 }
 
 // ── Repository methods ───────────────────────────────────────────────────

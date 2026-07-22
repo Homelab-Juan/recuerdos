@@ -318,7 +318,7 @@ _(Update this section after every session. One entry per task.)_
 | 9    | Done | 2026-07-22 | Extracted shared `computePillarSubtotals` into `yearGridSubtotals.ts`; comparison tests confirm both legacy `SubtotalCells` and `PillarSubtotalCells` algorithms match. Updated `YearGridView` and `PlanningYearGrid` to consume it. | None. |
 | 10   | Blocked (deferred) | | | |
 | 11   | Done | 2026-07-22 | Cleanup pass: removed dead suppressions in BudgetScreen; simplified BubbleCanvas loading guard; rewrote `countVisibleRows` to derive from `getVisibleLeafNodes`; shared `defaultMonthKey`/`toMonthKey` via `useFinanceDashboard`. M4 (`recurringStatus: any` in PillarListView) already resolved by earlier tasks. | None. |
-| 12   | Not started | | | |
+| 12   | Done | 2026-07-22 | Made `loadSharedBudgetData` grant-type-aware (account→all owner rules + account recurring; category→category subtree rules/goals; budget→budget rules/goals; store→none). Added functional tests with in-memory fake DB that fail before the fix and pass after. | None. |
 
 ## Findings log
 
@@ -520,6 +520,43 @@ engine deduplicates by ID, but a future task could add grant-type-aware
 filtering for precision.
 
 No real bugs were found during this task (ground rule 4).
+
+---
+
+### Task 12 — Implementation notes (2026-07-22)
+
+**What changed:**
+- `lib/repositories/finance/budgetEngineRepository.ts`:
+  - Made `loadSharedBudgetData` grant-type-aware, matching the Convex
+    `loadSharedFinanceSnapshots` scoping rules.
+  - Account grants now expose all active budget rules/goals for the
+    owner, but recurring is limited to the granted account only.
+  - Category grants expose rules/goals for the granted category and
+    its descendants (via `convexId`/`parentIds` traversal), with no
+    recurring included.
+  - Budget grants expose only rules belonging to that budget and goals
+    reachable through those rules.
+  - Store grants expose no shared budget data.
+  - Exported `loadSharedBudgetData` so it can be functionally tested.
+- `lib/repositories/finance/budgetEngineRepository.test.ts`:
+  - Added a grant-aware in-memory fake DB and functional tests for
+    category, account, budget, and store grants.
+  - Tests fail under the old owner-only filter and pass under the new
+    grant-type-aware filter, confirming the leak was real.
+
+**Bug confirmed and fixed (ground rule 4):**
+The previous implementation loaded ALL active rules/goals/recurring from
+any owner who had granted the user ANY finance-domain share grant. This
+was a real leak: a user with only an account grant to another user could
+see that owner's budget rules/goals for categories unrelated to the shared
+account. The new filter scopes data by grant type, matching Convex.
+
+**Verification:**
+- 14/14 tests in `budgetEngineRepository.test.ts` pass.
+- No TypeScript errors in the touched files.
+- Lint and domain-boundary checks pass.
+- Full-project `tsc --noEmit` still reports pre-existing errors outside
+  these files; this change did not introduce new type errors.
 
 ---
 
