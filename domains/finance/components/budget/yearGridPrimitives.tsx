@@ -98,9 +98,6 @@ export type YearGridNameCellProps = {
   stripeBg?: string;
   isCollapsed?: boolean;
   onToggleParent?: () => void;
-  enableLeafEdit?: boolean;
-  hasRule?: boolean;
-  onEditCategory?: () => void;
   a11yLabel?: string;
 };
 
@@ -112,9 +109,6 @@ export function YearGridNameCell({
   stripeBg,
   isCollapsed,
   onToggleParent,
-  enableLeafEdit,
-  hasRule,
-  onEditCategory,
   a11yLabel,
 }: YearGridNameCellProps) {
   const { colors } = useTheme();
@@ -134,10 +128,6 @@ export function YearGridNameCell({
     derivedA11y = isCollapsed
       ? t('finance.year_grid_disclose_expand_a11y').replace('{category}', node.name)
       : t('finance.year_grid_disclose_collapse_a11y').replace('{category}', node.name);
-  } else if (enableLeafEdit && hasRule && onEditCategory) {
-    chevron = <ChevronRight size={16} color={colors.subtext} style={styles.nameCellChevron} />;
-    handlePress = onEditCategory;
-    derivedA11y = t('finance.year_grid_edit_rule_a11y').replace('{category}', node.name);
   }
 
   const interactive = handlePress !== undefined;

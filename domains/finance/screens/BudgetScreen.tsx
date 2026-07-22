@@ -24,7 +24,6 @@ import {
   useEditBudgetRuleForm,
   useBudgetActiveTab,
   useBudgetViewMode,
-  useRecurringYearGrid,
   useBudgetScreenData,
   type PresupuestoActiveTab,
   type PresupuestoViewMode,
@@ -148,7 +147,6 @@ export function BudgetScreen() {
   const { width } = useResponsiveLayout();
   const showTableOption = width >= TABLE_MIN_WIDTH;
   const tableGrid = useBudgetYearGrid(tableYear);
-  const tableRecurring = useRecurringYearGrid(tableYear);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
 
   const { rules: allRules, categories, archiveFromMonth } = useBudgetScreenData();
@@ -286,10 +284,8 @@ export function BudgetScreen() {
             <YearGrid
               year={tableYear}
               grid={tableGrid.grid}
-              recurring={tableRecurring.recurring}
               showDeviation={showDeviation}
               categories={(categories ?? []) as unknown as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[]; isLeaf: boolean }[]}
-              rules={(allRules ?? []).map((r) => ({ id: r.ruleId, categoryId: r.categoryId, kind: r.kind, monthKey: r.monthKey }))}
             />
           ) : (
             <Body color="subtext" align="center" style={{ paddingVertical: 60 }}>

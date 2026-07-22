@@ -14,7 +14,7 @@ import { type Id } from '@/lib/convex/queries';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import type { BudgetYearGrid } from '../../hooks/useBudgetYearGrid';
-import type { RecurringYearGrid } from '../../hooks/useRecurringYearGrid';
+
 import type { YearlyLoansSummary } from '../../hooks/useFinanceLoansSummary';
 import { useBudgetRuleForm } from '../../hooks/useBudgetRuleForm';
 import { useGoalForm } from '../../hooks/useGoalForm';
@@ -38,7 +38,6 @@ const MIN_CELL_WIDTH = 72;
 const MIN_NAME_WIDTH = 180;
 const NAME_COLUMN_WIDTH = 200;
 const SUBTOTAL_ROW_HEIGHT = 36;
-const CELL_HEIGHT = 44;
 const HEADER_HEIGHT = 40;
 const SECTION_HEADER_HEIGHT = 44;
 const SCROLL_PADDING = 0;
@@ -65,13 +64,6 @@ function pillarSectionLabel(pillar: Pillar): string {
   }
 }
 
-type YearGridRule = {
-  id: string;
-  categoryId: string;
-  kind: 'fixed' | 'goal' | 'one_month';
-  monthKey?: string;
-};
-
 type YearGridCategory = {
   id: Id<'finance_categories'>;
   name: string;
@@ -82,18 +74,9 @@ type YearGridCategory = {
 export type YearGridProps = {
   year: number;
   grid: BudgetYearGrid;
-  recurring?: RecurringYearGrid;
   categories: YearGridCategory[];
   showDeviation?: boolean;
   responsiveColumns?: boolean;
-  enableKeyboardNav?: boolean;
-  enableOneMonthPencil?: boolean;
-  enableLeafEdit?: boolean;
-  /** Show the recurring reference sub-line inside each data cell. Default false to match the old PlanningYearGrid behavior. */
-  showRecurringSubline?: boolean;
-  onEditCategory?: (categoryId: Id<'finance_categories'>) => void;
-  onEditOneMonth?: (ruleId: Id<'finance_budget_rules'>) => void;
-  rules?: YearGridRule[];
   summaryLoans?: YearlyLoansSummary;
   loading?: boolean;
 };
@@ -101,17 +84,9 @@ export type YearGridProps = {
 export function YearGrid({
   year: _year,
   grid,
-  recurring,
   categories,
   showDeviation = false,
   responsiveColumns = true,
-  enableKeyboardNav = false,
-  enableOneMonthPencil = false,
-  enableLeafEdit = false,
-  showRecurringSubline = false,
-  onEditCategory,
-  onEditOneMonth,
-  rules,
   summaryLoans,
   loading,
 }: YearGridProps) {
@@ -211,52 +186,6 @@ export function YearGrid({
         : goalInvestmentForm
       : null;
 
-  // Optional one-month pencil support
-  const oneMonthByCategoryMonth = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    if (!enableOneMonthPencil || !rules) return map;
-    for (const r of rules) {
-      if (r.kind !== 'one_month' || !r.monthKey) continue;
-      let set = map.get(r.categoryId);
-      if (!set) {
-        set = new Set();
-        map.set(r.categoryId, set);
-      }
-      set.add(r.monthKey);
-    }
-    return map;
-  }, [enableOneMonthPencil, rules]);
-
-  const oneMonthRuleIdByCategoryMonth = useMemo(() => {
-    const map = new Map<string, Map<string, string>>();
-    if (!enableOneMonthPencil || !rules) return map;
-    for (const r of rules) {
-      if (r.kind !== 'one_month' || !r.monthKey) continue;
-      let inner = map.get(r.categoryId);
-      if (!inner) {
-        inner = new Map();
-        map.set(r.categoryId, inner);
-      }
-      inner.set(r.monthKey, r.id);
-    }
-    return map;
-  }, [enableOneMonthPencil, rules]);
-
-  const categoriesWithRules = useMemo(() => {
-    const set = new Set<string>();
-    if (!enableLeafEdit || !rules) return set;
-    for (const r of rules) set.add(r.categoryId);
-    return set;
-  }, [enableLeafEdit, rules]);
-
-  // Keyboard navigation state
-  const [focusedCell, setFocusedCell] = useState<{ row: string; col: string } | null>(null);
-  const [, setEnterTick] = useState(0);
-  const onEnter = useCallback((cell: { row: string; col: string }) => {
-    setFocusedCell(cell);
-    setEnterTick((t) => t + 1);
-  }, []);
-
   // Shape month: the month with the most visible categories.
   const { shapeNodes, shapeByCategoryId, hasAnyData } = useMemo(() => {
     let bestNodes: BudgetTreeNode[] = [];
@@ -272,46 +201,6 @@ export function YearGrid({
     for (const n of bestNodes) map[n.categoryId] = n;
     return { shapeNodes: bestNodes, shapeByCategoryId: map, hasAnyData: bestNodes.length > 0 };
   }, [grid]);
-
-  const visibleRowOrder = useMemo(() => {
-    if (!enableKeyboardNav || !hasAnyData) return [];
-    const order: string[] = [];
-    const visit = (node: BudgetTreeNode) => {
-      order.push(node.categoryId);
-      if (collapsedParents.has(asCategoryId(node.categoryId))) return;
-      for (const childId of node.childIds) {
-        const child = shapeByCategoryId[childId];
-        if (child) visit(child);
-      }
-    };
-    for (const pillar of PILLAR_ORDER) {
-      const pillarNodes = shapeNodes.filter((n) => n.pillar === pillar);
-      for (const node of pillarNodes) {
-        const parentInShape = node.parentId && shapeByCategoryId[node.parentId];
-        if (parentInShape) continue;
-        visit(node);
-      }
-    }
-    return order;
-  }, [enableKeyboardNav, hasAnyData, shapeNodes, shapeByCategoryId, collapsedParents]);
-
-  const onMove = useCallback(
-    (direction: 'left' | 'right' | 'up' | 'down', from: { row: string; col: string }) => {
-      if (direction === 'left' || direction === 'right') {
-        const idx = grid.months.indexOf(from.col);
-        const next = direction === 'left' ? idx - 1 : idx + 1;
-        if (next < 0 || next >= grid.months.length) return;
-        setFocusedCell({ row: from.row, col: grid.months[next] });
-        return;
-      }
-      const rowIdx = visibleRowOrder.indexOf(from.row);
-      if (rowIdx < 0) return;
-      const nextRow = direction === 'up' ? rowIdx - 1 : rowIdx + 1;
-      if (nextRow < 0 || nextRow >= visibleRowOrder.length) return;
-      setFocusedCell({ row: visibleRowOrder[nextRow], col: from.col });
-    },
-    [grid.months, visibleRowOrder],
-  );
 
   const currentMonthKey = grid.today.slice(0, 7);
 
@@ -396,7 +285,6 @@ export function YearGrid({
                     section.nodes.map(({ node, depth }, idx) => {
                       const isParent = node.childIds.length > 0;
                       const isCollapsed = collapsedParents.has(asCategoryId(node.categoryId));
-                      const hasRule = categoriesWithRules.has(node.categoryId);
                       return (
                         <YearGridNameCell
                           key={node.categoryId}
@@ -408,13 +296,6 @@ export function YearGrid({
                           isCollapsed={isCollapsed}
                           onToggleParent={
                             isParent ? () => toggleParent(asCategoryId(node.categoryId)) : undefined
-                          }
-                          enableLeafEdit={enableLeafEdit}
-                          hasRule={hasRule}
-                          onEditCategory={
-                            enableLeafEdit && hasRule && onEditCategory
-                              ? () => onEditCategory(asCategoryId(node.categoryId))
-                              : undefined
                           }
                         />
                       );
@@ -480,20 +361,10 @@ export function YearGrid({
                         key={node.categoryId}
                         node={node}
                         grid={grid}
-                        recurring={recurring}
                         currentMonthKey={currentMonthKey}
                         cellWidth={cellWidth}
                         showDeviation={showDeviation}
                         stripeBg={idx % 2 === 1 ? '#EBE8E0' : undefined}
-                        oneMonthByCategoryMonth={oneMonthByCategoryMonth}
-                        oneMonthRuleIdByCategoryMonth={oneMonthRuleIdByCategoryMonth}
-                        onEditOneMonth={onEditOneMonth}
-                        enableOneMonthPencil={enableOneMonthPencil}
-                        showRecurringSubline={showRecurringSubline}
-                        enableKeyboardNav={enableKeyboardNav}
-                        focusedCell={focusedCell}
-                        onMove={onMove}
-                        onEnter={onEnter}
                       />
                     ))}
                   {expanded && (                      <PillarSubtotalCells
@@ -562,41 +433,19 @@ function getDeviation(
 function DataRow({
   node,
   grid,
-  recurring,
   currentMonthKey,
   cellWidth,
   showDeviation,
   stripeBg,
-  oneMonthByCategoryMonth,
-  oneMonthRuleIdByCategoryMonth,
-  onEditOneMonth,
-  enableOneMonthPencil,
-  showRecurringSubline = false,
-  enableKeyboardNav,
-  focusedCell,
-  onMove,
-  onEnter,
 }: {
   node: BudgetTreeNode;
   grid: BudgetYearGrid;
-  recurring: RecurringYearGrid | undefined;
   currentMonthKey: string;
   cellWidth: number;
   showDeviation: boolean;
   stripeBg?: string;
-  oneMonthByCategoryMonth: Map<string, Set<string>>;
-  oneMonthRuleIdByCategoryMonth: Map<string, Map<string, string>>;
-  onEditOneMonth?: (ruleId: Id<'finance_budget_rules'>) => void;
-  enableOneMonthPencil: boolean;
-  showRecurringSubline?: boolean;
-  enableKeyboardNav: boolean;
-  focusedCell: { row: string; col: string } | null;
-  onMove: (direction: 'left' | 'right' | 'up' | 'down', from: { row: string; col: string }) => void;
-  onEnter: (cell: { row: string; col: string }) => void;
 }) {
   const pillar = (node.pillar ?? 'expense') as Pillar;
-  const hasOneMonthFor = (monthKey: string) =>
-    oneMonthByCategoryMonth.get(node.categoryId)?.has(monthKey) ?? false;
 
   return (
     <View style={styles.row}>
@@ -604,15 +453,6 @@ function DataRow({
         const monthNode = grid.byMonth[m]?.byCategoryId[node.categoryId];
         const planned = monthNode?.planned ?? 0;
         const actual = monthNode?.actualRealized;
-        const recurringAmount = recurring?.byCategoryMonth[node.categoryId]?.[m] ?? 0;
-        const hasOneMonth = hasOneMonthFor(m);
-        const cellKey = { row: node.categoryId, col: m };
-        const handlePencilEdit = () => {
-          const ruleId = oneMonthRuleIdByCategoryMonth.get(node.categoryId)?.get(m);
-          if (ruleId && onEditOneMonth) {
-            onEditOneMonth(ruleId as Id<'finance_budget_rules'>);
-          }
-        };
         return (
           <EditableBudgetCell
             key={m}
@@ -620,22 +460,12 @@ function DataRow({
             monthKey={m}
             pillar={pillar}
             liveAmount={planned}
-        recurringAmount={showRecurringSubline ? recurringAmount : undefined}
-        hasOneMonth={enableOneMonthPencil && hasOneMonth}
-            onPencilEdit={enableOneMonthPencil && hasOneMonth ? handlePencilEdit : undefined}
             isCurrentMonth={m === currentMonthKey}
             deviation={getDeviation(planned, actual, pillar, m, currentMonthKey)}
             showDeviation={showDeviation}
             stripeBg={stripeBg}
             quarterEnd={isQuarterEnd(m)}
             width={cellWidth}
-            isFocused={
-              enableKeyboardNav &&
-              focusedCell?.row === cellKey.row &&
-              focusedCell?.col === cellKey.col
-            }
-            onMove={enableKeyboardNav ? (direction) => onMove(direction, cellKey) : undefined}
-            onEnter={enableKeyboardNav ? () => onEnter(cellKey) : undefined}
           />
         );
       })}
