@@ -51,6 +51,9 @@ function isQuarterEnd(monthKey: string): boolean {
   return m === '03' || m === '06' || m === '09';
 }
 
+const asCategoryId = (id: string): Id<'finance_categories'> =>
+  id as Id<'finance_categories'>;
+
 function pillarSectionLabel(pillar: Pillar): string {
   switch (pillar) {
     case 'income':
@@ -127,8 +130,8 @@ export function YearGrid({
     });
   }, []);
 
-  const [collapsedParents, setCollapsedParents] = useState<Set<string>>(new Set());
-  const toggleParent = useCallback((categoryId: string) => {
+  const [collapsedParents, setCollapsedParents] = useState<Set<Id<'finance_categories'>>>(new Set());
+  const toggleParent = useCallback((categoryId: Id<'finance_categories'>) => {
     setCollapsedParents((prev) => {
       const next = new Set(prev);
       if (next.has(categoryId)) next.delete(categoryId);
@@ -277,7 +280,7 @@ export function YearGrid({
     const order: string[] = [];
     const visit = (node: BudgetTreeNode) => {
       order.push(node.categoryId);
-      if (collapsedParents.has(node.categoryId)) return;
+      if (collapsedParents.has(asCategoryId(node.categoryId))) return;
       for (const childId of node.childIds) {
         const child = shapeByCategoryId[childId];
         if (child) visit(child);
@@ -320,11 +323,7 @@ export function YearGrid({
       const pillarNodes = shapeNodes.filter((n) => n.pillar === pillar);
       return {
         pillar,
-        nodes: buildRowLayout(
-          pillarNodes,
-          shapeByCategoryId,
-          collapsedParents as unknown as ReadonlySet<Id<'finance_categories'>>,
-        ),
+        nodes: buildRowLayout(pillarNodes, shapeByCategoryId, collapsedParents),
       };
     }).filter((s) => s.nodes.length > 0);
   }, [shapeNodes, shapeByCategoryId, collapsedParents]);
@@ -398,7 +397,7 @@ export function YearGrid({
                   {expanded &&
                     section.nodes.map(({ node, depth }, idx) => {
                       const isParent = node.childIds.length > 0;
-                      const isCollapsed = collapsedParents.has(node.categoryId);
+                      const isCollapsed = collapsedParents.has(asCategoryId(node.categoryId));
                       const hasRule = categoriesWithRules.has(node.categoryId);
                       return (
                         <YearGridNameCell
@@ -410,13 +409,13 @@ export function YearGrid({
                           stripeBg={idx % 2 === 1 ? '#EBE8E0' : colors.card}
                           isCollapsed={isCollapsed}
                           onToggleParent={
-                            isParent ? () => toggleParent(node.categoryId) : undefined
+                            isParent ? () => toggleParent(asCategoryId(node.categoryId)) : undefined
                           }
                           enableLeafEdit={enableLeafEdit}
                           hasRule={hasRule}
                           onEditCategory={
                             enableLeafEdit && hasRule && onEditCategory
-                              ? () => onEditCategory(node.categoryId as Id<'finance_categories'>)
+                              ? () => onEditCategory(asCategoryId(node.categoryId))
                               : undefined
                           }
                         />
@@ -502,7 +501,7 @@ export function YearGrid({
                   {expanded && (                      <PillarSubtotalCells
                       pillar={section.pillar}
                       grid={grid}
-                      collapsedParents={collapsedParents as unknown as ReadonlySet<Id<'finance_categories'>>}
+                      collapsedParents={collapsedParents}
                       cellWidth={cellWidth}
                       showDeviation={showDeviation}
                     />
@@ -655,7 +654,7 @@ function PillarSubtotalCells({
 }: {
   pillar: Pillar;
   grid: BudgetYearGrid;
-  collapsedParents: ReadonlySet<string>;
+  collapsedParents: ReadonlySet<Id<'finance_categories'>>;
   cellWidth?: number;
   showDeviation: boolean;
 }) {

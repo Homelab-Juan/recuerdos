@@ -10,9 +10,13 @@
 // id is in `collapsedParents` (so its aggregate is shown and its
 // children are hidden).
 
+import type { Id } from '@/lib/convex/queries';
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import type { BudgetYearGrid } from '../../hooks/useBudgetYearGrid';
 import type { Pillar } from './pillarColors';
+
+const asCategoryId = (id: string): Id<'finance_categories'> =>
+  id as Id<'finance_categories'>;
 
 /**
  * Subtotals for one pillar across every month of a year grid,
@@ -44,7 +48,7 @@ export type PillarMonthSubtotals = {
 export function computePillarSubtotals(
   grid: BudgetYearGrid,
   pillar: Pillar,
-  collapsedParents: ReadonlySet<string>,
+  collapsedParents: ReadonlySet<Id<'finance_categories'>>,
 ): PillarMonthSubtotals {
   const planned: number[] = [];
   const actualRealized: number[] = [];
@@ -63,7 +67,7 @@ export function computePillarSubtotals(
     const visit = (node: BudgetTreeNode) => {
       const isParent = node.childIds.length > 0;
       if (isParent) {
-        if (collapsedParents.has(node.categoryId)) {
+        if (collapsedParents.has(asCategoryId(node.categoryId))) {
           // Collapsed parent: count its aggregate, skip children
           // (they would double-count).
           plannedSum += node.planned;

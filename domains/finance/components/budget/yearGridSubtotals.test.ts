@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import type { BudgetYearGrid } from '../../hooks/useBudgetYearGrid';
+import type { Id } from '@/lib/convex/queries';
 import type { Pillar } from './pillarColors';
 import { computePillarSubtotals } from './yearGridSubtotals';
 
@@ -55,6 +56,10 @@ const mkGrid = (year: number, months: string[], byMonth: Record<string, BudgetTr
     byMonth: trees,
   };
 };
+
+function mkCollapsedSet(...ids: string[]): ReadonlySet<Id<'finance_categories'>> {
+  return new Set(ids as Id<'finance_categories'>[]);
+}
 
 /**
  * Re-implementation of the legacy YearGridView `SubtotalCells`
@@ -154,7 +159,7 @@ describe('computePillarSubtotals', () => {
       '2026-01': [],
       '2026-02': [],
     });
-    const result = computePillarSubtotals(grid, 'expense', new Set());
+    const result = computePillarSubtotals(grid, 'expense', mkCollapsedSet());
     expect(result.planned).toEqual([0, 0]);
     expect(result.actualRealized).toEqual([0, 0]);
     expect(result.yearPlanned).toBe(0);
@@ -168,8 +173,8 @@ describe('computePillarSubtotals', () => {
         mkNode('exp', { pillar: 'expense', planned: 50, actualRealized: 40 }),
       ],
     });
-    const income = computePillarSubtotals(grid, 'income', new Set());
-    const expense = computePillarSubtotals(grid, 'expense', new Set());
+    const income = computePillarSubtotals(grid, 'income', mkCollapsedSet());
+    const expense = computePillarSubtotals(grid, 'expense', mkCollapsedSet());
     expect(income.planned).toEqual([100]);
     expect(income.actualRealized).toEqual([90]);
     expect(expense.planned).toEqual([50]);
@@ -198,7 +203,7 @@ describe('computePillarSubtotals', () => {
         }),
       ],
     });
-    const result = computePillarSubtotals(grid, 'expense', new Set());
+    const result = computePillarSubtotals(grid, 'expense', mkCollapsedSet());
     expect(result.planned).toEqual([100]);
     expect(result.actualRealized).toEqual([80]);
   });
@@ -223,7 +228,7 @@ describe('computePillarSubtotals', () => {
     const result = computePillarSubtotals(
       grid,
       'expense',
-      new Set(['parent']),
+      mkCollapsedSet('parent'),
     );
     expect(result.planned).toEqual([999]);
     expect(result.actualRealized).toEqual([888]);
@@ -256,18 +261,18 @@ describe('computePillarSubtotals', () => {
     });
 
     // All expanded: only the real leaf (c) is counted.
-    const expanded = computePillarSubtotals(grid, 'expense', new Set());
+    const expanded = computePillarSubtotals(grid, 'expense', mkCollapsedSet());
     expect(expanded.planned).toEqual([30]);
     expect(expanded.actualRealized).toEqual([30]);
 
     // Top collapsed: the collapsed parent's own aggregate is used.
-    const collapsedTop = computePillarSubtotals(grid, 'expense', new Set(['a']));
+    const collapsedTop = computePillarSubtotals(grid, 'expense', mkCollapsedSet('a'));
     expect(collapsedTop.planned).toEqual([100]);
     expect(collapsedTop.actualRealized).toEqual([100]);
 
     // Mid collapsed: a is expanded (skipped), b is collapsed
     // (its aggregate used), c stays hidden.
-    const collapsedMid = computePillarSubtotals(grid, 'expense', new Set(['b']));
+    const collapsedMid = computePillarSubtotals(grid, 'expense', mkCollapsedSet('b'));
     expect(collapsedMid.planned).toEqual([70]);
     expect(collapsedMid.actualRealized).toEqual([70]);
   });
@@ -283,7 +288,7 @@ describe('computePillarSubtotals', () => {
         }),
       ],
     });
-    const result = computePillarSubtotals(grid, 'expense', new Set());
+    const result = computePillarSubtotals(grid, 'expense', mkCollapsedSet());
     expect(result.planned).toEqual([25]);
     expect(result.actualRealized).toEqual([20]);
   });
@@ -318,11 +323,11 @@ describe('computePillarSubtotals', () => {
       new Set(['parent']),
     );
 
-    const sharedExpanded = computePillarSubtotals(grid, 'expense', new Set());
+    const sharedExpanded = computePillarSubtotals(grid, 'expense', mkCollapsedSet());
     const sharedCollapsed = computePillarSubtotals(
       grid,
       'expense',
-      new Set(['parent']),
+      mkCollapsedSet('parent'),
     );
 
     expect(sharedExpanded.planned).toEqual(legacyExpanded);
@@ -362,11 +367,11 @@ describe('computePillarSubtotals', () => {
       new Set(['parent']),
     );
 
-    const sharedExpanded = computePillarSubtotals(grid, 'expense', new Set());
+    const sharedExpanded = computePillarSubtotals(grid, 'expense', mkCollapsedSet());
     const sharedCollapsed = computePillarSubtotals(
       grid,
       'expense',
-      new Set(['parent']),
+      mkCollapsedSet('parent'),
     );
 
     expect(sharedExpanded.planned).toEqual(legacyExpanded.planned);
@@ -377,5 +382,38 @@ describe('computePillarSubtotals', () => {
     expect(sharedCollapsed.actualRealized).toEqual(
       legacyCollapsed.actualRealized,
     );
+  });
+
+  it('produces the same subtotals for a typed Id set as for a string set baseline', () => {
+    const grid = mkGrid(2026, ['2026-01'], {
+      '2026-01': [
+        mkNode('parent', {
+          isLeaf: false,
+          pillar: 'expense',
+          planned: 999,
+          actualRealized: 888,
+          childIds: ['child1'],
+        }),
+        mkNode('child1', {
+          parentId: 'parent',
+          planned: 10,
+          actualRealized: 5,
+        }),
+      ],
+    });
+
+    const typedCollapsed = mkCollapsedSet('parent');
+    const stringCollapsed = new Set(['parent']);
+
+    const typedResult = computePillarSubtotals(grid, 'expense', typedCollapsed);
+    // Intentionally cast the string-set baseline so the test proves the
+    // typed API accepts the same runtime values the legacy code used.
+    const stringResult = computePillarSubtotals(
+      grid,
+      'expense',
+      stringCollapsed as unknown as ReadonlySet<Id<'finance_categories'>>,
+    );
+
+    expect(typedResult).toEqual(stringResult);
   });
 });

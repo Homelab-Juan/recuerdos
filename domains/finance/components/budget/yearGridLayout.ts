@@ -57,6 +57,9 @@ export type YearGridRow = {
  * shape per month; this helper just consumes the
  * already-filtered set.
  */
+const asCategoryId = (id: string): Id<'finance_categories'> =>
+  id as Id<'finance_categories'>;
+
 export function buildRowLayout(
   pillarNodes: BudgetTreeNode[],
   shapeByCategoryId: Readonly<Record<string, BudgetTreeNode>>,
@@ -66,7 +69,7 @@ export function buildRowLayout(
 
   const visit = (node: BudgetTreeNode, depth: number) => {
     result.push({ node, depth });
-    if (collapsedParents.has(node.categoryId as Id<'finance_categories'>)) {
+    if (collapsedParents.has(asCategoryId(node.categoryId))) {
       return;
     }
     for (const childId of node.childIds) {

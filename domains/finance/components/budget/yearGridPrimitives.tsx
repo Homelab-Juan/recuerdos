@@ -9,6 +9,7 @@ import { ChevronDown, ChevronRight, Plus } from 'lucide-react-native';
 import { t } from '@/i18n';
 import { Body, Caption, Micro } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
+import type { Id } from '@/lib/convex/queries';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import type { UseBudgetRuleFormReturn } from '../../hooks/useBudgetRuleForm';
@@ -242,7 +243,7 @@ export type YearGridCreateModalsProps = {
   create: UseYearGridCreateReturn;
   activeBudgetForm: UseBudgetRuleFormReturn | null;
   activeGoalForm: UseGoalFormReturn | null;
-  categoryTree: Array<{ id: string; name: string; depth: number }>;
+  categoryTree: Array<{ id: Id<'finance_categories'>; name: string; depth: number }>;
 };
 
 export function YearGridCreateModals({
