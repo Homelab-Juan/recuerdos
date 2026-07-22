@@ -66,7 +66,8 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).toContain('path');
     expect(src).toContain('onBack');
     expect(src).toContain('onRowPress');
-    expect(src).toContain('applyPillarListR');
+    expect(src).toContain('applyLeafROverride');
+    expect(src).not.toContain('applyPillarListR');
     expect(src).toContain("'base'");
     expect(src).toContain("'child'");
   });

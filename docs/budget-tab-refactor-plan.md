@@ -272,7 +272,7 @@ _(Update this section after every session. One entry per task.)_
 | 3    | Done | 2026-07-22 | Replaced Convex `listRecurring` with local `recurringRepository.listRecurringStatus` in BubbleCanvas, PillarListView, TransactionsSheet. Fixed `lte`→`lt` boundary bug. | Task 3b (done): TransactionsSheet Convex `listCategories` replaced with local `useFinanceCategories`. |
 | 3b   | Done | 2026-07-22 | Replaced Convex `listCategories` with local `useFinanceCategories` in TransactionsSheet. TransactionsSheet is now fully local-first (zero Convex queries). | None. |
 | 4    | Done | 2026-07-22 | Extracted shared `useLeafROverrides` hook wrapping `computeLeafROverridesByPillar`. Replaced inline `useMemo` in both BubbleCanvas and PillarListView. | Minor: `ingresosR` useMemo in BubbleCanvas still inlines `recurringData` expression — cosmetic, out of scope. |
-| 5    | Not started | | | |
+| 5    | Done | 2026-07-22 | Merged `applyBubbleLeafROverride` and `applyPillarListR` into shared `applyLeafROverride` in `domains/finance/utils/budgetCalculations.ts`. Updated BubbleCanvas and PillarCategoryList call sites, removed old functions, added unit tests. Comparison test confirmed both legacy implementations produced identical output before unification. | None. |
 | 6    | Not started | | | |
 | 7    | Not started | | | |
 | 8    | Not started | | | |

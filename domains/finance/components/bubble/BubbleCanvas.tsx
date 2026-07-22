@@ -31,12 +31,12 @@ import {
 import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
 
+import { applyLeafROverride } from '../../utils';
 import { useFinanceScope, useLeafROverrides, useRecurringStatus, useTransactions } from '../../hooks';
 import { useBudgetTree, type BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { Bubble, type BubbleSlot } from './Bubble';
 import { BubbleBreadcrumb } from './BubbleBreadcrumb';
 import {
-  applyBubbleLeafROverride,
   getDrillInChildNodes,
   getIncomeAnchorNode,
   getIncomeLevelPeers,
@@ -261,7 +261,15 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
     const rest = children
       .map((n) => treeNodeToBubble(n))
       .filter((n): n is BubbleNode => n !== null)
-      .map((n) => applyBubbleLeafROverride(n, listPillar, leafROverridesByPillar))
+      .map((n) =>
+        applyLeafROverride(
+          n,
+          n.id,
+          n.hasChildren,
+          leafROverridesByPillar[listPillar] ?? {},
+          'R',
+        ),
+      )
       .sort((a, b) => b.P - a.P);
     return { pinned: [], rest };
   }, [tree, path, rootPeers, leafROverridesByPillar]);

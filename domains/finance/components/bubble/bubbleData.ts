@@ -22,6 +22,7 @@
 // mounting React. The component in this directory consumes them
 // directly.
 
+import { applyLeafROverride } from '../../utils';
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { computeRealizedForCategoryPillar, type RawRecurring, type RawTransaction } from './filteredRealized';
 import { treeNodeToBubble, type BubbleNode } from './layout';
@@ -220,7 +221,15 @@ export function getRootLevelPeers(
   const rest = expenseRootNodes
     .map((n) => treeNodeToBubble(n))
     .filter((n): n is BubbleNode => n !== null)
-    .map((n) => applyBubbleLeafROverride(n, 'expense', leafROverridesByPillar))
+    .map((n) =>
+      applyLeafROverride(
+        n,
+        n.id,
+        n.hasChildren,
+        leafROverridesByPillar.expense,
+        'R',
+      ),
+    )
     .sort((a, b) => (b.sizeAmount ?? b.P) - (a.sizeAmount ?? a.P));
 
   return { pinned, rest };
@@ -314,7 +323,15 @@ export function getIncomeLevelPeers(
   return incomeNodes
     .map((n) => treeNodeToBubble(n))
     .filter((n): n is BubbleNode => n !== null)
-    .map((n) => applyBubbleLeafROverride(n, 'income', leafROverridesByPillar))
+    .map((n) =>
+      applyLeafROverride(
+        n,
+        n.id,
+        n.hasChildren,
+        leafROverridesByPillar.income,
+        'R',
+      ),
+    )
     .sort((a, b) => (b.sizeAmount ?? b.P) - (a.sizeAmount ?? a.P));
 }
 
@@ -353,27 +370,6 @@ export function getIncomeAnchorNode(
 
 /** Sentinel id used by `getIncomeAnchorNode`. */
 export const INGRESOS_ANCHOR_CATEGORY_ID = INGRESOS_ANCHOR_ID;
-
-/**
- * Apply the per-pillar R override to a bubble peer. Mirrors
- * `applyPillarListR` in the pillar view: real leaves (no
- * children) use the override; self-aggregated leaves (with
- * children) skip the override and use the engine's R
- * directly. The list's pillar picks which override map to
- * read from — this is what makes "alquiler" show its expense
- * R (-10) in the expense peer set and its income R (+500) in
- * the income peer set.
- */
-export function applyBubbleLeafROverride(
-  node: BubbleNode,
-  listPillar: PillarKind,
-  leafROverridesByPillar: Record<PillarKind, Record<string, number>>,
-): BubbleNode {
-  if (node.hasChildren) return node;
-  const override = leafROverridesByPillar[listPillar]?.[node.id];
-  if (override === undefined) return node;
-  return { ...node, R: override };
-}
 
 /**
  * The pillar of the current level — the "list's pillar" the

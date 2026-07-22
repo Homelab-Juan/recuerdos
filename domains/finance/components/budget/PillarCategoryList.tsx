@@ -5,9 +5,8 @@ import { Body, Caption } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
-import { formatFinanceAmount } from '../../utils';
+import { applyLeafROverride, formatFinanceAmount } from '../../utils';
 import {
-  applyPillarListR,
   getDrillInRows,
   type PillarKind,
 } from './pillarListLogic';
@@ -179,10 +178,16 @@ export function PillarCategoryList({
             // shows its income R in the Ingresos list, not its
             // expense R); self-aggregated leaves (nodes with
             // children) skip the override and use the engine's
-            // R directly. See `applyPillarListR` for the full
+            // R directly. See `applyLeafROverride` for the full
             // rule. Tapping drills in (if has children) or opens
             // the single-category popup (if a real leaf).
-            const displayNode = applyPillarListR(node, leafROverrides);
+            const displayNode = applyLeafROverride(
+              node,
+              node.categoryId,
+              node.childIds.length > 0,
+              leafROverrides,
+              'realized',
+            );
             return (
               <PillarRowItem
                 key={node.categoryId}

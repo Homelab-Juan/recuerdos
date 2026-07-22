@@ -16,11 +16,12 @@
 //      Gasolina / Impuesto coche) shows up at the root as a
 //      single row; tapping drills in to reveal its children.
 //
-//   2. `applyPillarListR`: which R value each CHILD row shows.
-//      Real leaves (no children) use the per-pillar R override
-//      (e.g. a mixed-pillar "alquiler" leaf shows its income R
-//      in the Ingresos list and its expense R in the Gastos
-//      list). Self-aggregated leaves use the engine's per-node
+//   2. `applyLeafROverride` (from `domains/finance/utils`): which
+//      R value each CHILD row shows. Real leaves (no children)
+//      use the per-pillar R override (e.g. a mixed-pillar
+//      "alquiler" leaf shows its income R in the Ingresos list
+//      and its expense R in the Gastos list).
+//      Self-aggregated leaves use the engine's per-node
 //      `realized` directly — the engine already aggregates
 //      over descendants, and the override (which is
 //      direct-tx-only) would undercount. Mirrors the bubble
@@ -47,6 +48,7 @@
 // mounting React. The components in this directory call these
 // directly.
 
+import { applyLeafROverride } from '../../utils';
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 
 export type PillarKind = 'income' | 'expense' | 'savings' | 'investment';
@@ -206,37 +208,6 @@ export function getDrillInRows(
       return n.pillar === pillar;
     });
   return { base: current, children };
-}
-
-/**
- * Picks the R value to display in a CHILD row of the pillar
- * list. The base row of a drill-in view bypasses this helper
- * and uses the engine's `node.realized` directly.
- *
- * - Self-aggregated leaves (nodes with children): use the
- *   engine's `node.realized` directly. The engine already
- *   aggregates over descendants, and the per-pillar override
- *   only considers direct tx of the given categoryId — for a
- *   self-aggregated leaf that would undercount (e.g. coche
- *   has -5 direct + -50 via Gasolina + 0 via Impuesto coche,
- *   the override returns -5, the engine returns -55). Mirrors
- *   the bubble view's `applyLeafROverride` skipping
- *   `hasChildren` nodes.
- *
- * - Real leaves (no children): use the per-pillar override
- *   so a mixed-pillar leaf like "alquiler" (+50 income, -5
- *   expense) shows +50 in the Ingresos list and -5 in the
- *   Gastos list, not the engine's signed-sum R of +45.
- */
-export function applyPillarListR(
-  node: BudgetTreeNode,
-  leafROverrides: Readonly<Record<string, number>>,
-): BudgetTreeNode {
-  const hasChildren = node.childIds.length > 0;
-  if (hasChildren) return node;
-  const override = leafROverrides[node.categoryId];
-  if (override === undefined) return node;
-  return { ...node, realized: override };
 }
 
 /**
