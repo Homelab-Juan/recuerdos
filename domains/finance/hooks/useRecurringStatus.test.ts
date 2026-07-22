@@ -118,10 +118,18 @@ describe('TransactionsSheet: replaces Convex listRecurring with useRecurringStat
 
   it('no longer uses useCachedQuery for listRecurring', () => {
     const src = read('domains/finance/components/bubble/TransactionsSheet.tsx');
-    // The categories Convex query is intentionally kept (Task 3b follow-up)
     expect(src).not.toContain("api['finance/recurring'].listRecurring");
-    // But categories Convex query stays for now
-    expect(src).toContain('listCategories');
+  });
+
+  it('no longer uses useCachedQuery for listCategories (Task 3b)', () => {
+    const src = read('domains/finance/components/bubble/TransactionsSheet.tsx');
+    expect(src).not.toContain("api['finance/categories'].listCategories");
+    expect(src).not.toContain("api as any");
+  });
+
+  it('uses useFinanceCategories instead', () => {
+    const src = read('domains/finance/components/bubble/TransactionsSheet.tsx');
+    expect(src).toContain('useFinanceCategories');
   });
 
   it('uses recurringData for pendingRecurring computation', () => {

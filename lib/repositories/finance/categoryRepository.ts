@@ -34,6 +34,31 @@ async function list(userId: string): Promise<Category[]> {
   return rows.map(drizzleRowToCategory)
 }
 
+/**
+ * Load ALL categories from local SQLite without a userId filter,
+ * filtering out system categories.
+ *
+ * This mirrors the Convex `listCategories` query which loads owned +
+ * shared categories (via grants). In the local-first path, shared
+ * categories are already synced to the local DB by `userId`, so
+ * loading everything gives us the same set.
+ *
+ * `loadCategories` in `budgetEngineRepository` already does the same
+ * (loads all without filter) — this function exists as a typed entry
+ * point for hooks that need the full category set.
+ */
+async function listAll(): Promise<Category[]> {
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(financeCategories)
+    .orderBy(desc(financeCategories.createdAt))
+
+  return rows
+    .filter((r) => !r.isSystem)
+    .map(drizzleRowToCategory)
+}
+
 async function getById(id: string): Promise<Category | null> {
   const db = await getDb()
   const row = await db
@@ -141,4 +166,4 @@ async function deleteCategory(id: string): Promise<WriteResult<Category>> {
   return { data: previous, queued: true }
 }
 
-export const categoryRepository = { list, getById, create, update, deleteCategory }
+export const categoryRepository = { list, listAll, getById, create, update, deleteCategory }

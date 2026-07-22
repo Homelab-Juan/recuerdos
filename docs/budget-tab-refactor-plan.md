@@ -269,8 +269,8 @@ _(Update this section after every session. One entry per task.)_
 |------|--------|------|---------|-------------------|
 | 1    | Done | 2026-07-22 | Confirmed all 3 root-cause hypotheses with code traces; no code changes. | Hypothesis (b) is broader than expected — popup also reads categories from Convex. |
 | 2    | Done | 2026-07-22 | Added `loadSharedBudgetData()` to budgetEngineRepository; wired into all 3 query methods replacing hardcoded empty shared arrays. | Follow-up: local path loads all grant-owner rules (not grant-type-scoped like Convex). |
-| 3    | Done | 2026-07-22 | Replaced Convex `listRecurring` with local `recurringRepository.listRecurringStatus` in BubbleCanvas, PillarListView, TransactionsSheet. Fixed `lte`→`lt` boundary bug. | Task 3b: TransactionsSheet still uses Convex `listCategories` for aggregate descendant walk + transaction form. |
-| 4    | Not started | | | |
+| 3    | Done | 2026-07-22 | Replaced Convex `listRecurring` with local `recurringRepository.listRecurringStatus` in BubbleCanvas, PillarListView, TransactionsSheet. Fixed `lte`→`lt` boundary bug. | Task 3b (done): TransactionsSheet Convex `listCategories` replaced with local `useFinanceCategories`. |
+| 3b   | Done | 2026-07-22 | Replaced Convex `listCategories` with local `useFinanceCategories` in TransactionsSheet. TransactionsSheet is now fully local-first (zero Convex queries). | None. |
 | 5    | Not started | | | |
 | 6    | Not started | | | |
 | 7    | Not started | | | |
@@ -539,3 +539,54 @@ because the aggregate walk depends on the full category tree shape
 (parent-child relationships). This should be a separate scoped task.
 
 No other real bugs were found during this task.
+
+---
+
+### Task 3b — Implementation notes (2026-07-22)
+
+**What changed:**
+- `lib/repositories/finance/categoryRepository.ts`: Added
+  `listAll()` — loads ALL categories from local SQLite without a
+  `userId` filter, filtering out `isSystem` categories. Matches the
+  Convex `listCategories` query behavior (owned + shared, system
+  filtered). Exported in the repository object.
+- `domains/finance/hooks/useFinanceCategories.ts` (new): Hook that
+  calls `categoryRepository.listAll()` with `useSwipeableTab`
+  reactivity (`refreshKey` + `writeCount`). Returns
+  `{ categories, isLoading }`.
+- `domains/finance/hooks/index.ts`: Exported `useFinanceCategories`
+  from the hooks barrel.
+- `domains/finance/components/bubble/TransactionsSheet.tsx`:
+  Replaced `useCachedQuery(api['finance/categories'].listCategories, scopeQueryParams)`
+  with `useFinanceCategories()`. Removed now-unused imports:
+  `useCachedQuery`, `api` (kept `type Id`), `useFinanceScope`,
+  `scopeQueryParams`. **TransactionsSheet is now fully local-first
+  with zero Convex queries.**
+- `domains/finance/hooks/useFinanceCategories.test.ts` (new): 12
+  source-contract tests verifying the hook exists, imports
+  `categoryRepository`, calls `listAll`, uses `useSwipeableTab`,
+  returns the right shape, `listAll` filters `isSystem`, does NOT
+  filter by `userId`, and TransactionsSheet no longer uses Convex
+  queries.
+- `domains/finance/hooks/useRecurringStatus.test.ts`: Updated
+  Task 3b assertions — TransactionsSheet no longer contains
+  `api['finance/categories'].listCategories` or `api as any`.
+
+**Design decision — `listAll` vs userId-filtered + grants:**
+The Convex `listCategories` query loads owned + shared categories via
+the grant/snapshot system (`collectSharedDocs`). The local equivalent
+loads ALL categories without a `userId` filter. This works because:
+1. `budgetEngineRepository.loadCategories` already does the same
+   (loads all without filter) — so the budget tree already includes
+   shared categories from local SQLite.
+2. Shared categories are synced to the local DB by their owner's
+   `userId` via the sync engine.
+3. The popup must see the same categories the budget tree sees —
+   using `listAll` ensures alignment.
+
+This is consistent with the existing `loadCategories` pattern in
+`budgetEngineRepository` and the `categoryRepository.list(userId)`
+calls in `useFinanceScreenData` (which also cast to `any[]` and use
+the full set).
+
+No real bugs were found during this task (ground rule 4).
