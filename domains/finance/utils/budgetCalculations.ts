@@ -4,6 +4,8 @@
 // the pillar list view (PillarListView). Keeping them here
 // prevents the two views from drifting.
 
+import type { BudgetTree, BudgetTreeNode } from '../hooks/useBudgetTree';
+
 /**
  * Apply a per-leaf R override to a node.
  *
@@ -34,3 +36,32 @@ export function applyLeafROverride<T extends object, K extends keyof T>(
   if (override === undefined) return node;
   return { ...node, [rField]: override } as T;
 }
+
+/**
+ * Walks `node`'s descendants via `childIds` and returns true if
+ * `node` itself or any descendant's `categoryId` is in `set`.
+ * Guarded against cycles by the visited set.
+ *
+ * Used by both the bubble and pillar-list views to decide
+ * whether a top-level parent should be surfaced when its only
+ * matching items live on subcategories.
+ */
+export function hasDescendantInSet(
+  node: BudgetTreeNode,
+  tree: BudgetTree,
+  set: ReadonlySet<string>,
+): boolean {
+  if (set.has(node.categoryId)) return true;
+  const visited = new Set<string>();
+  const stack = [...node.childIds];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    if (set.has(id)) return true;
+    const child = tree.byCategoryId[id];
+    if (child) for (const c of child.childIds) stack.push(c);
+  }
+  return false;
+}
+

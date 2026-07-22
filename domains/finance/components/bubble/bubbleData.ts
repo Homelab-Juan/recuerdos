@@ -22,7 +22,7 @@
 // mounting React. The component in this directory consumes them
 // directly.
 
-import { applyLeafROverride } from '../../utils';
+import { applyLeafROverride, hasDescendantInSet } from '../../utils';
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { computeRealizedForCategoryPillar, type RawRecurring, type RawTransaction } from './filteredRealized';
 import { treeNodeToBubble, type BubbleNode } from './layout';
@@ -215,7 +215,6 @@ export function getRootLevelPeers(
   const expenseSet = new Set(tree.expenseCategoryIds);
   const expenseRootNodes = tree.nodes.filter((n) => {
     if (n.parentId) return false; // top-level only — children nest via drill-in
-    if (expenseSet.has(n.categoryId)) return true;
     return hasDescendantInSet(n, tree, expenseSet);
   });
   const rest = expenseRootNodes
@@ -289,23 +288,6 @@ export function getDrillInChildNodes(
  * guarded against cycles by the visited set in case of
  * malformed parent pointers.
  */
-function hasDescendantInSet(
-  node: BudgetTreeNode,
-  tree: BudgetTree,
-  set: ReadonlySet<string>,
-): boolean {
-  const visited = new Set<string>();
-  const stack = [...node.childIds];
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    if (visited.has(id)) continue;
-    visited.add(id);
-    if (set.has(id)) return true;
-    const child = tree.byCategoryId[id];
-    if (child) for (const c of child.childIds) stack.push(c);
-  }
-  return false;
-}
 
 /**
  * The income level's peer set, reached by tapping the Ingresos

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { applyLeafROverride } from './budgetCalculations';
+import { applyLeafROverride, hasDescendantInSet } from './budgetCalculations';
 
 // ── BubbleNode fixture ───────────────────────────────────────────────────
 type BubbleNode = {
@@ -145,3 +145,93 @@ describe('applyLeafROverride', () => {
     expect(result).toBe(node);
   });
 });
+
+// ── hasDescendantInSet ─────────────────────────────────────────────────────
+
+function makeTreeWithNodes(nodes: BudgetTreeNode[]) {
+  const byCategoryId: Record<string, BudgetTreeNode> = {};
+  for (const n of nodes) byCategoryId[n.categoryId] = n;
+  return {
+    monthKey: '2026-06',
+    today: '2026-06-21',
+    nodes,
+    byCategoryId,
+    incomeCategoryIds: [] as string[],
+    expenseCategoryIds: [] as string[],
+    isEmpty: false,
+  };
+}
+
+describe('hasDescendantInSet', () => {
+  it('returns true when the node itself is in the set', () => {
+    const gastos = budgetTreeNode({
+      categoryId: 'gastos',
+      childIds: ['coche'],
+    });
+    const tree = makeTreeWithNodes([gastos]);
+    expect(hasDescendantInSet(gastos, tree, new Set(['gastos']))).toBe(true);
+  });
+
+  it('returns true when a direct child is in the set', () => {
+    const gastos = budgetTreeNode({
+      categoryId: 'gastos',
+      childIds: ['coche'],
+    });
+    const coche = budgetTreeNode({
+      categoryId: 'coche',
+      parentId: 'gastos',
+      childIds: [],
+    });
+    const tree = makeTreeWithNodes([gastos, coche]);
+    expect(hasDescendantInSet(gastos, tree, new Set(['coche']))).toBe(true);
+  });
+
+  it('returns true when a nested descendant is in the set', () => {
+    const gastos = budgetTreeNode({
+      categoryId: 'gastos',
+      childIds: ['coche'],
+    });
+    const coche = budgetTreeNode({
+      categoryId: 'coche',
+      parentId: 'gastos',
+      childIds: ['gasolina'],
+    });
+    const gasolina = budgetTreeNode({
+      categoryId: 'gasolina',
+      parentId: 'coche',
+      childIds: [],
+    });
+    const tree = makeTreeWithNodes([gastos, coche, gasolina]);
+    expect(hasDescendantInSet(gastos, tree, new Set(['gasolina']))).toBe(true);
+  });
+
+  it('returns false when neither the node nor any descendant is in the set', () => {
+    const gastos = budgetTreeNode({
+      categoryId: 'gastos',
+      childIds: ['coche'],
+    });
+    const coche = budgetTreeNode({
+      categoryId: 'coche',
+      parentId: 'gastos',
+      childIds: [],
+    });
+    const tree = makeTreeWithNodes([gastos, coche]);
+    expect(hasDescendantInSet(gastos, tree, new Set(['alquiler']))).toBe(false);
+  });
+
+  it('handles cycles without hanging', () => {
+    const a = budgetTreeNode({
+      categoryId: 'a',
+      childIds: ['b'],
+    });
+    const b = budgetTreeNode({
+      categoryId: 'b',
+      parentId: 'a',
+      childIds: ['a'],
+    });
+    const tree = makeTreeWithNodes([a, b]);
+    expect(hasDescendantInSet(a, tree, new Set(['x']))).toBe(false);
+  });
+});
+
+

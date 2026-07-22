@@ -48,7 +48,7 @@
 // mounting React. The components in this directory call these
 // directly.
 
-import { applyLeafROverride } from '../../utils';
+import { applyLeafROverride, hasDescendantInSet } from '../../utils';
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 
 export type PillarKind = 'income' | 'expense' | 'savings' | 'investment';
@@ -83,29 +83,6 @@ export type DrillInRows = {
   children: BudgetTreeNode[];
 };
 
-/**
- * Walks `node`'s descendants via `childIds` and returns true if
- * `node` itself or any descendant's `categoryId` is in `set`.
- * Guarded against cycles by the visited set.
- */
-function hasDescendantInSet(
-  node: BudgetTreeNode,
-  tree: BudgetTree,
-  set: ReadonlySet<string>,
-): boolean {
-  if (set.has(node.categoryId)) return true;
-  const visited = new Set<string>();
-  const stack = [...node.childIds];
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    if (visited.has(id)) continue;
-    visited.add(id);
-    if (set.has(id)) return true;
-    const child = tree.byCategoryId[id];
-    if (child) for (const c of child.childIds) stack.push(c);
-  }
-  return false;
-}
 
 /**
  * Returns the nodes that should appear as rows in a pillar's
