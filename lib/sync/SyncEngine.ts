@@ -3,6 +3,7 @@ import { syncQueue, syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { TABLE_MAP } from './tableMap'
 import { rebuildFinanceAccountBalances, rebuildFinanceMonthlySummaries } from '@/lib/repositories/finance/triggers'
+import { bumpWriteCount } from '@/lib/repositories/writeCounter'
 import type { SyncProvider, SyncChange, SyncResult, PullResult } from './SyncProvider'
 import type { RestoreStage } from './restoreState'
 
@@ -97,8 +98,11 @@ export class SyncEngine {
     if (this.stopped) return
 
     this.unsubscribe = this.provider.subscribe(() => {
+      console.log('[sync-debug] watermark callback fired — triggering sync')
       if (this.provider.isOnline()) {
         this.sync()
+      } else {
+        console.log('[sync-debug] watermark callback skipped — offline')
       }
     })
 
@@ -145,11 +149,21 @@ export class SyncEngine {
   }
 
   async sync(): Promise<void> {
-    if (this.isSyncingGetter || !this.provider.isOnline()) return
+    if (this.isSyncingGetter) {
+      console.log('[sync-debug] sync skipped — already syncing')
+      return
+    }
+    if (!this.provider.isOnline()) {
+      console.log('[sync-debug] sync skipped — offline')
+      return
+    }
     this.setSyncing(true)
     try {
+      console.log('[sync-debug] sync: starting push')
       await this.push()
+      console.log('[sync-debug] sync: push done, starting pull')
       await this.pull()
+      console.log('[sync-debug] sync: pull done')
     } finally {
       this.setSyncing(false)
     }
@@ -354,6 +368,7 @@ export class SyncEngine {
       .get()
 
     const since = meta ? parseInt(meta.value, 10) : 0
+    console.log('[sync-debug] pull: starting', { since })
 
     let cursor: string | null = null
     let hasMore = true
@@ -368,6 +383,8 @@ export class SyncEngine {
         console.error('[sync] pull failed:', e)
         throw e
       }
+
+      console.log('[sync-debug] pull: got page', { changes: result.changes.length, hasMore: result.hasMore, cursor: result.cursor?.slice(0, 20), timestamp: result.timestamp })
 
       if (result.changes.length > 0) {
         const hadFinance = await this.applyPulledRecords(result.changes)
@@ -408,12 +425,21 @@ export class SyncEngine {
       await rebuildFinanceAccountBalances(rebuildDb)
       await rebuildFinanceMonthlySummaries(rebuildDb)
     }
+
+    if (totalPulled > 0) {
+      console.log('[sync-debug] pull: bumping writeCount', { totalPulled })
+      bumpWriteCount()
+    } else {
+      console.log('[sync-debug] pull: no changes pulled')
+    }
   }
 
   private async applyPulledRecords(changes: SyncChange[]): Promise<boolean> {
     const db = await getDb()
     const now = Date.now()
     let hasFinanceTransactions = false
+
+    console.log('[sync-debug] applyPulledRecords: applying', { count: changes.length, tables: [...new Set(changes.map(c => c.tableName))] })
 
     for (const change of changes) {
       if (change.tableName === 'finance_transactions') {

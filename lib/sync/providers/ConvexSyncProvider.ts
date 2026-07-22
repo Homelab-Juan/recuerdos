@@ -167,6 +167,12 @@ export class ConvexSyncProvider implements SyncProvider {
       const result = watcher.localQueryResult()
       const snapshot = buildSnapshot(result)
       const changed = snapshot !== lastSnapshot
+      console.log('[sync-debug] watermark onUpdate fired', {
+        snapshot,
+        lastSnapshot,
+        changed,
+        connected: convexClient.connectionState().isWebSocketConnected,
+      })
       if (changed && convexClient.connectionState().isWebSocketConnected) {
         lastSnapshot = snapshot
         callback()

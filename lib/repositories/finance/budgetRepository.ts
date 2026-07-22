@@ -6,6 +6,7 @@ import type { BudgetId, UserId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { bumpWriteCount } from '@/lib/repositories/writeCounter'
 
 function drizzleRowToBudget(row: typeof financeBudgets.$inferSelect): Budget {
   return {
@@ -175,6 +176,8 @@ async function setActive(userId: string, budgetId: string): Promise<void> {
       .insert(syncMeta)
       .values({ key: 'activeBudgetId', value: budgetId })
   }
+
+  bumpWriteCount()
 }
 
 export const budgetRepository = { list, getById, create, update, deleteBudget, getActive, setActive }
