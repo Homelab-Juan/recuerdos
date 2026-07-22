@@ -6,6 +6,7 @@ import type { AccountId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { getSyncEngine } from '@/lib/sync/SyncEngine'
 import { applyTransactionTriggers } from './triggers'
 
 function toAccountRow(
@@ -137,6 +138,7 @@ async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<W
     tableName: 'finance_accounts',
     recordId,
     payload: account as unknown as Record<string, unknown>,
+    deferPush: true,
   })
 
   // Create an initial_balance transaction locally so the UI shows it
@@ -188,8 +190,14 @@ async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<W
       tableName: 'finance_transactions',
       recordId: txId,
       payload: transaction as unknown as Record<string, unknown>,
+      deferPush: true,
     })
   }
+
+  // Both writes are enqueued — push once so they land in the same batch.
+  // This lets the server remap accountId (client UUID → real Convex _id)
+  // via the insertIdMap from the account insert.
+  getSyncEngine()?.push().catch((err) => console.error('[sync] push failed:', err))
 
   return { data: account, id: recordId, queued: true }
 }

@@ -70,6 +70,8 @@ export class SyncEngine {
   private stopped: boolean = false
   private listeners = new Set<Listener>()
   private onProgress?: (info: { pulled: number; stage: string }) => void
+  private isPushing = false
+  private needsRepush = false
 
   constructor(provider: SyncProvider) {
     this.provider = provider
@@ -204,6 +206,23 @@ export class SyncEngine {
   }
 
   async push(): Promise<void> {
+    if (this.isPushing) {
+      this.needsRepush = true
+      return
+    }
+    this.isPushing = true
+    this.needsRepush = false
+    try {
+      await this.doPush()
+    } finally {
+      this.isPushing = false
+      if (this.needsRepush) {
+        await this.push()
+      }
+    }
+  }
+
+  private async doPush(): Promise<void> {
     const db = await getDb()
     const pending = await db
       .select()
@@ -242,10 +261,17 @@ export class SyncEngine {
     })
 
     const acceptedIds: string[] = []
+    const seenRecordIds = new Set<string>()
 
     for (const row of pending) {
+      if (seenRecordIds.has(row.recordId)) continue
+      seenRecordIds.add(row.recordId)
+
       if (result.accepted.includes(row.recordId)) {
-        acceptedIds.push(row.id)
+        // Mark ALL rows with this recordId as accepted (handles duplicates)
+        for (const r of pending) {
+          if (r.recordId === row.recordId) acceptedIds.push(r.id)
+        }
       } else if (result.rejected.includes(row.recordId)) {
         console.log('[sync-debug] push: row rejected', {
           table: row.tableName,
@@ -255,20 +281,23 @@ export class SyncEngine {
           nextRetryCount: row.retryCount + 1,
         })
         const newRetryCount = row.retryCount + 1
-        if (newRetryCount >= RETRY_LIMIT) {
-          await db
-            .update(syncQueue)
-            .set({ status: 'conflict', retryCount: newRetryCount, lastError: 'retry_limit_exceeded' })
-            .where(eq(syncQueue.id, row.id))
-        } else {
-          await db
-            .update(syncQueue)
-            .set({
-              retryCount: newRetryCount,
-              status: 'pending',
-              lastError: 'conflict',
-            })
-            .where(eq(syncQueue.id, row.id))
+        for (const r of pending) {
+          if (r.recordId !== row.recordId) continue
+          if (newRetryCount >= RETRY_LIMIT) {
+            await db
+              .update(syncQueue)
+              .set({ status: 'conflict', retryCount: newRetryCount, lastError: 'retry_limit_exceeded' })
+              .where(eq(syncQueue.id, r.id))
+          } else {
+            await db
+              .update(syncQueue)
+              .set({
+                retryCount: newRetryCount,
+                status: 'pending',
+                lastError: 'conflict',
+              })
+              .where(eq(syncQueue.id, r.id))
+          }
         }
       }
       // Row not in either list: leave it as pending for the next cycle

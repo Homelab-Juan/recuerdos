@@ -12,6 +12,7 @@ interface EnqueueOptions {
   tableName: string
   recordId: string
   payload: Record<string, unknown>
+  deferPush?: boolean
 }
 
 export async function enqueueWrite(opts: EnqueueOptions): Promise<void> {
@@ -46,7 +47,9 @@ export async function enqueueWrite(opts: EnqueueOptions): Promise<void> {
     createdAt: Date.now(),
   })
 
-  getSyncEngine()?.push().catch((err) => console.error('[sync] push failed:', err))
+  if (!opts.deferPush) {
+    getSyncEngine()?.push().catch((err) => console.error('[sync] push failed:', err))
+  }
 
   // Signal to the UI that local data has changed.  Hooks that depend on
   // `useWriteCount()` re-run their effects, re-reading from SQLite.
