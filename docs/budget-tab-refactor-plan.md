@@ -275,7 +275,7 @@ _(Update this section after every session. One entry per task.)_
 | 5    | Done | 2026-07-22 | Merged `applyBubbleLeafROverride` and `applyPillarListR` into shared `applyLeafROverride` in `domains/finance/utils/budgetCalculations.ts`. Updated BubbleCanvas and PillarCategoryList call sites, removed old functions, added unit tests. Comparison test confirmed both legacy implementations produced identical output before unification. | None. |
 | 6    | Done | 2026-07-22 | Extracted shared `hasDescendantInSet` into `domains/finance/utils/budgetCalculations.ts`; updated bubbleData.ts and pillarListLogic.ts imports. Simplified bubble root-level filter using the shared self-check. Added unit tests including cycle handling. Evaluated `dataNodesInPillar` vs `getVisibleLeafNodes` and left them separate — semantics differ (bubble includes container-children; pillar list uses top-level only). | None. |
 | 7    | Done | 2026-07-22 | Created shared `useBudgetPillarViewData` hook; migrated BubbleCanvas and PillarListView/PillarCategoryList to consume it; both views now share the same data assembly (tree, transactions, recurring, leaf R overrides, pillar totals, drill-in rows). | None. |
-| 8    | Not started | | | |
+| 8    | Done | 2026-07-22 | Extracted shared `convex/finance/budgetMath.ts` with `getMonthlyAmount`, `expectedOccurrencesInMonth`, `isBudgetedTransaction`; both Convex and local-first engine now import from it. 77 targeted tests passed; lint and domain-boundary checks clean. | Remaining duplicates: `planMonthlyContribution`, `realizedForRule`, `computePlannedForRule`, and the larger `buildPillarBubbleView`/`buildTreeForMonth` bodies. |
 | 9    | Not started | | | |
 | 10   | Blocked (deferred) | | | |
 | 11   | Not started | | | |

@@ -5,7 +5,7 @@ import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "../sync/watermark";
 import { toDayKey } from "../shared/dateUtils";
-import { expectedOccurrencesInMonth } from "./budgetEngine";
+import { expectedOccurrencesInMonth, getMonthlyAmount, type RecurringFrequency } from "./budgetMath";
 import { monthsInYear } from "./monthKeys";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedAccess";
@@ -26,7 +26,7 @@ const RECURRING_FREQUENCIES = [
 ] as const;
 const RECURRING_FREQUENCY_SET = new Set<string>(RECURRING_FREQUENCIES);
 
-export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
+export { getMonthlyAmount, type RecurringFrequency } from "./budgetMath";
 
 export function getLastDayOfMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -138,25 +138,6 @@ export type UpcomingRecurringEntry = {
   loanId?: Id<"finance_loans">;
   nextDayKey: string;
 };
-
-export function getMonthlyAmount(r: { frequency: RecurringFrequency; amount: number; interval?: number }): number {
-  switch (r.frequency) {
-    case "daily":
-      return r.amount * 30.44;
-    case "weekly":
-      return r.amount * 4.33;
-    case "semiMonthly":
-      return r.amount * 2;
-    case "monthly":
-      return r.amount;
-    case "intervalMonths":
-      return r.amount / (r.interval ?? 1);
-    case "yearly":
-      return r.amount / 12;
-    case "intervalYears":
-      return r.amount / ((r.interval ?? 1) * 12);
-  }
-}
 
 function validateFrequencyArgs(
   frequency: RecurringFrequency,

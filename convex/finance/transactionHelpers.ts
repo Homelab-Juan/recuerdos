@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { listGrantsForGrantee } from "../shared/sharing/grants";
 import { FINANCE_DOMAIN, resolveFinanceAccess, type FinanceAccessMode } from "./access";
+import { isBudgetedTransaction } from "./budgetMath";
 import {
     type ScopeArgs
 } from "./scope";
@@ -75,28 +76,6 @@ export async function adjustCreditAccountBalance(
 }
 
 export type FinanceSplitStatus = "draft" | "final";
-
-/**
- * Returns true if `tx` should count toward the user's budget (bubbles,
- * pillars, year grid, category tree). Excludes:
- *   - soft-deleted transactions
- *   - transfers (move money between the user's own accounts; double-
- *     counting would inflate the budget)
- *   - initial_balance rows (one-shot per account, not spending)
- *   - the auto-generated credit-card payment transaction
- *     (excludeFromBudget: true). The individual card transactions
- *     already count toward the budget via the credit card's expenses;
- *     counting the payment too would double-count.
- *
- * Centralized here so all budget aggregators stay in sync.
- */
-export function isBudgetedTransaction(
-  tx: Pick<Doc<"finance_transactions">, "kind" | "excludeFromBudget">,
-): boolean {
-  if (tx.excludeFromBudget === true) return false;
-  if (tx.kind === "transfer" || tx.kind === "initial_balance") return false;
-  return true;
-}
 
 export type FinanceTransactionData = {
   accountId: Id<"finance_accounts">;

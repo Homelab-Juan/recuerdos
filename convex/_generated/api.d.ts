@@ -18,6 +18,7 @@ import type * as finance_autoRecurring from "../finance/autoRecurring.js";
 import type * as finance_billingCycles from "../finance/billingCycles.js";
 import type * as finance_billingCyclesQueries from "../finance/billingCyclesQueries.js";
 import type * as finance_budgetEngine from "../finance/budgetEngine.js";
+import type * as finance_budgetMath from "../finance/budgetMath.js";
 import type * as finance_budgetRules from "../finance/budgetRules.js";
 import type * as finance_budgetTree from "../finance/budgetTree.js";
 import type * as finance_budgets from "../finance/budgets.js";
@@ -114,6 +115,7 @@ declare const fullApi: ApiFromModules<{
   "finance/billingCycles": typeof finance_billingCycles;
   "finance/billingCyclesQueries": typeof finance_billingCyclesQueries;
   "finance/budgetEngine": typeof finance_budgetEngine;
+  "finance/budgetMath": typeof finance_budgetMath;
   "finance/budgetRules": typeof finance_budgetRules;
   "finance/budgetTree": typeof finance_budgetTree;
   "finance/budgets": typeof finance_budgets;

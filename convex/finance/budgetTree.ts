@@ -32,7 +32,7 @@ import { v } from "convex/values";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { planMonthlyContribution, realizedForRule } from "./goalMath";
-import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
+import { getMonthlyAmount, type RecurringFrequency, isBudgetedTransaction } from "./budgetMath";
 import { type ScopeArgs } from "./scope";
 import {
     collectSharedDocs,
@@ -40,7 +40,6 @@ import {
     type SharedFinanceSnapshot,
 } from "./sharedAccess";
 import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
-import { isBudgetedTransaction } from "./transactionHelpers";
 import type { FinancePillar } from "./validators";
 
 import type { Doc, Id } from "../_generated/dataModel";

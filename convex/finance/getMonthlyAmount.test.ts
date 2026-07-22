@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getMonthlyAmount } from './recurring';
+import { getMonthlyAmount } from './budgetMath';
 
 describe('getMonthlyAmount', () => {
   it('daily: 10 * 30.44 ≈ 304.4', () => {

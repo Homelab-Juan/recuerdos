@@ -24,14 +24,13 @@ import {
     planMonthlyContribution,
     realizedForRule
 } from "./goalMath";
-import { getMonthlyAmount, type RecurringFrequency } from "./recurring";
+import { getMonthlyAmount, type RecurringFrequency, expectedOccurrencesInMonth, isBudgetedTransaction } from "./budgetMath";
 import { type ScopeArgs } from "./scope";
 import {
     collectSharedDocs,
     loadSharedFinanceSnapshots,
 } from "./sharedAccess";
 import { batchLoadSplitItems, expandSplits, type ExpandedLine } from "./splitExpansion";
-import { isBudgetedTransaction } from "./transactionHelpers";
 import {
     financePillarValidator,
     type FinancePillar,
@@ -810,79 +809,7 @@ async function loadRecurring(
   );
 }
 
-// ── Pending projection ─────────────────────────────────────────────────────
-
-// Returns the number of times a recurring rule is expected to fire in
-// the given month from today onwards. Today is the cutoff: occurrences
-// already in the past are assumed to have been materialized by the
-// autoRecurring cron and are counted in "realized".
-//
-// Exported for reuse by `convex/finance/budgetTree.ts`, which applies
-// the same projection but folds the result into `R` (the "as if
-// already realized" semantic per the bubble redesign spec) rather
-// than into a separate `pending` field.
-export function expectedOccurrencesInMonth(
-  r: Doc<"finance_recurring">,
-  monthKey: string,
-  today: Date,
-): number {
-  const [yStr, mStr] = monthKey.split("-");
-  const y = Number(yStr);
-  const m = Number(mStr);
-  if (!y || !m) return 0;
-
-  const todayKey = today.toISOString().slice(0, 10);
-  const monthStart = new Date(Date.UTC(y, m - 1, 1));
-  const monthEnd = new Date(Date.UTC(y, m, 1));
-
-  // For frequencies that fire once per relevant period within the
-  // month, we project forward from today. We return 1 for "this
-  // frequency is expected to fire before month-end" and 0 otherwise.
-  // A more precise computation (counting N occurrences for daily/weekly)
-  // can be added in a follow-up; for now this matches what the user
-  // sees in the existing dashboard.
-  switch (r.frequency as RecurringFrequency) {
-    case "daily": {
-      const todayMonth = today.getUTCMonth() + 1;
-      const todayYear = today.getUTCFullYear();
-      if (todayYear !== y || todayMonth !== m) return 0;
-      const daysLeft = Math.max(0, Math.floor((monthEnd.getTime() - today.getTime()) / (24 * 60 * 60 * 1000)));
-      return daysLeft;
-    }
-    case "weekly": {
-      const todayMonth = today.getUTCMonth() + 1;
-      const todayYear = today.getUTCFullYear();
-      if (todayYear !== y || todayMonth !== m) return 0;
-      if (r.dayOfWeek === undefined) return 0;
-      // 4 weeks of remaining weeks from today to month-end is enough
-      // granularity for a "pending" number.
-      return Math.min(4, Math.max(0, Math.floor((monthEnd.getTime() - today.getTime()) / (7 * 24 * 60 * 60 * 1000))));
-    }
-    case "monthly":
-    case "intervalMonths": {
-      // The autoRecurring cron materializes the row on the day; once
-      // done, the row is "realized" not "pending". So pending for
-      // monthly rules is: 1 if today's day < the rule's dayOfMonth
-      // and the rule is in this month, else 0.
-      if (todayKey.slice(0, 7) !== monthKey) return 0;
-      const todayDay = today.getUTCDate();
-      return r.dayOfMonth > todayDay ? 1 : 0;
-    }
-    case "yearly":
-    case "intervalYears": {
-      if (todayKey.slice(0, 7) !== monthKey) return 0;
-      const todayDay = today.getUTCDate();
-      return r.dayOfMonth > todayDay ? 1 : 0;
-    }
-    case "semiMonthly": {
-      if (todayKey.slice(0, 7) !== monthKey) return 0;
-      if (!r.daysOfMonth) return 0;
-      const todayDay = today.getUTCDate();
-      return r.daysOfMonth.filter((d) => d > todayDay).length;
-    }
-  }
-  return 0;
-}
+// ── Empty view helper ───────────────────────────────────────────────────────
 
 function emptyView(monthKey: string): PillarBubbleView {
   return {
