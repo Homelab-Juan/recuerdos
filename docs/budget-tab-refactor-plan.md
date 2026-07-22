@@ -271,10 +271,10 @@ remains is structural, behavioral, and presentational divergence.
 - Modal wiring (`RuleTypePickerModal`, `BudgetRuleFormModal`, `GoalFormModal`).
 - Basic two-pane layout (sticky left column + horizontal-scroll right pane).
 
-**Items flagged as *unclear why they differ*:**
-1. *Shape-month selection:* `YearGridView` computes `firstMonthWithData` only to derive the keyboard `visibleRowOrder`, while `PlanningYearGrid` uses a single shape-month pass. Unifying them means either dropping the keyboard-only row order or sharing the same shape-month hook/helper.
-2. *Name-cell edit affordance for leaf rules:* `YearGridView` exposes `onEditCategory`/`onEditOneMonth`, but no caller currently uses them; `PlanningYearGrid` intentionally omits them. We need to decide whether the merged component supports clickable leaf rules at all.
-3. *Current-month highlight style:* border vs. overlay. Purely cosmetic, but the two components currently look materially different for the same data.
+**Items flagged as *unclear why they differ* — now decided:**
+1. *Shape-month selection:* **Decision:** unify on a single shape-month helper; drop the separate `firstMonthWithData` pass. If keyboard navigation is enabled, the same helper will supply the row order. Implementation detail for 10c.
+2. *Name-cell edit affordance for leaf rules:* **Decision:** keep as `enableLeafEdit` opt-in. The merged component will accept `enableLeafEdit?: boolean`, `onEditCategory?`, and the necessary `rules`/`categories` data from the caller. Default is off, matching current `PlanningYearGrid` behavior and preserving the option for future callers without adding dead code.
+3. *Current-month highlight style:* **Decision:** use the `PlanningYearGrid` overlay style as the single implementation. The border-only highlight in `YearGridView` is superseded.
 
 #### 2. Risk surface
 
@@ -319,19 +319,23 @@ domains/finance/screens/BudgetScreen.tsx:286
 Recommendation: a **single presentational component** (rename `PlanningYearGrid` → `YearGrid`) with optional feature flags, rather than two components or a heavy `variant` enum that hides unrelated behavior.
 
 ```ts
-// Strawman API — not code, for review.
+// Final API — frozen for 10a. No internal data fetching is allowed.
 type YearGridProps = {
   year: number;
   grid: BudgetYearGrid;
   recurring?: RecurringYearGrid;
-  showDeviation?: boolean;          // enables deviation badges (Planning behavior)
+  /** Categories for the create flow and optional leaf-rule edit. Must be provided by the caller.
+   *  Shape matches `listCategories`: raw flat list with `parentIds` and `isLeaf`. The component
+   *  computes `depth` internally for the modal pickers. */
+  categories: { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[]; isLeaf: boolean }[];
+  showDeviation?: boolean;          // enables deviation badges
   responsiveColumns?: boolean;      // switches fixed widths ↔ container-measured widths
-  enableKeyboardNav?: boolean;      // YearGridView feature
-  enableOneMonthPencil?: boolean;     // requires rules list + onEditOneMonth
-  enableLeafEdit?: boolean;           // onEditCategory for leaf rules
+  enableKeyboardNav?: boolean;      // arrow-key focus + Enter to edit
+  enableOneMonthPencil?: boolean;     // requires `rules` + `onEditOneMonth`; independent of `enableLeafEdit`
+  enableLeafEdit?: boolean;           // requires `rules` + `onEditCategory`; independent of `enableOneMonthPencil`
   onEditCategory?: (categoryId: Id<'finance_categories'>) => void;
   onEditOneMonth?: (ruleId: Id<'finance_budget_rules'>) => void;
-  rules?: { categoryId; kind; monthKey?; ruleId }[]; // for one-month pencil
+  rules?: { ruleId: Id<'finance_budget_rules'>; categoryId: Id<'finance_categories'>; kind: 'fixed' | 'goal' | 'one_month'; monthKey?: string }[];
   summaryLoans?: YearlyLoansSummary; // render SummaryBlock when provided
   loading?: boolean;                // if undefined, component shows its own spinner
 };
@@ -344,6 +348,42 @@ type YearGridProps = {
 - **Year selector / SummaryBlock:** move out of the component entirely. `BudgetScreen` already owns the year selector and deviation toggle; it can also own the summary block if desired.
 
 This design lets us delete `YearGridView` and keep `PlanningYearGrid`’s simpler, prop-driven API, while absorbing the useful (but currently unused) `YearGridView` features as opt-ins.
+
+#### 10a — Dead-code confirmation + public API freeze
+
+This section records the completion of sub-task 10a.
+
+**Dead-code confirmation**
+
+A fresh search for `YearGridView` confirms it has no active callers:
+- `domains/finance/components/index.ts:43` still re-exports it, but no other file imports or renders it.
+- `domains/finance/components/budget/yearGridSubtotals.test.ts` and inline comments in `yearGridLayout.ts`/`yearGridSubtotals.ts` mention `YearGridView` only as historical context.
+- `domains/finance/screens/BudgetScreen.tsx` uses `PlanningYearGrid`, not `YearGridView`.
+- No test file mounts or imports `YearGridView`.
+
+Therefore `YearGridView` can be safely deleted once the merged component is in place (step 10e).
+
+**Decisions locked in 10a**
+
+| Open item | Decision | Where implemented |
+|---|---|---|
+| Shape-month selection | Unify on a single shape-month helper; drop the separate `firstMonthWithData` pass. | 10c |
+| Leaf-rule edit affordance | Keep as `enableLeafEdit` opt-in. Caller must pass `rules` + `onEditCategory`. Default off. | 10d/10e |
+| Current-month highlight | Use `PlanningYearGrid` overlay style as the single implementation. | 10d |
+
+**Public API surface (frozen)**
+
+The merged component will be fully presentational with zero internal data fetching. `BudgetScreen` (or any future caller) owns `grid`, `recurring`, `rules`, `loans`, and `categories` and passes them via props.
+
+`type YearGridProps` — see section 4 above.
+
+**Hard constraints for 10b–10f**
+
+1. No `useBudgetYearGrid`, `useRecurringYearGrid`, `useFinanceLoansSummary`, `useCachedQuery`, or other data-fetching hook may be added inside the merged component.
+2. `categories` must be passed as a prop and already be in the flat/tree shape the create modals expect.
+3. Optional features (`enableKeyboardNav`, `enableOneMonthPencil`, `enableLeafEdit`) must be truly opt-in: when disabled, the merged component must render the same as `PlanningYearGrid` today.
+4. `showDeviation` remains purely presentational and must not affect keyboard/focus behavior.
+5. The existing 6 form hooks and `useYearGridCreate` must still be constructed unconditionally before any early return.
 
 #### 5. Test plan for the merge itself
 
@@ -459,7 +499,7 @@ _(Update this section after every session. One entry per task.)_
 | 7    | Done | 2026-07-22 | Created shared `useBudgetPillarViewData` hook; migrated BubbleCanvas and PillarListView/PillarCategoryList to consume it; both views now share the same data assembly (tree, transactions, recurring, leaf R overrides, pillar totals, drill-in rows). | None. |
 | 8    | Done | 2026-07-22 | Extracted shared `convex/finance/budgetMath.ts` with `getMonthlyAmount`, `expectedOccurrencesInMonth`, `isBudgetedTransaction`; both Convex and local-first engine now import from it. 77 targeted tests passed; lint and domain-boundary checks clean. | Remaining duplicates: `planMonthlyContribution`, `realizedForRule`, `computePlannedForRule`, and the larger `buildPillarBubbleView`/`buildTreeForMonth` bodies. |
 | 9    | Done | 2026-07-22 | Extracted shared `computePillarSubtotals` into `yearGridSubtotals.ts`; comparison tests confirm both legacy `SubtotalCells` and `PillarSubtotalCells` algorithms match. Updated `YearGridView` and `PlanningYearGrid` to consume it. | None. |
-| 10   | Scoped — awaiting go-ahead | 2026-07-22 | Pre-merge investigation complete; scoping notes added to plan. Awaiting explicit go-ahead before incremental merge. | See Task 10 scoping notes. |
+| 10   | 10a done — awaiting 10b | 2026-07-22 | Dead-code confirmed; leaf-edit kept as opt-in; API frozen; zero-internal-fetching constraint locked. | Proceed to 10b after approval. |
 | 11   | Done | 2026-07-22 | Cleanup pass: removed dead suppressions in BudgetScreen; simplified BubbleCanvas loading guard; rewrote `countVisibleRows` to derive from `getVisibleLeafNodes`; shared `defaultMonthKey`/`toMonthKey` via `useFinanceDashboard`. M4 (`recurringStatus: any` in PillarListView) already resolved by earlier tasks. | None. |
 | 12   | Done | 2026-07-22 | Made `loadSharedBudgetData` grant-type-aware (account→all owner rules + account recurring; category→category subtree rules/goals; budget→budget rules/goals; store→none). Added functional tests with in-memory fake DB that fail before the fix and pass after. | None. |
 
