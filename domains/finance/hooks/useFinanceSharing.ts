@@ -1,3 +1,4 @@
+import { useWriteCount } from '@/lib/repositories/writeCounter'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 
 import { useCurrentUserId } from '@/lib/auth'
@@ -20,6 +21,7 @@ export type FinanceGrantListItem = {
 
 export function useVisibleAccounts() {
   const userId = useCurrentUserId()
+  const writeCount = useWriteCount()
   const [accounts, setAccounts] = useState<FinanceAccount[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -36,13 +38,14 @@ export function useVisibleAccounts() {
     }
   }, [userId])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, writeCount])
 
   return { accounts, isLoading }
 }
 
 export function useSharedAccounts() {
   const userId = useCurrentUserId()
+  const writeCount = useWriteCount()
   const [accounts, setAccounts] = useState<FinanceAccount[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -59,7 +62,7 @@ export function useSharedAccounts() {
     }
   }, [userId])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, writeCount])
 
   return { accounts, isLoading }
 }

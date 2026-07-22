@@ -1,3 +1,4 @@
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository, eventRepository } from '@/lib/repositories';
 import { toDayKey } from '@/shared/utils/dateUtils';
@@ -59,6 +60,7 @@ interface SetupState {
 export function useHealthSettings() {
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
+  const writeCount = useWriteCount();
   const [setup, setSetup] = useState<SetupState | undefined>(undefined);
   const [savingSetup, setSavingSetup] = useState(false);
 
@@ -167,7 +169,7 @@ export function useHealthSettings() {
     });
 
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, writeCount]);
 
   const medications = useMemo(() => {
     if (setup?.medication && setup.medication !== 'none') {

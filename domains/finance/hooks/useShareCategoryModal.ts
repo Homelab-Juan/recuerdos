@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { t } from '@/i18n';
 import { useCurrentUserId } from '@/lib/auth';
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { grantRepository } from '@/lib/repositories/finance/grantRepository';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
@@ -50,6 +51,7 @@ function extractErrorMessage(error: unknown, fallback: string): string {
 
 export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryModalArgs): UseShareCategoryModalReturn {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [selectedFriendId, setSelectedFriendId] = useState<Id<'users'> | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -82,7 +84,7 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
       setIsGrantsLoading(false);
     });
     return () => { cancelled = true; };
-  }, [categoryId, visible]);
+  }, [categoryId, visible, writeCount]);
 
   const friendIds = useMemo(
     () => (rawFriends ?? []).map((f) => f.friendUserId),

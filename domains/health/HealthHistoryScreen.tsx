@@ -40,7 +40,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const router = useRouter();
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   // Local setup — matches configuration/dashboard (SQLite), not Convex cloud state.
   const [setup, setSetup] = React.useState<LocalHistorySetup | undefined>(undefined);
 
@@ -74,7 +74,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
     return () => {
       cancelled = true;
     };
-  }, [userId, refreshKey]);
+  }, [userId, refreshKey, writeCount]);
 
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
   const [editingWeight, setEditingWeight] = React.useState<null | { id: HealthEventId; dayKey: string; weight: string; note: string }>(null);

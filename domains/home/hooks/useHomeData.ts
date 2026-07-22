@@ -1,3 +1,4 @@
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useActivityOverview } from '@/domains/activity';
 import { t } from '@/i18n';
 import { useCurrentUserId } from '@/lib/auth';
@@ -20,6 +21,7 @@ function formatCurrency(amount: number): string {
 export function useHomeData() {
   const userId = useCurrentUserId();
   const todayKey = getTodayKey();
+  const writeCount = useWriteCount();
 
   const activityCards = useActivityOverview(todayKey);
   const [financeDashboard, setFinanceDashboard] = useState<FinanceDashboard | null | undefined>(undefined);
@@ -40,7 +42,7 @@ export function useHomeData() {
     return () => {
       isMounted = false;
     };
-  }, [userId, todayKey]);
+  }, [userId, todayKey, writeCount]);
 
   const domainCards = useMemo((): readonly DomainCard[] => {
     const cards: DomainCard[] = [...activityCards];

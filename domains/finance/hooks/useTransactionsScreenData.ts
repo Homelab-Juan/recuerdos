@@ -6,7 +6,7 @@ import { useSwipeableTab } from '@/shared/ui/components';
 
 export function useTransactionsScreenData() {
   const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const [hasTransactions, setHasTransactions] = useState<boolean | undefined>(undefined);
   const [upcomingRecurring, setUpcomingRecurring] = useState<UpcomingRecurringEntry[] | undefined>(undefined);
 
@@ -35,7 +35,7 @@ export function useTransactionsScreenData() {
     return () => {
       cancelled = true;
     };
-  }, [userId, refreshKey]);
+  }, [userId, refreshKey, writeCount]);
 
   return { hasTransactions, upcomingRecurring };
 }

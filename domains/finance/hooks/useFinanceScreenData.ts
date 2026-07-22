@@ -1,3 +1,4 @@
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
@@ -117,6 +118,7 @@ export function useFinanceOverviewData(monthKey: string) {
 
 export function useFinanceTransactionsData(monthKey: string, filter: FinanceTransactionFilter) {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
 
   useEffect(() => {
@@ -130,7 +132,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
       setCategories(rows as unknown as FinanceCategory[]);
     });
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, writeCount]);
 
   const transactionState = useTransactions({ monthKey });
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
@@ -250,6 +252,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
 
 export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
 
   useEffect(() => {
@@ -263,7 +266,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
       setCategories(rows as unknown as FinanceCategory[]);
     });
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, writeCount]);
 
   const paginatedState = usePaginatedTransactions();
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
@@ -373,6 +376,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
 
 export function useFinanceAccountsData() {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard(toMonthKey(new Date()));
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
 
@@ -387,7 +391,7 @@ export function useFinanceAccountsData() {
       setCategories(rows as unknown as FinanceCategory[]);
     });
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, writeCount]);
 
   const isLoading = dashboardLoading || categories === undefined;
 
@@ -418,6 +422,7 @@ export function useFinanceAccountsData() {
 
 export function useFinancePlanningData() {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const { monthKey, isLoading: dashboardLoading } = useFinanceDashboard();
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
   const [loanStatus, setLoanStatus] = useState<{ loans: LoanStatusRow[] } | undefined>(undefined);
@@ -434,7 +439,7 @@ export function useFinancePlanningData() {
       setCategories(rows as unknown as FinanceCategory[]);
     });
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, writeCount]);
 
   useEffect(() => {
     if (!userId) {
@@ -447,7 +452,7 @@ export function useFinancePlanningData() {
       setLoanStatus({ loans: rows });
     });
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, writeCount]);
 
   useEffect(() => {
     if (!userId) {
@@ -462,7 +467,7 @@ export function useFinancePlanningData() {
       });
     });
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, writeCount]);
 
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
 

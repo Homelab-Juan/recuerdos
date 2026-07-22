@@ -1,3 +1,4 @@
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
@@ -61,6 +62,7 @@ function buildGoalProgress(goal: FinanceGoal | null | undefined, currentValue = 
  */
 export function useFinanceGoals(enabled = true) {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
   const [goals, setGoals] = useState<FinanceGoal[] | undefined>(undefined);
@@ -77,7 +79,7 @@ export function useFinanceGoals(enabled = true) {
   useEffect(() => {
     setGoals(undefined);
     load();
-  }, [load]);
+  }, [load, writeCount]);
 
   const result = useMemo<FinanceGoalsQueryState>(
     () => ({

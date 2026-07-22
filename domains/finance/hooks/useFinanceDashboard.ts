@@ -1,3 +1,4 @@
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useMemo } from 'react';
 
 import type { FinanceDashboard } from '@/lib/repositories/finance/dashboardRepository';
@@ -15,10 +16,13 @@ export function toMonthKey(date: Date): string {
 
 export function useFinanceDashboard(monthKey?: string) {
   const resolvedMonthKey = useMemo(() => monthKey ?? toMonthKey(new Date()), [monthKey]);
+  const writeCount = useWriteCount();
 
   const { data: dashboard, isLoading } = useDashboardData<FinanceDashboard>(
     'getFullDashboard',
     resolvedMonthKey,
+    false,
+    writeCount,
   );
 
   if (__DEV__) {

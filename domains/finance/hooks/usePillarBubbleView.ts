@@ -66,7 +66,7 @@ export function usePillarBubbleView(
   const resolvedMonthKey = monthKey ?? defaultMonthKey();
   const userId = useCurrentUserId();
   const { active } = useActiveBudgetRow();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const [view, setView] = useState<PillarView | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -82,7 +82,7 @@ export function usePillarBubbleView(
   useEffect(() => {
     setView(undefined);
     load();
-  }, [load, refreshKey]);
+  }, [load, refreshKey, writeCount]);
 
   return {
     isLoading: view === undefined,

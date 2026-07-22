@@ -1,3 +1,4 @@
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
@@ -65,6 +66,7 @@ export type UseLoanDetailResult = {
 
 export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [result, setResult] = useState<UseLoanDetailResult | null>(null);
 
   const load = useCallback(async () => {
@@ -157,7 +159,7 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
   useEffect(() => {
     setResult(null);
     load();
-  }, [load]);
+  }, [load, writeCount]);
 
   return result ?? {
     isLoading: true,
@@ -209,6 +211,7 @@ export type UseLoanListResult = {
 
 export function useLoanList(): UseLoanListResult {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [loans, setLoans] = useState<LoanListRow[] | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -223,7 +226,7 @@ export function useLoanList(): UseLoanListResult {
   useEffect(() => {
     setLoans(undefined);
     load();
-  }, [load]);
+  }, [load, writeCount]);
 
   return {
     isLoading: loans === undefined,
@@ -239,6 +242,7 @@ export type UseYearlyLoansProjectionResult = {
 
 export function useYearlyLoansProjection(year: number): UseYearlyLoansProjectionResult {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [projection, setProjection] = useState<{ byMonth: Record<string, number>; yearTotal: number } | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -253,7 +257,7 @@ export function useYearlyLoansProjection(year: number): UseYearlyLoansProjection
   useEffect(() => {
     setProjection(undefined);
     load();
-  }, [load]);
+  }, [load, writeCount]);
 
   return {
     isLoading: projection === undefined,

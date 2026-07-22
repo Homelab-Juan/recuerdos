@@ -67,6 +67,7 @@ export class SyncEngine {
   private intervalId: ReturnType<typeof setInterval> | null = null
   private unsubscribe?: () => void
   private isSyncingGetter: boolean = false
+  private stopped: boolean = false
   private listeners = new Set<Listener>()
   private onProgress?: (info: { pulled: number; stage: string }) => void
 
@@ -79,14 +80,19 @@ export class SyncEngine {
   }
 
   async start(intervalMs: number): Promise<void> {
+    this.stopped = false
+
     if (this.provider.isOnline()) {
-      // If lastPulledAt is '0' or missing, a full restore (pullAll) will handle
-      // the initial data pull — skip the redundant sync here.
       const shouldSkip = await this.hasNeverSynced()
       if (!shouldSkip) {
         await this.sync()
       }
     }
+
+    // Guard: if stop() was called during the initial sync (e.g. React cleanup
+    // during HMR or Strict Mode), don't set up subscription/interval on an
+    // orphaned engine. This prevents leaked intervals from accumulating.
+    if (this.stopped) return
 
     this.unsubscribe = this.provider.subscribe(() => {
       if (this.provider.isOnline()) {
@@ -102,6 +108,7 @@ export class SyncEngine {
   }
 
   stop(): void {
+    this.stopped = true
     if (this.intervalId !== null) {
       clearInterval(this.intervalId)
       this.intervalId = null
@@ -216,14 +223,37 @@ export class SyncEngine {
       clientTimestamp: row.clientTimestamp,
     }))
 
+    // Debug: log pending changes before push
+    for (const c of changes) {
+      console.log('[sync-debug] push: pending change', {
+        table: c.tableName,
+        op: c.operation,
+        recordId: c.recordId,
+        payloadKeys: typeof c.payload === 'string' ? 'encrypted' : Object.keys(c.payload as object),
+      })
+    }
+
     const result: SyncResult = await this.provider.push(changes)
+
+    console.log('[sync-debug] push: result', {
+      accepted: result.accepted,
+      rejected: result.rejected,
+      insertIdMapKeys: result.insertIdMap ? Object.keys(result.insertIdMap) : undefined,
+    })
 
     const acceptedIds: string[] = []
 
     for (const row of pending) {
-      if (result.accepted.includes(row.id)) {
+      if (result.accepted.includes(row.recordId)) {
         acceptedIds.push(row.id)
-      } else if (result.rejected.includes(row.id)) {
+      } else if (result.rejected.includes(row.recordId)) {
+        console.log('[sync-debug] push: row rejected', {
+          table: row.tableName,
+          op: row.operation,
+          recordId: row.recordId,
+          retryCount: row.retryCount,
+          nextRetryCount: row.retryCount + 1,
+        })
         const newRetryCount = row.retryCount + 1
         if (newRetryCount >= RETRY_LIMIT) {
           await db
@@ -250,6 +280,39 @@ export class SyncEngine {
         .update(syncQueue)
         .set({ status: 'synced' })
         .where(inArray(syncQueue.id, acceptedIds))
+    }
+
+    // RecordId → Convex _id mapping for accepted inserts: update the local
+    // domain table so convexId reflects the real Convex _id, not the
+    // client-generated UUID. This ensures later operations (delete, update)
+    // send the correct recordId to the mutation.
+    if (result.insertIdMap) {
+      for (const [clientUuid, convexId] of Object.entries(result.insertIdMap)) {
+        const row = pending.find((r) => r.recordId === clientUuid)
+        if (!row) {
+          console.log('[sync-debug] insertIdMap: row not found in pending for', clientUuid, '→', convexId)
+          continue
+        }
+        const mapping = TABLE_MAP[row.tableName]
+        if (!mapping || mapping.idColumn === 'id') continue
+        // Use raw SQLite client to bypass Drizzle's strict column types for dynamic tables
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const client = (db as any).$client
+        console.log('[sync-debug] insertIdMap: attempting update', {
+          table: row.tableName,
+          clientUuid,
+          convexId,
+          hasClient: !!client?.runAsync,
+        })
+        if (client?.runAsync) {
+          await client.runAsync(
+            `UPDATE ${row.tableName} SET convex_id = ? WHERE convex_id = ?`,
+            [convexId, clientUuid],
+          )
+        } else {
+          console.log('[sync-debug] insertIdMap: $client.runAsync NOT AVAILABLE, convexId NOT updated!')
+        }
+      }
     }
   }
 

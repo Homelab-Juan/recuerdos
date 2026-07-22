@@ -12,7 +12,7 @@ const PAGE_SIZE = 10;
 export function usePaginatedTransactions() {
   const userId = useCurrentUserId();
   const { getScopeQueryParams } = useFinanceScope();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
   const scopeKey = useMemo(() => JSON.stringify(scopeQueryParams), [scopeQueryParams]);
 
@@ -82,7 +82,7 @@ export function usePaginatedTransactions() {
   useEffect(() => {
     load(false);
     return () => { cancelledRef.current = true; };
-  }, [load, scopeKey, refreshKey]);
+  }, [load, scopeKey, refreshKey, writeCount]);
 
   const transactions = useMemo<TransactionRow[]>(() => {
     const seen = new Set<string>();

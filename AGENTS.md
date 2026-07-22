@@ -780,3 +780,60 @@ export function useMyData() {
 **When to use:** Any hook inside a `SwipeableTabs.Screen` that reads from local repositories (`trackerRepository`, `routineRepository`, `workoutRepository`, etc.).
 
 **When NOT to use:** Hooks that read from Convex (`useCachedQuery`, `useQuery`) — they reactively update on their own.
+
+### Local-First Reactivity (mandatory)
+
+The app uses local SQLite as its data source, read via `useEffect` + `useState` in domain hooks. After a repository write, **React has no inherent trigger to re-run the read effect** — the UI stays stale until the component remounts.
+
+**The mechanism:** `lib/repositories/writeCounter.ts` implements a global write counter with `useSyncExternalStore` for pub/sub React reactivity. Every `enqueueWrite()` call in `lib/sync/queue.ts` bumps this counter. All domain hooks subscribe to it.
+
+**Two ways to get `writeCount`:**
+
+| Method | Import from | Use case |
+|--------|-------------|----------|
+| `useSwipeableTab()` | `@/shared/ui/components` | **Preferred** — returns both `refreshKey` (tab switch) and `writeCount` (data write) in one call |
+| `useWriteCount()` | `@/lib/repositories/writeCounter` | Standalone hooks not inside a `SwipeableTab` |
+
+**Rule: every hook that reads from a local repository must add `writeCount` to its `useEffect` dependency array.**
+
+```tsx
+// CORRECT — reactive to both writes AND tab switches
+import { useSwipeableTab } from '@/shared/ui/components';
+
+export function useMyData() {
+  const userId = useCurrentUserId();
+  const { refreshKey, writeCount } = useSwipeableTab();
+
+  useEffect(() => {
+    // fetch from local SQLite using repository
+    eventRepository.listByTracker(userId, trackerId).then(setEvents);
+  }, [userId, refreshKey, writeCount]);
+}
+
+// CORRECT — standalone hook (not in a tab)
+import { useWriteCount } from '@/lib/repositories/writeCounter';
+
+export function useStandaloneData() {
+  const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
+
+  useEffect(() => {
+    // fetch data ...
+  }, [userId, writeCount]);
+}
+```
+
+**When writing a new hook:**
+1. Does it read data from a local repository (anything in `lib/repositories/`)?
+   - Yes → add `writeCount` to the effect deps
+   - No (reads from Convex via `useCachedQuery`) → skip, Convex is reactive
+2. Is the hook inside a `SwipeableTab.Screen`?
+   - Yes → use `useSwipeableTab()` (gets both `refreshKey` + `writeCount`)
+   - No → use `useWriteCount()` directly
+
+**Important:** Always place `writeCount` as the **last** dependency in the array so it's visually obvious and easy to audit.
+
+```tsx
+// DEPENDENCY ORDER (convention):
+[userId, dayKey, visible, ...otherSemanticDeps, writeCount]
+```

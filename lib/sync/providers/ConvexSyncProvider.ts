@@ -19,17 +19,44 @@ function isEnvelope(s: string): boolean {
 
 export class ConvexSyncProvider implements SyncProvider {
   async push(changes: SyncChange[]): Promise<SyncResult> {
-    // `changes[*].payload` is already a string:
-    //   - Phase 3+ rows are ciphertext envelopes produced by enqueueWrite
-    //     (lib/sync/queue.ts).
-    //   - Legacy pre-Phase-3 rows are plaintext JSON.
-    // We pass changes through unchanged so the wire format and the
-    // cloud replica are both opaque ciphertext for any row encrypted
-    // post-Phase-3. No re-encryption happens here; encryption lives at
-    // the write boundary.
+    // The DB stores payload as a JSON string (or encrypted ciphertext envelope).
+    // The Convex mutation expects an object, so we must parse/decrypt each
+    // payload before sending. This mirrors the decryption in pull().
+    const keyB64 = await loadEncryptionKey()
+
+    const parsedChanges = await Promise.all(changes.map(async (change) => {
+      const raw = change.payload
+
+      if (typeof raw === 'string') {
+        if (isEnvelope(raw)) {
+          if (!keyB64) {
+            console.warn('[sync] push: ciphertext but no key; skipping row', { tableName: change.tableName, recordId: change.recordId })
+            return { ...change, payload: {} }
+          }
+          try {
+            const plaintext = await payloadCrypto.decrypt(keyB64, raw)
+            return { ...change, payload: JSON.parse(plaintext) }
+          } catch (err) {
+            console.warn('[sync] push: decrypt failed; skipping row', { tableName: change.tableName, recordId: change.recordId, err: String(err) })
+            return { ...change, payload: {} }
+          }
+        }
+        // Plaintext JSON string — parse it
+        try {
+          return { ...change, payload: JSON.parse(raw) }
+        } catch {
+          console.warn('[sync] push: JSON parse failed; sending as plain string', { tableName: change.tableName, recordId: change.recordId })
+          return change
+        }
+      }
+
+      // Already an object — pass through
+      return change
+    }))
+
     const result = await convexClient.mutation(
       api['sync/index'].applyChanges,
-      { changes },
+      { changes: parsedChanges },
     )
 
     return {
@@ -38,6 +65,7 @@ export class ConvexSyncProvider implements SyncProvider {
       conflicts: result.rejected.length,
       accepted: result.accepted,
       rejected: result.rejected,
+      insertIdMap: result.insertIdMap,
     }
   }
 

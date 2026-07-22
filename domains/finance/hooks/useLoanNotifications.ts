@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { loanNotificationRepository } from '@/lib/repositories';
 
 import type { LoanNotificationLite } from './useLoanDetail';
@@ -16,6 +17,7 @@ export type UseLoanNotificationsResult = {
 
 export function useLoanNotifications(): UseLoanNotificationsResult {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [notifications, setNotifications] = useState<LoanNotificationLite[] | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -38,7 +40,7 @@ export function useLoanNotifications(): UseLoanNotificationsResult {
   useEffect(() => {
     setNotifications(undefined);
     load();
-  }, [load]);
+  }, [load, writeCount]);
 
   const result = useMemo<UseLoanNotificationsResult>(() => {
     const list = notifications ?? [];

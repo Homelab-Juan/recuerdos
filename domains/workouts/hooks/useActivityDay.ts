@@ -141,7 +141,7 @@ function computeStepsDashboard(
 
 export function useActivityDay(selectedDayKey: string, limit = 90, _historyDays = 90) {
   const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const monthKey = selectedDayKey.substring(0, 7);
 
   const [ingestedWorkouts, setIngestedWorkouts] = useState<Workout[] | undefined>(undefined);
@@ -157,7 +157,7 @@ export function useActivityDay(selectedDayKey: string, limit = 90, _historyDays 
       setIngestedWorkouts(data);
     });
     return () => { cancelled = true; };
-  }, [userId, limit, refreshKey]);
+  }, [userId, limit, refreshKey, writeCount]);
 
   useEffect(() => {
     if (!userId) { setStepsTracker(undefined); setStepsEvents(undefined); return; }
@@ -176,7 +176,7 @@ export function useActivityDay(selectedDayKey: string, limit = 90, _historyDays 
       });
     });
     return () => { cancelled = true; };
-  }, [userId, limit, refreshKey, stepsRefreshNonce]);
+  }, [userId, limit, refreshKey, stepsRefreshNonce, writeCount]);
 
   const refreshSteps = useCallback(() => setStepsRefreshNonce((n) => n + 1), []);
 

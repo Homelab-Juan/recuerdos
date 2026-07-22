@@ -20,7 +20,7 @@ export type UseBudgetScreenDataResult = {
 
 export function useBudgetScreenData(): UseBudgetScreenDataResult {
   const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const [rules, setRules] = useState<BudgetScreenRule[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -67,7 +67,7 @@ export function useBudgetScreenData(): UseBudgetScreenDataResult {
     return () => {
       cancelled = true;
     };
-  }, [userId, refreshKey]);
+  }, [userId, refreshKey, writeCount]);
 
   const archiveFromMonth = useCallback(
     async (ruleId: string, fromMonthKey: string) => {

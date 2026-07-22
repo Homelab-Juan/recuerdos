@@ -328,7 +328,7 @@ function buildDashboard(
 export function useHealthDashboard() {
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
 
   const [setup, setSetup] = useState<SetupState | undefined>(undefined);
   const [dashboard, setDashboard] = useState<DashboardData | null | undefined>(undefined);
@@ -371,7 +371,7 @@ export function useHealthDashboard() {
     });
 
     return () => { cancelled = true; };
-  }, [userId, todayKey, refreshKey]);
+  }, [userId, todayKey, refreshKey, writeCount]);
 
   const hasMedicationTracking = setup?.medication !== 'none';
 

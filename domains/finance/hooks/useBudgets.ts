@@ -32,7 +32,7 @@ export function useBudgets(): {
   isLoading: boolean;
 } {
   const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const [budgets, setBudgets] = useState<BudgetRow[] | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -44,7 +44,7 @@ export function useBudgets(): {
   useEffect(() => {
     setBudgets(undefined);
     load();
-  }, [load, refreshKey]);
+  }, [load, refreshKey, writeCount]);
 
   return { budgets, isLoading: budgets === undefined };
 }
@@ -53,7 +53,7 @@ export function useActiveBudgetRow(): {
   active: BudgetRow | null | undefined;
 } {
   const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const [active, setActive] = useState<BudgetRow | null | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -71,7 +71,7 @@ export function useActiveBudgetRow(): {
   useEffect(() => {
     setActive(undefined);
     load();
-  }, [load, refreshKey]);
+  }, [load, refreshKey, writeCount]);
 
   return { active };
 }

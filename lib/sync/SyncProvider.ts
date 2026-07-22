@@ -13,6 +13,13 @@ export interface SyncResult {
   conflicts: number
   accepted: string[]
   rejected: string[]
+  /**
+   * Maps client-generated recordId (UUID) → Convex-assigned _id for
+   * insert operations that succeeded. The SyncEngine uses this to
+   * update the local domain table's convexId so future operations
+   * (delete, update) send the correct Convex _id.
+   */
+  insertIdMap?: Record<string, string>
 }
 
 export interface RemoteRecord {

@@ -6,7 +6,7 @@ import type { Store } from '@/lib/types/finance'
 
 export function useStores() {
   const userId = useCurrentUserId()
-  const { refreshKey } = useSwipeableTab()
+  const { refreshKey, writeCount } = useSwipeableTab()
   const [stores, setStores] = useState<Store[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -23,7 +23,7 @@ export function useStores() {
     }
   }, [userId])
 
-  useEffect(() => { load() }, [load, refreshKey])
+  useEffect(() => { load() }, [load, refreshKey, writeCount])
 
   return { stores, isLoading }
 }

@@ -129,7 +129,7 @@ function toEditableRule(r: BudgetRule, ruleId: string): EditableRule {
 export function useEditBudgetRuleForm(
   ruleId: Id<"finance_budget_rules"> | null,
 ): UseEditBudgetRuleFormReturn {
-  const { refreshKey } = useSwipeableTab()
+  const { refreshKey, writeCount } = useSwipeableTab()
 
   const [rule, setRule] = useState<BudgetRule | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -158,7 +158,7 @@ export function useEditBudgetRuleForm(
       setRule(null)
       setIsLoading(false)
     })
-  }, [ruleId, refreshKey])
+  }, [ruleId, refreshKey, writeCount])
 
   // Pre-fill form when rule loads
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { useTheme } from '@/shared/ui/theme';
 import { V, VFont } from '@/shared/ui/theme/victorianTokens';
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import React, { Children, createContext, isValidElement, useContext, useEffect, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
@@ -35,7 +36,9 @@ export { interpolateIndicator } from '@/shared/ui/components/swipeableTabsUtils'
 export const SwipeableTabContext = createContext<{ refreshKey: number }>({ refreshKey: 0 });
 
 export function useSwipeableTab() {
-  return useContext(SwipeableTabContext);
+  const { refreshKey } = useContext(SwipeableTabContext);
+  const writeCount = useWriteCount();
+  return { refreshKey, writeCount };
 }
 
 

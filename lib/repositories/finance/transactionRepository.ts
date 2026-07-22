@@ -118,7 +118,7 @@ async function getById(id: string): Promise<TransactionRow | null> {
   const row = await db
     .select()
     .from(financeTransactions)
-    .where(eq(financeTransactions.id, Number(id)))
+    .where(eq(financeTransactions.convexId, id))
     .get()
 
   return row ? toTransactionRow(row) : null
@@ -158,7 +158,7 @@ async function update(
   const existing = await db
     .select()
     .from(financeTransactions)
-    .where(eq(financeTransactions.id, Number(id)))
+    .where(eq(financeTransactions.convexId, id))
     .get()
 
   if (!existing) {
@@ -170,7 +170,7 @@ async function update(
   await db
     .update(financeTransactions)
     .set({ ...data, updatedAt: now } as unknown as typeof financeTransactions.$inferInsert)
-    .where(eq(financeTransactions.id, Number(id)))
+    .where(eq(financeTransactions.convexId, id))
 
   const newTransaction: Transaction = { ...previousTransaction, ...data, updatedAt: now }
   await applyTransactionTriggers(db, 'update', newTransaction, previousTransaction)
@@ -190,7 +190,7 @@ async function deleteTransaction(id: string): Promise<WriteResult<Transaction>> 
   const existing = await db
     .select()
     .from(financeTransactions)
-    .where(eq(financeTransactions.id, Number(id)))
+    .where(eq(financeTransactions.convexId, id))
     .get()
 
   if (!existing) {
@@ -201,7 +201,7 @@ async function deleteTransaction(id: string): Promise<WriteResult<Transaction>> 
 
   await db
     .delete(financeTransactions)
-    .where(eq(financeTransactions.id, Number(id)))
+    .where(eq(financeTransactions.convexId, id))
 
   await applyTransactionTriggers(db, 'delete', previousTransaction, previousTransaction)
   await enqueueWrite({

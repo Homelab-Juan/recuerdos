@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useCurrentUserId } from '@/lib/auth';
 import { loanRepository } from '@/lib/repositories';
 import { nthInstallmentDayKey } from '@/lib/repositories/finance/loanMath';
@@ -52,6 +53,7 @@ export function useFinanceLoansSummary(
   yearArg?: number,
 ): UseFinanceLoansSummaryResult {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [loans, setLoans] = useState<YearlyLoansSummary | undefined>(undefined);
 
   const year = yearArg ?? defaultYear();
@@ -65,7 +67,7 @@ export function useFinanceLoansSummary(
   useEffect(() => {
     setLoans(undefined);
     load();
-  }, [load]);
+  }, [load, writeCount]);
 
   return {
     isLoading: loans === undefined,

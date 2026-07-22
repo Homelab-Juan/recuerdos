@@ -1,5 +1,6 @@
 import { useCurrentUserId } from '@/lib/auth';
 import { eventRepository } from '@/lib/repositories';
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 function dataAsRecord(data: unknown): Record<string, unknown> {
@@ -23,12 +24,15 @@ export function useInjectionCycle(
   editingCycle: { injectionEventId: string; cycleDay: number } | null,
 ) {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [selectedCycleDay, setSelectedCycleDay] = useState<SelectedCycleDay | null>(null);
   const prevEditingCycleRef = useRef(editingCycle);
+  const prevWriteCountRef = useRef(writeCount);
 
   useEffect(() => {
-    if (editingCycle === prevEditingCycleRef.current) return;
+    if (editingCycle === prevEditingCycleRef.current && writeCount === prevWriteCountRef.current) return;
     prevEditingCycleRef.current = editingCycle;
+    prevWriteCountRef.current = writeCount;
 
     if (!editingCycle || !userId) {
       setSelectedCycleDay(null);
@@ -66,7 +70,7 @@ export function useInjectionCycle(
     });
 
     return () => { cancelled = true; };
-  }, [editingCycle, userId]);
+  }, [editingCycle, userId, writeCount]);
 
   const selectedCycle = useMemo(() => {
     if (!editingCycle || !userId) return null;

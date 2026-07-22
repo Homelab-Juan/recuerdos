@@ -427,7 +427,7 @@ async function getMonthlySummary(
   const baseTotals = new Map<string, number>()
   if (summary) {
     const ct = summary.categoryTotals as { categoryId: string; amount: number }[] | null
-    if (ct) for (const c of ct) baseTotals.set(c.categoryId, c.amount)
+    if (Array.isArray(ct)) for (const c of ct) baseTotals.set(c.categoryId, c.amount)
   }
 
   return {
@@ -516,7 +516,7 @@ async function getFullDashboard(
   const baseTotals = new Map<string, number>()
   if (summaryRow) {
     const ct = summaryRow.categoryTotals as { categoryId: string; amount: number }[] | null
-    if (ct) for (const c of ct) baseTotals.set(c.categoryId, c.amount)
+    if (Array.isArray(ct)) for (const c of ct) baseTotals.set(c.categoryId, c.amount)
   }
 
   const categoryHierarchy = groupTotalsByCategory(categoryRows.map(toCategoryDoc), baseTotals).rows
@@ -527,9 +527,9 @@ async function getFullDashboard(
   const paidRecurringTotals = new Map<string, number>()
   if (summaryRow) {
     const rt = summaryRow.recurringTransactions as { recurringId: string; amount: number }[] | null
-    if (rt) for (const r of rt) { paidRecurringIds.add(r.recurringId); paidRecurringTotals.set(r.recurringId, r.amount) }
+    if (Array.isArray(rt)) for (const r of rt) { paidRecurringIds.add(r.recurringId); paidRecurringTotals.set(r.recurringId, r.amount) }
     const lp = summaryRow.loanPayments as { loanId: string }[] | null
-    if (lp) for (const p of lp) paidLoanIds.add(p.loanId)
+    if (Array.isArray(lp)) for (const p of lp) paidLoanIds.add(p.loanId)
   }
 
   const accountDocs = accountRows.map(toAccountDoc)
@@ -585,7 +585,7 @@ async function getDashboardAsOf(
     const baseTotals = new Map<string, number>()
     if (summaryRow) {
       const ct = summaryRow.categoryTotals as { categoryId: string; amount: number }[] | null
-      if (ct) for (const c of ct) baseTotals.set(c.categoryId, c.amount)
+      if (Array.isArray(ct)) for (const c of ct) baseTotals.set(c.categoryId, c.amount)
     }
 
     const summaryBase = { income: summaryRow?.income ?? 0, expense: summaryRow?.expense ?? 0, creditExpense: summaryRow?.creditExpense ?? 0, netBalance: summaryRow?.netBalance ?? 0 }
@@ -596,9 +596,9 @@ async function getDashboardAsOf(
     const paidRecurringTotals = new Map<string, number>()
     if (summaryRow) {
       const rt = summaryRow.recurringTransactions as { recurringId: string; amount: number }[] | null
-      if (rt) for (const r of rt) { paidRecurringIds.add(r.recurringId); paidRecurringTotals.set(r.recurringId, r.amount) }
+      if (Array.isArray(rt)) for (const r of rt) { paidRecurringIds.add(r.recurringId); paidRecurringTotals.set(r.recurringId, r.amount) }
       const lp = summaryRow.loanPayments as { loanId: string }[] | null
-      if (lp) for (const p of lp) paidLoanIds.add(p.loanId)
+      if (Array.isArray(lp)) for (const p of lp) paidLoanIds.add(p.loanId)
     }
 
     const effective = computeEffective(summaryBase, userId, recurringDocs, loanDocs, paidRecurringIds, paidLoanIds, paidRecurringTotals)

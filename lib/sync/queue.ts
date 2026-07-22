@@ -5,6 +5,7 @@ import { generateId } from './idGenerator'
 import { getSyncEngine } from './SyncEngine'
 import { payloadCrypto } from './crypto'
 import { loadEncryptionKey } from './keyStore'
+import { bumpWriteCount } from '@/lib/repositories/writeCounter'
 
 interface EnqueueOptions {
   operation: 'insert' | 'update' | 'delete'
@@ -46,6 +47,10 @@ export async function enqueueWrite(opts: EnqueueOptions): Promise<void> {
   })
 
   getSyncEngine()?.push().catch((err) => console.error('[sync] push failed:', err))
+
+  // Signal to the UI that local data has changed.  Hooks that depend on
+  // `useWriteCount()` re-run their effects, re-reading from SQLite.
+  bumpWriteCount()
 }
 
 async function getClientId(): Promise<string> {

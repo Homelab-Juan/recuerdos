@@ -80,7 +80,7 @@ export function useHealthTimeline(
   localRefreshKey = 0,
 ) {
   const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const prevEnabledRef = useRef<boolean | undefined>(undefined);
   const [data, setData] = useState<HealthTimelineData | undefined>(undefined);
 
@@ -231,7 +231,7 @@ export function useHealthTimeline(
     });
 
     return () => { cancelled = true; };
-  }, [userId, enabled, todayKey, limit, includeInjectionCycles, refreshKey, localRefreshKey]);
+  }, [userId, enabled, todayKey, limit, includeInjectionCycles, refreshKey, localRefreshKey, writeCount]);
 
   return data ?? {
     weightHistory: undefined,

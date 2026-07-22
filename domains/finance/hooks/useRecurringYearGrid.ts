@@ -22,7 +22,7 @@ function defaultYear(): number {
 export function useRecurringYearGrid(yearArg?: number): UseRecurringYearGridResult {
   const year = yearArg ?? defaultYear();
   const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const [recurring, setRecurring] = useState<RecurringYearGrid | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -34,7 +34,7 @@ export function useRecurringYearGrid(yearArg?: number): UseRecurringYearGridResu
   useEffect(() => {
     setRecurring(undefined);
     load();
-  }, [load, refreshKey]);
+  }, [load, refreshKey, writeCount]);
 
   return {
     isLoading: recurring === undefined,

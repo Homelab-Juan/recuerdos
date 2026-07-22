@@ -78,7 +78,7 @@ export function useBudgetTree(monthKey?: string): UseBudgetTreeResult {
   const resolvedMonthKey = monthKey ?? defaultMonthKey();
   const userId = useCurrentUserId();
   const { active } = useActiveBudgetRow();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const [tree, setTree] = useState<BudgetTree | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -94,7 +94,7 @@ export function useBudgetTree(monthKey?: string): UseBudgetTreeResult {
   useEffect(() => {
     setTree(undefined);
     load();
-  }, [load, refreshKey]);
+  }, [load, refreshKey, writeCount]);
 
   return {
     isLoading: tree === undefined,

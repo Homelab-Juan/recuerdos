@@ -21,7 +21,7 @@ function exerciseRefToDomain(ref: ExerciseRef, routineId: RoutineId): Exercise {
 
 export function useRoutines() {
   const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [selectedId, setSelectedId] = useState<RoutineId | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
@@ -41,7 +41,7 @@ export function useRoutines() {
     }
   }, [userId]);
 
-  useEffect(() => { load(); }, [load, refreshKey]);
+  useEffect(() => { load(); }, [load, refreshKey, writeCount]);
 
   useEffect(() => {
     if (!routines.length) return;

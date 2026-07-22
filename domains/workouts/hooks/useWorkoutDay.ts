@@ -27,7 +27,7 @@ function noteFromRepo(r: ExerciseNote): NoteDoc {
 
 export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _weekOffset = 0, pastDays = 14) {
   const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const dayOpenTimeRef = useRef<number | null>(Date.now());
   const prevSessionRequestTimeRef = useRef<number | null>(null);
   const prevSessionDayKeyRef = useRef<string | null>(null);
@@ -64,7 +64,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       }
     });
     return () => { cancelled = true; };
-  }, [userId, selectedDayKey, refreshKey]);
+  }, [userId, selectedDayKey, refreshKey, writeCount]);
 
   // ── Load exercises when routine is known ──────────────────────────────
   const prevRoutineRef = useRef<RoutineId | undefined>(undefined);
@@ -92,7 +92,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       })));
     });
     return () => { cancelled = true; };
-  }, [userId, routineId, refreshKey]);
+  }, [userId, routineId, refreshKey, writeCount]);
 
   // ── Load session data (logs + notes for the selected day) ────────────
   useEffect(() => {
@@ -107,7 +107,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       setRawNotes(notesData);
     });
     return () => { cancelled = true; };
-  }, [userId, selectedDayKey, refreshKey]);
+  }, [userId, selectedDayKey, refreshKey, writeCount]);
 
   // ── Previous logs/notes ──────────────────────────────────────────────
   useEffect(() => {
@@ -122,7 +122,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       setRawPrevNotes(notesData);
     });
     return () => { cancelled = true; };
-  }, [userId, exerciseIds, selectedDayKey, refreshKey]);
+  }, [userId, exerciseIds, selectedDayKey, refreshKey, writeCount]);
 
   // ── Load planner routines ────────────────────────────────────────────
   useEffect(() => {
@@ -133,7 +133,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       setPlannerRoutines(data.map((r) => ({ id: r.id, name: r.name })));
     });
     return () => { cancelled = true; };
-  }, [userId, plannerVisible, refreshKey]);
+  }, [userId, plannerVisible, refreshKey, writeCount]);
 
   // ── Volume for range ─────────────────────────────────────────────────
   const today = new Date();
@@ -148,7 +148,7 @@ export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _
       setWeekVolume(data);
     });
     return () => { cancelled = true; };
-  }, [userId, stripStartKey, stripEndKey, refreshKey]);
+  }, [userId, stripStartKey, stripEndKey, refreshKey, writeCount]);
 
   // ── Local health/steps data ─────────────────────────────────────────
   const { ingestedWorkouts, stepsHistory, healthSetup, stepsDashboard, stepsTracker, refreshSteps } = useActivityDay(selectedDayKey);

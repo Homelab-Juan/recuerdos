@@ -139,9 +139,11 @@ async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<W
     payload: account as unknown as Record<string, unknown>,
   })
 
-  // Create an initial_balance transaction to represent the account's
-  // starting balance — keeps the transaction list accurate and is
-  // consistent with how the Convex mutation (createAccount) works.
+  // Create an initial_balance transaction locally so the UI shows it
+  // immediately and the local triggers compute the correct balance.
+  // The transaction's accountId uses the account's local convexId (UUID).
+  // The applyChanges mutation handles the UUID→Convex _id remapping
+  // via insertIdMap when both are in the same push batch.
   const requestedInitialBalance = data.initialBalance ?? 0
   if (requestedInitialBalance !== 0 && data.type !== 'credit') {
     const txId = generateId()
@@ -243,6 +245,51 @@ async function deleteAccount(id: string): Promise<WriteResult<Account>> {
 
   const previousAccount = drizzleRowToAccount(existing)
 
+  const recordId = existing.convexId ?? String(existing.id)
+  console.log('[sync-debug] deleteAccount:', {
+    id,
+    convexId: existing.convexId,
+    localId: existing.id,
+    recordId,
+    userId: existing.userId,
+    name: existing.name,
+  })
+
+  // Cascade: delete all transactions referencing this account, and enqueue
+  // their deletes so they also disappear from Convex.
+  const relatedTxs = await db
+    .select()
+    .from(financeTransactions)
+    .where(eq(financeTransactions.accountId, id))
+    .all()
+
+  for (const tx of relatedTxs) {
+    const txRecord: Transaction = {
+      userId: tx.userId as Transaction['userId'],
+      accountId: tx.accountId as Transaction['accountId'],
+      amount: tx.amount,
+      kind: tx.kind as Transaction['kind'],
+      dayKey: tx.dayKey,
+      occurredAt: tx.occurredAt,
+      name: tx.name ?? undefined,
+      categoryId: tx.categoryId as Transaction['categoryId'] ?? undefined,
+      toAccountId: tx.toAccountId as Transaction['toAccountId'] ?? undefined,
+      source: tx.source ?? undefined,
+      createdAt: tx.createdAt,
+      updatedAt: tx.updatedAt,
+    }
+    await db
+      .delete(financeTransactions)
+      .where(eq(financeTransactions.convexId, tx.convexId))
+    await applyTransactionTriggers(db, 'delete', txRecord, txRecord)
+    await enqueueWrite({
+      operation: 'delete',
+      tableName: 'finance_transactions',
+      recordId: tx.convexId,
+      payload: { id: tx.convexId },
+    })
+  }
+
   await db
     .delete(financeAccounts)
     .where(eq(financeAccounts.convexId, id))
@@ -250,8 +297,8 @@ async function deleteAccount(id: string): Promise<WriteResult<Account>> {
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_accounts',
-    recordId: existing.convexId ?? String(existing.id),
-    payload: { id: existing.convexId ?? String(existing.id) },
+    recordId,
+    payload: { id: recordId },
   })
 
   return { data: previousAccount, queued: true }

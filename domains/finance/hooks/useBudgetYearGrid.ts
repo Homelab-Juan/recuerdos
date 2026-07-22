@@ -48,7 +48,7 @@ export function useBudgetYearGrid(yearArg?: number): UseBudgetYearGridResult {
   const year = yearArg ?? defaultYear();
   const userId = useCurrentUserId();
   const { active } = useActiveBudgetRow();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const [grid, setGrid] = useState<BudgetYearGrid | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -64,7 +64,7 @@ export function useBudgetYearGrid(yearArg?: number): UseBudgetYearGridResult {
   useEffect(() => {
     setGrid(undefined);
     load();
-  }, [load, refreshKey]);
+  }, [load, refreshKey, writeCount]);
 
   return {
     isLoading: grid === undefined,

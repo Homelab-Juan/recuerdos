@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useCurrentUserId } from "@/lib/auth";
+import { useWriteCount } from "@/lib/repositories/writeCounter";
 import { type Id } from "@/lib/convex/queries";
 import { goalRepository, budgetRuleRepository } from "@/lib/repositories";
 
@@ -58,6 +59,7 @@ export function useTransferAllocation(
   transactionAmount: number,
 ): UseTransferAllocationResult {
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
 
   const [goals, setGoals] = useState<
     { goalId: string; name: string; targetAmount: number; currentValue: number }[] | undefined
@@ -80,7 +82,7 @@ export function useTransferAllocation(
     });
 
     return () => { cancelled = true };
-  }, [userId, pillar]);
+  }, [userId, pillar, writeCount]);
 
   const availableGoals = useMemo(() => {
     const map = new Map<

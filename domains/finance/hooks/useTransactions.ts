@@ -56,7 +56,7 @@ type UpdateTransactionArgs = {
 
 export function useTransactions(args: UseTransactionsArgs) {
   const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab();
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -77,7 +77,7 @@ export function useTransactions(args: UseTransactionsArgs) {
     }
   }, [userId, args.monthKey, args.accountId]);
 
-  useEffect(() => { load(); }, [load, refreshKey]);
+  useEffect(() => { load(); }, [load, refreshKey, writeCount]);
 
   const createTransaction = async (payload: CreateTransactionArgs) => {
     const t0 = Date.now();

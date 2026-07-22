@@ -14,7 +14,7 @@ describe('useHealthTimeline — local-first tab reactivity regression', () => {
   it('reads refreshKey from useSwipeableTab so tab switches re-trigger reads', () => {
     const src = fs.readFileSync(USE_HEALTH_TIMELINE_FILE, 'utf-8');
     expect(src).toContain("import { useSwipeableTab } from '@/shared/ui/components';");
-    expect(src).toContain("const { refreshKey } = useSwipeableTab();");
+    expect(src).toContain("const { refreshKey, writeCount } = useSwipeableTab();");
   });
 
   it('includes refreshKey in the data effect dependency array', () => {
