@@ -463,6 +463,7 @@ const en = {
     primary_account: "Primary",
     category_placeholder: "e.g. Groceries",
     select_account: "Select account",
+    select_category: "Select category",
     split_group_optional: "Split group (optional)",
     split_transaction: "Split transaction",
     edit_split: "Edit split",

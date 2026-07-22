@@ -464,6 +464,7 @@ const es = {
     primary_account: "Principal",
     category_placeholder: "Ej. Alimentación",
     select_account: "Seleccionar cuenta",
+    select_category: "Seleccionar categoría",
     split_group_optional: "Grupo split (opcional)",
     split_transaction: "Dividir movimiento",
     edit_split: "Editar división",

@@ -523,6 +523,7 @@ export function FinanceTransactionEditorModal({
           <SheetSection label={t('finance.category').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
             <EntityPickerField
               selectedLabel={selectedCategoryLabel}
+              placeholder={t('finance.select_category')}
               onPress={() => setShowCategoryPicker(true)}
               onClear={() => form.setCategoryId(undefined)}
             />

@@ -365,16 +365,14 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
         </SheetSection>
       ) : null}
 
-      {categories && categories.length > 0 ? (
-        <SheetSection label={t('finance.category')}>
-          <EntityPickerField
-            selectedLabel={selectedCategoryLabel}
-            placeholder={t('finance.select_category')}
-            onPress={() => setShowCategoryPicker(true)}
-            onClear={() => form.setCategoryId(undefined as any)}
-          />
-        </SheetSection>
-      ) : null}
+      <SheetSection label={t('finance.category')}>
+        <EntityPickerField
+          selectedLabel={selectedCategoryLabel}
+          placeholder={t('finance.select_category')}
+          onPress={() => setShowCategoryPicker(true)}
+          onClear={() => form.setCategoryId(undefined as any)}
+        />
+      </SheetSection>
 
       <PickerSheet<Id<'finance_categories'>>
         visible={showCategoryPicker}
@@ -387,8 +385,8 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
           form.setCategoryId(value as any);
           setShowCategoryPicker(false);
         }}
-        addLabel={categories && categories.length > 0 ? `+ ${t('finance.add_category')}` : undefined}
-        onAddNew={categories && categories.length > 0 ? handleAddNewCategory : undefined}
+        addLabel={`+ ${t('finance.add_category')}`}
+        onAddNew={handleAddNewCategory}
       />
 
       <PickerSheet<Id<'finance_accounts'>>
