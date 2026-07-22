@@ -16,6 +16,8 @@ import type { Id } from '@/lib/convex/queries';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 
+import { asCategoryId } from './categoryId';
+
 /**
  * One row in the year-grid layout. The same shape the
  * component iterates over to render the name column (with
@@ -57,9 +59,6 @@ export type YearGridRow = {
  * shape per month; this helper just consumes the
  * already-filtered set.
  */
-const asCategoryId = (id: string): Id<'finance_categories'> =>
-  id as Id<'finance_categories'>;
-
 export function buildRowLayout(
   pillarNodes: BudgetTreeNode[],
   shapeByCategoryId: Readonly<Record<string, BudgetTreeNode>>,

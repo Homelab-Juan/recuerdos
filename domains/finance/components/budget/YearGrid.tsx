@@ -23,6 +23,7 @@ import { formatCellAmount, flattenCategoryTree, formatFinanceMonthLabel } from '
 import { EditableBudgetCell } from './EditableBudgetCell';
 import { SummaryBlock } from './SummaryBlock';
 import { PILLAR_ORDER, type Pillar } from './pillarColors';
+import { asCategoryId } from './categoryId';
 import { buildRowLayout } from './yearGridLayout';
 import { computePillarSubtotals } from './yearGridSubtotals';
 import {
@@ -50,9 +51,6 @@ function isQuarterEnd(monthKey: string): boolean {
   const m = monthKey.split('-')[1];
   return m === '03' || m === '06' || m === '09';
 }
-
-const asCategoryId = (id: string): Id<'finance_categories'> =>
-  id as Id<'finance_categories'>;
 
 function pillarSectionLabel(pillar: Pillar): string {
   switch (pillar) {

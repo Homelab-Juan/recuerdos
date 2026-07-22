@@ -11,12 +11,11 @@
 // children are hidden).
 
 import type { Id } from '@/lib/convex/queries';
+
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import type { BudgetYearGrid } from '../../hooks/useBudgetYearGrid';
+import { asCategoryId } from './categoryId';
 import type { Pillar } from './pillarColors';
-
-const asCategoryId = (id: string): Id<'finance_categories'> =>
-  id as Id<'finance_categories'>;
 
 /**
  * Subtotals for one pillar across every month of a year grid,
