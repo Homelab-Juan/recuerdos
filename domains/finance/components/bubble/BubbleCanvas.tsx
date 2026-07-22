@@ -31,13 +31,12 @@ import {
 import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
 
-import { useFinanceScope, useRecurringStatus, useTransactions } from '../../hooks';
+import { useFinanceScope, useLeafROverrides, useRecurringStatus, useTransactions } from '../../hooks';
 import { useBudgetTree, type BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { Bubble, type BubbleSlot } from './Bubble';
 import { BubbleBreadcrumb } from './BubbleBreadcrumb';
 import {
   applyBubbleLeafROverride,
-  computeLeafROverridesByPillar,
   getDrillInChildNodes,
   getIncomeAnchorNode,
   getIncomeLevelPeers,
@@ -186,18 +185,11 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
   // bubble-side counterpart of `PillarListView`'s `leafRByPillar`
   // and the same one-source-of-truth pattern as `applyPillarListR`
   // in the pillar view.
-  const leafROverridesByPillar = useMemo(
-    () =>
-      tree          ? computeLeafROverridesByPillar(
-            tree,
-            (transactions as any[]) ?? [],
-            recurringStatus.recurring ? { recurring: recurringStatus.recurring } : undefined,
-          )
-        : ({ income: {}, expense: {}, savings: {}, investment: {} } as Record<
-            PillarKind,
-            Record<string, number>
-          >),
-    [tree, transactions, recurringStatus],
+  const recurringData = recurringStatus.recurring ? { recurring: recurringStatus.recurring } : undefined;
+  const leafROverridesByPillar = useLeafROverrides(
+    tree,
+    (transactions as any[]) ?? [],
+    recurringData,
   );
 
   // Pillar totals for the Ingresos anchor. Same data + same

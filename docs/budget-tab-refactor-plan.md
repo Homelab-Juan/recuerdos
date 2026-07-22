@@ -271,6 +271,7 @@ _(Update this section after every session. One entry per task.)_
 | 2    | Done | 2026-07-22 | Added `loadSharedBudgetData()` to budgetEngineRepository; wired into all 3 query methods replacing hardcoded empty shared arrays. | Follow-up: local path loads all grant-owner rules (not grant-type-scoped like Convex). |
 | 3    | Done | 2026-07-22 | Replaced Convex `listRecurring` with local `recurringRepository.listRecurringStatus` in BubbleCanvas, PillarListView, TransactionsSheet. Fixed `lte`→`lt` boundary bug. | Task 3b (done): TransactionsSheet Convex `listCategories` replaced with local `useFinanceCategories`. |
 | 3b   | Done | 2026-07-22 | Replaced Convex `listCategories` with local `useFinanceCategories` in TransactionsSheet. TransactionsSheet is now fully local-first (zero Convex queries). | None. |
+| 4    | Done | 2026-07-22 | Extracted shared `useLeafROverrides` hook wrapping `computeLeafROverridesByPillar`. Replaced inline `useMemo` in both BubbleCanvas and PillarListView. | Minor: `ingresosR` useMemo in BubbleCanvas still inlines `recurringData` expression — cosmetic, out of scope. |
 | 5    | Not started | | | |
 | 6    | Not started | | | |
 | 7    | Not started | | | |
@@ -588,5 +589,56 @@ This is consistent with the existing `loadCategories` pattern in
 `budgetEngineRepository` and the `categoryRepository.list(userId)`
 calls in `useFinanceScreenData` (which also cast to `any[]` and use
 the full set).
+
+No real bugs were found during this task (ground rule 4).
+
+---
+
+### Task 4 — Implementation notes (2026-07-22)
+
+**What changed:**
+- `domains/finance/hooks/useLeafROverrides.ts` (new): Shared hook
+  wrapping `computeLeafROverridesByPillar` (from `bubbleData.ts`) in
+  `useMemo` with a null-tree guard. Returns
+  `Record<PillarKind, Record<string, number>>` — the per-pillar map
+  of categoryId → pillar-scoped R. When `tree` is null, returns empty
+  maps for all pillars.
+- `domains/finance/hooks/index.ts`: Exported `useLeafROverrides`.
+- `domains/finance/components/bubble/BubbleCanvas.tsx`: Replaced
+  inline `useMemo` calling `computeLeafROverridesByPillar` with the
+  shared `useLeafROverrides` hook. Extracted `recurringData`
+  variable (previously inlined in the useMemo). Removed unused
+  `computeLeafROverridesByPillar` import.
+- `domains/finance/components/budget/PillarListView.tsx`: Replaced
+  inline `leafRByPillar` `useMemo` (which duplicated the exact same
+  logic as `computeLeafROverridesByPillar`) with the shared
+  `useLeafROverrides` hook. Removed unused
+  `computeRealizedForCategoryPillar` import.
+- `domains/finance/hooks/useLeafROverrides.test.ts` (new): 13 tests —
+  6 comparison tests (ground rule 3) verifying both implementations
+  produce identical output for mixed-pillar, empty, savings, and
+  investment fixtures, plus 7 source-contract tests verifying the
+  hook exists, imports the pure function, handles null tree, is
+  exported, and both components use it.
+
+**Comparison test (ground rule 3):**
+Re-implemented the inline `leafRByPillar` logic from PillarListView
+in the test file and asserted both implementations produce identical
+output for four fixture scenarios:
+1. Alquiler mixed-pillar (income + expense tx)
+2. Empty transactions and recurrings
+3. Savings node added
+4. Investment node added
+
+All four confirmed identical output — no drift between the two
+implementations.
+
+**Minor observation (not a bug, not fixed):**
+The `ingresosR` `useMemo` in BubbleCanvas still inlines the
+`recurringStatus.recurring ? { recurring: recurringStatus.recurring } : undefined`
+expression instead of using the newly-extracted `recurringData`
+variable. This is a cosmetic inconsistency — using `recurringData`
+there would be a behavior change bundled with a structural change
+(ground rule 4), so it was left as-is.
 
 No real bugs were found during this task (ground rule 4).

@@ -6,11 +6,10 @@ import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 
-import { useFinanceScope, useRecurringStatus, useTransactions } from '../../hooks';
+import { useFinanceScope, useLeafROverrides, useRecurringStatus, useTransactions } from '../../hooks';
 import { useBudgetTree, type BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
 import {
-  computeRealizedForCategoryPillar,
   computeRealizedForPillar,
 } from '../bubble/filteredRealized';
 import { TransactionsSheet } from '../bubble/TransactionsSheet';
@@ -89,38 +88,15 @@ export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth, a
     };
   }, [transactions, recurringData]);
 
-  // SAME per-pillar R overrides as the bubble view uses for
-  // its leaf bubbles — but computed for EVERY pillar a category
-  // has items in, not just the node's classified pillar. This
-  // is what makes alquiler (classified as expense, but has a
-  // +50 income tx) show up in the Ingresos list with its income
-  // R (+50), not its expense R (-10). Uses the SAME
-  // `computeRealizedForCategoryPillar` function.
-  const leafRByPillar = useMemo(() => {
-    if (!tree) return { income: {}, expense: {}, savings: {}, investment: {} } as Record<string, Record<string, number>>;
-    const txs = (transactions as any[]) ?? [];
-    const result: Record<string, Record<string, number>> = {
-      income: {},
-      expense: {},
-      savings: {},
-      investment: {},
-    };
-    for (const catId of tree.incomeCategoryIds) {
-      result.income[catId] = computeRealizedForCategoryPillar(catId, 'income', txs, recurringData);
-    }
-    for (const catId of tree.expenseCategoryIds) {
-      result.expense[catId] = computeRealizedForCategoryPillar(catId, 'expense', txs, recurringData);
-    }
-    for (const node of tree.nodes) {
-      if (node.isContainer || node.childIds.length > 0) continue;
-      if (node.pillar === 'savings') {
-        result.savings[node.categoryId] = computeRealizedForCategoryPillar(node.categoryId, 'savings', txs, recurringData);
-      } else if (node.pillar === 'investment') {
-        result.investment[node.categoryId] = computeRealizedForCategoryPillar(node.categoryId, 'investment', txs, recurringData);
-      }
-    }
-    return result;
-  }, [tree, transactions, recurringData]);
+  // SAME per-pillar R overrides as the bubble view — now via the
+  // shared `useLeafROverrides` hook (replaces the duplicated inline
+  // useMemo that was line-for-line identical to
+  // `computeLeafROverridesByPillar` in bubbleData.ts).
+  const leafRByPillar = useLeafROverrides(
+    tree,
+    (transactions as any[]) ?? [],
+    recurringData,
+  );
 
   const [mode, setMode] = useState<ListMode>({ kind: 'pillars' });
   const [popup, setPopup] = useState<RowPopupState | null>(null);
