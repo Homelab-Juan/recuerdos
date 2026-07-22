@@ -14,6 +14,10 @@ export function toMonthKey(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
 }
 
+export function defaultMonthKey(): string {
+  return toMonthKey(new Date());
+}
+
 export function useFinanceDashboard(monthKey?: string) {
   const resolvedMonthKey = useMemo(() => monthKey ?? toMonthKey(new Date()), [monthKey]);
   const writeCount = useWriteCount();

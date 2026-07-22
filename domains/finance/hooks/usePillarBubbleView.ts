@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useCurrentUserId } from '@/lib/auth';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { budgetEngineRepository } from '@/lib/repositories';
+import { defaultMonthKey } from './useFinanceDashboard';
 import { useActiveBudgetRow } from './useBudgets';
 
 export type PillarViewRow = {
@@ -91,10 +92,7 @@ export function usePillarBubbleView(
   };
 }
 
-function defaultMonthKey(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
+
 
 // Re-export for convenience.
 export const PILLARS = ['income', 'expense', 'savings', 'investment'] as const;

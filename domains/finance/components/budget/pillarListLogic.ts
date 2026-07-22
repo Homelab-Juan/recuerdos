@@ -245,17 +245,9 @@ export function getRowAction(
 
 /**
  * Counts the visible rows per pillar for the pillar cards
- * header ("N categorías"). Same filter as the root level of
- * `getDrillInRows`.
- *
- * - For income/expense: counts **top-level** nodes (no
- *   `parentId`) that have at least one item (own or descendant)
- *   in the pillar's category ID set. Matches the new
- *   `getVisibleLeafNodes` semantics (hierarchy preserved).
- *
- * - For savings/investment: counts non-container leaves whose
- *   parent is a container (or no parent) — same as before,
- *   since goals don't have the mixed-pillar hierarchy issue.
+ * header ("N categorías"). Derives the count from the same
+ * `getVisibleLeafNodes` filter used by the list and bubble
+ * views, so the card and the list stay in sync.
  */
 export function countVisibleRows(tree: BudgetTree): {
   income: number;
@@ -263,37 +255,10 @@ export function countVisibleRows(tree: BudgetTree): {
   savings: number;
   investment: number;
 } {
-  const incomeCatIds = new Set(tree.incomeCategoryIds);
-  const expenseCatIds = new Set(tree.expenseCategoryIds);
-  const counts = { income: 0, expense: 0, savings: 0, investment: 0 };
-
-  // Savings/investment: keep current leaf-based count (non-container
-  // leaves whose parent is a container or no parent). Children of
-  // non-container parents (e.g. subgoal under goal) are excluded —
-  // they are reachable via the parent's drill-in.
-  for (const n of tree.nodes) {
-    if (n.isContainer) continue;
-    if (n.parentId) {
-      const parent = tree.byCategoryId[n.parentId];
-      if (parent && !parent.isContainer) continue;
-    }
-    if (n.pillar === 'savings') {
-      counts.savings += 1;
-      continue;
-    }
-    if (n.pillar === 'investment') {
-      counts.investment += 1;
-      continue;
-    }
-  }
-
-  // Income/expense: count top-level nodes that have at least one
-  // descendant in the pillar's category set (hierarchy preserved).
-  for (const n of tree.nodes) {
-    if (n.parentId) continue;
-    if (hasDescendantInSet(n, tree, incomeCatIds)) counts.income += 1;
-    if (hasDescendantInSet(n, tree, expenseCatIds)) counts.expense += 1;
-  }
-
-  return counts;
+  return {
+    income: getVisibleLeafNodes(tree, 'income', new Set(tree.incomeCategoryIds)).length,
+    expense: getVisibleLeafNodes(tree, 'expense', new Set(tree.expenseCategoryIds)).length,
+    savings: getVisibleLeafNodes(tree, 'savings').length,
+    investment: getVisibleLeafNodes(tree, 'investment').length,
+  };
 }

@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useCurrentUserId } from '@/lib/auth';
 import { useSwipeableTab } from '@/shared/ui/components';
 import { budgetEngineRepository } from '@/lib/repositories';
+import { defaultMonthKey } from './useFinanceDashboard';
 import { useActiveBudgetRow } from './useBudgets';
 
 // Type definitions mirror the Convex `getBudgetTree` response shape
@@ -103,7 +104,4 @@ export function useBudgetTree(monthKey?: string): UseBudgetTreeResult {
   };
 }
 
-function defaultMonthKey(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
+

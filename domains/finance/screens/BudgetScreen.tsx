@@ -1,6 +1,5 @@
 
 import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
-import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from '@/i18n';
 import { Body, EmptyState, SwipeableTabs } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
@@ -30,11 +29,8 @@ import {
   type PresupuestoActiveTab,
   type PresupuestoViewMode,
 } from '../hooks';
+import { toMonthKey } from '../hooks/useFinanceDashboard';
 import { flattenCategoryTree, formatFinanceMonthLabel } from '../utils';
-
-function toMonthKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
 
 /** Tablet/web cutoff for the table/planning view. The "useResponsiveLayout"
  *  hook reports `compact: true` below 380px width. We use a
@@ -145,8 +141,6 @@ function CategoriesStoresBar() {
 
 export function BudgetScreen() {
   const { colors } = useTheme();
-  const viewer = useViewer();
-  const currentUserId = viewer?._id ?? null;
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
   const [tableYear, setTableYear] = useState<number>(new Date().getFullYear());
   const { tree } = useBudgetTree(selectedMonthKey);
@@ -164,9 +158,6 @@ export function BudgetScreen() {
 
   const [showDeviation, setShowDeviation] = useState(false);
   const toggleShowDeviation = useCallback(() => setShowDeviation((p) => !p), []);
-
-  void currentUserId;
-  void colors;
 
   const [ySel, mSel] = selectedMonthKey.split('-').map(Number);
   const selectedDate = useMemo(() => new Date(ySel, mSel - 1, 1), [ySel, mSel]);

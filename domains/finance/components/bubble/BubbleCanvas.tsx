@@ -617,7 +617,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
     setPath((p) => p.slice(0, -1));
   }, []);
 
-  if (isLoading || !tree || !layout) {
+  if (isLoading || !layout) {
     return (
       <View style={styles.loading}>
         <Body color="subtext">{t('common.loading')}</Body>

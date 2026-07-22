@@ -278,7 +278,7 @@ _(Update this section after every session. One entry per task.)_
 | 8    | Done | 2026-07-22 | Extracted shared `convex/finance/budgetMath.ts` with `getMonthlyAmount`, `expectedOccurrencesInMonth`, `isBudgetedTransaction`; both Convex and local-first engine now import from it. 77 targeted tests passed; lint and domain-boundary checks clean. | Remaining duplicates: `planMonthlyContribution`, `realizedForRule`, `computePlannedForRule`, and the larger `buildPillarBubbleView`/`buildTreeForMonth` bodies. |
 | 9    | Done | 2026-07-22 | Extracted shared `computePillarSubtotals` into `yearGridSubtotals.ts`; comparison tests confirm both legacy `SubtotalCells` and `PillarSubtotalCells` algorithms match. Updated `YearGridView` and `PlanningYearGrid` to consume it. | None. |
 | 10   | Blocked (deferred) | | | |
-| 11   | Not started | | | |
+| 11   | Done | 2026-07-22 | Cleanup pass: removed dead suppressions in BudgetScreen; simplified BubbleCanvas loading guard; rewrote `countVisibleRows` to derive from `getVisibleLeafNodes`; shared `defaultMonthKey`/`toMonthKey` via `useFinanceDashboard`. M4 (`recurringStatus: any` in PillarListView) already resolved by earlier tasks. | None. |
 
 ## Findings log
 
