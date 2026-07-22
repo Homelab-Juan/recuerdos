@@ -217,14 +217,16 @@ describe('Task 4 — useLeafROverrides shared hook', () => {
     expect(src).toContain('useLeafROverrides');
   });
 
-  it('BubbleCanvas imports useLeafROverrides', () => {
+  it('BubbleCanvas consumes leaf overrides via useBudgetPillarViewData', () => {
     const src = read('domains/finance/components/bubble/BubbleCanvas.tsx');
-    expect(src).toContain('useLeafROverrides');
+    expect(src).toContain('useBudgetPillarViewData');
+    expect(src).not.toContain('useLeafROverrides');
   });
 
-  it('PillarListView imports useLeafROverrides', () => {
+  it('PillarListView consumes leaf overrides via useBudgetPillarViewData', () => {
     const src = read('domains/finance/components/budget/PillarListView.tsx');
-    expect(src).toContain('useLeafROverrides');
+    expect(src).toContain('useBudgetPillarViewData');
+    expect(src).not.toContain('useLeafROverrides');
   });
 
   it('PillarListView no longer has inline leafRByPillar useMemo', () => {

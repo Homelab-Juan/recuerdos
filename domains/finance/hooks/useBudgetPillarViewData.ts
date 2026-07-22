@@ -1,0 +1,248 @@
+import { useCallback, useMemo } from 'react';
+
+import type { BudgetTree, BudgetTreeNode } from './useBudgetTree';
+import { useBudgetTree } from './useBudgetTree';
+import { useLeafROverrides } from './useLeafROverrides';
+import { useRecurringStatus } from './useRecurringStatus';
+import { useTransactions } from './useTransactions';
+import { applyLeafROverride } from '../utils';
+import {
+  getDrillInChildNodes as getBubbleDrillInChildNodes,
+  getIncomeAnchorNode,
+  getIncomeLevelPeers,
+  getLeafPopupState,
+  getListPillar,
+  getRootLevelPeers,
+  type PillarKind,
+} from '../components/bubble/bubbleData';
+import type { BubbleNode } from '../components/bubble/layout';
+import {
+  computeRealizedForPillar,
+  type RawRecurring,
+  type RawTransaction,
+} from '../components/bubble/filteredRealized';
+import {
+  getDrillInRows as getListDrillInRows,
+  getRowAction,
+  type DrillInRows,
+  type RowAction,
+} from '../components/budget/pillarListLogic';
+
+export type UseBudgetPillarViewDataResult = {
+  /** True while the underlying tree is still loading. */
+  isLoading: boolean;
+  /** The budget tree for the requested month. */
+  tree: BudgetTree | undefined;
+  /** Per-pillar realized totals (posted transactions + pending recurrings). */
+  pillarTotals: Record<PillarKind, number>;
+  /** Per-pillar leaf R overrides (categoryId → pillar-scoped R). */
+  leafROverridesByPillar: Record<PillarKind, Record<string, number>>;
+  /** Bubble-only root peer set (expense peers + savings/investment pinned slots). */
+  bubbleRootPeers: { pinned: BubbleNode[]; rest: BubbleNode[] } | null;
+  /** Bubble-only income level peers. */
+  incomeLevelPeers: BubbleNode[] | null;
+  /**
+   * Build the synthetic Ingresos anchor node. The caller provides
+   * the display name (and color is fixed in the helper).
+   */
+  getIncomeAnchorNode: (name: string) => BudgetTreeNode | null;
+  /**
+   * Drill-in rows for the pillar list at the given path. Child rows
+   * have the per-pillar R override applied.
+   */
+  getDrillInRows: (pillar: PillarKind, path: string[]) => DrillInRows;
+  /**
+   * Drill-in child nodes for the bubble view. Returned nodes have
+   * the per-pillar R override applied to `realized`.
+   */
+  getDrillInChildNodes: (
+    activeNode: BudgetTreeNode,
+    listPillar: PillarKind,
+  ) => BudgetTreeNode[];
+  getListPillar: (path: ReadonlyArray<BudgetTreeNode>) => PillarKind;
+  getLeafPopupState: (
+    node: BubbleNode,
+    listPillar: PillarKind,
+  ) => {
+    categoryId: string;
+    categoryName: string;
+    color: string;
+    realized: number;
+    planned: number;
+    aggregate: false;
+    pillar: PillarKind;
+  };
+  getRowAction: (
+    node: BudgetTreeNode,
+    role: "base" | "child",
+    listPillar: PillarKind,
+  ) => RowAction;
+};
+
+const PILLARS: PillarKind[] = ["income", "expense", "savings", "investment"];
+
+function toRecurringData(
+  recurring: readonly RawRecurring[] | undefined,
+): { recurring: readonly RawRecurring[] } | undefined {
+  return recurring && recurring.length > 0 ? { recurring } : undefined;
+}
+
+function applyRowOverrides(
+  nodes: BudgetTreeNode[],
+  pillar: PillarKind,
+  overrides: Record<PillarKind, Record<string, number>>,
+): BudgetTreeNode[] {
+  const pillarOverrides = overrides[pillar] ?? {};
+  return nodes.map((node) =>
+    applyLeafROverride(
+      node,
+      node.categoryId,
+      node.childIds.length > 0,
+      pillarOverrides,
+      "realized",
+    ),
+  );
+}
+
+/**
+ * Shared data hook for the bubble and pillar-list budget views.
+ *
+ * Consolidates the data sources both views need
+ * (`useBudgetTree`, `useTransactions`, `useRecurringStatus`) and the
+ * shared derivations (`pillarTotals`, `leafROverridesByPillar`,
+ * root/drill-in row sets) so the two views consume the same numbers
+ * from the same source. The components still own their rendering and
+ * navigation path state.
+ */
+export function useBudgetPillarViewData(
+  monthKey: string,
+): UseBudgetPillarViewDataResult {
+  const { isLoading, tree } = useBudgetTree(monthKey);
+  const { transactions } = useTransactions({ monthKey });
+  const recurringStatus = useRecurringStatus(monthKey);
+
+  const rawTransactions = useMemo(
+    () => (transactions as RawTransaction[]) ?? [],
+    [transactions],
+  );
+  const recurringData = useMemo(
+    () => toRecurringData(recurringStatus.recurring as RawRecurring[] | undefined),
+    [recurringStatus.recurring],
+  );
+
+  const leafROverridesByPillar = useLeafROverrides(
+    tree,
+    rawTransactions,
+    recurringData,
+  );
+
+  const pillarTotals = useMemo(() => {
+    const result = {
+      income: 0,
+      expense: 0,
+      savings: 0,
+      investment: 0,
+    };
+    if (!tree) return result;
+    for (const pillar of PILLARS) {
+      result[pillar] = computeRealizedForPillar(
+        pillar,
+        rawTransactions,
+        recurringData,
+      );
+    }
+    return result;
+  }, [tree, rawTransactions, recurringData]);
+
+  const bubbleRootPeers = useMemo(() => {
+    if (!tree) return null;
+    return getRootLevelPeers(tree, leafROverridesByPillar);
+  }, [tree, leafROverridesByPillar]);
+
+  const incomeLevelPeers = useMemo(() => {
+    if (!tree) return null;
+    return getIncomeLevelPeers(tree, leafROverridesByPillar);
+  }, [tree, leafROverridesByPillar]);
+
+  const getIncomeAnchorNodeFn = useCallback(
+    (name: string) => {
+      if (!tree) return null;
+      const totalPlanned = tree.incomeCategoryIds.reduce((sum, catId) => {
+        const node = tree.byCategoryId[catId];
+        return sum + (node?.planned ?? 0);
+      }, 0);
+      const totalRealized = pillarTotals.income;
+      return getIncomeAnchorNode(tree, totalPlanned, totalRealized, name);
+    },
+    [tree, pillarTotals.income],
+  );
+
+  const getDrillInRowsFn = useCallback(
+    (pillar: PillarKind, path: string[]) => {
+      if (!tree) {
+        return { base: undefined, children: [] } as DrillInRows;
+      }
+      const categoryIds =
+        pillar === "income"
+          ? new Set(tree.incomeCategoryIds)
+          : pillar === "expense"
+            ? new Set(tree.expenseCategoryIds)
+            : undefined;
+      const { base, children } = getListDrillInRows(
+        tree,
+        path,
+        pillar,
+        categoryIds,
+      );
+      return {
+        base,
+        children: applyRowOverrides(children, pillar, leafROverridesByPillar),
+      };
+    },
+    [tree, leafROverridesByPillar],
+  );
+
+  const getDrillInChildNodesFn = useCallback(
+    (activeNode: BudgetTreeNode, listPillar: PillarKind) => {
+      if (!tree) return [];
+      const children = getBubbleDrillInChildNodes(
+        tree,
+        activeNode,
+        listPillar,
+      );
+      return applyRowOverrides(
+        children,
+        listPillar,
+        leafROverridesByPillar,
+      );
+    },
+    [tree, leafROverridesByPillar],
+  );
+
+  const getRowActionFn = useCallback(
+    (
+      node: BudgetTreeNode,
+      role: "base" | "child",
+      listPillar: PillarKind,
+    ): RowAction => {
+      const overrides = leafROverridesByPillar[listPillar] ?? {};
+      return getRowAction(node, role, listPillar, overrides);
+    },
+    [leafROverridesByPillar],
+  );
+
+  return {
+    isLoading,
+    tree,
+    pillarTotals,
+    leafROverridesByPillar,
+    bubbleRootPeers,
+    incomeLevelPeers,
+    getIncomeAnchorNode: getIncomeAnchorNodeFn,
+    getDrillInRows: getDrillInRowsFn,
+    getDrillInChildNodes: getDrillInChildNodesFn,
+    getListPillar,
+    getLeafPopupState,
+    getRowAction: getRowActionFn,
+  };
+}

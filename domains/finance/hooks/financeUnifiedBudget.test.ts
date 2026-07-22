@@ -52,24 +52,22 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(investmentIdx).toBeGreaterThan(savingsIdx);
   });
 
-  it('PillarCategoryList implements recursive drill-in via getDrillInRows', () => {
+  it('PillarCategoryList consumes the shared hook-provided getDrillInRows', () => {
     const src = read('domains/finance/components/budget/PillarCategoryList.tsx');
-    // The filter + drill-in logic lives in `pillarListLogic.ts`
-    // (tested separately in `pillarListLogic.test.ts`); the
-    // component just wires the pillar + the engine's pillar
-    // category IDs + the path to the helper, then renders the
-    // base row + children. The contract here is that the file
-    // still owns the per-pillar filter wiring, the path
-    // plumbing, and the row callbacks.
+    // The filter + drill-in logic now lives in the shared
+    // `useBudgetPillarViewData` hook; the component receives
+    // `getDrillInRows` and only renders the base row + children.
     expect(src).toContain('getDrillInRows');
-    expect(src).toContain('pillarCategoryIds');
     expect(src).toContain('path');
     expect(src).toContain('onBack');
     expect(src).toContain('onRowPress');
-    expect(src).toContain('applyLeafROverride');
-    expect(src).not.toContain('applyPillarListR');
     expect(src).toContain("'base'");
     expect(src).toContain("'child'");
+    // The component no longer applies overrides itself or
+    // computes the per-pillar category ID set.
+    expect(src).not.toContain('applyLeafROverride');
+    expect(src).not.toContain('pillarCategoryIds');
+    expect(src).not.toContain('applyPillarListR');
   });
 
   it('BudgetScreen wires the 3-way SwipeableTabs (no accounts/prestamos subtab)', () => {

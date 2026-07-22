@@ -30,9 +30,10 @@ function bubbleNode(args: Partial<BubbleNode> & { id: string }): BubbleNode {
 // ── BudgetTreeNode fixture ─────────────────────────────────────────────────
 type BudgetTreeNode = {
   categoryId: string;
+  parentId: string | undefined;
   name: string;
   color: string;
-  icon: undefined;
+  icon: string | undefined;
   isLeaf: boolean;
   pillar: 'income' | 'expense' | 'savings' | 'investment' | undefined;
   planned: number;
@@ -47,6 +48,7 @@ function budgetTreeNode(
   const childIds = args.childIds ?? [];
   return {
     categoryId: args.categoryId,
+    parentId: args.parentId ?? undefined,
     name: args.name ?? 'Test',
     color: args.color ?? '#000000',
     icon: undefined,

@@ -99,6 +99,8 @@ export { useFinanceCategories } from './useFinanceCategories';
 export { useLeafROverrides } from './useLeafROverrides';
 export { useRecurringStatus } from './useRecurringStatus';
 export { useTransactions } from './useTransactions';
+export { useBudgetPillarViewData } from './useBudgetPillarViewData';
+export type { UseBudgetPillarViewDataResult } from './useBudgetPillarViewData';
 export { useTransactionsScreenData } from './useTransactionsScreenData';
 export {
   SplitConflictError,

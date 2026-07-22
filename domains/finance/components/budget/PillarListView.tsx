@@ -6,14 +6,10 @@ import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 
-import { useFinanceScope, useLeafROverrides, useRecurringStatus, useTransactions } from '../../hooks';
-import { useBudgetTree, type BudgetTreeNode } from '../../hooks/useBudgetTree';
+import { useBudgetPillarViewData, type BudgetTreeNode } from '../../hooks';
 import { formatFinanceAmount } from '../../utils';
-import {
-  computeRealizedForPillar,
-} from '../bubble/filteredRealized';
 import { TransactionsSheet } from '../bubble/TransactionsSheet';
-import { getRowAction, type PillarKind, type RowPopupState } from './pillarListLogic';
+import { type PillarKind, type RowPopupState } from './pillarListLogic';
 import { PillarCardsView } from './PillarCardsView';
 import { PillarCategoryList } from './PillarCategoryList';
 import { PillarRowItem, PILLAR_COLORS } from './PillarRowItem';
@@ -62,41 +58,13 @@ function pillarLabel(pillar: PillarKind): string {
 }
 
 export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth, allRules }: PillarListViewProps) {
-  // SAME data sources as BubbleCanvas. One engine, one way.
-  const { tree } = useBudgetTree(monthKey);
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
-  const { transactions } = useTransactions({ monthKey });
-  // Local-first recurring status (replaces Convex listRecurring query).
-  const recurringStatus = useRecurringStatus(monthKey);
-
-  // SAME pillar totals as BubbleCanvas — `computeRealizedForPillar`
-  // for each pillar. Used by the cards AND the category list
-  // headers so the flat view's numbers match the bubble view's.
-  const recurringData = recurringStatus.recurring ? { recurring: recurringStatus.recurring } : undefined;
-
-  const pillarTotals = useMemo(() => {
-    const txs = (transactions as any[]) ?? [];
-    return {
-      income: computeRealizedForPillar('income', txs, recurringData),
-      expense: computeRealizedForPillar('expense', txs, recurringData),
-      savings: computeRealizedForPillar('savings', txs, recurringData),
-      investment: computeRealizedForPillar('investment', txs, recurringData),
-    };
-  }, [transactions, recurringData]);
-
-  // SAME per-pillar R overrides as the bubble view — now via the
-  // shared `useLeafROverrides` hook (replaces the duplicated inline
-  // useMemo that was line-for-line identical to
-  // `computeLeafROverridesByPillar` in bubbleData.ts).
-  const leafRByPillar = useLeafROverrides(
+  // Single shared data hook for both bubble and pillar-list views.
+  const {
     tree,
-    (transactions as any[]) ?? [],
-    recurringData,
-  );
+    pillarTotals,
+    getDrillInRows,
+    getRowAction,
+  } = useBudgetPillarViewData(monthKey);
 
   const [mode, setMode] = useState<ListMode>({ kind: 'pillars' });
   const [popup, setPopup] = useState<RowPopupState | null>(null);
@@ -143,8 +111,7 @@ export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth, a
       listPillar: PillarKind,
       role: 'base' | 'child',
     ) => {
-      const overrides = leafRByPillar[listPillar] ?? {};
-      const action = getRowAction(node, role, listPillar, overrides);
+      const action = getRowAction(node, role, listPillar);
       if (action.kind === 'drill-in') {
         setMode((m) =>
           m.kind === 'category-list'
@@ -155,7 +122,7 @@ export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth, a
       }
       setPopup(action.state);
     },
-    [leafRByPillar],
+    [getRowAction],
   );
 
   const canEditBudget = useMemo(() => {
@@ -197,11 +164,10 @@ export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth, a
       <>
         <Animated.View style={animatedStyle}>
           <PillarCategoryList
-            tree={tree}
             pillar={mode.pillar}
             path={mode.path}
             pillarR={pillarTotals[mode.pillar]}
-            leafROverrides={leafRByPillar[mode.pillar] ?? {}}
+            getDrillInRows={getDrillInRows}
             onBack={handleBack}
             onRowPress={handleRowPress}
           />

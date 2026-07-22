@@ -274,7 +274,7 @@ _(Update this section after every session. One entry per task.)_
 | 4    | Done | 2026-07-22 | Extracted shared `useLeafROverrides` hook wrapping `computeLeafROverridesByPillar`. Replaced inline `useMemo` in both BubbleCanvas and PillarListView. | Minor: `ingresosR` useMemo in BubbleCanvas still inlines `recurringData` expression — cosmetic, out of scope. |
 | 5    | Done | 2026-07-22 | Merged `applyBubbleLeafROverride` and `applyPillarListR` into shared `applyLeafROverride` in `domains/finance/utils/budgetCalculations.ts`. Updated BubbleCanvas and PillarCategoryList call sites, removed old functions, added unit tests. Comparison test confirmed both legacy implementations produced identical output before unification. | None. |
 | 6    | Done | 2026-07-22 | Extracted shared `hasDescendantInSet` into `domains/finance/utils/budgetCalculations.ts`; updated bubbleData.ts and pillarListLogic.ts imports. Simplified bubble root-level filter using the shared self-check. Added unit tests including cycle handling. Evaluated `dataNodesInPillar` vs `getVisibleLeafNodes` and left them separate — semantics differ (bubble includes container-children; pillar list uses top-level only). | None. |
-| 7    | Not started | | | |
+| 7    | Done | 2026-07-22 | Created shared `useBudgetPillarViewData` hook; migrated BubbleCanvas and PillarListView/PillarCategoryList to consume it; both views now share the same data assembly (tree, transactions, recurring, leaf R overrides, pillar totals, drill-in rows). | None. |
 | 8    | Not started | | | |
 | 9    | Not started | | | |
 | 10   | Blocked (deferred) | | | |
