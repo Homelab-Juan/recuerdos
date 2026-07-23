@@ -8,8 +8,6 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { toDayKey } from '@/shared/utils/dateUtils';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api, type Id } from '@/lib/convex/queries';
 
 import { LoanFormModal } from '../components/forms/LoanFormModal';
 import { AmortizationFormModal } from '../components/forms/AmortizationFormModal';
@@ -18,7 +16,6 @@ import { useLoanForm } from '../hooks/useLoanForm';
 import { useAmortizationForm } from '../hooks/useAmortizationForm';
 import { useRateReviewForm } from '../hooks/useRateReviewForm';
 import { useVisibleAccounts } from '../hooks/useFinanceSharing';
-import { useFinanceScope } from '../hooks/useFinanceScope';
 import {
   useLoanDetail,
   useSetNextReviewDate,
@@ -35,7 +32,7 @@ import { flattenCategoryTree } from '../utils';
 import type { FinanceCategory } from '../types/finance.types';
 
 type LoanDetailScreenProps = {
-  loanId: Id<'finance_loans'>;
+  loanId: string;
 };
 
 function formatCurrency(amount: number): string {
@@ -82,27 +79,21 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
   const { colors } = useTheme();
   const { singleColumn } = useResponsiveLayout();
   const { accounts } = useVisibleAccounts();
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  const setNextReviewDate = useSetNextReviewDate();
+  const detail = useLoanDetail(loanId);
   // Fetch the full category tree for the loan's edit modal. We use
   // the flattened-with-depth form so the picker indents
   // subcategories (same UX as Movimientos).
-  const rawCategories = useCachedQuery(
-    api['finance/categories'].listCategories,
-    scopeQueryParams,
-  ) as FinanceCategory[] | undefined;
   const categoryTree = useMemo(
-    () => flattenCategoryTree(rawCategories ?? []),
-    [rawCategories],
+    () => flattenCategoryTree((detail.categories ?? []) as unknown as FinanceCategory[]),
+    [detail.categories],
   );
-  const setNextReviewDate = useSetNextReviewDate();
-  const detail = useLoanDetail(loanId);
 
   // Local form: edit + amortize + rate review.
   // All hooks above the early return to keep hook order stable.
   const loanForm = useLoanForm();
-  const amortizationForm = useAmortizationForm(loanId, detail.loan?.accountId);
-  const rateReviewForm = useRateReviewForm(loanId);
+  const amortizationForm = useAmortizationForm(loanId as any, detail.loan?.accountId as any);
+  const rateReviewForm = useRateReviewForm(loanId as any);
 
   const [editOpen, setEditOpen] = useState(false);
   const [amortizationOpen, setAmortizationOpen] = useState(false);
@@ -145,7 +136,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
 
   const openEdit = () => {
     loanForm.loadForEditing({
-      loanId: loan._id,
+      loanId: loan._id as any,
       name: loan.name,
       // The form's "Cantidad prestada" field is pre-filled from
       // the loan's ORIGINAL disbursement (the v2 schema design
@@ -160,11 +151,11 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
       initialRate: loan.initialRate,
       ...(loan.mixedFixedMonths !== undefined ? { mixedFixedMonths: loan.mixedFixedMonths } : {}),
       ...(loan.nextReviewDate !== undefined ? { nextReviewDate: loan.nextReviewDate } : {}),
-      accountId: loan.accountId,
+      accountId: loan.accountId as any,
       // The category lives on the loan's recurring; use the
       // value surfaced by getLoanDetail so the picker pre-selects
       // the saved category on reopen.
-      ...(detail.categoryId !== undefined ? { categoryId: detail.categoryId } : {}),
+      ...(detail.categoryId !== undefined ? { categoryId: detail.categoryId as any } : {}),
       // The user-saved first-installment override (if any) must
       // also be forwarded to the form, otherwise the field falls
       // back to the engine's value on reopen and the override is
@@ -172,7 +163,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
       ...(loan.firstInstallmentOverride !== undefined
         ? { firstInstallmentOverride: loan.firstInstallmentOverride }
         : {}),
-      userId: loan.userId,
+      userId: loan.userId as any,
     });
     setEditOpen(true);
   };
@@ -578,7 +569,7 @@ function ActionButton({
 
 type ReviewBannerSectionProps = {
   loan: LoanDetail;
-  notifications: { _id: Id<'finance_notifications'>; kind: 'loan_rate_review' | 'loan_rate_overdue'; dayKey: string }[];
+  notifications: { _id: string; kind: 'loan_rate_review' | 'loan_rate_overdue'; dayKey: string }[];
   onSetNextReview: (dayKey: string | null) => Promise<void>;
 };
 

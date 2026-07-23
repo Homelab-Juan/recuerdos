@@ -1,4 +1,4 @@
-import { useAuthClient } from '@/lib/auth/authClient';
+import { useSignIn } from '@/lib/auth';
 import { t } from '@/i18n';
 import { Button, Card, TitleL } from '@/shared/ui/components';
 import { Screen, Stack } from '@/shared/ui/layout';
@@ -6,7 +6,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
 export function SignInScreen() {
-  const { signInWithProvider } = useAuthClient();
+  const { signInWithProvider } = useSignIn();
 
   return (
     <Screen padded={false}>

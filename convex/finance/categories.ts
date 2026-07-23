@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import { loadSharedCategorySnapshots, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedAccess";
 import { requireAccessibleCategory } from "./transactionHelpers";
@@ -58,7 +59,7 @@ async function wouldCreateCycle(
     visited.add(currentId);
 
     const parent = await ctx.db.get(currentId);
-    if (!parent || parent.isDeleted) continue;
+    if (!parent) continue;
     if (parent.parentIds) {
       for (const gpId of parent.parentIds) {
         if (!visited.has(gpId)) queue.push(gpId);
@@ -107,7 +108,7 @@ export async function getFinanceCategories(
       visibleCategoryIds.filter((id) => !seen.has(id)).map((id) => ctx.db.get(id)),
     );
     const ownCategories = missingDocs.filter(
-      (doc): doc is Doc<"finance_categories"> => doc !== null && !doc.isDeleted,
+      (doc): doc is Doc<"finance_categories"> => doc !== null ,
     );
 
     return [...accountCategories, ...sharedCategories, ...ownCategories];
@@ -116,8 +117,7 @@ export async function getFinanceCategories(
   // Non-shared scope: query owned categories once and pass downstream.
   const ownedRows = await ctx.db
     .query("finance_categories")
-    .withIndex("by_userId_isDeleted", (q) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q) => q.eq("userId", userId),
     )
     .take(MAX_SCOPED_QUERY_ROWS);
 
@@ -150,7 +150,7 @@ export async function getFinanceCategories(
   const missingCategoryIds = visibleCategoryIds.filter((id) => !loadedCategoryIds.has(id));
   const visibleCategoryDocs = (
     await Promise.all(missingCategoryIds.map((id) => ctx.db.get(id)))
-  ).filter((row): row is Doc<"finance_categories"> => row !== null && !row.isDeleted);
+  ).filter((row): row is Doc<"finance_categories"> => row !== null );
 
   const seen = new Set<string>();
   return [...ownedRows, ...accountCategories, ...sharedCategories, ...visibleCategoryDocs]
@@ -186,11 +186,11 @@ export const createCategory = mutation({
       ...(args.parentIds && args.parentIds.length > 0 ? { parentIds: args.parentIds } : {}),
       ...(args.color?.trim() ? { color: args.color.trim() } : {}),
       ...(args.icon?.trim() ? { icon: args.icon.trim() } : {}),
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
 
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });
@@ -235,6 +235,7 @@ export const updateCategory = mutation({
       updatedAt: Date.now(),
     });
 
+    await bumpWatermark(ctx, category.userId);
     return { ok: true };
   },
 });
@@ -249,7 +250,7 @@ export const deleteCategory = mutation({
 
     const allCategories = await ctx.db
       .query("finance_categories")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", category.userId).eq("isDeleted", false))
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
       .take(MAX_SCOPED_QUERY_ROWS);
 
     const children = allCategories.filter(
@@ -260,10 +261,8 @@ export const deleteCategory = mutation({
       throw new ConvexError({ code: "finance_category_has_subcategories" });
     }
 
-    await ctx.db.patch(category._id, {
-      isDeleted: true,
-      updatedAt: Date.now(),
-    });
+    await ctx.db.delete(category._id);
+    await bumpWatermark(ctx, category.userId);
 
     return { ok: true };
   },

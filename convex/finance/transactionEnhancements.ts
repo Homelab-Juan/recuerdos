@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { applyTransactionDiffToCycles, applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import { mutation } from "./functions";
 import {
@@ -65,7 +66,6 @@ async function realizedExcludingTransaction(
   let total = 0;
   for (const tx of rows) {
     if (tx.dayKey < startKey || tx.dayKey >= nextMonth) continue;
-    if (tx.deletedAt) continue;
     if (excludeTxId && tx._id === excludeTxId) continue;
     if (userId && tx.userId !== userId) continue;
     if (!tx.goalAllocations) continue;
@@ -204,7 +204,6 @@ export const createTransactionWithAllocations = mutation({
       occurredAt,
       dayKey: args.dayKey,
       source: args.source?.trim() || "manual",
-      deletedAt: undefined,
       createdAt: now,
       updatedAt: now,
     });
@@ -224,6 +223,7 @@ export const createTransactionWithAllocations = mutation({
     );
 
     await ctx.db.patch(accountAccess.account._id, { updatedAt: now });
+    await bumpWatermark(ctx, transactionUserId);
     return { id: eventId };
   },
 });
@@ -239,7 +239,7 @@ export const updateTransactionWithAllocations = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const tx = await ctx.db.get(args.transactionId);
-    if (!tx || tx.deletedAt) throw new Error("Transacción no encontrada");
+    if (!tx) throw new Error("Transacción no encontrada");
     if (tx.userId !== userId) throw new Error("No tienes acceso a esta transacción");
 
     const nextAmount = args.amount ?? tx.amount;
@@ -313,6 +313,7 @@ export const updateTransactionWithAllocations = mutation({
       );
     }
 
+    await bumpWatermark(ctx, tx.userId);
     return { ok: true };
   },
 });

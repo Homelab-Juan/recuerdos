@@ -1,87 +1,83 @@
-import { useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-
-import type { FinanceTransactionKind } from '../types/finance.types';
+import { transactionRepository } from '@/lib/repositories/finance/transactionRepository';
+import { useCurrentUserId } from '@/lib/auth';
+import { useSwipeableTab } from '@/shared/ui/components';
+import type { TransactionRow, TransactionKind } from '@/lib/types/finance';
+import type { TransactionId, AccountId, CategoryId, LoanId, SavingId, UserId } from '@/lib/types/branded';
 
 import { devFinanceLog } from '../devLog';
-import { useFinanceScope } from './useFinanceScope';
 
 type UseTransactionsArgs = {
   monthKey?: string;
-  accountId?: Id<'finance_accounts'>;
-  categoryId?: Id<'finance_categories'>;
-  kind?: FinanceTransactionKind;
+  accountId?: AccountId;
+  categoryId?: CategoryId; // kept for API compat; filtering deferred to Phase 2
+  kind?: TransactionKind;
   splitGroupId?: string;
 };
 
 type CreateTransactionArgs = {
   dayKey: string;
   occurredAt?: number;
-  accountId: Id<'finance_accounts'>;
+  accountId: AccountId;
   name?: string;
   amount: number;
-  categoryId?: Id<'finance_categories'>;
-  kind: FinanceTransactionKind;
-  toAccountId?: Id<'finance_accounts'>;
-  loanId?: Id<'finance_loans'>;
-  savingId?: Id<'finance_savings'>;
+  categoryId?: CategoryId;
+  kind: TransactionKind;
+  toAccountId?: AccountId;
+  loanId?: LoanId;
+  savingId?: SavingId;
   splitGroupId?: string;
   splitExpectedTotal?: number;
   splitFinalize?: boolean;
-  participants?: { userId: Id<'users'>; share: number }[];
+  participants?: { userId: UserId; share: number }[];
   externalRef?: string;
   tags?: string[];
   receiptPath?: string;
 };
 
 type UpdateTransactionArgs = {
-  transactionId: Id<'finance_transactions'>;
+  transactionId: TransactionId;
   dayKey?: string;
   occurredAt?: number;
-  accountId?: Id<'finance_accounts'>;
+  accountId?: AccountId;
   amount?: number;
-  categoryId?: Id<'finance_categories'>;
-  kind?: FinanceTransactionKind;
-  toAccountId?: Id<'finance_accounts'> | null;
-  loanId?: Id<'finance_loans'> | null;
-  savingId?: Id<'finance_savings'> | null;
+  categoryId?: CategoryId;
+  kind?: TransactionKind;
+  toAccountId?: AccountId | null;
+  loanId?: LoanId | null;
+  savingId?: SavingId | null;
   splitGroupId?: string | null;
-  participants?: { userId: Id<'users'>; share: number }[] | null;
+  participants?: { userId: UserId; share: number }[] | null;
   externalRef?: string | null;
   tags?: string[];
   receiptPath?: string | null;
 };
 
 export function useTransactions(args: UseTransactionsArgs) {
-  const createTx = useConvexMutation(api["finance/transactions"].createTransaction);
-  const updateTx = useConvexMutation(api["finance/transactions"].updateTransaction);
-  const deleteTx = useConvexMutation(api["finance/transactions"].softDeleteTransaction);
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  const userId = useCurrentUserId();
+  const { refreshKey, writeCount } = useSwipeableTab();
+  const [transactions, setTransactions] = useState<TransactionRow[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const queryArgs = useMemo(
-    () => ({
-      ...scopeQueryParams,
-      monthKey: args.monthKey,
-      accountId: args.accountId,
-      categoryId: args.categoryId,
-      kind: args.kind,
-      splitGroupId: args.splitGroupId,
-    }),
-    [
-      args.accountId,
-      args.categoryId,
-      args.kind,
-      args.monthKey,
-      args.splitGroupId,
-      scopeQueryParams,
-    ],
-  );
+  const load = useCallback(async () => {
+    if (!userId) return;
+    setIsLoading(true);
+    try {
+      const data = await transactionRepository.list(userId, {
+        monthKey: args.monthKey,
+        accountId: args.accountId,
+      });
+      setTransactions(data);
+    } catch (e) {
+      console.error('[useTransactions] load failed', e);
+      setTransactions([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId, args.monthKey, args.accountId]);
 
-  const transactions = useCachedQuery(api["finance/transactions"].listTransactions, queryArgs);
+  useEffect(() => { load(); }, [load, refreshKey, writeCount]);
 
   const createTransaction = async (payload: CreateTransactionArgs) => {
     const t0 = Date.now();
@@ -91,13 +87,15 @@ export function useTransactions(args: UseTransactionsArgs) {
       accountId: payload.accountId,
       amount: payload.amount,
       categoryId: payload.categoryId,
-      scope: scopeQueryParams.scope,
     });
     try {
-      const result = await createTx({
-        ...payload,
-      });
-      devFinanceLog('tx_create_ok', { ms: Date.now() - t0, result });
+      const { splitExpectedTotal: _, splitFinalize: __, ...cleanPayload } = payload;
+      const result = await transactionRepository.create({
+        userId: userId!,
+        ...cleanPayload,
+      } as Parameters<typeof transactionRepository.create>[0]);
+      await load();
+      devFinanceLog('tx_create_ok', { ms: Date.now() - t0 });
       return result;
     } catch (e) {
       devFinanceLog('tx_create_fail', { ms: Date.now() - t0, error: String(e) });
@@ -109,8 +107,13 @@ export function useTransactions(args: UseTransactionsArgs) {
     const t0 = Date.now();
     devFinanceLog('tx_update_start', { transactionId: payload.transactionId, kind: payload.kind, amount: payload.amount });
     try {
-      const result = await updateTx(payload);
-      devFinanceLog('tx_update_ok', { ms: Date.now() - t0, result });
+      const { transactionId, ...rest } = payload;
+      const data = Object.fromEntries(
+        Object.entries(rest).map(([k, v]) => [k, v === null ? undefined : v]),
+      ) as Parameters<typeof transactionRepository.update>[1];
+      const result = await transactionRepository.update(transactionId, data);
+      await load();
+      devFinanceLog('tx_update_ok', { ms: Date.now() - t0 });
       return result;
     } catch (e) {
       devFinanceLog('tx_update_fail', { ms: Date.now() - t0, error: String(e) });
@@ -118,12 +121,13 @@ export function useTransactions(args: UseTransactionsArgs) {
     }
   };
 
-  const softDeleteTransaction = async (transactionId: Id<'finance_transactions'>) => {
+  const deleteTransaction = async (transactionId: TransactionId) => {
     const t0 = Date.now();
     devFinanceLog('tx_delete_start', { transactionId });
     try {
-      const result = await deleteTx({ transactionId });
-      devFinanceLog('tx_delete_ok', { ms: Date.now() - t0, result });
+      const result = await transactionRepository.deleteTransaction(transactionId);
+      await load();
+      devFinanceLog('tx_delete_ok', { ms: Date.now() - t0 });
       return result;
     } catch (e) {
       devFinanceLog('tx_delete_fail', { ms: Date.now() - t0, error: String(e) });
@@ -131,12 +135,9 @@ export function useTransactions(args: UseTransactionsArgs) {
     }
   };
 
-  const isLoading = transactions === undefined;
-
   devFinanceLog('transactions_query', {
     monthKey: args.monthKey,
-    txCount: transactions?.length ?? 0,
-    scope: scopeQueryParams.scope,
+    txCount: transactions.length,
     accountId: args.accountId,
     categoryId: args.categoryId,
     kind: args.kind,
@@ -147,6 +148,6 @@ export function useTransactions(args: UseTransactionsArgs) {
     isLoading,
     createTransaction,
     updateTransaction,
-    softDeleteTransaction,
+    deleteTransaction,
   };
 }

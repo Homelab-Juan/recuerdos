@@ -19,6 +19,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { toDayKey } from "../shared/dateUtils";
 import { listGrantsForGrantee, listGrantsForResource } from "../shared/sharing/grants";
 import {
@@ -82,7 +83,7 @@ async function requireOwnedCategory(
   categoryId: Id<"finance_categories">,
 ): Promise<Doc<"finance_categories">> {
   const category = await ctx.db.get(categoryId);
-  if (!category || category.isDeleted) {
+  if (!category) {
     throw new Error("Categoría no encontrada");
   }
   assertUserHasAccess(category, userId);
@@ -95,7 +96,7 @@ async function requireOwnedGoal(
   goalId: Id<"finance_goals">,
 ): Promise<Doc<"finance_goals">> {
   const goal = await ctx.db.get(goalId);
-  if (!goal || goal.isDeleted) {
+  if (!goal) {
     throw new Error("Meta no encontrada");
   }
   assertUserHasAccess(goal, userId);
@@ -196,13 +197,13 @@ export const createBudgetRule = mutation({
 
     // Accept bilateral grants on the category.
     const category = await ctx.db.get(args.categoryId);
-    if (!category || category.isDeleted) {
+    if (!category) {
       throw new Error("Categoría no encontrada");
     }
     await assertUserCanWrite(ctx, category, userId, "category", args.categoryId);
     if (args.kind === "goal" && args.goalId) {
       const goal = await ctx.db.get(args.goalId);
-      if (!goal || goal.isDeleted) {
+      if (!goal) {
         throw new Error("Meta no encontrada");
       }
       await assertUserCanWrite(ctx, goal, userId, "category", args.categoryId);
@@ -227,7 +228,7 @@ export const createBudgetRule = mutation({
       );
     }
     const budget = await ctx.db.get(budgetId);
-    if (!budget || budget.isDeleted) {
+    if (!budget) {
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
@@ -274,10 +275,10 @@ export const createBudgetRule = mutation({
       ...(monthKey !== undefined ? { monthKey } : {}),
       ...(args.monthOfYear !== undefined ? { monthOfYear: args.monthOfYear } : {}),
       isActive: true,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });
@@ -306,11 +307,11 @@ export const updateBudgetRule = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
         const rule = await ctx.db.get(args.ruleId);
-    if (!rule || rule.isDeleted) {
+    if (!rule) {
       throw new Error("Regla no encontrada");
     }
     const category = await ctx.db.get(rule.categoryId);
-    if (!category || category.isDeleted) {
+    if (!category) {
       throw new Error("Categoría no encontrada");
     }
     // PR — dedicated budgets: the user can write the rule if
@@ -409,7 +410,6 @@ export const updateBudgetRule = mutation({
             monthKey: pastKey,
             budgetId: rule.budgetId,
             isActive: true,
-            isDeleted: false,
             createdAt: now,
             updatedAt: now,
           });
@@ -424,6 +424,7 @@ export const updateBudgetRule = mutation({
       ...(args.isActive !== undefined ? { isActive: args.isActive } : {}),
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, rule.userId);
     return { ok: true };
   },
 });
@@ -435,7 +436,7 @@ export const archiveBudgetRule = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
         const rule = await ctx.db.get(args.ruleId);
-    if (!rule || rule.isDeleted) {
+    if (!rule) {
       throw new Error("Regla no encontrada");
     }
     await assertUserCanWrite(ctx, rule, userId, "category", rule.categoryId);
@@ -452,11 +453,8 @@ export const archiveBudgetRule = mutation({
       canWriteArchive = true;
     }
     void canWriteArchive;
-    await ctx.db.patch(args.ruleId, {
-      isDeleted: true,
-      isActive: false,
-      updatedAt: Date.now(),
-    });
+    await ctx.db.delete(args.ruleId);
+    await bumpWatermark(ctx, rule.userId);
     return { ok: true };
   },
 });
@@ -512,7 +510,7 @@ export const setBudgetForMonth = mutation({
       );
     }
     const budget = await ctx.db.get(budgetId);
-    if (!budget || budget.isDeleted) {
+    if (!budget) {
       throw new Error("Presupuesto no encontrado");
     }
 
@@ -528,7 +526,7 @@ export const setBudgetForMonth = mutation({
     // la categoria" and have the cell silently revert (the
     // optimistic catch handler only logs to console).
     const category = await ctx.db.get(args.categoryId);
-    if (!category || category.isDeleted) {
+    if (!category) {
       throw new Error("Categoria no encontrada");
     }
     await assertUserCanWrite(
@@ -563,6 +561,7 @@ export const setBudgetForMonth = mutation({
         updatedAt: now,
         ...(existing.budgetId === undefined ? { budgetId } : {}),
       });
+      await bumpWatermark(ctx, userId);
       return { ruleId: existing._id, created: false };
     }
 
@@ -575,10 +574,10 @@ export const setBudgetForMonth = mutation({
       monthKey: args.monthKey,
       budgetId,
       isActive: true,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
+    await bumpWatermark(ctx, userId);
     return { ruleId: newId, created: true };
   },
 });
@@ -632,18 +631,14 @@ export const archiveBudgetRuleFromMonth = mutation({
         validateMonthKeyShape(args.fromMonthKey);
 
     const rule = await ctx.db.get(args.ruleId);
-    if (!rule || rule.isDeleted) {
+    if (!rule) {
       throw new Error("Regla no encontrada");
     }
     await assertUserCanWrite(ctx, rule, userId, "category", rule.categoryId);
 
-    // one_month: already month-specific, just archive.
+    // one_month: already month-specific, just hard-delete.
     if (rule.kind === "one_month") {
-      await ctx.db.patch(args.ruleId, {
-        isDeleted: true,
-        isActive: false,
-        updatedAt: Date.now(),
-      });
+      await ctx.db.delete(args.ruleId);
       return { ok: true, detached: false };
     }
 
@@ -765,7 +760,6 @@ export const archiveBudgetRuleFromMonth = mutation({
         monthKey: pastMonthKey,
         budgetId: rule.budgetId,
         isActive: true,
-        isDeleted: false,
         createdAt: now,
         updatedAt: now,
       });
@@ -782,17 +776,13 @@ export const archiveBudgetRuleFromMonth = mutation({
       monthKey: args.fromMonthKey,
       budgetId: rule.budgetId,
       isActive: true,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
 
-    // Archive the original rule.
-    await ctx.db.patch(args.ruleId, {
-      isDeleted: true,
-      isActive: false,
-      updatedAt: now,
-    });
+    // Hard-delete the original rule.
+    await ctx.db.delete(args.ruleId);
+    await bumpWatermark(ctx, rule.userId);
 
     return {
       ok: true,
@@ -850,7 +840,7 @@ export const listBudgetRules = query({
     ]);
     const all = [...budgetScoped, ...legacyUnbudgeted];
     const owned = all
-      .filter((r) => !r.isDeleted)
+      
       // Owner + group rules, plus rules whose target category is
       // reachable from a visible account (the "grantee created
       // this rule on a shared-account category" case). Without
@@ -923,7 +913,7 @@ export const listBudgetRules = query({
       }
     }
     const shared = sharedRules
-      .filter((r) => !r.isDeleted)
+      
       .filter(
         (r) =>
           r.categoryId === undefined || accessibleCategoryIds.has(r.categoryId),
@@ -966,7 +956,7 @@ export const listGoalRulesForUser = query({
     if (!userId) return [];
     const all = await ctx.db.query("finance_budget_rules").take(MAX_SCOPED_QUERY_ROWS);
     return all
-      .filter((r) => !r.isDeleted && r.isActive)
+      .filter((r) => r.isActive)
       .filter((r) => r.userId === userId)
       .filter((r) => r.kind === "goal")
       .filter((r) => (args.pillar ? r.pillar === args.pillar : true))
@@ -985,7 +975,7 @@ export const getRuleById = query({
     const userId = await requireAuth(ctx);
     if (!userId) return null;
     const rule = await ctx.db.get(args.ruleId);
-    if (!rule || rule.isDeleted) return null;
+    if (!rule) return null;
     // Mirrors the `assertUserCanWrite` policy: a grantee who can
     // SEE the rule via the share contract can also load it (so the
     // edit form pre-fills). The owner / group / bilateral-grant

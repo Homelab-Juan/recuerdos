@@ -48,7 +48,6 @@ export type FinanceAccount = {
   currency: string;
   initialBalance: number;
   currentBalance: number;
-  isDeleted?: boolean;
   parentAccountId?: Id<'finance_accounts'>;
   creditLimit?: number;
   paymentDay?: number;

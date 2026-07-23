@@ -1,0 +1,380 @@
+import { eq, and, desc, isNull, sql } from 'drizzle-orm'
+import { getDb } from '@/lib/db/driver'
+import { financeTransactions, financeAccounts, financeAccountBalances, financeCategories } from '@/lib/db/schema'
+import type { Transaction, TransactionRow, TransactionKind } from '@/lib/types/finance'
+import type { TransactionId } from '@/lib/types/branded'
+import type { WriteResult } from '@/lib/repositories/types'
+import { generateId } from '@/lib/sync/idGenerator'
+import { enqueueWrite } from '@/lib/sync/queue'
+import { applyTransactionTriggers } from './triggers'
+
+async function loadCategoryIdMap(db: any): Promise<Map<string, string>> {
+  const rows = await db.select().from(financeCategories)
+  const map = new Map<string, string>()
+  for (const row of rows) {
+    const localId = String(row.id)
+    const convexId = row.convexId ?? localId
+    map.set(localId, convexId)
+  }
+  return map
+}
+
+function normalizeCategoryId(
+  categoryId: string | undefined,
+  map: Map<string, string>,
+): string | undefined {
+  if (!categoryId) return undefined
+  return map.get(categoryId) ?? categoryId
+}
+
+function movementForAccount(
+  amount: number,
+  kind: TransactionKind,
+  accountId: string,
+  lineAccountId: string,
+  toAccountId?: string,
+): number {
+  if (kind === 'transfer') {
+    if (lineAccountId === accountId) return -amount
+    if (toAccountId === accountId) return amount
+    return 0
+  }
+  if (lineAccountId !== accountId) return 0
+  if (kind === 'initial_balance' || kind === 'income') return amount
+  return -amount
+}
+
+function toTransactionRow(row: typeof financeTransactions.$inferSelect, categoryIdMap?: Map<string, string>): TransactionRow {
+  const id = (row.convexId ?? String(row.id)) as TransactionId
+  const categoryId = row.categoryId
+    ? (categoryIdMap?.get(row.categoryId) ?? row.categoryId)
+    : undefined
+  return {
+    id,
+    parentId: id,
+    isSplitChild: false,
+    occurredAt: row.occurredAt,
+    dayKey: row.dayKey,
+    accountId: row.accountId as TransactionRow['accountId'],
+    ...(row.toAccountId ? { toAccountId: row.toAccountId as TransactionRow['toAccountId'] } : {}),
+    amount: row.amount,
+    ...(categoryId ? { categoryId: categoryId as TransactionRow['categoryId'] } : {}),
+    kind: row.kind as TransactionRow['kind'],
+    ...(row.pillar ? { pillar: row.pillar as TransactionRow['pillar'] } : {}),
+    ...(row.name ? { name: row.name } : {}),
+    ...(row.storeId ? { storeId: row.storeId as TransactionRow['storeId'] } : {}),
+    ...(row.loanId ? { loanId: row.loanId as TransactionRow['loanId'] } : {}),
+    ...(row.savingId ? { savingId: row.savingId as TransactionRow['savingId'] } : {}),
+    ...(row.recurringId ? { recurringId: row.recurringId as TransactionRow['recurringId'] } : {}),
+    ...(row.splitGroupId ? { splitGroupId: row.splitGroupId } : {}),
+    ...(row.splitStatus ? { splitStatus: row.splitStatus as TransactionRow['splitStatus'] } : {}),
+    ...(row.goalAllocations ? { goalAllocations: row.goalAllocations as TransactionRow['goalAllocations'] } : {}),
+    ...(row.excludeFromBudget ? { excludeFromBudget: true } : {}),
+    ...(row.cycleAttributionStatus ? { cycleAttributionStatus: row.cycleAttributionStatus as TransactionRow['cycleAttributionStatus'] } : {}),
+    ...(row.transactionTime ? { transactionTime: row.transactionTime } : {}),
+  }
+}
+
+function drizzleRowToTransaction(row: typeof financeTransactions.$inferSelect): Transaction {
+  return {
+    userId: row.userId as Transaction['userId'],
+    accountId: row.accountId as Transaction['accountId'],
+    name: row.name ?? undefined,
+    amount: row.amount,
+    categoryId: row.categoryId as Transaction['categoryId'] ?? undefined,
+    kind: row.kind as Transaction['kind'],
+    toAccountId: row.toAccountId as Transaction['toAccountId'] ?? undefined,
+    loanId: row.loanId as Transaction['loanId'] ?? undefined,
+    loanAmortizationEventId: row.loanAmortizationEventId ?? undefined,
+    savingId: row.savingId as Transaction['savingId'] ?? undefined,
+    recurringId: row.recurringId as Transaction['recurringId'] ?? undefined,
+    storeId: row.storeId as Transaction['storeId'] ?? undefined,
+    splitGroupId: row.splitGroupId ?? undefined,
+    splitStatus: row.splitStatus as Transaction['splitStatus'] ?? undefined,
+    pillar: row.pillar as Transaction['pillar'] ?? undefined,
+    isSplit: row.isSplit ?? undefined,
+    goalAllocations: row.goalAllocations as Transaction['goalAllocations'] ?? undefined,
+    externalRef: row.externalRef ?? undefined,
+    participants: row.participants as Transaction['participants'] ?? undefined,
+    tags: row.tags as Transaction['tags'] ?? undefined,
+    receiptPath: row.receiptPath ?? undefined,
+    occurredAt: row.occurredAt,
+    dayKey: row.dayKey,
+    transactionTime: row.transactionTime ?? undefined,
+    source: row.source ?? undefined,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    excludeFromBudget: row.excludeFromBudget ?? undefined,
+    creditCardPaymentCreditAccountId: row.creditCardPaymentCreditAccountId as Transaction['creditCardPaymentCreditAccountId'] ?? undefined,
+    cycleAttributionStatus: row.cycleAttributionStatus as Transaction['cycleAttributionStatus'] ?? undefined,
+  }
+}
+
+async function list(
+  userId: string,
+  filters?: { dayKey?: string; monthKey?: string; accountId?: string },
+  limit: number = 100,
+): Promise<TransactionRow[]> {
+  const db = await getDb()
+  const [rows, categoryMap] = await Promise.all([
+    (async () => {
+      const conditions = [eq(financeTransactions.userId, userId)]
+
+      if (filters?.dayKey) {
+        conditions.push(eq(financeTransactions.dayKey, filters.dayKey))
+      }
+      if (filters?.monthKey) {
+        // dayKey is YYYY-MM-DD; monthKey is YYYY-MM. Match every
+        // transaction whose dayKey starts with the monthKey.
+        conditions.push(sql`${financeTransactions.dayKey} LIKE ${filters.monthKey + '%'}`)
+      }
+      if (filters?.accountId) {
+        conditions.push(eq(financeTransactions.accountId, filters.accountId))
+      }
+
+      return await db
+        .select()
+        .from(financeTransactions)
+        .where(and(...conditions))
+        .orderBy(desc(financeTransactions.occurredAt))
+        .limit(limit)
+    })(),
+    loadCategoryIdMap(db),
+  ])
+
+  return rows.map((row) => toTransactionRow(row, categoryMap))
+}
+
+async function getById(id: string): Promise<TransactionRow | null> {
+  const db = await getDb()
+  const [row, categoryMap] = await Promise.all([
+    db
+      .select()
+      .from(financeTransactions)
+      .where(eq(financeTransactions.convexId, id))
+      .get(),
+    loadCategoryIdMap(db),
+  ])
+
+  return row ? toTransactionRow(row, categoryMap) : null
+}
+
+async function create(data: Omit<Transaction, 'createdAt' | 'updatedAt'>): Promise<WriteResult<Transaction> & { id: string }> {
+  const db = await getDb()
+  const now = Date.now()
+  const recordId = generateId()
+
+  await db.insert(financeTransactions).values({
+    ...data as unknown as typeof financeTransactions.$inferInsert,
+    convexId: recordId,
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  const transaction: Transaction = { ...data, createdAt: now, updatedAt: now }
+  await applyTransactionTriggers(db, 'insert', transaction)
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'finance_transactions',
+    recordId,
+    payload: transaction as unknown as Record<string, unknown>,
+  })
+
+  return { data: transaction, id: recordId, queued: true }
+}
+
+async function update(
+  id: string,
+  data: Partial<Omit<Transaction, 'createdAt' | 'updatedAt'>>,
+): Promise<WriteResult<Transaction>> {
+  const db = await getDb()
+  const now = Date.now()
+
+  const existing = await db
+    .select()
+    .from(financeTransactions)
+    .where(eq(financeTransactions.convexId, id))
+    .get()
+
+  if (!existing) {
+    throw new Error(`Transaction not found: ${id}`)
+  }
+
+  const previousTransaction = drizzleRowToTransaction(existing)
+
+  await db
+    .update(financeTransactions)
+    .set({ ...data, updatedAt: now } as unknown as typeof financeTransactions.$inferInsert)
+    .where(eq(financeTransactions.convexId, id))
+
+  const newTransaction: Transaction = { ...previousTransaction, ...data, updatedAt: now }
+  await applyTransactionTriggers(db, 'update', newTransaction, previousTransaction)
+  await enqueueWrite({
+    operation: 'update',
+    tableName: 'finance_transactions',
+    recordId: existing.convexId ?? String(existing.id),
+    payload: newTransaction as unknown as Record<string, unknown>,
+  })
+
+  return { data: newTransaction, queued: true }
+}
+
+async function deleteTransaction(id: string): Promise<WriteResult<Transaction>> {
+  const db = await getDb()
+
+  const existing = await db
+    .select()
+    .from(financeTransactions)
+    .where(eq(financeTransactions.convexId, id))
+    .get()
+
+  if (!existing) {
+    throw new Error(`Transaction not found: ${id}`)
+  }
+
+  const previousTransaction = drizzleRowToTransaction(existing)
+
+  await db
+    .delete(financeTransactions)
+    .where(eq(financeTransactions.convexId, id))
+
+  await applyTransactionTriggers(db, 'delete', previousTransaction, previousTransaction)
+  await enqueueWrite({
+    operation: 'delete',
+    tableName: 'finance_transactions',
+    recordId: existing.convexId ?? String(existing.id),
+    payload: { id: existing.convexId ?? String(existing.id) },
+  })
+
+  return { data: previousTransaction, queued: true }
+}
+
+async function listPage(
+  userId: string,
+  options: { limit: number; offset?: number },
+): Promise<{ page: TransactionRow[]; isDone: boolean }> {
+  const db = await getDb()
+  const limit = options.limit
+  const offset = options.offset ?? 0
+
+  const rows = await db
+    .select()
+    .from(financeTransactions)
+    .where(eq(financeTransactions.userId, userId))
+    .orderBy(desc(financeTransactions.occurredAt))
+    .limit(limit + 1)
+    .offset(offset)
+
+  const isDone = rows.length <= limit
+  const pageRows = rows.slice(0, limit)
+
+  if (pageRows.length === 0) {
+    return { page: [], isDone: true }
+  }
+
+  const [enriched, categoryMap] = await Promise.all([
+    attachRunningBalances(db, userId, pageRows),
+    loadCategoryIdMap(db),
+  ])
+  const page = enriched.map((row) => {
+    const normalized = row.categoryId
+      ? (categoryMap.get(row.categoryId as string) ?? row.categoryId)
+      : row.categoryId
+    return { ...row, categoryId: normalized as TransactionRow['categoryId'] | undefined }
+  })
+  return { page, isDone }
+}
+
+async function attachRunningBalances(
+  db: any,
+  userId: string,
+  pageRows: (typeof financeTransactions.$inferSelect)[],
+): Promise<TransactionRow[]> {
+  if (pageRows.length === 0) return []
+
+  const accountIds = new Set<string>()
+  for (const row of pageRows) {
+    accountIds.add(row.accountId)
+    if (row.toAccountId) accountIds.add(row.toAccountId)
+  }
+
+  const balances = new Map<string, number>()
+  for (const acctId of accountIds) {
+    const account = await db
+      .select({ initialBalance: financeAccounts.initialBalance })
+      .from(financeAccounts)
+      .where(eq(financeAccounts.convexId, acctId))
+      .get()
+    const balRow = await db
+      .select({ movement: financeAccountBalances.movement })
+      .from(financeAccountBalances)
+      .where(eq(financeAccountBalances.accountId, acctId))
+      .get()
+    const initialBalance = account?.initialBalance ?? 0
+    const movement = balRow?.movement ?? 0
+    balances.set(acctId, initialBalance + movement)
+  }
+
+  const newestOccurredAt = pageRows[0].occurredAt
+  const newestId = pageRows[0].convexId ?? String(pageRows[0].id)
+
+  const newerRows = await db
+    .select()
+    .from(financeTransactions)
+    .where(and(
+      eq(financeTransactions.userId, userId),
+      sql`occurred_at > ${newestOccurredAt} OR (occurred_at = ${newestOccurredAt} AND (convex_id > ${newestId} OR (convex_id IS NULL AND id > ${pageRows[0].id})))`,
+    ))
+    .orderBy(desc(financeTransactions.occurredAt))
+
+  for (const row of newerRows) {
+    for (const acctId of accountIds) {
+      const movement = movementForAccount(
+        row.amount,
+        row.kind as TransactionKind,
+        acctId,
+        row.accountId,
+        row.toAccountId ?? undefined,
+      )
+      const current = balances.get(acctId) ?? 0
+      balances.set(acctId, current - movement)
+    }
+  }
+
+  const running = new Map(balances)
+  const enriched: TransactionRow[] = []
+
+  for (const row of pageRows) {
+    const txRow = toTransactionRow(row)
+    const acctId = row.accountId
+    const bal = running.get(acctId) ?? 0
+
+    enriched.push({ ...txRow, runningBalanceAfter: bal })
+
+    const movement = movementForAccount(
+      row.amount,
+      row.kind as TransactionKind,
+      acctId,
+      row.accountId,
+      row.toAccountId ?? undefined,
+    )
+    running.set(acctId, bal - movement)
+
+    if (row.kind === 'transfer' && row.toAccountId) {
+      const destAcct = row.toAccountId
+      const destBal = running.get(destAcct) ?? 0
+      const destMovement = movementForAccount(
+        row.amount,
+        row.kind as TransactionKind,
+        destAcct,
+        row.accountId,
+        row.toAccountId,
+      )
+      running.set(destAcct, destBal - destMovement)
+    }
+  }
+
+  return enriched
+}
+
+export const transactionRepository = { list, listPage, getById, create, update, deleteTransaction }

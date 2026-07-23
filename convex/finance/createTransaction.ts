@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import { mutation } from "./functions";
 import {
@@ -112,7 +113,7 @@ export const createTransaction = mutation({
       const splitEvents = existingSplit
         .map(coerceTransactionFromDoc)
         .filter((row): row is NonNullable<typeof row> => row !== null)
-        .filter((row) => !row.deletedAt);
+        ;
 
       const hasDraft = splitEvents.some((row) => row.splitStatus === "draft");
       const hasFinal = splitEvents.some((row) => row.splitStatus === "final");
@@ -158,7 +159,6 @@ export const createTransaction = mutation({
       occurredAt,
       dayKey: args.dayKey,
       source: args.source?.trim() || "manual",
-      deletedAt: undefined,
       createdAt: now,
       updatedAt: now,
     });
@@ -190,7 +190,7 @@ export const createTransaction = mutation({
       const latestRows = latestSplitDocs
         .map(coerceTransactionFromDoc)
         .filter((row): row is NonNullable<typeof row> => row !== null)
-        .filter((row) => !row.deletedAt);
+        ;
 
       if (latestRows.some((row) => row.splitStatus === "final")) throw new Error("El grupo split ya esta finalizado");
       if (typeof args.splitExpectedTotal !== "number") throw new Error("splitExpectedTotal es obligatorio al finalizar un split");
@@ -200,12 +200,12 @@ export const createTransaction = mutation({
       }
 
       for (const groupedDoc of latestSplitDocs) {
-        if (groupedDoc.deletedAt) continue;
         await ctx.db.patch(groupedDoc._id, { splitStatus: "final", updatedAt: now });
       }
     }
 
     await ctx.db.patch(account._id, { updatedAt: now });
+    await bumpWatermark(ctx, transactionUserId);
     console.log(`LOG  [finance] createTransaction_ok ${JSON.stringify({ eventId, dayKey: args.dayKey, kind: args.kind, amount: args.amount, userId: transactionUserId })}`);
     return { id: eventId };
   },

@@ -25,6 +25,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { mutation } from "./functions";
 import {
     batchLoadSplitItems,
@@ -66,7 +67,7 @@ async function loadParentOrThrow(
   transactionId: Id<"finance_transactions">,
 ): Promise<Doc<"finance_transactions">> {
   const parent = await ctx.db.get(transactionId);
-  if (!parent || parent.deletedAt) {
+  if (!parent) {
     throw new Error("Movimiento no encontrado");
   }
   return parent;
@@ -112,7 +113,6 @@ function checkEtag(
 }
 
 async function assertParentSplittable(parent: Doc<"finance_transactions">): Promise<void> {
-  if (parent.deletedAt) throw new Error("Movimiento no encontrado");
   if (!isAllowedKind(parent.kind as FinanceTransactionKind)) {
     throw new Error("Solo se pueden dividir gastos e ingresos");
   }
@@ -238,6 +238,7 @@ export const splitTransaction = mutation({
     });
 
     await applySplit(ctx, parent, args.items);
+    await bumpWatermark(ctx, parent.userId);
 
     return {
       ok: true as const,
@@ -300,6 +301,7 @@ export const updateSplitTransaction = mutation({
     });
 
     await applySplit(ctx, parent, args.items);
+    await bumpWatermark(ctx, parent.userId);
 
     return {
       ok: true as const,
@@ -364,20 +366,18 @@ export const unSplitTransaction = mutation({
       categoryId: restoreCategoryId,
       updatedAt: now,
     });
+    await bumpWatermark(ctx, parent.userId);
 
     return { ok: true as const, parentUpdatedAt: now };
   },
 });
 
-export const softDeleteSplitTransaction = mutation({
+export const deleteSplitTransaction = mutation({
   args: { transactionId: v.id("finance_transactions") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
 
     const parent = await loadParentOrThrow(ctx, args.transactionId);
-    if (parent.kind === "initial_balance") {
-      throw new Error("No se puede eliminar el saldo inicial, solo modificarlo");
-    }
 
     const accountAccess = parent.accountId
       ? await requireAccessibleAccount(ctx, userId, parent.accountId)
@@ -386,14 +386,14 @@ export const softDeleteSplitTransaction = mutation({
       throw new Error("Movimiento no encontrado");
     }
 
-    const now = Date.now();
     if (parent.isSplit === true) {
       const children = await loadExistingSplitItems(ctx, parent._id);
       for (const child of children) {
         await ctx.db.delete(child._id);
       }
     }
-    await ctx.db.patch(parent._id, { deletedAt: now, updatedAt: now });
+    await ctx.db.delete(parent._id);
+    await bumpWatermark(ctx, parent.userId);
     return { ok: true as const };
   },
 });

@@ -4,7 +4,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import schema from "../schema";
 
 const modules = import.meta.glob([
@@ -21,7 +21,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
       ctx.db.insert("finance_categories", {
         userId,
         name: "Vacaciones",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -34,7 +33,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -47,7 +45,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -61,7 +58,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         targetAmount: 1500,
         startDayKey: "2026-01-01",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -74,7 +70,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         targetAmount: 800,
         startDayKey: "2026-01-01",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -87,7 +82,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         kind: "goal",
         goalId: goalAId,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -100,7 +94,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         kind: "goal",
         goalId: goalBId,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -140,7 +133,7 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
     expect(tx?.goalAllocations).toHaveLength(2);
     // Sum of allocations = 30 (matches the transaction amount).
     const sum = (tx?.goalAllocations ?? []).reduce(
-      (s, a) => s + a.amount,
+      (s: number, a: any) => s + a.amount,
       0,
     );
     expect(sum).toBe(30);
@@ -156,7 +149,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Shared cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -169,7 +161,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -182,7 +173,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -195,7 +185,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         targetAmount: 1000,
         startDayKey: "2026-01-01",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -208,7 +197,6 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         kind: "goal",
         goalId,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -250,7 +238,7 @@ describe("transfer with mixed-sign goalAllocations (PR 6)", () => {
         goalAllocations: [{ ruleId: ruleId as Id<"finance_budget_rules">, amount: 100, order: 0 }],
       },
     );
-    const tx = await t.run(async (ctx) => ctx.db.get(id));
+    const tx = await t.run(async (ctx) => ctx.db.get(id)) as Doc<"finance_transactions"> | null;
     expect(tx).toBeTruthy();
     // The transaction is attributed to the owner (account.userId),
     // not the grantee.

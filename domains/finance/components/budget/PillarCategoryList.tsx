@@ -4,17 +4,12 @@ import { t } from '@/i18n';
 import { Body, Caption } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 
-import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
+import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { formatFinanceAmount } from '../../utils';
-import {
-  applyPillarListR,
-  getDrillInRows,
-  type PillarKind,
-} from './pillarListLogic';
+import { type DrillInRows, type PillarKind } from './pillarListLogic';
 import { PillarRowItem, PILLAR_COLORS } from './PillarRowItem';
 
 export type PillarCategoryListProps = {
-  tree: BudgetTree;
   pillar: PillarKind;
   /**
    * The drill-in path. Empty at the pillar root; otherwise
@@ -33,15 +28,11 @@ export type PillarCategoryListProps = {
    */
   pillarR: number;
   /**
-   * Per-leaf R overrides, computed by the parent via
-   * `computeRealizedForCategoryPillar` — the SAME function the
-   * bubble view uses. Applied to child rows only: real leaves
-   * (no children) use the override, self-aggregated leaves
-   * (own data + subcategories) use the engine's `node.realized`
-   * directly. The BASE row of a drill-in view bypasses this
-   * helper and uses the engine's R directly.
+   * Drill-in rows factory from the shared budget view data hook.
+   * It already applies the per-pillar R override to child rows,
+   * so the component does not duplicate that logic.
    */
-  leafROverrides: Record<string, number>;
+  getDrillInRows: (pillar: PillarKind, path: string[]) => DrillInRows;
   onBack: () => void;
   /**
    * Called with the LIST's pillar (not the node's classified
@@ -72,40 +63,20 @@ function pillarLabel(pillar: PillarKind): string {
 }
 
 export function PillarCategoryList({
-  tree,
   pillar,
   path,
   pillarR,
-  leafROverrides,
+  getDrillInRows,
   onBack,
   onRowPress,
 }: PillarCategoryListProps) {
   const { colors } = useTheme();
   const accent = PILLAR_COLORS[pillar];
 
-  // Filter the tree's nodes to this pillar's categories. For
-  // income/expense, use the engine's `incomeCategoryIds` /
-  // `expenseCategoryIds` sets — these include EVERY category
-  // that has at least one item of that pillar, even categories
-  // whose classified pillar is the other one (e.g. alquiler
-  // has a +50 income tx but is classified as expense because
-  // its most-recent tx is a -5 expense; the Ingresos list must
-  // still show alquiler with its income items). For
-  // savings/investment, filter by `n.pillar` (goals don't have
-  // the mixed-pillar issue). Same filtering logic as the
-  // bubble view's Ingresos popup uses `tree.incomeCategoryIds`.
-  const pillarCategoryIds =
-    pillar === 'income'
-      ? new Set(tree.incomeCategoryIds)
-      : pillar === 'expense'
-        ? new Set(tree.expenseCategoryIds)
-        : null;
-  const { base, children: rows } = getDrillInRows(
-    tree,
-    path,
-    pillar,
-    pillarCategoryIds ?? undefined,
-  );
+  // The shared hook owns the filter logic; it already applies
+  // the per-pillar R override to child rows so this component
+  // only renders what it receives.
+  const { base, children: rows } = getDrillInRows(pillar, path);
 
   // Header:
   // - At the pillar root: title = pillar label, R = pillar R,
@@ -173,25 +144,14 @@ export function PillarCategoryList({
               onPress={(n) => onRowPress(n, pillar, 'base')}
             />
           ) : null}
-          {rows.map((node) => {
-            // CHILD ROWS: real leaves use the per-pillar R
-            // override (so a mixed-pillar leaf like "alquiler"
-            // shows its income R in the Ingresos list, not its
-            // expense R); self-aggregated leaves (nodes with
-            // children) skip the override and use the engine's
-            // R directly. See `applyPillarListR` for the full
-            // rule. Tapping drills in (if has children) or opens
-            // the single-category popup (if a real leaf).
-            const displayNode = applyPillarListR(node, leafROverrides);
-            return (
-              <PillarRowItem
-                key={node.categoryId}
-                node={displayNode}
-                accentColor={accent}
-                onPress={(n) => onRowPress(n, pillar, 'child')}
-              />
-            );
-          })}
+          {rows.map((node) => (
+            <PillarRowItem
+              key={node.categoryId}
+              node={node}
+              accentColor={accent}
+              onPress={(n) => onRowPress(n, pillar, 'child')}
+            />
+          ))}
         </View>
       )}
     </View>

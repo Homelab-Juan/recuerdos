@@ -10,6 +10,7 @@ import {
   INJECTION_CYCLE_LENGTH,
   MAX_TRACKER_EVENT_ROWS,
 } from "../shared/constants";
+import { bumpWatermark } from "../sync/watermark";
 
 export const updateEntryDayKey = mutation({
   args: {
@@ -75,6 +76,7 @@ export const updateEntryDayKey = mutation({
           updatedAt: now,
         });
       }
+      await bumpWatermark(ctx, userId);
       return;
     }
 
@@ -119,10 +121,12 @@ export const updateEntryDayKey = mutation({
         cycleDay: nextCycleDay,
         cycleLength,
       });
+      await bumpWatermark(ctx, userId);
       return;
     }
 
     await ctx.db.patch(eventId, patchBase);
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -158,6 +162,7 @@ export const deleteHistoryEntry = mutation({
       updatedAt: now,
     });
 
+    await bumpWatermark(ctx, userId);
     return { deleted: true, cascade: isInjection };
   },
 });

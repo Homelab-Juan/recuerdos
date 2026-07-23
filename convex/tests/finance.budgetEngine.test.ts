@@ -27,7 +27,6 @@ async function setup(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Alquiler",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -40,7 +39,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -53,7 +51,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -62,7 +59,6 @@ async function setup(
     const id = await ctx.db.insert("finance_budgets", {
       userId,
       name: "Test budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -110,7 +106,6 @@ describe("presupuesto engine (PR 3)", () => {
         amount: 450,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -140,7 +135,7 @@ describe("presupuesto engine (PR 3)", () => {
         scope: "personal",
       });
 
-    const row = result.rows.find((r) => r.pillar === "expense" && !r.isContainer);
+    const row = result.rows.find((r: any) => r.pillar === "expense" && !r.isContainer);
     expect(row).toBeTruthy();
     expect(row!.planned).toBe(450);
     expect(row!.realized).toBe(-200); // expenses are negative
@@ -161,7 +156,6 @@ describe("presupuesto engine (PR 3)", () => {
         startDayKey: "2026-01-01",
         estimatedGoalDayKey: "2026-12-01",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -175,7 +169,6 @@ describe("presupuesto engine (PR 3)", () => {
         kind: "goal",
         goalId,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -192,7 +185,6 @@ describe("presupuesto engine (PR 3)", () => {
         kind: "goal",
         goalId,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -228,10 +220,10 @@ describe("presupuesto engine (PR 3)", () => {
     // We expect the savings container + two goal rows. The first rule
     // should show realized=100, the second realized=-30.
     const goalRows = result.rows.filter(
-      (r) => r.pillar === "savings" && !r.isContainer,
+      (r: any) => r.pillar === "savings" && !r.isContainer,
     );
     expect(goalRows).toHaveLength(2);
-    const sum = goalRows.reduce((s, r) => s + r.realized, 0);
+    const sum = goalRows.reduce((s: number, r: any) => s + r.realized, 0);
     expect(sum).toBe(70);
   });
 
@@ -241,14 +233,13 @@ describe("presupuesto engine (PR 3)", () => {
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     // PR — dedicated budgets: grant the grantee an active budget.
     await t.run(async (ctx) => {
-      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", createdAt: 0, updatedAt: 0 });
       await ctx.db.patch(granteeId, { activeBudgetId: gb });
     });
     const categoryId = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Shared cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -261,7 +252,6 @@ describe("presupuesto engine (PR 3)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -285,7 +275,6 @@ describe("presupuesto engine (PR 3)", () => {
         amount: 200,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -299,7 +288,7 @@ describe("presupuesto engine (PR 3)", () => {
       });
 
     const sharedRow = result.rows.find(
-      (r) => r.pillar === "expense" && !r.isContainer && r.isShared,
+      (r: any) => r.pillar === "expense" && !r.isContainer && r.isShared,
     );
     expect(sharedRow).toBeTruthy();
     expect(sharedRow!.ownerId).toBe(ownerId);
@@ -326,7 +315,7 @@ describe("presupuesto engine (PR 3)", () => {
         scope: "personal",
       });
     const juneRow = june.rows.find(
-      (r) => r.pillar === "expense" && !r.isContainer,
+      (r: any) => r.pillar === "expense" && !r.isContainer,
     );
     expect(juneRow?.planned).toBe(80);
 
@@ -337,7 +326,7 @@ describe("presupuesto engine (PR 3)", () => {
         scope: "personal",
       });
     const julyExpenseRows = july.rows.filter(
-      (r) => r.pillar === "expense" && !r.isContainer,
+      (r: any) => r.pillar === "expense" && !r.isContainer,
     );
     expect(julyExpenseRows).toHaveLength(0);
   });
@@ -350,7 +339,6 @@ describe("presupuesto engine (PR 3)", () => {
       ctx.db.insert("finance_categories", {
         userId,
         name: "Coche",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -360,7 +348,6 @@ describe("presupuesto engine (PR 3)", () => {
         userId,
         name: "Gasolina",
         parentIds: [parentId],
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -370,7 +357,6 @@ describe("presupuesto engine (PR 3)", () => {
         userId,
         name: "ITV",
         parentIds: [parentId],
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -418,7 +404,7 @@ describe("presupuesto engine (PR 3)", () => {
       });
 
     const parentRow = view.rows.find(
-      (r) => r.isContainer && r.categoryId === parentId,
+      (r: any) => r.isContainer && r.categoryId === parentId,
     );
     expect(parentRow).toBeTruthy();
     expect(parentRow?.name).toBe("Coche");
@@ -445,7 +431,7 @@ describe("getPillarBubbleView — shared scope dedup", () => {
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     // PR — dedicated budgets: grant the grantee an active budget.
     await t.run(async (ctx) => {
-      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", createdAt: 0, updatedAt: 0 });
       await ctx.db.patch(granteeId, { activeBudgetId: gb });
     });
     const accountId = await t.run(async (ctx) =>
@@ -456,7 +442,6 @@ describe("getPillarBubbleView — shared scope dedup", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -465,7 +450,6 @@ describe("getPillarBubbleView — shared scope dedup", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Ingresos",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -476,7 +460,6 @@ describe("getPillarBubbleView — shared scope dedup", () => {
         name: "Nómina J",
         parentId: parentCategoryId,
         parentIds: [parentCategoryId],
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -507,7 +490,6 @@ describe("getPillarBubbleView — shared scope dedup", () => {
         amount: 3100,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -524,7 +506,7 @@ describe("getPillarBubbleView — shared scope dedup", () => {
     // emit 3 rows and add 3100 × 3 = 9300 to income.planned. The
     // fix dedupes by `_id` so exactly one row is emitted.
     const nominaRows = view.rows.filter(
-      (r) => !r.isContainer && r.pillar === "income" && r.categoryId === childCategoryId,
+      (r: any) => !r.isContainer && r.pillar === "income" && r.categoryId === childCategoryId,
     );
     expect(nominaRows).toHaveLength(1);
     expect(nominaRows[0]?.planned).toBe(3100);

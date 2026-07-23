@@ -3,8 +3,9 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { toDayKey } from "../shared/dateUtils";
-import { expectedOccurrencesInMonth } from "./budgetEngine";
+import { expectedOccurrencesInMonth, getMonthlyAmount, type RecurringFrequency } from "./budgetMath";
 import { monthsInYear } from "./monthKeys";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedAccess";
@@ -25,7 +26,7 @@ const RECURRING_FREQUENCIES = [
 ] as const;
 const RECURRING_FREQUENCY_SET = new Set<string>(RECURRING_FREQUENCIES);
 
-export type RecurringFrequency = (typeof RECURRING_FREQUENCIES)[number];
+export { getMonthlyAmount, type RecurringFrequency } from "./budgetMath";
 
 export function getLastDayOfMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -138,25 +139,6 @@ export type UpcomingRecurringEntry = {
   nextDayKey: string;
 };
 
-export function getMonthlyAmount(r: { frequency: RecurringFrequency; amount: number; interval?: number }): number {
-  switch (r.frequency) {
-    case "daily":
-      return r.amount * 30.44;
-    case "weekly":
-      return r.amount * 4.33;
-    case "semiMonthly":
-      return r.amount * 2;
-    case "monthly":
-      return r.amount;
-    case "intervalMonths":
-      return r.amount / (r.interval ?? 1);
-    case "yearly":
-      return r.amount / 12;
-    case "intervalYears":
-      return r.amount / ((r.interval ?? 1) * 12);
-  }
-}
-
 function validateFrequencyArgs(
   frequency: RecurringFrequency,
   dayOfMonth: number,
@@ -204,7 +186,7 @@ async function requireOwnedRecurring(
   recurringId: Id<"finance_recurring">,
 ): Promise<Doc<"finance_recurring">> {
   const recurring = await ctx.db.get(recurringId);
-  if (!recurring || recurring.isDeleted) {
+  if (!recurring) {
     throw new ConvexError({ code: "not_found" });
   }
   if (recurring.userId === userId) return recurring;
@@ -265,7 +247,7 @@ export async function getFinanceRecurring(
     existingSharedSnapshots ?? loadSharedFinanceSnapshots(ctx, userId, normalizedScope),
     ctx.db
       .query("finance_recurring")
-      .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+      .withIndex("by_userId", (q) => q.eq("userId", userId))
       .take(MAX_SCOPED_QUERY_ROWS),
     (async () => {
       if (accountsForFallback.length === 0) return [];
@@ -273,8 +255,7 @@ export async function getFinanceRecurring(
         accountsForFallback.map((accountId) =>
           ctx.db
             .query("finance_recurring")
-            .withIndex("by_accountId_isDeleted", (q) =>
-              q.eq("accountId", accountId).eq("isDeleted", false),
+            .withIndex("by_accountId", (q) => q.eq("accountId", accountId),
             )
             .take(MAX_SCOPED_QUERY_ROWS),
         ),
@@ -306,8 +287,7 @@ async function loadOwnedAccountIds(
 ): Promise<Id<"finance_accounts">[]> {
   const accounts = await ctx.db
     .query("finance_accounts")
-    .withIndex("by_userId_isDeleted", (q) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q) => q.eq("userId", userId),
     )
     .take(MAX_SCOPED_QUERY_ROWS);
   return accounts.map((a) => a._id);
@@ -367,7 +347,7 @@ export const createRecurring = mutation({
 
     if (existingRule) {
       // Rule exists — link to it if it's active and matches pillar.
-      if (existingRule.isActive && existingRule.pillar === pillar && !existingRule.isDeleted) {
+      if (existingRule.isActive && existingRule.pillar === pillar ) {
         budgetRuleId = existingRule._id;
       }
     } else if (budgetId) {
@@ -382,7 +362,6 @@ export const createRecurring = mutation({
         frequency: args.frequency,
         monthOfYear: args.monthOfYear,
         isActive: true,
-        isDeleted: false,
         createdAt: now,
         updatedAt: now,
       });
@@ -406,11 +385,11 @@ export const createRecurring = mutation({
       monthOfYear: args.monthOfYear,
       hour: args.hour,
       isActive: true,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
 
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });
@@ -472,7 +451,7 @@ export const updateRecurring = mutation({
     // Sync the linked budget rule if amount, frequency, category, or monthOfYear changed.
     if (recurring.budgetRuleId) {
       const rule = await ctx.db.get(recurring.budgetRuleId);
-      if (rule && rule.isActive && !rule.isDeleted) {
+      if (rule && rule.isActive ) {
         const amountChanged = args.amount !== undefined && args.amount !== recurring.amount;
         const frequencyChanged = args.frequency !== undefined && args.frequency !== recurring.frequency;
         const categoryChanged = args.categoryId !== undefined && args.categoryId !== recurring.categoryId;
@@ -508,6 +487,7 @@ export const updateRecurring = mutation({
       updatedAt: now,
     });
 
+    await bumpWatermark(ctx, recurring.userId);
     return { ok: true };
   },
 });
@@ -524,24 +504,13 @@ export const deleteRecurring = mutation({
       throw new Error("No se puede eliminar un pago recurrente vinculado a un prestamo");
     }
 
-    const now = Date.now();
-
     // Delete the linked budget rule if it exists.
     if (recurring.budgetRuleId) {
-      const rule = await ctx.db.get(recurring.budgetRuleId);
-      if (rule && !rule.isDeleted) {
-        await ctx.db.patch(recurring.budgetRuleId, {
-          isDeleted: true,
-          isActive: false,
-          updatedAt: now,
-        });
-      }
+      await ctx.db.delete(recurring.budgetRuleId);
     }
 
-    await ctx.db.patch(recurring._id, {
-      isDeleted: true,
-      updatedAt: now,
-    });
+    await ctx.db.delete(recurring._id);
+    await bumpWatermark(ctx, recurring.userId);
 
     return { ok: true };
   },
@@ -570,7 +539,7 @@ export const listRecurring = query({
     }
 
     const rows = recurring
-      .filter((r) => !r.isDeleted && r.kind !== "billing_cycle")
+      .filter((r) => r.kind !== "billing_cycle")
       .map((r) => {
         const data = readRecurringData(r);
         const actualAmount = recurringTxById?.get(r._id);
@@ -643,7 +612,7 @@ export const getRecurringYearProjection = query({
     const yearTotalByCategory: Record<string, number> = {};
 
     for (const r of recurrings) {
-      if (r.isDeleted || !r.isActive) continue;
+      if (!r.isActive) continue;
       // Loan-attached recurrings are excluded from the
       // engine's "pending" projection (see `budgetTree.ts`).
       // Mirror the same exclusion here.
@@ -844,7 +813,7 @@ export const getUpcomingRecurring = query({
     const sharedSnapshots = await loadSharedFinanceSnapshots(ctx, userId, normalizeScopeArgs(scopeArgs));
     const recurrings = await getFinanceRecurring(ctx, userId, scopeArgs, sharedSnapshots);
 
-    const active = recurrings.filter((r) => !r.isDeleted && r.isActive && r.kind !== "billing_cycle");
+    const active = recurrings.filter((r) => r.isActive && r.kind !== "billing_cycle");
     const activeIds = new Set(active.map((r) => r._id));
     if (activeIds.size === 0) {
       return { upcoming: [] };
@@ -894,7 +863,7 @@ export const getUpcomingRecurring = query({
     for (const tx of [...ownTxs, ...sharedTxs]) {
       if (seenTxIds.has(tx._id)) continue;
       seenTxIds.add(tx._id);
-      if (tx.deletedAt !== undefined || !tx.recurringId || !tx.dayKey) continue;
+      if (false || !tx.recurringId || !tx.dayKey) continue;
       if (!activeIds.has(tx.recurringId)) continue;
       existingKeys.add(`${tx.recurringId}:${tx.dayKey}`);
       coveredMonths.add(`${tx.recurringId}:${tx.dayKey.slice(0, 7)}`);

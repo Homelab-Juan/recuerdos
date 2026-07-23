@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { requireAuth, requireHealthEventOwner } from "../authHelpers";
 import { toDayKey } from "../shared/dateUtils";
+import { bumpWatermark } from "../sync/watermark";
 import {
   eventIsMeasurements,
   eventIsHealthMeasurement,
@@ -55,6 +56,7 @@ export const logMeasurements = mutation({
     });
 
     await ctx.db.patch(tracker._id, { lastEventAt: now });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -91,6 +93,7 @@ export const createHealthMeasurement = mutation({
     });
 
     await ctx.db.patch(tracker._id, { lastEventAt: occurredAt, enabled: true });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -121,6 +124,7 @@ export const updateMeasurementEntry = mutation({
       },
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -152,6 +156,7 @@ export const updateHealthMeasurement = mutation({
       },
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -172,6 +177,7 @@ export const deleteHealthMeasurement = mutation({
       updatedAt: Date.now(),
     });
 
+    await bumpWatermark(ctx, userId);
     return { deleted: true };
   },
 });

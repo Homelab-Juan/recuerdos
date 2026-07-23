@@ -4,6 +4,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 
 const DEFAULT_GOAL_UNIT = "€";
 const MAX_GOALS = 200;
@@ -203,7 +204,7 @@ export const createGoal = mutation({
       : undefined;
 
     const now = Date.now();
-    return await ctx.db.insert("trackerGoals", {
+    const id = await ctx.db.insert("trackerGoals", {
       userId,
       title,
       metricKey,
@@ -218,6 +219,9 @@ export const createGoal = mutation({
       createdAt: now,
       updatedAt: now,
     });
+
+    await bumpWatermark(ctx, userId);
+    return id;
   },
 });
 
@@ -260,6 +264,7 @@ export const updateGoal = mutation({
     if (args.active !== undefined) updates.active = args.active;
 
     await ctx.db.patch(args.goalId, updates);
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -275,6 +280,7 @@ export const deleteGoal = mutation({
       active: false,
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -287,5 +293,6 @@ export const hardDeleteGoal = mutation({
     await requireGoalOwnership(ctx, args.goalId, userId);
 
     await ctx.db.delete(args.goalId);
+    await bumpWatermark(ctx, userId);
   },
 });

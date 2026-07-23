@@ -7,12 +7,10 @@ Object.defineProperty(global, '__DEV__', {
   writable: true,
 });
 
-vi.mock('react-native-mmkv', () => ({
-  MMKV: vi.fn().mockImplementation(() => ({
-    getString: vi.fn(),
-    set: vi.fn(),
-    delete: vi.fn(),
-  })),
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: vi.fn().mockResolvedValue(null),
+  setItemAsync: vi.fn().mockResolvedValue(undefined),
+  deleteItemAsync: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('expo-clipboard', () => ({
@@ -23,3 +21,16 @@ vi.mock('expo-linking', () => ({
   canOpenURL: vi.fn().mockResolvedValue(true),
   openURL: vi.fn().mockResolvedValue(undefined),
 }));
+
+vi.mock('react-native-quick-crypto', () => {
+  const crypto = require('node:crypto');
+  return {
+    default: {
+      getRandomValues: (arr: Uint8Array) => crypto.randomFillSync(arr),
+      pbkdf2Sync: crypto.pbkdf2Sync,
+      createCipheriv: crypto.createCipheriv,
+      createDecipheriv: crypto.createDecipheriv,
+    },
+    Buffer,
+  };
+});

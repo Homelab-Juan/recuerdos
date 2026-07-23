@@ -4,7 +4,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { getFinanceCategories } from "../finance/categories";
 import schema from "../schema";
 
@@ -29,7 +29,6 @@ async function createTestContext() {
       parentIds: undefined,
       color: undefined,
       icon: undefined,
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     });
@@ -68,7 +67,7 @@ describe("createCategory: grantee can create subcategory under shared parent", (
     expect(result.id).toBeDefined();
 
     // Verify the subcategory was created with the correct parent
-    const subcategory = await t.run(async (ctx) => ctx.db.get(result.id));
+    const subcategory = await t.run(async (ctx) => ctx.db.get(result.id)) as Doc<"finance_categories"> | null;
     expect(subcategory).not.toBeNull();
     expect(subcategory?.name).toBe("Subcategory by grantee");
     expect(subcategory?.parentIds).toEqual([parentCategory]);
@@ -119,8 +118,8 @@ describe("createCategory: grantee can create subcategory under shared parent", (
     expect(level1.id).toBeDefined();
     expect(level2.id).toBeDefined();
 
-    const cat1 = await t.run(async (ctx) => ctx.db.get(level1.id));
-    const cat2 = await t.run(async (ctx) => ctx.db.get(level2.id));
+    const cat1 = await t.run(async (ctx) => ctx.db.get(level1.id)) as Doc<"finance_categories"> | null;
+    const cat2 = await t.run(async (ctx) => ctx.db.get(level2.id)) as Doc<"finance_categories"> | null;
 
     expect(cat1?.parentIds).toEqual([parentCategory]);
     expect(cat2?.parentIds).toEqual([level1.id]);
@@ -151,7 +150,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -189,7 +187,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -202,7 +199,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [level1Id],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 3,
         updatedAt: 3,
       });
@@ -229,7 +225,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: undefined,
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       });
@@ -243,7 +238,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [privateCategoryId],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -279,7 +273,6 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -321,10 +314,15 @@ describe("getFinanceCategories: owner sees grantee's subcategories (descendant e
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: true,
         createdAt: 1,
         updatedAt: 2,
       });
+    });
+
+    // Hard-delete the subcategory; it should no longer appear via
+    // descendant expansion now that soft-deletes have been removed.
+    await t.run(async (ctx) => {
+      await ctx.db.delete(deletedSubId);
     });
 
     const result = await t.run(async (ctx) =>
@@ -361,7 +359,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -398,7 +395,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -433,7 +429,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });
@@ -446,7 +441,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
         parentIds: [level1Id],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 3,
         updatedAt: 3,
       });
@@ -506,7 +500,6 @@ describe("getFinanceCategories: grantee sees their own subcategories under share
         parentIds: [parentCategory],
         color: undefined,
         icon: undefined,
-        isDeleted: false,
         createdAt: 2,
         updatedAt: 2,
       });

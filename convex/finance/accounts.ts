@@ -7,6 +7,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { openBillingCycle } from "./cycleOpen";
 import { mutation } from "./functions";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
@@ -61,7 +62,6 @@ async function createInitialTransaction(
     occurredAt,
     dayKey,
     source: "initial_balance",
-    deletedAt: undefined,
     createdAt: now,
     updatedAt: now,
   });
@@ -128,7 +128,7 @@ export async function getFinanceAccounts(
       existingSharedAccountIds.map((id) => ctx.db.get(id)),
     );
     const ownedRows = await getOwnedAccounts(ctx, userId);
-    return dedupeById([...ownedRows, ...sharedAccounts.filter((a): a is Doc<"finance_accounts"> => a !== null && !a.isDeleted)]);
+    return dedupeById([...ownedRows, ...sharedAccounts.filter((a): a is Doc<"finance_accounts"> => a !== null )]);
   }
 
   if (normalizedScope.scope === "shared") {
@@ -152,7 +152,7 @@ async function getOwnedAccounts(
 ): Promise<Doc<"finance_accounts">[]> {
   return await ctx.db
     .query("finance_accounts")
-    .withIndex("by_userId_isDeleted", (q) => q.eq("userId", userId).eq("isDeleted", false))
+    .withIndex("by_userId", (q) => q.eq("userId", userId))
     .take(MAX_SCOPED_QUERY_ROWS);
 }
 
@@ -225,7 +225,6 @@ export const createAccount = mutation({
       currency: args.currency?.trim() || "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
       parentAccountId: args.parentAccountId,
@@ -267,6 +266,7 @@ export const createAccount = mutation({
       }
     }
 
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });
@@ -277,7 +277,6 @@ export const updateAccount = mutation({
     name: v.optional(v.string()),
     type: v.optional(v.union(v.literal("checking"), v.literal("savings"), v.literal("investment"), v.literal("credit"))),
     currency: v.optional(v.string()),
-    archived: v.optional(v.boolean()),
     parentAccountId: v.optional(v.id("finance_accounts")),
     creditLimit: v.optional(v.number()),
     paymentDay: v.optional(v.number()),
@@ -339,7 +338,6 @@ export const updateAccount = mutation({
       name: nextName,
       type: nextType,
       currency: nextCurrency,
-      isDeleted: args.archived ?? false ? true : account.isDeleted,
       updatedAt: Date.now(),
       parentAccountId: nextParentAccountId,
       creditLimit: nextCreditLimit,
@@ -351,6 +349,7 @@ export const updateAccount = mutation({
       timezone: nextTimezone,
     });
 
+    await bumpWatermark(ctx, account.userId);
     return { ok: true };
   },
 });
@@ -363,12 +362,20 @@ export const deleteAccount = mutation({
     const userId = await requireAuth(ctx);
     const { account } = await requireAccessibleAccount(ctx, userId, args.accountId);
 
-    const now = Date.now();
+    // Only the owner can delete an account.
+    if (account.userId !== userId) {
+      throw new ConvexError({ code: "not_found" });
+    }
 
-    await ctx.db.patch(account._id, {
-      isDeleted: true,
-      updatedAt: now,
-    });
+    // Cascade delete: balance ledger entries, then transactions (with
+    // their split items), then the account itself.
+    const balanceLedger = await ctx.db
+      .query("finance_account_balances")
+      .withIndex("by_account", (q) => q.eq("accountId", args.accountId))
+      .unique();
+    if (balanceLedger) {
+      await ctx.db.delete(balanceLedger._id);
+    }
 
     const transactions = await ctx.db
       .query("finance_transactions")
@@ -376,10 +383,19 @@ export const deleteAccount = mutation({
       .collect();
 
     for (const tx of transactions) {
-      if (!tx.deletedAt) {
-        await ctx.db.patch(tx._id, { deletedAt: now, updatedAt: now });
+      // Hard-delete split items first.
+      const splitItems = await ctx.db
+        .query("finance_split_items")
+        .withIndex("by_transaction_order", (q) => q.eq("transactionId", tx._id))
+        .collect();
+      for (const item of splitItems) {
+        await ctx.db.delete(item._id);
       }
+      await ctx.db.delete(tx._id);
     }
+
+    await ctx.db.delete(account._id);
+    await bumpWatermark(ctx, account.userId);
 
     return { ok: true };
   },

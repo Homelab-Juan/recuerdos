@@ -3,6 +3,7 @@ import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { bumpWatermark } from "../sync/watermark";
 import {
     createGrant,
     deleteGrant,
@@ -54,14 +55,12 @@ async function assertOwnsResource(
   resourceId: string,
 ): Promise<void> {
   let ownerOfEntity: Id<"users"> | null = null;
-  let isDeleted = false;
 
   switch (resourceType) {
     case "account": {
       const doc = await ctx.db.get(resourceId as Id<"finance_accounts">);
       if (doc) {
         ownerOfEntity = doc.userId;
-        isDeleted = doc.isDeleted;
       }
       break;
     }
@@ -69,7 +68,6 @@ async function assertOwnsResource(
       const doc = await ctx.db.get(resourceId as Id<"finance_categories">);
       if (doc) {
         ownerOfEntity = doc.userId;
-        isDeleted = doc.isDeleted;
       }
       break;
     }
@@ -77,7 +75,6 @@ async function assertOwnsResource(
       const doc = await ctx.db.get(resourceId as Id<"finance_stores">);
       if (doc) {
         ownerOfEntity = doc.userId;
-        isDeleted = doc.isDeleted;
       }
       break;
     }
@@ -85,13 +82,12 @@ async function assertOwnsResource(
       const doc = await ctx.db.get(resourceId as Id<"finance_budgets">);
       if (doc) {
         ownerOfEntity = doc.userId;
-        isDeleted = doc.isDeleted;
       }
       break;
     }
   }
 
-  if (!ownerOfEntity || isDeleted || ownerOfEntity !== ownerId) {
+  if (!ownerOfEntity || ownerOfEntity !== ownerId) {
     throw new ConvexError({ code: "no_access" });
   }
 }
@@ -128,11 +124,13 @@ export const createShareGrant = mutation({
       resourceId: args.resourceId,
     };
 
-    return await createGrant(ctx, {
+    const grant = await createGrant(ctx, {
       ownerId,
       granteeId: args.granteeId,
       resource,
     });
+    await bumpWatermark(ctx, ownerId);
+    return grant;
   },
 });
 
@@ -149,6 +147,7 @@ export const revokeShareGrant = mutation({
       throw new ConvexError({ code: "no_access" });
     }
     await deleteGrant(ctx, args.grantId);
+    await bumpWatermark(ctx, grant.ownerId);
     return { revoked: true };
   },
 });

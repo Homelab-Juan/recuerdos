@@ -29,7 +29,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -38,7 +37,6 @@ async function setup(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Gasolina",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -88,7 +86,6 @@ describe("getRecurringYearProjection", () => {
         dayOfMonth: 15,
         hour: 9,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -130,8 +127,8 @@ describe("getRecurringYearProjection", () => {
       categoryId,
       amount: 100,
       dayOfMonth: 1,
-      isDeleted: false,
-    });
+      isActive: true,
+      });
     const withDeleted = await runMonthlyProjectionWithDeleted(t, {
       userId,
       accountId,
@@ -162,7 +159,6 @@ describe("getRecurringYearProjection", () => {
         firstInstallment: 100,
         firstInstallmentDayKey: "2024-01-15",
         remainingPrincipal: 1000,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -185,7 +181,6 @@ describe("getRecurringYearProjection", () => {
         dayOfMonth: 15,
         hour: 9,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -211,7 +206,7 @@ async function runMonthlyProjection(
     categoryId: Id<"finance_categories">;
     amount: number;
     dayOfMonth: number;
-    isDeleted: boolean;
+    isActive: boolean;
   },
 ) {
   await t.run(async (ctx) =>
@@ -225,8 +220,7 @@ async function runMonthlyProjection(
       frequency: "monthly",
       dayOfMonth: args.dayOfMonth,
       hour: 9,
-      isActive: true,
-      isDeleted: args.isDeleted,
+      isActive: args.isActive,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -259,7 +253,6 @@ async function runMonthlyProjectionWithDeleted(
       dayOfMonth: 1,
       hour: 9,
       isActive: true,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -275,8 +268,7 @@ async function runMonthlyProjectionWithDeleted(
       frequency: "monthly",
       dayOfMonth: 1,
       hour: 9,
-      isActive: true,
-      isDeleted: true,
+      isActive: false,
       createdAt: 0,
       updatedAt: 0,
     }),

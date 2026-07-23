@@ -11,6 +11,7 @@ import {
     workoutHeartRateDataValidator,
 } from "./shared/workoutData";
 import { ensureTracker } from "./shared/trackerUtils";
+import { bumpWatermark } from "./sync/watermark";
 
 type ParsedPayload = {
   secret: string;
@@ -499,6 +500,8 @@ export const ingestHealthPayloadInternal = internalMutation({
     await ctx.db.patch(stepsTrackerId, { lastEventAt: now });
     await ctx.db.patch(caloriesTrackerId, { lastEventAt: now });
 
+    await bumpWatermark(ctx, userId);
+
     await ctx.db.insert("ingestion_logs", {
       userId,
       requestHash: args.requestHash,
@@ -783,6 +786,8 @@ export const ingestWorkoutPayloadInternal = internalMutation({
     }
 
     await ctx.db.patch(secretDoc._id, { lastUsedAt: now });
+
+    await bumpWatermark(ctx, userId);
 
     await ctx.db.insert("ingestion_logs", {
       userId,

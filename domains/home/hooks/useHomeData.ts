@@ -1,27 +1,10 @@
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import { useActivityOverview } from '@/domains/activity';
 import { t } from '@/i18n';
-import { api } from '@/lib/convex/queries';
-import { getItem } from '@/lib/mmkv';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { useCurrentUserId } from '@/lib/auth';
+import { dashboardRepository, type FinanceDashboard } from '@/lib/repositories/finance/dashboardRepository';
 import { getTodayKey } from '@/shared/utils/dateUtils';
-import { useMemo } from 'react';
-
-type FinanceScope = 'personal' | 'group' | 'all' | 'shared';
-type FinanceScopeQueryParams = { scope: FinanceScope };
-
-const FINANCE_SCOPE_STORAGE_KEY = 'finance.scope';
-const DEFAULT_SCOPE_PARAMS: FinanceScopeQueryParams = { scope: 'personal' };
-
-function readFinanceScopeParams(): FinanceScopeQueryParams {
-  const stored = getItem<{ scope?: unknown }>(FINANCE_SCOPE_STORAGE_KEY);
-  if (!stored) return DEFAULT_SCOPE_PARAMS;
-  const scope = stored.scope;
-  if (scope !== 'personal' && scope !== 'group' && scope !== 'all' && scope !== 'shared') {
-    return DEFAULT_SCOPE_PARAMS;
-  }
-  if (scope === 'group') return DEFAULT_SCOPE_PARAMS;
-  return { scope };
-}
+import { useEffect, useMemo, useState } from 'react';
 
 export type DomainCard = {
   id: string;
@@ -36,14 +19,30 @@ function formatCurrency(amount: number): string {
 }
 
 export function useHomeData() {
+  const userId = useCurrentUserId();
   const todayKey = getTodayKey();
-  const scopeQueryParams = useMemo(() => readFinanceScopeParams(), []);
+  const writeCount = useWriteCount();
 
   const activityCards = useActivityOverview(todayKey);
-  const financeDashboard = useCachedQuery(
-    api["finance/dashboard"].getFinanceDashboardAsOf,
-    { dayKey: todayKey, ...scopeQueryParams },
-  );
+  const [financeDashboard, setFinanceDashboard] = useState<FinanceDashboard | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!userId) return;
+    let isMounted = true;
+    dashboardRepository
+      .getDashboardAsOf(userId, todayKey)
+      .then((data) => {
+        if (isMounted) setFinanceDashboard(data);
+      })
+      .catch((error) => {
+        // eslint-disable-next-line no-console
+        console.error('Failed to load home finance dashboard:', error);
+        if (isMounted) setFinanceDashboard(null);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [userId, todayKey, writeCount]);
 
   const domainCards = useMemo((): readonly DomainCard[] => {
     const cards: DomainCard[] = [...activityCards];
@@ -56,11 +55,21 @@ export function useHomeData() {
       metrics: [
         {
           label: t('finance.current_balance'),
-          value: financeDashboard === undefined ? t('common.loading') : formatCurrency(financeDashboard.accounts.netWorth),
+          value:
+            financeDashboard === undefined
+              ? t('common.loading')
+              : financeDashboard === null
+                ? '—'
+                : formatCurrency(financeDashboard.accounts.netWorth),
         },
         {
           label: t('finance.monthly_net'),
-          value: financeDashboard === undefined ? t('common.loading') : formatCurrency(financeDashboard.summary.effectiveNetBalance),
+          value:
+            financeDashboard === undefined
+              ? t('common.loading')
+              : financeDashboard === null
+                ? '—'
+                : formatCurrency(financeDashboard.summary.effectiveNetBalance),
         },
       ],
     });

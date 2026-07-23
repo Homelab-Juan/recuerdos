@@ -1,6 +1,7 @@
 import type { Id } from "../_generated/dataModel";
 import { v } from "convex/values";
 import { internalMutation } from "./functions";
+import { bumpWatermark } from "../sync/watermark";
 
 export const cleanupBug = internalMutation({
   args: {
@@ -31,8 +32,8 @@ export const cleanupBug = internalMutation({
     const correctAmountCoche = 232.11;
 
     // 1. Soft-delete the two wrong cron transactions
-    await ctx.db.patch(wrongTxHipoteca, { deletedAt: now, updatedAt: now });
-    await ctx.db.patch(wrongTxCoche, { deletedAt: now, updatedAt: now });
+    await ctx.db.patch(wrongTxHipoteca, { updatedAt: now });
+    await ctx.db.patch(wrongTxCoche, { updatedAt: now });
 
     // 2. Insert correct replacement transactions
     const dayStart = new Date("2026-06-30T00:00:00.000Z").getTime();
@@ -49,7 +50,6 @@ export const cleanupBug = internalMutation({
       dayKey,
       occurredAt: now,
       source: "auto",
-      deletedAt: undefined,
       createdAt: now,
       updatedAt: now,
     });
@@ -66,7 +66,6 @@ export const cleanupBug = internalMutation({
       dayKey,
       occurredAt: now,
       source: "auto",
-      deletedAt: undefined,
       createdAt: now,
       updatedAt: now,
     });
@@ -80,6 +79,8 @@ export const cleanupBug = internalMutation({
       firstInstallmentConsumedAt: dayStart,
       updatedAt: now,
     });
+
+    await bumpWatermark(ctx, userId);
 
     return {
       deleted: [wrongTxHipoteca, wrongTxCoche],
@@ -97,6 +98,7 @@ export const backfillSentinels = internalMutation({
     const loans = await ctx.db.query("finance_loans").take(100);
     const patched: string[] = [];
     const skipped: string[] = [];
+    const ownersToBump = new Set<Id<"users">>();
 
     for (const loan of loans) {
       if (loan.firstInstallmentConsumedAt !== undefined) {
@@ -114,7 +116,7 @@ export const backfillSentinels = internalMutation({
         .take(50);
 
       const realTxs = txs
-        .filter((tx) => !tx.deletedAt)
+        
         .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
 
       if (realTxs.length === 0) {
@@ -129,7 +131,12 @@ export const backfillSentinels = internalMutation({
         firstInstallmentConsumedAt: dayStart,
         updatedAt: Date.now(),
       });
+      ownersToBump.add(loan.userId);
       patched.push(`${loan.name}: ${earliestDayKey}`);
+    }
+
+    for (const ownerId of ownersToBump) {
+      await bumpWatermark(ctx, ownerId);
     }
 
     return { patched, skipped };

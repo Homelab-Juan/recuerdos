@@ -19,6 +19,7 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { ensureDayKey } from "../shared/dateUtils";
 import { planMonthlyContribution, type GoalInputs } from "./goalMath";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
@@ -106,7 +107,7 @@ export const createGoal = mutation({
     // Accept bilateral grants on the linked category.
     if (args.categoryId) {
       const category = await ctx.db.get(args.categoryId);
-      if (!category || category.isDeleted) {
+      if (!category) {
         throw new Error("Categoría no encontrada");
       }
       await assertUserCanWrite(ctx, category, userId, "category", args.categoryId);
@@ -123,10 +124,10 @@ export const createGoal = mutation({
       ...(estimatedGoalDayKey ? { estimatedGoalDayKey } : {}),
       ...(args.userMonthlyPace ? { userMonthlyPace: args.userMonthlyPace } : {}),
       isActive: true,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });
@@ -146,7 +147,7 @@ export const updateGoal = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const goal = await ctx.db.get(args.goalId);
-    if (!goal || goal.isDeleted) {
+    if (!goal) {
       throw new Error("Meta no encontrada");
     }
     if (goal.userId === userId) {
@@ -187,6 +188,7 @@ export const updateGoal = mutation({
     if (args.isActive !== undefined) patch.isActive = args.isActive;
 
     await ctx.db.patch(args.goalId, patch);
+    await bumpWatermark(ctx, goal.userId);
     return { ok: true };
   },
 });
@@ -198,7 +200,7 @@ export const archiveGoal = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const goal = await ctx.db.get(args.goalId);
-    if (!goal || goal.isDeleted) {
+    if (!goal) {
       throw new Error("Meta no encontrada");
     }
     if (goal.userId === userId) {
@@ -209,10 +211,10 @@ export const archiveGoal = mutation({
       throw new Error("Meta no encontrada");
     }
     await ctx.db.patch(args.goalId, {
-      isDeleted: true,
       isActive: false,
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, goal.userId);
     return { ok: true };
   },
 });
@@ -248,8 +250,7 @@ export const listGoals = query({
     const sharedGoalsById = new Map(sharedGoalsRaw.map((g) => [g._id, g]));
     const goals = all.filter(
       (g) =>
-        !g.isDeleted &&
-          (g.userId === userId ||
+        (g.userId === userId ||
             (g.categoryId !== undefined && visibleCategorySet.has(g.categoryId)) ||
           // Goals already in the shared snapshot surface
           // even when their userId/visible-category check
@@ -322,7 +323,6 @@ export const listGoalsWithProgress = query({
     const all = await ctx.db.query("finance_goals").take(MAX_SCOPED_QUERY_ROWS);
     const goals = all.filter(
       (g) =>
-        !g.isDeleted &&
         g.userId === userId,
     );
 
@@ -331,7 +331,7 @@ export const listGoalsWithProgress = query({
     const rules = await ctx.db.query("finance_budget_rules").take(MAX_SCOPED_QUERY_ROWS);
     const ruleIdToGoalId = new Map<Id<"finance_budget_rules">, Id<"finance_goals">>();
     for (const r of rules) {
-      if (r.isDeleted || !r.isActive || r.kind !== "goal" || !r.goalId) continue;
+      if (!r.isActive || r.kind !== "goal" || !r.goalId) continue;
       if (r.userId !== userId) continue;
       ruleIdToGoalId.set(r._id, r.goalId);
     }
@@ -340,7 +340,7 @@ export const listGoalsWithProgress = query({
       .take(MAX_SCOPED_QUERY_ROWS);
     const realizedByGoal = new Map<Id<"finance_goals">, number>();
     for (const tx of txList) {
-      if (tx.deletedAt || !tx.goalAllocations) continue;
+      if (!tx.goalAllocations) continue;
       for (const alloc of tx.goalAllocations) {
         const goalId = ruleIdToGoalId.get(alloc.ruleId);
         if (!goalId) continue;
@@ -356,11 +356,11 @@ export const listGoalsWithProgress = query({
     const sharedTransactions = collectSharedDocs(sharedSnapshots, (s) => s.transactions);
     const sharedRuleIdToGoalId = new Map<Id<"finance_budget_rules">, Id<"finance_goals">>();
     for (const r of sharedRules) {
-      if (r.isDeleted || !r.isActive || r.kind !== "goal" || !r.goalId) continue;
+      if (!r.isActive || r.kind !== "goal" || !r.goalId) continue;
       sharedRuleIdToGoalId.set(r._id, r.goalId);
     }
     for (const tx of sharedTransactions) {
-      if (tx.deletedAt || !tx.goalAllocations) continue;
+      if (!tx.goalAllocations) continue;
       for (const alloc of tx.goalAllocations) {
         const goalId = sharedRuleIdToGoalId.get(alloc.ruleId);
         if (!goalId) continue;
@@ -454,7 +454,7 @@ export const getGoal = query({
     const userId = await requireAuth(ctx);
     if (!userId) return null;
         const goal = await ctx.db.get(args.goalId);
-    if (!goal || goal.isDeleted) return null;
+    if (!goal) return null;
     if (goal.userId === userId) {
       // owner
     } else if (goal.categoryId) {

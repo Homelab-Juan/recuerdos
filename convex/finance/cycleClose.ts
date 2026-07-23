@@ -127,6 +127,7 @@ import { findOrCreateCreditCardPaymentCategory } from "./creditCardPaymentCatego
 import { openBillingCycle } from "./cycleOpen";
 import { internalMutation } from "./functions";
 import { adjustCreditAccountBalance } from "./transactionHelpers";
+import { bumpWatermark } from "../sync/watermark";
 
 /**
  * Shared helper: create the auto-generated payment transaction in
@@ -176,7 +177,6 @@ async function createAutoPaymentTransaction(
     // this tx via by_recurringId_dayKey to patch its amount in
     // place when a late transaction reopens the cycle.
     recurringId: cycle._id,
-    deletedAt: undefined,
     createdAt: now,
     updatedAt: now,
   });
@@ -229,13 +229,14 @@ export const resetAndOpenNext = internalMutation({
     }
 
     const creditAccount = await ctx.db.get("finance_accounts", cycle.creditAccountId);
-    if (!creditAccount || creditAccount.isDeleted) {
+    if (!creditAccount) {
       // The credit account was deleted between open and reset;
       // just mark the cycle pending_payment and don't open the next.
       await ctx.db.patch(cycle._id, {
         cycleStatus: "pending_payment",
         updatedAt: Date.now(),
       });
+      await bumpWatermark(ctx, cycle.userId);
       return { skipped: true, reason: "credit_account_deleted" };
     }
 
@@ -250,6 +251,7 @@ export const resetAndOpenNext = internalMutation({
         cycleStatus: "pending_payment",
         updatedAt: Date.now(),
       });
+      await bumpWatermark(ctx, cycle.userId);
       return { skipped: true, reason: "missing_snapshot_fields" };
     }
     const paymentAtMs = computePaymentAtMs(
@@ -291,6 +293,7 @@ export const resetAndOpenNext = internalMutation({
       { recurringId: cycle._id },
     );
 
+    await bumpWatermark(ctx, cycle.userId);
     return { ok: true, newRecurringId, paymentTxScheduled: true };
   },
 });
@@ -336,14 +339,16 @@ export const closePendingCycle = internalMutation({
     if (!cycle.creditAccountId) return { skipped: true, reason: "missing_credit_account_id" };
 
     const creditAccount = await ctx.db.get("finance_accounts", cycle.creditAccountId);
-    if (!creditAccount || creditAccount.isDeleted) {
+    if (!creditAccount) {
       // The credit account was deleted between reset and close;
       // just mark the cycle closed and don't create the payment.
       await ctx.db.patch(cycle._id, { cycleStatus: "closed", updatedAt: Date.now() });
+      await bumpWatermark(ctx, cycle.userId);
       return { skipped: true, reason: "credit_account_deleted" };
     }
     if (!creditAccount.parentAccountId) {
       await ctx.db.patch(cycle._id, { cycleStatus: "closed", updatedAt: Date.now() });
+      await bumpWatermark(ctx, cycle.userId);
       return { skipped: true, reason: "missing_parent_account" };
     }
 
@@ -367,6 +372,7 @@ export const closePendingCycle = internalMutation({
       updatedAt: Date.now(),
     });
 
+    await bumpWatermark(ctx, cycle.userId);
     return { ok: true, paymentAmount: cycle.amount, paymentTxId };
   },
 });

@@ -63,20 +63,17 @@ async function loadOwnedIds(
   const [accounts, categories, stores, budgets] = await Promise.all([
     ctx.db
       .query("finance_accounts")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
+      .withIndex("by_userId", (q) => q.eq("userId", userId),
       )
       .take(MAX_OWNED_ROWS),
     ctx.db
       .query("finance_categories")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
+      .withIndex("by_userId", (q) => q.eq("userId", userId),
       )
       .take(MAX_OWNED_ROWS),
     ctx.db
       .query("finance_stores")
-      .withIndex("by_userId_isDeleted", (q) =>
-        q.eq("userId", userId).eq("isDeleted", false),
+      .withIndex("by_userId", (q) => q.eq("userId", userId),
       )
       .take(MAX_OWNED_ROWS),
     ctx.db
@@ -113,7 +110,7 @@ export async function resolveFinanceAccess(
   for (const category of owned.categories) categoryIds.add(category._id);
   for (const store of owned.stores) storeIds.add(store._id);
   for (const budget of owned.budgets) {
-    if (!budget.isDeleted) budgetIds.add(budget._id);
+    budgetIds.add(budget._id);
   }
 
   if (mode === "all") {
@@ -152,7 +149,7 @@ async function addGrantToAccess(
     case "account": {
       const id = grant.resourceId as Id<"finance_accounts">;
       const account = await ctx.db.get(id);
-      if (!account || account.isDeleted || account.userId !== grant.ownerId) return;
+      if (!account || account.userId !== grant.ownerId) return;
       sets.accountIds.add(id);
       sets.accountOwner.set(id, account.userId);
       return;
@@ -160,21 +157,21 @@ async function addGrantToAccess(
     case "category": {
       const id = grant.resourceId as Id<"finance_categories">;
       const category = await ctx.db.get(id);
-      if (!category || category.isDeleted || category.userId !== grant.ownerId) return;
+      if (!category || category.userId !== grant.ownerId) return;
       sets.categoryIds.add(id);
       return;
     }
     case "store": {
       const id = grant.resourceId as Id<"finance_stores">;
       const store = await ctx.db.get(id);
-      if (!store || store.isDeleted || store.userId !== grant.ownerId) return;
+      if (!store || store.userId !== grant.ownerId) return;
       sets.storeIds.add(id);
       return;
     }
     case "budget": {
       const id = grant.resourceId as Id<"finance_budgets">;
       const budget = await ctx.db.get(id);
-      if (!budget || budget.isDeleted || budget.userId !== grant.ownerId) return;
+      if (!budget || budget.userId !== grant.ownerId) return;
       sets.budgetIds.add(id);
       return;
     }

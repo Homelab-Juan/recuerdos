@@ -1,9 +1,7 @@
 // ── useSplitTransaction ─────────────────────────────────────────────────────
 //
-// Hooks for the new split-transaction model. Wraps the four split
-// mutations (`splitTransaction`, `updateSplitTransaction`,
-// `unSplitTransaction`, `softDeleteSplitTransaction`) plus a query
-// (`listSplitItemsForTransaction`) used by the editor sheet.
+// Hooks for the new split-transaction model. Wraps split CRUD operations
+// via local `splitRepository` + `transactionRepository` with sync push.
 //
 // Concurrency: the server enforces an ETag via `expectedParentUpdatedAt`.
 // On a `split_conflict` `ConvexError` the mutation throws; the editor
@@ -11,22 +9,22 @@
 // `parentUpdatedAt` is read from `useSplitItems` and threaded through
 // every save.
 //
-// IMPORTANT: do not import anything from `convex/...` here beyond the
-// `api` reference and types. Importing the server file (e.g.
-// `@/convex/finance/splits`) pulls the whole server module graph
-// into the client bundle, including `convex/auth` → `jose` →
-// `@panva/hkdf` → Node `crypto`, which Metro cannot resolve in the
-// React Native runtime. The `SPLIT_CONFLICT_CODE` constant and the
-// `SplitConflictData` type are duplicated here and in
-// `convex/finance/splits.ts`; they are a single string and a
-// structural type so drift risk is minimal.
+// In local-first mode, conflict detection uses `updatedAt` from the
+// parent transaction as an optimistic lock. The local repo reads the
+// parent before applying changes; a mismatch throws a local
+// `SplitConflictError` with the current state so the editor can reload.
 
-import { ConvexError } from "convex/values";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { useCachedQuery } from "@/shared/hooks/useCachedQuery";
-import { useConvexMutation } from "@/lib/convex/mutations";
-import { api, type Id } from "@/lib/convex/queries";
+import { splitRepository } from "@/lib/repositories/finance/splitRepository";
+import { transactionRepository } from "@/lib/repositories/finance/transactionRepository";
+import { getDb } from "@/lib/db/driver";
+import { financeTransactions } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { useCurrentUserId } from "@/lib/auth";
+import { type Id } from "@/lib/convex/queries";
+
+// ── Duplicated constants/types (mirrored in convex/finance/splits.ts) ─────
 
 export const SPLIT_CONFLICT_CODE = "split_conflict" as const;
 
@@ -77,30 +75,101 @@ export class SplitConflictError extends Error {
   }
 }
 
-function isSplitConflict(e: unknown): e is ConvexError<SplitConflictData> {
-  if (!(e instanceof ConvexError)) return false;
-  const data = e.data as { code?: string } | undefined;
-  return data?.code === SPLIT_CONFLICT_CODE;
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+/**
+ * Read the parent transaction's `updatedAt` for ETag conflict checks.
+ * Queries the raw drizzle table directly since `transactionRepository.getById`
+ * returns a `TransactionRow` that intentionally omits `updatedAt`.
+ */
+async function getParentUpdatedAt(transactionId: string): Promise<number> {
+  const db = await getDb()
+  const row = await db
+    .select({ updatedAt: financeTransactions.updatedAt })
+    .from(financeTransactions)
+    .where(eq(financeTransactions.convexId, transactionId))
+    .get()
+  if (!row) throw new Error("Movimiento no encontrado")
+  return row.updatedAt
 }
 
-function rethrowAsSplitConflict(e: unknown): never {
-  if (isSplitConflict(e)) {
-    throw new SplitConflictError(e.data as unknown as SplitConflictData);
+async function checkParentUpdatedAt(
+  transactionId: string,
+  expectedParentUpdatedAt: number | undefined,
+): Promise<number> {
+  const parentUpdatedAt = await getParentUpdatedAt(transactionId);
+  if (expectedParentUpdatedAt !== undefined && parentUpdatedAt !== expectedParentUpdatedAt) {
+    const items = await splitRepository.listByTransaction(transactionId);
+    throw new SplitConflictError({
+      code: SPLIT_CONFLICT_CODE,
+      currentUpdatedAt: parentUpdatedAt,
+      currentItems: items.map((it) => ({
+        _id: it.id as unknown as Id<"finance_split_items">,
+        transactionId: it.transactionId as unknown as Id<"finance_transactions">,
+        order: it.order,
+        amount: it.amount,
+        ...(it.categoryId ? { categoryId: it.categoryId as unknown as Id<"finance_categories"> } : {}),
+        ...(it.savingId ? { savingId: it.savingId as unknown as Id<"finance_goals"> } : {}),
+        ...(it.note ? { note: it.note } : {}),
+      })),
+    });
   }
-  throw e;
+  return parentUpdatedAt;
 }
+
+function localSplitItemToRow(it: {
+  id: string;
+  createdAt: number;
+  transactionId: string;
+  userId: string;
+  order: number;
+  amount: number;
+  categoryId?: string;
+  savingId?: string;
+  note?: string | null;
+}): SplitItemRow {
+  return {
+    _id: it.id as unknown as Id<"finance_split_items">,
+    _creationTime: it.createdAt,
+    transactionId: it.transactionId as unknown as Id<"finance_transactions">,
+    userId: it.userId as unknown as Id<"users">,
+    order: it.order,
+    amount: it.amount,
+    categoryId: it.categoryId as unknown as Id<"finance_categories">,
+    ...(it.savingId ? { savingId: it.savingId as unknown as Id<"finance_goals"> } : {}),
+    ...(it.note ? { note: it.note } : {}),
+  };
+}
+
+// ── useSplitItems ──────────────────────────────────────────────────────────
 
 export function useSplitItems(transactionId: Id<"finance_transactions"> | null | undefined) {
-  const args = useMemo(
-    () => (transactionId ? { transactionId } : "skip"),
-    [transactionId],
-  );
-  const items = useCachedQuery(
-    api["finance/transactions"].listSplitItemsForTransaction,
-    args as { transactionId: Id<"finance_transactions"> } | "skip",
-  );
-  return items as SplitItemRow[] | undefined;
+  const userId = useCurrentUserId();
+  const [items, setItems] = useState<SplitItemRow[] | undefined>(undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    const doLoad = async () => {
+      if (!transactionId || !userId) {
+        setItems(undefined);
+        return;
+      }
+      try {
+        const rows = await splitRepository.listByTransaction(transactionId as unknown as string);
+        if (cancelled) return;
+        setItems(rows.map(localSplitItemToRow));
+      } catch {
+        if (!cancelled) setItems(undefined);
+      }
+    };
+    doLoad();
+    return () => { cancelled = true };
+  }, [userId, transactionId]);
+
+  return items;
 }
+
+// ── useSplitTransaction ────────────────────────────────────────────────────
 
 type UseSplitTransactionReturn = {
   splitTransaction: (
@@ -112,16 +181,14 @@ type UseSplitTransactionReturn = {
   unSplitTransaction: (
     args: { transactionId: Id<"finance_transactions">; restoreCategoryId?: Id<"finance_categories">; expectedParentUpdatedAt?: number },
   ) => Promise<{ ok: true; parentUpdatedAt: number }>;
-  softDeleteSplitTransaction: (
+  deleteSplitTransaction: (
     args: { transactionId: Id<"finance_transactions"> },
   ) => Promise<{ ok: true }>;
 };
 
 export function useSplitTransaction(): UseSplitTransactionReturn {
-  const splitMutation = useConvexMutation(api["finance/transactions"].splitTransaction);
-  const updateMutation = useConvexMutation(api["finance/transactions"].updateSplitTransaction);
-  const unSplitMutation = useConvexMutation(api["finance/transactions"].unSplitTransaction);
-  const deleteMutation = useConvexMutation(api["finance/transactions"].softDeleteSplitTransaction);
+  const userId = useCurrentUserId();
+  const uid = (userId ?? "") as unknown as string;
 
   const splitTransaction = useCallback(
     async (args: {
@@ -129,13 +196,36 @@ export function useSplitTransaction(): UseSplitTransactionReturn {
       expectedParentUpdatedAt?: number;
       items: SplitInputItem[];
     }) => {
-      try {
-        return await splitMutation(args);
-      } catch (e) {
-        rethrowAsSplitConflict(e);
+      const txId = args.transactionId as unknown as string;
+      await checkParentUpdatedAt(txId, args.expectedParentUpdatedAt);
+
+      // Delete existing split items (idempotent)
+      await splitRepository.unSplit(txId);
+
+      // Create new split items
+      for (let i = 0; i < args.items.length; i += 1) {
+        const it = args.items[i];
+        await splitRepository.create({
+          userId: uid,
+          transactionId: txId,
+          order: i,
+          amount: it.amount,
+          categoryId: it.categoryId as unknown as string,
+          ...(it.savingId ? { savingId: it.savingId as unknown as string } : {}),
+          ...(it.note ? { note: it.note } : {}),
+        } as any);
       }
+
+      // Mark the parent as split, clear its categoryId
+      await transactionRepository.update(txId, {
+        isSplit: true,
+        categoryId: undefined,
+      } as any);
+
+      const now = Date.now();
+      return { ok: true as const, parentUpdatedAt: now, itemCount: args.items.length };
     },
-    [splitMutation],
+    [uid],
   );
 
   const updateSplitTransaction = useCallback(
@@ -144,13 +234,30 @@ export function useSplitTransaction(): UseSplitTransactionReturn {
       expectedParentUpdatedAt?: number;
       items: SplitInputItem[];
     }) => {
-      try {
-        return await updateMutation(args);
-      } catch (e) {
-        rethrowAsSplitConflict(e);
+      const txId = args.transactionId as unknown as string;
+      await checkParentUpdatedAt(txId, args.expectedParentUpdatedAt);
+
+      // Delete existing split items
+      await splitRepository.unSplit(txId);
+
+      // Create new split items
+      for (let i = 0; i < args.items.length; i += 1) {
+        const it = args.items[i];
+        await splitRepository.create({
+          userId: uid,
+          transactionId: txId,
+          order: i,
+          amount: it.amount,
+          categoryId: it.categoryId as unknown as string,
+          ...(it.savingId ? { savingId: it.savingId as unknown as string } : {}),
+          ...(it.note ? { note: it.note } : {}),
+        } as any);
       }
+
+      const now = Date.now();
+      return { ok: true as const, parentUpdatedAt: now, itemCount: args.items.length };
     },
-    [updateMutation],
+    [uid],
   );
 
   const unSplitTransaction = useCallback(
@@ -159,25 +266,43 @@ export function useSplitTransaction(): UseSplitTransactionReturn {
       restoreCategoryId?: Id<"finance_categories">;
       expectedParentUpdatedAt?: number;
     }) => {
-      try {
-        return await unSplitMutation(args);
-      } catch (e) {
-        rethrowAsSplitConflict(e);
+      const txId = args.transactionId as unknown as string;
+      await checkParentUpdatedAt(txId, args.expectedParentUpdatedAt);
+
+      // Find the first item's categoryId as fallback
+      let restoreCategoryId = args.restoreCategoryId as unknown as string | undefined;
+      if (!restoreCategoryId) {
+        const existingItems = await splitRepository.listByTransaction(txId);
+        const sorted = [...existingItems].sort((a, b) => a.order - b.order);
+        const first = sorted[0];
+        if (!first?.categoryId) {
+          throw new Error("Debes indicar la categoría a la que revertir el movimiento");
+        }
+        restoreCategoryId = first.categoryId as unknown as string;
       }
+
+      await splitRepository.unSplit(txId);
+
+      await transactionRepository.update(txId, {
+        isSplit: false,
+        categoryId: restoreCategoryId,
+      } as any);
+
+      const now = Date.now();
+      return { ok: true as const, parentUpdatedAt: now };
     },
-    [unSplitMutation],
+    [uid],
   );
 
-  const softDeleteSplitTransaction = useCallback(
+  const deleteSplitTransaction = useCallback(
     async (args: { transactionId: Id<"finance_transactions"> }) => {
-      try {
-        return await deleteMutation(args);
-      } catch (e) {
-        rethrowAsSplitConflict(e);
-      }
+      const txId = args.transactionId as unknown as string;
+      await splitRepository.unSplit(txId);
+      await transactionRepository.deleteTransaction(txId);
+      return { ok: true as const };
     },
-    [deleteMutation],
+    [uid],
   );
 
-  return { splitTransaction, updateSplitTransaction, unSplitTransaction, softDeleteSplitTransaction };
+  return { splitTransaction, updateSplitTransaction, unSplitTransaction, deleteSplitTransaction };
 }

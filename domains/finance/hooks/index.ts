@@ -27,6 +27,7 @@ export type {
 export { useFinanceScope } from './useFinanceScope';
 export { useFinanceScreen } from './useFinanceScreen';
 export { useFinanceAccountsData, useFinancePlanningData, usePaginatedTransactionsData } from './useFinanceScreenData';
+export { useBudgetScreenData } from './useBudgetScreenData';
 export type { FinanceTransactionFilter } from './useFinanceScreenData';
 export { useFinanceSetupStatus } from './useFinanceSetupStatus';
 export { useFinanceTransactions } from './useFinanceTransactions';
@@ -68,7 +69,39 @@ export { useBudgetViewMode } from './useBudgetViewMode';
 export type { PresupuestoViewMode } from './useBudgetViewMode';
 export { useRecurringForm } from './useRecurringForm';
 export { useLoanForm } from './useLoanForm';
+export {
+  useLoanDetail,
+  useLoanList,
+  useSetNextReviewDate,
+  useYearlyLoansProjection,
+} from './useLoanDetail';
+export type {
+  LoanDetail,
+  LoanTranche,
+  AmortizationEvent,
+  InterestBreakdown,
+  InterestYearBucket,
+  LoanListRow,
+  LoanNotificationLite,
+  ReconciliationWarningLite,
+  UseLoanDetailResult,
+  UseLoanListResult,
+  UseYearlyLoansProjectionResult,
+} from './useLoanDetail';
+export {
+  useLoanNotifications,
+  useDismissLoanNotification,
+} from './useLoanNotifications';
+export type {
+  UseLoanNotificationsResult,
+} from './useLoanNotifications';
+export { useFinanceCategories } from './useFinanceCategories';
+export { useLeafROverrides } from './useLeafROverrides';
+export { useRecurringStatus } from './useRecurringStatus';
 export { useTransactions } from './useTransactions';
+export { useBudgetPillarViewData } from './useBudgetPillarViewData';
+export type { UseBudgetPillarViewDataResult } from './useBudgetPillarViewData';
+export { useTransactionsScreenData } from './useTransactionsScreenData';
 export {
   SplitConflictError,
   useSplitItems,

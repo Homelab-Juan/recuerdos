@@ -35,6 +35,9 @@ yarn-error.*
 .env.dev
 .env.prod
 
+# local agent workspace (plans, node_modules, etc.)
+.opencode/
+
 
 # typescript
 *.tsbuildinfo
@@ -50,3 +53,7 @@ app-example
 
 /a
 /entrenos.json
+
+# Drizzle
+.drizzle/
+lib/db/migrations/

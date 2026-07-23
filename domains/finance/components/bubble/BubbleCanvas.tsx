@@ -29,27 +29,16 @@ import {
 } from 'react-native-reanimated';
 
 import { t } from '@/i18n';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api } from '@/lib/convex/queries';
 import { Body } from '@/shared/ui/components';
 
-import { useFinanceScope, useTransactions } from '../../hooks';
-import { useBudgetTree, type BudgetTreeNode } from '../../hooks/useBudgetTree';
+import { useBudgetPillarViewData } from '../../hooks';
+import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { Bubble, type BubbleSlot } from './Bubble';
 import { BubbleBreadcrumb } from './BubbleBreadcrumb';
 import {
-  applyBubbleLeafROverride,
-  computeLeafROverridesByPillar,
-  getDrillInChildNodes,
-  getIncomeAnchorNode,
-  getIncomeLevelPeers,
-  getLeafPopupState,
-  getListPillar,
-  getRootLevelPeers,
   INGRESOS_ANCHOR_CATEGORY_ID,
   type PillarKind,
 } from './bubbleData';
-import { computeRealizedForPillar } from './filteredRealized';
 import { layoutBubbleLevel, treeNodeToBubble, type BubbleNode, type Layout } from './layout';
 import { TransactionsSheet } from './TransactionsSheet';
 
@@ -105,22 +94,18 @@ type RenderedBubble = {
 };
 
 export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, allRules }: BubbleCanvasProps) {
-  const { tree, isLoading } = useBudgetTree(monthKey);
-  // Subscribe to the SAME data sources the popup uses
-  // (TransactionsSheet), so the Ingresos center bubble's R
-  // is computed by the SAME `sumFilteredRealized` function
-  // on the SAME inputs. No second way of calculating the
-  // same thing.
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
-  const { transactions } = useTransactions({ monthKey });
-  const recurringStatus: any = useCachedQuery(
-    api['finance/recurring'].listRecurring,
-    { ...scopeQueryParams, monthKey },
-  );
+  const {
+    isLoading,
+    tree,
+    pillarTotals,
+    leafROverridesByPillar,
+    bubbleRootPeers,
+    incomeLevelPeers,
+    getIncomeAnchorNode,
+    getDrillInChildNodes,
+    getListPillar,
+    getLeafPopupState,
+  } = useBudgetPillarViewData(monthKey);
   const [path, setPath] = useState<BudgetTreeNode[]>([]);
   const [overflowExpanded, setOverflowExpanded] = useState<
     BubbleNode[] | null
@@ -178,85 +163,24 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
 
   // ── Build the per-drill-level peer set ──────────────────────────────
 
-  // Per-pillar leaf R override. The engine's per-node R is the
-  // SIGNED sum across ALL pillars — wrong for a mixed-pillar leaf
-  // like `alquiler` (has +50 income and -5 expense → engine R = 40,
-  // but the leaf popup filters to the leaf's pillar and shows
-  // only the matching side, e.g. -10 for expenses). The per-pillar
-  // map gives the correct R for each list — `expense` for the
-  // root peer set, `income` for the income level peer set, and the
-  // active node's pillar for a drill-in level. This map is the
-  // bubble-side counterpart of `PillarListView`'s `leafRByPillar`
-  // and the same one-source-of-truth pattern as `applyPillarListR`
-  // in the pillar view.
-  const leafROverridesByPillar = useMemo(
-    () =>
-      tree
-        ? computeLeafROverridesByPillar(
-            tree,
-            (transactions as any[]) ?? [],
-            recurringStatus,
-          )
-        : ({ income: {}, expense: {}, savings: {}, investment: {} } as Record<
-            PillarKind,
-            Record<string, number>
-          >),
-    [tree, transactions, recurringStatus],
+  const ingresosAnchorNode = useMemo(
+    () => getIncomeAnchorNode(ROOT_CENTER_NAME),
+    [getIncomeAnchorNode],
   );
 
-  // Pillar totals for the Ingresos anchor. Same data + same
-  // function the popup uses — `computeRealizedForPillar('income',
-  // ...)` filters to kind=income across all categories, which is
-  // exactly what the Ingresos popup lists. No second way of
-  // computing the same thing.
-  const ingresosR = useMemo(
-    () =>
-      path.length === 0
-        ? computeRealizedForPillar(
-            "income",
-            (transactions as any[]) ?? [],
-            recurringStatus,
-          )
-        : 0,
-    [path, recurringStatus, transactions],
-  );
-
-  // Synthetic Ingresos anchor. A `BudgetTreeNode`-shaped value
-  // pushed to the `path` when the user drills into the income
-  // level. Its `categoryId` is a sentinel; its `childIds` are the
-  // income category ids from the engine, so the canvas's existing
-  // drill-in logic can walk them the same way it walks a real
-  // node's children.
-  const ingresosAnchorNode = useMemo<BudgetTreeNode | null>(() => {
-    if (!tree) return null;
-    const incomePlanned = tree.incomeCategoryIds.reduce((sum, catId) => {
-      const node = tree.byCategoryId[catId];
-      return sum + (node?.planned ?? 0);
-    }, 0);
-    return getIncomeAnchorNode(
-      tree,
-      incomePlanned,
-      ingresosR,
-      ROOT_CENTER_NAME,
-    );
-  }, [tree, ingresosR]);
-
-  const rootPeers = useMemo(() => {
-    if (!tree) return { pinned: [], rest: [] };
-    return getRootLevelPeers(tree, leafROverridesByPillar);
-  }, [tree, leafROverridesByPillar]);
+  const rootPeers = bubbleRootPeers ?? { pinned: [], rest: [] };
 
   const levelPeers = useMemo(() => {
-    if (!tree) return { pinned: [], rest: [] };
+    if (!tree || !bubbleRootPeers || !incomeLevelPeers) return { pinned: [], rest: [] };
     if (path.length === 0) {
-      return rootPeers;
+      return bubbleRootPeers;
     }
     const active = path[path.length - 1];
     // Income level (synthetic Ingresos anchor). Pinned slots are
     // empty for the income level (no Inversiones / Ahorros for
     // income) — the pinned slots only apply at the root.
     if (active.categoryId === INGRESOS_ANCHOR_CATEGORY_ID) {
-      return { pinned: [], rest: getIncomeLevelPeers(tree, leafROverridesByPillar) };
+      return { pinned: [], rest: incomeLevelPeers };
     }
     // Real-node drill-in. The peer's R uses the override for the
     // active node's pillar so a mixed-pillar child of a real
@@ -269,14 +193,13 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
     // the Ingresos anchor — pillar-isolation outside
     // Ahorros/Inversiones.
     const listPillar = getListPillar(path);
-    const children = getDrillInChildNodes(tree, active, listPillar);
+    const children = getDrillInChildNodes(active, listPillar);
     const rest = children
       .map((n) => treeNodeToBubble(n))
       .filter((n): n is BubbleNode => n !== null)
-      .map((n) => applyBubbleLeafROverride(n, listPillar, leafROverridesByPillar))
       .sort((a, b) => b.P - a.P);
     return { pinned: [], rest };
-  }, [tree, path, rootPeers, leafROverridesByPillar]);
+  }, [tree, path, bubbleRootPeers, incomeLevelPeers, getDrillInChildNodes, getListPillar]);
 
   const layout = useMemo<Layout | null>(() => {
     if (!tree) return null;
@@ -314,7 +237,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
         name: ROOT_CENTER_NAME,
         color: ROOT_CENTER_COLOR,
         P: incomePlanned,
-        R: ingresosR,
+        R: pillarTotals.income,
         childCount:
           rootPeers.rest.length +
           rootPeers.pinned.length,
@@ -350,10 +273,10 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
       // "N peers" matches the visible peer set for a mixed-pillar
       // parent (Calderon shows 1, not 2).
       childCount: tree
-        ? getDrillInChildNodes(tree, tree.byCategoryId[a.categoryId] ?? a, getListPillar(path)).length
+        ? getDrillInChildNodes(tree.byCategoryId[a.categoryId] ?? a, getListPillar(path)).length
         : 0,
     };
-  }, [tree, path, rootPeers, leafROverridesByPillar, ingresosR]);
+  }, [tree, path, rootPeers, leafROverridesByPillar, pillarTotals, getDrillInChildNodes, getListPillar]);
 
   const canEditBudget = useMemo(() => {
     if (!popup || popup.aggregate || !allRules) return false;
@@ -433,7 +356,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
         if (path.length === 0) {
           if (!tree || !ingresosAnchorNode) return;
           // Build the income level layout.
-          const incomeRest = getIncomeLevelPeers(tree, leafROverridesByPillar);
+          const incomeRest = incomeLevelPeers ?? [];
           const nextLayout = layoutBubbleLevel({
             canvasW: 390,
             canvasH: 520,
@@ -576,7 +499,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
         const nextLevelPeers = (() => {
           if (newChild) {
             const newListPillar = getListPillar([...path, newChild]);
-            const children = getDrillInChildNodes(tree, newChild, newListPillar);
+            const children = getDrillInChildNodes(newChild, newListPillar);
             return children
               .map((n) => treeNodeToBubble(n))
               .filter((n): n is BubbleNode => n !== null)
@@ -686,7 +609,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
       }
       // Leaf case: M5 wires the popup.
     },
-    [layout, tree, transition, path, ingresosAnchorNode, leafROverridesByPillar],
+    [layout, tree, transition, path, ingresosAnchorNode, incomeLevelPeers, getDrillInChildNodes, getListPillar],
   );
 
   const handleBack = useCallback(() => {
@@ -694,7 +617,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
     setPath((p) => p.slice(0, -1));
   }, []);
 
-  if (isLoading || !tree || !layout) {
+  if (isLoading || !layout) {
     return (
       <View style={styles.loading}>
         <Body color="subtext">{t('common.loading')}</Body>

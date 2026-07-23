@@ -1,42 +1,55 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { api, type Id } from "@/lib/convex/queries";
-import { useCachedQuery } from "@/shared/hooks/useCachedQuery";
+import { useCurrentUserId } from "@/lib/auth";
+import { accountRepository, categoryRepository, storeRepository } from "@/lib/repositories";
+import type { Id } from "@/lib/convex/queries";
+import type { AccountRow, Category, Store } from "@/lib/types/finance";
 import { FloatingActionButton } from "@/shared/ui/components";
 
-import { useFinanceScope } from "../../hooks/useFinanceScope";
 import { useTransactionForm } from "../../hooks/useTransactionForm";
 import { flattenCategoryTree } from "../../utils";
 import { FinanceTransactionEditorModal } from "../transactions/FinanceTransactionEditorModal";
 
 export function TransactionFab() {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
+  const userId = useCurrentUserId();
+  const [accounts, setAccounts] = useState<AccountRow[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
 
-  const accounts = useCachedQuery(
-    api["finance/accounts"].listAccounts,
-    scopeQueryParams,
-  ) as { id: Id<"finance_accounts">; name: string }[] | undefined;
-
-  const categories = useCachedQuery(
-    api["finance/categories"].listCategories,
-    scopeQueryParams,
-  ) as { id: Id<"finance_categories">; name: string; isLeaf: boolean; parentIds?: Id<"finance_categories">[] }[] | undefined;
-
-  const stores = useCachedQuery(
-    api["finance/stores"].listStores,
-    scopeQueryParams,
-  ) as { id: Id<"finance_stores">; name: string }[] | undefined;
+  useEffect(() => {
+    if (!userId) {
+      setAccounts([]);
+      setCategories([]);
+      setStores([]);
+      return;
+    }
+    let cancelled = false;
+    Promise.all([
+      accountRepository.list(userId),
+      categoryRepository.list(userId),
+      storeRepository.list(userId),
+    ]).then(([accountRows, categoryRows, storeRows]) => {
+      if (!cancelled) {
+        setAccounts(accountRows);
+        setCategories(categoryRows);
+        setStores(storeRows);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [userId]);
 
   const categoryTree = useMemo(
-    () => flattenCategoryTree(categories ?? []),
+    () =>
+      flattenCategoryTree(
+        categories.map((c) => ({ id: c.id as unknown as Id<'finance_categories'>, name: c.name, parentIds: c.parentIds as unknown as Id<'finance_categories'>[] })),
+      ),
     [categories],
   );
 
   const form = useTransactionForm(
-    accounts ?? [],
+    accounts.map((a) => ({ id: a.id as unknown as Id<'finance_accounts'>, name: a.name })),
     categoryTree,
-    stores ?? [],
+    stores.map((s) => ({ id: s.id as unknown as Id<'finance_stores'>, name: s.name })),
   );
 
   const [isOpen, setIsOpen] = useState(false);

@@ -32,7 +32,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -41,7 +40,6 @@ async function setup(
     ctx.db.insert("finance_categories", {
       userId,
       name: "General",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -63,7 +61,6 @@ async function insertRecurring(
     monthOfYear?: number;
     loanId?: Id<"finance_loans">;
     isActive?: boolean;
-    isDeleted?: boolean;
   },
 ): Promise<Id<"finance_recurring">> {
   return await t.run(async (ctx) =>
@@ -83,7 +80,6 @@ async function insertRecurring(
       ...(overrides.loanId ? { loanId: overrides.loanId } : {}),
       hour: 9,
       isActive: overrides.isActive ?? true,
-      isDeleted: overrides.isDeleted ?? false,
       createdAt: Date.UTC(2026, 0, 1),
       updatedAt: 0,
     }),
@@ -98,7 +94,6 @@ async function insertTx(
     categoryId: Id<"finance_categories">;
     dayKey: string;
     recurringId?: Id<"finance_recurring">;
-    deletedAt?: number;
   },
 ): Promise<Id<"finance_transactions">> {
   return await t.run(async (ctx) =>
@@ -113,7 +108,6 @@ async function insertTx(
       occurredAt: Date.parse(overrides.dayKey + "T12:00:00Z"),
       source: "manual",
       ...(overrides.recurringId ? { recurringId: overrides.recurringId } : {}),
-      ...(overrides.deletedAt !== undefined ? { deletedAt: overrides.deletedAt } : { deletedAt: undefined }),
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -170,15 +164,15 @@ describe("getUpcomingRecurring", () => {
     expect(result.upcoming[0].nextDayKey).toBe("2026-07-28");
   });
 
-  it("re-shows the month when the only matching tx is soft-deleted", async () => {
+  it("re-shows the month when the only matching tx was deleted", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryId } = await setup(t);
     const recurringId = await insertRecurring(t, { userId, accountId, categoryId, frequency: "monthly", dayOfMonth: 28 });
-    // User created a manual transaction on June 27, then deleted it
-    await insertTx(t, {
+    // User created a manual transaction on June 27, then hard-deleted it
+    const txId = await insertTx(t, {
       userId, accountId, categoryId, dayKey: "2026-06-27", recurringId,
-      deletedAt: Date.UTC(2026, 5, 28, 0, 0, 0, 0),
     });
+    await t.run(async (ctx) => { await ctx.db.delete("finance_transactions", txId); });
 
     const result = await queryUpcoming(t, userId);
     expect(result.upcoming).toHaveLength(1);
@@ -291,7 +285,6 @@ describe("getUpcomingRecurring", () => {
         firstInstallment: 100,
         firstInstallmentDayKey: "2026-01-15",
         remainingPrincipal: 1000,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -320,11 +313,10 @@ describe("getUpcomingRecurring", () => {
     expect(result.upcoming[2].nextDayKey).toBe("2026-07-05");
   });
 
-  it("excludes inactive and soft-deleted recurrings", async () => {
+  it("excludes inactive recurrings", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryId } = await setup(t);
     await insertRecurring(t, { userId, accountId, categoryId, frequency: "monthly", dayOfMonth: 15, isActive: false });
-    await insertRecurring(t, { userId, accountId, categoryId, frequency: "monthly", dayOfMonth: 20, isDeleted: true });
 
     const result = await queryUpcoming(t, userId);
     expect(result.upcoming).toEqual([]);

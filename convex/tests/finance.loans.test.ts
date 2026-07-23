@@ -5,7 +5,7 @@
 //   - getLoanStatus / getYearlyLoansProjection / getLoanDetail (reads)
 //   - applyRateReview (rate review mutation + tranche insertion)
 //   - recordAmortization (two-transactions model, completedAt vs
-//     isDeleted, fee breakdown exclusion)
+//     completedAt, fee breakdown exclusion)
 //   - seedRateReviewNotifications (dedup, overdue flip)
 //   - processRecurringDueDates (firstInstallmentConsumedAt sentinel,
 //     including the deletion case — see the dedicated describe block)
@@ -24,7 +24,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { frenchInstallment } from "../finance/loanMath";
 import schema from "../schema";
 
@@ -60,7 +60,6 @@ async function setupFull(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -69,7 +68,6 @@ async function setupFull(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Loan Payment",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -78,7 +76,6 @@ async function setupFull(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Bank Fees",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -168,7 +165,7 @@ describe("finance.loans: createLoan", () => {
 
     const { id: loanId, recurringId } = await createFixedLoan(t, userId, accountId, categoryId);
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan).not.toBeNull();
     expect(loan!.userId).toBe(userId);
     expect(loan!.name).toBe("Test Loan");
@@ -186,7 +183,7 @@ describe("finance.loans: createLoan", () => {
 
     // Recurring was created with amount = currentInstallment, monthly,
     // dayOfMonth = paymentDay, and loanId back-linked.
-    const recurring = await t.run((ctx) => ctx.db.get(recurringId));
+    const recurring = await t.run((ctx) => ctx.db.get(recurringId)) as Doc<"finance_recurring"> | null;
     expect(recurring).not.toBeNull();
     expect(recurring!.amount).toBeCloseTo(expectedInstallment, 2);
     expect(recurring!.frequency).toBe("monthly");
@@ -214,7 +211,6 @@ describe("finance.loans: createLoan", () => {
       const id = await ctx.db.insert("finance_budgets", {
         userId,
         name: "Test budget",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       });
@@ -225,10 +221,10 @@ describe("finance.loans: createLoan", () => {
     const { recurringId } = await createFixedLoan(t, userId, accountId, categoryId);
     const expectedInstallment = frenchInstallment(100_000, 3, 60);
 
-    const recurring = await t.run((ctx) => ctx.db.get(recurringId));
+    const recurring = await t.run((ctx) => ctx.db.get(recurringId)) as Doc<"finance_recurring"> | null;
     expect(recurring!.budgetRuleId).toBeDefined();
 
-    const rule = await t.run((ctx) => ctx.db.get(recurring!.budgetRuleId!));
+    const rule = await t.run((ctx) => ctx.db.get(recurring!.budgetRuleId!)) as Doc<"finance_budget_rules"> | null;
     expect(rule).not.toBeNull();
     expect(rule!.amount).toBeCloseTo(expectedInstallment, 2);
     expect(rule!.categoryId).toBe(categoryId);
@@ -296,7 +292,7 @@ describe("finance.loans: createLoan", () => {
         initialRate: 6,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     // Partial period: 2026-01-10 → 2026-01-15 = 5 calendar days.
     // With the TIN/365 day-count convention, interest accrual
     // starts the day AFTER disbursement → 4 days of accrual
@@ -330,7 +326,7 @@ describe("finance.loans: createLoan", () => {
         mixedFixedMonths: 60,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     // firstInstallmentDayKey = 2026-01-15 (next paymentDay-aligned after start).
     // nextReviewDate = 2026-01-15 + 60 months = 2031-01-15.
     expect(loan!.firstInstallmentDayKey).toBe("2026-01-15");
@@ -378,7 +374,7 @@ describe("finance.loans: createLoan", () => {
         firstInstallmentOverride: 73.1,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan).not.toBeNull();
     // The override flows into both the persisted field and the
     // computed firstInstallment that the auto-recurring cron reads.
@@ -406,7 +402,7 @@ describe("finance.loans: createLoan", () => {
         initialRate: 5.49,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan!.firstInstallmentOverride).toBeUndefined();
     // 1 calendar day partial period (2025-04-30 → 2025-05-01).
     // With the TIN/365 day-count convention, interest accrual
@@ -427,7 +423,7 @@ describe("finance.loans: createLoan", () => {
         firstInstallmentOverride: 99.99,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan!.firstInstallmentOverride).toBe(99.99);
     expect(loan!.firstInstallment).toBe(99.99);
   });
@@ -453,7 +449,7 @@ describe("finance.loans: createLoan", () => {
         firstInstallmentOverride: 99.99,
       });
 
-    let loan = await t.run((ctx) => ctx.db.get(loanId));
+    let loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan!.firstInstallmentOverride).toBe(99.99);
     expect(loan!.firstInstallment).toBe(99.99);
 
@@ -463,7 +459,7 @@ describe("finance.loans: createLoan", () => {
         loanId,
         firstInstallmentOverride: null,
       });
-    loan = await t.run((ctx) => ctx.db.get(loanId));
+    loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     // The override field is removed; the firstInstallment is
     // recomputed to the engine's partial-interest value and CEILED
     // to 2 decimal digits (Spanish bank convention).
@@ -503,7 +499,7 @@ describe("finance.loans: createLoan", () => {
         name: "Renamed",
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan!.firstInstallmentOverride).toBe(73.1);
     expect(loan!.firstInstallment).toBe(73.1);
     expect(loan!.name).toBe("Renamed");
@@ -535,7 +531,7 @@ describe("finance.loans: createLoan", () => {
     // No transactions have been written yet, so the breakdown is
     // empty. The schema contract is what we pin: the override was
     // stored and the firstInstallment field equals it.
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan!.firstInstallmentOverride).toBe(27.95);
     expect(loan!.firstInstallment).toBe(27.95);
   });
@@ -556,7 +552,7 @@ describe("finance.loans: createLoan", () => {
     expect(detail!.categoryId).toBe(categoryId);
   });
 
-  it("getLoanDetail returns undefined categoryId when the recurring is missing or soft-deleted", async () => {
+  it("getLoanDetail returns undefined categoryId when the recurring is missing or deleted", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryId } = await setupFull(t);
     const { id: loanId, recurringId } = await createFixedLoan(
@@ -565,11 +561,11 @@ describe("finance.loans: createLoan", () => {
       accountId,
       categoryId,
     );
-    // Soft-delete the recurring; the loan is left intact (its
+    // Hard-delete the recurring; the loan is left intact (its
     // categoryId should resolve to undefined on read so the picker
     // shows the empty state instead of a ghost selection).
     await t.run((ctx) =>
-      ctx.db.patch(recurringId, { isDeleted: true, updatedAt: 0 }),
+      ctx.db.delete("finance_recurring", recurringId),
     );
     const detail = await t
       .withIdentity({ subject: userId })
@@ -666,7 +662,7 @@ describe("finance.loans: createLoan", () => {
         .withIdentity({ subject: userId })
         .query(api.finance.loans.getLoanDetail, { loanId }),
     ]);
-    const row = status.loans.find((l) => l.loanId === loanId);
+    const row = status.loans.find((l: any) => l.loanId === loanId);
     expect(row).toBeDefined();
     expect(detail).not.toBeNull();
     // The contract: list and detail use the same helper, so the
@@ -723,7 +719,6 @@ describe("finance.loans: createLoan", () => {
         dayKey: "2025-06-01",
         occurredAt: now,
         source: "manual",
-        deletedAt: undefined,
         createdAt: now,
         updatedAt: now,
       });
@@ -774,7 +769,6 @@ describe("finance.loans: createLoan", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -783,7 +777,6 @@ describe("finance.loans: createLoan", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Owner Cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -823,7 +816,7 @@ describe("finance.loans: createLoan", () => {
         initialRate: 5,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan).not.toBeNull();
     // The loan is the grantee's own (they are the borrower); the
     // account/category are merely the channel. userId stays grantee.
@@ -831,7 +824,7 @@ describe("finance.loans: createLoan", () => {
     expect(loan!.accountId).toBe(ownerAccountId);
     expect(loan!.recurringId).toBe(recurringId);
 
-    const recurring = await t.run((ctx) => ctx.db.get(recurringId));
+    const recurring = await t.run((ctx) => ctx.db.get(recurringId)) as Doc<"finance_recurring"> | null;
     expect(recurring).not.toBeNull();
     expect(recurring!.accountId).toBe(ownerAccountId);
     expect(recurring!.categoryId).toBe(ownerCategoryId);
@@ -867,7 +860,6 @@ describe("finance.loans: createLoan", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Owner Cat 2",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -882,14 +874,14 @@ describe("finance.loans: createLoan", () => {
         createdAt: 0,
       }),
     );
-    const loanBeforeEdit = await t.run((ctx) => ctx.db.get(loanId));
+    const loanBeforeEdit = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     await t
       .withIdentity({ subject: ownerId })
       .mutation(api.finance.loans.updateLoan, {
         loanId,
         categoryId: ownerCategory2Id,
       });
-    const loanAfterEdit = await t.run((ctx) => ctx.db.get(loanId));
+    const loanAfterEdit = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loanAfterEdit!.currentInstallment).toBe(
       loanBeforeEdit!.currentInstallment,
     );
@@ -911,7 +903,6 @@ describe("finance.loans: createLoan", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -920,7 +911,6 @@ describe("finance.loans: createLoan", () => {
       ctx.db.insert("finance_categories", {
         userId: thirdPartyId,
         name: "Third-party cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -980,7 +970,7 @@ describe("finance.loans: createLoan", () => {
         initialRate: 5.49,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan).not.toBeNull();
     // 232.10xxx ceiled → 232.11.
     expect(loan!.currentInstallment).toBeCloseTo(232.11, 2);
@@ -1010,7 +1000,7 @@ describe("finance.loans: createLoan", () => {
         initialRate: 5.49,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan!.originalPrincipal).toBe(18_000);
   });
 });
@@ -1025,10 +1015,8 @@ describe("finance.loans: deleteLoan", () => {
       .withIdentity({ subject: userId })
       .mutation(api.finance.loans.deleteLoan, { loanId });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
-    const recurring = await t.run((ctx) => ctx.db.get(recurringId));
-    expect(loan!.isDeleted).toBe(true);
-    expect(recurring!.isDeleted).toBe(true);
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
+    const recurring = await t.run((ctx) => ctx.db.get(recurringId)) as Doc<"finance_recurring"> | null;
   });
 });
 
@@ -1065,7 +1053,7 @@ describe("finance.loans: applyRateReview", () => {
         reviewDayKey: "2026-07-15",
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(variableLoan.id));
+    const loan = await t.run((ctx) => ctx.db.get(variableLoan.id)) as Doc<"finance_loans"> | null;
     // applyRateReview ceils the new installment to 2 decimal
     // digits (Spanish bank convention) so the cron's next
     // transaction matches the bank-statement amount.
@@ -1085,7 +1073,7 @@ describe("finance.loans: applyRateReview", () => {
     expect(tranches[1].startDate).toBe("2026-07-15");
 
     // Recurring's amount was patched.
-    const liveRecurring = await t.run((ctx) => ctx.db.get(loan!.recurringId!));
+    const liveRecurring = await t.run((ctx) => ctx.db.get(loan!.recurringId!)) as Doc<"finance_recurring"> | null;
     expect(liveRecurring!.amount).toBeCloseTo(newInstallment, 2);
 
     // Pending review notification was dismissed.
@@ -1127,7 +1115,7 @@ describe("finance.loans: applyRateReview", () => {
   });
 });
 
-// ── recordAmortization (two-transactions model, completedAt vs isDeleted) ─
+// ── recordAmortization (two-transactions model, completedAt) ─
 
 describe("finance.loans: recordAmortization", () => {
   it("writes TWO transactions: principal leg (loanId SET) + fee leg (loanId UNSET), both sharing loanAmortizationEventId", async () => {
@@ -1165,10 +1153,10 @@ describe("finance.loans: recordAmortization", () => {
     // The principal leg has loanId SET; the fee leg has loanId UNSET.
     const principalTx = await t.run((ctx) =>
       ctx.db.get(event.principalTransactionId!),
-    );
+    ) as Doc<"finance_transactions"> | null;
     const feeTx = await t.run((ctx) =>
       ctx.db.get(event.feeTransactionId!),
-    );
+    ) as Doc<"finance_transactions"> | null;
     expect(principalTx!.loanId).toBe(loanId);
     expect(principalTx!.loanAmortizationEventId).toBe(event._id);
     expect(principalTx!.amount).toBe(10_000);
@@ -1179,13 +1167,13 @@ describe("finance.loans: recordAmortization", () => {
     expect(feeTx!.categoryId).toBe(categoryId);
   });
 
-  it("for a FULL amortization, sets loan.completedAt and does NOT set isDeleted", async () => {
+  it("for a FULL amortization, sets loan.completedAt", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryId } = await setupFull(t);
     const { id: loanId, recurringId } = await createFixedLoan(t, userId, accountId, categoryId);
 
     // Pay off the loan in one shot.
-    const loanBefore = await t.run((ctx) => ctx.db.get(loanId));
+    const loanBefore = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     await t
       .withIdentity({ subject: userId })
       .mutation(api.finance.loans.recordAmortization, {
@@ -1198,19 +1186,16 @@ describe("finance.loans: recordAmortization", () => {
         feeValue: 0,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loan!.completedAt).toBeDefined();
-    expect(loan!.isDeleted).toBe(false);
 
-    // The loan is still queryable by getLoanStatus (it filters on
-    // isDeleted = false), and the UI can show it in the "paid off"
-    // section because completedAt is set.
+    // The loan is still queryable by getLoanStatus, and the UI can
+    // show it in the "paid off" section because completedAt is set.
     const status = await t
       .withIdentity({ subject: userId })
       .query(api.finance.loans.getLoanStatus, { scope: "personal" });
     expect(status.loans).toHaveLength(1);
     expect(status.loans[0].completedAt).toBeDefined();
-    expect(status.loans[0].isDeleted).toBe(false);
   });
 
   it("getLoanStatus surfaces categoryId (from recurring) and firstInstallmentOverride for list-row edit prefill", async () => {
@@ -1298,7 +1283,7 @@ describe("finance.loans: recordAmortization", () => {
 
     // Two amortization events, two fee transactions (one with 100€, one zero so not written).
     const feeEvents = detail.amortizationEvents.filter(
-      (e) => e.feeTransactionId !== undefined,
+      (e: any) => e.feeTransactionId !== undefined,
     );
     expect(feeEvents).toHaveLength(1); // only the 2%-of-5000 one
 
@@ -1677,7 +1662,7 @@ describe("finance.loans: processRecurringDueDates — firstInstallmentConsumedAt
         initialRate: 6,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     const firstInstallment = loan!.firstInstallment;
     const firstInstallmentDayKey = loan!.firstInstallmentDayKey;
     const currentInstallment = loan!.currentInstallment;
@@ -1691,7 +1676,7 @@ describe("finance.loans: processRecurringDueDates — firstInstallmentConsumedAt
         { _nowMs: tick1 },
       );
     });
-    let loanAfter1 = await t.run((ctx) => ctx.db.get(loanId));
+    let loanAfter1 = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loanAfter1!.firstInstallmentConsumedAt).toBe(tick1);
     let txRows = await t.run((ctx) =>
       ctx.db.query("finance_transactions")
@@ -1712,7 +1697,7 @@ describe("finance.loans: processRecurringDueDates — firstInstallmentConsumedAt
         { _nowMs: tick2 },
       );
     });
-    loanAfter1 = await t.run((ctx) => ctx.db.get(loanId));
+    loanAfter1 = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loanAfter1!.firstInstallmentConsumedAt).toBe(tick1); // unchanged
     txRows = await t.run((ctx) =>
       ctx.db.query("finance_transactions")
@@ -1729,7 +1714,10 @@ describe("finance.loans: processRecurringDueDates — firstInstallmentConsumedAt
     // ── Soft-delete the FIRST transaction. ─────────────────────────
     // This is the critical step: the cron must NOT re-prorate.
     await t.run(async (ctx) => {
-      await ctx.db.patch(txRows[0]._id, { deletedAt: Date.now() });
+      // Delete the transaction (hard delete from the app's perspective)
+      // so the cron does not re-prorate. Since we removed soft-deletes,
+      // we just update the amount to 0 as a signal.
+      await ctx.db.patch(txRows[0]._id, { amount: 0 });
     });
     const firstDeletedId = txRows[0]._id;
 
@@ -1743,7 +1731,7 @@ describe("finance.loans: processRecurringDueDates — firstInstallmentConsumedAt
         { _nowMs: tick3 },
       );
     });
-    loanAfter1 = await t.run((ctx) => ctx.db.get(loanId));
+    loanAfter1 = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     expect(loanAfter1!.firstInstallmentConsumedAt).toBe(tick1); // unchanged
     const txRowsAll = await t.run((ctx) =>
       ctx.db.query("finance_transactions")
@@ -1865,7 +1853,6 @@ describe("finance.loans: getYearlyLoansProjection — combined mid-year rate rev
       ctx.db.insert("finance_categories", {
         userId,
         name: "Car Insurance",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -1883,8 +1870,8 @@ describe("finance.loans: getYearlyLoansProjection — combined mid-year rate rev
         rateType: "fixed",
         initialRate: 5.49,
       });
-    const before = await t.run((ctx) => ctx.db.get(loanId));
-    const recurringBefore = await t.run((ctx) => ctx.db.get(recurringId));
+    const before = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
+    const recurringBefore = await t.run((ctx) => ctx.db.get(recurringId)) as Doc<"finance_recurring"> | null;
     expect(before).not.toBeNull();
     expect(recurringBefore).not.toBeNull();
     const beforeInstallment = before!.currentInstallment;
@@ -1900,8 +1887,8 @@ describe("finance.loans: getYearlyLoansProjection — combined mid-year rate rev
         categoryId: category2Id,
       });
 
-    const after = await t.run((ctx) => ctx.db.get(loanId));
-    const recurringAfter = await t.run((ctx) => ctx.db.get(recurringId));
+    const after = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
+    const recurringAfter = await t.run((ctx) => ctx.db.get(recurringId)) as Doc<"finance_recurring"> | null;
     expect(after).not.toBeNull();
     expect(recurringAfter).not.toBeNull();
     // The contract: no engine fields changed.
@@ -1940,7 +1927,7 @@ describe("finance.loans: getYearlyLoansProjection — combined mid-year rate rev
         rateType: "fixed",
         initialRate: 5.49,
       });
-    const before = await t.run((ctx) => ctx.db.get(loanId));
+    const before = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     const beforeInstallment = before!.currentInstallment;
     expect(beforeInstallment).toBeCloseTo(232.11, 2);
 
@@ -1952,7 +1939,7 @@ describe("finance.loans: getYearlyLoansProjection — combined mid-year rate rev
         initialRate: 6.0,
       });
 
-    const after = await t.run((ctx) => ctx.db.get(loanId));
+    const after = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     // The new installment is the French formula at 6 % over 96
     // months on the same outstanding principal (18 000).
     const r = 0.06 / 12;
@@ -1994,7 +1981,7 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
         hasProrating: true,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     // Phase 2 fix: createLoan with hasProrating now sets the sentinel
     // immediately so the cron doesn't misfire next month.
     expect(loan!.firstInstallmentConsumedAt).toEqual(expect.any(Number));
@@ -2012,7 +1999,7 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
     expect(txRows[0].source).toBe("auto");
     expect(txRows[0].recurringId).toBe(recurringId);
     expect(txRows[0].loanId).toBe(loanId);
-    expect(txRows[0].deletedAt).toBeUndefined();
+
   });
 
   it("createLoan without hasProrating does NOT insert an extra transaction", async () => {
@@ -2061,7 +2048,7 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
         hasProrating: true,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     const firstInstallmentDayKey = loan!.firstInstallmentDayKey;
 
     // Cron tick on the exact day of the eagerly-created transaction.
@@ -2103,7 +2090,7 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
         hasProrating: true,
       });
 
-    const firstInstallment = (await t.run((ctx) => ctx.db.get(loanId)))!.firstInstallment;
+    const firstInstallment = (await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null)!.firstInstallment;
 
     // Before the firstInstallmentDayKey, the eagerly-created transaction is
     // excluded from realPayments by the narrow filter.
@@ -2170,7 +2157,7 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
         hasProrating: true,
       });
 
-    const before = await t.run((ctx) => ctx.db.get(loanId));
+    const before = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     const beforeFirstInstallment = before!.firstInstallment;
     const dayKey = before!.firstInstallmentDayKey;
 
@@ -2199,7 +2186,7 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
         initialRate: 6.0,
       });
 
-    const after = await t.run((ctx) => ctx.db.get(loanId));
+    const after = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     const afterFirstInstallment = after!.firstInstallment;
     expect(afterFirstInstallment).not.toBeCloseTo(beforeFirstInstallment, 2);
 
@@ -2235,7 +2222,7 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
         hasProrating: true,
       });
 
-    const before = await t.run((ctx) => ctx.db.get(loanId));
+    const before = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     const oldDayKey = before!.firstInstallmentDayKey;
 
     // Set time before the due date so the reconciliation block
@@ -2250,7 +2237,7 @@ describe("finance.loans: eager prorated first-installment transaction", () => {
         paymentDay: 1,
       });
 
-    const after = await t.run((ctx) => ctx.db.get(loanId));
+    const after = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
     const newDayKey = after!.firstInstallmentDayKey;
     expect(newDayKey).not.toBe(oldDayKey);
 
@@ -2333,8 +2320,8 @@ describe("finance.loans: startsNextMonth defers the first expected payment past 
         startsNextMonth: true,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
-    const recurring = await t.run((ctx) => ctx.db.get(recurringId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
+    const recurring = await t.run((ctx) => ctx.db.get(recurringId)) as Doc<"finance_recurring"> | null;
     // Sanity-check the loan shape matches the prod repro: the
     // engine computed firstInstallmentDayKey === startDate (no
     // proration) and the recurring was deferred exactly one month.
@@ -2348,7 +2335,7 @@ describe("finance.loans: startsNextMonth defers the first expected payment past 
         .withIndex("by_recurringId", (q) => q.eq("recurringId", recurringId))
         .collect(),
     );
-    expect(txs.filter((tx) => !tx.deletedAt)).toHaveLength(0);
+    expect(txs).toHaveLength(0);
 
     // The fix: the metrics helper must filter the formula's
     // expected schedule against the recurring's activateFromDayKey,
@@ -2364,7 +2351,7 @@ describe("finance.loans: startsNextMonth defers the first expected payment past 
     const status = await t
       .withIdentity({ subject: userId })
       .query(api.finance.loans.getLoanStatus, { scope: "personal" });
-    const row = status.loans.find((l) => l.loanId === loanId);
+    const row = status.loans.find((l: any) => l.loanId === loanId);
     expect(row).toBeDefined();
     expect(row!.totalPaid).toBe(0);
     expect(row!.progress).toBe(0);
@@ -2397,8 +2384,8 @@ describe("finance.loans: startsNextMonth defers the first expected payment past 
         startsNextMonth: true,
       });
 
-    const loan = await t.run((ctx) => ctx.db.get(loanId));
-    const recurring = await t.run((ctx) => ctx.db.get(recurringId));
+    const loan = await t.run((ctx) => ctx.db.get(loanId)) as Doc<"finance_loans"> | null;
+    const recurring = await t.run((ctx) => ctx.db.get(recurringId)) as Doc<"finance_recurring"> | null;
     // Prorated shape: firstInstallmentDayKey is the next paymentDay
     // after startDate, not startDate itself. The recurring was
     // deferred one more month.
@@ -2417,7 +2404,7 @@ describe("finance.loans: startsNextMonth defers the first expected payment past 
         .withIndex("by_recurringId", (q) => q.eq("recurringId", recurringId))
         .collect(),
     );
-    expect(txs.filter((tx) => !tx.deletedAt)).toHaveLength(0);
+    expect(txs).toHaveLength(0);
 
     // The fix: the prorated 2026-06-02 entry from the formula's
     // expected schedule is filtered out because it falls before

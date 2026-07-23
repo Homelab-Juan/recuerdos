@@ -2,7 +2,9 @@ import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { t } from '@/i18n';
-import { useConvexMutation } from '@/lib/convex/mutations';
+import { useCurrentUserId } from '@/lib/auth';
+import { useWriteCount } from '@/lib/repositories/writeCounter';
+import { grantRepository } from '@/lib/repositories/finance/grantRepository';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 
@@ -48,25 +50,41 @@ function extractErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryModalArgs): UseShareCategoryModalReturn {
+  const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [selectedFriendId, setSelectedFriendId] = useState<Id<'users'> | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [revokingGrantId, setRevokingGrantId] = useState<Id<'share_grants'> | null>(null);
 
-  const createGrantMutation = useConvexMutation(api['finance/grants'].createShareGrant);
-  const revokeGrantMutation = useConvexMutation(api['finance/grants'].revokeShareGrant);
-
-  const queryArgs = useMemo(
-    () => ({ resourceType: 'category' as const, resourceId: categoryId }),
-    [categoryId],
-  );
-  const grants = useCachedQuery(
-    api['finance/grants'].listGrantsForEntity,
-    visible ? queryArgs : 'skip',
-  );
-
+  // Social queries still on Convex (no local social tables)
   const rawFriends = useCachedQuery(api.social.friendships.listFriends, visible ? {} : 'skip');
+
+  // Grants read from local repo
+  const [activeGrants, setActiveGrants] = useState<FinanceGrantListItem[]>([]);
+  const [isGrantsLoading, setIsGrantsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setActiveGrants([]);
+      setIsGrantsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setIsGrantsLoading(true);
+    grantRepository.listGrantsForEntity('category', categoryId).then((data) => {
+      if (cancelled) return;
+      setActiveGrants(data as unknown as FinanceGrantListItem[]);
+      setIsGrantsLoading(false);
+    }).catch((e) => {
+      if (cancelled) return;
+      console.error('[useShareCategoryModal] failed to load grants', e);
+      setActiveGrants([]);
+      setIsGrantsLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [categoryId, visible, writeCount]);
 
   const friendIds = useMemo(
     () => (rawFriends ?? []).map((f) => f.friendUserId),
@@ -84,7 +102,6 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
     isLoading: isVisibilityLoading,
   } = useEntityVisibility('category', categoryId, visible);
 
-  const activeGrants = useMemo(() => (grants ?? []) as FinanceGrantListItem[], [grants]);
   const granteeIds = useMemo(
     () => activeGrants.map((g) => g.granteeId),
     [activeGrants],
@@ -114,7 +131,7 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
     return names;
   }, [activeGrants, granteeProfiles]);
 
-  const isLoading = grants === undefined || rawFriends === undefined || isVisibilityLoading;
+  const isLoading = rawFriends === undefined || isVisibilityLoading || isGrantsLoading;
   const isFriendProfilesLoading = visible && friendIds.length > 0 && friendProfiles === undefined;
 
   const reset = useCallback(() => {
@@ -142,7 +159,7 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
   }, [categoryId, reset, visible]);
 
   const submitGrant = useCallback(async () => {
-    if (!selectedFriendId) {
+    if (!selectedFriendId || !userId) {
       setValidationError(t('finance.share_grantee_required'));
       return false;
     }
@@ -152,12 +169,18 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
     setActionError(null);
 
     try {
-      await createGrantMutation({
-        granteeId: selectedFriendId,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await grantRepository.createGrant({
+        ownerId: userId as any,
+        granteeId: selectedFriendId as any,
+        domain: 'finance',
         resourceType: 'category',
-        resourceId: categoryId,
+        resourceId: categoryId as any,
       });
       setSelectedFriendId(null);
+      // Refresh grants list
+      const data = await grantRepository.listGrantsForEntity('category', categoryId);
+      setActiveGrants(data as unknown as FinanceGrantListItem[]);
       return true;
     } catch (error) {
       setActionError(extractErrorMessage(error, t('finance.share_grant_failed')));
@@ -165,7 +188,7 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
     } finally {
       setIsSubmitting(false);
     }
-  }, [categoryId, createGrantMutation, selectedFriendId]);
+  }, [categoryId, selectedFriendId, userId]);
 
   const revokeGrant = useCallback(
     async (grantId: Id<'share_grants'>) => {
@@ -173,14 +196,17 @@ export function useShareCategoryModal({ categoryId, visible }: UseShareCategoryM
       setRevokingGrantId(grantId);
 
       try {
-        await revokeGrantMutation({ grantId });
+        await grantRepository.revokeGrant(grantId as string);
+        // Refresh grants list
+        const data = await grantRepository.listGrantsForEntity('category', categoryId);
+        setActiveGrants(data as unknown as FinanceGrantListItem[]);
       } catch (error) {
         setActionError(extractErrorMessage(error, t('finance.share_revoke_failed')));
       } finally {
         setRevokingGrantId(null);
       }
     },
-    [revokeGrantMutation],
+    [categoryId],
   );
 
   return {

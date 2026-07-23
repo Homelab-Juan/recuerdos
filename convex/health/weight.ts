@@ -14,6 +14,7 @@ import {
   MEASUREMENT_FIELDS,
 } from "../shared/constants";
 import { normalizeLegacyStepsConfig } from "../shared/monthlyGoalResolver";
+import { bumpWatermark } from "../sync/watermark";
 
 export const listWeightHistory = query({
   args: {
@@ -76,6 +77,7 @@ export const updateWeightEntry = mutation({
       data: nextData as any,
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -291,5 +293,7 @@ export const saveSetup = mutation({
       });
       await ctx.db.patch(weightTrackerId, { lastEventAt: now });
     }
+
+    await bumpWatermark(ctx, userId);
   },
 });

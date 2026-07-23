@@ -1,7 +1,7 @@
 import type { Exercise, Log } from '@/domains/workouts/types/workout.types';
 import { useFontScale } from '@/shared/hooks';
 import { t } from '@/i18n';
-import type { Id } from '@/lib/convex/queries';
+import type { ExerciseId } from '@/lib/types/branded';
 import { Body, Caption, Card, Divider, Input, TitleM } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import React, { useEffect, useState } from 'react';
@@ -13,7 +13,7 @@ type ExerciseCardProps = {
   exercise: Exercise;
   logs: Log[];
   dayKey: string;
-  onLog: (exerciseId: Id<'fitness_exercises'>, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => Promise<unknown>;
+  onLog: (exerciseId: ExerciseId, setNumber: number, reps: number, weight: number, side?: 'left' | 'right') => Promise<unknown>;
   todayNote?: string;
   previousNote?: string;
   onSaveNote: (notes: string) => Promise<unknown>;
@@ -91,16 +91,16 @@ export const ExerciseCard = React.memo(function ExerciseCard({
           {Array.from({ length: exercise.sets }, (_, index) => {
             if (exercise.trackSides) {
               const leftLog = logs.find(
-                (log) => log.exerciseId === exercise._id && log.setNumber === index + 1 && log.side === 'left',
+                (log) => log.exerciseId === exercise.id && log.setNumber === index + 1 && log.side === 'left',
               );
               const rightLog = logs.find(
-                (log) => log.exerciseId === exercise._id && log.setNumber === index + 1 && log.side === 'right',
+                (log) => log.exerciseId === exercise.id && log.setNumber === index + 1 && log.side === 'right',
               );
               const previousLeft = previousLogs?.find(
-                (log) => log.exerciseId === exercise._id && log.setNumber === index + 1 && log.side === 'left',
+                (log) => log.exerciseId === exercise.id && log.setNumber === index + 1 && log.side === 'left',
               );
               const previousRight = previousLogs?.find(
-                (log) => log.exerciseId === exercise._id && log.setNumber === index + 1 && log.side === 'right',
+                (log) => log.exerciseId === exercise.id && log.setNumber === index + 1 && log.side === 'right',
               );
               return (
                 <View key={`${dayKey}-${index}`} className="flex-row items-stretch gap-2">
@@ -116,7 +116,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
                       initialWeight={leftLog ? String(leftLog.weight) : ''}
                       prevReps={previousLeft ? String(previousLeft.reps) : undefined}
                       prevWeight={previousLeft ? String(previousLeft.weight) : undefined}
-                      onLog={(reps, weight) => onLog(exercise._id, index + 1, reps, weight, 'left')}
+                      onLog={(reps, weight) => onLog(exercise.id, index + 1, reps, weight, 'left')}
                     />
                     <SetRow
                       setNumber={null}
@@ -126,7 +126,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
                       initialWeight={rightLog ? String(rightLog.weight) : ''}
                       prevReps={previousRight ? String(previousRight.reps) : undefined}
                       prevWeight={previousRight ? String(previousRight.weight) : undefined}
-                      onLog={(reps, weight) => onLog(exercise._id, index + 1, reps, weight, 'right')}
+                      onLog={(reps, weight) => onLog(exercise.id, index + 1, reps, weight, 'right')}
                     />
                   </View>
                 </View>
@@ -134,10 +134,10 @@ export const ExerciseCard = React.memo(function ExerciseCard({
             }
 
             const log = logs.find(
-              (entry) => entry.exerciseId === exercise._id && entry.setNumber === index + 1 && !entry.side,
+              (entry) => entry.exerciseId === exercise.id && entry.setNumber === index + 1 && !entry.side,
             );
             const previousLog = previousLogs?.find(
-              (entry) => entry.exerciseId === exercise._id && entry.setNumber === index + 1 && !entry.side,
+              (entry) => entry.exerciseId === exercise.id && entry.setNumber === index + 1 && !entry.side,
             );
             return (
               <SetRow
@@ -147,7 +147,7 @@ export const ExerciseCard = React.memo(function ExerciseCard({
                 initialWeight={log ? String(log.weight) : ''}
                 prevReps={previousLog ? String(previousLog.reps) : undefined}
                 prevWeight={previousLog ? String(previousLog.weight) : undefined}
-                onLog={(reps, weight) => onLog(exercise._id, index + 1, reps, weight)}
+                onLog={(reps, weight) => onLog(exercise.id, index + 1, reps, weight)}
               />
             );
           })}

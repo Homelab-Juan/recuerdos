@@ -1,6 +1,7 @@
 import { useTheme } from '@/shared/ui/theme';
 import { V, VFont } from '@/shared/ui/theme/victorianTokens';
-import React, { Children, isValidElement, useEffect, useRef, useState } from 'react';
+import { useWriteCount } from '@/lib/repositories/writeCounter';
+import React, { Children, createContext, isValidElement, useContext, useEffect, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   NativeScrollEvent,
@@ -28,6 +29,17 @@ const AnimatedGHSWScrollView = Animated.createAnimatedComponent(GHSWScrollView);
 
 // Re-export so callers can import from SwipeableTabs directly
 export { interpolateIndicator } from '@/shared/ui/components/swipeableTabsUtils';
+
+
+// ─── Tab Refresh Context ─────────────────────────────────────────────────────
+
+export const SwipeableTabContext = createContext<{ refreshKey: number }>({ refreshKey: 0 });
+
+export function useSwipeableTab() {
+  const { refreshKey } = useContext(SwipeableTabContext);
+  const writeCount = useWriteCount();
+  return { refreshKey, writeCount };
+}
 
 
 // ─── SwipeableTabs.Screen Component ──────────────────────────────────────────
@@ -101,9 +113,19 @@ function SwipeableTabsMain({
 
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const activeIndexRef = useRef(activeIndex);
+  const [tabRefreshKey, setTabRefreshKey] = useState(0);
+  const isFirstMount = useRef(true);
 
   useEffect(() => {
     activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
+  useEffect(() => {
+    if (isFirstMount.current) {
+      isFirstMount.current = false;
+      return;
+    }
+    setTabRefreshKey((k) => k + 1);
   }, [activeIndex]);
 
   const [containerWidth, setContainerWidth] = useState(0);
@@ -337,7 +359,9 @@ function SwipeableTabsMain({
               visible={renderedIndices.includes(index)}
               width={containerWidth}
             >
-              {screen.props.children}
+              <SwipeableTabContext.Provider value={{ refreshKey: tabRefreshKey }}>
+                {screen.props.children}
+              </SwipeableTabContext.Provider>
             </LazyTab>
           ))}
         </AnimatedGHSWScrollView>

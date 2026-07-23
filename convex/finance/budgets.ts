@@ -28,6 +28,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { listGrantsForGrantee } from "../shared/sharing/grants";
 import { FINANCE_DOMAIN } from "./access";
 import { assertUserCanWrite } from "./transactionHelpers";
@@ -66,7 +67,7 @@ export const listBudgets = query({
       listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN),
     ]);
     const ownBudgets = ownedRows
-      .filter((r) => !r.isDeleted)
+      
       .map((b) => ({ ...b, isShared: false as const }));
 
     // Find budget-root grants and load the referenced budget docs.
@@ -77,7 +78,7 @@ export const listBudgets = query({
     }
     const sharedBudgetDocs = (await Promise.all(
       Array.from(sharedBudgetIds).map((id) => ctx.db.get(id)),
-    )).filter((b): b is Doc<"finance_budgets"> => b !== null && !b.isDeleted);
+    )).filter((b): b is Doc<"finance_budgets"> => b !== null );
     // Filter out budgets the user already owns (a self-share is
     // possible but should not surface as "shared").
     const rawSharedBudgets = sharedBudgetDocs.filter(
@@ -152,7 +153,7 @@ async function loadActiveBudgetDoc(
   const user = await ctx.db.get(userId);
   if (!user || !user.activeBudgetId) return null;
   const budget = await ctx.db.get(user.activeBudgetId);
-  if (!budget || budget.isDeleted) return null;
+  if (!budget) return null;
   if (budget.userId === userId) return budget;
   // Check if a budget-root grant gives access.
   const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
@@ -173,7 +174,7 @@ export const getBudget = query({
   handler: async (ctx, args): Promise<Doc<"finance_budgets"> | null> => {
     const userId = await requireAuth(ctx);
     const budget = await ctx.db.get(args.budgetId);
-    if (!budget || budget.isDeleted) return null;
+    if (!budget) return null;
     if (budget.userId === userId) return budget;
     // Check if a budget-root grant gives access.
     const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
@@ -218,7 +219,6 @@ export const createBudget = mutation({
     const budgetId = await ctx.db.insert("finance_budgets", {
       userId,
       name: trimmed,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -232,7 +232,7 @@ export const createBudget = mutation({
         if (recurring.budgetRuleId) {
           // Recurring already has a linked budget rule — move it to the new budget.
           const rule = await ctx.db.get(recurring.budgetRuleId);
-          if (rule && rule.isActive && !rule.isDeleted) {
+          if (rule && rule.isActive ) {
             await ctx.db.patch(recurring.budgetRuleId, { budgetId, updatedAt: now });
           }
         } else {
@@ -248,7 +248,6 @@ export const createBudget = mutation({
             frequency: recurring.frequency,
             monthOfYear: recurring.monthOfYear,
             isActive: true,
-            isDeleted: false,
             createdAt: now,
             updatedAt: now,
           });
@@ -264,6 +263,7 @@ export const createBudget = mutation({
     if (user && !user.activeBudgetId) {
       await ctx.db.patch(userId, { activeBudgetId: budgetId });
     }
+    await bumpWatermark(ctx, userId);
     return budgetId;
   },
 });
@@ -281,7 +281,7 @@ export const duplicateBudget = mutation({
   handler: async (ctx, args): Promise<Id<"finance_budgets">> => {
     const userId = await requireAuth(ctx);
     const source = await ctx.db.get(args.budgetId);
-    if (!source || source.isDeleted) {
+    if (!source) {
       throw new Error("Presupuesto no encontrado");
     }
     if (source.userId !== userId) {
@@ -299,7 +299,6 @@ export const duplicateBudget = mutation({
     const newBudgetId = await ctx.db.insert("finance_budgets", {
       userId,
       name: newName,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -311,8 +310,7 @@ export const duplicateBudget = mutation({
       .collect();
 
     for (const rule of rules) {
-      if (rule.isDeleted) continue;
-      await ctx.db.insert("finance_budget_rules", {
+            await ctx.db.insert("finance_budget_rules", {
         userId,
         categoryId: rule.categoryId,
         budgetId: newBudgetId,
@@ -324,12 +322,12 @@ export const duplicateBudget = mutation({
         monthKey: rule.monthKey,
         monthOfYear: rule.monthOfYear,
         isActive: true,
-        isDeleted: false,
         createdAt: now,
         updatedAt: now,
       });
     }
 
+    await bumpWatermark(ctx, userId);
     return newBudgetId;
   },
 });
@@ -345,7 +343,7 @@ export const updateBudget = mutation({
   handler: async (ctx, args): Promise<void> => {
     const userId = await requireAuth(ctx);
     const budget = await ctx.db.get(args.budgetId);
-    if (!budget || budget.isDeleted) {
+    if (!budget) {
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
@@ -366,18 +364,19 @@ export const updateBudget = mutation({
       name: trimmed,
       updatedAt: Date.now(),
     });
+    await bumpWatermark(ctx, budget.userId);
   },
 });
 
 /**
- * Soft-deletes a budget and detaches its rules (their `budgetId`
+ * Hard-deletes a budget and detaches its rules (their `budgetId`
  * becomes null; the rules are "unbudgeted" and invisible to the
- * engine). If the archived budget was the user's active, the
+ * engine). If the deleted budget was the user's active, the
  * active is cleared so the engine returns an empty tree + the UI
  * shows the "no active budget" empty state.
  *
- * Only the owner can archive. PR 3 will also let the grantee
- * archive a budget they were shared (if the share is write-enabled,
+ * Only the owner can delete. PR 3 also lets the grantee
+ * delete a budget they were shared (if the share is write-enabled,
  * which the budget share always is).
  */
 export const archiveBudget = mutation({
@@ -385,7 +384,7 @@ export const archiveBudget = mutation({
   handler: async (ctx, args): Promise<void> => {
     const userId = await requireAuth(ctx);
     const budget = await ctx.db.get(args.budgetId);
-    if (!budget || budget.isDeleted) {
+    if (!budget) {
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
@@ -397,24 +396,22 @@ export const archiveBudget = mutation({
     }
     const now = Date.now();
     // Detach rules: this is the rule's `budgetId = null` walk. The
-    // engine filter (PR 2) treats null-budgetId rules as invisible.
+    // engine filter treats null-budgetId rules as invisible.
     const rules = await ctx.db
       .query("finance_budget_rules")
       .withIndex("by_budget", (q) => q.eq("budgetId", args.budgetId))
       .take(300);
     for (const rule of rules) {
-      if (rule.isDeleted) continue;
-      await ctx.db.patch(rule._id, { budgetId: undefined, updatedAt: now });
+            await ctx.db.patch(rule._id, { budgetId: undefined, updatedAt: now });
     }
-    // Clear active if it points at the archived budget.
+    // Clear active if it points at the deleted budget.
     const user = await ctx.db.get(userId);
     if (user && user.activeBudgetId === args.budgetId) {
       await ctx.db.patch(userId, { activeBudgetId: undefined });
     }
-    await ctx.db.patch(args.budgetId, {
-      isDeleted: true,
-      updatedAt: now,
-    });
+    // Hard-delete the budget.
+    await ctx.db.delete(args.budgetId);
+    await bumpWatermark(ctx, budget.userId);
   },
 });
 
@@ -435,7 +432,7 @@ export const setActiveBudget = mutation({
   handler: async (ctx, args): Promise<void> => {
     const userId = await requireAuth(ctx);
     const budget = await ctx.db.get(args.budgetId);
-    if (!budget || budget.isDeleted) {
+    if (!budget) {
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
@@ -451,6 +448,7 @@ export const setActiveBudget = mutation({
     const user = await ctx.db.get(userId);
     if (user && user.activeBudgetId === args.budgetId) return;
     await ctx.db.patch(userId, { activeBudgetId: args.budgetId });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -534,6 +532,7 @@ export const devWipeAllFinanceData = mutation({
     userPages = userRows.length;
     deleted["users.activeBudgetId reset"] = userPages;
 
+    await bumpWatermark(ctx, userId);
     return { deleted };
   },
 });
@@ -550,7 +549,7 @@ export const syncBudgetWithRecurrings = mutation({
   handler: async (ctx, args): Promise<void> => {
     const userId = await requireAuth(ctx);
     const budget = await ctx.db.get(args.budgetId);
-    if (!budget || budget.isDeleted) {
+    if (!budget) {
       throw new Error("Presupuesto no encontrado");
     }
     if (budget.userId !== userId) {
@@ -573,7 +572,7 @@ export const syncBudgetWithRecurrings = mutation({
       if (ruleId) {
         // Rule exists — move it to this budget if needed.
         const rule = await ctx.db.get(ruleId);
-        if (!rule || rule.isDeleted || !rule.isActive) {
+        if (!rule || !rule.isActive) {
           // Rule doesn't exist or is inactive — create a new one.
           ruleId = undefined;
         } else if (rule.budgetId !== args.budgetId) {
@@ -595,7 +594,6 @@ export const syncBudgetWithRecurrings = mutation({
           frequency: recurring.frequency,
           monthOfYear: recurring.monthOfYear,
           isActive: true,
-          isDeleted: false,
           createdAt: now,
           updatedAt: now,
         });
@@ -611,5 +609,6 @@ export const syncBudgetWithRecurrings = mutation({
         });
       }
     }
+    await bumpWatermark(ctx, budget.userId);
   },
 });

@@ -32,7 +32,6 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -111,7 +110,6 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -170,7 +168,6 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -230,7 +227,6 @@ describe("listAllFinanceTransactionsUpTo — shared transaction time window", ()
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -306,7 +302,6 @@ describe("listAllFinanceTransactionsUpTo — shared transaction time window", ()
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -370,7 +365,6 @@ describe("getFinanceDashboard — loan effective installment projection", () => 
         currency: "EUR",
         initialBalance: 1000,
         currentBalance: 1000,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -379,7 +373,6 @@ describe("getFinanceDashboard — loan effective installment projection", () => 
       ctx.db.insert("finance_categories", {
         userId,
         name: "Loan Payment",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -399,7 +392,6 @@ describe("getFinanceDashboard — loan effective installment projection", () => 
         firstInstallmentDayKey: "2026-02-15",
         remainingPrincipal: 20000,
         originalPrincipal: 20000,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -419,8 +411,8 @@ describe("getFinanceDashboard — loan effective installment projection", () => 
         accountId: (
           await ctx.db
             .query("finance_accounts")
-            .withIndex("by_userId_isDeleted", (q) =>
-              q.eq("userId", userId).eq("isDeleted", false),
+            .withIndex("by_userId", (q) =>
+              q.eq("userId", userId),
             )
             .first()!
         )!._id,
@@ -523,7 +515,6 @@ describe("effectiveFijos — excludes billing_cycle recurring items", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -532,7 +523,6 @@ describe("effectiveFijos — excludes billing_cycle recurring items", () => {
       ctx.db.insert("finance_categories", {
         userId,
         name: "General",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -552,7 +542,6 @@ describe("effectiveFijos — excludes billing_cycle recurring items", () => {
         firstInstallmentDayKey: "2026-01-15",
         remainingPrincipal: 4800,
         originalPrincipal: 4800,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -570,7 +559,6 @@ describe("effectiveFijos — excludes billing_cycle recurring items", () => {
         interval: 1,
         hour: 0,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
         cycleStatus: "closed",
@@ -627,7 +615,6 @@ describe("getFinanceDashboardAsOf — loan effective installment projection", ()
         currency: "EUR",
         initialBalance: 1000,
         currentBalance: 1000,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -636,7 +623,6 @@ describe("getFinanceDashboardAsOf — loan effective installment projection", ()
       ctx.db.insert("finance_categories", {
         userId,
         name: "Loan Payment",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -656,7 +642,6 @@ describe("getFinanceDashboardAsOf — loan effective installment projection", ()
         firstInstallmentDayKey: "2026-02-15",
         remainingPrincipal: 20000,
         originalPrincipal: 20000,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),

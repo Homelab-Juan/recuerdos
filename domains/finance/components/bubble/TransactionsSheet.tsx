@@ -17,8 +17,7 @@
 // subcategory name in the subtitle.
 
 import { t } from '@/i18n';
-import { api, type Id } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { type Id } from '@/lib/convex/queries';
 import {
     Body,
     EmptyState,
@@ -33,7 +32,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 
 import {
-    useFinanceScope,
+    useFinanceCategories,
+    useRecurringStatus,
     useStores,
     useTransactions,
     useVisibleAccounts,
@@ -125,21 +125,19 @@ export function TransactionsSheet({
   onDeleteForThisMonth,
 }: TransactionsSheetProps) {
   const { colors } = useTheme();
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
 
   const { transactions, isLoading: txLoading } = useTransactions({ monthKey });
   const { accounts } = useVisibleAccounts();
-  const categories: any[] = useCachedQuery(
-    (api as any)['finance/categories'].listCategories,
-    scopeQueryParams,
-  );
-  const recurringStatus: any = useCachedQuery(api['finance/recurring'].listRecurring, {
-    ...scopeQueryParams,
-    monthKey,
-  });
+  // Local-first categories (replaces the Convex category query).
+  // Same shape: array of { id, name, parentIds, color, icon, userId, ... }.
+  const { categories: localCategories, isLoading: catLoading } = useFinanceCategories();
+  const categories: any[] = localCategories ?? [];
+  // Local-first recurring status (replaces Convex listRecurring query).
+  // Same shape: { recurring: [...] } with optional actualAmount per row.
+  const recurringStatus = useRecurringStatus(monthKey);
+  const recurringData = recurringStatus.recurring ? { recurring: recurringStatus.recurring } : undefined;
   const isLoading =
-    txLoading || categories === undefined || recurringStatus === undefined;
+    txLoading || catLoading || recurringStatus.isLoading;
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const accountList = useMemo(
@@ -162,7 +160,7 @@ export function TransactionsSheet({
 
   const { stores } = useStores();
   const storeList = useMemo(
-    () => stores.map((s) => ({ id: s.id, name: s.name })),
+    () => stores.map((s) => ({ id: s.id as unknown as Id<'finance_stores'>, name: s.name })),
     [stores],
   );
   const form = useTransactionForm(accountList, parentCategoriesForSelector, storeList);
@@ -249,8 +247,8 @@ export function TransactionsSheet({
   }, [categoryId, aggregate, categories, effectiveTargetCategoryIds, pillar]);
 
   const pendingRecurring = useMemo(() => {
-    if (!recurringStatus?.recurring) return [];
-    const rows = recurringStatus.recurring as any[];
+    if (!recurringData?.recurring) return [];
+    const rows = recurringData.recurring as any[];
     return rows.filter((r: any) => {
       // Loan-linked recurrings are INCLUDED — the auto-recurring
       // cron materializes the loan's installments as real
@@ -298,7 +296,7 @@ export function TransactionsSheet({
       loanId: r.loanId,
       categoryId: r.categoryId,
     }));
-  }, [categoryId, aggregate, targetCategoryIds, recurringStatus, pillar]);
+  }, [categoryId, aggregate, targetCategoryIds, recurringData, pillar]);
 
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();

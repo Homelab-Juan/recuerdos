@@ -8,7 +8,6 @@ import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useTheme } from '@/shared/ui/theme';
-import { useViewer } from '@/shared/hooks/useViewer';
 import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
 import type { Id } from '@/convex/_generated/dataModel';
 import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
@@ -154,8 +153,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   const showDelete = form.isEditing && form.isOwned;
 
   // ── Inline category creation ──────────────────────────────────────
-  const viewer = useViewer();
-  const categoryForm = useCategoryForm(viewer?._id ?? null);
+  const categoryForm = useCategoryForm();
   const [categoryExtraOptions, setCategoryExtraOptions] = useState<
     { value: Id<'finance_categories'>; label: string; depth: number }[]
   >([]);
@@ -181,7 +179,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   );
   const selectedCategoryLabel = useMemo(() => {
     if (!form.categoryId) return null;
-    const found = mergedCategoryOptions.find((o) => o.value === form.categoryId);
+    const found = mergedCategoryOptions.find((o) => o.value === (form.categoryId as any));
     return found?.label ?? null;
   }, [mergedCategoryOptions, form.categoryId]);
 
@@ -203,9 +201,9 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   }, []);
 
   const handleCategorySaved = useCallback(
-    (item: { id: Id<'finance_categories'>; name: string }) => {
+    (item: { id: string; name: string }) => {
       categoryJustSavedRef.current = true;
-      setCategoryExtraOptions((prev) => [...prev, { value: item.id, label: item.name, depth: 0 }]);
+      setCategoryExtraOptions((prev) => [...prev, { value: item.id as Id<'finance_categories'>, label: item.name, depth: 0 }]);
       form.setCategoryId(item.id as any);
       setShowCategoryForm(false);
     },
@@ -230,7 +228,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   }, [accountOptions, accountExtraOptions]);
   const selectedAccountLabel = useMemo(() => {
     if (!form.accountId) return null;
-    const found = mergedAccountOptions.find((o) => o.value === form.accountId);
+    const found = mergedAccountOptions.find((o) => o.value === (form.accountId as any));
     return found?.label ?? null;
   }, [mergedAccountOptions, form.accountId]);
 
@@ -576,16 +574,14 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           </SheetSection>
         ) : null}
 
-        {categories && categories.length > 0 ? (
-          <SheetSection label={t('finance.category')}>
-            <EntityPickerField
-              selectedLabel={selectedCategoryLabel}
-              placeholder={t('finance.select_category')}
-              onPress={() => setShowCategoryPicker(true)}
-              onClear={() => form.setCategoryId(undefined as any)}
-            />
-          </SheetSection>
-        ) : null}
+        <SheetSection label={t('finance.category')}>
+          <EntityPickerField
+            selectedLabel={selectedCategoryLabel}
+            placeholder={t('finance.select_category')}
+            onPress={() => setShowCategoryPicker(true)}
+            onClear={() => form.setCategoryId(undefined as any)}
+          />
+        </SheetSection>
 
       {/* Live preview of the engine output. Hidden entirely for
           import mode — the installment preview is misleading since
@@ -736,8 +732,8 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
             form.setCategoryId(value as any);
             setShowCategoryPicker(false);
           }}
-          addLabel={categories && categories.length > 0 ? `+ ${t('finance.add_category')}` : undefined}
-          onAddNew={categories && categories.length > 0 ? handleAddNewCategory : undefined}
+        addLabel={`+ ${t('finance.add_category')}`}
+        onAddNew={handleAddNewCategory}
         />
 
         <PickerSheet<Id<'finance_accounts'>>

@@ -168,6 +168,7 @@ const schema = defineSchema({
   users: defineTable({
     ...authTables.users.validator.fields,
     activeBudgetId: v.optional(v.id("finance_budgets")),
+    syncEncryptionSalt: v.optional(v.string()),
   })
     .index("email", ["email"])
     .index("phone", ["phone"]),
@@ -224,10 +225,11 @@ const schema = defineSchema({
   share_grants: defineTable({
     ownerId: v.id("users"),
     granteeId: v.id("users"),
-    domain: v.string(), // e.g. "finance"
-    resourceType: v.string(), // e.g. "account" | "category" | "store" | "budget"
+    domain: v.string(),
+    resourceType: v.string(),
     resourceId: v.string(),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_grantee_domain", ["granteeId", "domain"])
     .index("by_owner_grantee", ["ownerId", "granteeId"])
@@ -237,12 +239,16 @@ const schema = defineSchema({
       "domain",
       "resourceType",
       "resourceId",
-    ]),
+    ])
+    .index("by_owner_updatedAt", ["ownerId", "updatedAt"]),
 
   fitness_routines: defineTable({
     userId: v.id("users"),
     name: v.string(),
-  }).index("by_user", ["userId"]),
+    updatedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   fitness_exercises: defineTable({
     routineId: v.id("fitness_routines"),
@@ -253,17 +259,21 @@ const schema = defineSchema({
     trackSides: v.optional(v.boolean()),
     notes: v.optional(v.string()),
     deletedAt: v.optional(v.number()),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_routine", ["routineId"])
-    .index("by_routine_order", ["routineId", "order"]),
+    .index("by_routine_order", ["routineId", "order"])
+    .index("by_routine_updatedAt", ["routineId", "updatedAt"]),
 
   fitness_calendar_assignments: defineTable({
     userId: v.id("users"),
     dayKey: v.string(),
     routineId: v.id("fitness_routines"),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_user_day", ["userId", "dayKey"])
-    .index("by_user_routine", ["userId", "routineId"]),
+    .index("by_user_routine", ["userId", "routineId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   fitness_workout_logs: defineTable({
     userId: v.id("users"),
@@ -273,20 +283,24 @@ const schema = defineSchema({
     reps: v.number(),
     weight: v.number(),
     side: v.optional(v.union(v.literal("left"), v.literal("right"))),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_exercise_day", ["exerciseId", "dayKey"])
-    .index("by_exercise_day_set", ["exerciseId", "dayKey", "setNumber"]),
+    .index("by_exercise_day_set", ["exerciseId", "dayKey", "setNumber"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   fitness_exercise_notes: defineTable({
     userId: v.id("users"),
     exerciseId: v.id("fitness_exercises"),
     dayKey: v.string(),
     notes: v.string(),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_exercise", ["userId", "exerciseId"])
-    .index("by_exercise_day", ["userId", "exerciseId", "dayKey"]),
+    .index("by_exercise_day", ["userId", "exerciseId", "dayKey"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   fitness_workouts: defineTable({
     userId: v.id("users"),
@@ -318,7 +332,8 @@ const schema = defineSchema({
   })
     .index("by_user", ["userId"])
     .index("by_user_day", ["userId", "dayKey"])
-    .index("by_user_externalId", ["userId", "externalId"]),
+    .index("by_user_externalId", ["userId", "externalId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   // ── Health trackers ─────────────────────────────────────────────────────
   // Tracks enabled health modules per user.
@@ -337,11 +352,13 @@ const schema = defineSchema({
     config: v.any(),
     lastEventAt: v.optional(v.number()),
     archivedAt: v.optional(v.number()),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_user", ["userId"])
     .index("by_user_enabled", ["userId", "enabled"])
     .index("by_user_type", ["userId", "type"])
-    .index("by_user_lastEvent", ["userId", "lastEventAt"]),
+    .index("by_user_lastEvent", ["userId", "lastEventAt"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   finance_transactions: defineTable({
     userId: v.id("users"),
@@ -400,7 +417,6 @@ const schema = defineSchema({
     // `occurredAt`).
     transactionTime: v.optional(v.string()),
     source: v.optional(v.string()),
-    deletedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
     // Excludes this tx from bubbles/pillars/budget aggregations while
@@ -442,7 +458,8 @@ const schema = defineSchema({
     // instead of scanning the whole transaction history.
     .index("by_loanId", ["loanId"])
     .index("by_savingId", ["savingId"])
-    .index("by_user_cycleAttributionStatus", ["userId", "cycleAttributionStatus"]),
+    .index("by_user_cycleAttributionStatus", ["userId", "cycleAttributionStatus"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   // Maintained ledger: net movement per account, kept in sync by a DB
   // trigger on finance_transactions (convex/finance/functions.ts). Dashboard
@@ -461,7 +478,6 @@ const schema = defineSchema({
     currency: v.string(),
     initialBalance: v.number(),
     currentBalance: v.number(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
     parentAccountId: v.optional(v.id("finance_accounts")),
@@ -470,55 +486,29 @@ const schema = defineSchema({
     resetDay: v.optional(v.number()),
     installmentMonths: v.optional(v.number()),
     interestRate: v.optional(v.number()),
-    // Optional time-of-day on `paymentDay` at which the billing cycle
-    // closes. Format "HH:mm" (e.g. "23:59" for the legacy default,
-    // "00:13" for banks that close shortly after midnight). When
-    // absent, the cycle's paymentAtMs falls back to 23:59 local on
-    // paymentDay (see convex/finance/billingCycles.ts).
     closingTime: v.optional(v.string()),
-    // IANA timezone in which `closingTime` is evaluated (e.g.
-    // "Europe/Madrid"). Captured at credit-account creation from the
-    // device timezone, editable. The cycle's paymentAtMs is computed
-    // against this tz so the close instant is stable even if the
-    // user travels or changes device settings. The cycle row
-    // snapshots this value at open time so a mid-cycle edit to the
-    // account does not shift the already-scheduled payment.
     timezone: v.optional(v.string()),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_userId", ["userId"])
     .index("by_userId_type", ["userId", "type"])
-    .index("by_parentAccountId", ["parentAccountId"]),
+    .index("by_parentAccountId", ["parentAccountId"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
 
   finance_categories: defineTable({
     userId: v.id("users"),
     name: v.string(),
     parentIds: v.optional(v.array(v.id("finance_categories"))),
-    // DEPRECATED: kept temporarily for migration — will be removed after
     parentId: v.optional(v.id("finance_categories")),
     color: v.optional(v.string()),
     icon: v.optional(v.string()),
-    // DEPRECATED: planned budget per category now lives in
-    // finance_budget_rules (the dedicated presupuestos view). This
-    // field is no longer written; run
-    // `npx convex run finance/migrations:clearCategoryMonthlyBudget`
-    // to clear existing rows, then drop this field in a follow-up
-    // deploy.
     monthlyBudget: v.optional(v.number()),
-    // System-managed categories (auto-created anchors) are hidden
-    // from the user's category UI. The user can still reference one
-    // by id if some other code path exposes it, but they can't
-    // navigate to it from the category list or pick it from a form
-    // picker. Used today only by the billing-cycle placeholder
-    // category (see convex/finance/cyclePlaceholderCategory.ts);
-    // the flag is generic so future system categories can use the
-    // same mechanism.
     isSystem: v.optional(v.boolean()),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
-    .index("by_parentId", ["parentId"]),
+    .index("by_userId", ["userId"])
+    .index("by_parentId", ["parentId"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
 
   finance_recurring: defineTable({
     userId: v.id("users"),
@@ -528,10 +518,6 @@ const schema = defineSchema({
     budgetRuleId: v.optional(v.id("finance_budget_rules")),
     name: v.string(),
     amount: v.number(),
-    // "billing_cycle" is a bookkeeping kind for credit-card cycle
-    // rows; the daily auto-recurring cron skips it (see
-    // convex/finance/autoRecurring.ts) and the user-facing lists
-    // filter it out. The cycle-close flow owns these rows.
     kind: v.union(
       v.literal("income"),
       v.literal("expense"),
@@ -544,12 +530,8 @@ const schema = defineSchema({
     interval: v.optional(v.number()),
     monthOfYear: v.optional(v.number()),
     hour: v.number(),
-    // When set, the recurring is defer-activated: the cron skips all
-    // dates before this dayKey. Used by the "starts next month" toggle
-    // on loan creation to defer the first payment to the next month.
     activateFromDayKey: v.optional(v.string()),
     isActive: v.boolean(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
     // ── Billing-cycle fields (only set when kind === "billing_cycle") ──
@@ -608,7 +590,7 @@ const schema = defineSchema({
     // relationship for cycle lookups.
     creditAccountId: v.optional(v.id("finance_accounts")),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_userId", ["userId"])
     .index("by_userId_accountId", ["userId", "accountId"])
     // Shared-account access: a recurring created on an
     // account that the caller can see (their own, in their
@@ -616,8 +598,8 @@ const schema = defineSchema({
     // caller — even when the recurring's userId is someone
     // else's (e.g. a grantee created the recurring on the
     // owner's shared account). Mirrors the
-    // `by_accountId_isDeleted` index on `finance_loans`.
-    .index("by_accountId_isDeleted", ["accountId", "isDeleted"])
+    // `by_accountId` index on `finance_loans`.
+    .index("by_accountId", ["accountId"])
     .index("by_loanId", ["loanId"])
     // Cycle lookups: "the current open cycle for this account" is a
     // single-row query against (creditAccountId, cycleStatus="open").
@@ -626,248 +608,129 @@ const schema = defineSchema({
     // contains any given dayKey, so .first() on the reopen-path query
     // is unambiguous.
     .index("by_creditAccountId_cycleStatus", ["creditAccountId", "cycleStatus"])
-    .index("by_creditAccountId_cycleStartDayKey", ["creditAccountId", "cycleStartDayKey"]),
+    .index("by_creditAccountId_cycleStartDayKey", ["creditAccountId", "cycleStartDayKey"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
 
   finance_loans: defineTable({
-    // ownership / scope
     userId: v.id("users"),
     accountId: v.optional(v.id("finance_accounts")),
-
-    // core
     name: v.string(),
-    startDate: v.string(),            // YYYY-MM-DD UTC
+    startDate: v.string(),
     termMonths: v.number(),
-    paymentDay: v.number(),            // 1..31, 0 = last day of month
-
-    // rate structure
-    rateType: v.union(
-      v.literal("fixed"),
-      v.literal("variable"),
-      v.literal("mixed"),
-    ),
-    // Only used when rateType === "mixed". Always counted as a whole
-    // number of months from firstInstallmentDayKey, so the switch
-    // ALWAYS lands on a paymentDay — no proration at the switch
-    // (see plan §3 and the JSDoc on `proratedFirstInstallment`).
+    paymentDay: v.number(),
+    rateType: v.union(v.literal("fixed"), v.literal("variable"), v.literal("mixed")),
     mixedFixedMonths: v.optional(v.number()),
-    initialRate: v.number(),           // TIN/APR, annual %, seeds the first rate period
-    // Used when rateType === "variable" OR "mixed" (after the switch).
-    nextReviewDate: v.optional(v.string()),   // YYYY-MM-DD
+    initialRate: v.number(),
+    nextReviewDate: v.optional(v.string()),
     lastReviewedAt: v.optional(v.string()),
-
-    // cached engine outputs (regenerated on every rate review / amortization)
-    currentInstallment: v.number(),          // regular French installment for the active tranche
-    firstInstallment: v.number(),            // prorated first installment
-    firstInstallmentDayKey: v.string(),      // the paymentDay-aligned first due date
-    remainingPrincipal: v.number(),          // denormalized counter; updated on amortization events
-    // The original disbursed amount. Stored on creation so the
-    // on-the-fly "total paid" and "interest paid" computations can
-    // reconstruct the schedule from `currentInstallment` + term +
-    // startDate without depending on actual transactions. Loans
-    // created before this field was added fall back to
-    // `remainingPrincipal` in the read path.
+    currentInstallment: v.number(),
+    firstInstallment: v.number(),
+    firstInstallmentDayKey: v.string(),
+    remainingPrincipal: v.number(),
     originalPrincipal: v.optional(v.number()),
-    completedAt: v.optional(v.number()),     // set on full amortization; NOT the same as isDeleted
-    // Maintained by the finance_transactions trigger (functions.ts).
-    // Sum of all expense transactions referencing this loan, excluding
-    // draft splits and soft-deletes. Avoids scanning by_loanId on
-    // every dashboard load.
+    completedAt: v.optional(v.number()),
     totalPaid: v.optional(v.number()),
-
-    // Import-mode fields. When isImport is true, the loan was registered
-    // after having existed in the real world for some time — no past
-    // transactions are created, firstInstallmentConsumedAt is set at
-    // creation, and only future cron-fired installments are tracked.
-    // installmentsAlreadyPaid is optional display-only (used exclusively
-    // for the installmentsRemaining counter, never for financial math).
     isImport: v.optional(v.boolean()),
-    importedAsOfDayKey: v.optional(v.string()),       // YYYY-MM-DD
-    installmentsAlreadyPaid: v.optional(v.number()),  // display-only count
-
-    // First-installment sentinel. Set by the auto-recurring cron the
-    // first time the prorated first installment is generated. Unset on
-    // creation. The presence of this field is the ONLY signal the
-    // cron uses to decide which amount to write (prorated vs
-    // current). It is NOT inferred from transaction history, so it
-    // stays correct even if the user later edits or deletes the first
-    // installment transaction.
+    importedAsOfDayKey: v.optional(v.string()),
+    installmentsAlreadyPaid: v.optional(v.number()),
     firstInstallmentConsumedAt: v.optional(v.number()),
-
-    // Optional manual override of the prorated first installment.
-    // When present, the engine writes this amount (instead of the
-    // TIN/365 × days calculation) as the first transaction. Useful
-    // when the bank applies value-date lag or other nuances that
-    // don't match the simple-interest formula. The breakdown walker
-    // treats 100% of the override as interest when the override
-    // equals the engine's calculation, and as interest-plus-small-
-    // principal otherwise (the bank's interpretation).
     firstInstallmentOverride: v.optional(v.number()),
-
-    // When true, the first payment is interest-only even when
-    // startDate already aligns with paymentDay (bank adds an
-    // extra initial interest-only payment before the regular
-    // French schedule). Defaults to false/absent.
     hasProrating: v.optional(v.boolean()),
-
-    // shared
     recurringId: v.optional(v.id("finance_recurring")),
     counterpartyId: v.optional(v.id("users")),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
+    .index("by_userId", ["userId"])
     .index("by_userId_startDate", ["userId", "startDate"])
-    .index("by_accountId_isDeleted", ["accountId", "isDeleted"])
+    .index("by_accountId", ["accountId"])
     .index("by_userId_nextReviewDate", ["userId", "nextReviewDate"])
-    .index("by_nextReviewDate", ["nextReviewDate"]),
+    .index("by_nextReviewDate", ["nextReviewDate"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
 
-  // Historical rate tranches for a loan. The first row per loan is
-  // seeded by `createLoan` with `origin: "agreed"` and `startDate` =
-  // loan.startDate. Subsequent rows are appended by `applyRateReview`
-  // with `origin: "review"` and `startDate` = the review dayKey.
-  // The active tranche at any date is the last one with
-  // startDate <= dayKey (see `findActiveTranche` in loanMath.ts).
   finance_loan_rate_periods: defineTable({
     userId: v.id("users"),
     loanId: v.id("finance_loans"),
-    startDate: v.string(),            // YYYY-MM-DD; the first day this rate applies
-    rate: v.number(),                 // annual TIN/APR %
-    origin: v.union(
-      v.literal("agreed"),            // the initial agreed rate
-      v.literal("review"),            // set by a variable-rate review
-    ),
+    startDate: v.string(),
+    rate: v.number(),
+    origin: v.union(v.literal("agreed"), v.literal("review")),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_loanId", ["loanId"])
-    .index("by_loanId_startDate", ["loanId", "startDate"]),
+    .index("by_loanId_startDate", ["loanId", "startDate"])
+    .index("by_loanId_updatedAt", ["loanId", "updatedAt"]),
 
-  // One row per partial/full amortization event. `principalTransactionId`
-  // and `feeTransactionId` are backpatched after the two
-  // finance_transactions rows are inserted (see `recordAmortization`).
-  // The fee leg has `loanId` UNSET on its transaction (so it is not
-  // counted as a loan installment) and `loanAmortizationEventId` SET
-  // (so the detail screen can group fee + principal legs together).
   finance_loan_amortization_events: defineTable({
     userId: v.id("users"),
     loanId: v.id("finance_loans"),
-    dayKey: v.string(),               // YYYY-MM-DD of the payment
-    amount: v.number(),               // the principal reduction
+    dayKey: v.string(),
+    amount: v.number(),
     type: v.union(v.literal("partial"), v.literal("full")),
-    strategy: v.union(
-      v.literal("reduce_installment"),
-      v.literal("reduce_term"),
-    ),
-    fee: v.object({
-      type: v.union(v.literal("fixed"), v.literal("percentage")),
-      value: v.number(),
-    }),
+    strategy: v.union(v.literal("reduce_installment"), v.literal("reduce_term")),
+    fee: v.object({ type: v.union(v.literal("fixed"), v.literal("percentage")), value: v.number() }),
     principalTransactionId: v.optional(v.id("finance_transactions")),
     feeTransactionId: v.optional(v.id("finance_transactions")),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_loanId", ["loanId"])
-    .index("by_loanId_dayKey", ["loanId", "dayKey"]),
+    .index("by_loanId_dayKey", ["loanId", "dayKey"])
+    .index("by_loanId_updatedAt", ["loanId", "updatedAt"]),
 
-  // In-app rate-review reminders, seeded by a daily Convex cron
-  // (`seedRateReviewNotifications`). When `nextReviewDate` is within
-  // 30 days, a `loan_rate_review` row is inserted; once the day
-  // passes, the cron flips it to `loan_rate_overdue`. Users can
-  // dismiss rows via `dismissLoanNotification`; the auto-recurring
-  // path does NOT touch this table.
   finance_notifications: defineTable({
     userId: v.id("users"),
-    kind: v.union(
-      v.literal("loan_rate_review"),       // upcoming (within 30 days)
-      v.literal("loan_rate_overdue"),      // past due
-    ),
+    kind: v.union(v.literal("loan_rate_review"), v.literal("loan_rate_overdue")),
     loanId: v.id("finance_loans"),
-    dayKey: v.string(),                    // the day the review falls due
+    dayKey: v.string(),
     readAt: v.optional(v.number()),
     dismissedAt: v.optional(v.number()),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_userId_kind", ["userId", "kind"])
-    .index("by_userId_loanId_dayKey", ["userId", "loanId", "dayKey"]),
+    .index("by_userId_loanId_dayKey", ["userId", "loanId", "dayKey"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
 
   finance_savings: defineTable({
     userId: v.id("users"),
     name: v.string(),
     targetAmount: v.number(),
     targetDate: v.optional(v.string()),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
-    // Maintained by the finance_transactions trigger (functions.ts).
-    // Sum of all expense transactions referencing this saving, excluding
-    // splits, draft splits, and soft-deletes. Avoids scanning by_savingId
-    // on every dashboard load.
     totalSaved: v.optional(v.number()),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"])
-    .index("by_userId_targetDate", ["userId", "targetDate"]),
+    .index("by_userId", ["userId"])
+    .index("by_userId_targetDate", ["userId", "targetDate"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
 
-  // Maintained by the finance_transactions trigger (functions.ts).
-  // One row per (userId, monthKey) with pre-computed aggregates so the
-  // dashboard doesn't scan `finance_transactions` on every load. Updated
-  // on every transaction create/update/delete. Past months are frozen
-  // (no more writes); the current month is progressively updated.
   finance_monthly_summaries: defineTable({
     userId: v.id("users"),
-    monthKey: v.string(),                 // "YYYY-MM"
+    monthKey: v.string(),
     income: v.number(),
     expense: v.number(),
     creditExpense: v.number(),
     netBalance: v.number(),
-    categoryTotals: v.array(
-      v.object({
-        categoryId: v.id("finance_categories"),
-        amount: v.number(),
-      }),
-    ),
-    accountMovements: v.array(
-      v.object({
-        accountId: v.id("finance_accounts"),
-        movement: v.number(),
-      }),
-    ),
-    loanPayments: v.array(
-      v.object({
-        loanId: v.id("finance_loans"),
-        amount: v.number(),
-      }),
-    ),
-    savingContributions: v.array(
-      v.object({
-        savingId: v.union(v.id("finance_savings"), v.id("finance_goals")),
-        amount: v.number(),
-      }),
-    ),
-    recurringTransactions: v.array(
-      v.object({
-        recurringId: v.id("finance_recurring"),
-        amount: v.number(),
-      }),
-    ),
+    categoryTotals: v.array(v.object({ categoryId: v.id("finance_categories"), amount: v.number() })),
+    accountMovements: v.array(v.object({ accountId: v.id("finance_accounts"), movement: v.number() })),
+    loanPayments: v.array(v.object({ loanId: v.id("finance_loans"), amount: v.number() })),
+    savingContributions: v.array(v.object({ savingId: v.union(v.id("finance_savings"), v.id("finance_goals")), amount: v.number() })),
+    recurringTransactions: v.array(v.object({ recurringId: v.id("finance_recurring"), amount: v.number() })),
     updatedAt: v.number(),
   })
-    .index("by_userId_monthKey", ["userId", "monthKey"]),
+    .index("by_userId_monthKey", ["userId", "monthKey"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
 
   finance_stores: defineTable({
     userId: v.id("users"),
     name: v.string(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-    .index("by_userId_isDeleted", ["userId", "isDeleted"]),
+    .index("by_userId", ["userId"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
 
-  // ── NEW (PR 1, widen phase) ────────────────────────────────────────
-  // Dynamic goal records for the Savings / Investment pillars. The
-  // canonical source for "how much is left, by when, pace required".
-  // Replaces the dual usage of `trackerGoals` (with finance metricKey)
-  // and the older `finance_savings` table. Both are migrated by the
-  // backfill script (PR 2).
   finance_goals: defineTable({
     userId: v.id("users"),
     name: v.string(),
@@ -878,77 +741,36 @@ const schema = defineSchema({
     estimatedGoalDayKey: v.optional(v.string()),
     userMonthlyPace: v.optional(v.number()),
     isActive: v.boolean(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_user_active", ["userId", "isActive"])
     .index("by_user_pillar", ["userId", "pillar"])
     .index("by_user_pillar_active", ["userId", "pillar", "isActive"])
-    .index("by_category", ["categoryId"]),
+    .index("by_category", ["categoryId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
-  // ── NEW (PR — dedicated budgets) ───────────────────────────────────
-  // First-class budgets. A budget is a named container that owns a
-  // set of `finance_budget_rules` (rules with `budgetId === this id`).
-  // Users can have many budgets; one is "active" (see
-  // `users.activeBudgetId`). The engine reads the active budget's
-  // rules; if none is active, the engine returns an empty tree.
-  //
-  // A budget is shareable: a `share_grants` row with
-  // `resourceType: "budget"` and `resourceId: <this id>` exposes the
-  // budget (and its rules, and the categories those rules reference)
-  // to the grantee with write enabled (the grantee can edit the
-  // rules as if they were theirs). See
-  // `convex/finance/access.ts` for the resolver.
-  //
-  // `isDeleted` is the soft-delete tombstone; `archiveBudget`
-  // flips it and cascades the rule's `budgetId` to null (the rule
-  // becomes "unbudgeted", invisible to the engine) and clears
-  // `users.activeBudgetId` if it matches.
   finance_budgets: defineTable({
     userId: v.id("users"),
     name: v.string(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
-    .index("by_user", ["userId"]),
+    .index("by_user", ["userId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
-  // ── NEW (PR 1, widen phase) ────────────────────────────────────────
-  // The execution layer linking a Category to a Pillar with a specific
-  // kind (fixed monthly rule or dynamic goal). Decouples categories
-  // from pillars so the same category can have, e.g., both an Expense
-  // budget rule and a Savings goal rule.
   finance_budget_rules: defineTable({
     userId: v.id("users"),
     categoryId: v.id("finance_categories"),
-    // The budget that owns this rule. Null = "unbudgeted" — the rule
-    // exists but is not visible in any budget's bubbles. New rules
-    // are auto-assigned to the user's active budget by
-    // `createBudgetRule` (in `convex/finance/budgetRules.ts`); the
-    // engine filter (in `getBudgetTree` / `getPillarBubbleView`)
-    // scopes reads to the active budget.
     budgetId: v.optional(v.id("finance_budgets")),
     pillar: financePillarValidator,
-    kind: v.union(
-      v.literal("fixed"),
-      v.literal("goal"),
-      v.literal("one_month"),
-    ),
+    kind: v.union(v.literal("fixed"), v.literal("goal"), v.literal("one_month")),
     amount: v.optional(v.number()),
     frequency: v.optional(recurringFrequencyValidator),
     goalId: v.optional(v.id("finance_goals")),
-    // Anchors a one_month rule to a specific month (YYYY-MM). Absent
-    // for fixed/goal rules. The engine treats one_month rules with a
-    // non-matching monthKey as zero-planned for the queried month.
     monthKey: v.optional(v.string()),
-    // Target month (1-12) for yearly / intervalYears fixed rules.
-    // Optional: legacy rules predating this field fall back to
-    // `createdAt`. The engine applies the rule's full amount in
-    // that month of every year, and zero in other months.
     monthOfYear: v.optional(v.number()),
     isActive: v.boolean(),
-    isDeleted: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -956,12 +778,19 @@ const schema = defineSchema({
     .index("by_user_category", ["userId", "categoryId"])
     .index("by_category", ["categoryId"])
     .index("by_goal", ["goalId"])
-    .index("by_budget", ["budgetId"]),
+    .index("by_budget", ["budgetId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
-  // ── NEW (PR 1, widen phase) ────────────────────────────────────────
-  // Child rows of a finance_transaction. Used for the new "Split Bill"
-  // UX: one bank charge, multiple category+amount lines. Replaces the
-  // legacy `splitGroupId` model with a first-class join.
+  user_preferences: defineTable({
+    userId: v.id("users"),
+    key: v.string(),
+    value: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId", "key"])
+    .index("by_user_creationTime", ["userId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
+
   finance_split_items: defineTable({
     transactionId: v.id("finance_transactions"),
     userId: v.id("users"),
@@ -970,10 +799,12 @@ const schema = defineSchema({
     categoryId: v.optional(v.id("finance_categories")),
     savingId: v.optional(v.id("finance_goals")),
     note: v.optional(v.string()),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_transaction_order", ["transactionId", "order"])
     .index("by_user", ["userId"])
-    .index("by_goal", ["savingId"]),
+    .index("by_goal", ["savingId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   trackerGoals: defineTable({
     userId: v.id("users"),
@@ -1024,18 +855,13 @@ const schema = defineSchema({
     .index("by_user_tracker_day", ["userId", "trackerId", "dayKey"])
     .index("by_user_tracker_time", ["userId", "trackerId", "occurredAt"])
     .index("by_user_parent", ["userId", "parentEventId"])
-    .index("by_user_parent_cycleDay", ["userId", "parentEventId", "cycleDay"]),
+    .index("by_user_parent_cycleDay", ["userId", "parentEventId", "cycleDay"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   health_tracker_items: defineTable({
     userId: v.id("users"),
     trackerId: v.id("health_trackers"),
-    trackerType: v.union(
-      v.literal("weight"),
-      v.literal("steps"),
-      v.literal("calories"),
-      v.literal("medication"),
-      v.literal("measurement"),
-    ),
+    trackerType: v.union(v.literal("weight"), v.literal("steps"), v.literal("calories"), v.literal("medication"), v.literal("measurement")),
     parentId: v.optional(v.id("health_tracker_items")),
     name: v.string(),
     status: v.union(v.literal("active"), v.literal("archived")),
@@ -1050,7 +876,8 @@ const schema = defineSchema({
     .index("by_user_tracker_type", ["userId", "trackerType"])
     .index("by_user_parent", ["userId", "parentId"])
     .index("by_user_name", ["userId", "name"])
-    .index("by_user_tracker_status", ["userId", "trackerId", "status"]),
+    .index("by_user_tracker_status", ["userId", "trackerId", "status"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   ingestion_secrets: defineTable({
     userId: v.id("users"),
@@ -1071,6 +898,32 @@ const schema = defineSchema({
   })
     .index("by_user_hash", ["userId", "requestHash"])
     .index("by_user_receivedAt", ["userId", "receivedAt"]),
+
+  // ── Sync delete log ─────────────────────────────────────────────────────
+  // Records every hard-delete performed by a user so other devices can be
+  // told to remove the same row. Unlike soft deletes, this keeps the main
+  // tables clean while still allowing deletes to propagate through the sync
+  // pull stream. Old deletions can be garbage-collected once all devices have
+  // pulled past them.
+  sync_deletions: defineTable({
+    userId: v.id("users"),
+    tableName: v.string(),
+    recordId: v.string(),
+    deletedAt: v.number(),
+  })
+    .index("by_user_deletedAt", ["userId", "deletedAt"])
+    .index("by_record", ["tableName", "recordId"]),
+
+  // ── Sync watermarks ───────────────────────────────────────────────────────
+  // One small document per user that is bumped on every write to a synced
+  // table. Clients subscribe reactively to this (and to the watermarks of
+  // users who share data with them) to trigger near-instant cross-device sync
+  // without subscribing to all 23+ domain tables.
+  sync_watermarks: defineTable({
+    userId: v.id("users"),
+    ts: v.number(),
+  })
+    .index("by_user", ["userId"]),
 });
 
 export default schema;

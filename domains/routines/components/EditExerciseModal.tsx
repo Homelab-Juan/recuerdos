@@ -35,7 +35,7 @@ export function EditExerciseModal({ visible, exercise, onSave, onClose }: EditEx
       }}
     >
       <ExerciseForm
-        key={exercise._id}
+        key={exercise.id}
         initialValues={{
           name: exercise.name,
           sets: String(exercise.sets),

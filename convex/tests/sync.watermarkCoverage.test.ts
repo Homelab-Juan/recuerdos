@@ -1,0 +1,405 @@
+/// <reference types="vite/client" />
+
+import { convexTest } from "convex-test";
+import { describe, expect, it } from "vitest";
+
+import { api } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import schema from "../schema";
+// ⚠️ WARNING: This import MUST stay as `TABLES` from `../sync/index`.
+// Do NOT replace with a local copy or a hardcoded list.
+// During the watermark audit we intentionally use the source-of-truth
+// export so that adding/removing a table in TABLE_MAP automatically
+// updates this coverage test. A hardcoded copy would silently drift.
+import { TABLES } from "../sync/index";
+
+const modules = import.meta.glob([
+  "../**/*.ts",
+  "!../**/*.test.ts",
+  "!../tests/**/*.ts",
+]);
+
+async function getWatermark(
+  t: any,
+  userId: Id<"users">,
+): Promise<number> {
+  const result = await t
+    .withIdentity({ subject: userId })
+    .query(api.sync.watermark.watch, {});
+  return result.ts;
+}
+
+describe("watermark coverage", () => {
+  it("bumps watermark for every table in TABLE_MAP via applyChanges", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const now = Date.now();
+
+    // Seed prerequisite finance rows used by child tables.
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId,
+        name: "Cash",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const categoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId,
+        name: "Test Category",
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const budgetId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budgets", {
+        userId,
+        name: "Test Budget",
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const goalId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_goals", {
+        userId,
+        name: "Test Goal",
+        pillar: "savings",
+        targetAmount: 1000,
+        startDayKey: "2026-01-01",
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const recurringId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId,
+        accountId,
+        categoryId,
+        name: "Test Recurring",
+        amount: 100,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 1,
+        hour: 0,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const loanId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_loans", {
+        userId,
+        name: "Test Loan",
+        startDate: "2026-01-01",
+        termMonths: 12,
+        paymentDay: 1,
+        rateType: "fixed",
+        initialRate: 5,
+        currentInstallment: 100,
+        firstInstallment: 100,
+        firstInstallmentDayKey: "2026-02-01",
+        remainingPrincipal: 1200,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const transactionId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_transactions", {
+        userId,
+        accountId,
+        amount: 50,
+        kind: "expense",
+        occurredAt: now,
+        dayKey: "2026-07-01",
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const routineId = await t.run(async (ctx) =>
+      ctx.db.insert("fitness_routines", { userId, name: "Test Routine" })
+    );
+    const exerciseId = await t.run(async (ctx) =>
+      ctx.db.insert("fitness_exercises", {
+        routineId,
+        name: "Test Exercise",
+        sets: 3,
+        reps: 10,
+        order: 1,
+      })
+    );
+    const trackerId = await t.run(async (ctx) =>
+      ctx.db.insert("health_trackers", {
+        userId,
+        type: "weight",
+        name: "Weight",
+        enabled: true,
+        sortOrder: 0,
+        config: {},
+      })
+    );
+    const otherUser = await t.run(async (ctx) => ctx.db.insert("users", {}));
+
+    // Map each table to a minimal valid insert payload.
+    const payloads: Record<string, Record<string, unknown>> = {
+      finance_transactions: {
+        userId,
+        accountId,
+        amount: 10,
+        kind: "expense",
+        occurredAt: now,
+        dayKey: "2026-07-02",
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_accounts: {
+        userId,
+        name: "Savings",
+        type: "savings",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_categories: {
+        userId,
+        name: "Another Category",
+        createdAt: now,
+        updatedAt: now,
+      },
+      fitness_routines: { userId, name: "Another Routine" },
+      fitness_exercises: {
+        routineId,
+        name: "Another Exercise",
+        sets: 3,
+        reps: 10,
+        order: 2,
+      },
+      fitness_calendar_assignments: {
+        userId,
+        dayKey: "2026-07-17",
+        routineId,
+      },
+      fitness_workout_logs: {
+        userId,
+        exerciseId,
+        dayKey: "2026-07-17",
+        setNumber: 1,
+        reps: 10,
+        weight: 50,
+      },
+      fitness_exercise_notes: {
+        userId,
+        exerciseId,
+        dayKey: "2026-07-17",
+        notes: "test note",
+      },
+      fitness_workouts: {
+        userId,
+        externalId: "ext-1",
+        dayKey: "2026-07-17",
+        startedAt: now,
+        endedAt: now,
+        durationSeconds: 3600,
+        name: "Morning Run",
+        healthKitData: {},
+        userMeta: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+      health_trackers: {
+        userId,
+        type: "steps",
+        name: "Steps",
+        enabled: true,
+        sortOrder: 1,
+        config: {},
+      },
+      health_events: {
+        userId,
+        trackerId,
+        trackerType: "weight",
+        occurredAt: now,
+        dayKey: "2026-07-17",
+        data: { entryType: "weight", weight: 70 },
+        createdAt: now,
+        updatedAt: now,
+      },
+      health_tracker_items: {
+        userId,
+        trackerId,
+        trackerType: "weight",
+        name: "Item",
+        status: "active",
+        attributes: {},
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_stores: {
+        userId,
+        name: "Test Store",
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_recurring: {
+        userId,
+        accountId,
+        categoryId,
+        name: "Another Recurring",
+        amount: 20,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 1,
+        hour: 0,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_loans: {
+        userId,
+        name: "Another Loan",
+        startDate: "2026-01-01",
+        termMonths: 12,
+        paymentDay: 1,
+        rateType: "fixed",
+        initialRate: 5,
+        currentInstallment: 100,
+        firstInstallment: 100,
+        firstInstallmentDayKey: "2026-02-01",
+        remainingPrincipal: 1200,
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_loan_rate_periods: {
+        userId,
+        loanId,
+        startDate: "2026-01-01",
+        rate: 5,
+        origin: "agreed",
+        createdAt: now,
+      },
+      finance_loan_amortization_events: {
+        userId,
+        loanId,
+        dayKey: "2026-07-01",
+        amount: 100,
+        type: "partial",
+        strategy: "reduce_term",
+        fee: { type: "fixed", value: 0 },
+        createdAt: now,
+      },
+      finance_budgets: {
+        userId,
+        name: "Another Budget",
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_budget_rules: {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_goals: {
+        userId,
+        name: "Another Goal",
+        pillar: "savings",
+        targetAmount: 500,
+        startDayKey: "2026-01-01",
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_savings: {
+        userId,
+        name: "Vacation",
+        targetAmount: 1000,
+        createdAt: now,
+        updatedAt: now,
+      },
+      finance_monthly_summaries: {
+        userId,
+        monthKey: "2026-07",
+        income: 0,
+        expense: 0,
+        creditExpense: 0,
+        netBalance: 0,
+        categoryTotals: [],
+        accountMovements: [],
+        loanPayments: [],
+        savingContributions: [],
+        recurringTransactions: [],
+        updatedAt: now,
+      },
+      finance_split_items: {
+        transactionId,
+        userId,
+        order: 0,
+        amount: 25,
+      },
+      finance_notifications: {
+        userId,
+        kind: "loan_rate_review",
+        loanId,
+        dayKey: "2026-07-01",
+        createdAt: now,
+      },
+      share_grants: {
+        ownerId: userId,
+        granteeId: otherUser,
+        domain: "finance",
+        resourceType: "account",
+        resourceId: String(accountId),
+        createdAt: now,
+      },
+      user_preferences: {
+        userId,
+        key: "activeBudgetId",
+        value: String(budgetId),
+        updatedAt: now,
+      },
+      sync_deletions: {
+        userId,
+        tableName: "finance_transactions",
+        recordId: String(transactionId),
+        deletedAt: now,
+      },
+    };
+
+    for (const tableName of TABLES) {
+      const before = await getWatermark(t, userId);
+      const payload = payloads[tableName];
+      expect(payload).toBeDefined();
+
+      const result = await t
+        .withIdentity({ subject: userId })
+        .mutation(api.sync.index.applyChanges, {
+          changes: [
+            {
+              tableName,
+              recordId: `coverage-${tableName}-${now}`,
+              operation: "insert" as const,
+              payload,
+              clientId: "coverage",
+              clientTimestamp: now,
+            },
+          ],
+        });
+
+      expect(result.rejected).toEqual([]);
+      const after = await getWatermark(t, userId);
+      expect(after).toBeGreaterThan(before);
+    }
+  });
+});

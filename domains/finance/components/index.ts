@@ -40,7 +40,7 @@ export { PillarListView } from './budget/PillarListView';
 export { RealPlannedBar } from './budget/PillarRowItem';
 export { PlanningTabContent } from './budget/PlanningTabContent';
 export { SharedBadge } from './budget/SharedBadge';
-export { YearGridView } from './budget/YearGridView';
+export { YearGrid } from './budget/YearGrid';
 export { AccountScreenFab } from './create/AccountScreenFab';
 export { BudgetRuleFormModal } from './create/BudgetRuleFormModal';
 export { GlobalCreateFab } from './create/GlobalCreateFab';

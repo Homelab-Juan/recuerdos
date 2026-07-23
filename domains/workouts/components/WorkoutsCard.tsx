@@ -1,11 +1,13 @@
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { useCurrentUserId } from '@/lib/auth';
+import { workoutRepository } from '@/lib/repositories';
+import type { Workout } from '@/lib/types/fitness';
 import { t } from '@/i18n';
-import { api } from '@/lib/convex/queries';
 import { formatDuration } from '@/shared/utils/numberUtils';
 import { ActivityIndicator, FlatList, View } from 'react-native';
 import { Body, EmptyState, ThemedCard, TitleM } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { useTheme } from '@/shared/ui/theme';
+import { useEffect, useState } from 'react';
 
 type WorkoutsCardProps = {
   dayKey?: string;
@@ -15,13 +17,21 @@ type WorkoutsCardProps = {
 
 export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: WorkoutsCardProps) {
   const { colors } = useTheme();
+  const userId = useCurrentUserId();
+  const [workouts, setWorkouts] = useState<Workout[] | undefined>(undefined);
 
-  const workouts = useCachedQuery(
-     api.workout.workouts.getWorkoutsForUser,
-    dayKey
-      ? { dayKey, limit: 50 }
-      : { limit: 10 },
-  );
+  useEffect(() => {
+    if (!userId) { setWorkouts(undefined); return; }
+    let cancelled = false;
+    workoutRepository.listWorkouts(userId, { userId, limit: dayKey ? 50 : 10 }).then((data) => {
+      if (cancelled) return;
+      const filtered = dayKey
+        ? data.filter((w) => w.dayKey === dayKey)
+        : data;
+      setWorkouts(filtered);
+    });
+    return () => { cancelled = true; };
+  }, [userId, dayKey]);
 
   if (workouts === undefined) {
     return (

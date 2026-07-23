@@ -21,7 +21,7 @@ import { useOptimisticConvexMutation } from '@/lib/convex/mutations';
 import { api } from '@/lib/convex/queries';
 import { Body, Micro } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
-import { Pencil } from 'lucide-react-native';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     Pressable,
@@ -43,12 +43,9 @@ export type EditableBudgetCellProps = {
   pillar: Pillar;
   /** Current amount from the engine's tree (the live value). */
   liveAmount: number;
-  /** Optional: the recurring sub-line amount (rendered below the cell). */
-  recurringAmount?: number;
+
   /** Whether this cell is the current month (shows a small dot indicator). */
   isCurrentMonth?: boolean;
-  /** Whether this cell is the focused cell in the year grid. */
-  isFocused?: boolean;
   /** Deviation indicator for the planned-vs-actual comparison. */
   deviation?: Deviation;
   /** When false, deviation badges/highlights are hidden. Default true. */
@@ -57,56 +54,22 @@ export type EditableBudgetCellProps = {
   stripeBg?: string;
   /** True for months that end a quarter (Mar, Jun, Sep) — adds a stronger right border. */
   quarterEnd?: boolean;
-  /**
-   * True when the cell's planned value comes from (or is augmented
-   * by) a `one_month` budget rule — i.e. a per-month override on
-   * top of (or instead of) the recurring rule. Detected by the
-   * year grid as `liveAmount > 0 && liveAmount !== recurringAmount`.
-   * Renders a small Pencil icon in the cell's top-right corner
-   * so the user can see at a glance which months are overrides
-   * (and therefore where to click to open the per-month editor).
-   * Categories with only a recurring rule show no icon.
-   */
-  hasOneMonth?: boolean;
-  /**
-   * Called when the user taps the Pencil icon. The year grid
-   * passes a handler that resolves the (category, month) to
-   * the specific one_month ruleId and forwards it to the
-   * parent, which opens the full `BudgetRuleFormModal` for
-   * that exact rule (with the Eliminar button for the
-   * override). When undefined, the Pencil — if shown — falls
-   * back to `beginEdit` (same as the cell click). The cell
-   * click always opens the inline editor regardless of this
-   * prop.
-   */
-  onPencilEdit?: () => void;
-  /** Arrow-key handler (Phase 4b). The cell invokes this for
-   *  ←/→/↑/↓ when it has focus. */
-  onMove?: (direction: 'left' | 'right' | 'up' | 'down') => void;
-  /** Enter on an idle, focused cell (Phase 4b) — opens edit. */
-  onEnter?: () => void;
   /** Cell width (defaults to 86). */
   width?: number;
 };
 
-const RECURRING_PREFIX = 'finance.year_grid_recurring_prefix';
+
 
 export function EditableBudgetCell({
   categoryId,
   monthKey,
   pillar,
   liveAmount,
-  recurringAmount = 0,
   isCurrentMonth = false,
-  isFocused = false,
   deviation,
   showDeviation = true,
   stripeBg,
   quarterEnd = false,
-  hasOneMonth = false,
-  onPencilEdit,
-  onMove,
-  onEnter,
   width = 86,
 }: EditableBudgetCellProps) {
   const { colors } = useTheme();
@@ -304,45 +267,10 @@ export function EditableBudgetCell({
     );
   }
 
-  // The outer wrapper accepts focus and key events (web
-  // only). On mobile, the cell is reachable via tap; the
-  // parent grid's focus state is advanced by the tap.
-  // The web-only `focusable` / `onKeyDown` props are not in
-  // RN's `View` type — they're applied at runtime in the
-  // web build. We wrap the View in a `View` with a single
-  // child and pass the web-only props through a type
-  // assertion at the spread point.
-  const webOnlyProps = onMove
-    ? ({
-        focusable: true,
-        onKeyDown: (e: { nativeEvent: { key: string; preventDefault: () => void } }) => {
-          const k = e.nativeEvent.key;
-          if (k === 'ArrowLeft') {
-            e.nativeEvent.preventDefault();
-            onMove('left');
-          } else if (k === 'ArrowRight') {
-            e.nativeEvent.preventDefault();
-            onMove('right');
-          } else if (k === 'ArrowUp') {
-            e.nativeEvent.preventDefault();
-            onMove('up');
-          } else if (k === 'ArrowDown') {
-            e.nativeEvent.preventDefault();
-            onMove('down');
-          } else if (k === 'Enter' && onEnter) {
-            e.nativeEvent.preventDefault();
-            onEnter();
-          }
-        },
-      })
-    : null;
-
   const isBadge = showDeviation && (deviation === 'favorable' || deviation === 'unfavorable');
 
   return (
     <View
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      {...(webOnlyProps as any)}
       style={[
         styles.cell,
         {
@@ -350,7 +278,7 @@ export function EditableBudgetCell({
           backgroundColor: stripeBg ?? colors.card,
           borderColor: colors.border,
           borderRightWidth: quarterEnd ? 2.5 : 1,
-          outlineStyle: 'none',
+
         },
       ]}
     >
@@ -416,35 +344,8 @@ export function EditableBudgetCell({
               {formatCellAmount(displayAmount)}
             </Body>
           )}
-          {recurringAmount > 0 ? (
-            <Micro align="center" color="subtext" numberOfLines={1}>
-              {t(RECURRING_PREFIX)} {formatCellAmount(recurringAmount)}
-            </Micro>
-          ) : null}
         </View>
       </Pressable>
-      {isFocused ? (
-        <View
-          style={[
-            styles.focusOverlay,
-            { borderColor: colors.primary },
-          ]}
-          pointerEvents="none"
-        />
-      ) : null}
-      {hasOneMonth ? (
-        <Pressable
-          onPress={onPencilEdit ?? beginEdit}
-          hitSlop={6}
-          style={styles.cellOneMonthIcon}
-          accessibilityRole="button"
-          accessibilityLabel={t('finance.year_grid_one_month_edit_a11y')
-            .replace('{month}', monthKey)
-            .replace('{amount}', formatCellAmount(liveAmount))}
-        >
-          <Pencil size={11} color={colors.subtext} />
-        </Pressable>
-      ) : null}
     </View>
   );
 }
@@ -481,22 +382,7 @@ const styles = StyleSheet.create({
   cellText: {
     fontVariant: ['tabular-nums'],
   },
-  focusOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderWidth: 2,
-    borderRadius: 2,
-    pointerEvents: 'none',
-  },
-  cellOneMonthIcon: {
-    position: 'absolute',
-    top: 2,
-    right: 3,
-    padding: 2,
-  },
+
   badge: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -96,8 +96,7 @@ async function loadRulesAndGoalsForCategories(
       )
       .take(MAX_ROWS);
     for (const rule of rows) {
-      if (rule.isDeleted) continue;
-      if (seenRule.has(rule._id)) continue;
+            if (seenRule.has(rule._id)) continue;
       seenRule.add(rule._id);
       rules.push(rule);
     }
@@ -117,7 +116,7 @@ async function loadGoalsForRules(
   const goals: Doc<"finance_goals">[] = [];
   for (const goalId of goalIds) {
     const goal = await ctx.db.get(goalId);
-    if (goal && !goal.isDeleted) goals.push(goal);
+    if (goal ) goals.push(goal);
   }
   return goals;
 }
@@ -129,8 +128,7 @@ async function loadAllRulesAndGoalsForOwner(
 ): Promise<{ budgetRules: Doc<"finance_budget_rules">[]; goals: Doc<"finance_goals">[] }> {
   const allCategories = await ctx.db
     .query("finance_categories")
-    .withIndex("by_userId_isDeleted", (q) =>
-      q.eq("userId", ownerId).eq("isDeleted", false),
+    .withIndex("by_userId", (q) => q.eq("userId", ownerId),
     )
     .take(MAX_ROWS);
   const categoryIds = new Set(allCategories.map((c) => c._id));
@@ -156,7 +154,6 @@ async function buildAccountSnapshot(
   const categoryIds = new Set<Id<"finance_categories">>();
   const storeIds = new Set<Id<"finance_stores">>();
   for (const tx of txns) {
-    if (tx.deletedAt) continue;
     if (tx.categoryId) categoryIds.add(tx.categoryId);
     if (tx.storeId) storeIds.add(tx.storeId);
   }
@@ -166,8 +163,7 @@ async function buildAccountSnapshot(
     Promise.all(Array.from(storeIds).map((id) => ctx.db.get(id))),
     ctx.db
       .query("finance_loans")
-      .withIndex("by_accountId_isDeleted", (q) =>
-        q.eq("accountId", account._id).eq("isDeleted", false),
+      .withIndex("by_accountId", (q) => q.eq("accountId", account._id),
       )
       .take(MAX_ROWS),
     ctx.db
@@ -179,13 +175,13 @@ async function buildAccountSnapshot(
   ]);
 
   snapshot.categories = categories.filter(
-    (c): c is Doc<"finance_categories"> => c !== null && !c.isDeleted,
+    (c): c is Doc<"finance_categories"> => c !== null ,
   );
   snapshot.stores = stores.filter(
-    (s): s is Doc<"finance_stores"> => s !== null && !s.isDeleted,
+    (s): s is Doc<"finance_stores"> => s !== null ,
   );
   snapshot.loans = loans;
-  snapshot.recurring = recurring.filter((r) => !r.isDeleted);
+  snapshot.recurring = recurring;
 
   const { budgetRules, goals } = await loadAllRulesAndGoalsForOwner(
     ctx,
@@ -203,8 +199,7 @@ async function loadCategoryWithDescendants(
 ): Promise<Doc<"finance_categories">[]> {
   const all = await ctx.db
     .query("finance_categories")
-    .withIndex("by_userId_isDeleted", (q) =>
-      q.eq("userId", category.userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q) => q.eq("userId", category.userId),
     )
     .take(MAX_ROWS);
 
@@ -249,14 +244,14 @@ export async function loadSharedFinanceSnapshots(
 
     if (resourceType === "account") {
       const account = await ctx.db.get(grant.resourceId as Id<"finance_accounts">);
-      if (!account || account.isDeleted || account.userId !== grant.ownerId) continue;
+      if (!account || account.userId !== grant.ownerId) continue;
       snapshots.push(await buildAccountSnapshot(ctx, grant.ownerId, account));
       continue;
     }
 
     if (resourceType === "category") {
       const category = await ctx.db.get(grant.resourceId as Id<"finance_categories">);
-      if (!category || category.isDeleted || category.userId !== grant.ownerId) continue;
+      if (!category || category.userId !== grant.ownerId) continue;
       const categories = await loadCategoryWithDescendants(ctx, category);
       const { budgetRules, goals } = await loadRulesAndGoalsForCategories(
         ctx,
@@ -273,7 +268,7 @@ export async function loadSharedFinanceSnapshots(
 
     if (resourceType === "store") {
       const store = await ctx.db.get(grant.resourceId as Id<"finance_stores">);
-      if (!store || store.isDeleted || store.userId !== grant.ownerId) continue;
+      if (!store || store.userId !== grant.ownerId) continue;
       const snapshot = emptySnapshot(grant.ownerId);
       snapshot.stores = [store];
       snapshots.push(snapshot);
@@ -282,12 +277,12 @@ export async function loadSharedFinanceSnapshots(
 
     if (resourceType === "budget") {
       const budget = await ctx.db.get(grant.resourceId as Id<"finance_budgets">);
-      if (!budget || budget.isDeleted || budget.userId !== grant.ownerId) continue;
+      if (!budget || budget.userId !== grant.ownerId) continue;
       const rules = await ctx.db
         .query("finance_budget_rules")
         .withIndex("by_budget", (q) => q.eq("budgetId", budget._id))
         .take(MAX_ROWS);
-      const activeRules = rules.filter((r) => !r.isDeleted);
+      const activeRules = rules;
       const goals = await loadGoalsForRules(ctx, activeRules);
       const snapshot = emptySnapshot(grant.ownerId);
       snapshot.budgets = [budget];
@@ -314,7 +309,7 @@ export async function loadSharedCategorySnapshots(
   const snapshots: SharedCategorySnapshot[] = [];
   for (const grant of grants) {
     const category = await ctx.db.get(grant.resourceId as Id<"finance_categories">);
-    if (!category || category.isDeleted || category.userId !== grant.ownerId) continue;
+    if (!category || category.userId !== grant.ownerId) continue;
     const categories = await loadCategoryWithDescendants(ctx, category);
     snapshots.push({ ownerId: grant.ownerId, categories });
   }
@@ -334,7 +329,7 @@ export async function loadSharedStoreSnapshots(
   const snapshots: SharedStoreSnapshot[] = [];
   for (const grant of grants) {
     const store = await ctx.db.get(grant.resourceId as Id<"finance_stores">);
-    if (!store || store.isDeleted || store.userId !== grant.ownerId) continue;
+    if (!store || store.userId !== grant.ownerId) continue;
     snapshots.push({ ownerId: grant.ownerId, store });
   }
   return snapshots;

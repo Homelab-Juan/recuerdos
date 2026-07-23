@@ -191,9 +191,10 @@ export function DataCard({
           <View style={{ alignItems: 'center', justifyContent: 'center' }}>{leading}</View>
         ) : null}
 
-        <View style={{ minWidth: 180, flexGrow: 1, flexShrink: 1, gap: 2 }}>
+        <View style={{ minWidth: 120, flexGrow: 1, flexShrink: 1, gap: 2 }}>
           <View className="flex-row flex-wrap items-center gap-2">
-            <TitleM style={{ flexShrink: 1 }}>
+            {/* No flexShrink on Text — on web it clips mid-string (e.g. "Jul 16, " without year). */}
+            <TitleM>
               {title}
             </TitleM>
             {shared ? (

@@ -1025,6 +1025,14 @@ Steps (in order):
 - Auth migration (replace Convex auth with local-first auth or keep as provider behind interface)
 - `ConvexSyncProvider` is now just one implementation — could swap for a self-hosted alternative
 
+### Phase 4 — Fixes & completion
+- Audit remaining gaps after the initial migration (reactive issues, lint errors, test regressions)
+- Migrate remaining Convex reads in finance, health, workouts, home, and settings to local repositories
+- Harden data integrity (transfer balances, monthly summaries, soft-delete cleanup)
+- Add regression tests for tab reactivity and transfer logic
+- Run full verification suite and document pre-existing baseline failures
+- See `docs/migration/phase4/README.md` for the completed checklist
+
 ---
 
 ## 11. Web Platform

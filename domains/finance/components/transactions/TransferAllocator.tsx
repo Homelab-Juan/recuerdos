@@ -84,7 +84,7 @@ export function TransferAllocator({
           transactionAmount={transactionAmount}
           onSetPercentage={(pct) => alloc.setPercentage(line.ruleId, pct)}
           onToggleSign={() =>
-            alloc.setSign(line.ruleId, line.sign === "+" ? "-" : "+")
+            alloc.setSign(line.ruleId, line.sign === "+" ? "−" : "+")
           }
         />
       ))}
@@ -114,7 +114,7 @@ function AllocatorRow({
   onToggleSign,
 }: AllocatorRowProps) {
   const { colors } = useTheme();
-  const isWithdraw = line.sign === "-";
+  const isWithdraw = line.sign === "−";
   const value = (line.percentage / 100) * Math.abs(transactionAmount);
   const cappedValue = isWithdraw
     ? Math.min(value, line.currentValue)

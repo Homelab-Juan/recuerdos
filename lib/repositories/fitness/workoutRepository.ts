@@ -1,0 +1,512 @@
+import { eq, and, between, sql, desc } from 'drizzle-orm'
+import { getDb } from '@/lib/db/driver'
+import {
+  fitnessCalendarAssignments,
+  fitnessWorkoutLogs,
+  fitnessExerciseNotes,
+  fitnessWorkouts,
+} from '@/lib/db/schema'
+import type { CalendarAssignment, WorkoutLog, ExerciseNote, Workout } from '@/lib/types/fitness'
+import type { RoutineId, ExerciseId } from '@/lib/types/branded'
+import type { WriteResult, ListOptions } from '@/lib/repositories/types'
+import { generateId } from '@/lib/sync/idGenerator'
+import { enqueueWrite } from '@/lib/sync/queue'
+
+function drizzleRowToAssignment(row: typeof fitnessCalendarAssignments.$inferSelect): CalendarAssignment {
+  return {
+    id: row.convexId ?? row.id,
+    userId: row.userId as CalendarAssignment['userId'],
+    dayKey: row.dayKey,
+    routineId: row.routineId as RoutineId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function drizzleRowToLog(row: typeof fitnessWorkoutLogs.$inferSelect): WorkoutLog {
+  return {
+    id: row.convexId ?? row.id,
+    userId: row.userId as WorkoutLog['userId'],
+    exerciseId: row.exerciseId as ExerciseId,
+    dayKey: row.dayKey,
+    setNumber: row.setNumber,
+    reps: row.reps,
+    weight: row.weight,
+    side: row.side as WorkoutLog['side'] ?? undefined,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function drizzleRowToNote(row: typeof fitnessExerciseNotes.$inferSelect): ExerciseNote {
+  return {
+    id: row.convexId ?? row.id,
+    userId: row.userId as ExerciseNote['userId'],
+    exerciseId: row.exerciseId as ExerciseId,
+    dayKey: row.dayKey,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+function drizzleRowToWorkout(row: typeof fitnessWorkouts.$inferSelect): Workout {
+  return {
+    id: row.convexId ?? row.id,
+    userId: row.userId as Workout['userId'],
+    externalId: row.externalId,
+    dayKey: row.dayKey,
+    startedAt: row.startedAt,
+    endedAt: row.endedAt,
+    durationSeconds: row.durationSeconds,
+    name: row.name,
+    healthKitData: row.healthKitData as Workout['healthKitData'] ?? undefined,
+    userMeta: row.userMeta as Workout['userMeta'] ?? undefined,
+    source: row.source ?? undefined,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+async function getAssignmentForDay(userId: string, dayKey: string): Promise<CalendarAssignment | null> {
+  const db = await getDb()
+  const row = await db
+    .select()
+    .from(fitnessCalendarAssignments)
+    .where(and(eq(fitnessCalendarAssignments.userId, userId), eq(fitnessCalendarAssignments.dayKey, dayKey)))
+    .get()
+
+  return row ? drizzleRowToAssignment(row) : null
+}
+
+async function getAssignmentsForRange(userId: string, startKey: string, endKey: string): Promise<CalendarAssignment[]> {
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(fitnessCalendarAssignments)
+    .where(
+      and(
+        eq(fitnessCalendarAssignments.userId, userId),
+        between(fitnessCalendarAssignments.dayKey, startKey, endKey),
+      ),
+    )
+    .all()
+
+  return rows.map(drizzleRowToAssignment)
+}
+
+async function assignRoutine(userId: string, dayKey: string, routineId: RoutineId): Promise<WriteResult<CalendarAssignment>> {
+  const db = await getDb()
+  const now = Date.now()
+
+  const existing = await db
+    .select()
+    .from(fitnessCalendarAssignments)
+    .where(and(eq(fitnessCalendarAssignments.userId, userId), eq(fitnessCalendarAssignments.dayKey, dayKey)))
+    .get()
+
+  if (existing) {
+    await db
+      .update(fitnessCalendarAssignments)
+      .set({ routineId, updatedAt: now })
+      .where(eq(fitnessCalendarAssignments.id, existing.id))
+
+    const updated: CalendarAssignment = {
+      id: existing.convexId ?? existing.id,
+      userId: userId as CalendarAssignment['userId'],
+      dayKey,
+      routineId,
+      createdAt: existing.createdAt,
+      updatedAt: now,
+    }
+
+    await enqueueWrite({
+      operation: 'update',
+      tableName: 'fitness_calendar_assignments',
+      recordId: existing.convexId ?? existing.id,
+      payload: updated as unknown as Record<string, unknown>,
+    })
+
+    return { data: updated, queued: true }
+  }
+
+  const recordId = generateId()
+
+  await db.insert(fitnessCalendarAssignments).values({
+    id: recordId,
+    userId,
+    dayKey,
+    routineId,
+    createdAt: now,
+    updatedAt: now,
+    convexId: recordId,
+  })
+
+  const created: CalendarAssignment = {
+    id: recordId,
+    userId: userId as CalendarAssignment['userId'],
+    dayKey,
+    routineId,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'fitness_calendar_assignments',
+    recordId,
+    payload: created as unknown as Record<string, unknown>,
+  })
+
+  return { data: created, queued: true }
+}
+
+async function unassignDay(userId: string, dayKey: string): Promise<void> {
+  const db = await getDb()
+
+  const existing = await db
+    .select()
+    .from(fitnessCalendarAssignments)
+    .where(and(eq(fitnessCalendarAssignments.userId, userId), eq(fitnessCalendarAssignments.dayKey, dayKey)))
+    .get()
+
+  if (!existing) return
+
+  await db.delete(fitnessCalendarAssignments).where(eq(fitnessCalendarAssignments.id, existing.id))
+
+  await enqueueWrite({
+    operation: 'delete',
+    tableName: 'fitness_calendar_assignments',
+    recordId: existing.convexId ?? existing.id,
+    payload: { id: existing.convexId ?? existing.id },
+  })
+}
+
+async function getLogsForDay(userId: string, dayKey: string): Promise<WorkoutLog[]> {
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(fitnessWorkoutLogs)
+    .where(and(eq(fitnessWorkoutLogs.userId, userId), eq(fitnessWorkoutLogs.dayKey, dayKey)))
+    .all()
+
+  return rows.map(drizzleRowToLog)
+}
+
+async function logSet(
+  userId: string,
+  data: { exerciseId: ExerciseId; dayKey: string; setNumber: number; reps: number; weight: number; side?: 'left' | 'right' },
+): Promise<WriteResult<WorkoutLog>> {
+  const db = await getDb()
+  const now = Date.now()
+
+  const conditions = [
+    eq(fitnessWorkoutLogs.exerciseId, data.exerciseId),
+    eq(fitnessWorkoutLogs.dayKey, data.dayKey),
+    eq(fitnessWorkoutLogs.setNumber, data.setNumber),
+  ]
+  if (data.side) {
+    conditions.push(eq(fitnessWorkoutLogs.side, data.side))
+  } else {
+    conditions.push(sql`${fitnessWorkoutLogs.side} IS NULL`)
+  }
+
+  const existing = await db
+    .select()
+    .from(fitnessWorkoutLogs)
+    .where(and(...conditions))
+    .get()
+
+  if (existing) {
+    await db
+      .update(fitnessWorkoutLogs)
+      .set({ reps: data.reps, weight: data.weight, updatedAt: now })
+      .where(eq(fitnessWorkoutLogs.id, existing.id))
+
+    const updated: WorkoutLog = {
+      id: existing.convexId ?? existing.id,
+      userId: userId as WorkoutLog['userId'],
+      exerciseId: data.exerciseId,
+      dayKey: data.dayKey,
+      setNumber: data.setNumber,
+      reps: data.reps,
+      weight: data.weight,
+      side: data.side,
+      createdAt: existing.createdAt,
+      updatedAt: now,
+    }
+
+    await enqueueWrite({
+      operation: 'update',
+      tableName: 'fitness_workout_logs',
+      recordId: existing.convexId ?? existing.id,
+      payload: updated as unknown as Record<string, unknown>,
+    })
+
+    return { data: updated, queued: true }
+  }
+
+  const recordId = generateId()
+
+  await db.insert(fitnessWorkoutLogs).values({
+    id: recordId,
+    userId,
+    exerciseId: data.exerciseId,
+    dayKey: data.dayKey,
+    setNumber: data.setNumber,
+    reps: data.reps,
+    weight: data.weight,
+    side: data.side ?? null,
+    createdAt: now,
+    updatedAt: now,
+    convexId: recordId,
+  })
+
+  const created: WorkoutLog = {
+    id: recordId,
+    userId: userId as WorkoutLog['userId'],
+    exerciseId: data.exerciseId,
+    dayKey: data.dayKey,
+    setNumber: data.setNumber,
+    reps: data.reps,
+    weight: data.weight,
+    side: data.side,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'fitness_workout_logs',
+    recordId,
+    payload: created as unknown as Record<string, unknown>,
+  })
+
+  return { data: created, queued: true }
+}
+
+async function getNotesForDay(userId: string, dayKey: string): Promise<ExerciseNote[]> {
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(fitnessExerciseNotes)
+    .where(and(eq(fitnessExerciseNotes.userId, userId), eq(fitnessExerciseNotes.dayKey, dayKey)))
+    .all()
+
+  return rows.map(drizzleRowToNote)
+}
+
+async function upsertNote(
+  userId: string,
+  data: { exerciseId: ExerciseId; dayKey: string; notes: string },
+): Promise<WriteResult<ExerciseNote>> {
+  const db = await getDb()
+  const now = Date.now()
+
+  const existing = await db
+    .select()
+    .from(fitnessExerciseNotes)
+    .where(
+      and(
+        eq(fitnessExerciseNotes.exerciseId, data.exerciseId),
+        eq(fitnessExerciseNotes.dayKey, data.dayKey),
+      ),
+    )
+    .get()
+
+  if (existing) {
+    await db
+      .update(fitnessExerciseNotes)
+      .set({ notes: data.notes, updatedAt: now })
+      .where(eq(fitnessExerciseNotes.id, existing.id))
+
+    const updated: ExerciseNote = {
+      id: existing.convexId ?? existing.id,
+      userId: userId as ExerciseNote['userId'],
+      exerciseId: data.exerciseId,
+      dayKey: data.dayKey,
+      notes: data.notes,
+      createdAt: existing.createdAt,
+      updatedAt: now,
+    }
+
+    await enqueueWrite({
+      operation: 'update',
+      tableName: 'fitness_exercise_notes',
+      recordId: existing.convexId ?? existing.id,
+      payload: updated as unknown as Record<string, unknown>,
+    })
+
+    return { data: updated, queued: true }
+  }
+
+  const recordId = generateId()
+
+  await db.insert(fitnessExerciseNotes).values({
+    id: recordId,
+    userId,
+    exerciseId: data.exerciseId,
+    dayKey: data.dayKey,
+    notes: data.notes,
+    createdAt: now,
+    updatedAt: now,
+    convexId: recordId,
+  })
+
+  const created: ExerciseNote = {
+    id: recordId,
+    userId: userId as ExerciseNote['userId'],
+    exerciseId: data.exerciseId,
+    dayKey: data.dayKey,
+    notes: data.notes,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'fitness_exercise_notes',
+    recordId,
+    payload: created as unknown as Record<string, unknown>,
+  })
+
+  return { data: created, queued: true }
+}
+
+interface VolumeRow {
+  dayKey: string
+  volume: number
+}
+
+async function getVolumeForRange(userId: string, startKey: string, endKey: string): Promise<VolumeRow[]> {
+  const db = await getDb()
+  const rows = await db
+    .select({
+      dayKey: fitnessWorkoutLogs.dayKey,
+      volume: sql<number>`SUM(${fitnessWorkoutLogs.reps} * ${fitnessWorkoutLogs.weight})`,
+    })
+    .from(fitnessWorkoutLogs)
+    .where(
+      and(
+        eq(fitnessWorkoutLogs.userId, userId),
+        between(fitnessWorkoutLogs.dayKey, startKey, endKey),
+      ),
+    )
+    .groupBy(fitnessWorkoutLogs.dayKey)
+    .all()
+
+  return rows.map(r => ({ dayKey: r.dayKey, volume: Number(r.volume) }))
+}
+
+async function getPreviousLogsForExercises(
+  userId: string,
+  exerciseIds: string[],
+  beforeDayKey: string,
+): Promise<WorkoutLog[]> {
+  const db = await getDb()
+  const results = await Promise.all(
+    exerciseIds.map(async (exerciseId) => {
+      // Find the latest log for this exercise strictly before beforeDayKey
+      const mostRecent = await db
+        .select()
+        .from(fitnessWorkoutLogs)
+        .where(
+          and(
+            eq(fitnessWorkoutLogs.userId, userId),
+            eq(fitnessWorkoutLogs.exerciseId, exerciseId),
+            sql`${fitnessWorkoutLogs.dayKey} < ${beforeDayKey}`,
+          ),
+        )
+        .orderBy(desc(fitnessWorkoutLogs.dayKey), desc(fitnessWorkoutLogs.createdAt))
+        .get()
+
+      if (!mostRecent) return []
+
+      // Fetch every set logged on that day for this exercise
+      const prevDayLogs = await db
+        .select()
+        .from(fitnessWorkoutLogs)
+        .where(
+          and(
+            eq(fitnessWorkoutLogs.userId, userId),
+            eq(fitnessWorkoutLogs.exerciseId, exerciseId),
+            eq(fitnessWorkoutLogs.dayKey, mostRecent.dayKey),
+          ),
+        )
+        .all()
+
+      return prevDayLogs.map(drizzleRowToLog)
+    }),
+  )
+
+  return results.flat()
+}
+
+async function getPreviousNotesForExercises(
+  userId: string,
+  exerciseIds: string[],
+  beforeDayKey: string,
+): Promise<ExerciseNote[]> {
+  const db = await getDb()
+  const results = await Promise.all(
+    exerciseIds.map(async (exerciseId) => {
+      const row = await db
+        .select()
+        .from(fitnessExerciseNotes)
+        .where(
+          and(
+            eq(fitnessExerciseNotes.userId, userId),
+            eq(fitnessExerciseNotes.exerciseId, exerciseId),
+            sql`${fitnessExerciseNotes.dayKey} < ${beforeDayKey}`,
+          ),
+        )
+        .orderBy(desc(fitnessExerciseNotes.dayKey), desc(fitnessExerciseNotes.createdAt))
+        .get()
+
+      return row ? drizzleRowToNote(row) : null
+    }),
+  )
+
+  return results.filter((r): r is ExerciseNote => r !== null)
+}
+
+async function listWorkouts(userId: string, opts?: ListOptions): Promise<Workout[]> {
+  const db = await getDb()
+
+  const conditions = [
+    eq(fitnessWorkouts.userId, userId),
+  ]
+
+  if (opts?.since) {
+    conditions.push(sql`${fitnessWorkouts.createdAt} >= ${opts.since}`)
+  }
+
+  const limit = opts?.limit ?? 100
+  const offset = opts?.offset ?? 0
+
+  const rows = await db
+    .select()
+    .from(fitnessWorkouts)
+    .where(and(...conditions))
+    .orderBy(desc(fitnessWorkouts.createdAt))
+    .limit(limit)
+    .offset(offset)
+    .all()
+
+  return rows.map(drizzleRowToWorkout)
+}
+
+export const workoutRepository = {
+  getAssignmentForDay,
+  getAssignmentsForRange,
+  assignRoutine,
+  unassignDay,
+  getLogsForDay,
+  logSet,
+  getNotesForDay,
+  upsertNote,
+  getVolumeForRange,
+  listWorkouts,
+  getPreviousLogsForExercises,
+  getPreviousNotesForExercises,
+}

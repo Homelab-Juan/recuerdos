@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isDraftSplit } from "./transactionHelpers";
+import { bumpWatermark } from "../sync/watermark";
 
 function getMonthKey(dayKey: string): string {
   return dayKey.slice(0, 7);
@@ -40,7 +41,7 @@ function txContributions(
     recurringAmount: 0,
   };
 
-  if (!tx || tx.deletedAt) return zero;
+  if (!tx) return zero;
   if (tx.excludeFromBudget) return zero;
   if (tx.kind === "transfer" || tx.kind === "initial_balance") {
     return {
@@ -343,4 +344,6 @@ export async function applyTransactionToSummaries(
       });
     }
   }
+
+  await bumpWatermark(ctx, userId);
 }

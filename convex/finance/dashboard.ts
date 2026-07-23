@@ -3,9 +3,10 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { query, type QueryCtx } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { getFinanceAccounts } from "./accounts";
+import { getMonthlyAmount } from "./budgetMath";
 import { getFinanceCategories } from "./categories";
 import { getFinanceLoans } from "./loans";
-import { getFinanceRecurring, getMonthlyAmount } from "./recurring";
+import { getFinanceRecurring } from "./recurring";
 import { getFinanceSavings } from "./savings";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import { loadSharedFinanceSnapshots } from "./sharedAccess";
@@ -263,7 +264,7 @@ function buildAccountRows(
   accountDocs: Doc<"finance_accounts">[],
   movementByAccount: Map<Id<"finance_accounts">, number>,
 ) {
-  const activeAccounts = accountDocs.filter((a) => !a.isDeleted);
+  const activeAccounts = accountDocs;
   return activeAccounts.map((account) => {
     const movement = movementByAccount.get(account._id) ?? 0;
     return {
@@ -404,7 +405,7 @@ function computeEffective(
 
   const recurringInput: RecurringEffectiveInput = {
     nonLoanRecurring: recurringDocs.filter(
-      (r) => r.userId === userId && !r.loanId && !r.isDeleted && r.isActive && r.kind !== "income" && r.kind !== "billing_cycle",
+      (r) => r.userId === userId && !r.loanId  && r.isActive && r.kind !== "income" && r.kind !== "billing_cycle",
     ),
     allRecurring: recurringDocs,
     paidRecurringIds,
@@ -417,7 +418,7 @@ function computeEffective(
   let effectiveExpense = totals.expense;
 
   for (const r of recurringDocs) {
-    if (r.isDeleted || !r.isActive) continue;
+    if (!r.isActive) continue;
     if (r.loanId) continue;
     if (paidRecurringIds.has(r._id)) continue;
     const monthly = getMonthlyAmount(r);
@@ -605,7 +606,7 @@ async function loadFullMonthTransactions(
 
   return batches
     .flat()
-    .filter((d) => !d.deletedAt)
+    
     .filter((d) => !isDraftSplit(d));
 }
 
@@ -694,8 +695,8 @@ function buildEntityPayload(
   loansSummary: { totalRemaining: number; totalMonthlyPayment: number },
   recurringSummary: { budget: number; actual: number; effectiveCost: number },
 ) {
-  const activeLoanDocs = entity.loanDocs.filter((l) => !l.isDeleted);
-  const activeSavingDocs = entity.savingDocs.filter((s) => !s.isDeleted);
+  const activeLoanDocs = entity.loanDocs;
+  const activeSavingDocs = entity.savingDocs;
   const accountRows = buildAccountRows(entity.accountDocs, movementByAccount);
 
   return {
@@ -830,7 +831,7 @@ export const getAccountBalances = query({
         const scopeArgs = { scope: args.scope as any };
 
     const accounts = await getFinanceAccounts(ctx, userId, scopeArgs);
-    const activeAccounts = accounts.filter((item) => !item.isDeleted);
+    const activeAccounts = accounts;
     const movementByAccount = await loadMovementByAccount(
       ctx,
       activeAccounts.map((a) => a._id),
@@ -881,8 +882,8 @@ export const getFinanceDashboard = query({
       loadDashboardEntities(ctx, userId, scopeArgs),
     ]);
 
-    const activeLoanDocs = entity.loanDocs.filter((l) => !l.isDeleted);
-    const activeAccountIds = entity.accountDocs.filter((a) => !a.isDeleted).map((a) => a._id);
+    const activeLoanDocs = entity.loanDocs;
+    const activeAccountIds = entity.accountDocs.map((a) => a._id);
 
     const [movementByAccount] = await Promise.all([
       loadMovementByAccount(ctx, activeAccountIds),
@@ -936,8 +937,8 @@ export const getFinanceDashboardAsOf = query({
     const scopeArgs = { scope: args.scope as any };
 
     const entity = await loadDashboardEntities(ctx, userId, scopeArgs);
-    const activeLoanDocs = entity.loanDocs.filter((l) => !l.isDeleted);
-    const activeAccountIds = entity.accountDocs.filter((a) => !a.isDeleted).map((a) => a._id);
+    const activeLoanDocs = entity.loanDocs;
+    const activeAccountIds = entity.accountDocs.map((a) => a._id);
 
     // Build accountTypeMap for creditExpense computation
     const accountTypeMap = new Map<Id<"finance_accounts">, string>();
@@ -999,7 +1000,7 @@ export const getFinanceDashboardAsOf = query({
       new Set([
         userId,
         ...entity.recurringDocs
-          .filter((r) => !r.isDeleted && r.isActive)
+          .filter((r) => r.isActive)
           .map((r) => r.userId),
       ]),
     );
@@ -1039,7 +1040,7 @@ export const getFinanceDashboardAsOf = query({
     }
 
     // Adjust saving totals
-    for (const saving of entity.savingDocs.filter((s) => !s.isDeleted)) {
+    for (const saving of entity.savingDocs) {
       const post = postDaySavingContribs.get(saving._id as unknown as string) ?? 0;
       if (post > 0) {
         const current = saving.totalSaved ?? 0;
@@ -1088,7 +1089,7 @@ export const hasAnyTransactions = query({
       .query("finance_transactions")
       .withIndex("by_user_time", (q) => q.eq("userId", userId))
       .take(25);
-    if (ownPersonal.some((tx) => !tx.deletedAt)) return true;
+    if (ownPersonal.length > 0) return true;
     if (args.scope === "personal") return false;
     return false;
   },

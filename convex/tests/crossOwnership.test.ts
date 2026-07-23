@@ -90,7 +90,6 @@ async function createFixture(): Promise<Fixture> {
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -104,7 +103,6 @@ async function createFixture(): Promise<Fixture> {
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -114,7 +112,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_categories", {
       userId: userA,
       name: "A's cat",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -124,7 +121,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_categories", {
       userId: userB,
       name: "B's cat",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -134,7 +130,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_categories", {
       userId: userA,
       name: "A's private cat",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -144,7 +139,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_stores", {
       userId: userA,
       name: "A's store",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -154,7 +148,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_stores", {
       userId: userB,
       name: "B's store",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -164,7 +157,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_budgets", {
       userId: userA,
       name: "A's budget",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -174,7 +166,6 @@ async function createFixture(): Promise<Fixture> {
     ctx.db.insert("finance_budgets", {
       userId: userB,
       name: "B's budget",
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     }),
@@ -364,9 +355,8 @@ function userIdFor(f: Fixture, actor: Actor): Id<"users"> {
 // ─────────────────────────────────────────────────────────────
 
 describe("Account", () => {
-  const ops = ["updateAccount", "deleteAccount"] as const;
-  for (const op of ops) {
-    const rows = zeroFkMatrix("Account", op);
+  describe("updateAccount", () => {
+    const rows = zeroFkMatrix("Account", "updateAccount");
     it.each(rows)("$name", async (row) => {
       const f = await createFixture();
       const caller = asUser(f.t, userIdFor(f, row.actor));
@@ -374,16 +364,10 @@ describe("Account", () => {
       const accId = accountFor(f, row.entityCreator);
 
       const call = async () => {
-        if (op === "updateAccount") {
-          await caller.mutation(api.finance.accounts.updateAccount, {
-            accountId: accId,
-            name: "Updated",
-          });
-        } else {
-          await caller.mutation(api.finance.accounts.deleteAccount, {
-            accountId: accId,
-          });
-        }
+        await caller.mutation(api.finance.accounts.updateAccount, {
+          accountId: accId,
+          name: "Updated",
+        });
       };
 
       if (row.expectSuccess) {
@@ -392,7 +376,44 @@ describe("Account", () => {
         await expect(call()).rejects.toThrow();
       }
     });
-  }
+  });
+
+  describe("deleteAccount", () => {
+    // Only the owner can delete an account. Build a matrix where
+    // expectSuccess = true only when actor === entityCreator.
+    const rows: TestRow[] = [];
+    for (const ec of ["A", "B"] as Actor[]) {
+      for (const a of ["A", "B", "C"] as Actor[]) {
+        const expected = a === ec;
+        rows.push({
+          name: `Account.deleteAccount: created by ${ec}, acted by ${a} → ${
+            expected ? "succeeds (owner)" : "denied"
+          }`,
+          entityCreator: ec,
+          actor: a,
+          expectSuccess: expected,
+        });
+      }
+    }
+
+    it.each(rows)("$name", async (row) => {
+      const f = await createFixture();
+      const caller = asUser(f.t, userIdFor(f, row.actor));
+      const accId = accountFor(f, row.entityCreator);
+
+      const call = async () => {
+        await caller.mutation(api.finance.accounts.deleteAccount, {
+          accountId: accId,
+        });
+      };
+
+      if (row.expectSuccess) {
+        await expect(call()).resolves.not.toThrow();
+      } else {
+        await expect(call()).rejects.toThrow();
+      }
+    });
+  });
 });
 
 // ─────────────────────────────────────────────────────────────
@@ -513,8 +534,8 @@ describe("Transaction", () => {
     }
   });
 
-  // updateTransaction + softDeleteTransaction are zero-FK (operate on existing tx)
-  for (const op of ["updateTransaction", "softDeleteTransaction"] as const) {
+  // updateTransaction + deleteTransaction are zero-FK (operate on existing tx)
+  for (const op of ["updateTransaction", "deleteTransaction"] as const) {
     const rows = zeroFkMatrix("Transaction", op);
     it.each(rows)("$name", async (row) => {
       const f = await createFixture();
@@ -546,7 +567,7 @@ describe("Transaction", () => {
           );
         } else {
           await caller.mutation(
-            api.finance.updateTransaction.softDeleteTransaction,
+            api.finance.updateTransaction.deleteTransaction,
             { transactionId: txId },
           );
         }
@@ -748,21 +769,21 @@ describe("Budget rules visibility — shared budget", () => {
     const budgetA = await t.run(async (ctx) =>
       ctx.db.insert("finance_budgets", {
         userId: userA, name: "A's budget",
-        isDeleted: false, createdAt: 1, updatedAt: 1,
+        createdAt: 1, updatedAt: 1,
       }),
     );
 
     const catA = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
         userId: userA, name: "A's shared cat",
-        isDeleted: false, createdAt: 1, updatedAt: 1,
+        createdAt: 1, updatedAt: 1,
       }),
     );
 
     const catC = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
         userId: userA, name: "A's private cat",
-        isDeleted: false, createdAt: 1, updatedAt: 1,
+        createdAt: 1, updatedAt: 1,
       }),
     );
 
@@ -875,7 +896,6 @@ describe("Recurring", () => {
           dayOfMonth: 15,
           hour: 0,
           isActive: true,
-          isDeleted: false,
           createdAt: 1,
           updatedAt: 1,
         }),
@@ -952,7 +972,6 @@ describe("Goal", () => {
           startDayKey: "2026-01-01",
           categoryId: cat,
           isActive: true,
-          isDeleted: false,
           createdAt: 1,
           updatedAt: 1,
         }),
@@ -997,7 +1016,6 @@ describe("Goal", () => {
         startDayKey: "2026-01-01",
         categoryId: cat,
         isActive: true,
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -1093,7 +1111,6 @@ describe("BudgetRule", () => {
           amount: 100,
           frequency: "monthly",
           isActive: true,
-          isDeleted: false,
           createdAt: 1,
           updatedAt: 1,
         }),
@@ -1279,7 +1296,6 @@ describe("Non-member denied on shared-aware ops", () => {
         dayOfMonth: 15,
         hour: 0,
         isActive: true,
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -1392,7 +1408,6 @@ describe("Unsharing transition", () => {
             dayOfMonth: 15,
             hour: 0,
             isActive: true,
-            isDeleted: false,
             createdAt: 1,
             updatedAt: 1,
           }),

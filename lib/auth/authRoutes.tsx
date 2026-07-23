@@ -1,36 +1,59 @@
 import { t } from '@/i18n';
-import { AuthLoading, Authenticated, Unauthenticated } from 'convex/react';
-import { Redirect } from 'expo-router';
-import { Text, View } from 'react-native';
+import { useAuthState } from './useAuthState';
+import { useRouter } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      <AuthLoading>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Text>{t('app.loading')}</Text>
-        </View>
-      </AuthLoading>
-      <Unauthenticated>
-        <Redirect href="/auth/signin" />
-      </Unauthenticated>
-      <Authenticated>{children}</Authenticated>
-    </>
-  );
+  const { isLoaded, isAuthenticated } = useAuthState();
+  const router = useRouter();
+  const redirectedRef = useRef(false);
+
+  useEffect(() => {
+    if (isLoaded && !isAuthenticated && !redirectedRef.current) {
+      redirectedRef.current = true;
+      router.replace('/auth/signin');
+    }
+    if (isAuthenticated) {
+      redirectedRef.current = false;
+    }
+  }, [isLoaded, isAuthenticated, router]);
+
+  if (!isLoaded) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator />
+        <Text>{t('app.loading')}</Text>
+      </View>
+    );
+  }
+
+  return <>{children}</>;
 }
 
 export function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      <AuthLoading>
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Text>{t('app.loading')}</Text>
-        </View>
-      </AuthLoading>
-      <Authenticated>
-        <Redirect href="/" />
-      </Authenticated>
-      <Unauthenticated>{children}</Unauthenticated>
-    </>
-  );
+  const { isLoaded, isAuthenticated } = useAuthState();
+  const router = useRouter();
+  const redirectedRef = useRef(false);
+
+  useEffect(() => {
+    if (isLoaded && isAuthenticated && !redirectedRef.current) {
+      redirectedRef.current = true;
+      router.replace('/');
+    }
+    if (!isAuthenticated) {
+      redirectedRef.current = false;
+    }
+  }, [isLoaded, isAuthenticated, router]);
+
+  if (!isLoaded) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator />
+        <Text>{t('app.loading')}</Text>
+      </View>
+    );
+  }
+
+  return <>{children}</>;
 }

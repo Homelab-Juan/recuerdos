@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 
-import { useConvexMutation } from "@/lib/convex/mutations";
-import { api } from "@/lib/convex/queries";
+import { useCurrentUserId } from "@/lib/auth";
+import { goalRepository } from "@/lib/repositories";
 import { resolveErrorMessage } from "@/shared/utils/resolveErrorMessage";
 import { toDayKey } from "@/shared/utils/dateUtils";
 
@@ -33,7 +33,7 @@ const INITIAL_STATE = {
 export function useGoalForm(
   initialPillar: "savings" | "investment" = "savings",
 ): UseGoalFormReturn {
-  const createGoal = useConvexMutation(api["finance/financeGoals"].createGoal);
+  const currentUserId = useCurrentUserId();
 
   const [name, setName] = useState(INITIAL_STATE.name);
   const [targetAmount, setTargetAmount] = useState(INITIAL_STATE.targetAmount);
@@ -73,7 +73,8 @@ export function useGoalForm(
     setError(null);
     try {
       const trimmedDeadline = deadline.trim();
-      await createGoal({
+      await goalRepository.create({
+        userId: currentUserId!,
         name: name.trim(),
         pillar,
         targetAmount: target,
@@ -82,6 +83,7 @@ export function useGoalForm(
         ...(pace
           ? { userMonthlyPace: Number.parseFloat(pace.replace(",", ".")) }
           : {}),
+        isActive: true,
       });
       resetForm();
       return true;
@@ -91,7 +93,7 @@ export function useGoalForm(
     } finally {
       setIsSubmitting(false);
     }
-  }, [createGoal, deadline, name, pace, pillar, resetForm, targetAmount]);
+  }, [currentUserId, deadline, name, pace, pillar, resetForm, targetAmount]);
 
   return {
     name,

@@ -1,8 +1,10 @@
-import { useMemo } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 
-import { api } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { useFinanceScope } from './useFinanceScope';
+import { useCurrentUserId } from '@/lib/auth';
+import { useSwipeableTab } from '@/shared/ui/components';
+import { budgetEngineRepository } from '@/lib/repositories';
+import { defaultMonthKey } from './useFinanceDashboard';
+import { useActiveBudgetRow } from './useBudgets';
 
 // Type definitions mirror the Convex `getBudgetTree` response shape
 // in `convex/finance/budgetTree.ts`. The hook file is the type
@@ -74,18 +76,26 @@ export type UseBudgetTreeResult = {
  * wave fill's level does not jump when a recurring materializes.
  */
 export function useBudgetTree(monthKey?: string): UseBudgetTreeResult {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
-
   const resolvedMonthKey = monthKey ?? defaultMonthKey();
+  const userId = useCurrentUserId();
+  const { active } = useActiveBudgetRow();
+  const { refreshKey, writeCount } = useSwipeableTab();
+  const [tree, setTree] = useState<BudgetTree | undefined>(undefined);
 
-  const tree = useCachedQuery(api['finance/budgetTree'].getBudgetTree, {
-    monthKey: resolvedMonthKey,
-    ...scopeQueryParams,
-  }) as BudgetTree | undefined;
+  const load = useCallback(async () => {
+    if (!userId) return;
+    const result = await budgetEngineRepository.getBudgetTree(
+      userId,
+      resolvedMonthKey,
+      active?._id,
+    );
+    setTree(result);
+  }, [userId, resolvedMonthKey, active?._id]);
+
+  useEffect(() => {
+    setTree(undefined);
+    load();
+  }, [load, refreshKey, writeCount]);
 
   return {
     isLoading: tree === undefined,
@@ -94,7 +104,4 @@ export function useBudgetTree(monthKey?: string): UseBudgetTreeResult {
   };
 }
 
-function defaultMonthKey(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
+

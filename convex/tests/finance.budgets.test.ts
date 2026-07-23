@@ -18,7 +18,7 @@ async function seedUser(t: ReturnType<typeof convexTest>): Promise<Id<"users">> 
 }
 
 describe("finance/budgets: listBudgets", () => {
-  it("returns the user's own non-deleted budgets, sorted by createdAt", async () => {
+  it("returns the user's own budgets, sorted by createdAt", async () => {
     const t = convexTest({ schema, modules });
     const userId = await seedUser(t);
 
@@ -26,7 +26,6 @@ describe("finance/budgets: listBudgets", () => {
       ctx.db.insert("finance_budgets", {
         userId,
         name: "Vacaciones",
-        isDeleted: false,
         createdAt: 200,
         updatedAt: 200,
       }),
@@ -35,28 +34,17 @@ describe("finance/budgets: listBudgets", () => {
       ctx.db.insert("finance_budgets", {
         userId,
         name: "Mi presupuesto",
-        isDeleted: false,
         createdAt: 100,
         updatedAt: 100,
       }),
     );
-    const deleted = await t.run(async (ctx) =>
-      ctx.db.insert("finance_budgets", {
-        userId,
-        name: "Archivado",
-        isDeleted: true,
-        createdAt: 50,
-        updatedAt: 50,
-      }),
-    );
     void second;
     void first;
-    void deleted;
 
     const asUser = t.withIdentity({ subject: userId });
     const rows = await asUser.query(api.finance.budgets.listBudgets, {});
     expect(rows).toHaveLength(2);
-    expect(rows.map((r) => r.name)).toEqual(["Mi presupuesto", "Vacaciones"]);
+    expect(rows.map((r: any) => r.name)).toEqual(["Mi presupuesto", "Vacaciones"]);
   });
 
   it("returns an empty list when the user has no budgets", async () => {
@@ -76,7 +64,6 @@ describe("finance/budgets: listBudgets", () => {
       ctx.db.insert("finance_budgets", {
         userId: alice,
         name: "Alice's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -85,7 +72,6 @@ describe("finance/budgets: listBudgets", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -121,7 +107,6 @@ describe("finance/budgets: getActiveBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId,
         name: "Mi presupuesto",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -135,22 +120,14 @@ describe("finance/budgets: getActiveBudget", () => {
     expect(budget!._id).toBe(budgetId);
   });
 
-  it("returns null when the active budget is soft-deleted", async () => {
+  it("returns null when the active budget is deleted", async () => {
     const t = convexTest({ schema, modules });
     const userId = await seedUser(t);
-    const budgetId = await t.run(async (ctx) =>
-      ctx.db.insert("finance_budgets", {
-        userId,
-        name: "Archived",
-        isDeleted: true,
-        createdAt: 1,
-        updatedAt: 1,
-      }),
-    );
-    await t.run(async (ctx) => {
-      await ctx.db.patch(userId, { activeBudgetId: budgetId });
-    });
     const asUser = t.withIdentity({ subject: userId });
+    const budgetId = await asUser.mutation(api.finance.budgets.createBudget, {
+      name: "Archived",
+    });
+    await asUser.mutation(api.finance.budgets.archiveBudget, { budgetId });
     expect(
       await asUser.query(api.finance.budgets.getActiveBudget, {}),
     ).toBeNull();
@@ -164,7 +141,6 @@ describe("finance/budgets: getActiveBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -192,7 +168,6 @@ describe("finance/budgets: createBudget", () => {
     expect(rows[0]._id).toBe(id);
     expect(rows[0].userId).toBe(userId);
     expect(rows[0].name).toBe("Mi presupuesto");
-    expect(rows[0].isDeleted).toBe(false);
   });
 
   it("trims whitespace from the name", async () => {
@@ -244,7 +219,6 @@ describe("finance/budgets: createBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId,
         name: "First",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -285,7 +259,6 @@ describe("finance/budgets: updateBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -316,7 +289,7 @@ describe("finance/budgets: updateBudget", () => {
 });
 
 describe("finance/budgets: archiveBudget", () => {
-  it("soft-deletes a budget the caller owns", async () => {
+  it("deletes a budget the caller owns", async () => {
     const t = convexTest({ schema, modules });
     const userId = await seedUser(t);
     const asUser = t.withIdentity({ subject: userId });
@@ -348,7 +321,6 @@ describe("finance/budgets: archiveBudget", () => {
       ctx.db.insert("finance_categories", {
         userId,
         name: "Cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -367,7 +339,6 @@ describe("finance/budgets: archiveBudget", () => {
         amount: 50,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -386,7 +357,6 @@ describe("finance/budgets: archiveBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -440,7 +410,6 @@ describe("finance/budgets: setActiveBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -477,7 +446,6 @@ describe("finance/budgets: getBudget", () => {
       ctx.db.insert("finance_budgets", {
         userId: bob,
         name: "Bob's",
-        isDeleted: false,
         createdAt: 1,
         updatedAt: 1,
       }),
@@ -488,7 +456,7 @@ describe("finance/budgets: getBudget", () => {
     ).toBeNull();
   });
 
-  it("returns null for a soft-deleted budget", async () => {
+  it("returns null for a deleted budget", async () => {
     const t = convexTest({ schema, modules });
     const userId = await seedUser(t);
     const asUser = t.withIdentity({ subject: userId });
@@ -527,7 +495,6 @@ describe("finance/budgets: devWipeAllFinanceData", () => {
       ctx.db.insert("finance_categories", {
         userId,
         name: "Cat",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -542,7 +509,6 @@ describe("finance/budgets: devWipeAllFinanceData", () => {
         amount: 10,
         frequency: "monthly",
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),

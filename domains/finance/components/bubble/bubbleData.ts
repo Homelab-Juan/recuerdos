@@ -22,6 +22,7 @@
 // mounting React. The component in this directory consumes them
 // directly.
 
+import { applyLeafROverride, hasDescendantInSet } from '../../utils';
 import type { BudgetTree, BudgetTreeNode } from '../../hooks/useBudgetTree';
 import { computeRealizedForCategoryPillar, type RawRecurring, type RawTransaction } from './filteredRealized';
 import { treeNodeToBubble, type BubbleNode } from './layout';
@@ -63,6 +64,11 @@ export function dataNodesInPillar(
     if (n.isContainer) return false;
     if (categoryIds) {
       if (!categoryIds.includes(n.categoryId)) return false;
+      // When filtering by a pillar-specific set (income/expense),
+      // include all matching nodes as flat peers regardless of
+      // parent hierarchy. A category like "Nómina" under a
+      // non-container parent still surfaces as a peer bubble.
+      return true;
     } else {
       if (n.pillar !== pillar) return false;
     }
@@ -214,13 +220,20 @@ export function getRootLevelPeers(
   const expenseSet = new Set(tree.expenseCategoryIds);
   const expenseRootNodes = tree.nodes.filter((n) => {
     if (n.parentId) return false; // top-level only — children nest via drill-in
-    if (expenseSet.has(n.categoryId)) return true;
     return hasDescendantInSet(n, tree, expenseSet);
   });
   const rest = expenseRootNodes
     .map((n) => treeNodeToBubble(n))
     .filter((n): n is BubbleNode => n !== null)
-    .map((n) => applyBubbleLeafROverride(n, 'expense', leafROverridesByPillar))
+    .map((n) =>
+      applyLeafROverride(
+        n,
+        n.id,
+        n.hasChildren,
+        leafROverridesByPillar.expense,
+        'R',
+      ),
+    )
     .sort((a, b) => (b.sizeAmount ?? b.P) - (a.sizeAmount ?? a.P));
 
   return { pinned, rest };
@@ -266,7 +279,13 @@ export function getDrillInChildNodes(
       listPillar === 'expense'
         ? new Set(tree.expenseCategoryIds)
         : new Set(tree.incomeCategoryIds);
-    return children.filter((n) => set.has(n.categoryId));
+    return children.filter((n) => {
+      // Same rule as `getDrillInRows` — a child appears only
+      // if it or any descendant has items in the pillar's set,
+      // so an intermediate parent (e.g. Gasto → Trabajo →
+      // Nómina) is still reachable via drill-in.
+      return hasDescendantInSet(n, tree, set);
+    });
   }
   return children.filter((n) => n.pillar === listPillar);
 }
@@ -280,23 +299,6 @@ export function getDrillInChildNodes(
  * guarded against cycles by the visited set in case of
  * malformed parent pointers.
  */
-function hasDescendantInSet(
-  node: BudgetTreeNode,
-  tree: BudgetTree,
-  set: ReadonlySet<string>,
-): boolean {
-  const visited = new Set<string>();
-  const stack = [...node.childIds];
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    if (visited.has(id)) continue;
-    visited.add(id);
-    if (set.has(id)) return true;
-    const child = tree.byCategoryId[id];
-    if (child) for (const c of child.childIds) stack.push(c);
-  }
-  return false;
-}
 
 /**
  * The income level's peer set, reached by tapping the Ingresos
@@ -314,7 +316,15 @@ export function getIncomeLevelPeers(
   return incomeNodes
     .map((n) => treeNodeToBubble(n))
     .filter((n): n is BubbleNode => n !== null)
-    .map((n) => applyBubbleLeafROverride(n, 'income', leafROverridesByPillar))
+    .map((n) =>
+      applyLeafROverride(
+        n,
+        n.id,
+        n.hasChildren,
+        leafROverridesByPillar.income,
+        'R',
+      ),
+    )
     .sort((a, b) => (b.sizeAmount ?? b.P) - (a.sizeAmount ?? a.P));
 }
 
@@ -353,27 +363,6 @@ export function getIncomeAnchorNode(
 
 /** Sentinel id used by `getIncomeAnchorNode`. */
 export const INGRESOS_ANCHOR_CATEGORY_ID = INGRESOS_ANCHOR_ID;
-
-/**
- * Apply the per-pillar R override to a bubble peer. Mirrors
- * `applyPillarListR` in the pillar view: real leaves (no
- * children) use the override; self-aggregated leaves (with
- * children) skip the override and use the engine's R
- * directly. The list's pillar picks which override map to
- * read from — this is what makes "alquiler" show its expense
- * R (-10) in the expense peer set and its income R (+500) in
- * the income peer set.
- */
-export function applyBubbleLeafROverride(
-  node: BubbleNode,
-  listPillar: PillarKind,
-  leafROverridesByPillar: Record<PillarKind, Record<string, number>>,
-): BubbleNode {
-  if (node.hasChildren) return node;
-  const override = leafROverridesByPillar[listPillar]?.[node.id];
-  if (override === undefined) return node;
-  return { ...node, R: override };
-}
 
 /**
  * The pillar of the current level — the "list's pillar" the

@@ -31,7 +31,6 @@ async function createTestContext() {
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 1,
       updatedAt: 1,
     });

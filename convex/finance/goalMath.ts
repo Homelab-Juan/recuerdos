@@ -212,14 +212,12 @@ export type RuleSnapshot = {
   kind: "fixed" | "goal";
   goalId?: Id<"finance_goals">;
   isActive: boolean;
-  isDeleted: boolean;
-};
+  };
 
 export type GoalSnapshot = {
   _id: Id<"finance_goals">;
   isActive: boolean;
-  isDeleted: boolean;
-};
+  };
 
 export function validateGoalAllocations(args: {
   allocations: GoalAllocation[];
@@ -264,7 +262,7 @@ export function validateGoalAllocations(args: {
     // is a math/sanity checker and does not need to re-check user
     // identity: the rule's userId may be the grantee's userId or the
     // grantor's; either is fine for the math.
-    if (rule.isDeleted || !rule.isActive) {
+    if (!rule.isActive) {
       return {
         ok: false,
         error: "rule_inactive",
@@ -309,7 +307,7 @@ export function validateGoalAllocations(args: {
         message: "La meta asociada no existe.",
       };
     }
-    if (goal.isDeleted || !goal.isActive) {
+    if (!goal.isActive) {
       return {
         ok: false,
         error: "goal_inactive",

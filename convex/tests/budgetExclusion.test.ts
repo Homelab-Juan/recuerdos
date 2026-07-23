@@ -25,7 +25,6 @@ async function setup(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Groceries",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -38,7 +37,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -49,7 +47,6 @@ async function setup(
     const id = await ctx.db.insert("finance_budgets", {
       userId,
       name: "Test budget",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -68,7 +65,6 @@ async function setup(
       amount: 200,
       frequency: "monthly",
       isActive: true,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -103,8 +99,8 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
         scope: "personal",
       });
     const totalRealized = result.rows
-      .filter((r) => r.pillar === "expense")
-      .reduce((sum, r) => sum + r.realized, 0);
+      .filter((r: any) => r.pillar === "expense")
+      .reduce((sum: number, r: any) => sum + r.realized, 0);
     // Excluded txs are not counted → realized is 0.
     expect(totalRealized).toBe(0);
   });
@@ -136,8 +132,8 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
     // Realized is signed (expense = negative). Assert the magnitude
     // matches the tx amount; the sign convention is tested elsewhere.
     const totalRealized = result.rows
-      .filter((r) => r.pillar === "expense")
-      .reduce((sum, r) => sum + r.realized, 0);
+      .filter((r: any) => r.pillar === "expense")
+      .reduce((sum: number, r: any) => sum + r.realized, 0);
     expect(Math.abs(totalRealized)).toBe(100);
   });
 
@@ -152,7 +148,6 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -179,8 +174,8 @@ describe("isBudgetedTransaction (budget exclusion flag)", () => {
         scope: "personal",
       });
     const totalRealized = result.rows
-      .filter((r) => r.pillar === "expense")
-      .reduce((sum, r) => sum + r.realized, 0);
+      .filter((r: any) => r.pillar === "expense")
+      .reduce((sum: number, r: any) => sum + r.realized, 0);
     expect(totalRealized).toBe(0);
   });
 });

@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots, loadSharedStoreSnapshots } from "./sharedAccess";
 import { requireAccessibleStore } from "./transactionHelpers";
@@ -49,8 +50,7 @@ export async function getFinanceStores(
   // Query owned stores once and pass to visibility loader.
   const ownedRows = await ctx.db
     .query("finance_stores")
-    .withIndex("by_userId_isDeleted", (q) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q) => q.eq("userId", userId),
     )
     .take(MAX_SCOPED_QUERY_ROWS);
 
@@ -66,7 +66,7 @@ export async function getFinanceStores(
   const missingStoreIds = visibleStoreIds.filter((id) => !loadedStoreIds.has(id));
   const visibleStoreDocs = (
     await Promise.all(missingStoreIds.map((id) => ctx.db.get(id)))
-  ).filter((row): row is Doc<"finance_stores"> => row !== null && !row.isDeleted);
+  ).filter((row): row is Doc<"finance_stores"> => row !== null );
 
   return dedupeById([
     ...ownedRows,
@@ -105,11 +105,11 @@ export const createStore = mutation({
     const id = await ctx.db.insert("finance_stores", {
       userId,
       name: normalizeName(args.name),
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
 
+    await bumpWatermark(ctx, userId);
     return { id };
   },
 });
@@ -128,6 +128,7 @@ export const updateStore = mutation({
       updatedAt: Date.now(),
     });
 
+    await bumpWatermark(ctx, store.userId);
     return { ok: true };
   },
 });
@@ -140,10 +141,8 @@ export const deleteStore = mutation({
     const userId = await requireAuth(ctx);
     const store = await requireAccessibleStore(ctx, userId, args.storeId);
 
-    await ctx.db.patch(store._id, {
-      isDeleted: true,
-      updatedAt: Date.now(),
-    });
+    await ctx.db.delete(store._id);
+    await bumpWatermark(ctx, store.userId);
 
     return { ok: true };
   },

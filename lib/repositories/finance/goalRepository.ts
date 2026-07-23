@@ -1,0 +1,260 @@
+import { eq, and, desc, isNotNull } from 'drizzle-orm'
+import { getDb } from '@/lib/db/driver'
+import { financeGoals, financeBudgetRules, financeTransactions } from '@/lib/db/schema'
+import type { FinanceGoal } from '@/lib/types/finance'
+import type { GoalId } from '@/lib/types/branded'
+import type { WriteResult } from '@/lib/repositories/types'
+import { generateId } from '@/lib/sync/idGenerator'
+import { enqueueWrite } from '@/lib/sync/queue'
+
+export interface GoalWithProgress {
+  goalId: string
+  name: string
+  targetAmount: number
+  currentValue: number
+}
+
+export interface GoalListOptions {
+  active?: boolean
+  pillar?: 'savings' | 'investment'
+}
+
+function drizzleRowToGoal(row: typeof financeGoals.$inferSelect): FinanceGoal {
+  return {
+    userId: row.userId as FinanceGoal['userId'],
+    name: row.name,
+    pillar: row.pillar as FinanceGoal['pillar'],
+    categoryId: row.categoryId as FinanceGoal['categoryId'],
+    targetAmount: row.targetAmount,
+    startDayKey: row.startDayKey,
+    estimatedGoalDayKey: row.estimatedGoalDayKey ?? undefined,
+    userMonthlyPace: row.userMonthlyPace ?? undefined,
+    isActive: row.isActive,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+async function list(userId: string, opts?: GoalListOptions): Promise<FinanceGoal[]> {
+  const db = await getDb()
+  const conditions = [
+    eq(financeGoals.userId, userId),
+  ]
+  if (opts?.active !== undefined) {
+    conditions.push(eq(financeGoals.isActive, opts.active))
+  }
+  if (opts?.pillar) {
+    conditions.push(eq(financeGoals.pillar, opts.pillar))
+  }
+  const rows = await db
+    .select()
+    .from(financeGoals)
+    .where(and(...conditions))
+    .orderBy(desc(financeGoals.createdAt))
+
+  return rows.map(drizzleRowToGoal)
+}
+
+async function getById(id: GoalId): Promise<FinanceGoal | null> {
+  const db = await getDb()
+  const row = await db
+    .select()
+    .from(financeGoals)
+    .where(eq(financeGoals.convexId, id))
+    .get()
+
+  return row ? drizzleRowToGoal(row) : null
+}
+
+async function create(
+  data: Omit<FinanceGoal, 'createdAt' | 'updatedAt'>,
+): Promise<WriteResult<FinanceGoal>> {
+  const db = await getDb()
+  const now = Date.now()
+  const recordId = generateId()
+
+  await db.insert(financeGoals).values({
+    id: recordId,
+    userId: data.userId,
+    name: data.name,
+    pillar: data.pillar,
+    categoryId: data.categoryId ?? null,
+    targetAmount: data.targetAmount,
+    startDayKey: data.startDayKey,
+    estimatedGoalDayKey: data.estimatedGoalDayKey ?? null,
+    userMonthlyPace: data.userMonthlyPace ?? null,
+    isActive: data.isActive,
+    convexId: recordId,
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  const goal: FinanceGoal = {
+    ...data,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'finance_goals',
+    recordId,
+    payload: goal as unknown as Record<string, unknown>,
+  })
+
+  return { data: goal, queued: true }
+}
+
+async function update(
+  id: GoalId,
+  patch: Partial<Omit<FinanceGoal, 'createdAt' | 'updatedAt'>>,
+): Promise<WriteResult<FinanceGoal>> {
+  const db = await getDb()
+  const now = Date.now()
+
+  const existing = await db
+    .select()
+    .from(financeGoals)
+    .where(eq(financeGoals.convexId, id))
+    .get()
+
+  if (!existing) {
+    throw new Error(`Goal not found: ${id}`)
+  }
+
+  const previous = drizzleRowToGoal(existing)
+
+  await db
+    .update(financeGoals)
+    .set({
+      ...patch,
+      categoryId: patch.categoryId ?? existing.categoryId,
+      estimatedGoalDayKey: patch.estimatedGoalDayKey ?? existing.estimatedGoalDayKey,
+      userMonthlyPace: patch.userMonthlyPace ?? existing.userMonthlyPace,
+      updatedAt: now,
+    } as unknown as typeof financeGoals.$inferInsert)
+    .where(eq(financeGoals.convexId, id))
+
+  const updated: FinanceGoal = { ...previous, ...patch, updatedAt: now }
+
+  await enqueueWrite({
+    operation: 'update',
+    tableName: 'finance_goals',
+    recordId: existing.convexId ?? existing.id,
+    payload: updated as unknown as Record<string, unknown>,
+  })
+
+  return { data: updated, queued: true }
+}
+
+async function deleteGoal(id: GoalId): Promise<WriteResult<FinanceGoal>> {
+  const db = await getDb()
+
+  const existing = await db
+    .select()
+    .from(financeGoals)
+    .where(eq(financeGoals.convexId, id))
+    .get()
+
+  if (!existing) {
+    throw new Error(`Goal not found: ${id}`)
+  }
+
+  const previous = drizzleRowToGoal(existing)
+
+  await db
+    .delete(financeGoals)
+    .where(eq(financeGoals.convexId, id))
+
+  await enqueueWrite({
+    operation: 'delete',
+    tableName: 'finance_goals',
+    recordId: existing.convexId ?? existing.id,
+    payload: { id: existing.convexId ?? existing.id },
+  })
+
+  return { data: previous, queued: true }
+}
+
+async function listWithProgress(
+  userId: string,
+  pillar?: 'savings' | 'investment',
+): Promise<GoalWithProgress[]> {
+  const db = await getDb()
+
+  // Load goals for the user
+  const goalRows = await db
+    .select()
+    .from(financeGoals)
+    .where(
+      and(
+        eq(financeGoals.userId, userId),
+        eq(financeGoals.isActive, true),
+        ...(pillar ? [eq(financeGoals.pillar, pillar)] : []),
+      ),
+    )
+
+  if (goalRows.length === 0) return []
+
+  // Load budget rules of kind 'goal' to map ruleId → goalId
+  const ruleRows = await db
+    .select({ id: financeBudgetRules.id, goalId: financeBudgetRules.goalId })
+    .from(financeBudgetRules)
+    .where(
+      and(
+        eq(financeBudgetRules.userId, userId),
+        eq(financeBudgetRules.kind, 'goal'),
+        eq(financeBudgetRules.isActive, true),
+        isNotNull(financeBudgetRules.goalId),
+      ),
+    )
+
+  const ruleIdToGoalId = new Map<string, string>()
+  for (const r of ruleRows) {
+    if (r.goalId) ruleIdToGoalId.set(r.id, r.goalId)
+  }
+
+  if (ruleIdToGoalId.size === 0) {
+    // No goal rules exist — all goals have zero progress
+    return goalRows.map((g) => ({
+      goalId: g.id,
+      name: g.name,
+      targetAmount: g.targetAmount,
+      currentValue: 0,
+    }))
+  }
+
+  // Load transactions with goalAllocations to compute realized amounts
+  const txRows = await db
+    .select({ goalAllocations: financeTransactions.goalAllocations })
+    .from(financeTransactions)
+    .where(
+      and(
+        eq(financeTransactions.userId, userId),
+        isNotNull(financeTransactions.goalAllocations),
+      ),
+    )
+
+  const realizedByGoal = new Map<string, number>()
+  for (const tx of txRows) {
+    const allocations: Array<{ ruleId: string; amount: number }> =
+      (tx.goalAllocations as unknown as Array<{ ruleId: string; amount: number }>) ?? []
+    for (const alloc of allocations) {
+      const goalId = ruleIdToGoalId.get(alloc.ruleId)
+      if (!goalId) continue
+      realizedByGoal.set(
+        goalId,
+        (realizedByGoal.get(goalId) ?? 0) + alloc.amount,
+      )
+    }
+  }
+
+  return goalRows.map((g) => ({
+    goalId: g.id,
+    name: g.name,
+    targetAmount: g.targetAmount,
+    currentValue: realizedByGoal.get(g.id) ?? 0,
+  }))
+}
+
+export const goalRepository = { list, getById, create, update, deleteGoal, listWithProgress }

@@ -1,17 +1,29 @@
-import { useMemo } from 'react';
-
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api } from '@/lib/convex/queries';
-
-import { useFinanceScope } from './useFinanceScope';
+import { useState, useEffect, useCallback } from 'react'
+import { storeRepository } from '@/lib/repositories/finance/storeRepository'
+import { useCurrentUserId } from '@/lib/auth'
+import { useSwipeableTab } from '@/shared/ui/components'
+import type { Store } from '@/lib/types/finance'
 
 export function useStores() {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  const stores = useCachedQuery(api['finance/stores'].listStores, scopeQueryParams);
+  const userId = useCurrentUserId()
+  const { refreshKey, writeCount } = useSwipeableTab()
+  const [stores, setStores] = useState<Store[]>([])
+  const [isLoading, setIsLoading] = useState(true)
 
-  return {
-    stores: stores ?? [],
-    isLoading: stores === undefined,
-  };
+  const load = useCallback(async () => {
+    if (!userId) return
+    setIsLoading(true)
+    try {
+      const data = await storeRepository.list(userId)
+      setStores(data)
+    } catch {
+      setStores([])
+    } finally {
+      setIsLoading(false)
+    }
+  }, [userId])
+
+  useEffect(() => { load() }, [load, refreshKey, writeCount])
+
+  return { stores, isLoading }
 }

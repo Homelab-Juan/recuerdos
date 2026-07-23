@@ -74,7 +74,6 @@ export type ExpandedLine = {
   // timestamp; falsy = not deleted) — `isBudgetedTransaction` checks
   // both.
   excludeFromBudget?: boolean;
-  deletedAt?: number;
   // Informational flag for txs whose dayKey doesn't fall inside any
   // known billing cycle (e.g. historical back-dated, or future-dated).
   // Drives the "Not linked to a payment cycle" badge in the list.
@@ -147,7 +146,6 @@ export function expandSplits(
       ...(p.splitGroupId ? { splitGroupId: p.splitGroupId } : {}),
       ...(p.splitStatus ? { splitStatus: p.splitStatus } : {}),
       ...(p.excludeFromBudget ? { excludeFromBudget: true } : {}),
-      ...(p.deletedAt !== undefined ? { deletedAt: p.deletedAt } : {}),
       ...(p.cycleAttributionStatus ? { cycleAttributionStatus: p.cycleAttributionStatus } : {}),
       ...(p.transactionTime ? { transactionTime: p.transactionTime } : {}),
       ...(p.name ? { name: p.name } : {}),

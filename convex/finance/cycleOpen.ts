@@ -108,8 +108,7 @@ export async function openBillingCycle(
   // (convex/finance/categories.ts).
   const userCategory = await ctx.db
     .query("finance_categories")
-    .withIndex("by_userId_isDeleted", (q) =>
-      q.eq("userId", account.userId).eq("isDeleted", false))
+    .withIndex("by_userId", (q) => q.eq("userId", account.userId))
     .filter((q) => q.neq(q.field("isSystem"), true))
     .first();
   const categoryId = userCategory
@@ -131,7 +130,6 @@ export async function openBillingCycle(
     dayOfMonth: account.paymentDay,
     hour: Number(account.closingTime.split(":")[0]),
     isActive: true,
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
     cycleStatus: "open",

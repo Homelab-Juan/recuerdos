@@ -1,6 +1,5 @@
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+
 import { useResponsiveLayout } from '@/shared/hooks/useResponsiveLayout';
-import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from '@/i18n';
 import { Body, EmptyState, SwipeableTabs } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
@@ -11,30 +10,26 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { type Id, api } from '@/lib/convex/queries';
+import { type Id } from '@/lib/convex/queries';
 import { GlobalCreateFab, PillarListView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
 import { BudgetTabContent } from '../components/budget/BudgetTabContent';
+import { PlanningTabContent } from '../components/budget/PlanningTabContent';
 import { BudgetSwitcher } from '../components/budget/BudgetSwitcher';
-import { PlanningYearGrid } from '../components/budget/PlanningYearGrid';
+import { YearGrid } from '../components/budget/YearGrid';
 import {
   useBudgetTree,
   useBudgetYearGrid,
   useEditBudgetRuleForm,
-  useFinanceScope,
   useBudgetActiveTab,
   useBudgetViewMode,
-  useRecurringYearGrid,
+  useBudgetScreenData,
   type PresupuestoActiveTab,
   type PresupuestoViewMode,
 } from '../hooks';
+import { toMonthKey } from '../hooks/useFinanceDashboard';
 import { flattenCategoryTree, formatFinanceMonthLabel } from '../utils';
-
-function toMonthKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-}
 
 /** Tablet/web cutoff for the table/planning view. The "useResponsiveLayout"
  *  hook reports `compact: true` below 380px width. We use a
@@ -145,8 +140,6 @@ function CategoriesStoresBar() {
 
 export function BudgetScreen() {
   const { colors } = useTheme();
-  const viewer = useViewer();
-  const currentUserId = viewer?._id ?? null;
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
   const [tableYear, setTableYear] = useState<number>(new Date().getFullYear());
   const { tree } = useBudgetTree(selectedMonthKey);
@@ -154,38 +147,15 @@ export function BudgetScreen() {
   const { width } = useResponsiveLayout();
   const showTableOption = width >= TABLE_MIN_WIDTH;
   const tableGrid = useBudgetYearGrid(tableYear);
-  const tableRecurring = useRecurringYearGrid(tableYear);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
 
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
-  // Load all budget rules so we can find the rule for a category
-  // when the user taps the pencil icon in the popup, AND so we
-  // can compute the past-history count for the "delete for this
-  // month" confirmation (the count of months between
-  // `rule.createdAt` and the currently-viewed month).
-  const allRules = useCachedQuery(
-    api['finance/budgetRules'].listBudgetRules,
-    scopeQueryParams,
-  ) as
-    | { ruleId: Id<'finance_budget_rules'>; categoryId: Id<'finance_categories'>; createdAt: number; kind: string; pillar: string }[]
-    | undefined;
-  const categories = useCachedQuery(
-    api['finance/categories'].listCategories,
-    scopeQueryParams,
-  ) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[] }[] | undefined;
+  const { rules: allRules, categories, archiveFromMonth } = useBudgetScreenData();
   const editForm = useEditBudgetRuleForm(editingRuleId);
 
   const { tab, setTab } = useBudgetActiveTab();
 
   const [showDeviation, setShowDeviation] = useState(false);
   const toggleShowDeviation = useCallback(() => setShowDeviation((p) => !p), []);
-
-  void currentUserId;
-  void colors;
 
   const [ySel, mSel] = selectedMonthKey.split('-').map(Number);
   const selectedDate = useMemo(() => new Date(ySel, mSel - 1, 1), [ySel, mSel]);
@@ -197,7 +167,7 @@ export function BudgetScreen() {
   const handleEditBudget = useCallback(
     (categoryId: string) => {
       const rule = (allRules ?? []).find((r) => r.categoryId === categoryId);
-      if (rule) setEditingRuleId(rule.ruleId);
+      if (rule) setEditingRuleId(rule.ruleId as Id<'finance_budget_rules'>);
     },
     [allRules],
   );
@@ -208,9 +178,6 @@ export function BudgetScreen() {
   // currently-viewed month goes to 0. The confirmation counts
   // how many past months will be frozen so the user can see
   // the impact before confirming.
-  const archiveFromMonth = useConvexMutation(
-    api['finance/budgetRules'].archiveBudgetRuleFromMonth,
-  );
   const handleDeleteForThisMonth = useCallback(
     (categoryId: string) => {
       const rule = (allRules ?? []).find((r) => r.categoryId === categoryId);
@@ -239,10 +206,7 @@ export function BudgetScreen() {
             text: t('finance.budget_delete_for_this_month'),
             style: 'destructive',
             onPress: () => {
-              void archiveFromMonth({
-                ruleId: rule.ruleId,
-                fromMonthKey: selectedMonthKey,
-              });
+              void archiveFromMonth(rule.ruleId, selectedMonthKey);
             },
           },
         ],
@@ -317,7 +281,12 @@ export function BudgetScreen() {
             </TouchableOpacity>
           </View>
           {tableGrid.grid ? (
-            <PlanningYearGrid year={tableYear} grid={tableGrid.grid} recurring={tableRecurring.recurring} showDeviation={showDeviation} />
+            <YearGrid
+              year={tableYear}
+              grid={tableGrid.grid}
+              showDeviation={showDeviation}
+              categories={(categories ?? []) as unknown as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[]; isLeaf: boolean }[]}
+            />
           ) : (
             <Body color="subtext" align="center" style={{ paddingVertical: 60 }}>
               {t('common.loading')}
@@ -362,10 +331,11 @@ export function BudgetScreen() {
     </>
   );
 
+  const recurrentesContent = <PlanningTabContent />;
   const plantillasContent = <BudgetTabContent />;
 
   const TAB_INDEX: Record<PresupuestoActiveTab, number> = { bubbles: 0, recurrentes: 1, plantillas: 2 };
-  const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'plantillas' };
+  const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'recurrentes', 2: 'plantillas' };
 
   return (
     <>
@@ -384,6 +354,12 @@ export function BudgetScreen() {
               {bubblesContent}
             </Screen>
           </SwipeableTabs.Screen>
+          <SwipeableTabs.Screen title={t('finance.tab_recurrentes')}>
+            <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
+              <CategoriesStoresBar />
+              {recurrentesContent}
+            </Screen>
+          </SwipeableTabs.Screen>
           <SwipeableTabs.Screen title={t('finance.tab_plantillas')}>
             <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
               <CategoriesStoresBar />
@@ -400,7 +376,7 @@ export function BudgetScreen() {
           mode="edit"
           form={editForm}
           categories={flattenCategoryTree(
-            (categories ?? []) as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[] }[],
+            (categories ?? []) as unknown as { id: Id<'finance_categories'>; name: string; parentIds?: Id<'finance_categories'>[] }[],
           ).map((c) => ({ id: c.id, name: c.name, depth: c.depth }))}
           onClose={() => setEditingRuleId(null)}
           onSuccess={() => setEditingRuleId(null)}

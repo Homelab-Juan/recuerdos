@@ -11,6 +11,7 @@ import {
 import {
   addDays
 } from "../shared/dateUtils";
+import { bumpWatermark } from "../sync/watermark";
 
 export { MEDICATION_OPTIONS, SIDE_EFFECT_OPTIONS };
 
@@ -463,6 +464,7 @@ export async function upsertInjectionCycleDayEffects(
       deletedAt: undefined,
     });
     await ctx.db.patch(injectionEvent.trackerId, { lastEventAt: now });
+    await bumpWatermark(ctx, userId);
     return existing._id;
   }
 
@@ -482,6 +484,7 @@ export async function upsertInjectionCycleDayEffects(
   });
 
   await ctx.db.patch(injectionEvent.trackerId as Id<"health_trackers">, { lastEventAt: now });
+  await bumpWatermark(ctx, userId);
   return childId;
 }
 

@@ -1,12 +1,13 @@
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import { useCurrentUserId } from '@/lib/auth';
+import { trackerRepository } from '@/lib/repositories';
 import { t } from '@/i18n';
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id } from '@/lib/convex/queries';
+import { eventRepository } from '@/lib/repositories';
+import type { HealthEventId } from '@/lib/types/branded';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, ScrollView, View } from 'react-native';
-import { Body, Card, EmptyState } from '@/shared/ui/components';
+import { Body, Card, EmptyState, useSwipeableTab } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
 import {
@@ -22,8 +23,14 @@ import { InjectionDayEditor } from './components/editors/InjectionDayEditor';
 import { useHealthTimeline } from './hooks/useHealthTimeline';
 import { useInjectionCycle } from './hooks/useInjectionCycle';
 import type { HealthHistoryTab } from './types/health.types';
-import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants';
+import { DEFAULT_SIDE_EFFECTS, DEFAULT_MEDICATIONS, DEFAULT_MEASUREMENT_FIELDS, INJECTION_SITES } from './constants/healthDefaults';
 import { measurementCountLabel } from './healthFormatting';
+
+type LocalHistorySetup = {
+  isConfigured: boolean;
+  medication: string;
+  measurementFields: string[];
+};
 
 type HealthHistoryScreenProps = {
   onChangeTab?: (tab: number) => void;
@@ -31,16 +38,52 @@ type HealthHistoryScreenProps = {
 
 export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const router = useRouter();
+  const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
-  const setup = useCachedQuery(api["health/dashboard"].getSetupState, {});
-  const refData = useCachedQuery(api["health/dashboard"].getReferenceData, {});
+  const { refreshKey, writeCount } = useSwipeableTab();
+  // Local setup — matches configuration/dashboard (SQLite), not Convex cloud state.
+  const [setup, setSetup] = React.useState<LocalHistorySetup | undefined>(undefined);
+
+  React.useEffect(() => {
+    if (!userId) {
+      setSetup(undefined);
+      return;
+    }
+    let cancelled = false;
+    void trackerRepository.list(userId, { enabled: true }).then((trackers) => {
+      if (cancelled) return;
+      const weightTracker = trackers.find((tracker) => tracker.type === 'weight');
+      const medicationTracker = trackers.find((tracker) => tracker.type === 'medication');
+      const measurementTracker = trackers.find((tracker) => tracker.type === 'measurement');
+      const medicationConfig = (medicationTracker?.config ?? {}) as Record<string, unknown>;
+      const measurementConfig = (measurementTracker?.config ?? {}) as Record<string, unknown>;
+      const selectedFieldsRaw = Array.isArray(measurementConfig.fields)
+        ? measurementConfig.fields
+        : [];
+      setSetup({
+        isConfigured: Boolean(weightTracker),
+        medication:
+          typeof medicationConfig.selectedMedication === 'string'
+            ? medicationConfig.selectedMedication
+            : 'none',
+        measurementFields: selectedFieldsRaw.filter(
+          (item): item is string => typeof item === 'string',
+        ),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, refreshKey, writeCount]);
 
   const [activeTab, setActiveTab] = React.useState<HealthHistoryTab>('weights');
-  const [editingWeight, setEditingWeight] = React.useState<null | { id: Id<'health_events'>; dayKey: string; weight: string; note: string }>(null);
-  const [editingMeasurements, setEditingMeasurements] = React.useState<null | { id: Id<'health_events'>; dayKey: string; values: Record<string, string>; note: string; fields: string[] }>(null);
-  const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | { id: Id<'health_events'>; type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, string>; note: string }>(null);
-  const [editingInjection, setEditingInjection] = React.useState<null | { id: Id<'health_events'>; dayKey: string; medication: string; doseMg: string; site: string }>(null);
-  const [editingCycle, setEditingCycle] = React.useState<{ injectionEventId: Id<'health_events'>; cycleDay: number } | null>(null);
+  const [editingWeight, setEditingWeight] = React.useState<null | { id: HealthEventId; dayKey: string; weight: string; note: string }>(null);
+  const [editingMeasurements, setEditingMeasurements] = React.useState<null | { id: HealthEventId; dayKey: string; values: Record<string, string>; note: string; fields: string[] }>(null);
+  const [editingHealthMeasurement, setEditingHealthMeasurement] = React.useState<null | { id: HealthEventId; type: 'blood_pressure' | 'glucose'; occurredAt: number; values: Record<string, string>; note: string }>(null);
+  const [editingInjection, setEditingInjection] = React.useState<null | { id: HealthEventId; dayKey: string; medication: string; doseMg: string; site: string }>(null);
+  const [editingCycle, setEditingCycle] = React.useState<{ injectionEventId: HealthEventId; cycleDay: number } | null>(null);
+  const [localRefresh, setLocalRefresh] = React.useState(0);
+  const refresh = React.useCallback(() => setLocalRefresh((prev) => prev + 1), []);
   const hasMedicationTracking = setup?.medication !== 'none';
 
   const { weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles } = useHealthTimeline(
@@ -48,23 +91,13 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
     todayKey,
     140,
     hasMedicationTracking,
+    localRefresh,
   );
   const { selectedCycleDay, selectedCycle } = useInjectionCycle(editingCycle);
 
-  const updateWeightEntry = useConvexMutation(api["health/weight"].updateWeightEntry);
-  const updateMeasurementEntry = useConvexMutation(api["health/measurements"].updateMeasurementEntry);
-  const updateHealthMeasurement = useConvexMutation(api["health/measurements"].updateHealthMeasurement);
-  const updateInjectionEntry = useConvexMutation(api["health/medication"].updateInjectionEntry);
-  const updateSideEffectsEntry = useConvexMutation(api["health/sideEffects"].updateSideEffectsEntry);
-  const updateEntryDayKey = useConvexMutation(api["health/utils"].updateEntryDayKey);
-  const deleteHistoryEntry = useConvexMutation(api["health/utils"].deleteHistoryEntry);
-  const deleteHealthMeasurement = useConvexMutation(api["health/measurements"].deleteHealthMeasurement);
-  const logInjectionDayEffects = useConvexMutation(api["health/medication"].logInjectionDayEffects);
-  const deleteInjectionDayEffects = useConvexMutation(api["health/medication"].deleteInjectionDayEffects);
-
-  const sideEffectOptions = (refData?.sideEffects ?? DEFAULT_SIDE_EFFECTS) as readonly string[];
-  const medicationOptions = (refData?.medications ?? DEFAULT_MEDICATIONS) as readonly string[];
-  const measurementOptions = (refData?.measurementFields ?? DEFAULT_MEASUREMENT_FIELDS) as readonly string[];
+  const sideEffectOptions = DEFAULT_SIDE_EFFECTS as readonly string[];
+  const medicationOptions = DEFAULT_MEDICATIONS as readonly string[];
+  const measurementOptions = DEFAULT_MEASUREMENT_FIELDS as readonly string[];
 
   const tabLabels = {
     weights: t('health.history_tab_weights'),
@@ -93,14 +126,14 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
     devHealthLog('history_query_state', {
       setupState: setup === undefined ? 'loading' : setup === null ? 'null' : 'ready',
       isConfigured: setup?.isConfigured,
-      refDataState: refData === undefined ? 'loading' : refData === null ? 'null' : 'ready',
+      refDataState: 'ready',
       weightsState: weightHistory === undefined ? 'loading' : 'ready',
       measurementsState: measurementHistory === undefined ? 'loading' : 'ready',
       constantsState: healthMeasurementHistory === undefined ? 'loading' : 'ready',
       injectionsState: injectionCycles === undefined ? 'loading' : 'ready',
       activeTab,
     });
-  }, [setup, refData, weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles, activeTab]);
+  }, [setup, weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles, activeTab]);
 
   const onConfirmDelete = React.useCallback((onConfirm: () => void) => {
     Alert.alert(t('health.history_delete_title'), t('health.history_delete_confirm'), [
@@ -112,7 +145,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const openWeightEditor = (id: string) => {
     const item = (weightHistory ?? []).find((entry) => String(entry.eventId) === id);
     if (!item) return;
-    setEditingWeight({ id: item.eventId, dayKey: item.dayKey, weight: String(item.weight), note: item.note ?? '' });
+    setEditingWeight({ id: item.eventId as HealthEventId, dayKey: item.dayKey, weight: String(item.weight), note: item.note ?? '' });
   };
 
   const openMeasurementsEditor = (id: string) => {
@@ -120,14 +153,14 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
     if (!item) return;
     const values = Object.fromEntries(Object.entries(item.values).map(([key, value]) => [key, String(value)]));
     const fields = Array.from(new Set([...(setup?.measurementFields ?? []), ...Object.keys(item.values)]));
-    setEditingMeasurements({ id: item.eventId, dayKey: item.dayKey, values, note: item.note ?? '', fields });
+    setEditingMeasurements({ id: item.eventId as HealthEventId, dayKey: item.dayKey, values, note: item.note ?? '', fields });
   };
 
   const openHealthMeasurementEditor = (id: string) => {
     const item = (healthMeasurementHistory ?? []).find((entry) => String(entry.eventId) === id);
     if (!item) return;
     const values = Object.fromEntries(Object.entries(item.values).map(([key, value]) => [key, String(value ?? '')]));
-    setEditingHealthMeasurement({ id: item.eventId, type: item.type, occurredAt: item.occurredAt, values, note: item.note ?? '' });
+    setEditingHealthMeasurement({ id: item.eventId as HealthEventId, type: item.type, occurredAt: item.occurredAt, values, note: item.note ?? '' });
   };
 
   if (!setup) {
@@ -180,7 +213,10 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           onPressDelete={(id) => onConfirmDelete(() => {
             const item = (weightHistory ?? []).find((entry) => String(entry.eventId) === id);
             if (!item) return;
-            void deleteHistoryEntry({ eventId: item.eventId });
+            void (async () => {
+              await eventRepository.delete(item.eventId);
+              refresh();
+            })();
           })}
           editLabel={t('common.edit')}
           deleteLabel={t('common.delete')}
@@ -198,7 +234,10 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           onPressDelete={(id) => onConfirmDelete(() => {
             const item = (measurementHistory ?? []).find((entry) => String(entry.eventId) === id);
             if (!item) return;
-            void deleteHistoryEntry({ eventId: item.eventId });
+            void (async () => {
+              await eventRepository.delete(item.eventId);
+              refresh();
+            })();
           })}
           editLabel={t('common.edit')}
           deleteLabel={t('common.delete')}
@@ -216,7 +255,10 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           onPressDelete={(id) => onConfirmDelete(() => {
             const item = (healthMeasurementHistory ?? []).find((entry) => String(entry.eventId) === id);
             if (!item) return;
-            void deleteHealthMeasurement({ eventId: item.eventId });
+            void (async () => {
+              await eventRepository.delete(item.eventId);
+              refresh();
+            })();
           })}
           editLabel={t('common.edit')}
           deleteLabel={t('common.delete')}
@@ -234,17 +276,25 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
               key={String(cycle.injection._id)}
               cycle={{ ...cycle, injection: { ...cycle.injection, _id: String(cycle.injection._id) } }}
               optionLabel={optionLabel}
-              onPressDay={(injectionEventId, cycleDay) => setEditingCycle({ injectionEventId: injectionEventId as Id<'health_events'>, cycleDay })}
+              onPressDay={(injectionEventId, cycleDay) => setEditingCycle({ injectionEventId: injectionEventId as HealthEventId, cycleDay })}
               selectedCycleDay={selectedCycleDay?.cycleDay ?? null}
               isActiveCycle={Boolean(selectedCycle && String(selectedCycle.injection._id) === String(cycle.injection._id))}
               isTodayCycle={String(cycle.injection.dayKey) === String(todayKey)}
               onPressDeleteCycle={(injectionEventId) => onConfirmDelete(() => {
-                void deleteHistoryEntry({ eventId: injectionEventId as Id<'health_events'> });
+                void (async () => {
+                  if (!userId) return;
+                  const children = await eventRepository.listByParent(userId, injectionEventId);
+                  for (const child of children) {
+                    await eventRepository.delete(child.id);
+                  }
+                  await eventRepository.delete(injectionEventId);
+                  refresh();
+                })();
               })}
               onPressEditCycle={(injectionEventId) => {
                 const selected = (injectionCycles ?? []).find((item) => String(item.injection._id) === injectionEventId);
                 if (!selected) return;
-                setEditingInjection({ id: selected.injection._id, dayKey: selected.injection.dayKey, medication: selected.injection.medication, doseMg: String(selected.injection.doseMg), site: selected.injection.site });
+                setEditingInjection({ id: selected.injection._id as HealthEventId, dayKey: selected.injection.dayKey, medication: selected.injection.medication, doseMg: String(selected.injection.doseMg), site: selected.injection.site });
               }}
             />
           ))
@@ -280,10 +330,15 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
         onSaveWeight={(payload) => {
           if (!editingWeight) return;
           void (async () => {
+            const note = payload.note?.trim() || undefined;
             if (payload.dayKey !== editingWeight.dayKey) {
-              await updateEntryDayKey({ eventId: editingWeight.id, dayKey: payload.dayKey });
+              const occurredAt = new Date(payload.dayKey).getTime();
+              await eventRepository.update(editingWeight.id, { dayKey: payload.dayKey, occurredAt });
             }
-            await updateWeightEntry({ eventId: editingWeight.id, weight: payload.weight, ...(payload.note ? { note: payload.note } : {}) });
+            await eventRepository.update(editingWeight.id, {
+              data: { entryType: 'weight', weight: payload.weight, ...(note ? { note } : {}) },
+            });
+            refresh();
           })();
           setEditingWeight(null);
         }}
@@ -302,10 +357,15 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
         onSaveMeasurements={(payload) => {
           if (!editingMeasurements) return;
           void (async () => {
+            const note = payload.note?.trim() || undefined;
             if (payload.dayKey !== editingMeasurements.dayKey) {
-              await updateEntryDayKey({ eventId: editingMeasurements.id, dayKey: payload.dayKey });
+              const occurredAt = new Date(payload.dayKey).getTime();
+              await eventRepository.update(editingMeasurements.id, { dayKey: payload.dayKey, occurredAt });
             }
-            await updateMeasurementEntry({ eventId: editingMeasurements.id, data: payload.values, ...(payload.note ? { note: payload.note } : {}) });
+            await eventRepository.update(editingMeasurements.id, {
+              data: { entryType: 'measurements', ...payload.values, ...(note ? { note } : {}) },
+            });
+            refresh();
           })();
           setEditingMeasurements(null);
         }}
@@ -323,7 +383,20 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
         optionLabel={(domain, value) => optionLabel(domain, value)}
         onSaveHealthMeasurement={(payload) => {
           if (!editingHealthMeasurement) return;
-          void updateHealthMeasurement({ eventId: editingHealthMeasurement.id, type: payload.type, occurredAt: payload.occurredAt, values: payload.values, ...(payload.note ? { note: payload.note } : {}) });
+          void (async () => {
+            const note = payload.note?.trim() || undefined;
+            const dayKey = toDayKey(new Date(payload.occurredAt));
+            await eventRepository.update(editingHealthMeasurement.id, {
+              dayKey,
+              occurredAt: payload.occurredAt,
+              data: {
+                entryType: 'health',
+                subType: 'measurement',
+                payload: { type: payload.type, values: payload.values, ...(note ? { note } : {}) },
+              },
+            });
+            refresh();
+          })();
           setEditingHealthMeasurement(null);
         }}
       />
@@ -347,9 +420,24 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           if (!editingInjection) return;
           void (async () => {
             if (payload.dayKey !== editingInjection.dayKey) {
-              await updateEntryDayKey({ eventId: editingInjection.id, dayKey: payload.dayKey });
+              const occurredAt = new Date(payload.dayKey).getTime();
+              await eventRepository.update(editingInjection.id, { dayKey: payload.dayKey, occurredAt });
             }
-            await updateInjectionEntry({ eventId: editingInjection.id, medication: payload.medication as 'mounjaro' | 'ozempic' | 'wegovy' | 'zepbound' | 'semaglutide' | 'tirzepatide' | 'none', doseMg: payload.doseMg, site: payload.site });
+            const existing = await eventRepository.getById(editingInjection.id);
+            const cycleLength = existing?.cycleLength ?? 28;
+            await eventRepository.update(editingInjection.id, {
+              data: {
+                entryType: 'health',
+                subType: 'injection',
+                payload: {
+                  medication: payload.medication,
+                  doseMg: payload.doseMg,
+                  site: payload.site,
+                  cycleLength,
+                },
+              },
+            });
+            refresh();
           })();
           setEditingInjection(null);
         }}
@@ -369,21 +457,59 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
           const existingEventId = selectedCycleDay.eventId;
           if (existingEventId) {
             void (async () => {
+              const notes = payload.notes?.trim() || undefined;
               if (payload.dayKey !== selectedCycleDay.dayKey) {
-                await updateEntryDayKey({ eventId: existingEventId, dayKey: payload.dayKey });
+                const occurredAt = new Date(payload.dayKey).getTime();
+                await eventRepository.update(existingEventId, { dayKey: payload.dayKey, occurredAt });
               }
-              await updateSideEffectsEntry({ eventId: existingEventId, sideEffects: payload.sideEffects, ...(payload.notes ? { notes: payload.notes } : {}) });
+              await eventRepository.update(existingEventId, {
+                data: {
+                  entryType: 'health',
+                  subType: 'injection_day_effects',
+                  payload: { sideEffects: payload.sideEffects, ...(notes ? { notes } : {}) },
+                },
+              });
+              refresh();
             })();
           } else {
-            void logInjectionDayEffects({ injectionEventId: editingCycle.injectionEventId, dayKey: selectedCycleDay.dayKey, cycleDay: editingCycle.cycleDay, sideEffects: payload.sideEffects, ...(payload.notes ? { notes: payload.notes } : {}) });
+            void (async () => {
+              const injection = await eventRepository.getById(editingCycle.injectionEventId);
+              if (!injection) return;
+              const notes = payload.notes?.trim() || undefined;
+              await eventRepository.create({
+                userId: injection.userId,
+                trackerId: injection.trackerId,
+                trackerType: 'medication',
+                occurredAt: new Date(payload.dayKey).getTime(),
+                dayKey: payload.dayKey,
+                parentEventId: editingCycle.injectionEventId,
+                cycleDay: editingCycle.cycleDay,
+                cycleLength: injection.cycleLength ?? 28,
+                data: {
+                  entryType: 'health',
+                  subType: 'injection_day_effects',
+                  payload: { sideEffects: payload.sideEffects, ...(notes ? { notes } : {}) },
+                },
+                source: 'manual',
+              });
+              refresh();
+            })();
           }
           setEditingCycle(null);
         }}
         onDelete={() => {
           if (!editingCycle) return;
           onConfirmDelete(() => {
-            void deleteInjectionDayEffects({ injectionEventId: editingCycle.injectionEventId, cycleDay: editingCycle.cycleDay });
-            setEditingCycle(null);
+            void (async () => {
+              if (!userId) return;
+              const children = await eventRepository.listByParent(userId, editingCycle.injectionEventId);
+              const child = children.find((c) => c.cycleDay === editingCycle.cycleDay);
+              if (child) {
+                await eventRepository.delete(child.id);
+                refresh();
+              }
+              setEditingCycle(null);
+            })();
           });
         }}
         optionLabel={(domain, value) => optionLabel(domain, value)}

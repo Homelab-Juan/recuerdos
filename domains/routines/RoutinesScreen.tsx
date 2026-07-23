@@ -1,69 +1,51 @@
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
-import type { Exercise, Routine } from '@/domains/routines/types/routine.types';
 import { DEFAULT_EXERCISE_VALUES, ExerciseForm } from '@/domains/workouts';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useFontScale } from '@/shared/hooks';
 import { t } from '@/i18n';
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api, type Id } from '@/lib/convex/queries';
+import type { Exercise } from '@/domains/routines/types/routine.types';
+import type { ExerciseId } from '@/lib/types/branded';
 import { IconButton, EmptyState, ThemedCard, ThemedFrame, TitleM, Input } from '@/shared/ui/components';
 import { Alert, View } from 'react-native';
 import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import { RoutineRail } from './components/RoutineRail';
 import { ExerciseRow } from './components/ExerciseRow';
 import { CreateRoutineModal } from './components/CreateRoutineModal';
 import { EditExerciseModal } from './components/EditExerciseModal';
 import { SortableList } from '@/shared/ui/components/SortableList';
+import { useRoutines } from './hooks';
 
 const EXERCISE_HEIGHT = 76;
 
 export function RoutinesScreen() {
   const fontScale = useFontScale();
-  const [selectedId, setSelectedId] = useState<Id<'fitness_routines'> | null>(null);
-  const [editingId, setEditingId] = useState<Id<'fitness_exercises'> | null>(null);
+  const {
+    routines,
+    selectedId,
+    setSelectedId,
+    selectedRoutine,
+    exercises,
+    handleCreate,
+    handleDelete,
+    handleAddExercise,
+    handleSaveEdit,
+    handleDeleteExercise,
+    handleReorder,
+    commitRename,
+  } = useRoutines();
+  const [editingId, setEditingId] = useState<ExerciseId | null>(null);
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [renamingRoutine, setRenamingRoutine] = useState(false);
   const [renameText, setRenameText] = useState('');
   const { colors } = useTheme();
 
-  const routinesData = useCachedQuery(api.workout.routines.listAll);
-  const routines: Routine[] = routinesData ?? [];
-
-  useEffect(() => {
-    if (!routinesData) return;
-    if (selectedId === null && routinesData.length > 0) {
-      setSelectedId(routinesData[0]._id);
-    } else if (selectedId !== null && !routinesData.find((routine) => routine._id === selectedId)) {
-      setSelectedId(routinesData[0]?._id ?? null);
-    }
-  }, [routinesData, selectedId]);
-
-  const selectedRoutine = routines.find((routine) => routine._id === selectedId) ?? null;
-  const exercises = useCachedQuery(api.workout.routines.getExercises, selectedId ? { routineId: selectedId } : 'skip') as Exercise[] | undefined;
-
-  const createRoutine = useConvexMutation(api.workout.routines.createRoutine);
-  const renameRoutine = useConvexMutation(api.workout.routines.renameRoutine);
-  const deleteRoutine = useConvexMutation(api.workout.routines.deleteRoutine);
-  const addExercise = useConvexMutation(api.workout.routines.addExercise);
-  const updateExercise = useConvexMutation(api.workout.routines.updateExercise);
-  const deleteExercise = useConvexMutation(api.workout.routines.deleteExercise);
-  const reorderExercises = useConvexMutation(api.workout.routines.reorderExercises);
-
-  const handleCreate = async (name: string) => {
-    const id = await createRoutine({ name }) as Id<'fitness_routines'> | undefined;
-    if (id) {
-      setSelectedId(id);
-    }
-  };
-
-  const handleDelete = () => {
+  const onDeleteRoutine = () => {
     if (!selectedRoutine) return;
     Alert.alert(t('routines.delete_routine_title'), t('routines.delete_routine_confirm').replace('{name}', selectedRoutine.name), [
       { text: t('common.cancel'), style: 'cancel' },
-      { text: t('common.delete'), style: 'destructive', onPress: () => deleteRoutine({ routineId: selectedRoutine._id }) },
+      { text: t('common.delete'), style: 'destructive', onPress: () => handleDelete() },
     ]);
   };
 
@@ -73,57 +55,32 @@ export function RoutinesScreen() {
     setRenamingRoutine(true);
   };
 
-  const commitRename = () => {
+  const onCommitRename = () => {
     const trimmed = renameText.trim();
-    if (selectedId && trimmed) {
-      renameRoutine({ routineId: selectedId, name: trimmed });
+    if (trimmed) {
+      commitRename(renameText);
     }
     setRenamingRoutine(false);
   };
 
-  const handleAddExercise = async ({ name, sets, reps, trackSides, notes }: { name: string; sets: string; reps: string; trackSides: boolean; notes: string }) => {
-    if (!selectedId || !name.trim()) return;
-    await addExercise({
-      routineId: selectedId,
-      name: name.trim(),
-      sets: parseInt(sets) || 3,
-      reps: parseInt(reps) || 10,
-      ...(trackSides ? { trackSides: true } : {}),
-      ...(notes.trim() ? { notes: notes.trim() } : {}),
-    });
-  };
-
-  const handleSaveEdit = async ({ name, sets, reps, trackSides, notes }: { name: string; sets: string; reps: string; trackSides: boolean; notes: string }) => {
+  const onSaveEdit = async ({ name, sets, reps, trackSides, notes }: { name: string; sets: string; reps: string; trackSides: boolean; notes: string }) => {
     if (!editingId) return;
     try {
-      await updateExercise({
-        exerciseId: editingId,
-        name,
-        sets: parseInt(sets) || 3,
-        reps: parseInt(reps) || 10,
-        trackSides,
-        notes: notes.trim(),
-      });
+      await handleSaveEdit(editingId, { name, sets, reps, trackSides, notes });
       setEditingId(null);
     } catch (error) {
       Alert.alert(t('routines.cannot_update_title'), resolveErrorMessage(error));
     }
   };
 
-  const handleDeleteExercise = (exercise: Exercise) => {
+  const onDeleteExercise = (exercise: Exercise) => {
     Alert.alert(t('routines.delete_exercise_title'), t('routines.delete_exercise_confirm').replace('{name}', exercise.name), [
       { text: t('common.cancel') },
-      { text: t('common.delete'), style: 'destructive', onPress: () => deleteExercise({ exerciseId: exercise._id }) },
+      { text: t('common.delete'), style: 'destructive', onPress: () => handleDeleteExercise(exercise) },
     ]);
   };
 
-  const handleReorder = useCallback((orderedKeys: string[]) => {
-    reorderExercises({
-      exercises: orderedKeys.map((id, index) => ({ id: id as Id<'fitness_exercises'>, order: index })),
-    });
-  }, [reorderExercises]);
-
-  const editingExercise = exercises?.find((exercise) => exercise._id === editingId) ?? null;
+  const editingExercise = exercises?.find((exercise) => exercise.id === editingId) ?? null;
 
   return (
     <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
@@ -139,7 +96,7 @@ export function RoutinesScreen() {
               <IconButton
                 icon={<Trash2 size={18} />}
                 tone="danger"
-                onPress={handleDelete}
+                onPress={onDeleteRoutine}
               />
             </>
           ) : null}
@@ -150,8 +107,8 @@ export function RoutinesScreen() {
             onChangeText={setRenameText}
             autoFocus
             returnKeyType="done"
-            onSubmitEditing={commitRename}
-            onBlur={commitRename}
+            onSubmitEditing={onCommitRename}
+            onBlur={onCommitRename}
             selectTextOnFocus
             style={{ borderColor: colors.border, backgroundColor: colors.card }}
           />
@@ -160,7 +117,7 @@ export function RoutinesScreen() {
         <EditExerciseModal
           visible={Boolean(editingExercise)}
           exercise={editingExercise}
-          onSave={handleSaveEdit}
+          onSave={onSaveEdit}
           onClose={() => setEditingId(null)}
         />
 
@@ -171,7 +128,7 @@ export function RoutinesScreen() {
             <SortableList
               data={exercises}
               itemHeight={Math.round(EXERCISE_HEIGHT * fontScale)}
-              keyExtractor={(exercise) => exercise._id}
+              keyExtractor={(exercise) => exercise.id}
               onReorder={handleReorder}
               renderItem={(exercise, isDragging, index, count) => (
                 <View style={{ paddingVertical: 6 }}>
@@ -179,8 +136,8 @@ export function RoutinesScreen() {
                     exercise={exercise}
                     isDragging={isDragging}
                     showDivider={index < count - 1}
-                    onEdit={() => setEditingId(exercise._id)}
-                    onDelete={() => handleDeleteExercise(exercise)}
+                    onEdit={() => setEditingId(exercise.id)}
+                    onDelete={() => onDeleteExercise(exercise)}
                   />
                 </View>
               )}

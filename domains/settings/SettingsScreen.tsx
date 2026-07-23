@@ -3,8 +3,10 @@ import { Body, Button, Section, ThemedCard, ThemedFrame } from '@/shared/ui/comp
 import { Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { ScrollView, View } from 'react-native';
+import { ExportDatabaseCard } from './components/ExportDatabaseCard';
 import { IngestionSecretCard } from './components/IngestionSecretCard';
 import { ProfileCard } from './components/ProfileCard';
+import { SyncStatusIndicator } from './components/SyncStatusIndicator';
 import { ThemeSelector } from './components/ThemeSelector';
 import { useUserSettings } from './hooks/useUserSettings';
 
@@ -23,6 +25,7 @@ export function SettingsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 28 }} keyboardShouldPersistTaps="handled">
+        <SyncStatusIndicator />
         <Stack space={16}>
           <ThemedFrame>
             <ProfileCard name={user.name} email={user.email} image={user.image} initials={initials} />
@@ -35,6 +38,11 @@ export function SettingsScreen() {
           <Section title={t('settings.external_secret_title')}>
             <ThemedCard>
               <IngestionSecretCard secret={ingestionSecret} isGenerating={isGeneratingSecret} isRegenerating={isRegeneratingSecret} onCopy={() => void copySecret()} onRegenerate={regenerateSecret} />
+            </ThemedCard>
+          </Section>
+          <Section title={t('settings.export_db_title')}>
+            <ThemedCard>
+              <ExportDatabaseCard />
             </ThemedCard>
           </Section>
           <ThemedCard>

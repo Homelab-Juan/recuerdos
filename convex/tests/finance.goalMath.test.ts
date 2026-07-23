@@ -31,7 +31,6 @@ function ruleSnapshot(overrides: Partial<RuleSnapshot> = {}): RuleSnapshot {
     kind: "goal",
     goalId: GOAL_ID,
     isActive: true,
-    isDeleted: false,
     ...overrides,
   };
 }
@@ -40,7 +39,6 @@ function goalSnapshot(overrides: Partial<GoalSnapshot> = {}): GoalSnapshot {
   return {
     _id: GOAL_ID,
     isActive: true,
-    isDeleted: false,
     ...overrides,
   };
 }
@@ -357,9 +355,8 @@ describe("goalMath: validateGoalAllocations", () => {
       kind: "goal",
       goalId: GOAL_ID_2,
       isActive: true,
-      isDeleted: false,
-    });
-    args.goalsById.set(GOAL_ID_2, { _id: GOAL_ID_2, isActive: true, isDeleted: false });
+      });
+    args.goalsById.set(GOAL_ID_2, { _id: GOAL_ID_2, isActive: true, });
     args.realizedExcludingThisTx.set(GOAL_ID_2 as any, 100);
     expect(validateGoalAllocations(args)).toEqual({ ok: true });
   });

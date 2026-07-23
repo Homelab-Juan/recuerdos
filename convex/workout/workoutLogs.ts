@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { requireExerciseOwner } from "./helpers";
+import { bumpWatermark } from "../sync/watermark";
 
 // ─── Workout log mutations ────────────────────────────────────────────────────
 
@@ -48,9 +49,12 @@ export const logSet = mutation({
 
     if (existing) {
       await ctx.db.patch(existing._id, { reps: args.reps, weight: args.weight });
+      await bumpWatermark(ctx, userId);
       return existing._id;
     }
-    return await ctx.db.insert("fitness_workout_logs", { userId, ...args });
+    const logId = await ctx.db.insert("fitness_workout_logs", { userId, ...args });
+    await bumpWatermark(ctx, userId);
+    return logId;
   },
 });
 
@@ -164,6 +168,7 @@ export const upsertExerciseNote = mutation({
 
     if (notes.trim() === "") {
       if (existing) await ctx.db.delete(existing._id);
+      await bumpWatermark(ctx, userId);
       return;
     }
     if (existing) {
@@ -171,6 +176,7 @@ export const upsertExerciseNote = mutation({
     } else {
       await ctx.db.insert("fitness_exercise_notes", { userId, exerciseId, dayKey, notes });
     }
+    await bumpWatermark(ctx, userId);
   },
 });
 

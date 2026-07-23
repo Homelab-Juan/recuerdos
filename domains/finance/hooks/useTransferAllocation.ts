@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useCachedQuery } from "@/shared/hooks/useCachedQuery";
-import { api, type Id } from "@/lib/convex/queries";
-import { useFinanceScope } from "./useFinanceScope";
+import { useCurrentUserId } from "@/lib/auth";
+import { useWriteCount } from "@/lib/repositories/writeCounter";
+import { type Id } from "@/lib/convex/queries";
+import { goalRepository, budgetRuleRepository } from "@/lib/repositories";
 
 export type AllocationLine = {
   ruleId: Id<"finance_budget_rules">;
@@ -11,7 +12,7 @@ export type AllocationLine = {
   currentValue: number;
   targetAmount: number;
   /** "+" = allocate, "−" = retire. */
-  sign: "+" | "-";
+  sign: "+" | "−";
   /** Percentage of the transaction net for this line. 0..100. */
   percentage: number;
 };
@@ -19,7 +20,7 @@ export type AllocationLine = {
 export type UseTransferAllocationResult = {
   lines: AllocationLine[];
   setPercentage: (ruleId: Id<"finance_budget_rules">, pct: number) => void;
-  setSign: (ruleId: Id<"finance_budget_rules">, sign: "+" | "-") => void;
+  setSign: (ruleId: Id<"finance_budget_rules">, sign: "+" | "−") => void;
   distributeEvenly: () => void;
   reset: () => void;
   sumPositive: number;
@@ -57,48 +58,36 @@ export function useTransferAllocation(
   pillar: "savings" | "investment" | undefined,
   transactionAmount: number,
 ): UseTransferAllocationResult {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
-  const goals = useCachedQuery(
-    api["finance/financeGoals"].listGoalsWithProgress,
-    {
-      ...scopeQueryParams,
-      ...(pillar ? { pillar } : {}),
-    },
-  ) as
-    | {
-        goalId: Id<"finance_goals">;
-        ruleId?: Id<"finance_budget_rules">;
-        name: string;
-        targetAmount: number;
-        currentValue: number;
-      }[]
-    | undefined;
+  const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
 
-  // Discover the ruleId for each goal by looking at the budget_rules
-  // list. Goals without a rule are still shown in the picker; the
-  // user can attach one through the rules form (PR 5).
-  const rules = useCachedQuery(
-    api["finance/budgetRules"].listGoalRulesForUser,
-    {
-      ...(pillar ? { pillar } : {}),
-    },
-  ) as
-    | {
-        ruleId: Id<"finance_budget_rules">;
-        categoryId: Id<"finance_categories">;
-        pillar: "income" | "expense" | "savings" | "investment";
-        goalId?: Id<"finance_goals">;
-      }[]
-    | undefined;
+  const [goals, setGoals] = useState<
+    { goalId: string; name: string; targetAmount: number; currentValue: number }[] | undefined
+  >(undefined);
+  const [rules, setRules] = useState<
+    { ruleId: string; categoryId: string; pillar: string; goalId?: string }[] | undefined
+  >(undefined);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+
+    Promise.all([
+      goalRepository.listWithProgress(userId, pillar),
+      budgetRuleRepository.listGoalRulesForUser(userId, pillar),
+    ]).then(([g, r]) => {
+      if (cancelled) return;
+      setGoals(g);
+      setRules(r);
+    });
+
+    return () => { cancelled = true };
+  }, [userId, pillar, writeCount]);
 
   const availableGoals = useMemo(() => {
     const map = new Map<
-      Id<"finance_goals">,
-      { ruleId: Id<"finance_budget_rules">; goalId: Id<"finance_goals">; name: string; currentValue: number; targetAmount: number }
+      string,
+      { ruleId: string; goalId: string; name: string; currentValue: number; targetAmount: number }
     >();
     for (const g of goals ?? []) {
       const rule = (rules ?? []).find((r) => r.goalId === g.goalId);
@@ -112,7 +101,13 @@ export function useTransferAllocation(
       });
     }
     return Array.from(map.values());
-  }, [goals, rules]);
+  }, [goals, rules]) as {
+    ruleId: Id<"finance_budget_rules">;
+    goalId: Id<"finance_goals">;
+    name: string;
+    currentValue: number;
+    targetAmount: number;
+  }[];
 
   const [lines, setLines] = useState<AllocationLine[]>([]);
 
@@ -160,7 +155,7 @@ export function useTransferAllocation(
   );
 
   const setSign = useCallback(
-    (ruleId: Id<"finance_budget_rules">, sign: "+" | "-") => {
+    (ruleId: Id<"finance_budget_rules">, sign: "+" | "−") => {
       setLines((prev) =>
         prev.map((l) => (l.ruleId === ruleId ? { ...l, sign } : l)),
       );

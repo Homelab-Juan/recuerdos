@@ -50,7 +50,6 @@ async function setup(t: ReturnType<typeof convexTest>): Promise<{
     ctx.db.insert("finance_categories", {
       userId,
       name: "Credit card payment",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -63,7 +62,6 @@ async function setup(t: ReturnType<typeof convexTest>): Promise<{
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -76,7 +74,6 @@ async function setup(t: ReturnType<typeof convexTest>): Promise<{
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       parentAccountId: checkingId,
       resetDay: 26,
       paymentDay: 0,
@@ -264,7 +261,7 @@ describe("finance_transactions.transactionTime", () => {
     expect(after?.transactionTime).toBeUndefined();
   });
 
-  it("softDeleteTransaction does not require or read transactionTime", async () => {
+  it("deleteTransaction does not require or read transactionTime", async () => {
     const t = convexTest({ schema, modules });
     const { userId, checkingId } = await setup(t);
 
@@ -280,13 +277,11 @@ describe("finance_transactions.transactionTime", () => {
 
     await t
       .withIdentity({ subject: userId })
-      .mutation(txApi.softDeleteTransaction, { transactionId: id });
+      .mutation(txApi.deleteTransaction, { transactionId: id });
 
     const after = await t.run(async (ctx) => ctx.db.get("finance_transactions", id));
-    expect(after?.deletedAt).toBeGreaterThan(0);
-    // Time is preserved on the soft-deleted row (the row is hidden by
-    // deletedAt filters, not erased).
-    expect(after?.transactionTime).toBe("09:00");
+    // With hard deletes, the row is gone from the DB.
+    expect(after).toBeNull();
   });
 
   it("closePendingCycle does NOT set transactionTime on the auto-generated payment", async () => {

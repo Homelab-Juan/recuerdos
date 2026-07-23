@@ -12,7 +12,7 @@ export { createLoan, deleteLoan, getLoanDetail, getLoanStatus, getYearlyLoansPro
 export { createRecurring, deleteRecurring, getRecurringYearProjection, listRecurring, updateRecurring } from "./recurring";
 export { createSavingGoal, listSavingsStatus } from "./savings";
 export { createStore, deleteStore, listStores, updateStore } from "./stores";
-export { createTransaction, listTransactions, softDeleteTransaction, updateTransaction } from "./transactions";
+export { createTransaction, listTransactions, deleteTransaction, updateTransaction } from "./transactions";
 
 // Goal-oriented engine (PR 1-3): pillar bubble view, goal math helpers.
 export { getPillarBubbleView } from "./budgetEngine";
@@ -22,7 +22,7 @@ export type { PillarBubbleView, PillarRow } from "./budgetEngine";
 // consumed only by the new `BubbleCanvas`). Pending-recurring
 // occurrences are folded into `R` here (not into a separate `pending`
 // field) per the bubble redesign spec.
-export { expectedOccurrencesInMonth } from "./budgetEngine";
+export { expectedOccurrencesInMonth, getMonthlyAmount, isBudgetedTransaction } from "./budgetMath";
 export { computePlannedForRule, getBudgetTree, getBudgetTreeForYear } from "./budgetTree";
 export type { BudgetTree, BudgetTreeNode, BudgetYearGrid } from "./budgetTree";
 export {

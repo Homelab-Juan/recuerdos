@@ -44,7 +44,6 @@ async function setup(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Groceries",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -57,7 +56,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -70,7 +68,6 @@ async function setup(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
       parentAccountId: checkingId,
@@ -107,7 +104,6 @@ async function insertCycle(
       dayOfMonth: 26,
       hour: 0,
       isActive: true,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
       cycleStatus: args.cycleStatus,
@@ -399,8 +395,8 @@ describe("cycle accumulation — live hook on createTransaction", () => {
   });
 });
 
-describe("cycle accumulation — reversals (update + soft-delete)", () => {
-  it("soft-deleting a late transaction reverses both the cycle amount and the payment tx", async () => {
+describe("cycle accumulation — reversals (update + delete)", () => {
+  it("deleting a late transaction reverses both the cycle amount and the payment tx", async () => {
     const t = convexTest({ schema, modules });
     const { userId, checkingId, creditId } = await setup(t);
 
@@ -447,8 +443,8 @@ describe("cycle accumulation — reversals (update + soft-delete)", () => {
         amount: 50,
         kind: "expense",
       });
-    // Now soft-delete it.
-    await t.withIdentity({ subject: userId }).mutation(txApi.softDeleteTransaction, {
+    // Now hard-delete it.
+    await t.withIdentity({ subject: userId }).mutation(txApi.deleteTransaction, {
       transactionId: lateId,
     });
 
@@ -564,7 +560,7 @@ describe("cycle accumulation — reversals (update + soft-delete)", () => {
     expect(paymentAfter?._id).toBe(paymentTxId);
   });
 
-  it("Branch (b) limitation: if the auto-generated payment tx was soft-deleted, the cycle is patched but the payment is not", async () => {
+  it("Branch (b) limitation: if the auto-generated payment tx was deleted, the cycle is patched but the payment is not", async () => {
     const t = convexTest({ schema, modules });
     const { userId, checkingId, creditId } = await setup(t);
 
@@ -577,7 +573,7 @@ describe("cycle accumulation — reversals (update + soft-delete)", () => {
       cycleEndDayKey: "2024-01-26",
       amount: 200,
     });
-    // No payment tx — simulating a user who soft-deleted it.
+    // No payment tx — simulating a user who deleted it.
 
     await t.withIdentity({ subject: userId }).mutation(txApi.createTransaction, {
       dayKey: "2024-01-15",

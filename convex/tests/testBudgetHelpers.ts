@@ -29,14 +29,12 @@ export async function seedUserWithBudget(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
     const budgetId = await ctx.db.insert("finance_budgets", {
       userId,
       name,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });
@@ -54,7 +52,6 @@ export async function createBudgetAndActivate(
     const budgetId = await ctx.db.insert("finance_budgets", {
       userId,
       name,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     });

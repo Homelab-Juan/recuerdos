@@ -1,0 +1,1436 @@
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { ConvexError, v } from "convex/values";
+import type { Id } from "../_generated/dataModel";
+import { internal } from "../_generated/api";
+import { action, internalQuery, mutation } from "../_generated/server";
+import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "./watermark";
+
+// Convex rejects null for optional fields (v.optional expects undefined, not null).
+// Strip both Drizzle-only meta fields AND null values so ctx.db.patch/insert passes
+// schema validation.
+// `serverTs` — when set, overrides updatedAt with the server's timestamp so the
+// doc's updatedAt is always ≥ any client's lastPulledAt, preventing missed pulls.
+function cleanPayload(payload: Record<string, unknown>, serverTs?: number): Record<string, unknown> {
+  const { id: _id, convexId: _cid, syncedAt: _sa, _id: _di, _creationTime: _ct, ...rest } = payload;
+  const clean = Object.fromEntries(Object.entries(rest).filter(([_, v]) => v !== null));
+  return serverTs ? { ...clean, updatedAt: serverTs } : clean;
+}
+
+/**
+ * Remember a deletion so other clients can be told to remove the same row.
+ * We hard-delete the domain row but keep a small tombstone in sync_deletions.
+ * Old tombstones can be garbage-collected once all devices have pulled them.
+ */
+async function recordDeletion(
+  ctx: { db: any },
+  userId: Id<"users">,
+  tableName: string,
+  recordId: string,
+): Promise<void> {
+  const existing = await ctx.db
+    .query("sync_deletions")
+    .withIndex("by_record", (q: any) => q.eq("tableName", tableName).eq("recordId", recordId))
+    .first();
+  if (existing) return;
+  await ctx.db.insert("sync_deletions", {
+    userId,
+    tableName,
+    recordId,
+    deletedAt: Date.now(),
+  });
+}
+
+export const TABLE_MAP = {
+  finance_transactions: "finance_transactions",
+  finance_accounts: "finance_accounts",
+  finance_categories: "finance_categories",
+  fitness_routines: "fitness_routines",
+  fitness_exercises: "fitness_exercises",
+  fitness_calendar_assignments: "fitness_calendar_assignments",
+  fitness_workout_logs: "fitness_workout_logs",
+  fitness_exercise_notes: "fitness_exercise_notes",
+  fitness_workouts: "fitness_workouts",
+  health_trackers: "health_trackers",
+  health_events: "health_events",
+  health_tracker_items: "health_tracker_items",
+  finance_stores: "finance_stores",
+  finance_recurring: "finance_recurring",
+  finance_loans: "finance_loans",
+  finance_loan_rate_periods: "finance_loan_rate_periods",
+  finance_loan_amortization_events: "finance_loan_amortization_events",
+  finance_budgets: "finance_budgets",
+  finance_budget_rules: "finance_budget_rules",
+  user_preferences: "user_preferences",
+  finance_goals: "finance_goals",
+  finance_savings: "finance_savings",
+  finance_monthly_summaries: "finance_monthly_summaries",
+  finance_split_items: "finance_split_items",
+  finance_notifications: "finance_notifications",
+  share_grants: "share_grants",
+  sync_deletions: "sync_deletions",
+} as const;
+
+type TableName = keyof typeof TABLE_MAP;
+
+export const TABLES: TableName[] = [
+  "finance_transactions",
+  "finance_accounts",
+  "finance_categories",
+  "fitness_routines",
+  "fitness_exercises",
+  "fitness_calendar_assignments",
+  "fitness_workout_logs",
+  "fitness_exercise_notes",
+  "fitness_workouts",
+  "health_trackers",
+  "health_events",
+  "health_tracker_items",
+  "finance_stores",
+  "finance_recurring",
+  "finance_loans",
+  "finance_loan_rate_periods",
+  "finance_loan_amortization_events",
+  "finance_budgets",
+  "finance_budget_rules",
+  "user_preferences",
+  "finance_goals",
+  "finance_savings",
+  "finance_monthly_summaries",
+  "finance_split_items",
+  "finance_notifications",
+  "share_grants",
+  "sync_deletions",
+];
+
+const syncChangeValidator = v.object({
+  tableName: v.string(),
+  recordId: v.string(),
+  operation: v.union(
+    v.literal("insert"),
+    v.literal("update"),
+    v.literal("delete"),
+  ),
+  payload: v.any(),
+  clientId: v.string(),
+  clientTimestamp: v.number(),
+});
+
+export const applyChanges = mutation({
+  args: {
+    changes: v.array(syncChangeValidator),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+    const accepted: string[] = [];
+    const rejected: string[] = [];
+    const insertIdMap: Record<string, string> = {};
+
+    // Sort changes so user_preferences are processed last, allowing other
+    // inserts to populate insertIdMap first (needed for activeBudgetId resolution).
+    const sorted = [...args.changes].sort((a, b) => {
+      if (a.tableName === 'user_preferences' && b.tableName !== 'user_preferences') return 1;
+      if (a.tableName !== 'user_preferences' && b.tableName === 'user_preferences') return -1;
+      return 0;
+    });
+
+    for (const change of sorted) {
+      const { tableName, recordId, operation, payload } = change;
+
+      if (!(tableName in TABLE_MAP)) {
+        rejected.push(recordId);
+        continue;
+      }
+
+      try {
+        switch (tableName as TableName) {
+          case "finance_transactions": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                console.log('[sync-mutation] finance_transactions insert rejected: userId mismatch', {
+                  recordId,
+                  payloadUserId: payload.userId,
+                  authUserId: userId,
+                });
+                rejected.push(recordId);
+                continue;
+              }
+              // If accountId is a UUID that has been mapped to a real Convex _id
+              // in this batch (e.g., the account was just inserted), remap it.
+              // This avoids Convex schema validation errors since accountId is
+              // defined as v.id("finance_accounts") and rejects client UUIDs.
+              const realAccountId =
+                payload.accountId && insertIdMap[payload.accountId as string]
+                  ? insertIdMap[payload.accountId as string]
+                  : payload.accountId;
+              const patchedPayload =
+                realAccountId !== payload.accountId
+                  ? { ...payload, accountId: realAccountId }
+                  : payload;
+              console.log('[sync-mutation] finance_transactions insert accepted', {
+                recordId,
+                accountIdRemapped: realAccountId !== payload.accountId,
+                payloadKeys: Object.keys(payload as object),
+              });
+              insertIdMap[recordId] = await ctx.db.insert("finance_transactions", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "finance_transactions",
+                recordId as Id<"finance_transactions">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "finance_transactions",
+                recordId as Id<"finance_transactions">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "finance_transactions",
+                recordId as Id<"finance_transactions">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "finance_transactions",
+                recordId as Id<"finance_transactions">,
+              );
+            }
+            break;
+          }
+          case "finance_accounts": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                console.log('[sync-mutation] finance_accounts insert rejected: userId mismatch', { recordId, payloadUserId: payload.userId, authUserId: userId });
+                rejected.push(recordId);
+                continue;
+              }
+              insertIdMap[recordId] = await ctx.db.insert("finance_accounts", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "finance_accounts",
+                recordId as Id<"finance_accounts">,
+              );
+              if (!doc || doc.userId !== userId) {
+                console.log('[sync-mutation] finance_accounts update rejected', {
+                  recordId,
+                  docFound: !!doc,
+                  docUserId: doc?.userId,
+                  authUserId: userId,
+                });
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "finance_accounts",
+                recordId as Id<"finance_accounts">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "finance_accounts",
+                recordId as Id<"finance_accounts">,
+              );
+              if (!doc) {
+                console.log('[sync-mutation] finance_accounts delete rejected: doc not found', {
+                  recordId,
+                  authUserId: userId,
+                });
+                rejected.push(recordId);
+                continue;
+              }
+              if (doc.userId !== userId) {
+                console.log('[sync-mutation] finance_accounts delete rejected: userId mismatch', {
+                  recordId,
+                  docUserId: doc.userId,
+                  authUserId: userId,
+                });
+                rejected.push(recordId);
+                continue;
+              }
+              console.log('[sync-mutation] finance_accounts delete accepted', {
+                recordId,
+                docUserId: doc.userId,
+              });
+              await ctx.db.delete(
+                "finance_accounts",
+                recordId as Id<"finance_accounts">,
+              );
+            }
+            break;
+          }
+          case "finance_categories": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              insertIdMap[recordId] = await ctx.db.insert("finance_categories", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "finance_categories",
+                recordId as Id<"finance_categories">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "finance_categories",
+                recordId as Id<"finance_categories">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "finance_categories",
+                recordId as Id<"finance_categories">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "finance_categories",
+                recordId as Id<"finance_categories">,
+              );
+            }
+            break;
+          }
+          case "fitness_routines": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, exercises: _dropExercises1, ...cleanPayload1 } = payload as Record<string, unknown>;
+              insertIdMap[recordId] = await ctx.db.insert("fitness_routines", { ...cleanPayload1, updatedAt: Date.now() } as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_routines",
+                recordId as Id<"fitness_routines">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId2, convexId: _dropCid2, createdAt: _dropCreated2, updatedAt: _dropUpdated2, syncedAt: _dropSynced2, _id: _dropConvexId2, _creationTime: _dropCreationTime2, exercises: _dropExercises2, ...cleanPayload2 } = payload as Record<string, unknown>;
+              await ctx.db.patch(
+                "fitness_routines",
+                recordId as Id<"fitness_routines">,
+                { ...cleanPayload2, updatedAt: Date.now() } as any,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_routines",
+                recordId as Id<"fitness_routines">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_routines",
+                recordId as Id<"fitness_routines">,
+              );
+            }
+            break;
+          }
+          case "fitness_exercises": {
+            if (operation === "insert") {
+              const routine = await ctx.db.get(
+                "fitness_routines",
+                payload.routineId as Id<"fitness_routines">,
+              );
+              if (!routine || routine.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, userId: _dropUserId1, ...cleanPayload1 } = payload as Record<string, unknown>;
+              insertIdMap[recordId] = await ctx.db.insert("fitness_exercises", { ...cleanPayload1, updatedAt: Date.now() } as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_exercises",
+                recordId as Id<"fitness_exercises">,
+              );
+              const routine = doc
+                ? await ctx.db.get(
+                    "fitness_routines",
+                    doc.routineId as Id<"fitness_routines">,
+                  )
+                : null;
+              if (!doc || !routine || routine.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId2, convexId: _dropCid2, createdAt: _dropCreated2, updatedAt: _dropUpdated2, syncedAt: _dropSynced2, _id: _dropConvexId2, _creationTime: _dropCreationTime2, userId: _dropUserId2, ...cleanPayload2 } = payload as Record<string, unknown>;
+              await ctx.db.patch(
+                "fitness_exercises",
+                recordId as Id<"fitness_exercises">,
+                { ...cleanPayload2, updatedAt: Date.now() } as any,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_exercises",
+                recordId as Id<"fitness_exercises">,
+              );
+              const routine = doc
+                ? await ctx.db.get(
+                    "fitness_routines",
+                    doc.routineId as Id<"fitness_routines">,
+                  )
+                : null;
+              if (!doc || !routine || routine.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_exercises",
+                recordId as Id<"fitness_exercises">,
+              );
+            }
+            break;
+          }
+          case "fitness_calendar_assignments": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = payload as Record<string, unknown>;
+              insertIdMap[recordId] = await ctx.db.insert("fitness_calendar_assignments", { ...cleanPayload1, updatedAt: Date.now() } as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_calendar_assignments",
+                recordId as Id<"fitness_calendar_assignments">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId2, convexId: _dropCid2, createdAt: _dropCreated2, updatedAt: _dropUpdated2, syncedAt: _dropSynced2, _id: _dropConvexId2, _creationTime: _dropCreationTime2, ...cleanPayload2 } = payload as Record<string, unknown>;
+              await ctx.db.patch(
+                "fitness_calendar_assignments",
+                recordId as Id<"fitness_calendar_assignments">,
+                { ...cleanPayload2, updatedAt: Date.now() } as any,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_calendar_assignments",
+                recordId as Id<"fitness_calendar_assignments">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_calendar_assignments",
+                recordId as Id<"fitness_calendar_assignments">,
+              );
+            }
+            break;
+          }
+          case "fitness_workout_logs": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = payload as Record<string, unknown>;
+              insertIdMap[recordId] = await ctx.db.insert("fitness_workout_logs", { ...cleanPayload1, updatedAt: Date.now() } as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_workout_logs",
+                recordId as Id<"fitness_workout_logs">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId2, convexId: _dropCid2, createdAt: _dropCreated2, updatedAt: _dropUpdated2, syncedAt: _dropSynced2, _id: _dropConvexId2, _creationTime: _dropCreationTime2, ...cleanPayload2 } = payload as Record<string, unknown>;
+              await ctx.db.patch(
+                "fitness_workout_logs",
+                recordId as Id<"fitness_workout_logs">,
+                { ...cleanPayload2, updatedAt: Date.now() } as any,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_workout_logs",
+                recordId as Id<"fitness_workout_logs">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_workout_logs",
+                recordId as Id<"fitness_workout_logs">,
+              );
+            }
+            break;
+          }
+          case "fitness_exercise_notes": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = payload as Record<string, unknown>;
+              insertIdMap[recordId] = await ctx.db.insert("fitness_exercise_notes", { ...cleanPayload1, updatedAt: Date.now() } as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_exercise_notes",
+                recordId as Id<"fitness_exercise_notes">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId2, convexId: _dropCid2, createdAt: _dropCreated2, updatedAt: _dropUpdated2, syncedAt: _dropSynced2, _id: _dropConvexId2, _creationTime: _dropCreationTime2, ...cleanPayload2 } = payload as Record<string, unknown>;
+              await ctx.db.patch(
+                "fitness_exercise_notes",
+                recordId as Id<"fitness_exercise_notes">,
+                { ...cleanPayload2, updatedAt: Date.now() } as any,
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_exercise_notes",
+                recordId as Id<"fitness_exercise_notes">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.delete(
+                "fitness_exercise_notes",
+                recordId as Id<"fitness_exercise_notes">,
+              );
+            }
+            break;
+          }
+          case "fitness_workouts": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              // createdAt/updatedAt are required by schema — keep them on insert
+              const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
+              insertIdMap[recordId] = await ctx.db.insert("fitness_workouts", { ...cleanPayload, updatedAt: Date.now() } as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "fitness_workouts",
+                recordId as Id<"fitness_workouts">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "fitness_workouts",
+                recordId as Id<"fitness_workouts">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "fitness_workouts",
+                recordId as Id<"fitness_workouts">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+            await ctx.db.delete(
+              "fitness_workouts",
+              recordId as Id<"fitness_workouts">,
+            );
+          }
+          break;
+        }
+        case "health_trackers": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
+            insertIdMap[recordId] = await ctx.db.insert("health_trackers", { ...cleanPayload, updatedAt: Date.now() } as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "health_trackers",
+              recordId as Id<"health_trackers">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+            await ctx.db.patch(
+              "health_trackers",
+              recordId as Id<"health_trackers">,
+              { ...patchData, updatedAt: Date.now() },
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "health_trackers",
+              recordId as Id<"health_trackers">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "health_trackers",
+              recordId as Id<"health_trackers">,
+            );
+          }
+          break;
+        }
+        case "health_events": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              // createdAt/updatedAt are required by schema — keep them on insert
+              const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
+              insertIdMap[recordId] = await ctx.db.insert("health_events", { ...cleanPayload, updatedAt: Date.now() } as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "health_events",
+                recordId as Id<"health_events">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+              await ctx.db.patch(
+                "health_events",
+                recordId as Id<"health_events">,
+                { ...patchData, updatedAt: Date.now() },
+              );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "health_events",
+              recordId as Id<"health_events">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "health_events",
+              recordId as Id<"health_events">,
+            );
+          }
+          break;
+        }
+        case "health_tracker_items": {
+            if (operation === "insert") {
+              if (payload.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              // createdAt/updatedAt are required by schema — keep them on insert
+              const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
+              insertIdMap[recordId] = await ctx.db.insert("health_tracker_items", { ...cleanPayload, updatedAt: Date.now() } as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "health_tracker_items",
+                recordId as Id<"health_tracker_items">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+              await ctx.db.patch(
+                "health_tracker_items",
+                recordId as Id<"health_tracker_items">,
+                { ...patchData, updatedAt: Date.now() },
+              );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "health_tracker_items",
+              recordId as Id<"health_tracker_items">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "health_tracker_items",
+              recordId as Id<"health_tracker_items">,
+            );
+          }
+          break;
+        }
+        case "finance_stores": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+              insertIdMap[recordId] = await ctx.db.insert("finance_stores", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "finance_stores",
+                recordId as Id<"finance_stores">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "finance_stores",
+                recordId as Id<"finance_stores">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_stores",
+              recordId as Id<"finance_stores">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_stores",
+              recordId as Id<"finance_stores">,
+            );
+          }
+          break;
+        }
+        case "finance_recurring": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_recurring", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_recurring",
+              recordId as Id<"finance_recurring">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+                "finance_recurring",
+                recordId as Id<"finance_recurring">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_recurring",
+              recordId as Id<"finance_recurring">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_recurring",
+              recordId as Id<"finance_recurring">,
+            );
+          }
+          break;
+        }
+        case "finance_loans": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_loans", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_loans",
+              recordId as Id<"finance_loans">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+                "finance_loans",
+                recordId as Id<"finance_loans">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_loans",
+              recordId as Id<"finance_loans">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_loans",
+              recordId as Id<"finance_loans">,
+            );
+          }
+          break;
+        }
+        case "finance_loan_rate_periods": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_loan_rate_periods", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_loan_rate_periods",
+              recordId as Id<"finance_loan_rate_periods">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+              await ctx.db.patch(
+                "finance_loan_rate_periods",
+                recordId as Id<"finance_loan_rate_periods">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_loan_rate_periods",
+              recordId as Id<"finance_loan_rate_periods">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_loan_rate_periods",
+              recordId as Id<"finance_loan_rate_periods">,
+            );
+          }
+          break;
+        }
+        case "finance_loan_amortization_events": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_loan_amortization_events", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_loan_amortization_events",
+              recordId as Id<"finance_loan_amortization_events">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+              await ctx.db.patch(
+                "finance_loan_amortization_events",
+                recordId as Id<"finance_loan_amortization_events">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_loan_amortization_events",
+              recordId as Id<"finance_loan_amortization_events">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_loan_amortization_events",
+              recordId as Id<"finance_loan_amortization_events">,
+            );
+          }
+          break;
+        }
+        case "finance_budgets": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+              insertIdMap[recordId] = await ctx.db.insert("finance_budgets", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+            } else if (operation === "update") {
+              const doc = await ctx.db.get(
+                "finance_budgets",
+                recordId as Id<"finance_budgets">,
+              );
+              if (!doc || doc.userId !== userId) {
+                rejected.push(recordId);
+                continue;
+              }
+              await ctx.db.patch(
+                "finance_budgets",
+                recordId as Id<"finance_budgets">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_budgets",
+              recordId as Id<"finance_budgets">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_budgets",
+              recordId as Id<"finance_budgets">,
+            );
+          }
+          break;
+        }
+        case "finance_budget_rules": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_budget_rules", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_budget_rules",
+              recordId as Id<"finance_budget_rules">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+                "finance_budget_rules",
+                recordId as Id<"finance_budget_rules">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_budget_rules",
+              recordId as Id<"finance_budget_rules">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_budget_rules",
+              recordId as Id<"finance_budget_rules">,
+            );
+          }
+          break;
+        }
+        case "user_preferences": {
+          // Resolve activeBudgetId value from local UUID → Convex _id
+          const prefPayload = payload as Record<string, unknown>;
+          if (prefPayload.key === 'activeBudgetId' && typeof prefPayload.value === 'string') {
+            const realId = insertIdMap[prefPayload.value];
+            if (realId) {
+              prefPayload.value = realId;
+            }
+          }
+          if (operation === "insert") {
+            if (prefPayload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("user_preferences", cleanPayload(prefPayload, Date.now()) as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "user_preferences",
+              recordId as Id<"user_preferences">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "user_preferences",
+              recordId as Id<"user_preferences">,
+              cleanPayload(prefPayload, Date.now()),
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "user_preferences",
+              recordId as Id<"user_preferences">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "user_preferences",
+              recordId as Id<"user_preferences">,
+            );
+          }
+          break;
+        }
+        case "finance_goals": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_goals", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_goals",
+              recordId as Id<"finance_goals">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+                "finance_goals",
+                recordId as Id<"finance_goals">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_goals",
+              recordId as Id<"finance_goals">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_goals",
+              recordId as Id<"finance_goals">,
+            );
+          }
+          break;
+        }
+        case "finance_savings": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_savings", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_savings",
+              recordId as Id<"finance_savings">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+                "finance_savings",
+                recordId as Id<"finance_savings">,
+                cleanPayload(payload as Record<string, unknown>, Date.now()),
+              );
+            } else if (operation === "delete") {
+              const doc = await ctx.db.get(
+                "finance_savings",
+              recordId as Id<"finance_savings">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_savings",
+              recordId as Id<"finance_savings">,
+            );
+          }
+          break;
+        }
+        case "finance_split_items": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
+            insertIdMap[recordId] = await ctx.db.insert("finance_split_items", { ...insertData, updatedAt: Date.now() } as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get("finance_split_items", recordId as Id<"finance_split_items">);
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+            await ctx.db.patch("finance_split_items", recordId as Id<"finance_split_items">, { ...patchData, updatedAt: Date.now() });
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get("finance_split_items", recordId as Id<"finance_split_items">);
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete("finance_split_items", recordId as Id<"finance_split_items">);
+          }
+          break;
+        }
+        case "finance_notifications": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
+            insertIdMap[recordId] = await ctx.db.insert("finance_notifications", { ...insertData, updatedAt: Date.now() } as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get("finance_notifications", recordId as Id<"finance_notifications">);
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+            await ctx.db.patch("finance_notifications", recordId as Id<"finance_notifications">, { ...patchData, updatedAt: Date.now() });
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get("finance_notifications", recordId as Id<"finance_notifications">);
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete("finance_notifications", recordId as Id<"finance_notifications">);
+          }
+          break;
+        }
+        case "share_grants": {
+          if (operation === "insert") {
+            if (payload.ownerId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, grantId: _dropGrantId, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
+            insertIdMap[recordId] = await ctx.db.insert("share_grants", { ...insertData, updatedAt: Date.now() } as any);
+          } else if (operation === "update") {
+            const doc = await ctx.db.get("share_grants", recordId as Id<"share_grants">);
+            if (!doc || doc.ownerId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const { id: _dropId, convexId: _dropCid, updatedAt: _dropUpdated, syncedAt: _dropSynced, grantId: _dropGrantId, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
+            await ctx.db.patch("share_grants", recordId as Id<"share_grants">, { ...patchData, updatedAt: Date.now() });
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get("share_grants", recordId as Id<"share_grants">);
+            if (!doc || doc.ownerId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete("share_grants", recordId as Id<"share_grants">);
+          }
+          break;
+        }
+        // finance_monthly_summaries is computed server-side — client must NOT push
+      }
+
+      if (operation === "delete") {
+        await recordDeletion(ctx, userId, tableName, recordId);
+      }
+
+      accepted.push(recordId);
+      } catch (err) {
+        console.error('[sync] applyChanges: error processing change', { tableName, operation, recordId, err });
+        rejected.push(recordId);
+      }
+    }
+
+    if (accepted.length > 0) {
+      console.log('[sync] applyChanges: bumping watermark for', { userId, acceptedCount: accepted.length });
+      await bumpWatermark(ctx, userId);
+    }
+
+    return { accepted, rejected, insertIdMap };
+  },
+});
+
+// Per-table sync strategy. Every read MUST be scoped to the calling user via
+// an index (or a parent ownership path) AND limited to rows changed since
+// `lastPulledAt` using index pushdown (`.gte(timeField, since)`).
+// This replaces the old pattern of full `.collect()` + JS `.filter(isChangedSince)`
+// which wasted ~91% I/O on zero-change polls.
+//
+// Tables with `updatedAt` in the Convex schema use `timeField: "updatedAt"` with
+// the dedicated `by_*_updatedAt` composite index. Tables without `updatedAt` use
+// `timeField: "_creationTime"` — Convex auto-appends `_creationTime` to every index
+// so any user-scoped index supports `.gte("_creationTime", since)`.
+type SyncTableStrategy =
+  | { kind: "user"; index: string; field?: string; timeField: "updatedAt" | "_creationTime" | "deletedAt" }
+  | { kind: "via_routines"; timeField: "updatedAt" | "_creationTime" }
+  | { kind: "via_loans"; childIndex: string; timeField: "updatedAt" | "_creationTime" };
+
+const TABLE_SYNC_STRATEGY: Record<TableName, SyncTableStrategy> = {
+  // ── Tables with updatedAt → use by_*_updatedAt index ─────────────
+  finance_transactions:       { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  finance_accounts:           { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  finance_categories:         { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  finance_stores:             { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  finance_recurring:          { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  finance_loans:              { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  finance_savings:            { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  finance_budgets:            { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  finance_budget_rules:       { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  user_preferences:           { kind: "user", index: "by_user_updatedAt", field: "userId", timeField: "updatedAt" },
+  finance_goals:              { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  finance_monthly_summaries:  { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  fitness_workouts:           { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  health_events:              { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  health_tracker_items:       { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+
+  // ── Tables with updatedAt → use by_*_updatedAt index ─────────────
+  fitness_routines:           { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  fitness_calendar_assignments:{ kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  fitness_workout_logs:       { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  fitness_exercise_notes:     { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  health_trackers:            { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  finance_split_items:        { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  finance_notifications:      { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  share_grants:               { kind: "user", index: "by_owner_updatedAt", field: "ownerId", timeField: "updatedAt" },
+
+  // ── Delete tombstones ─────────────────────────────────────────────
+  sync_deletions:             { kind: "user", index: "by_user_deletedAt", field: "userId", timeField: "deletedAt" },
+
+  // ── Child tables (owned via parent) ──────────────────────────────
+  fitness_exercises:           { kind: "via_routines", timeField: "updatedAt" },
+  finance_loan_rate_periods:   { kind: "via_loans", childIndex: "by_loanId_updatedAt", timeField: "updatedAt" },
+  finance_loan_amortization_events: { kind: "via_loans", childIndex: "by_loanId_updatedAt", timeField: "updatedAt" },
+};
+
+type SyncChangeRow = {
+  tableName: string;
+  recordId: string;
+  convexId: string;
+  operation: "insert" | "update" | "delete";
+  payload: Record<string, unknown>;
+  serverTimestamp: number;
+};
+
+type PullCursor = {
+  tableIndex: number;
+  /** Offset into the filtered, user-scoped result set for the current table. */
+  offset: number;
+};
+
+function toSyncRow(
+  tableName: TableName,
+  doc: { _id: string } & Record<string, unknown>,
+  now: number,
+  extraPayload?: Record<string, unknown>,
+): SyncChangeRow {
+  const isDeletion = tableName === "sync_deletions";
+  const targetId = isDeletion ? (doc.recordId as string) : doc._id;
+  return {
+    tableName: isDeletion ? (doc.tableName as string) : tableName,
+    recordId: targetId,
+    convexId: targetId,
+    operation: isDeletion ? "delete" : "insert",
+    payload: isDeletion ? {} : { ...doc, ...extraPayload },
+    serverTimestamp: now,
+  };
+}
+
+/**
+ * Load every row (changed since `since`) for one table using index pushdown.
+ * Uses `.gte(timeField, since)` on the appropriate index instead of
+ * full `.collect()` + JS `.filter(isChangedSince)`, eliminating ~91% I/O
+ * on zero-change polls.
+ *
+ * Tables with `updatedAt` use their `by_*_updatedAt` composite index.
+ * Tables without `updatedAt` use `_creationTime` (auto-appended to every index).
+ * Child tables (exercises, loan rate periods / amortization) are loaded via
+ * the parent's ownership index with the same pushdown.
+ */
+async function loadUserTableChanges(
+  ctx: { db: any },
+  tableName: TableName,
+  userId: Id<"users">,
+  since: number,
+): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
+  const strategy = TABLE_SYNC_STRATEGY[tableName];
+  const table = TABLE_MAP[tableName];
+
+  if (strategy.kind === "user") {
+    const field = strategy.field ?? "userId";
+    return await ctx.db
+      .query(table)
+      .withIndex(strategy.index, (q: any) => q.eq(field, userId).gte(strategy.timeField, since))
+      .collect();
+  }
+
+  if (strategy.kind === "via_routines") {
+    const routines = await ctx.db
+      .query("fitness_routines")
+      .withIndex("by_user", (q: any) => q.eq("userId", userId))
+      .collect();
+    const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
+    for (const routine of routines) {
+      const exercises = await ctx.db
+        .query("fitness_exercises")
+        .withIndex("by_routine_updatedAt", (q: any) => q.eq("routineId", routine._id).gte(strategy.timeField, since))
+        .collect();
+      for (const ex of exercises) {
+        out.push({ ...ex, userId });
+      }
+    }
+    return out;
+  }
+
+  // via_loans
+  const loans = await ctx.db
+    .query("finance_loans")
+    .withIndex("by_userId", (q: any) => q.eq("userId", userId))
+    .collect();
+  const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
+  for (const loan of loans) {
+    const children = await ctx.db
+      .query(table)
+      .withIndex(strategy.childIndex, (q: any) => q.eq("loanId", loan._id).gte(strategy.timeField, since))
+      .collect();
+    for (const child of children) {
+      out.push(child);
+    }
+  }
+  return out;
+}
+
+// Internal query that owns all ctx.db access. Exposed as a public action so the
+// client can call it via ConvexSyncProvider without Convex treating it as a
+// reactive subscription (queries are re-executed on every write to any table
+// they read, which was 143MB of DB I/O across 23 tables).
+//
+// Reads are user-scoped via indexes (see TABLE_SYNC_STRATEGY). Each invocation
+// loads exactly one table for the caller (never a global multi-tenant scan),
+// then paginates that filtered set by offset.
+export const getChangesSinceImpl = internalQuery({
+  args: {
+    since: v.number(),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    batchSize: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    const batchSize = args.batchSize ?? 200;
+    const now = Date.now();
+    const results: SyncChangeRow[] = [];
+
+    if (!userId) return { results, cursor: null, hasMore: false };
+
+    // Cursor v2: { tableIndex, offset } into the user-scoped filtered set.
+    // Legacy v1 cursors used { tableIndex, continueCursor: { t, id } }; treat
+    // those as a restart of that table (offset 0) so old clients recover.
+    let tableIndex = 0;
+    let offset = 0;
+    if (args.cursor) {
+      try {
+        const raw = JSON.parse(args.cursor) as {
+          tableIndex?: number;
+          offset?: number;
+        };
+        tableIndex = raw.tableIndex ?? 0;
+        offset = typeof raw.offset === "number" ? raw.offset : 0;
+      } catch {
+        tableIndex = 0;
+        offset = 0;
+      }
+    }
+
+    // Skip empty tables cheaply: walk forward until we find one with changes or
+    // exhaust TABLES. Each empty table is still one indexed collect (user-scoped,
+    // typically tiny). Cap the number of empty tables per call so a sparse
+    // account does not open 23 queries in one transaction.
+    const maxEmptyTables = 6;
+    let emptyVisited = 0;
+
+    while (tableIndex < TABLES.length) {
+      const tableName = TABLES[tableIndex];
+      const changed = await loadUserTableChanges(
+        ctx,
+        tableName,
+        userId,
+        args.since,
+      );
+
+      // Stable order for offset pagination across calls.
+      changed.sort((a, b) => {
+        if (a._creationTime !== b._creationTime) {
+          return b._creationTime - a._creationTime;
+        }
+        return a._id < b._id ? 1 : a._id > b._id ? -1 : 0;
+      });
+
+      if (changed.length === 0) {
+        tableIndex++;
+        offset = 0;
+        emptyVisited++;
+        if (emptyVisited >= maxEmptyTables && tableIndex < TABLES.length) {
+          return {
+            results,
+            cursor: JSON.stringify({
+              tableIndex,
+              offset: 0,
+            } satisfies PullCursor),
+            hasMore: true,
+          };
+        }
+        continue;
+      }
+
+      const page = changed.slice(offset, offset + batchSize);
+      for (const doc of page) {
+        results.push(toSyncRow(tableName, doc, now));
+      }
+
+      if (offset + batchSize < changed.length) {
+        return {
+          results,
+          cursor: JSON.stringify({
+            tableIndex,
+            offset: offset + batchSize,
+          } satisfies PullCursor),
+          hasMore: true,
+        };
+      }
+
+      // This table is done. Point the cursor at the next table (if any).
+      const nextTable = tableIndex + 1;
+      return {
+        results,
+        cursor:
+          nextTable < TABLES.length
+            ? JSON.stringify({
+                tableIndex: nextTable,
+                offset: 0,
+              } satisfies PullCursor)
+            : null,
+        hasMore: nextTable < TABLES.length,
+      };
+    }
+
+    console.log('[sync] getChangesSinceImpl: returning', {
+      totalResults: results.length,
+      userId,
+      since: args.since,
+      cursor: args.cursor,
+      finalCursor: null,
+      finalHasMore: false,
+    });
+    return { results, cursor: null, hasMore: false };
+  },
+});
+
+// Thin action wrapper. Actions are not reactive subscriptions, so this does not
+// re-execute on every write. The actual DB work happens in `getChangesSinceImpl`.
+export const getChangesSince: any = action({
+  args: {
+    since: v.number(),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    batchSize: v.optional(v.number()),
+  },
+  handler: (ctx, args) =>
+    ctx.runQuery(internal.sync.index.getChangesSinceImpl, args),
+});

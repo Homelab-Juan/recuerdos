@@ -1,14 +1,14 @@
 import { useCallback, useState } from 'react';
 
-import { useViewer } from '@/shared/hooks/useViewer';
-import { useConvexMutation } from '@/lib/convex/mutations';
+import { useCurrentUserId } from '@/lib/auth';
+import { storeRepository } from '@/lib/repositories/finance/storeRepository';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
-import { api, type Id } from '@/lib/convex/queries';
+import type { StoreId, UserId } from '@/lib/types/branded';
 
 type StoreFormData = {
-  storeId: Id<'finance_stores'>;
+  storeId: StoreId;
   name: string;
-  userId?: Id<'users'>;
+  userId?: UserId;
 };
 
 export type UseStoreFormReturn = {
@@ -19,10 +19,10 @@ export type UseStoreFormReturn = {
   isDeleting: boolean;
   isEditing: boolean;
   isOwned: boolean;
-  editingStoreId: Id<'finance_stores'> | null;
+  editingStoreId: StoreId | null;
   resetForm: () => void;
   loadForEditing: (store: StoreFormData) => void;
-  handleSubmit: () => Promise<{ id: Id<'finance_stores'> } | false | null>;
+  handleSubmit: () => Promise<{ id: StoreId } | false | null>;
   handleDelete: () => Promise<boolean>;
 };
 
@@ -30,16 +30,14 @@ const INITIAL_STATE = {
   name: '',
 };
 
-export function useStoreForm(currentUserId?: Id<'users'> | null): UseStoreFormReturn {
-  const createStoreMutation = useConvexMutation(api['finance/stores'].createStore);
-  const updateStoreMutation = useConvexMutation(api['finance/stores'].updateStore);
-  const deleteStoreMutation = useConvexMutation(api['finance/stores'].deleteStore);
+export function useStoreForm(): UseStoreFormReturn {
+  const currentUserId = useCurrentUserId();
   const [name, setName] = useState(INITIAL_STATE.name);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [editingStoreId, setEditingStoreId] = useState<Id<'finance_stores'> | null>(null);
-  const [editingStoreOwnerId, setEditingStoreOwnerId] = useState<Id<'users'> | null>(null);
+  const [editingStoreId, setEditingStoreId] = useState<StoreId | null>(null);
+  const [editingStoreOwnerId, setEditingStoreOwnerId] = useState<UserId | null>(null);
 
   const resetForm = useCallback(() => {
     setName(INITIAL_STATE.name);
@@ -69,33 +67,33 @@ export function useStoreForm(currentUserId?: Id<'users'> | null): UseStoreFormRe
 
     try {
       if (editingStoreId) {
-        await updateStoreMutation({
-          storeId: editingStoreId,
+        await storeRepository.update(editingStoreId, {
           name: name.trim(),
         });
         resetForm();
         return { id: editingStoreId };
       }
 
-      const result = await createStoreMutation({
+      const result = await storeRepository.create({
+        userId: currentUserId!,
         name: name.trim(),
-      }) as { id: Id<'finance_stores'> };
+      });
       resetForm();
-      return result;
+      return { id: result.recordId as StoreId };
     } catch (err) {
       setError(resolveErrorMessage(err));
       return null;
     } finally {
       setIsSubmitting(false);
     }
-  }, [createStoreMutation, editingStoreId, name, resetForm, updateStoreMutation]);
+  }, [currentUserId, editingStoreId, name, resetForm]);
 
   const handleDelete = useCallback(async () => {
     if (!editingStoreId) return false;
     setIsDeleting(true);
     setError(null);
     try {
-      await deleteStoreMutation({ storeId: editingStoreId });
+      await storeRepository.deleteStore(editingStoreId);
       resetForm();
       return true;
     } catch (err) {
@@ -104,7 +102,7 @@ export function useStoreForm(currentUserId?: Id<'users'> | null): UseStoreFormRe
     } finally {
       setIsDeleting(false);
     }
-  }, [deleteStoreMutation, editingStoreId, resetForm]);
+  }, [editingStoreId, resetForm]);
 
   return {
     name,

@@ -1,0 +1,677 @@
+import { eq, and, desc, gte, lte, lt, isNotNull, inArray } from 'drizzle-orm'
+import { getDb } from '@/lib/db/driver'
+import { financeRecurring, financeTransactions, financeAccounts } from '@/lib/db/schema'
+import { toDayKey } from '@/shared/utils/dateUtils'
+import type { Recurring } from '@/lib/types/finance'
+import type { RecurringId } from '@/lib/types/branded'
+import type { WriteResult } from '@/lib/repositories/types'
+import { generateId } from '@/lib/sync/idGenerator'
+import { enqueueWrite } from '@/lib/sync/queue'
+import { expectedOccurrencesInMonth, enumerateMonths, monthDayKeyRange } from './budgetEngine'
+
+function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recurring & { id: string } {
+  return {
+    id: row.convexId ?? String(row.id),
+    userId: row.userId as Recurring['userId'],
+    accountId: row.accountId as Recurring['accountId'],
+    categoryId: row.categoryId as Recurring['categoryId'],
+    name: row.name,
+    amount: row.amount,
+    kind: row.kind as Recurring['kind'],
+    frequency: row.frequency as Recurring['frequency'],
+    dayOfMonth: row.dayOfMonth,
+    dayOfWeek: row.dayOfWeek ?? undefined,
+    daysOfMonth: (row.daysOfMonth ?? undefined) as number[] | undefined,
+    interval: row.interval ?? undefined,
+    monthOfYear: row.monthOfYear ?? undefined,
+    hour: row.hour,
+    activateFromDayKey: row.activateFromDayKey ?? undefined,
+    isActive: row.isActive,
+    cycleStatus: row.cycleStatus as Recurring['cycleStatus'],
+    cycleStartDayKey: row.cycleStartDayKey ?? undefined,
+    cycleEndDayKey: row.cycleEndDayKey ?? undefined,
+    closingTime: row.closingTime ?? undefined,
+    timezone: row.timezone ?? undefined,
+    cycleLocale: row.cycleLocale as Recurring['cycleLocale'],
+    creditAccountId: row.creditAccountId as Recurring['creditAccountId'],
+    loanId: row.loanId as Recurring['loanId'],
+    budgetRuleId: row.budgetRuleId as Recurring['budgetRuleId'],
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  }
+}
+
+async function list(userId: string): Promise<Array<Recurring & { id: string }>> {
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(financeRecurring)
+    .where(eq(financeRecurring.userId, userId))
+    .orderBy(desc(financeRecurring.createdAt))
+
+  return rows.map(drizzleRowToRecurring)
+}
+
+async function getById(id: RecurringId): Promise<Recurring | null> {
+  const db = await getDb()
+  const row = await db
+    .select()
+    .from(financeRecurring)
+    .where(eq(financeRecurring.convexId, id))
+    .get()
+
+  return row ? drizzleRowToRecurring(row) : null
+}
+
+async function create(data: Omit<Recurring, 'createdAt' | 'updatedAt'>): Promise<WriteResult<Recurring>> {
+  const db = await getDb()
+  const now = Date.now()
+  const recordId = generateId()
+
+  await db.insert(financeRecurring).values({
+    userId: data.userId,
+    accountId: data.accountId,
+    categoryId: data.categoryId,
+    name: data.name,
+    amount: data.amount,
+    kind: data.kind,
+    frequency: data.frequency,
+    dayOfMonth: data.dayOfMonth,
+    dayOfWeek: data.dayOfWeek ?? null,
+    daysOfMonth: data.daysOfMonth ?? null,
+    interval: data.interval ?? null,
+    monthOfYear: data.monthOfYear ?? null,
+    hour: data.hour,
+    activateFromDayKey: data.activateFromDayKey ?? null,
+    isActive: data.isActive,
+    cycleStatus: data.cycleStatus ?? null,
+    cycleStartDayKey: data.cycleStartDayKey ?? null,
+    cycleEndDayKey: data.cycleEndDayKey ?? null,
+    closingTime: data.closingTime ?? null,
+    timezone: data.timezone ?? null,
+    cycleLocale: data.cycleLocale ?? null,
+    creditAccountId: data.creditAccountId ?? null,
+    loanId: data.loanId ?? null,
+    budgetRuleId: data.budgetRuleId ?? null,
+    convexId: recordId,
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  const recurring: Recurring = {
+    ...data,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'finance_recurring',
+    recordId,
+    payload: recurring as unknown as Record<string, unknown>,
+  })
+
+  return { data: recurring, queued: true }
+}
+
+async function update(
+  id: RecurringId,
+  patch: Partial<Omit<Recurring, 'createdAt' | 'updatedAt'>>,
+): Promise<WriteResult<Recurring>> {
+  const db = await getDb()
+  const now = Date.now()
+
+  const existing = await db
+    .select()
+    .from(financeRecurring)
+    .where(eq(financeRecurring.convexId, id))
+    .get()
+
+  if (!existing) {
+    throw new Error(`Recurring not found: ${id}`)
+  }
+
+  const previous = drizzleRowToRecurring(existing)
+
+  await db
+    .update(financeRecurring)
+    .set({
+      ...patch,
+      userId: patch.userId ?? existing.userId,
+      accountId: patch.accountId ?? existing.accountId,
+      categoryId: patch.categoryId ?? existing.categoryId,
+      name: patch.name ?? existing.name,
+      amount: patch.amount ?? existing.amount,
+      kind: patch.kind ?? existing.kind,
+      frequency: patch.frequency ?? existing.frequency,
+      dayOfMonth: patch.dayOfMonth ?? existing.dayOfMonth,
+      dayOfWeek: patch.dayOfWeek ?? existing.dayOfWeek,
+      daysOfMonth: patch.daysOfMonth ?? existing.daysOfMonth,
+      interval: patch.interval ?? existing.interval,
+      monthOfYear: patch.monthOfYear ?? existing.monthOfYear,
+      hour: patch.hour ?? existing.hour,
+      activateFromDayKey: patch.activateFromDayKey ?? existing.activateFromDayKey,
+      isActive: patch.isActive ?? existing.isActive,
+      cycleStatus: patch.cycleStatus ?? existing.cycleStatus,
+      cycleStartDayKey: patch.cycleStartDayKey ?? existing.cycleStartDayKey,
+      cycleEndDayKey: patch.cycleEndDayKey ?? existing.cycleEndDayKey,
+      closingTime: patch.closingTime ?? existing.closingTime,
+      timezone: patch.timezone ?? existing.timezone,
+      cycleLocale: patch.cycleLocale ?? existing.cycleLocale,
+      creditAccountId: patch.creditAccountId ?? existing.creditAccountId,
+      loanId: patch.loanId ?? existing.loanId,
+      budgetRuleId: patch.budgetRuleId ?? existing.budgetRuleId,
+      updatedAt: now,
+    })
+    .where(eq(financeRecurring.convexId, id))
+
+  const updated: Recurring = { ...previous, ...patch, updatedAt: now }
+
+  await enqueueWrite({
+    operation: 'update',
+    tableName: 'finance_recurring',
+    recordId: existing.convexId ?? String(existing.id),
+    payload: updated as unknown as Record<string, unknown>,
+  })
+
+  return { data: updated, queued: true }
+}
+
+async function deleteRecurring(id: RecurringId): Promise<WriteResult<Recurring>> {
+  const db = await getDb()
+
+  const existing = await db
+    .select()
+    .from(financeRecurring)
+    .where(eq(financeRecurring.convexId, id))
+    .get()
+
+  if (!existing) {
+    throw new Error(`Recurring not found: ${id}`)
+  }
+
+  const previous = drizzleRowToRecurring(existing)
+
+  await db
+    .delete(financeRecurring)
+    .where(eq(financeRecurring.convexId, id))
+
+  await enqueueWrite({
+    operation: 'delete',
+    tableName: 'finance_recurring',
+    recordId: existing.convexId ?? String(existing.id),
+    payload: { id: existing.convexId ?? String(existing.id) },
+  })
+
+  return { data: previous, queued: true }
+}
+
+export type UpcomingRecurringEntry = {
+  recurringId: string;
+  name: string;
+  amount: number;
+  kind: string;
+  frequency: string;
+  dayOfMonth: number;
+  daysOfMonth?: number[];
+  dayOfWeek?: number;
+  interval?: number;
+  monthOfYear?: number;
+  hour: number;
+  accountId: string;
+  categoryId: string;
+  loanId?: string;
+  nextDayKey: string;
+};
+
+function resolveDayOfMonth(dayOfMonth: number, year: number, month: number): number {
+  const lastDay = new Date(year, month, 0).getDate();
+  if (dayOfMonth === 0) return lastDay;
+  return Math.min(dayOfMonth, lastDay);
+}
+
+function getDueDatesInMonth(
+  r: {
+    frequency: string;
+    dayOfMonth: number;
+    daysOfMonth?: number[];
+    dayOfWeek?: number;
+    interval?: number;
+    monthOfYear?: number;
+    createdAt: number;
+  },
+  year: number,
+  month: number,
+): number[] {
+  switch (r.frequency) {
+    case 'daily': {
+      const lastDay = new Date(year, month, 0).getDate();
+      const dates: number[] = [];
+      for (let d = 1; d <= lastDay; d++) dates.push(d);
+      return dates;
+    }
+    case 'weekly': {
+      if (r.dayOfWeek === undefined) return [];
+      const lastDay = new Date(year, month, 0).getDate();
+      const dates: number[] = [];
+      for (let d = 1; d <= lastDay; d++) {
+        if (new Date(year, month - 1, d).getDay() === r.dayOfWeek) dates.push(d);
+      }
+      return dates;
+    }
+    case 'semiMonthly': {
+      if (!r.daysOfMonth || r.daysOfMonth.length === 0) return [];
+      const dates = r.daysOfMonth.map((d) => resolveDayOfMonth(d, year, month));
+      return [...new Set(dates)].sort((a, b) => a - b);
+    }
+    case 'monthly': {
+      return [resolveDayOfMonth(r.dayOfMonth, year, month)];
+    }
+    case 'intervalMonths': {
+      const interval = r.interval ?? 1;
+      const created = new Date(r.createdAt);
+      const createdMonth = created.getFullYear() * 12 + created.getMonth();
+      const currentMonth = year * 12 + (month - 1);
+      if ((currentMonth - createdMonth) % interval !== 0) return [];
+      return [resolveDayOfMonth(r.dayOfMonth, year, month)];
+    }
+    case 'yearly': {
+      if (r.monthOfYear !== month) return [];
+      return [resolveDayOfMonth(r.dayOfMonth, year, month)];
+    }
+    case 'intervalYears': {
+      if (r.monthOfYear !== month) return [];
+      const interval = r.interval ?? 1;
+      const created = new Date(r.createdAt);
+      if ((year - created.getFullYear()) % interval !== 0) return [];
+      return [resolveDayOfMonth(r.dayOfMonth, year, month)];
+    }
+    default:
+      return [];
+  }
+}
+
+function isDueOn(
+  r: {
+    frequency: string;
+    dayOfMonth: number;
+    daysOfMonth?: number[];
+    dayOfWeek?: number;
+    interval?: number;
+    monthOfYear?: number;
+    createdAt: number;
+  },
+  date: Date,
+): boolean {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const dow = date.getDay();
+
+  switch (r.frequency) {
+    case 'daily':
+      return true;
+    case 'weekly':
+      return r.dayOfWeek === dow;
+    case 'semiMonthly': {
+      if (!r.daysOfMonth || r.daysOfMonth.length !== 2) return false;
+      const d1 = resolveDayOfMonth(r.daysOfMonth[0], year, month);
+      const d2 = resolveDayOfMonth(r.daysOfMonth[1], year, month);
+      return day === d1 || day === d2;
+    }
+    case 'monthly': {
+      const targetDay = resolveDayOfMonth(r.dayOfMonth, year, month);
+      return day === targetDay;
+    }
+    case 'intervalMonths': {
+      const targetDay = resolveDayOfMonth(r.dayOfMonth, year, month);
+      if (day !== targetDay) return false;
+      const interval = r.interval ?? 1;
+      const created = new Date(r.createdAt);
+      const createdMonth = created.getFullYear() * 12 + created.getMonth();
+      const currentMonth = year * 12 + (month - 1);
+      return (currentMonth - createdMonth) % interval === 0;
+    }
+    case 'yearly': {
+      if (r.monthOfYear !== month) return false;
+      const targetDay = resolveDayOfMonth(r.dayOfMonth, year, month);
+      return day === targetDay;
+    }
+    case 'intervalYears': {
+      if (r.monthOfYear !== month) return false;
+      const targetDay = resolveDayOfMonth(r.dayOfMonth, year, month);
+      if (day !== targetDay) return false;
+      const interval = r.interval ?? 1;
+      const created = new Date(r.createdAt);
+      return (year - created.getFullYear()) % interval === 0;
+    }
+    default:
+      return false;
+  }
+}
+
+function findNextDueDates(
+  r: {
+    recurringId: string;
+    frequency: string;
+    dayOfMonth: number;
+    daysOfMonth?: number[];
+    dayOfWeek?: number;
+    interval?: number;
+    monthOfYear?: number;
+    createdAt: number;
+  },
+  today: Date,
+  todayDayKey: string,
+  existingKeys: Set<string>,
+  coveredMonths: Set<string>,
+  maxMonths: number,
+): string[] {
+  const recurringId = r.recurringId;
+
+  if (r.frequency === 'daily') {
+    const keys: string[] = [];
+    for (let offset = 0; offset < 14; offset++) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+      const dayKey = toDayKey(d);
+      if (!existingKeys.has(`${recurringId}:${dayKey}`)) {
+        keys.push(dayKey);
+      }
+    }
+    return keys;
+  }
+
+  if (r.frequency === 'weekly') {
+    const keys: string[] = [];
+    for (let offset = 0; offset < 56; offset++) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+      if (isDueOn(r, d)) {
+        const dayKey = toDayKey(d);
+        if (!existingKeys.has(`${recurringId}:${dayKey}`)) {
+          keys.push(dayKey);
+        }
+      }
+    }
+    return keys;
+  }
+
+  const isMonthlyPlus =
+    r.frequency === 'monthly' ||
+    r.frequency === 'intervalMonths' ||
+    r.frequency === 'yearly' ||
+    r.frequency === 'intervalYears';
+  const keys: string[] = [];
+
+  for (let offset = 0; offset < maxMonths; offset++) {
+    const targetYear = today.getFullYear() + Math.floor((today.getMonth() + offset) / 12);
+    const targetMonth = ((today.getMonth() + offset) % 12) + 1;
+    const monthKey = `${targetYear}-${String(targetMonth).padStart(2, '0')}`;
+
+    if (isMonthlyPlus && coveredMonths.has(`${recurringId}:${monthKey}`)) {
+      continue;
+    }
+
+    const dueDays = getDueDatesInMonth(r, targetYear, targetMonth);
+    for (const day of dueDays) {
+      const dayKey = `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      if (dayKey >= todayDayKey) {
+        if (isMonthlyPlus) {
+          keys.push(dayKey);
+        } else if (!existingKeys.has(`${recurringId}:${dayKey}`)) {
+          keys.push(dayKey);
+        }
+      }
+    }
+
+    if (keys.length > 0) {
+      if (isMonthlyPlus) {
+        return [keys[0]];
+      }
+      return keys;
+    }
+  }
+
+  return [];
+}
+
+async function listUpcoming(userId: string, maxMonths: number = 12): Promise<UpcomingRecurringEntry[]> {
+  const db = await getDb();
+  const today = new Date();
+  const todayDayKey = toDayKey(today);
+
+  const startWindow = new Date(today.getFullYear() - 1, today.getMonth(), 1);
+  const endWindow = new Date(today.getFullYear() + 1, today.getMonth() + 1, 0);
+  const startDayKey = toDayKey(startWindow);
+  const endDayKey = toDayKey(endWindow);
+
+  const [recurringRows, txRows] = await Promise.all([
+    db.select().from(financeRecurring).where(eq(financeRecurring.userId, userId)),
+    db
+      .select({ recurringId: financeTransactions.recurringId, dayKey: financeTransactions.dayKey })
+      .from(financeTransactions)
+      .where(
+        and(
+          eq(financeTransactions.userId, userId),
+          isNotNull(financeTransactions.recurringId),
+          gte(financeTransactions.dayKey, startDayKey),
+          lte(financeTransactions.dayKey, endDayKey),
+        ),
+      ),
+  ]);
+
+  const existingKeys = new Set<string>();
+  const coveredMonths = new Set<string>();
+  for (const tx of txRows) {
+    if (!tx.recurringId || !tx.dayKey) continue;
+    existingKeys.add(`${tx.recurringId}:${tx.dayKey}`);
+    coveredMonths.add(`${tx.recurringId}:${tx.dayKey.slice(0, 7)}`);
+  }
+
+  const active = recurringRows.filter((r) => r.isActive && r.kind !== 'billing_cycle');
+  const entries: UpcomingRecurringEntry[] = [];
+
+  for (const r of active) {
+    const data = drizzleRowToRecurring(r);
+    const dueKeys = findNextDueDates(
+      {
+        recurringId: data.id,
+        frequency: data.frequency,
+        dayOfMonth: data.dayOfMonth,
+        daysOfMonth: data.daysOfMonth,
+        dayOfWeek: data.dayOfWeek,
+        interval: data.interval,
+        monthOfYear: data.monthOfYear,
+        createdAt: data.createdAt,
+      },
+      today,
+      todayDayKey,
+      existingKeys,
+      coveredMonths,
+      maxMonths,
+    );
+
+    for (const dayKey of dueKeys) {
+      entries.push({
+        recurringId: data.id,
+        name: data.name,
+        amount: data.amount,
+        kind: data.kind,
+        frequency: data.frequency,
+        dayOfMonth: data.dayOfMonth,
+        ...(data.daysOfMonth ? { daysOfMonth: data.daysOfMonth } : {}),
+        ...(data.dayOfWeek !== undefined ? { dayOfWeek: data.dayOfWeek } : {}),
+        ...(data.interval !== undefined ? { interval: data.interval } : {}),
+        ...(data.monthOfYear !== undefined ? { monthOfYear: data.monthOfYear } : {}),
+        hour: data.hour,
+        accountId: data.accountId as string,
+        categoryId: data.categoryId as string,
+        ...(data.loanId ? { loanId: data.loanId as string } : {}),
+        nextDayKey: dayKey,
+      });
+    }
+  }
+
+  entries.sort((a, b) => a.nextDayKey.localeCompare(b.nextDayKey));
+  return entries.slice(0, 50);
+}
+
+async function getYearProjection(
+  userId: string,
+  year: number,
+): Promise<{
+  byCategoryMonth: Record<string, Record<string, number>>
+  yearTotalByCategory: Record<string, number>
+}> {
+  const all = await list(userId)
+  const today = new Date()
+  const months = enumerateMonths(`${year}-01`, `${year + 1}-01`)
+
+  const byCategoryMonth: Record<string, Record<string, number>> = {}
+  const yearTotalByCategory: Record<string, number> = {}
+
+  for (const r of all) {
+    if (!r.isActive) continue
+    if (r.loanId) continue
+    for (const monthKey of months) {
+      const occurrences = expectedOccurrencesInMonth(r, monthKey, today)
+      if (occurrences === 0) continue
+      const amount = r.amount * occurrences
+      if (!byCategoryMonth[r.categoryId]) {
+        byCategoryMonth[r.categoryId] = {}
+      }
+      byCategoryMonth[r.categoryId][monthKey] =
+        (byCategoryMonth[r.categoryId][monthKey] ?? 0) + amount
+      yearTotalByCategory[r.categoryId] =
+        (yearTotalByCategory[r.categoryId] ?? 0) + amount
+    }
+  }
+
+  return { byCategoryMonth, yearTotalByCategory }
+}
+
+// ── Recurring status (local replacement for Convex listRecurring) ──────────
+//
+// Returns the same shape as the Convex `listRecurring` query:
+// `{ recurring: [...] }` where each row has `recurringId`, `name`, `amount`,
+// `kind`, `frequency`, `dayOfMonth`, `accountId`, `categoryId`, and
+// optionally `actualAmount` (when `monthKey` is provided).
+//
+// `actualAmount` is the sum of transaction amounts linked to each recurring
+// in the given month — used by `filteredRealized.ts` and `TransactionsSheet`
+// to determine whether a recurring has already been materialized.
+//
+// Loads own recurring + recurring on shared accounts (same logic as
+// `budgetEngineRepository.loadRecurring`).
+
+export type RecurringStatusRow = {
+  recurringId: string
+  userId: string
+  name: string
+  amount: number
+  kind: string
+  frequency: string
+  dayOfMonth: number
+  dayOfWeek?: number
+  daysOfMonth?: number[]
+  interval?: number
+  monthOfYear?: number
+  hour: number | undefined
+  accountId: string
+  categoryId: string
+  loanId?: string
+  actualAmount?: number
+}
+
+async function listRecurringStatus(
+  userId: string,
+  monthKey?: string,
+): Promise<{ recurring: RecurringStatusRow[] }> {
+  const db = await getDb()
+
+  // Load own active recurring
+  const ownRows = await db
+    .select()
+    .from(financeRecurring)
+    .where(eq(financeRecurring.userId, userId))
+
+  // Load recurring on shared accounts (same logic as budgetEngineRepository)
+  const accounts = await db
+    .select()
+    .from(financeAccounts)
+    .where(eq(financeAccounts.userId, userId))
+  const accountIds = new Set(accounts.map((a) => a.convexId ?? String(a.id)))
+  const allRecurringRows = await db.select().from(financeRecurring)
+  const sharedAccountRecurring = allRecurringRows.filter(
+    (r) => r.userId !== userId && accountIds.has(r.accountId),
+  )
+
+  // Merge + dedup by local id
+  const seen = new Set<number>()
+  const merged = [...ownRows, ...sharedAccountRecurring].filter((r) => {
+    if (seen.has(r.id)) return false
+    seen.add(r.id)
+    return true
+  })
+
+  // Filter active + non billing_cycle (matches Convex listRecurring)
+  const active = merged.filter((r) => r.isActive && r.kind !== 'billing_cycle')
+
+  // Compute actualAmount if monthKey is provided
+  let actualAmountById: Map<string, number> | undefined
+  if (monthKey) {
+    const { startDayKey, endDayKeyExclusive } = monthDayKeyRange(monthKey)
+    // Load all transactions in the month range that have a recurringId.
+    // No userId filter — local SQLite has all synced transactions, and
+    // recurring IDs are globally unique (Convex IDs), so transactions
+    // from other users' recurrings won't affect the per-recurring sum.
+    const txRows = await db
+      .select({
+        recurringId: financeTransactions.recurringId,
+        amount: financeTransactions.amount,
+      })
+      .from(financeTransactions)
+      .where(
+        and(
+          isNotNull(financeTransactions.recurringId),
+          gte(financeTransactions.dayKey, startDayKey),
+          lt(financeTransactions.dayKey, endDayKeyExclusive),
+        ),
+      )
+    actualAmountById = new Map<string, number>()
+    for (const tx of txRows) {
+      if (!tx.recurringId) continue
+      actualAmountById.set(
+        tx.recurringId,
+        (actualAmountById.get(tx.recurringId) ?? 0) + tx.amount,
+      )
+    }
+  }
+
+  const rows: RecurringStatusRow[] = active.map((r) => {
+    const data = drizzleRowToRecurring(r)
+    const actualAmount = actualAmountById?.get(data.id)
+    return {
+      recurringId: data.id,
+      userId: data.userId as string,
+      name: data.name,
+      amount: data.amount,
+      kind: data.kind,
+      frequency: data.frequency,
+      dayOfMonth: data.dayOfMonth,
+      ...(data.dayOfWeek !== undefined ? { dayOfWeek: data.dayOfWeek } : {}),
+      ...(data.daysOfMonth ? { daysOfMonth: data.daysOfMonth } : {}),
+      ...(data.interval !== undefined ? { interval: data.interval } : {}),
+      ...(data.monthOfYear !== undefined ? { monthOfYear: data.monthOfYear } : {}),
+      hour: data.hour,
+      accountId: data.accountId as string,
+      categoryId: data.categoryId as string,
+      ...(data.loanId ? { loanId: data.loanId as string } : {}),
+      ...(actualAmount !== undefined ? { actualAmount } : {}),
+    }
+  })
+
+  return { recurring: rows }
+}
+
+export const recurringRepository = { list, getById, create, update,  deleteRecurring,
+  listUpcoming, getYearProjection, listRecurringStatus }

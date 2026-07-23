@@ -88,8 +88,8 @@ export function FinanceTransactionEditorModal({
 
   // ── Internal forms for inline creation ────────────────────────────
   const accountForm = useAccountForm();
-  const categoryForm = useCategoryForm(currentUserId);
-  const storeForm = useStoreForm(currentUserId);
+  const categoryForm = useCategoryForm();
+  const storeForm = useStoreForm();
 
   // ── Picker/Form visibility state ──────────────────────────────────
   const [showAccountPicker, setShowAccountPicker] = React.useState(false);
@@ -224,7 +224,7 @@ export function FinanceTransactionEditorModal({
   const showCategory = form.kind !== 'initial_balance';
   const showStore = form.kind !== 'initial_balance' && form.kind !== 'transfer';
   const showToAccount = form.kind === 'transfer' && form.accounts.filter((a) => a.id !== form.accountId).length > 0;
-  const showDelete = !!form.editingId && form.kind !== 'initial_balance';
+  const showDelete = !!form.editingId;
 
   // ── Inline creation handlers ──────────────────────────────────────
   const catParentOptions = React.useMemo(
@@ -247,13 +247,13 @@ export function FinanceTransactionEditorModal({
   }, []);
 
   const handleCategorySaved = React.useCallback(
-    (item: { id: Id<'finance_categories'>; name: string }) => {
+    (item: { id: string; name: string }) => {
       categoryJustSavedRef.current = true;
       setCategoryExtraOptions((prev) => [
         ...prev,
-        { value: item.id, label: item.name, depth: 0 },
+        { value: item.id as Id<'finance_categories'>, label: item.name, depth: 0 },
       ]);
-      form.setCategoryId(item.id);
+      form.setCategoryId(item.id as Id<'finance_categories'>);
       setShowCategoryForm(false);
     },
     [form],
@@ -273,13 +273,13 @@ export function FinanceTransactionEditorModal({
   }, []);
 
   const handleStoreSaved = React.useCallback(
-    (item: { id: Id<'finance_stores'>; name: string }) => {
+    (item: { id: string; name: string }) => {
       storeJustSavedRef.current = true;
       setStoreExtraOptions((prev) => [
         ...prev,
-        { value: item.id, label: item.name },
+        { value: item.id as Id<'finance_stores'>, label: item.name },
       ]);
-      form.setStoreId(item.id);
+      form.setStoreId(item.id as Id<'finance_stores'>);
       setShowStoreForm(false);
     },
     [form],
@@ -523,6 +523,7 @@ export function FinanceTransactionEditorModal({
           <SheetSection label={t('finance.category').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
             <EntityPickerField
               selectedLabel={selectedCategoryLabel}
+              placeholder={t('finance.select_category')}
               onPress={() => setShowCategoryPicker(true)}
               onClear={() => form.setCategoryId(undefined)}
             />

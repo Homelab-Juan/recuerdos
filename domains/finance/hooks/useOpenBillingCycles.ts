@@ -1,21 +1,13 @@
-import { useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react'
 
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-import { api, type Id } from '@/lib/convex/queries';
+import { useCurrentUserId } from '@/lib/auth'
+import { useSwipeableTab } from '@/shared/ui/components'
+import {
+  billingCycleRepository,
+  type OpenBillingCycleRow,
+} from '@/lib/repositories/finance/billingCycleRepository'
 
-import { useFinanceScope } from './useFinanceScope';
-
-export type OpenBillingCycleRow = {
-  id: string;
-  creditAccountId: Id<'finance_accounts'>;
-  accountName: string;
-  currency: string;
-  amount: number;
-  cycleStartDayKey: string;
-  cycleEndDayKey: string;
-  timezone: string | undefined;
-  closingTime: string | undefined;
-};
+export type { OpenBillingCycleRow }
 
 /**
  * Returns the open credit-card billing cycle for each credit
@@ -32,12 +24,25 @@ export type OpenBillingCycleRow = {
  * month" field that pre-dated the billing-cycle feature.
  */
 export function useOpenBillingCycles() {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-  const cycles = useCachedQuery(api['finance/billingCyclesQueries'].listOpenBillingCycles, scopeQueryParams);
+  const userId = useCurrentUserId()
+  const { refreshKey, writeCount } = useSwipeableTab()
+  const [cycles, setCycles] = useState<OpenBillingCycleRow[]>([])
+  const [isLoading, setIsLoading] = useState(true)
 
-  return {
-    cycles: (cycles ?? []) as OpenBillingCycleRow[],
-    isLoading: cycles === undefined,
-  };
+  const load = useCallback(async () => {
+    if (!userId) return
+    setIsLoading(true)
+    try {
+      const data = await billingCycleRepository.listOpen(userId)
+      setCycles(data)
+    } catch {
+      setCycles([])
+    } finally {
+      setIsLoading(false)
+    }
+  }, [userId])
+
+  useEffect(() => { load() }, [load, refreshKey, writeCount])
+
+  return { cycles, isLoading }
 }

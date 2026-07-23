@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 
-import { api } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
-
-import { useFinanceScope } from './useFinanceScope';
+import { useCurrentUserId } from '@/lib/auth';
+import { useSwipeableTab } from '@/shared/ui/components';
+import { budgetEngineRepository } from '@/lib/repositories';
+import { useActiveBudgetRow } from './useBudgets';
 
 // Type definitions mirror the Convex `getBudgetTreeForYear` response
 // shape in `convex/finance/budgetTree.ts`. Mirrors the pattern used
@@ -45,18 +45,26 @@ function defaultYear(): number {
  * mobile breakpoints.
  */
 export function useBudgetYearGrid(yearArg?: number): UseBudgetYearGridResult {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
-
   const year = yearArg ?? defaultYear();
+  const userId = useCurrentUserId();
+  const { active } = useActiveBudgetRow();
+  const { refreshKey, writeCount } = useSwipeableTab();
+  const [grid, setGrid] = useState<BudgetYearGrid | undefined>(undefined);
 
-  const grid = useCachedQuery(api['finance/budgetTree'].getBudgetTreeForYear, {
-    year,
-    ...scopeQueryParams,
-  }) as BudgetYearGrid | undefined;
+  const load = useCallback(async () => {
+    if (!userId) return;
+    const result = await budgetEngineRepository.getBudgetTreeForYear(
+      userId,
+      year,
+      active?._id,
+    );
+    setGrid(result);
+  }, [userId, year, active?._id]);
+
+  useEffect(() => {
+    setGrid(undefined);
+    load();
+  }, [load, refreshKey, writeCount]);
 
   return {
     isLoading: grid === undefined,

@@ -1,1 +1,5 @@
-export * from './useUserSettings';
+export { useSyncStatus } from './useSyncStatus'
+export type { SyncStatus } from './useSyncStatus'
+export { useRestore } from './useRestore'
+export type { RestoreController } from './useRestore'
+export * from './useUserSettings'

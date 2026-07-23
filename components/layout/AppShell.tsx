@@ -13,7 +13,9 @@ import { themes } from '@/shared/ui/theme/themes';
 import { V, VFont } from '@/shared/ui/theme/victorianTokens';
 import { WallpaperBackground } from '@/shared/ui/victorian';
 import { DefaultTheme, ThemeProvider as NavThemeProvider } from "expo-router/react-navigation";
-import { Authenticated } from 'convex/react';
+import { useAuthState } from '@/lib/auth';
+import { useRestore } from '@/domains/settings/hooks/useRestore';
+import { RestoreScreen } from '@/domains/settings/components/RestoreScreen';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -22,6 +24,7 @@ import { t } from '@/i18n';
 function BottomNavigation() {
   const pathname = usePathname();
   const router = useRouter();
+  const { isAuthenticated } = useAuthState();
 
   if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social') || pathname.startsWith('/workouts') || pathname.startsWith('/health')) {
     return null;
@@ -37,10 +40,10 @@ function BottomNavigation() {
     router.navigate(href as any);
   };
 
+  if (!isAuthenticated) return null;
+
   return (
-    <Authenticated>
-      <BottomNav items={navItems} activePath={pathname} onPress={handlePress} />
-    </Authenticated>
+    <BottomNav items={navItems} activePath={pathname} onPress={handlePress} />
   );
 }
 
@@ -155,6 +158,23 @@ export function AppShell() {
     ],
     [router],
   );
+
+  const { isAuthenticated } = useAuthState();
+  const { status: restoreStatus, stage: restoreStage, retry: restoreRetry } = useRestore();
+
+  if (isAuthenticated && restoreStatus !== 'done') {
+    return (
+      <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }}>
+        {useWallpaper && <WallpaperBackground />}
+        <RestoreScreen
+          stage={restoreStage ?? 'connecting'}
+          {...(restoreStatus === 'failed' && restoreRetry
+            ? { onRetry: restoreRetry }
+            : {})}
+        />
+      </View>
+    )
+  }
 
   return (
     <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }}>

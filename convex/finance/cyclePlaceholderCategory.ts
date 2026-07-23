@@ -20,6 +20,7 @@
 
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { bumpWatermark } from "../sync/watermark";
 
 type Locale = "es" | "en";
 
@@ -55,8 +56,7 @@ export async function findOrCreateCyclePlaceholderCategory(
 
   const candidates = await ctx.db
     .query("finance_categories")
-    .withIndex("by_userId_isDeleted", (q) =>
-      q.eq("userId", args.userId).eq("isDeleted", false))
+    .withIndex("by_userId", (q) => q.eq("userId", args.userId))
     .filter((q) => q.eq(q.field("name"), name))
     .collect();
 
@@ -76,9 +76,9 @@ export async function findOrCreateCyclePlaceholderCategory(
     // `finance_categories.isSystem` and the filter in
     // getFinanceCategories (convex/finance/categories.ts).
     isSystem: true,
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
   });
+  await bumpWatermark(ctx, args.userId);
   return { categoryId, wasCreated: true };
 }

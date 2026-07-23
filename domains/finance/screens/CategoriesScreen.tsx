@@ -5,7 +5,7 @@ import { Screen } from '@/shared/ui/layout';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import type { Id } from '@/lib/convex/queries';
+import type { CategoryId, UserId } from '@/lib/types/branded';
 import { CategoryList, type CategoryListRow } from '../components/CategoryList';
 import { CategoryFormModal, ShareCategoryModal } from '../components/forms';
 import { useCategoryForm, useFinancePlanningData } from '../hooks';
@@ -17,7 +17,7 @@ export function CategoriesScreen() {
   const currentUserId = viewer?._id ?? null;
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [shareCategoryTarget, setShareCategoryTarget] = useState<CategoryListRow | null>(null);
-  const categoryForm = useCategoryForm(currentUserId);
+  const categoryForm = useCategoryForm();
 
   const categoryRows: CategoryListRow[] = (categories ?? []).map((cat: any) => ({
     id: cat.id,
@@ -36,11 +36,11 @@ export function CategoriesScreen() {
 
   const openEditCategoryModal = (category: CategoryListRow) => {
     categoryForm.loadForEditing({
-      categoryId: category.id as Id<'finance_categories'>,
+      categoryId: category.id as CategoryId,
       name: category.name,
       color: category.color,
-      parentIds: category.parentIds as Id<'finance_categories'>[] | undefined,
-      userId: category.userId as Id<'users'> | undefined,
+      parentIds: category.parentIds as CategoryId[] | undefined,
+      userId: category.userId as UserId | undefined,
     });
     setShowCategoryModal(true);
   };
@@ -50,7 +50,7 @@ export function CategoriesScreen() {
   // the modal re-renders with the child's data (title flips to "Editar"
   // or "Categoría compartida" depending on ownership, the subcategory
   // list recomputes to the child's own children, etc.).
-  const openEditSubcategory = (subcategoryId: Id<'finance_categories'>) => {
+  const openEditSubcategory = (subcategoryId: CategoryId) => {
     const sub = categoryRows.find((c) => c.id === subcategoryId);
     if (!sub) return;
     openEditCategoryModal(sub);
@@ -59,9 +59,9 @@ export function CategoriesScreen() {
   const parentOptions = useMemo(() => {
     if (!categories) return [];
     const raw = categories.map((cat: any) => ({
-      id: cat.id as Id<'finance_categories'>,
+      id: cat.id as CategoryId,
       name: cat.name,
-      parentIds: cat.parentIds as Id<'finance_categories'>[] | undefined,
+      parentIds: cat.parentIds as CategoryId[] | undefined,
       color: cat.color as string | undefined,
     }));
     return flattenCategoryTree(raw);
@@ -105,7 +105,7 @@ export function CategoriesScreen() {
       <ShareCategoryModal
         visible={shareCategoryTarget !== null}
         onClose={() => setShareCategoryTarget(null)}
-        category={shareCategoryTarget ? { id: shareCategoryTarget.id as Id<'finance_categories'>, name: shareCategoryTarget.name } : null}
+        category={shareCategoryTarget ? { id: shareCategoryTarget.id, name: shareCategoryTarget.name } : null}
       />
     </>
   );

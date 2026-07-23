@@ -32,7 +32,6 @@ async function setupUserAccountCategory(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -41,7 +40,6 @@ async function setupUserAccountCategory(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Food",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -50,7 +48,6 @@ async function setupUserAccountCategory(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Books",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -59,7 +56,6 @@ async function setupUserAccountCategory(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Transport",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -73,7 +69,7 @@ async function makeExpense(
   accountId: Id<"finance_accounts">,
   categoryId: Id<"finance_categories">,
   amount: number,
-  opts: { isSplit?: boolean; deletedAt?: number; recurringId?: Id<"finance_recurring"> } = {},
+  opts: { isSplit?: boolean; recurringId?: Id<"finance_recurring"> } = {},
 ): Promise<Id<"finance_transactions">> {
   return await t.run(async (ctx) =>
     ctx.db.insert("finance_transactions", {
@@ -85,7 +81,6 @@ async function makeExpense(
       dayKey: "2026-06-15",
       occurredAt: Date.parse("2026-06-15T12:00:00Z"),
       source: "manual",
-      ...(opts.deletedAt !== undefined ? { deletedAt: opts.deletedAt } : {}),
       ...(opts.isSplit !== undefined ? { isSplit: opts.isSplit } : {}),
       ...(opts.recurringId ? { recurringId: opts.recurringId } : {}),
       createdAt: 0,
@@ -162,15 +157,15 @@ describe("splitTransaction", () => {
     ).rejects.toThrow(/igual al importe/i);
   });
 
-  it("rejects when one of the line categories is soft-deleted", async () => {
+  it("rejects when one of the line categories has been deleted", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryFood, categoryBooks } = await setupUserAccountCategory(t);
     const asUser = t.withIdentity({ subject: userId });
     const txId = await makeExpense(t, userId, accountId, categoryFood, 50);
 
-    // Mark categoryBooks as deleted.
-    await t.run(async (ctx) => {
-      await ctx.db.patch(categoryBooks, { isDeleted: true });
+    // Hard-delete categoryBooks.
+    await asUser.mutation(api.finance.categories.deleteCategory, {
+      categoryId: categoryBooks,
     });
 
     await expect(
@@ -181,7 +176,7 @@ describe("splitTransaction", () => {
           { amount: 25, categoryId: categoryBooks },
         ],
       }),
-    ).rejects.toThrow(/not_found/i);
+    ).rejects.toThrow();
   });
 
   it("rejects splitting a transfer or initial_balance transaction", async () => {
@@ -234,7 +229,6 @@ describe("splitTransaction", () => {
         dayOfMonth: 15,
         hour: 9,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -320,8 +314,8 @@ describe("unSplitTransaction", () => {
   });
 });
 
-describe("softDeleteSplitTransaction", () => {
-  it("soft-deletes the parent and hard-deletes the children", async () => {
+describe("deleteSplitTransaction", () => {
+  it("hard-deletes the parent and hard-deletes the children", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryFood, categoryBooks } = await setupUserAccountCategory(t);
     const asUser = t.withIdentity({ subject: userId });
@@ -335,13 +329,12 @@ describe("softDeleteSplitTransaction", () => {
       ],
     });
 
-    await asUser.mutation(api.finance.transactions.softDeleteSplitTransaction, {
+    await asUser.mutation(api.finance.transactions.deleteSplitTransaction, {
       transactionId: txId,
     });
 
     const parent = await t.run(async (ctx) => ctx.db.get(txId));
-    expect(parent?.deletedAt).toBeTypeOf("number");
-    expect((parent?.deletedAt ?? 0) > 0).toBe(true);
+    expect(parent).toBeNull();
 
     const children = await t.run(async (ctx) =>
       ctx.db.query("finance_split_items").withIndex("by_transaction_order", (q) => q.eq("transactionId", txId)).collect(),

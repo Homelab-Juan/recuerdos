@@ -1,0 +1,322 @@
+import type {
+  AccountId,
+  BudgetId,
+  BudgetRuleId,
+  CategoryId,
+  GoalId,
+  LoanAmortizationEventId,
+  LoanId,
+  LoanRatePeriodId,
+  NotificationId,
+  RecurringId,
+  SavingId,
+  SplitItemId,
+  StoreId,
+  TransactionId,
+  UserId,
+} from "./branded";
+
+export type TransactionKind = "income" | "expense" | "transfer" | "initial_balance";
+
+export type AccountType = "checking" | "savings" | "investment" | "credit";
+
+export type FinancePillar = "income" | "expense" | "savings" | "investment";
+
+export type GoalAllocation = {
+  ruleId: string;
+  amount: number;
+  order?: number;
+};
+
+export type Transaction = {
+  userId: UserId;
+  accountId: AccountId;
+  name?: string;
+  amount: number;
+  categoryId?: CategoryId;
+  kind: TransactionKind;
+  toAccountId?: AccountId;
+  loanId?: LoanId;
+  loanAmortizationEventId?: string;
+  savingId?: SavingId | GoalId;
+  recurringId?: RecurringId;
+  storeId?: StoreId;
+  splitGroupId?: string;
+  splitStatus?: "draft" | "final";
+  pillar?: FinancePillar;
+  isSplit?: boolean;
+  goalAllocations?: GoalAllocation[];
+  externalRef?: string;
+  participants?: Array<{ userId: UserId; share: number }>;
+  tags?: string[];
+  receiptPath?: string;
+  occurredAt: number;
+  dayKey: string;
+  transactionTime?: string;
+  source?: string;
+  createdAt: number;
+  updatedAt: number;
+  excludeFromBudget?: boolean;
+  creditCardPaymentCreditAccountId?: AccountId;
+  cycleAttributionStatus?: "unattributed";
+};
+
+export type Account = {
+  userId: UserId;
+  name: string;
+  type: AccountType;
+  currency: string;
+  initialBalance: number;
+  currentBalance: number;
+  createdAt: number;
+  updatedAt: number;
+  parentAccountId?: AccountId;
+  creditLimit?: number;
+  paymentDay?: number;
+  resetDay?: number;
+  installmentMonths?: number;
+  interestRate?: number;
+  closingTime?: string;
+  timezone?: string;
+};
+
+export type Category = {
+  id: CategoryId;
+  userId: UserId;
+  name: string;
+  parentIds?: CategoryId[];
+  parentId?: CategoryId;
+  color?: string;
+  icon?: string;
+  monthlyBudget?: number;
+  isSystem?: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type AccountRow = {
+  id: AccountId;
+  name: string;
+  type: AccountType;
+  currency: string;
+  initialBalance: number;
+  currentBalance: number;
+  parentAccountId?: AccountId;
+  creditLimit?: number;
+  paymentDay?: number;
+  resetDay?: number;
+  installmentMonths?: number;
+  interestRate?: number;
+  closingTime?: string;
+  timezone?: string;
+};
+
+export type TransactionRow = {
+  id: TransactionId;
+  parentId: TransactionId;
+  splitItemId?: string;
+  isSplitChild: boolean;
+  occurredAt: number;
+  dayKey: string;
+  accountId: AccountId;
+  toAccountId?: AccountId;
+  amount: number;
+  categoryId?: CategoryId;
+  kind: TransactionKind;
+  pillar?: FinancePillar;
+  parentName?: string;
+  name?: string;
+  storeId?: StoreId;
+  loanId?: LoanId;
+  savingId?: GoalId | SavingId;
+  recurringId?: RecurringId;
+  splitGroupId?: string;
+  splitStatus?: "draft" | "final";
+  goalAllocations?: GoalAllocation[];
+  excludeFromBudget?: boolean;
+  cycleAttributionStatus?: "unattributed";
+  transactionTime?: string;
+  runningBalanceAfter?: number;
+};
+
+export type CategoryRow = {
+  id: CategoryId;
+  name: string;
+  parentIds?: CategoryId[];
+  color?: string;
+  icon?: string;
+  userId: UserId;
+  isLeaf: boolean;
+};
+
+export type RecurringFrequency =
+  | "daily"
+  | "weekly"
+  | "semiMonthly"
+  | "monthly"
+  | "intervalMonths"
+  | "yearly"
+  | "intervalYears";
+
+export type Store = {
+  id: StoreId;
+  userId: UserId;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type Loan = {
+  userId: UserId;
+  accountId?: AccountId;
+  categoryId?: CategoryId;
+  name: string;
+  startDate: string;
+  termMonths: number;
+  paymentDay: number;
+  rateType: "fixed" | "variable" | "mixed";
+  mixedFixedMonths?: number;
+  initialRate: number;
+  nextReviewDate?: string;
+  lastReviewedAt?: string;
+  currentInstallment: number;
+  firstInstallment: number;
+  firstInstallmentDayKey: string;
+  remainingPrincipal: number;
+  originalPrincipal?: number;
+  completedAt?: number;
+  totalPaid?: number;
+  isImport?: boolean;
+  importedAsOfDayKey?: string;
+  installmentsAlreadyPaid?: number;
+  firstInstallmentConsumedAt?: number;
+  firstInstallmentOverride?: number;
+  hasProrating?: boolean;
+  recurringId?: RecurringId;
+  counterpartyId?: UserId;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type LoanRatePeriod = {
+  userId: UserId;
+  loanId: LoanId;
+  startDate: string;
+  rate: number;
+  origin: "agreed" | "review";
+  createdAt: number;
+};
+
+export type LoanAmortizationEvent = {
+  userId: UserId;
+  loanId: LoanId;
+  dayKey: string;
+  amount: number;
+  type: "partial" | "full";
+  strategy: "reduce_installment" | "reduce_term";
+  fee: { type: "fixed" | "percentage"; value: number };
+  principalTransactionId?: string;
+  feeTransactionId?: string;
+  createdAt: number;
+};
+
+export type Recurring = {
+  userId: UserId;
+  accountId: AccountId;
+  categoryId: CategoryId;
+  loanId?: LoanId;
+  budgetRuleId?: BudgetRuleId;
+  name: string;
+  amount: number;
+  kind: "income" | "expense" | "billing_cycle";
+  frequency: RecurringFrequency;
+  dayOfMonth: number;
+  dayOfWeek?: number;
+  daysOfMonth?: number[];
+  interval?: number;
+  monthOfYear?: number;
+  hour: number;
+  activateFromDayKey?: string;
+  isActive: boolean;
+  cycleStatus?: "open" | "pending_payment" | "closed" | "reopened";
+  cycleStartDayKey?: string;
+  cycleEndDayKey?: string;
+  closingTime?: string;
+  timezone?: string;
+  cycleLocale?: "es" | "en";
+  creditAccountId?: AccountId;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type Budget = {
+  id: BudgetId;
+  userId: UserId;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type BudgetRule = {
+  userId: UserId;
+  categoryId: CategoryId;
+  budgetId?: BudgetId;
+  pillar: FinancePillar;
+  kind: "fixed" | "goal" | "one_month";
+  amount?: number;
+  frequency?: RecurringFrequency;
+  goalId?: GoalId;
+  monthKey?: string;
+  monthOfYear?: number;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type FinanceGoal = {
+  userId: UserId;
+  name: string;
+  pillar: "savings" | "investment";
+  categoryId?: CategoryId;
+  targetAmount: number;
+  startDayKey: string;
+  estimatedGoalDayKey?: string;
+  userMonthlyPace?: number;
+  isActive: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type Saving = {
+  userId: UserId;
+  name: string;
+  targetAmount: number;
+  targetDate?: string;
+  createdAt: number;
+  updatedAt: number;
+  totalSaved?: number;
+};
+
+export type SplitItem = {
+  id: SplitItemId;
+  userId: UserId;
+  transactionId: TransactionId;
+  order: number;
+  amount: number;
+  categoryId: CategoryId;
+  savingId?: GoalId;
+  note?: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type LoanNotification = {
+  id: NotificationId;
+  userId: UserId;
+  kind: 'loan_rate_review' | 'loan_rate_overdue';
+  loanId: LoanId;
+  dayKey: string;
+  readAt?: number;
+  dismissedAt?: number;
+  createdAt: number;
+};

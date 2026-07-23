@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { requireAuth } from "../authHelpers";
+import { bumpWatermark } from "../sync/watermark";
 import { ensureDayKey } from "../shared/dateUtils";
 import { applyTransactionDiffToCycles, applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import { mutation } from "./functions";
@@ -56,7 +57,7 @@ export const updateTransaction = mutation({
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
     const current = await ctx.db.get(args.transactionId);
-    if (!current || current.deletedAt) throw new Error("Movimiento no encontrada");
+    if (!current) throw new Error("Movimiento no encontrada");
 
     // Validate transactionTime up front so a bad value fails before
     // we touch the doc. The same validator is shared with the
@@ -156,7 +157,7 @@ export const updateTransaction = mutation({
       const groupedRows = groupedDocs
         .map(coerceTransactionFromDoc)
         .filter((row): row is NonNullable<typeof row> => row !== null)
-        .filter((row) => !row.deletedAt)
+        
         .map((row) => {
           if (row._id !== args.transactionId) return row;
           return { ...row, kind: next.kind, splitGroupId: next.splitGroupId, splitStatus: next.splitStatus };
@@ -222,18 +223,17 @@ export const updateTransaction = mutation({
       userId: transactionUserId,
     });
 
+    await bumpWatermark(ctx, transactionUserId);
     return { ok: true };
   },
 });
 
-export const softDeleteTransaction = mutation({
+export const deleteTransaction = mutation({
   args: { transactionId: v.id("finance_transactions") },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
         const tx = await ctx.db.get(args.transactionId);
-    if (!tx || tx.deletedAt) throw new Error("Movimiento no encontrada");
-
-    if (tx.kind === "initial_balance") throw new Error("No se puede eliminar el saldo inicial, solo modificarlo");
+    if (!tx) throw new Error("Movimiento no encontrada");
 
     const accountAccess = tx.accountId
       ? await requireAccessibleAccount(ctx, userId, tx.accountId)
@@ -243,8 +243,8 @@ export const softDeleteTransaction = mutation({
     }
 
     // If the parent is a split (`isSplit: true`), hard-delete the
-    // children in the same transaction. The parent is then
-    // soft-deleted so it does not show up in any list. The combined
+    // children in the same transaction. The parent is then also
+    // hard-deleted so it does not show up in any list. The combined
     // effect is "the transaction and its split lines are gone".
     if (tx.isSplit === true) {
       const children = await ctx.db
@@ -256,13 +256,13 @@ export const softDeleteTransaction = mutation({
       }
     }
 
-    await ctx.db.patch(tx._id, { deletedAt: Date.now(), updatedAt: Date.now() });
+    await ctx.db.delete(tx._id);
 
     // Credit-card billing cycle hook. Reverse the contribution. The
     // helper handles all three branches (current open cycle, reopen
     // of a closed cycle, or no-op for transactions not in any cycle).
-    // Atomic with the soft-delete above: a failure rolls back the
-    // soft-delete too. No-op for non-credit accounts.
+    // Atomic with the delete above: a failure rolls back the delete
+    // too. No-op for non-credit accounts.
     await applyTransactionToCreditCardCycle(
       ctx,
       {
@@ -278,6 +278,7 @@ export const softDeleteTransaction = mutation({
       -1,
     );
 
+    await bumpWatermark(ctx, tx.userId);
     return { ok: true };
   },
 });

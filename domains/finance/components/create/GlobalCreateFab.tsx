@@ -1,10 +1,11 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useCachedQuery } from "@/shared/hooks/useCachedQuery";
-import { api, type Id } from "@/lib/convex/queries";
+import { useCurrentUserId } from "@/lib/auth";
+import { categoryRepository } from "@/lib/repositories";
+import type { Id } from "@/lib/convex/queries";
+import type { Category } from "@/lib/types/finance";
 import { FloatingActionButton } from "@/shared/ui/components";
 
-import { useFinanceScope } from "../../hooks/useFinanceScope";
 import {
   useBudgetRuleForm,
   useGlobalCreate,
@@ -35,31 +36,35 @@ export type GlobalCreateFabProps = {
  * then closes itself.
  */
 export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(
-    () => getScopeQueryParams(),
-    [getScopeQueryParams],
-  );
+  const userId = useCurrentUserId();
   const create = useGlobalCreate();
+  const [categories, setCategories] = useState<Category[]>([]);
 
-  const categories = useCachedQuery(
-    api["finance/categories"].listCategories,
-    scopeQueryParams,
-  ) as { id: Id<"finance_categories">; name: string; isLeaf: boolean }[] | undefined;
+  useEffect(() => {
+    if (!userId) {
+      setCategories([]);
+      return;
+    }
+    let cancelled = false;
+    categoryRepository.list(userId).then((rows) => {
+      if (!cancelled) setCategories(rows);
+    });
+    return () => { cancelled = true; };
+  }, [userId]);
 
   const categoryTree = useMemo(
     () =>
       flattenCategoryTree(
-        (categories ?? []) as { id: Id<"finance_categories">; name: string; parentIds?: Id<"finance_categories">[] }[],
+        categories.map((c) => ({ id: c.id as unknown as Id<'finance_categories'>, name: c.name, parentIds: c.parentIds as unknown as Id<'finance_categories'>[] })),
       ),
     [categories],
   );
 
   // First leaf is used as the default category for new budget rules.
-  const firstLeafId = useMemo(
-    () => (categories ?? []).find((c) => c.isLeaf)?.id,
-    [categories],
-  );
+  const firstLeafId = useMemo(() => {
+    const parentIds = new Set(categories.flatMap((c) => c.parentIds ?? []));
+    return categories.find((c) => !parentIds.has(c.id))?.id as Id<'finance_categories'> | undefined;
+  }, [categories]);
 
   // All form hooks are constructed unconditionally so React's hook
   // order is stable. The unused ones are simply not rendered.

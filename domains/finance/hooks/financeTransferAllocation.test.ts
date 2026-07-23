@@ -19,7 +19,7 @@ describe("useTransferAllocation", () => {
       path.join(HOOKS_DIR, "useTransferAllocation.ts"),
       "utf-8",
     );
-    expect(content).toContain('sign: "+" | "-"');
+    expect(content).toContain('sign: "+" | "−"');
     expect(content).toContain("percentage");
   });
 

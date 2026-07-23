@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'react';
+import { useCurrentUserId } from '@/lib/auth';
+import { recurringRepository, transactionRepository } from '@/lib/repositories';
+import type { UpcomingRecurringEntry } from '@/lib/repositories/finance/recurringRepository';
+import { useSwipeableTab } from '@/shared/ui/components';
+
+export function useTransactionsScreenData() {
+  const userId = useCurrentUserId();
+  const { refreshKey, writeCount } = useSwipeableTab();
+  const [hasTransactions, setHasTransactions] = useState<boolean | undefined>(undefined);
+  const [upcomingRecurring, setUpcomingRecurring] = useState<UpcomingRecurringEntry[] | undefined>(undefined);
+
+  useEffect(() => {
+    if (!userId) {
+      setHasTransactions(undefined);
+      setUpcomingRecurring(undefined);
+      return;
+    }
+    let cancelled = false;
+    Promise.all([
+      transactionRepository.list(userId, {}, 1),
+      recurringRepository.listUpcoming(userId),
+    ])
+      .then(([firstTx, upcoming]) => {
+        if (cancelled) return;
+        setHasTransactions(firstTx.length > 0);
+        setUpcomingRecurring(upcoming);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        console.error('[useTransactionsScreenData] load failed', e);
+        setHasTransactions(false);
+        setUpcomingRecurring([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, refreshKey, writeCount]);
+
+  return { hasTransactions, upcomingRecurring };
+}

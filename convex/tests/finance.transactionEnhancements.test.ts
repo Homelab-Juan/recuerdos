@@ -4,7 +4,7 @@ import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import schema from "../schema";
 
 const modules = import.meta.glob([
@@ -28,7 +28,6 @@ async function setupGoalAndAccount(
     ctx.db.insert("finance_categories", {
       userId,
       name: "Vacaciones",
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -41,7 +40,6 @@ async function setupGoalAndAccount(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -54,7 +52,6 @@ async function setupGoalAndAccount(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -67,7 +64,6 @@ async function setupGoalAndAccount(
       targetAmount: 1500,
       startDayKey: "2026-01-01",
       isActive: true,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -80,7 +76,6 @@ async function setupGoalAndAccount(
       kind: "goal",
       goalId,
       isActive: true,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -106,7 +101,7 @@ describe("createTransactionWithAllocations (PR 6)", () => {
       },
     );
 
-    const tx = await t.run(async (ctx) => ctx.db.get(id));
+    const tx = await t.run(async (ctx) => ctx.db.get(id)) as Doc<"finance_transactions"> | null;
     expect(tx).toMatchObject({
       userId,
       accountId,

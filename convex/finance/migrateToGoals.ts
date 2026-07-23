@@ -141,7 +141,7 @@ async function loadBatch(
   }
   if (pass === "transactions") {
     return sliced.filter(
-      (r: any) => r.savingId && !r.goalAllocations && !r.deletedAt,
+      (r: any) => r.savingId && !r.goalAllocations,
     );
   }
   return sliced;
@@ -168,8 +168,8 @@ async function ensureDefaultCategory(
 ): Promise<Id<"finance_categories">> {
   const existing = await ctx.db
     .query("finance_categories")
-    .withIndex("by_userId_isDeleted", (q: any) =>
-      q.eq("userId", userId).eq("isDeleted", false),
+    .withIndex("by_userId", (q: any) =>
+      q.eq("userId", userId),
     )
     .take(MAX_PASS_BATCH);
   if (existing.length > 0) {
@@ -179,7 +179,6 @@ async function ensureDefaultCategory(
   return (await ctx.db.insert("finance_categories", {
     userId,
     name: "Sin categoría",
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
   })) as Id<"finance_categories">;
@@ -218,7 +217,7 @@ async function backfillSaving(
     )
     .take(MAX_PASS_BATCH);
   const dup = existingGoals.find(
-    (g: any) => g.name === saving.name && !g.isDeleted,
+    (g: any) => g.name === saving.name ,
   );
   if (dup) return "skipped";
 
@@ -236,7 +235,6 @@ async function backfillSaving(
     startDayKey,
     ...(saving.targetDate ? { estimatedGoalDayKey: saving.targetDate } : {}),
     isActive: true,
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
   });
@@ -252,7 +250,6 @@ async function backfillSaving(
     kind: "goal",
     goalId,
     isActive: true,
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
   });
@@ -266,7 +263,7 @@ async function backfillRecurring(
   ctx: any,
   rec: any,
 ): Promise<"created" | "skipped"> {
-  if (rec.isDeleted || rec.loanId) return "skipped";
+  if (rec.loanId) return "skipped";
 
   const pillar = rec.kind === "income" ? "income" : "expense";
 
@@ -296,7 +293,6 @@ async function backfillRecurring(
     amount: rec.amount,
     frequency: rec.frequency,
     isActive: true,
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
   });
@@ -321,7 +317,7 @@ async function backfillTrackerGoal(
     )
     .take(MAX_PASS_BATCH);
   const dup = existing.find(
-    (g: any) => g.name === goal.title && !g.isDeleted,
+    (g: any) => g.name === goal.title ,
   );
   if (dup) return "skipped";
 
@@ -336,7 +332,6 @@ async function backfillTrackerGoal(
       ? { estimatedGoalDayKey: goal.estimatedGoalDayKey }
       : {}),
     isActive: true,
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
   });
@@ -349,7 +344,6 @@ async function backfillTrackerGoal(
     kind: "goal",
     goalId,
     isActive: true,
-    isDeleted: false,
     createdAt: now,
     updatedAt: now,
   });
@@ -376,7 +370,7 @@ async function backfillTransactionAllocation(
     )
     .take(MAX_PASS_BATCH);
   let financeGoal = candidates.find(
-    (g: any) => g.name === saving.name && !g.isDeleted,
+    (g: any) => g.name === saving.name ,
   );
 
   const now = Date.now();
@@ -421,7 +415,6 @@ async function backfillTransactionAllocation(
       kind: "goal",
       goalId: financeGoal._id,
       isActive: true,
-      isDeleted: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -468,7 +461,7 @@ export const getBackfillStatus: ReturnType<typeof internalQuery> =
         g.metricKey?.startsWith("finance."),
       );
       const transactionsNeedingAllocations = transactions.filter(
-        (t) => t.savingId && !t.goalAllocations && !t.deletedAt,
+        (t) => t.savingId && !t.goalAllocations,
       );
       return {
         savings: savings.length,

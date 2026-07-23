@@ -1,4 +1,4 @@
-import { useAuthClient } from '@/lib/auth/authClient';
+import { useSignOut } from '@/lib/auth';
 import { t } from '@/i18n';
 import { Body } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 
 export function SignOutScreen() {
   const router = useRouter();
-  const { signOut } = useAuthClient();
+  const { signOut } = useSignOut();
 
   useEffect(() => {
     void (async () => {

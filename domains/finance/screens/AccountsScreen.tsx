@@ -13,6 +13,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 
 import { AccountFormModal, AccountScreenFab, ShareAccountModal } from '../components';
 import { useAccountForm, useFinanceAccountsData } from '../hooks';
+import type { FinanceAccountType } from '../types/finance.types';
 import { useMmkvOrder } from '../hooks/useMmkvOrder';
 import { formatFinanceAmount } from '../utils';
 
@@ -167,7 +168,7 @@ export function AccountsScreen() {
     accountForm.loadForEditing({
       accountId: account.accountId,
       name: account.name,
-      type: account.type,
+      type: account.type as FinanceAccountType,
       currency: account.currency,
       userId: account.userId,
       parentAccountId: account.parentAccountId,

@@ -16,6 +16,8 @@ import type { Id } from '@/lib/convex/queries';
 
 import type { BudgetTreeNode } from '../../hooks/useBudgetTree';
 
+import { asCategoryId } from './categoryId';
+
 /**
  * One row in the year-grid layout. The same shape the
  * component iterates over to render the name column (with
@@ -66,7 +68,7 @@ export function buildRowLayout(
 
   const visit = (node: BudgetTreeNode, depth: number) => {
     result.push({ node, depth });
-    if (collapsedParents.has(node.categoryId as Id<'finance_categories'>)) {
+    if (collapsedParents.has(asCategoryId(node.categoryId))) {
       return;
     }
     for (const childId of node.childIds) {

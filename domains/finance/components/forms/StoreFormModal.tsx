@@ -2,14 +2,13 @@ import { t } from '@/i18n';
 import { Body, Button, Input, SharedEditorModal } from '@/shared/ui/components';
 import { Alert, useWindowDimensions, View } from 'react-native';
 
-import type { Id } from '@/lib/convex/queries';
 import type { UseStoreFormReturn } from '../../hooks/useStoreForm';
 
 type StoreFormModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseStoreFormReturn;
-  onSaved?: (store: { id: Id<'finance_stores'>; name: string }) => void;
+  onSaved?: (store: { id: string; name: string }) => void;
 };
 
 export function StoreFormModal({ visible, onClose, form, onSaved }: StoreFormModalProps) {

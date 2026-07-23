@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { requireExerciseOwner, requireRoutineOwner } from "./helpers";
+import { bumpWatermark } from "../sync/watermark";
 
 // ─── Routines (templates) ─────────────────────────────────────────────────────
 //
@@ -26,7 +27,9 @@ export const createRoutine = mutation({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     const userId = await requireAuth(ctx);
-    return await ctx.db.insert("fitness_routines", { userId, name });
+    const id = await ctx.db.insert("fitness_routines", { userId, name });
+    await bumpWatermark(ctx, userId);
+    return id;
   },
 });
 
@@ -36,6 +39,7 @@ export const renameRoutine = mutation({
     const userId = await requireAuth(ctx);
     await requireRoutineOwner(ctx, routineId, userId);
     await ctx.db.patch(routineId, { name });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -64,6 +68,7 @@ export const deleteRoutine = mutation({
     for (const a of assignments) await ctx.db.delete(a._id);
 
     await ctx.db.delete(routineId);
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -110,7 +115,7 @@ export const addExercise = mutation({
       .withIndex("by_routine_order", (q) => q.eq("routineId", routineId))
       .take(50);
     const order = existing.length === 0 ? 0 : Math.max(...existing.map((e) => e.order)) + 1;
-    return await ctx.db.insert("fitness_exercises", {
+    const id = await ctx.db.insert("fitness_exercises", {
       routineId,
       name,
       sets,
@@ -119,6 +124,8 @@ export const addExercise = mutation({
       ...(trackSides !== undefined ? { trackSides } : {}),
       ...(notes !== undefined ? { notes } : {}),
     });
+    await bumpWatermark(ctx, userId);
+    return id;
   },
 });
 
@@ -163,6 +170,7 @@ export const updateExercise = mutation({
         ? { notes: rawNotes === "" ? undefined : rawNotes }
         : {};
     await ctx.db.patch(exerciseId, { ...rest, ...notesUpdate });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -173,6 +181,7 @@ export const deleteExercise = mutation({
     await requireExerciseOwner(ctx, exerciseId, userId);
     // Soft-delete to preserve historical workout logs that reference this exercise.
     await ctx.db.patch(exerciseId, { deletedAt: Date.now() });
+    await bumpWatermark(ctx, userId);
   },
 });
 
@@ -190,5 +199,6 @@ export const reorderExercises = mutation({
     for (const { id, order } of exercises) {
       await ctx.db.patch(id, { order });
     }
+    await bumpWatermark(ctx, userId);
   },
 });

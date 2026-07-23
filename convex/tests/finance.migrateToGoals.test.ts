@@ -35,7 +35,6 @@ async function setupCategory(
     ctx.db.insert("finance_categories", {
       userId,
       name,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -55,7 +54,6 @@ async function setupAccount(
       currency: "EUR",
       initialBalance: 0,
       currentBalance: 0,
-      isDeleted: false,
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -83,7 +81,6 @@ describe("finance backfill (PR 2)", () => {
         name: "Vacaciones",
         targetAmount: 1500,
         targetDate: "2026-12-01",
-        isDeleted: false,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       }),
@@ -100,8 +97,7 @@ describe("finance backfill (PR 2)", () => {
       targetAmount: 1500,
       estimatedGoalDayKey: "2026-12-01",
       isActive: true,
-      isDeleted: false,
-    });
+      });
 
     const rules = await t.run(async (ctx) =>
       ctx.db.query("finance_budget_rules").collect(),
@@ -113,8 +109,7 @@ describe("finance backfill (PR 2)", () => {
       kind: "goal",
       goalId: goals[0]._id,
       isActive: true,
-      isDeleted: false,
-    });
+      });
   });
 
   it("migrates non-loan finance_recurring to fixed rules", async () => {
@@ -135,7 +130,6 @@ describe("finance backfill (PR 2)", () => {
         dayOfMonth: 1,
         hour: 9,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -175,7 +169,6 @@ describe("finance backfill (PR 2)", () => {
         firstInstallment: 300,
         firstInstallmentDayKey: "2026-01-01",
         remainingPrincipal: 10000,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -194,7 +187,6 @@ describe("finance backfill (PR 2)", () => {
         dayOfMonth: 5,
         hour: 9,
         isActive: true,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -219,7 +211,6 @@ describe("finance backfill (PR 2)", () => {
         userId,
         name: "Vacaciones",
         targetAmount: 1500,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -270,7 +261,6 @@ describe("finance backfill (PR 2)", () => {
         userId,
         name: "Vacaciones",
         targetAmount: 1500,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),

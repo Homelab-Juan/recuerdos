@@ -27,9 +27,9 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     // PR — dedicated budgets: each user needs an active budget.
     await t.run(async (ctx) => {
-      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", createdAt: 0, updatedAt: 0 });
       await ctx.db.patch(ownerId, { activeBudgetId: ob });
-      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", createdAt: 0, updatedAt: 0 });
       await ctx.db.patch(granteeId, { activeBudgetId: gb });
     });
     const sharedAccountId = await t.run(async (ctx) =>
@@ -40,7 +40,6 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -49,7 +48,6 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
       ctx.db.insert("finance_categories", {
         userId: granteeId,
         name: "Grantee's category",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -118,9 +116,9 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     // PR — dedicated budgets: each user needs an active budget.
     await t.run(async (ctx) => {
-      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", createdAt: 0, updatedAt: 0 });
       await ctx.db.patch(ownerId, { activeBudgetId: ob });
-      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", createdAt: 0, updatedAt: 0 });
       await ctx.db.patch(granteeId, { activeBudgetId: gb });
     });
     const sharedAccountId = await t.run(async (ctx) =>
@@ -131,7 +129,6 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -144,7 +141,6 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -153,7 +149,6 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
       ctx.db.insert("finance_categories", {
         userId: granteeId,
         name: "Private only",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -212,9 +207,9 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     // PR — dedicated budgets: each user needs an active budget.
     await t.run(async (ctx) => {
-      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", createdAt: 0, updatedAt: 0 });
       await ctx.db.patch(ownerId, { activeBudgetId: ob });
-      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", createdAt: 0, updatedAt: 0 });
       await ctx.db.patch(granteeId, { activeBudgetId: gb });
     });
     const sharedAccountId = await t.run(async (ctx) =>
@@ -225,7 +220,6 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -234,7 +228,6 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Owner's category",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -298,9 +291,9 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     // PR — dedicated budgets: each user needs an active budget.
     await t.run(async (ctx) => {
-      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      const ob = await ctx.db.insert("finance_budgets", { userId: ownerId, name: "Owner budget", createdAt: 0, updatedAt: 0 });
       await ctx.db.patch(ownerId, { activeBudgetId: ob });
-      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", isDeleted: false, createdAt: 0, updatedAt: 0 });
+      const gb = await ctx.db.insert("finance_budgets", { userId: granteeId, name: "Grantee budget", createdAt: 0, updatedAt: 0 });
       await ctx.db.patch(granteeId, { activeBudgetId: gb });
     });
     const sharedAccountId = await t.run(async (ctx) =>
@@ -311,7 +304,6 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
         currency: "EUR",
         initialBalance: 0,
         currentBalance: 0,
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),
@@ -320,7 +312,6 @@ describe("listBudgetRules: owner-side visibility (PR 4)", () => {
       ctx.db.insert("finance_categories", {
         userId: ownerId,
         name: "Owner's category",
-        isDeleted: false,
         createdAt: 0,
         updatedAt: 0,
       }),

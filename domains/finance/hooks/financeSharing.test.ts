@@ -20,11 +20,12 @@ describe('finance sharing hooks', () => {
     expect(content).toContain('useVisibleAccounts as useAccounts');
   });
 
-  it('uses the visibility and grants queries in the sharing hook module', () => {
+  it('uses local repositories for accounts and grants in the sharing hook module', () => {
     const content = fs.readFileSync(path.join(HOOKS_DIR, 'useFinanceSharing.ts'), 'utf-8');
 
-    expect(content).toContain("api['finance/accounts'].listAccounts");
-    expect(content).toContain("api['finance/grants'].listGrantsForEntity");
-    expect(content).toContain("api['finance/grants'].listMyGrants");
+    expect(content).toContain('accountRepository');
+    expect(content).toContain('grantRepository');
+    expect(content).toContain('listGrantsForEntity');
+    expect(content).toContain('listMyGrants');
   });
 });
