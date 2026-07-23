@@ -7,6 +7,106 @@ let _sqlite: ExpoSQLite.SQLiteDatabase | null = null
 let _db: ReturnType<typeof drizzle> | null = null
 let _migrated = false
 
+function isVfsError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return (
+    msg.includes('Invalid VFS state') ||
+    msg.includes('InvalidStateError') ||
+    msg.includes('state had changed since it was read from disk')
+  )
+}
+
+/**
+ * Wrap an SQLite client so every async operation is queued on a single
+ * promise chain. expo-sqlite's web implementation uses a worker backed by
+ * the Origin Private File System; concurrent access from the sync engine,
+ * repository writes and React re-renders can corrupt the VFS state and
+ * throw "Invalid VFS state". Serialising operations removes the race.
+ *
+ * The proxy also recursively wraps objects returned from async methods
+ * (e.g. prepared statements), and tags wrapped objects so they are not
+ * wrapped twice.
+ */
+const OPERATION_TIMEOUT_MS = 30000
+
+function withTimeout<T>(promise: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`SQLite operation timed out after ${OPERATION_TIMEOUT_MS}ms`))
+    }, OPERATION_TIMEOUT_MS)
+
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (err) => {
+        clearTimeout(timer)
+        reject(err)
+      },
+    )
+  })
+}
+
+/**
+ * Return true when `value` looks like an expo-sqlite object whose methods
+ * must be serialised (database or statement). Avoid wrapping plain result
+ * rows and arrays, which only slows things down and risks breaking code that
+ * inspects return values.
+ */
+function isSqliteObject(value: object): boolean {
+  const keys = Object.getOwnPropertyNames(Object.getPrototypeOf(value))
+  return (
+    keys.includes('runAsync') ||
+    keys.includes('getAllAsync') ||
+    keys.includes('getFirstAsync') ||
+    keys.includes('prepareAsync') ||
+    keys.includes('execAsync') ||
+    keys.includes('finalizeAsync') ||
+    keys.includes('executeForRawResultAsync') ||
+    keys.includes('closeAsync')
+  )
+}
+
+function createQueuedClient<T extends object>(target: T): T {
+  let tail: Promise<unknown> = Promise.resolve()
+
+  const wrap = (value: unknown): unknown => {
+    if (value && typeof value === 'object' && isSqliteObject(value)) {
+      try {
+        if (Object.isExtensible(value)) {
+          Object.defineProperty(value, '__queued', {
+            value: true,
+            configurable: true,
+            enumerable: false,
+          })
+        }
+      } catch {
+        // Ignore objects that cannot be extended (rare).
+      }
+      return createQueuedClient(value)
+    }
+    return value
+  }
+
+  return new Proxy(target, {
+    get(obj, prop) {
+      const value = (obj as Record<string, unknown>)[prop as string]
+      if (typeof value !== 'function') return value
+
+      return function (this: unknown, ...args: unknown[]) {
+        const promise = tail.then(async () => {
+          const call = (value as (...args: unknown[]) => unknown).apply(target, args) as Promise<unknown>
+          const result = await withTimeout(call)
+          return wrap(result)
+        })
+        tail = promise.catch(() => {})
+        return promise
+      }
+    },
+  }) as T
+}
+
 async function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
   for (const entry of migrationConfig.journal.entries) {
     const key = 'm' + entry.idx.toString().padStart(4, '0')
@@ -40,12 +140,28 @@ async function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
   }
 }
 
+async function resetDbConnection() {
+  try {
+    await _sqlite?.closeAsync?.()
+  } catch (e) {
+    // Ignore cleanup errors.
+  }
+  _sqlite = null
+  _db = null
+  _migrated = false
+}
+
+async function openDbWithRetry(): Promise<ExpoSQLite.SQLiteDatabase> {
+  const raw = await ExpoSQLite.openDatabaseAsync(':memory:')
+  return createQueuedClient(raw)
+}
+
 async function ensureOpen() {
   if (!_sqlite) {
     // Use :memory: on web — AccessHandlePoolVFS + OPFS is unreliable in the
     // current expo-sqlite web build. Data is re-pulled from Convex on each
     // page load via the sync engine.
-    _sqlite = await ExpoSQLite.openDatabaseAsync(':memory:')
+    _sqlite = await openDbWithRetry()
     _db = drizzle(_sqlite, { schema })
   }
   return { sqlite: _sqlite, db: _db! }
@@ -55,7 +171,16 @@ export async function getWaSqliteDb() {
   const { sqlite, db } = await ensureOpen()
   if (!_migrated) {
     _migrated = true
-    await runMigrations(sqlite)
+    try {
+      await runMigrations(sqlite)
+    } catch (err) {
+      if (isVfsError(err)) {
+        console.warn('[db] VFS error during migrations; resetting web DB connection')
+        await resetDbConnection()
+        throw err
+      }
+      throw err
+    }
   }
   return db
 }

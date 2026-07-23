@@ -1,4 +1,4 @@
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, desc } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeBudgets, syncMeta } from '@/lib/db/schema'
 import type { Budget } from '@/lib/types/finance'
@@ -7,6 +7,9 @@ import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 import { bumpWriteCount } from '@/lib/repositories/writeCounter'
+import { setStringItem, getStringItem, removeItem } from '@/lib/mmkv'
+
+const ACTIVE_BUDGET_KEY = 'activeBudgetId'
 
 function drizzleRowToBudget(row: typeof financeBudgets.$inferSelect): Budget {
   return {
@@ -140,26 +143,55 @@ async function deleteBudget(id: string): Promise<WriteResult<Budget>> {
 
 async function getActive(userId: string): Promise<Budget | null> {
   const db = await getDb()
+
+  // Try syncMeta first (in-memory SQLite on web, persistent on native)
   const meta = await db
     .select()
     .from(syncMeta)
     .where(eq(syncMeta.key, 'activeBudgetId'))
     .get()
 
-  if (!meta) return null
+  let budgetId: string | null = meta?.value ?? null
 
+  // Fallback to mmkv storage (localStorage on web) for cross-session persistence
+  if (!budgetId) {
+    budgetId = getStringItem(ACTIVE_BUDGET_KEY) ?? null
+  }
+
+  if (!budgetId) return null
+
+  // Budget ID stored in mmkv might be stale (budget was deleted).
+  // Verify the budget still exists in the local DB.
   const row = await db
     .select()
     .from(financeBudgets)
-    .where(eq(financeBudgets.convexId, meta.value))
+    .where(eq(financeBudgets.convexId, budgetId))
     .get()
 
-  return row ? drizzleRowToBudget(row) : null
+  if (!row) {
+    // Stale reference — clean up both syncMeta and mmkv
+    if (meta) {
+      await db.delete(syncMeta).where(eq(syncMeta.key, 'activeBudgetId'))
+    }
+    // Clear the stale mmkv entry so the next getActive doesn't re-read it
+    if (budgetId) {
+      removeItem(ACTIVE_BUDGET_KEY)
+    }
+    return null
+  }
+
+  // If the value was restored from mmkv but missing from syncMeta, backfill it
+  if (!meta) {
+    await db.insert(syncMeta).values({ key: 'activeBudgetId', value: budgetId })
+  }
+
+  return drizzleRowToBudget(row)
 }
 
 async function setActive(userId: string, budgetId: string): Promise<void> {
   const db = await getDb()
 
+  // 1. Write to local SQLite syncMeta (for immediate reactivity)
   const existing = await db
     .select()
     .from(syncMeta)
@@ -177,7 +209,14 @@ async function setActive(userId: string, budgetId: string): Promise<void> {
       .values({ key: 'activeBudgetId', value: budgetId })
   }
 
+  // 2. Persist to mmkv (localStorage on web) so the active budget
+  //    survives page refreshes on web (where the DB is :memory:).
+  setStringItem(ACTIVE_BUDGET_KEY, budgetId)
+
   bumpWriteCount()
+
+  // 3. Cross-device sync is handled by the caller (useSetActiveBudget hook)
+  //    which calls the Convex mutation directly to update users.activeBudgetId.
 }
 
 export const budgetRepository = { list, getById, create, update, deleteBudget, getActive, setActive }

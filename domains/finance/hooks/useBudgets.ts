@@ -132,7 +132,22 @@ export function useSetActiveBudget(): {
 
   const setActiveBudget = useCallback(
     async (args: { budgetId: BudgetId }) => {
+      // 1. Write locally for immediate reactivity + persistence
       await budgetRepository.setActive(userId!, args.budgetId);
+
+      // 2. Update Convex users.activeBudgetId so the change is persisted
+      //    server-side (the mmkv localStorage handles web page-refresh
+      //    persistence; the Convex mutation handles cross-device sync).
+      try {
+        const { convexClient } = await import('@/lib/convex/client');
+        const { api } = await import('@/convex/_generated/api');
+        await convexClient.mutation(
+          api['finance/budgets'].setActiveBudget,
+          { budgetId: args.budgetId as any },
+        );
+      } catch (e) {
+        console.error('[budget] failed to sync active budget to Convex:', e);
+      }
     },
     [userId],
   );

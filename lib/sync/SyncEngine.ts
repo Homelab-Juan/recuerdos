@@ -73,6 +73,7 @@ export class SyncEngine {
   private onProgress?: (info: { pulled: number; stage: string }) => void
   private isPushing = false
   private needsRepush = false
+  private watermarkTimeout: ReturnType<typeof setTimeout> | null = null
 
   constructor(provider: SyncProvider) {
     this.provider = provider
@@ -99,11 +100,28 @@ export class SyncEngine {
 
     this.unsubscribe = this.provider.subscribe(() => {
       console.log('[sync-debug] watermark callback fired — triggering sync')
-      if (this.provider.isOnline()) {
-        this.sync()
-      } else {
-        console.log('[sync-debug] watermark callback skipped — offline')
+      if (this.stopped) {
+        console.log('[sync-debug] watermark callback skipped — engine stopped')
+        return
       }
+      if (!this.provider.isOnline()) {
+        console.log('[sync-debug] watermark callback skipped — offline')
+        return
+      }
+      // Debounce slightly: active-budget changes and other rapid mutations
+      // can fire the watermark while local repository writes and React
+      // re-renders are still hitting SQLite. A short delay lets those
+      // operations complete before the sync push starts.
+      if (this.watermarkTimeout !== null) {
+        clearTimeout(this.watermarkTimeout)
+      }
+      this.watermarkTimeout = setTimeout(() => {
+        this.watermarkTimeout = null
+        if (this.stopped) return
+        if (this.provider.isOnline()) {
+          this.sync()
+        }
+      }, 250)
     })
 
     this.intervalId = setInterval(() => {
@@ -118,6 +136,10 @@ export class SyncEngine {
     if (this.intervalId !== null) {
       clearInterval(this.intervalId)
       this.intervalId = null
+    }
+    if (this.watermarkTimeout !== null) {
+      clearTimeout(this.watermarkTimeout)
+      this.watermarkTimeout = null
     }
     this.unsubscribe?.()
     this.unsubscribe = undefined
@@ -149,6 +171,10 @@ export class SyncEngine {
   }
 
   async sync(): Promise<void> {
+    if (this.stopped) {
+      console.log('[sync-debug] sync skipped — engine stopped')
+      return
+    }
     if (this.isSyncingGetter) {
       console.log('[sync-debug] sync skipped — already syncing')
       return
@@ -159,8 +185,10 @@ export class SyncEngine {
     }
     this.setSyncing(true)
     try {
+      if (this.stopped) return
       console.log('[sync-debug] sync: starting push')
       await this.push()
+      if (this.stopped) return
       console.log('[sync-debug] sync: push done, starting pull')
       await this.pull()
       console.log('[sync-debug] sync: pull done')
