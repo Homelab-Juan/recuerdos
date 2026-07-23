@@ -39,23 +39,42 @@ function evaluateCondition(row: Record<string, unknown>, cond: any): boolean {
 }
 
 function createFakeDb() {
+  function buildQueryResult(table: any, conditions: any[]) {
+    const queryResult = {
+      all: async () => {
+        const rows = TABLES.get(table) ?? []
+        return rows.filter((row) => evaluateCondition(row, conditions))
+      },
+      get: async () => {
+        const rows = TABLES.get(table) ?? []
+        return rows.find((row) => evaluateCondition(row, conditions))
+      },
+      then: (resolve: any, reject: any) =>
+        queryResult.all().then(resolve, reject),
+    }
+    return queryResult
+  }
+
   function queryBuilder(table?: any): any {
     const chain: any = {
       select: () => chain,
-      from: (t: any) => queryBuilder(t),
+      from: (t: any) => {
+        // Return an object that supports both .where() and direct awaiting
+        const tableQuery = {
+          where: (conds: any) => {
+            const conditions = Array.isArray(conds) ? conds : [conds]
+            return buildQueryResult(t, conditions)
+          },
+          then: (resolve: any, reject: any) =>
+            Promise.resolve(TABLES.get(t) ?? []).then(resolve, reject),
+        }
+        return tableQuery
+      },
       insert: () => chain,
       delete: () => chain,
       where: (conds: any) => {
         const conditions = Array.isArray(conds) ? conds : [conds]
-        const queryResult = {
-          all: async () => {
-            const rows = TABLES.get(table) ?? []
-            return rows.filter((row) => evaluateCondition(row, conditions))
-          },
-          then: (resolve: any, reject: any) =>
-            queryResult.all().then(resolve, reject),
-        }
-        return queryResult
+        return buildQueryResult(table, conditions)
       },
       values: () => chain,
     }
@@ -152,6 +171,15 @@ describe('budgetEngineRepository: shared budget data loading (Task 2)', () => {
     expect(src).toContain('sharedBudgetData.sharedRecurring');
   });
 
+  it('normalizes rule and recurring categoryIds before passing to the engine', () => {
+    // Regression guard for local/Convex category id mismatches: rules
+    // created before a category has a convexId may store the local
+    // integer id, while transactions are normalized to the convex id.
+    expect(src).toContain('normalizeRuleCategoryIds');
+    expect(src).toContain('normalizeRecurringCategoryIds');
+    expect(src).toContain('normalizeCategoryId');
+  });
+
   it('no longer hardcodes empty sharedRules/sharedGoals/sharedRecurring', () => {
     // The old pattern was hardcoded empty arrays in all three methods.
     // After the fix, only sharedCategories and sharedTransactions remain
@@ -178,6 +206,225 @@ describe('budgetEngineRepository: shared budget data loading (Task 2)', () => {
     expect(src).toContain('Convex behavior');
   });
 });
+
+describe('budgetEngineRepository: getBudgetTree with user export data (Comida regression)', () => {
+  beforeEach(() => {
+    TABLES.clear()
+  })
+
+  it('matches a transaction whose categoryId is a Convex id to a category with a matching convexId', async () => {
+    const userId = 'k17ed979pchh074bpyya7rwpsh8199cb'
+    const categoryId = 'n571nf9y9089krfgwy1nz25wch8b2g3r'
+    const accountId = 'n17d84yjh4erpzn5b8w3z8187h8b1p3g'
+    const txConvexId = 'q572k2mzc00wt0c2nfv9q9cdz58b2whw'
+    const monthKey = '2026-07'
+
+    const { syncMeta } = await import('@/lib/db/schema')
+    const financeCategoriesTable = (await import('@/lib/db/schema')).financeCategories
+    const financeAccountsTable = (await import('@/lib/db/schema')).financeAccounts
+    const financeTransactionsTable = (await import('@/lib/db/schema')).financeTransactions
+
+    TABLES.set(syncMeta, [
+      { key: 'activeBudgetId', value: '' },
+    ])
+
+    TABLES.set(financeCategoriesTable, [
+      {
+        id: 1,
+        userId,
+        name: 'Comida',
+        convexId: categoryId,
+        parentIds: null,
+        parentId: null,
+        color: '#EF4444',
+        icon: null,
+        monthlyBudget: null,
+        isSystem: null,
+        createdAt: 1784803332756,
+        updatedAt: 1784803332756,
+        syncedAt: 1784812433671,
+      },
+      {
+        id: 2,
+        userId,
+        name: 'Nomina',
+        convexId: 'n57ff32ary1wq7f06070psnhxs8b195t',
+        parentIds: null,
+        parentId: null,
+        color: '#22C55E',
+        icon: null,
+        monthlyBudget: null,
+        isSystem: null,
+        createdAt: 1784717349387,
+        updatedAt: 1784717349387,
+        syncedAt: 1784812433671,
+      },
+    ])
+
+    TABLES.set(financeAccountsTable, [
+      {
+        id: 1,
+        userId,
+        name: 'Prueba',
+        type: 'checking',
+        currency: 'EUR',
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: 1784717761892,
+        updatedAt: 1784717761892,
+        parentAccountId: null,
+        creditLimit: null,
+        paymentDay: null,
+        resetDay: null,
+        installmentMonths: null,
+        interestRate: null,
+        closingTime: null,
+        timezone: 'Europe/Madrid',
+        syncedAt: 1784812433551,
+        convexId: accountId,
+      },
+      {
+        id: 2,
+        userId,
+        name: 'Test',
+        type: 'checking',
+        currency: 'EUR',
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: 1784713811019,
+        updatedAt: 1784713811019,
+        parentAccountId: null,
+        creditLimit: null,
+        paymentDay: null,
+        resetDay: null,
+        installmentMonths: null,
+        interestRate: null,
+        closingTime: null,
+        timezone: 'Europe/Madrid',
+        syncedAt: 1784812433551,
+        convexId: 'n1768y1tr1ksajv3xrpgwgre518b0614',
+      },
+    ])
+
+    TABLES.set(financeTransactionsTable, [
+      {
+        id: 1,
+        userId,
+        accountId,
+        name: 'Test',
+        amount: 5,
+        categoryId,
+        kind: 'expense',
+        toAccountId: null,
+        loanId: null,
+        loanAmortizationEventId: null,
+        savingId: null,
+        recurringId: null,
+        storeId: null,
+        splitGroupId: null,
+        splitStatus: null,
+        pillar: null,
+        isSplit: null,
+        goalAllocations: null,
+        externalRef: null,
+        participants: null,
+        tags: null,
+        receiptPath: null,
+        occurredAt: 1784808590982,
+        dayKey: '2026-07-23',
+        transactionTime: '14:09',
+        source: null,
+        createdAt: 1784808591020,
+        updatedAt: 1784808605717,
+        excludeFromBudget: null,
+        creditCardPaymentCreditAccountId: null,
+        cycleAttributionStatus: null,
+        syncedAt: 1784812433352,
+        convexId: txConvexId,
+      },
+      {
+        id: 2,
+        userId,
+        accountId,
+        name: null,
+        amount: 50,
+        categoryId: null,
+        kind: 'initial_balance',
+        toAccountId: null,
+        loanId: null,
+        loanAmortizationEventId: null,
+        savingId: null,
+        recurringId: null,
+        storeId: null,
+        splitGroupId: null,
+        splitStatus: null,
+        pillar: null,
+        isSplit: null,
+        goalAllocations: null,
+        externalRef: null,
+        participants: null,
+        tags: null,
+        receiptPath: null,
+        occurredAt: 1784717761892,
+        dayKey: '2026-07-22',
+        transactionTime: null,
+        source: 'initial_balance',
+        createdAt: 1784717761892,
+        updatedAt: 1784717761892,
+        excludeFromBudget: null,
+        creditCardPaymentCreditAccountId: null,
+        cycleAttributionStatus: null,
+        syncedAt: 1784812433352,
+        convexId: 'q578ah1rwh2bapq37wqaaemgns8b1b3a',
+      },
+      {
+        id: 3,
+        userId,
+        accountId: 'n1768y1tr1ksajv3xrpgwgre518b0614',
+        name: null,
+        amount: 50,
+        categoryId: null,
+        kind: 'initial_balance',
+        toAccountId: null,
+        loanId: null,
+        loanAmortizationEventId: null,
+        savingId: null,
+        recurringId: null,
+        storeId: null,
+        splitGroupId: null,
+        splitStatus: null,
+        pillar: null,
+        isSplit: null,
+        goalAllocations: null,
+        externalRef: null,
+        participants: null,
+        tags: null,
+        receiptPath: null,
+        occurredAt: 1784713811019,
+        dayKey: '2026-07-22',
+        transactionTime: null,
+        source: 'initial_balance',
+        createdAt: 1784713811019,
+        updatedAt: 1784713811019,
+        excludeFromBudget: null,
+        creditCardPaymentCreditAccountId: null,
+        cycleAttributionStatus: null,
+        syncedAt: 1784812433352,
+        convexId: 'q57dagfcgk7z22qmepfea8jzn18b0v5r',
+      },
+    ])
+
+    const { budgetEngineRepository } = await import('./budgetEngineRepository')
+    const tree = await budgetEngineRepository.getBudgetTree(userId, monthKey)
+
+    const comida = tree.byCategoryId[categoryId]
+    expect(comida).toBeDefined()
+    expect(comida.name).toBe('Comida')
+    expect(comida.realized).toBe(-5)
+    expect(comida.planned).toBe(0)
+    expect(tree.expenseCategoryIds).toContain(categoryId)
+  })
+})
 
 describe('budgetEngineRepository: grant-type-aware shared budget data loading (Task 12)', () => {
   beforeEach(() => {

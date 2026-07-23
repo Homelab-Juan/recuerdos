@@ -65,7 +65,7 @@ export function useTransactions(args: UseTransactionsArgs) {
     setIsLoading(true);
     try {
       const data = await transactionRepository.list(userId, {
-        dayKey: args.monthKey,
+        monthKey: args.monthKey,
         accountId: args.accountId,
       });
       setTransactions(data);

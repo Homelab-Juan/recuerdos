@@ -43,14 +43,20 @@ async function getActiveBudgetId(userId: string): Promise<string | null> {
   if (meta?.value) return meta.value
 
   // Fallback: find the first non-deleted budget for the user
-  const budget = await db
-    .select()
-    .from(financeBudgetRules)
-    .where(
-      and(eq(financeBudgetRules.userId, userId), eq(financeBudgetRules.budgetId, '')),
-    )
-    .get()
-  if (budget && budget.budgetId) return budget.budgetId
+  try {
+    const budget = await db
+      .select()
+      .from(financeBudgetRules)
+      .where(
+        and(eq(financeBudgetRules.userId, userId), eq(financeBudgetRules.budgetId, '')),
+      )
+      .get()
+    if (budget && budget.budgetId) return budget.budgetId
+  } catch (e) {
+    // If the budget rules table doesn't exist (e.g. partial web migration),
+    // treat it as no active budget instead of failing the whole budget view.
+    console.warn('[budgetEngineRepository] getActiveBudgetId fallback failed:', e)
+  }
   return null
 }
 
@@ -60,17 +66,92 @@ function getAccountId(row: { convexId?: string | null; id: number | string }): s
   return row.convexId ?? String(row.id)
 }
 
-async function loadRules(userId: string, budgetId: string) {
+function buildCategoryIdMap(
+  categories: Array<Record<string, unknown>>,
+): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const c of categories) {
+    const localId = String(c.id as number | string)
+    const convexId = (c.convexId as string | undefined) ?? localId
+    map.set(localId, convexId)
+  }
+  return map
+}
+
+function normalizeCategoryId(
+  categoryId: string | undefined,
+  categoryIdMap: Map<string, string>,
+): string | undefined {
+  if (!categoryId) return undefined
+  return categoryIdMap.get(categoryId) ?? categoryId
+}
+
+function normalizeRuleCategoryIds(
+  rules: Array<Record<string, unknown>>,
+  categoryIdMap: Map<string, string>,
+): Array<Record<string, unknown>> {
+  return rules.map((r) => {
+    const categoryId = r.categoryId as string | undefined
+    if (!categoryId) return r
+    const normalized = normalizeCategoryId(categoryId, categoryIdMap)
+    return normalized === categoryId ? r : { ...r, categoryId: normalized }
+  })
+}
+
+function normalizeRecurringCategoryIds(
+  recurrings: Array<Record<string, unknown>>,
+  categoryIdMap: Map<string, string>,
+): Array<Record<string, unknown>> {
+  return recurrings.map((r) => {
+    const categoryId = r.categoryId as string | undefined
+    if (!categoryId) return r
+    const normalized = normalizeCategoryId(categoryId, categoryIdMap)
+    return normalized === categoryId ? r : { ...r, categoryId: normalized }
+  })
+}
+
+function normalizeEntities(
+  entities: Array<Record<string, unknown>>,
+): Array<Record<string, unknown>> {
+  return entities.map((e) => {
+    const convexId = getAccountId(e as { convexId?: string | null; id: number | string })
+    if (convexId === String(e.id)) return e
+    return { ...e, id: convexId }
+  })
+}
+
+// Helper to swallow "no such table" errors. On the web the in-memory DB
+// can lag behind the latest migration (e.g. only migrations 0000/0001 are
+// present), so every budget-engine table must be optional.
+async function safeSelect<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e)
+    if (message.toLowerCase().includes('no such table')) {
+      return [] as T
+    }
+    throw e
+  }
+}
+
+async function loadRules(userId: string, budgetId: string | null) {
   const db = await getDb()
-  const rows = await db
-    .select()
-    .from(financeBudgetRules)
-    .where(
-      and(
-        eq(financeBudgetRules.userId, userId),
-        eq(financeBudgetRules.isActive, true),
+  const rows = await safeSelect(() =>
+    db
+      .select()
+      .from(financeBudgetRules)
+      .where(
+        and(
+          eq(financeBudgetRules.userId, userId),
+          eq(financeBudgetRules.isActive, true),
+        ),
       ),
-    )
+  )
+  // When no budget is active, don't show any budget rules. This lets the
+  // tree still render categories with transactions (realized) even when
+  // the user hasn't set up a budget yet.
+  if (!budgetId) return []
   return rows.filter(
     (r) =>
       r.budgetId === budgetId ||
@@ -80,53 +161,59 @@ async function loadRules(userId: string, budgetId: string) {
 
 async function loadGoals(userId: string) {
   const db = await getDb()
-  return await db
-    .select()
-    .from(financeGoals)
-    .where(
-      and(
-        eq(financeGoals.userId, userId),
-        eq(financeGoals.isActive, true),
+  return await safeSelect(() =>
+    db
+      .select()
+      .from(financeGoals)
+      .where(
+        and(
+          eq(financeGoals.userId, userId),
+          eq(financeGoals.isActive, true),
+        ),
       ),
-    )
+  )
 }
 
 async function loadCategories(userId: string) {
   const db = await getDb()
-  return await db
-    .select()
-    .from(financeCategories)
+  return await safeSelect(() => db.select().from(financeCategories))
 }
 
 async function loadAccounts(userId: string) {
   const db = await getDb()
-  return await db
-    .select()
-    .from(financeAccounts)
-    .where(
-      and(
-        eq(financeAccounts.userId, userId),
+  return await safeSelect(() =>
+    db
+      .select()
+      .from(financeAccounts)
+      .where(
+        and(
+          eq(financeAccounts.userId, userId),
+        ),
       ),
-    )
+  )
 }
 
 async function loadRecurring(userId: string) {
   const db = await getDb()
-  const rows = await db
-    .select()
-    .from(financeRecurring)
-    .where(
-      and(
-        eq(financeRecurring.userId, userId),
-        eq(financeRecurring.isActive, true),
+  const rows = await safeSelect(() =>
+    db
+      .select()
+      .from(financeRecurring)
+      .where(
+        and(
+          eq(financeRecurring.userId, userId),
+          eq(financeRecurring.isActive, true),
+        ),
       ),
-    )
+  )
   // Also load recurrings on the user's visible accounts
   const accounts = await loadAccounts(userId)
   const accountIds = new Set(accounts.map((a) => getAccountId(a)))
-  const accountRecurring = await db
-    .select()
-    .from(financeRecurring)
+  const accountRecurring = await safeSelect(() =>
+    db
+      .select()
+      .from(financeRecurring),
+  )
   const all = [...rows]
   for (const r of accountRecurring) {
     if (r.userId !== userId && accountIds.has(r.accountId)) {
@@ -144,6 +231,7 @@ async function loadRecurring(userId: string) {
 
 function txToExpandedLine(
   t: typeof financeTransactions.$inferSelect,
+  categoryIdMap: Map<string, string>,
 ): ExpandedLine {
   return {
     id: getAccountId(t),
@@ -154,7 +242,7 @@ function txToExpandedLine(
     dayKey: t.dayKey,
     occurredAt: t.occurredAt,
     isSplitChild: t.isSplit === true,
-    ...(t.categoryId ? { categoryId: t.categoryId } : {}),
+    ...(t.categoryId ? { categoryId: normalizeCategoryId(t.categoryId, categoryIdMap) } : {}),
     ...(t.toAccountId ? { toAccountId: t.toAccountId } : {}),
     ...(t.loanId ? { loanId: t.loanId } : {}),
     ...(t.recurringId ? { recurringId: t.recurringId } : {}),
@@ -175,6 +263,7 @@ async function loadTransactionsInRange(
   userId: string,
   startDayKey: string,
   endDayKeyExclusive: string,
+  categoryIdMap: Map<string, string>,
 ): Promise<ExpandedLine[]> {
   const db = await getDb()
   const all = await db
@@ -200,7 +289,7 @@ async function loadTransactionsInRange(
     if (seen.has(t.id)) return false
     seen.add(t.id)
     return true
-  }).map(txToExpandedLine)
+  }).map((t) => txToExpandedLine(t, categoryIdMap))
 }
 
 // ── Shared budget data (grantee-side) ────────────────────────────────────
@@ -234,12 +323,14 @@ export async function loadSharedBudgetData(
   const db = await getDb()
 
   // Find all finance share grants where this user is the grantee
-  const grants = await db
-    .select()
-    .from(shareGrants)
-    .where(
-      and(eq(shareGrants.granteeId, userId), eq(shareGrants.domain, 'finance')),
-    )
+  const grants = await safeSelect(() =>
+    db
+      .select()
+      .from(shareGrants)
+      .where(
+        and(eq(shareGrants.granteeId, userId), eq(shareGrants.domain, 'finance')),
+      ),
+  )
 
   if (grants.length === 0) {
     return { sharedRules: [], sharedGoals: [], sharedRecurring: [] }
@@ -261,37 +352,45 @@ export async function loadSharedBudgetData(
     sharedCategoriesRows,
     sharedRecurringRows,
   ] = await Promise.all([
-    db
-      .select()
-      .from(financeBudgetRules)
-      .where(
-        and(
-          inArray(financeBudgetRules.userId, ownerIds),
-          eq(financeBudgetRules.isActive, true),
+    safeSelect(() =>
+      db
+        .select()
+        .from(financeBudgetRules)
+        .where(
+          and(
+            inArray(financeBudgetRules.userId, ownerIds),
+            eq(financeBudgetRules.isActive, true),
+          ),
         ),
-      ),
-    db
-      .select()
-      .from(financeGoals)
-      .where(
-        and(
-          inArray(financeGoals.userId, ownerIds),
-          eq(financeGoals.isActive, true),
+    ),
+    safeSelect(() =>
+      db
+        .select()
+        .from(financeGoals)
+        .where(
+          and(
+            inArray(financeGoals.userId, ownerIds),
+            eq(financeGoals.isActive, true),
+          ),
         ),
-      ),
-    db
-      .select()
-      .from(financeCategories)
-      .where(inArray(financeCategories.userId, ownerIds)),
-    db
-      .select()
-      .from(financeRecurring)
-      .where(
-        and(
-          inArray(financeRecurring.userId, ownerIds),
-          eq(financeRecurring.isActive, true),
+    ),
+    safeSelect(() =>
+      db
+        .select()
+        .from(financeCategories)
+        .where(inArray(financeCategories.userId, ownerIds)),
+    ),
+    safeSelect(() =>
+      db
+        .select()
+        .from(financeRecurring)
+        .where(
+          and(
+            inArray(financeRecurring.userId, ownerIds),
+            eq(financeRecurring.isActive, true),
+          ),
         ),
-      ),
+    ),
   ])
 
   const allowedRuleIds = new Set<string | number>()
@@ -421,7 +520,6 @@ async function getPillarBubbleView(
   const todayKey = today.toISOString().slice(0, 10)
 
   const budgetId = budgetIdArg ?? (await getActiveBudgetId(userId))
-  if (!budgetId) return emptyPillarView(monthKey)
 
   const [rules, goals, categories, accounts, recurrings, sharedBudgetData] = await Promise.all([
     loadRules(userId, budgetId),
@@ -432,24 +530,32 @@ async function getPillarBubbleView(
     loadSharedBudgetData(userId),
   ])
 
+  const categoryIdMap = buildCategoryIdMap(categories as unknown as Array<Record<string, unknown>>)
+  const normalizedRules = normalizeRuleCategoryIds(rules as unknown as Array<Record<string, unknown>>, categoryIdMap)
+  const normalizedSharedRules = normalizeRuleCategoryIds(sharedBudgetData.sharedRules, categoryIdMap)
+  const normalizedRecurrings = normalizeRecurringCategoryIds(recurrings as unknown as Array<Record<string, unknown>>, categoryIdMap)
+  const normalizedSharedRecurring = normalizeRecurringCategoryIds(sharedBudgetData.sharedRecurring, categoryIdMap)
+  const normalizedCategories = normalizeEntities(categories as unknown as Array<Record<string, unknown>>)
+  const normalizedAccounts = normalizeEntities(accounts as unknown as Array<Record<string, unknown>>)
+
   const { startDayKey, endDayKeyExclusive } = await import('./budgetEngine').then(
     (m) => m.monthDayKeyRange(monthKey),
   )
-  const transactions = await loadTransactionsInRange(userId, startDayKey, endDayKeyExclusive)
+  const transactions = await loadTransactionsInRange(userId, startDayKey, endDayKeyExclusive, categoryIdMap)
 
   return buildPillarBubbleView({
     monthKey,
     today,
     todayKey,
-    rules: rules as unknown as Array<Record<string, unknown>>,
+    rules: normalizedRules,
     goals: goals as unknown as Array<Record<string, unknown>>,
     transactions: transactions.filter(
       (t) => t.dayKey.slice(0, 7) === monthKey,
     ),
-    accounts: accounts as unknown as Array<Record<string, unknown>>,
-    categories: categories as unknown as Array<Record<string, unknown>>,
-    recurrings: recurrings as unknown as Array<Record<string, unknown>>,
-    sharedRules: sharedBudgetData.sharedRules,
+    accounts: normalizedAccounts,
+    categories: normalizedCategories,
+    recurrings: normalizedRecurrings,
+    sharedRules: normalizedSharedRules,
     sharedGoals: sharedBudgetData.sharedGoals,
     sharedCategories: [],
     sharedTransactions: [],
@@ -467,7 +573,6 @@ async function getBudgetTree(
   const todayKey = today.toISOString().slice(0, 10)
 
   const budgetId = budgetIdArg ?? (await getActiveBudgetId(userId))
-  if (!budgetId) return emptyBudgetTree(monthKey)
 
   const [rules, goals, categories, accounts, recurrings, sharedBudgetData] = await Promise.all([
     loadRules(userId, budgetId),
@@ -478,6 +583,14 @@ async function getBudgetTree(
     loadSharedBudgetData(userId),
   ])
 
+  const categoryIdMap = buildCategoryIdMap(categories as unknown as Array<Record<string, unknown>>)
+  const normalizedRules = normalizeRuleCategoryIds(rules as unknown as Array<Record<string, unknown>>, categoryIdMap)
+  const normalizedSharedRules = normalizeRuleCategoryIds(sharedBudgetData.sharedRules, categoryIdMap)
+  const normalizedRecurrings = normalizeRecurringCategoryIds(recurrings as unknown as Array<Record<string, unknown>>, categoryIdMap)
+  const normalizedSharedRecurring = normalizeRecurringCategoryIds(sharedBudgetData.sharedRecurring, categoryIdMap)
+  const normalizedCategories = normalizeEntities(categories as unknown as Array<Record<string, unknown>>)
+  const normalizedAccounts = normalizeEntities(accounts as unknown as Array<Record<string, unknown>>)
+
   const { startDayKey, endDayKeyExclusive } = await import('./budgetEngine').then(
     (m) => m.monthDayKeyRange(monthKey),
   )
@@ -485,25 +598,28 @@ async function getBudgetTree(
     userId,
     startDayKey,
     endDayKeyExclusive,
+    categoryIdMap,
   )
 
-  return buildTreeForMonth(
+  const result = buildTreeForMonth(
     {
-      rules: rules as unknown as Array<Record<string, unknown>>,
+      rules: normalizedRules,
       goals: goals as unknown as Array<Record<string, unknown>>,
       allTransactions,
-      accounts: accounts as unknown as Array<Record<string, unknown>>,
-      categories: categories as unknown as Array<Record<string, unknown>>,
-      recurrings: recurrings as unknown as Array<Record<string, unknown>>,
-      sharedRules: sharedBudgetData.sharedRules,
+      accounts: normalizedAccounts,
+      categories: normalizedCategories,
+      recurrings: normalizedRecurrings,
+      sharedRules: normalizedSharedRules,
       sharedGoals: sharedBudgetData.sharedGoals,
       sharedCategories: [],
-      sharedRecurring: sharedBudgetData.sharedRecurring,
+      sharedRecurring: normalizedSharedRecurring,
     },
     monthKey,
     today,
     todayKey,
   )
+
+  return result
 }
 
 async function getBudgetTreeForYear(
@@ -527,15 +643,6 @@ async function getBudgetTreeForYear(
   const budgetId = budgetIdArg ?? (await getActiveBudgetId(userId))
   const months = enumerateMonths(`${year}-01`, `${year + 1}-01`)
 
-  if (!budgetId) {
-    return {
-      year,
-      today: todayKey,
-      months,
-      byMonth: Object.fromEntries(months.map((m) => [m, emptyBudgetTree(m)])),
-    }
-  }
-
   const [rules, goals, categories, accounts, recurrings, sharedBudgetData] = await Promise.all([
     loadRules(userId, budgetId),
     loadGoals(userId),
@@ -545,26 +652,35 @@ async function getBudgetTreeForYear(
     loadSharedBudgetData(userId),
   ])
 
+  const categoryIdMap = buildCategoryIdMap(categories as unknown as Array<Record<string, unknown>>)
+  const normalizedRules = normalizeRuleCategoryIds(rules as unknown as Array<Record<string, unknown>>, categoryIdMap)
+  const normalizedSharedRules = normalizeRuleCategoryIds(sharedBudgetData.sharedRules, categoryIdMap)
+  const normalizedRecurrings = normalizeRecurringCategoryIds(recurrings as unknown as Array<Record<string, unknown>>, categoryIdMap)
+  const normalizedSharedRecurring = normalizeRecurringCategoryIds(sharedBudgetData.sharedRecurring, categoryIdMap)
+  const normalizedCategories = normalizeEntities(categories as unknown as Array<Record<string, unknown>>)
+  const normalizedAccounts = normalizeEntities(accounts as unknown as Array<Record<string, unknown>>)
+
   const allTransactions = await loadTransactionsInRange(
     userId,
     `${year}-01-01`,
     `${year + 1}-01-01`,
+    categoryIdMap,
   )
 
   const byMonth: Record<string, BudgetTree> = {}
   for (const monthKey of months) {
     byMonth[monthKey] = buildTreeForMonth(
       {
-        rules: rules as unknown as Array<Record<string, unknown>>,
+        rules: normalizedRules,
         goals: goals as unknown as Array<Record<string, unknown>>,
         allTransactions,
-        accounts: accounts as unknown as Array<Record<string, unknown>>,
-        categories: categories as unknown as Array<Record<string, unknown>>,
-        recurrings: recurrings as unknown as Array<Record<string, unknown>>,
-        sharedRules: sharedBudgetData.sharedRules,
+        accounts: normalizedAccounts,
+        categories: normalizedCategories,
+        recurrings: normalizedRecurrings,
+        sharedRules: normalizedSharedRules,
         sharedGoals: sharedBudgetData.sharedGoals,
         sharedCategories: [],
-        sharedRecurring: sharedBudgetData.sharedRecurring,
+        sharedRecurring: normalizedSharedRecurring,
       },
       monthKey,
       today,

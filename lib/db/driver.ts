@@ -9,3 +9,13 @@ export async function getDb() {
     return getExpoSqliteDb()
   }
 }
+
+export async function getRawDb() {
+  if (Platform.OS === 'web') {
+    const { getWaSqliteNative } = await import('./drivers/wa-sqlite')
+    return getWaSqliteNative()
+  } else {
+    const { getExpoSqliteNative } = await import('./drivers/expo-sqlite')
+    return getExpoSqliteNative()
+  }
+}
