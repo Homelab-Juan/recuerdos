@@ -16,5 +16,6 @@ export { loanNotificationRepository } from './finance/loanNotificationRepository
 export { splitRepository } from './finance/splitRepository'
 export { billingCycleRepository } from './finance/billingCycleRepository'
 export { grantRepository } from './finance/grantRepository'
+export { userPreferencesRepository } from './finance/userPreferencesRepository'
 export { trackerRepository } from './health/trackerRepository'
 export { eventRepository } from './health/eventRepository'

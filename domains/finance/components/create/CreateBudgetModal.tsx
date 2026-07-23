@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, TextInput, View } from 'react-native';
 import { t, getLocale } from '@/i18n';
 import { Body, Button } from '@/shared/ui/components';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
@@ -23,7 +23,6 @@ export function CreateBudgetModal({ visible, onClose }: CreateBudgetModalProps) 
   const { createBudget } = useCreateBudget();
   const { setActiveBudget } = useSetActiveBudget();
   const [name, setName] = useState(defaultBudgetName());
-  const [skipAutoCreate, setSkipAutoCreate] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const handleCreate = useCallback(async () => {
@@ -32,7 +31,6 @@ export function CreateBudgetModal({ visible, onClose }: CreateBudgetModalProps) 
     try {
       const id = await createBudget({
         name: name.trim() || defaultBudgetName(),
-        skipAutoCreate,
       });
       await setActiveBudget({ budgetId: id });
       onClose();
@@ -41,7 +39,7 @@ export function CreateBudgetModal({ visible, onClose }: CreateBudgetModalProps) 
     } finally {
       setBusy(false);
     }
-  }, [name, createBudget, skipAutoCreate, setActiveBudget, onClose, busy]);
+  }, [name, createBudget, setActiveBudget, onClose, busy]);
 
   return (
     <Sheet visible={visible} onClose={onClose} title={t('finance.budget_create')} mode="edit">
@@ -49,17 +47,6 @@ export function CreateBudgetModal({ visible, onClose }: CreateBudgetModalProps) 
         <Body color="subtext" style={styles.modalHint}>
           {t('finance.budget_create_hint')}
         </Body>
-        <View style={styles.toggleRow}>
-          <Body style={styles.toggleLabel}>
-            {t('finance.budget_create_skip_auto')}
-          </Body>
-          <Switch
-            value={skipAutoCreate}
-            onValueChange={setSkipAutoCreate}
-            trackColor={{ false: colors.border, true: colors.primary }}
-            thumbColor={skipAutoCreate ? '#fff' : colors.subtext}
-          />
-        </View>
         <TextInput
           value={name}
           onChangeText={setName}
@@ -99,16 +86,6 @@ const styles = StyleSheet.create({
   },
   modalHint: {
     paddingHorizontal: 4,
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  toggleLabel: {
-    flex: 1,
-    marginRight: 12,
   },
   input: {
     borderWidth: 1,

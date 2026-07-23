@@ -225,10 +225,11 @@ const schema = defineSchema({
   share_grants: defineTable({
     ownerId: v.id("users"),
     granteeId: v.id("users"),
-    domain: v.string(), // e.g. "finance"
-    resourceType: v.string(), // e.g. "account" | "category" | "store" | "budget"
+    domain: v.string(),
+    resourceType: v.string(),
     resourceId: v.string(),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_grantee_domain", ["granteeId", "domain"])
     .index("by_owner_grantee", ["ownerId", "granteeId"])
@@ -239,13 +240,15 @@ const schema = defineSchema({
       "resourceType",
       "resourceId",
     ])
-    .index("by_owner_creationTime", ["ownerId"]),
+    .index("by_owner_updatedAt", ["ownerId", "updatedAt"]),
 
   fitness_routines: defineTable({
     userId: v.id("users"),
     name: v.string(),
+    updatedAt: v.optional(v.number()),
   })
-    .index("by_user", ["userId"]),
+    .index("by_user", ["userId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   fitness_exercises: defineTable({
     routineId: v.id("fitness_routines"),
@@ -256,18 +259,21 @@ const schema = defineSchema({
     trackSides: v.optional(v.boolean()),
     notes: v.optional(v.string()),
     deletedAt: v.optional(v.number()),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_routine", ["routineId"])
-    .index("by_routine_order", ["routineId", "order"]),
+    .index("by_routine_order", ["routineId", "order"])
+    .index("by_routine_updatedAt", ["routineId", "updatedAt"]),
 
   fitness_calendar_assignments: defineTable({
     userId: v.id("users"),
     dayKey: v.string(),
     routineId: v.id("fitness_routines"),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_user_routine", ["userId", "routineId"])
-    .index("by_user_creationTime", ["userId"]),
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   fitness_workout_logs: defineTable({
     userId: v.id("users"),
@@ -277,22 +283,24 @@ const schema = defineSchema({
     reps: v.number(),
     weight: v.number(),
     side: v.optional(v.union(v.literal("left"), v.literal("right"))),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_exercise_day", ["exerciseId", "dayKey"])
     .index("by_exercise_day_set", ["exerciseId", "dayKey", "setNumber"])
-    .index("by_user_creationTime", ["userId"]),
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   fitness_exercise_notes: defineTable({
     userId: v.id("users"),
     exerciseId: v.id("fitness_exercises"),
     dayKey: v.string(),
     notes: v.string(),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_user_day", ["userId", "dayKey"])
     .index("by_exercise", ["userId", "exerciseId"])
     .index("by_exercise_day", ["userId", "exerciseId", "dayKey"])
-    .index("by_user_creationTime", ["userId"]),
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   fitness_workouts: defineTable({
     userId: v.id("users"),
@@ -344,11 +352,13 @@ const schema = defineSchema({
     config: v.any(),
     lastEventAt: v.optional(v.number()),
     archivedAt: v.optional(v.number()),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_user", ["userId"])
     .index("by_user_enabled", ["userId", "enabled"])
     .index("by_user_type", ["userId", "type"])
-    .index("by_user_lastEvent", ["userId", "lastEventAt"]),
+    .index("by_user_lastEvent", ["userId", "lastEventAt"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   finance_transactions: defineTable({
     userId: v.id("users"),
@@ -645,9 +655,11 @@ const schema = defineSchema({
     rate: v.number(),
     origin: v.union(v.literal("agreed"), v.literal("review")),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_loanId", ["loanId"])
-    .index("by_loanId_startDate", ["loanId", "startDate"]),
+    .index("by_loanId_startDate", ["loanId", "startDate"])
+    .index("by_loanId_updatedAt", ["loanId", "updatedAt"]),
 
   finance_loan_amortization_events: defineTable({
     userId: v.id("users"),
@@ -660,9 +672,11 @@ const schema = defineSchema({
     principalTransactionId: v.optional(v.id("finance_transactions")),
     feeTransactionId: v.optional(v.id("finance_transactions")),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_loanId", ["loanId"])
-    .index("by_loanId_dayKey", ["loanId", "dayKey"]),
+    .index("by_loanId_dayKey", ["loanId", "dayKey"])
+    .index("by_loanId_updatedAt", ["loanId", "updatedAt"]),
 
   finance_notifications: defineTable({
     userId: v.id("users"),
@@ -672,10 +686,11 @@ const schema = defineSchema({
     readAt: v.optional(v.number()),
     dismissedAt: v.optional(v.number()),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_userId_kind", ["userId", "kind"])
     .index("by_userId_loanId_dayKey", ["userId", "loanId", "dayKey"])
-    .index("by_userId_creationTime", ["userId"]),
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
 
   finance_savings: defineTable({
     userId: v.id("users"),
@@ -766,6 +781,16 @@ const schema = defineSchema({
     .index("by_budget", ["budgetId"])
     .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
+  user_preferences: defineTable({
+    userId: v.id("users"),
+    key: v.string(),
+    value: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId", "key"])
+    .index("by_user_creationTime", ["userId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
+
   finance_split_items: defineTable({
     transactionId: v.id("finance_transactions"),
     userId: v.id("users"),
@@ -774,10 +799,12 @@ const schema = defineSchema({
     categoryId: v.optional(v.id("finance_categories")),
     savingId: v.optional(v.id("finance_goals")),
     note: v.optional(v.string()),
+    updatedAt: v.optional(v.number()),
   })
     .index("by_transaction_order", ["transactionId", "order"])
     .index("by_user", ["userId"])
-    .index("by_goal", ["savingId"]),
+    .index("by_goal", ["savingId"])
+    .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
   trackerGoals: defineTable({
     userId: v.id("users"),

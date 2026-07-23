@@ -195,14 +195,15 @@ describe("sync.getChangesSinceImpl", () => {
     await t.run(async (ctx) =>
       ctx.db.insert("health_trackers", {
         userId, type: "weight", name: "Scale", enabled: true, sortOrder: 0, config: {},
+        updatedAt: now,
       }),
     );
     const routineId = await t.run(async (ctx) =>
-      ctx.db.insert("fitness_routines", { userId, name: "R" }),
+      ctx.db.insert("fitness_routines", { userId, name: "R", updatedAt: now }),
     );
     const exId = await t.run(async (ctx) =>
       ctx.db.insert("fitness_exercises", {
-        routineId, name: "E", sets: 3, reps: 10, order: 1,
+        routineId, name: "E", sets: 3, reps: 10, order: 1, updatedAt: now,
       }),
     );
 

@@ -287,6 +287,16 @@ export const financeNotifications = sqliteTable("finance_notifications", {
   convexId: text("convex_id"),
 });
 
+export const userPreferences = sqliteTable("user_preferences", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  key: text("key").notNull(),
+  value: text("value").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  syncedAt: integer("synced_at"),
+  convexId: text("convex_id"),
+});
+
 export const shareGrants = sqliteTable("share_grants", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   convexId: text("convex_id"),

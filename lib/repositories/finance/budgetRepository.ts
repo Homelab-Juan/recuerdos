@@ -1,8 +1,9 @@
 import { eq, desc } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeBudgets, syncMeta } from '@/lib/db/schema'
+import { financeBudgets } from '@/lib/db/schema'
+import { userPreferencesRepository } from '@/lib/repositories/finance/userPreferencesRepository'
 import type { Budget } from '@/lib/types/finance'
-import type { BudgetId, UserId } from '@/lib/types/branded'
+import type { BudgetId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
@@ -144,79 +145,53 @@ async function deleteBudget(id: string): Promise<WriteResult<Budget>> {
 async function getActive(userId: string): Promise<Budget | null> {
   const db = await getDb()
 
-  // Try syncMeta first (in-memory SQLite on web, persistent on native)
-  const meta = await db
-    .select()
-    .from(syncMeta)
-    .where(eq(syncMeta.key, 'activeBudgetId'))
-    .get()
+  // 1. Read from user_preferences (synced table — source of truth)
+  let budgetId: string | null = await userPreferencesRepository.get(ACTIVE_BUDGET_KEY, userId)
 
-  let budgetId: string | null = meta?.value ?? null
-
-  // Fallback to mmkv storage (localStorage on web) for cross-session persistence
+  // 2. Fallback to mmkv storage (localStorage on web) for backward compat
+  //    and offline resilience
   if (!budgetId) {
     budgetId = getStringItem(ACTIVE_BUDGET_KEY) ?? null
   }
 
   if (!budgetId) return null
 
-  // Budget ID stored in mmkv might be stale (budget was deleted).
-  // Verify the budget still exists in the local DB.
+  // Budget ID might be a local UUID (before insertIdMap processed) or a
+  // Convex _id (after sync).  Resolve by checking convexId first, then id.
   const row = await db
     .select()
     .from(financeBudgets)
     .where(eq(financeBudgets.convexId, budgetId))
     .get()
 
-  if (!row) {
-    // Stale reference — clean up both syncMeta and mmkv
-    if (meta) {
-      await db.delete(syncMeta).where(eq(syncMeta.key, 'activeBudgetId'))
-    }
-    // Clear the stale mmkv entry so the next getActive doesn't re-read it
-    if (budgetId) {
-      removeItem(ACTIVE_BUDGET_KEY)
-    }
+  // Fallback to id column (local UUID not yet resolved by insertIdMap)
+  const rowById = !row
+    ? await db
+        .select()
+        .from(financeBudgets)
+        .where(eq(financeBudgets.id, budgetId))
+        .get()
+    : null
+
+  const found = row ?? rowById
+
+  if (!found) {
+    // Stale reference — clean up
+    removeItem(ACTIVE_BUDGET_KEY)
     return null
   }
 
-  // If the value was restored from mmkv but missing from syncMeta, backfill it
-  if (!meta) {
-    await db.insert(syncMeta).values({ key: 'activeBudgetId', value: budgetId })
-  }
-
-  return drizzleRowToBudget(row)
+  return drizzleRowToBudget(found)
 }
 
 async function setActive(userId: string, budgetId: string): Promise<void> {
-  const db = await getDb()
+  // 1. Write to user_preferences (triggers sync queue → Convex → other devices)
+  await userPreferencesRepository.set(ACTIVE_BUDGET_KEY, budgetId, userId)
 
-  // 1. Write to local SQLite syncMeta (for immediate reactivity)
-  const existing = await db
-    .select()
-    .from(syncMeta)
-    .where(eq(syncMeta.key, 'activeBudgetId'))
-    .get()
-
-  if (existing) {
-    await db
-      .update(syncMeta)
-      .set({ value: budgetId })
-      .where(eq(syncMeta.key, 'activeBudgetId'))
-  } else {
-    await db
-      .insert(syncMeta)
-      .values({ key: 'activeBudgetId', value: budgetId })
-  }
-
-  // 2. Persist to mmkv (localStorage on web) so the active budget
-  //    survives page refreshes on web (where the DB is :memory:).
+  // 2. Persist to mmkv (localStorage on web) for fast page-refresh recovery
   setStringItem(ACTIVE_BUDGET_KEY, budgetId)
 
   bumpWriteCount()
-
-  // 3. Cross-device sync is handled by the caller (useSetActiveBudget hook)
-  //    which calls the Convex mutation directly to update users.activeBudgetId.
 }
 
 export const budgetRepository = { list, getById, create, update, deleteBudget, getActive, setActive }
