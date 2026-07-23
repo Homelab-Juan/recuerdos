@@ -311,6 +311,28 @@ describe('dataNodesInPillar', () => {
     expect(ids).toEqual(['alquiler', 'nomina']);
   });
 
+  it('with categoryIds: includes child of non-container parent (the Nomina bug)', () => {
+    // Regression: Nómina (in incomeCategoryIds with a pending
+    // recurring of 3100) didn't surface as an income-level peer
+    // because its parent is NOT a container. With `categoryIds`,
+    // the parent check is skipped.
+    const tree = makeAlquilerTree();
+    // Flip nominas parent to coche (a non-container) — this is
+    // the scenario reported by the user.
+    const nomina = tree.byCategoryId['nomina'];
+    const nominaUnderCoche: BudgetTreeNode = { ...nomina, parentId: 'coche' };
+    const modifiedTree = makeTree({
+      nodes: tree.nodes.map((n) =>
+        n.categoryId === 'nomina' ? nominaUnderCoche : n,
+      ),
+      incomeCategoryIds: tree.incomeCategoryIds,
+      expenseCategoryIds: tree.expenseCategoryIds,
+    });
+    const nodes = dataNodesInPillar(modifiedTree, 'income', modifiedTree.incomeCategoryIds);
+    const ids = nodes.map((n) => n.categoryId);
+    expect(ids).toContain('nomina');
+  });
+
   it('excludes containers', () => {
     const tree = makeAlquilerTree();
     const nodes = dataNodesInPillar(tree, 'expense', tree.expenseCategoryIds);
@@ -319,16 +341,41 @@ describe('dataNodesInPillar', () => {
     expect(ids).not.toContain('ingresos');
   });
 
-  it('excludes children of self-aggregated leaves (gasolina, impuestoCoche)', () => {
-    // The children of coche (gasolina, impuestoCoche) are NOT
-    // surfaced as peers at the root — they live under coche's
-    // drill-in view, reached by tapping the coche peer.
+  it('with categoryIds: includes children of non-container parents (gasolina, impuestoCoche)', () => {
+    // When `categoryIds` is provided (income/expense context),
+    // the parent-container check is skipped so all matching
+    // non-container nodes in the set are included as flat
+    // peers. This fixes the "Nomina under non-container parent"
+    // bug — the child surfaces even when its parent has own data.
     const tree = makeAlquilerTree();
     const nodes = dataNodesInPillar(tree, 'expense', tree.expenseCategoryIds);
     const ids = nodes.map((n) => n.categoryId);
-    expect(ids).not.toContain('gasolina');
-    expect(ids).not.toContain('impuestoCoche');
+    expect(ids).toContain('gasolina');
+    expect(ids).toContain('impuestoCoche');
     expect(ids).toContain('coche');
+  });
+
+  it('for savings/investment without categoryIds: excludes children of non-container parents', () => {
+    // Without `categoryIds`, the parent-container check remains
+    // active to prevent double-counting in the aggregate
+    // computation for the pinned savings/investment slots.
+    const tree = makeAlquilerTree();
+    const goal = makeNode({
+      id: 'vacaciones',
+      name: 'Vacaciones',
+      pillar: 'savings',
+      parentId: 'coche', // coche is NOT a container
+      planned: 200,
+      realized: 50,
+    });
+    const treeWithGoal = makeTree({
+      nodes: [...tree.nodes, goal],
+      incomeCategoryIds: tree.incomeCategoryIds,
+      expenseCategoryIds: tree.expenseCategoryIds,
+    });
+    // Without categoryIds — parent-container check applies.
+    // vacaciones is under coche (not a container) → excluded.
+    expect(dataNodesInPillar(treeWithGoal, 'savings').map((n) => n.categoryId)).toEqual([]);
   });
 
   it('for savings/investment, uses n.pillar (no mixed-pillar handling)', () => {
@@ -820,5 +867,53 @@ describe('getLeafPopupState (leaf popup)', () => {
     const original = { ...node };
     getLeafPopupState(node, 'expense');
     expect(node).toEqual(original);
+  });
+});
+
+// ── User-data reproduction tests ─────────────────────────────────────────
+//
+// Exact replica of the user's data structure: one top-level income
+// category "Nomina" with a 3100€ budget rule and a 3100€ pending
+// recurring, no transactions with categoryId.
+
+const USER_CATEGORY_ID = 'n57ff32ary1wq7f06070psnhxs8b195t';
+const USER_NOMINA = makeNode({
+  id: USER_CATEGORY_ID,
+  name: 'Nomina',
+  pillar: 'income',
+  planned: 3100,
+  realized: 3100,
+});
+
+function makeUserTree(): BudgetTree {
+  return makeTree({
+    nodes: [USER_NOMINA],
+    incomeCategoryIds: [USER_CATEGORY_ID],
+    expenseCategoryIds: [],
+  });
+}
+
+describe('user-data reproduction (single Nomina category)', () => {
+  it('income level peers include Nomina', () => {
+    const tree = makeUserTree();
+    const incomeNodes = dataNodesInPillar(tree, 'income', tree.incomeCategoryIds);
+    const ids = incomeNodes.map((n) => n.categoryId);
+    expect(ids).toContain(USER_CATEGORY_ID);
+  });
+
+  it('getIncomeLevelPeers returns Nomina as a BubbleNode', () => {
+    const tree = makeUserTree();
+    const overrides = computeLeafROverridesByPillar(tree, [], { recurring: [] });
+    const peers = getIncomeLevelPeers(tree, overrides);
+    const ids = peers.map((n) => n.id);
+    expect(ids).toContain(USER_CATEGORY_ID);
+  });
+
+  it('getRootLevelPeers excludes Nomina (income-only, not expense)', () => {
+    const tree = makeUserTree();
+    const overrides = computeLeafROverridesByPillar(tree, [], { recurring: [] });
+    const { rest, pinned } = getRootLevelPeers(tree, overrides);
+    const ids = [...pinned.map((n) => n.id), ...rest.map((n) => n.id)];
+    expect(ids).not.toContain(USER_CATEGORY_ID);
   });
 });

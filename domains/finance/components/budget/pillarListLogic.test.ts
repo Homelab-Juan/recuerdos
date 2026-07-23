@@ -487,6 +487,43 @@ describe('getDrillInRows (recursive drill-in rows)', () => {
     expect(base?.categoryId).toBe('vacaciones');
     expect(children.map((n) => n.categoryId)).toEqual(['subvacaciones']);
   });
+
+  it('drill-in: shows intermediate parent whose descendant is in the pillar set', () => {
+    // Nomina bug: Gastos (top-level) → Trabajo (not in incomeCatIds)
+    // → Nomina (in incomeCatIds). Drilling into Gastos must show
+    // Trabajo so the user can drill further to reach Nomina.
+    const tree = makeCocheTree();
+    const trabajo = makeNode({
+      id: 'trabajo',
+      name: 'Trabajo',
+      parentId: 'gastos',
+      childIds: ['nomina'],
+    });
+    const nomina = makeNode({
+      id: 'nomina',
+      name: 'Nómina',
+      pillar: 'income',
+      parentId: 'trabajo',
+      planned: 3100,
+      realized: 3100,
+    });
+    // Update gastos to include trabajo as a child
+    const gastos = { ...tree.byCategoryId.gastos, childIds: [...tree.byCategoryId.gastos.childIds, 'trabajo'] };
+    const treeWithIntermediary = makeTree({
+      nodes: tree.nodes.map((n) => (n.categoryId === 'gastos' ? gastos : n)).concat([trabajo, nomina]),
+      incomeCategoryIds: [...tree.incomeCategoryIds, 'nomina'],
+      expenseCategoryIds: tree.expenseCategoryIds,
+    });
+    // Pillar root: Gastos shows (has nomina descendant in income set)
+    const rootChildren = getDrillInRows(treeWithIntermediary, [], 'income', new Set(treeWithIntermediary.incomeCategoryIds)).children;
+    expect(rootChildren.map((n) => n.categoryId)).toContain('gastos');
+    // Drill into Gastos: Trabajo appears (its descendant Nomina is in the set)
+    const gastosDrill = getDrillInRows(treeWithIntermediary, ['gastos'], 'income', new Set(treeWithIntermediary.incomeCategoryIds));
+    expect(gastosDrill.children.map((n) => n.categoryId)).toContain('trabajo');
+    // Drill into Trabajo: Nomina appears (directly in the set)
+    const trabajoDrill = getDrillInRows(treeWithIntermediary, ['gastos', 'trabajo'], 'income', new Set(treeWithIntermediary.incomeCategoryIds));
+    expect(trabajoDrill.children.map((n) => n.categoryId)).toEqual(['nomina']);
+  });
 });
 
 // ── getRowAction ──────────────────────────────────────────────────────────
@@ -669,5 +706,60 @@ describe('countVisibleRows (pillar card "N categorías")', () => {
     });
     const counts = countVisibleRows(treeWithSubgoal);
     expect(counts.savings).toBe(1);
+  });
+
+  it('use r-data: Nomina appears in getDrillInRows at income root (single top-level category)', () => {
+    const tree = makeTree({
+      nodes: [makeNode({
+        id: 'nomina',
+        name: 'Nomina',
+        pillar: 'income',
+        planned: 3100,
+        realized: 3100,
+      })],
+      incomeCategoryIds: ['nomina'],
+      expenseCategoryIds: [],
+    });
+    const { base, children } = getDrillInRows(tree, [], 'income', new Set(tree.incomeCategoryIds));
+    expect(base).toBeUndefined();
+    const ids = children.map((n) => n.categoryId);
+    expect(ids).toContain('nomina');
+  });
+
+  it('user-data: drill into Gastos shows intermediate Trabajo (descendant Nomina in income set)', () => {
+    const nomina = makeNode({
+      id: 'nomina',
+      name: 'Nómina',
+      pillar: 'income',
+      parentId: 'trabajo',
+      planned: 3100,
+      realized: 3100,
+    });
+    const trabajo = makeNode({
+      id: 'trabajo',
+      name: 'Trabajo',
+      parentId: 'gastos',
+      childIds: ['nomina'],
+    });
+    const gastos = makeNode({
+      id: 'gastos',
+      name: 'Gastos',
+      isContainer: true,
+      childIds: ['trabajo'],
+    });
+    const tree = makeTree({
+      nodes: [gastos, trabajo, nomina],
+      incomeCategoryIds: ['nomina'],
+      expenseCategoryIds: [],
+    });
+    // Root level: Gastos shows (has nomina descendant in income set)
+    const root = getDrillInRows(tree, [], 'income', new Set(tree.incomeCategoryIds));
+    expect(root.children.map((n) => n.categoryId)).toContain('gastos');
+    // Drill into Gastos: Trabajo appears (its descendant Nomina is in income set)
+    const gastosDrill = getDrillInRows(tree, ['gastos'], 'income', new Set(tree.incomeCategoryIds));
+    expect(gastosDrill.children.map((n) => n.categoryId)).toContain('trabajo');
+    // Drill into Trabajo: Nomina appears (directly in income set)
+    const trabajoDrill = getDrillInRows(tree, ['gastos', 'trabajo'], 'income', new Set(tree.incomeCategoryIds));
+    expect(trabajoDrill.children.map((n) => n.categoryId)).toEqual(['nomina']);
   });
 });

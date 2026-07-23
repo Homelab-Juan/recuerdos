@@ -396,15 +396,30 @@ export function buildPillarBubbleView(
   }
 
   const categoryById = new Map<string, Record<string, unknown>>()
-  for (const c of categories) categoryById.set(c.id as string ?? c._id as string, c)
-  for (const c of sharedCategories) categoryById.set(c.id as string ?? c._id as string, c)
+  for (const c of categories) {
+    const id = (c.convexId as string) ?? (c.id as string) ?? (c._id as string)
+    categoryById.set(id, c)
+  }
+  for (const c of sharedCategories) {
+    const id = (c.convexId as string) ?? (c.id as string) ?? (c._id as string)
+    categoryById.set(id, c)
+  }
 
   const goalById = new Map<string, Record<string, unknown>>()
-  for (const g of goals) goalById.set(g.id as string ?? g._id as string, g)
-  for (const g of sharedGoals) goalById.set(g.id as string ?? g._id as string, g)
+  for (const g of goals) {
+    const id = (g.convexId as string) ?? (g.id as string) ?? (g._id as string)
+    goalById.set(id, g)
+  }
+  for (const g of sharedGoals) {
+    const id = (g.convexId as string) ?? (g.id as string) ?? (g._id as string)
+    goalById.set(id, g)
+  }
 
   const accountTypeMap = new Map<string, string>()
-  for (const a of accounts) accountTypeMap.set(a.id as string ?? a._id as string, a.type as string)
+  for (const a of accounts) {
+    const aid = (a.convexId as string) ?? (a.id as string) ?? (a._id as string)
+    accountTypeMap.set(aid, a.type as string)
+  }
 
   const sharedMonthTxs = sharedTransactions.filter(
     (t) => t.dayKey.slice(0, 7) === monthKey && t.kind !== 'transfer' && t.kind !== 'initial_balance',
@@ -573,7 +588,7 @@ export function buildPillarBubbleView(
     const pillars = new Set<FinancePillar>()
     for (const rule of rules) {
       if (!rule.isActive) continue
-      if (rule.categoryId === (cat.id as string ?? cat._id as string)) {
+      if (rule.categoryId === ((cat.convexId as string) ?? (cat.id as string) ?? (cat._id as string))) {
         pillars.add(rule.pillar as FinancePillar)
       }
     }
@@ -581,20 +596,20 @@ export function buildPillarBubbleView(
       const sep = key.indexOf('::')
       const pillar = key.slice(0, sep) as FinancePillar
       const cid = key.slice(sep + 2)
-      if (cid === (cat.id as string ?? cat._id as string)) pillars.add(pillar)
+      if (cid === ((cat.convexId as string) ?? (cat.id as string) ?? (cat._id as string))) pillars.add(pillar)
     }
     for (const [key] of pendingByCategory) {
       const sep = key.indexOf('::')
       const pillar = key.slice(0, sep) as FinancePillar
       const cid = key.slice(sep + 2)
-      if (cid === (cat.id as string ?? cat._id as string)) pillars.add(pillar)
+      if (cid === ((cat.convexId as string) ?? (cat.id as string) ?? (cat._id as string))) pillars.add(pillar)
     }
     if (pillars.size === 0) continue
 
     for (const pillar of pillars) {
       const list = childKeysByParent.get(parentId) ?? []
-      if (!list.some((c) => c.categoryId === (cat.id as string ?? cat._id as string) && c.pillar === pillar)) {
-        list.push({ categoryId: cat.id as string ?? cat._id as string, pillar })
+      if (!list.some((c) => c.categoryId === ((cat.convexId as string) ?? (cat.id as string) ?? (cat._id as string)) && c.pillar === pillar)) {
+        list.push({ categoryId: (cat.convexId as string) ?? (cat.id as string) ?? (cat._id as string), pillar })
       }
       childKeysByParent.set(parentId, list)
     }
@@ -774,12 +789,24 @@ export function buildTreeForMonth(
   }
 
   const categoryById = new Map<string, Record<string, unknown>>()
-  for (const c of data.categories) categoryById.set(c.id as string ?? c._id as string, c)
-  for (const c of data.sharedCategories) categoryById.set(c.id as string ?? c._id as string, c)
+  for (const c of data.categories) {
+    const id = (c.convexId as string) ?? (c.id as string) ?? (c._id as string)
+    categoryById.set(id, c)
+  }
+  for (const c of data.sharedCategories) {
+    const id = (c.convexId as string) ?? (c.id as string) ?? (c._id as string)
+    categoryById.set(id, c)
+  }
 
   const goalById = new Map<string, Record<string, unknown>>()
-  for (const g of data.goals) goalById.set(g.id as string ?? g._id as string, g)
-  for (const g of data.sharedGoals) goalById.set(g.id as string ?? g._id as string, g)
+  for (const g of data.goals) {
+    const id = (g.convexId as string) ?? (g.id as string) ?? (g._id as string)
+    goalById.set(id, g)
+  }
+  for (const g of data.sharedGoals) {
+    const id = (g.convexId as string) ?? (g.id as string) ?? (g._id as string)
+    goalById.set(id, g)
+  }
 
   const realizedByRule = new Map<string, number>()
   for (const rule of allRules) {
@@ -865,7 +892,10 @@ export function buildTreeForMonth(
   }
 
   const accountTypeMap = new Map<string, string>()
-  for (const a of data.accounts) accountTypeMap.set(a.id as string ?? a._id as string, 'type' in a ? a.type as string : 'checking')
+  for (const a of data.accounts) {
+    const aid = (a.convexId as string) ?? (a.id as string) ?? (a._id as string)
+    accountTypeMap.set(aid, 'type' in a ? a.type as string : 'checking')
+  }
 
   const materializedByRecurring = new Set<string>()
   for (const tx of transactions) {
@@ -878,7 +908,7 @@ export function buildTreeForMonth(
     if (!r.isActive) continue
     if (pillarByCategory.has(r.categoryId as string)) continue
     if (!accountTypeMap.has(r.accountId as string)) continue
-    if (materializedByRecurring.has(r._id as string ?? r.id as string)) continue
+    if (materializedByRecurring.has((r.convexId as string) ?? (r._id as string) ?? (r.id as string))) continue
     if (r.kind !== 'income' && r.kind !== 'expense') continue
     pillarByCategory.set(r.categoryId as string, r.kind as FinancePillar)
   }
@@ -888,7 +918,7 @@ export function buildTreeForMonth(
     if (!r.isActive) continue
     if (r.kind !== 'income' && r.kind !== 'expense') continue
     if (!accountTypeMap.has(r.accountId as string)) continue
-    if (materializedByRecurring.has(r._id as string ?? r.id as string)) continue
+    if (materializedByRecurring.has((r.convexId as string) ?? (r._id as string) ?? (r.id as string))) continue
     const amount = r.kind === 'income' ? (r.amount as number) : -(r.amount as number)
     pendingByCategory.set(
       r.categoryId as string,
@@ -902,12 +932,12 @@ export function buildTreeForMonth(
     const parentId = parentIds?.[0] ?? (c.parentId as string | undefined)
     if (!parentId) continue
     const list = childIdByParent.get(parentId) ?? []
-    list.push(c.id as string ?? c._id as string)
+    list.push((c.convexId as string) ?? (c.id as string) ?? (c._id as string))
     childIdByParent.set(parentId, list)
   }
   const descendantsByCategory = new Map<string, Set<string>>()
   for (const c of categoryById.values()) {
-    const cid = c.id as string ?? c._id as string
+    const cid = (c.convexId as string) ?? (c.id as string) ?? (c._id as string)
     const set = new Set<string>()
     const stack = [cid]
     while (stack.length > 0) {
@@ -921,7 +951,7 @@ export function buildTreeForMonth(
 
   const nodes: BudgetTreeNode[] = []
   for (const c of categoryById.values()) {
-    const cid = c.id as string ?? c._id as string
+    const cid = (c.convexId as string) ?? (c.id as string) ?? (c._id as string)
     const descendants = descendantsByCategory.get(cid) ?? new Set([cid])
     let planned = 0
     let realized = 0
@@ -974,7 +1004,7 @@ export function buildTreeForMonth(
   for (const r of allRecurrings) {
     if (!r.isActive) continue
     if (!accountTypeMap.has(r.accountId as string)) continue
-    if (materializedByRecurring.has(r._id as string ?? r.id as string)) continue
+    if (materializedByRecurring.has((r.convexId as string) ?? (r._id as string) ?? (r.id as string))) continue
     if (r.kind === 'income') {
       incomeCategoryIds.add(r.categoryId as string)
     } else {

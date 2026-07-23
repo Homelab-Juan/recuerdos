@@ -64,6 +64,11 @@ export function dataNodesInPillar(
     if (n.isContainer) return false;
     if (categoryIds) {
       if (!categoryIds.includes(n.categoryId)) return false;
+      // When filtering by a pillar-specific set (income/expense),
+      // include all matching nodes as flat peers regardless of
+      // parent hierarchy. A category like "Nómina" under a
+      // non-container parent still surfaces as a peer bubble.
+      return true;
     } else {
       if (n.pillar !== pillar) return false;
     }
@@ -274,7 +279,13 @@ export function getDrillInChildNodes(
       listPillar === 'expense'
         ? new Set(tree.expenseCategoryIds)
         : new Set(tree.incomeCategoryIds);
-    return children.filter((n) => set.has(n.categoryId));
+    return children.filter((n) => {
+      // Same rule as `getDrillInRows` — a child appears only
+      // if it or any descendant has items in the pillar's set,
+      // so an intermediate parent (e.g. Gasto → Trabajo →
+      // Nómina) is still reachable via drill-in.
+      return hasDescendantInSet(n, tree, set);
+    });
   }
   return children.filter((n) => n.pillar === listPillar);
 }

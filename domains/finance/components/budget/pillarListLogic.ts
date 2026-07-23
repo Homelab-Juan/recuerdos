@@ -177,10 +177,10 @@ export function getDrillInRows(
     .filter((n): n is BudgetTreeNode => !!n)
     .filter((n) => {
       // Same pillar rule as `getVisibleLeafNodes` — a child
-      // appears in the drill-in only if it has at least one
-      // item in the list's pillar.
+      // appears in the drill-in only if it or any descendant
+      // has at least one item in the list's pillar.
       if (pillarCategoryIds) {
-        return pillarCategoryIds.has(n.categoryId);
+        return hasDescendantInSet(n, tree, pillarCategoryIds);
       }
       return n.pillar === pillar;
     });
