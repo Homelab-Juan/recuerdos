@@ -77,8 +77,7 @@ talks to Convex. Keep that chain intact.
 
 ## Conventions & Good Practices
 
-- **Public API only across domains.** Import another domain through its barrel
-  (`@/domains/workouts`), never a deep path (`@/domains/workouts/components/...`).
+- **Public API only across domains** — see [Domain Isolation (Hard)](#domain-isolation-hard) under Architecture Rules.
   Enforced by `eslint-rules/no-cross-domain.js` + `scripts/check-domain-boundaries.js`.
 - **Data reads → `useCachedQuery`** (stale-while-revalidate). Use `'skip'` for
   conditional queries; batch reads in a domain hook instead of per-item
@@ -151,10 +150,7 @@ npx convex run 'finance/listTransactions:listTransactions' '{"scope":"personal"}
 Key facts:
 - **Dev deployment**: `joyous-goldfinch-620` (set via `CONVEX_DEPLOYMENT=dev:joyous-goldfinch-620` in `.env.local`)
 - **Prod deployment**: `mild-echidna-341` (via `.env.prod`). **Never deploy to prod by accident.**
-- `npx convex dev` runs continuously, auto-syncing every `convex/` save to the cloud dev deployment. **It is always running — do not stop it.**
-- `npx convex run` (bare, no flags) targets **dev** by default
-- `npx convex run --prod` targets prod — use with caution
-- `npx convex deploy` targets **prod** (intended for CI via `CONVEX_DEPLOY_KEY`). It has **no `--deployment` flag** — use `--env-file` to select a target via env file.
+- For which `npx convex run` / `npx convex deploy` commands target which deployment, see [Production Safety](#production-safety--convex-cli-ops).
 
 ## Production Safety — Convex CLI ops
 
@@ -271,6 +267,8 @@ npx tsc --noEmit         # typecheck (authoritative)
 npm run test             # vitest (see flaky note below)
 npm run lint             # expo lint + domain-boundary check
 npm run check-domains    # boundary check only
+npm run check-sync       # sync strategy _creationTime validation
+npx convex run migrations:runBackfillUpdatedAtAll  # after adding updatedAt to tables with existing data
 ```
 
 - **After every Convex change:** run `npx convex codegen` to regenerate
@@ -468,372 +466,42 @@ function WorkoutsScreen() {
 }
 ```
 
-## Shared UI Patterns
-
-Always follow these patterns when creating or modifying screens/components.
-
-### Screen Layout
-
-Every scrollable screen uses these props unless there's a specific reason to deviate:
-
-```tsx
-<Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-```
-
-- `keyboardAware` is always paired with `scrollable`
-- `bottomOffset` is always `79` when present
-- Only disable Screen's scroll (`scrollable={false}`, `padded={false}`) when using SectionList/FlatList that manages its own scroll (e.g. TransactionsScreen)
-
-### Section Headers
-
-Use a `<Micro>` title + `<Button>` pattern for CRUD list headers:
-
-```tsx
-<View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 10 }}>
-  <Micro color="subtext" style={{ letterSpacing: 1 }}>TITLE</Micro>
-  <Button label={`+ ${t('...')}`} variant="secondary" fullWidth={false} onPress={...} />
-</View>
-```
-
-### IconButton
-
-Icon buttons for actions (edit, share, delete) inside DataCard. Always use the `actions` prop on DataCard rather than rendering `IconButton` directly — the card handles layout and press states internally:
-
-```tsx
-<DataCard
-  title={item.name}
-  actions={[
-    { icon: <Pencil size={16} />, tone: 'edit', onPress: onEdit, accessibilityLabel: t('...') },
-    { icon: <Share2 size={16} />, tone: 'neutral', onPress: onShare, accessibilityLabel: t('...') },
-  ]}
-  actionsDirection="row"
-/>
-```
-
-Tones: `'edit'` (pencil, edit), `'danger'` (trash, delete), `'neutral'` (info), `'primary'` (share).
-
-- When only one action exists, keep the default `actionsDirection="column"`.
-- When two or more actions exist (e.g. edit + share, edit + delete), set `actionsDirection="row"`.
-- When the whole card opens edit on tap (`onPress`), still add an explicit edit `IconButton` for discoverability (matching the transaction row pattern).
-
-### List Items with DataCard
-
-For **list-item cards** (transactions, accounts, categories, stores, history, workouts, exercises) always use `density="compact"`. This is the standard — don't default to `'normal'` for list items:
-
-```tsx
-<DataCard
-  title={item.name}
-  density="compact"
-  onPress={onEdit}
-  accessibilityLabel={item.name}
-  actions={[
-    { icon: <Share2 size={16} />, tone: 'neutral', onPress: onShare, accessibilityLabel: t('...') },
-  ]}
-  ...
-/>
-```
-
-**When to use each DataCard prop:**
-- `title` — primary name/label (always required)
-- `density="compact"` — all list items. `'normal'` only for standalone detail cards (e.g. LoanDetailScreen)
-- `meta` — secondary key-value pairs rendered as a grid (account type, date, etc.)
-- `headerValue` — primary value shown top-right next to title (balance, amount). Use over `amount` for value-at-a-glance lists.
-- `amount` — "label + value" summary at the bottom of the card. Use for cards where the label context matters.
-- `trailing` — custom content in the header area (right side). Used when you need more than bold text (e.g. account name + amount + pending tag in transaction rows).
-- `shared={true}` — shows Users icon next to the title. Don't add a separate Share action if the item is shared.
-- `actions` — array of `{ icon, tone, onPress, accessibilityLabel }`. Renders as `IconButton` internally. Tones: `'edit'` (pencil), `'danger'` (trash), `'neutral'` (info), `'primary'` (share).
-- `children` — additional custom content below the built-in sections (e.g. credit details inside account cards, day-status buttons in injection cycle cards).
-- `onPress` — always present when the card is tappable (opens edit modal/navigation).
-- `badge` — pills with tone (`'success'`, `'danger'`, `'primary'`, `'neutral'`). Use sparingly (loans, status indicators).
-- `progress` — progress bar with optional ratio, colors, and percent label. Use for progress tracking (loans, goals).
-- `divider` — separator between top content and bottom content. Use when you have meta + amount/children and need visual separation.
-- `hint` — a single line of secondary text at the bottom. Use for extra context (e.g. "Original: 10,000 €").
-- `metaColumns={1}` — force single-column meta layout. Use when meta values are long enough that 2 columns would truncate.
-- `actionsDirection="row"` — render actions horizontally instead of the default column. Use when there are multiple actions (edit + delete).
-
-### List rendering
-
-- **Simple lists** (accounts, categories, stores): `Array.map()` inside `<Screen scrollable>`. The Screen provides the ScrollView.
-- **Grouped/paginated data**: `SectionList` with `scrollable={false}`, `padded={false}` on Screen. The list manages its own scroll.
-- **Small nested lists in cards**: `FlatList` with `scrollEnabled={false}`.
-
-### Grid layout for list items
-
-- **Categories, Stores**: `flexDirection: 'row', flexWrap: 'wrap'` (wrapping row, ~half-width cards)
-- **Accounts**: `flexDirection: 'column'` (full-width cards — account cards have too much info for half-width)
-- Both use `paddingHorizontal: 12, gap: 8`
-
-### Empty states
-
-Wrap `EmptyState` in a View with padding for CRUD lists:
-
-```tsx
-{items.length === 0 && (
-  <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-    <EmptyState title={t('...')} actionLabel={t('...')} onAction={...} />
-  </View>
-)}
-```
-
-The component already has its own inner padding (`px-5 py-6`), so the wrapper provides breathing room within the list area.
-
-### Typography hierarchy
-
-| Component | Size | Use for |
-|-----------|------|---------|
-| `TitleM` | 20px | Card titles, section titles |
-| `Body` | 16px | Primary content, form labels, card values |
-| `Caption` | 13px | Secondary info, metadata labels, timestamps |
-| `Micro` | 11px | Section header labels (uppercase), tertiary info |
+For shared UI patterns (DataCard, typography, layout, section headers, list rendering, grid, empty states, credit account details, SwipeableTabs auto-refresh, and Local-First Reactivity), see [docs/ui-patterns.md](docs/ui-patterns.md).
 
 ## Local-First / Sync Pitfalls
 
-Gotchas discovered during Phase 2 migration (Convex → local SQLite + async sync).
+**Before touching sync code, read [docs/sync-pitfalls.md](docs/sync-pitfalls.md) for the full reference (hook migration patterns, pull upsert, Drizzle vs Convex schema gaps, sync push stripping, Drizzle migrations, common errors, and sync strategy validation).**
 
-### Hook migration pattern (Convex → repository)
+### Always-apply rules
 
-When replacing `useCachedQuery` with local repository reads:
+Even for tasks not directly about sync, two rules prevent subtle breakage:
 
-```ts
-// DON'T — creates new array on every render → infinite loop
-const exerciseIds = exercises.map((e) => e.id)
+1. **Strip Drizzle-only fields before `ctx.db.patch()`.** Any mutation that patches
+   a Convex doc with data from local SQLite must drop `id`, `convexId`, `createdAt`,
+   `updatedAt`, `syncedAt`, `_id`, `_creationTime` from the payload. Convex rejects
+   unknown fields with "Object contains extra field".
 
-// DO — memoize to stabilize reference
-const exerciseIds = useMemo(() => exercises.map((e) => e.id), [exercises])
-```
+2. **`_creationTime` timeField + UPDATE/DELETE = cross-device sync bug.**
+   A table using `timeField: "_creationTime"` in `TABLE_SYNC_STRATEGY` must NOT
+   support UPDATE or DELETE in `applyChanges` — `_creationTime` never changes on
+   patch/delete, so pulls after the first insert miss subsequent modifications.
+    Run `bash scripts/check-sync-strategy-creationtime.sh` to validate.
 
-Use a `useRef` to guard state-clearing effects from firing repeatedly:
+3. **Backfill `updatedAt` for existing docs after schema change.**
+   When adding `updatedAt` to a table that already has data, existing docs won't
+   have it set, and the sync pull's `.gte("updatedAt", since)` won't find them.
+   Run the migration backfill to set `updatedAt = _creationTime`:
+   ```bash
+   # Dev (convex dev auto-deploys):
+   npx convex run migrations:runBackfillUpdatedAtAll
 
-```ts
-const prevRoutineRef = useRef<RoutineId | undefined>(undefined)
-useEffect(() => {
-  if (!routineId) {
-    if (prevRoutineRef.current !== undefined) {
-      setExercises([])           // only fires on actual transition
-      prevRoutineRef.current = undefined
-    }
-    return
-  }
-  prevRoutineRef.current = routineId
-  // ... fetch data
-}, [userId, routineId])
-```
+   # Prod:
+   npx convex run --prod migrations:runBackfillUpdatedAtAll
 
-Always add a `cancelled` flag in effects to avoid stale updates:
+   # Dry-run a single table first:
+   npx convex run migrations:backfillUpdatedAt_fitness_routines '{"dryRun": true}'
+   ```
+   Migration defined in `convex/migrations.ts`.
 
-```ts
-let cancelled = false
-someRepo.getData(userId).then((data) => {
-  if (cancelled) return
-  setState(data)
-})
-return () => { cancelled = true }
-```
 
-### Pull path must upsert into domain tables
 
-`SyncEngine.applyPulledRecords` originally wrote pulled Convex data only to
-`sync_queue` — it must write to the actual domain tables too.
-
-**Key rules when upserting pulled records:**
-- Strip Convex meta fields `_id` and `_creationTime` from the payload
-- Use `_creationTime` as fallback for `createdAt` when the doc lacks it
-- **Text-ID tables** (fitness): set `id = convexId` so the Convex ID becomes the local PK
-- **Integer-ID tables** (finance): omit `id` (auto-increment), only set `convexId`
-- Check existence by `convexId`, not by `id`
-
-```ts
-const { _id, _creationTime: convexCreatedAt, ...data } = payload
-const existing = await db.select().from(table)
-  .where(eq(table.convexId, convexId)).get()
-
-if (existing) {
-  const { id: _drop, convexId: _drop2, ...rest } = data
-  await db.update(table).set({ ...rest, updatedAt: now })
-    .where(eq(table.convexId, convexId))
-} else {
-  await db.insert(table).values({
-    ...data, convexId,
-    createdAt: (data.createdAt as number) ?? (convexCreatedAt as number) ?? now,
-    updatedAt: now, syncedAt: now,
-    ...(isTextIdTable ? { id: convexId } : {}),
-  })
-}
-```
-
-### Convex schema ≠ Drizzle schema
-
-Tables can have fields in one but not the other. Common gaps:
-
-| Missing in Convex | Table | Drizzle requires |
-|---|---|---|
-| `userId` | `fitness_exercises` | `notNull` — inject via routine lookup in `getChangesSince` |
-| `createdAt`/`updatedAt` | Most fitness tables | `notNull` — fall back to `_creationTime` / `now` |
-| `isDeleted` | All fitness tables | `default(false)` — omit from payload; SQLite applies default |
-| `exercises` (JSON cache) | `fitness_routines` | optional — not in Convex; local-only |
-
-The `getChangesSince` Convex endpoint may need to inject fields that exist in
-the Drizzle schema but not in the Convex schema (e.g., `userId` for
-`fitness_exercises` via `routine.userId`).
-
-### Sync push: strip Drizzle-only fields before patching
-
-When pushing updates from local SQLite to Convex via `applyChanges`, the
-payload includes Drizzle-specific fields (`id`, `convexId`, `createdAt`,
-`updatedAt`, `syncedAt`, `_id`, `_creationTime`) that are NOT in the Convex
-schema. Convex rejects `ctx.db.patch()` with "Object contains extra field".
-
-**Fix in `convex/sync/index.ts`:** strip Drizzle fields before patching:
-
-```ts
-const {
-  id: _dropId, convexId: _dropCid,
-  createdAt: _dropCreated, updatedAt: _dropUpdated, syncedAt: _dropSynced,
-  _id: _dropConvexId, _creationTime: _dropCreationTime,
-  ...patchData
-} = payload as Record<string, unknown>;
-await ctx.db.patch(tableName, recordId, patchData);
-```
-
-Apply this to ALL health table cases (`health_trackers`, `health_events`,
-`health_tracker_items`) in `applyChanges`. Fitness tables don't have this
-issue because they don't include `createdAt`/`updatedAt`/`syncedAt` in their
-Drizzle schemas.
-
-### Sync push rejects all changes — check `pushed: 0, conflicts: N`
-
-If `SyncEngine` logs `push result: {"conflicts": N, "pushed": 0}`, the
-`applyChanges` mutation is rejecting all changes. Common causes:
-
-1. **Drizzle fields in payload** — Convex schema rejects unknown fields (see above)
-2. **Wrong recordId** — `recordId` must match the Convex `_id`, not the local PK
-3. **Missing doc** — `ctx.db.get()` returns null; check the doc exists in Convex
-4. **UserId mismatch** — auth context userId ≠ payload.userId
-
-### Drizzle migrations
-
-- Migration SQL is in `lib/db/migrations/0000_*.sql` and `0001_*.sql`
-- `lib/db/migrations/index.ts` bundles all SQL for runtime — **regenerate after
-  `drizzle-kit generate`**:
-  ```bash
-  node -e "
-    const fs = require('fs'), path = require('path'), d = './lib/db/migrations';
-    const j = JSON.parse(fs.readFileSync(path.join(d, 'meta/_journal.json'), 'utf-8'));
-    const m = {};
-    for (const e of j.entries) m['m'+String(e.idx).padStart(4,'0')] = fs.readFileSync(path.join(d, e.tag+'.sql'), 'utf-8');
-    fs.writeFileSync(path.join(d, 'index.ts'),
-      'const journal = '+JSON.stringify(j)+';\nconst migrations = '+JSON.stringify(m)+';\nconst migrationConfig = {journal,migrations};\nexport default migrationConfig;\n');
-  "
-  ```
-- Runner is in `lib/db/drivers/expo-sqlite.ts` (`runMigrations`) — uses
-  `sqlite.execSync()` with try-catch for "already exists" rows (development
-  safety). Tables that already exist are skipped with a warning.
-
-### Common runtime errors & fixes
-
-| Error | Cause | Fix |
-|---|---|---|
-| `Maximum update depth exceeded` | Un-memoized `exerciseIds` calling setState in effect | `useMemo` + `useRef` guard |
-| `no such table` | Migrations never ran | `runMigrations()` in driver init |
-| `table already exists` | Migration re-runs on restart | `catch (e) { if (e.includes('already exists')) warn else throw }` |
-| `datatype mismatch` | Inserting string ID into integer PK column | Split text-ID vs integer-ID table handling |
-| `NOT NULL constraint failed: fitness_exercises.user_id` | Convex schema lacks `userId` | Inject via routine lookup in `getChangesSince` |
-| Sync push `conflicts: N, pushed: 0` | Drizzle fields (`createdAt`, `updatedAt`, `convexId`, etc.) in payload rejected by Convex | Strip Drizzle-only fields before `ctx.db.patch()` in `applyChanges` |
-| Sync returns 0 changes after first pull | `lastPulledAt` set to `Date.now()` even when 0 changes returned, jumping timestamp to future | Only update `lastPulledAt` when `changes.length > 0` |
-| Health dashboard shows "--" for goal fields | `goalWeight` never persisted to tracker config; `estimatedGoalDayKey` hardcoded undefined | Save `goalWeight`/`desiredLossRate` in tracker config; calculate `estimatedGoalDayKey` from loss rate |
-| Stale `api.*` types after adding/renaming Convex function | `convex/_generated/` not regenerated | Run `npx convex codegen` |
-
-### Credit account details pattern
-
-When showing inline account details for credit accounts, use `Caption` for labels and `Body`/`Caption` for values. Color-code: limit=subtext, spent=danger, available=success.
-
-```tsx
-<View style={{ gap: 2 }}>
-  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-    <Caption color="subtext">{label}</Caption>
-    <Caption style={{ fontWeight: '600' }}>{value}</Caption>
-  </View>
-</View>
-```
-
-### SwipeableTabs auto-refresh
-
-`SwipeableTabs` keeps all tab screens mounted once shown. **Any hook reading from local SQLite will show stale data when switching tabs** — React effects don't re-run on tab switch.
-
-Fix: call `useSwipeableTab()` from `@/shared/ui/components` and add `refreshKey` to your `useEffect` dependency array:
-
-```tsx
-import { useSwipeableTab } from '@/shared/ui/components';
-
-export function useMyData() {
-  const userId = useCurrentUserId();
-  const { refreshKey } = useSwipeableTab();
-
-  useEffect(() => {
-    // fetch from local SQLite ...
-  }, [userId, refreshKey]);
-}
-```
-
-`refreshKey` increments every time the active tab changes. The effect re-runs, re-reading fresh data from SQLite.
-
-**When to use:** Any hook inside a `SwipeableTabs.Screen` that reads from local repositories (`trackerRepository`, `routineRepository`, `workoutRepository`, etc.).
-
-**When NOT to use:** Hooks that read from Convex (`useCachedQuery`, `useQuery`) — they reactively update on their own.
-
-### Local-First Reactivity (mandatory)
-
-The app uses local SQLite as its data source, read via `useEffect` + `useState` in domain hooks. After a repository write, **React has no inherent trigger to re-run the read effect** — the UI stays stale until the component remounts.
-
-**The mechanism:** `lib/repositories/writeCounter.ts` implements a global write counter with `useSyncExternalStore` for pub/sub React reactivity. Every `enqueueWrite()` call in `lib/sync/queue.ts` bumps this counter. All domain hooks subscribe to it.
-
-**Two ways to get `writeCount`:**
-
-| Method | Import from | Use case |
-|--------|-------------|----------|
-| `useSwipeableTab()` | `@/shared/ui/components` | **Preferred** — returns both `refreshKey` (tab switch) and `writeCount` (data write) in one call |
-| `useWriteCount()` | `@/lib/repositories/writeCounter` | Standalone hooks not inside a `SwipeableTab` |
-
-**Rule: every hook that reads from a local repository must add `writeCount` to its `useEffect` dependency array.**
-
-```tsx
-// CORRECT — reactive to both writes AND tab switches
-import { useSwipeableTab } from '@/shared/ui/components';
-
-export function useMyData() {
-  const userId = useCurrentUserId();
-  const { refreshKey, writeCount } = useSwipeableTab();
-
-  useEffect(() => {
-    // fetch from local SQLite using repository
-    eventRepository.listByTracker(userId, trackerId).then(setEvents);
-  }, [userId, refreshKey, writeCount]);
-}
-
-// CORRECT — standalone hook (not in a tab)
-import { useWriteCount } from '@/lib/repositories/writeCounter';
-
-export function useStandaloneData() {
-  const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
-
-  useEffect(() => {
-    // fetch data ...
-  }, [userId, writeCount]);
-}
-```
-
-**When writing a new hook:**
-1. Does it read data from a local repository (anything in `lib/repositories/`)?
-   - Yes → add `writeCount` to the effect deps
-   - No (reads from Convex via `useCachedQuery`) → skip, Convex is reactive
-2. Is the hook inside a `SwipeableTab.Screen`?
-   - Yes → use `useSwipeableTab()` (gets both `refreshKey` + `writeCount`)
-   - No → use `useWriteCount()` directly
-
-**Important:** Always place `writeCount` as the **last** dependency in the array so it's visually obvious and easy to audit.
-
-```tsx
-// DEPENDENCY ORDER (convention):
-[userId, dayKey, visible, ...otherSemanticDeps, writeCount]
-```
