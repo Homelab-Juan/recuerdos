@@ -899,6 +899,21 @@ const schema = defineSchema({
     .index("by_user_hash", ["userId", "requestHash"])
     .index("by_user_receivedAt", ["userId", "receivedAt"]),
 
+  // ── Sync delete log ─────────────────────────────────────────────────────
+  // Records every hard-delete performed by a user so other devices can be
+  // told to remove the same row. Unlike soft deletes, this keeps the main
+  // tables clean while still allowing deletes to propagate through the sync
+  // pull stream. Old deletions can be garbage-collected once all devices have
+  // pulled past them.
+  sync_deletions: defineTable({
+    userId: v.id("users"),
+    tableName: v.string(),
+    recordId: v.string(),
+    deletedAt: v.number(),
+  })
+    .index("by_user_deletedAt", ["userId", "deletedAt"])
+    .index("by_record", ["tableName", "recordId"]),
+
   // ── Sync watermarks ───────────────────────────────────────────────────────
   // One small document per user that is bumped on every write to a synced
   // table. Clients subscribe reactively to this (and to the watermarks of

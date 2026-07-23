@@ -363,6 +363,18 @@ describe("watermark coverage", () => {
         resourceId: String(accountId),
         createdAt: now,
       },
+      user_preferences: {
+        userId,
+        key: "activeBudgetId",
+        value: String(budgetId),
+        updatedAt: now,
+      },
+      sync_deletions: {
+        userId,
+        tableName: "finance_transactions",
+        recordId: String(transactionId),
+        deletedAt: now,
+      },
     };
 
     for (const tableName of TABLES) {

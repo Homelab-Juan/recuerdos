@@ -9,7 +9,7 @@ import { enqueueWrite } from '@/lib/sync/queue'
 
 function drizzleRowToRoutine(row: typeof fitnessRoutines.$inferSelect): Routine {
   return {
-    id: (row.convexId ?? row.id) as RoutineId,
+    id: row.id as RoutineId,
     userId: row.userId as Routine['userId'],
     name: row.name,
     exercises: (row.exercises ?? []) as ExerciseRef[],
@@ -20,7 +20,7 @@ function drizzleRowToRoutine(row: typeof fitnessRoutines.$inferSelect): Routine 
 
 function exerciseRowToRef(row: typeof fitnessExercises.$inferSelect): ExerciseRef {
   return {
-    exerciseId: (row.convexId ?? row.id) as ExerciseId,
+    exerciseId: row.id as ExerciseId,
     name: row.name,
     sets: row.sets,
     reps: row.reps,

@@ -26,6 +26,7 @@ export interface RemoteRecord {
   tableName: string
   recordId: string
   convexId: string
+  operation: 'insert' | 'update' | 'delete'
   payload: Record<string, unknown>
   serverTimestamp: number
 }

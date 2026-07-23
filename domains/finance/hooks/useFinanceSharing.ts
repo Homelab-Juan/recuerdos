@@ -68,6 +68,7 @@ export function useSharedAccounts() {
 }
 
 export function useGrantsForAccount(accountId: Id<'finance_accounts'>) {
+  const writeCount = useWriteCount()
   const [grants, setGrants] = useState<FinanceGrantListItem[]>([])
   const [isLoading, setIsLoading] = useState(false)
 
@@ -85,13 +86,14 @@ export function useGrantsForAccount(accountId: Id<'finance_accounts'>) {
       setGrants([])
       setIsLoading(false)
     })
-  }, [accountId])
+  }, [accountId, writeCount])
 
   return { grants, isLoading }
 }
 
 export function useMyIssuedGrants() {
   const userId = useCurrentUserId()
+  const writeCount = useWriteCount()
   const [grants, setGrants] = useState<FinanceGrantListItem[]>([])
   const [isLoading, setIsLoading] = useState(false)
 
@@ -109,7 +111,7 @@ export function useMyIssuedGrants() {
       setGrants([])
       setIsLoading(false)
     })
-  }, [userId])
+  }, [userId, writeCount])
 
   return { grants, isLoading }
 }
@@ -138,6 +140,7 @@ export function useEntityVisibility(
   entityId: string | undefined,
   visible: boolean,
 ) {
+  const writeCount = useWriteCount()
   const [grants, setGrants] = useState<FinanceGrantListItem[]>([])
   const [isLoading, setIsLoading] = useState(false)
 
@@ -155,7 +158,7 @@ export function useEntityVisibility(
       setGrants([])
       setIsLoading(false)
     })
-  }, [entityType, entityId, visible])
+  }, [entityType, entityId, visible, writeCount])
 
   const friendVisibilityMap = useMemo(() => {
     const map: Record<string, FriendVisibilityInfo> = {}

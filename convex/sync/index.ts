@@ -17,6 +17,30 @@ function cleanPayload(payload: Record<string, unknown>, serverTs?: number): Reco
   return serverTs ? { ...clean, updatedAt: serverTs } : clean;
 }
 
+/**
+ * Remember a deletion so other clients can be told to remove the same row.
+ * We hard-delete the domain row but keep a small tombstone in sync_deletions.
+ * Old tombstones can be garbage-collected once all devices have pulled them.
+ */
+async function recordDeletion(
+  ctx: { db: any },
+  userId: Id<"users">,
+  tableName: string,
+  recordId: string,
+): Promise<void> {
+  const existing = await ctx.db
+    .query("sync_deletions")
+    .withIndex("by_record", (q: any) => q.eq("tableName", tableName).eq("recordId", recordId))
+    .first();
+  if (existing) return;
+  await ctx.db.insert("sync_deletions", {
+    userId,
+    tableName,
+    recordId,
+    deletedAt: Date.now(),
+  });
+}
+
 export const TABLE_MAP = {
   finance_transactions: "finance_transactions",
   finance_accounts: "finance_accounts",
@@ -44,6 +68,7 @@ export const TABLE_MAP = {
   finance_split_items: "finance_split_items",
   finance_notifications: "finance_notifications",
   share_grants: "share_grants",
+  sync_deletions: "sync_deletions",
 } as const;
 
 type TableName = keyof typeof TABLE_MAP;
@@ -75,6 +100,7 @@ export const TABLES: TableName[] = [
   "finance_split_items",
   "finance_notifications",
   "share_grants",
+  "sync_deletions",
 ];
 
 const syncChangeValidator = v.object({
@@ -146,7 +172,7 @@ export const applyChanges = mutation({
                 accountIdRemapped: realAccountId !== payload.accountId,
                 payloadKeys: Object.keys(payload as object),
               });
-              insertIdMap[recordId] = await ctx.db.insert("finance_transactions", patchedPayload);
+              insertIdMap[recordId] = await ctx.db.insert("finance_transactions", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "finance_transactions",
@@ -184,7 +210,7 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
-              insertIdMap[recordId] = await ctx.db.insert("finance_accounts", cleanPayload(payload as Record<string, unknown>) as any);
+              insertIdMap[recordId] = await ctx.db.insert("finance_accounts", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "finance_accounts",
@@ -244,7 +270,7 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
-              insertIdMap[recordId] = await ctx.db.insert("finance_categories", cleanPayload(payload as Record<string, unknown>) as any);
+              insertIdMap[recordId] = await ctx.db.insert("finance_categories", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "finance_categories",
@@ -282,7 +308,7 @@ export const applyChanges = mutation({
                 continue;
               }
               const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, exercises: _dropExercises1, ...cleanPayload1 } = payload as Record<string, unknown>;
-              insertIdMap[recordId] = await ctx.db.insert("fitness_routines", cleanPayload1 as any);
+              insertIdMap[recordId] = await ctx.db.insert("fitness_routines", { ...cleanPayload1, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "fitness_routines",
@@ -325,7 +351,7 @@ export const applyChanges = mutation({
                 continue;
               }
               const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, userId: _dropUserId1, ...cleanPayload1 } = payload as Record<string, unknown>;
-              insertIdMap[recordId] = await ctx.db.insert("fitness_exercises", cleanPayload1 as any);
+              insertIdMap[recordId] = await ctx.db.insert("fitness_exercises", { ...cleanPayload1, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "fitness_exercises",
@@ -376,7 +402,7 @@ export const applyChanges = mutation({
                 continue;
               }
               const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = payload as Record<string, unknown>;
-              insertIdMap[recordId] = await ctx.db.insert("fitness_calendar_assignments", cleanPayload1 as any);
+              insertIdMap[recordId] = await ctx.db.insert("fitness_calendar_assignments", { ...cleanPayload1, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "fitness_calendar_assignments",
@@ -415,7 +441,7 @@ export const applyChanges = mutation({
                 continue;
               }
               const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = payload as Record<string, unknown>;
-              insertIdMap[recordId] = await ctx.db.insert("fitness_workout_logs", cleanPayload1 as any);
+              insertIdMap[recordId] = await ctx.db.insert("fitness_workout_logs", { ...cleanPayload1, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "fitness_workout_logs",
@@ -454,7 +480,7 @@ export const applyChanges = mutation({
                 continue;
               }
               const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = payload as Record<string, unknown>;
-              insertIdMap[recordId] = await ctx.db.insert("fitness_exercise_notes", cleanPayload1 as any);
+              insertIdMap[recordId] = await ctx.db.insert("fitness_exercise_notes", { ...cleanPayload1, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "fitness_exercise_notes",
@@ -494,7 +520,7 @@ export const applyChanges = mutation({
               }
               // createdAt/updatedAt are required by schema — keep them on insert
               const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
-              insertIdMap[recordId] = await ctx.db.insert("fitness_workouts", cleanPayload as any);
+              insertIdMap[recordId] = await ctx.db.insert("fitness_workouts", { ...cleanPayload, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "fitness_workouts",
@@ -532,7 +558,7 @@ export const applyChanges = mutation({
               continue;
             }
             const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
-            insertIdMap[recordId] = await ctx.db.insert("health_trackers", cleanPayload as any);
+            insertIdMap[recordId] = await ctx.db.insert("health_trackers", { ...cleanPayload, updatedAt: Date.now() } as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "health_trackers",
@@ -572,7 +598,7 @@ export const applyChanges = mutation({
               }
               // createdAt/updatedAt are required by schema — keep them on insert
               const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
-              insertIdMap[recordId] = await ctx.db.insert("health_events", cleanPayload as any);
+              insertIdMap[recordId] = await ctx.db.insert("health_events", { ...cleanPayload, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "health_events",
@@ -612,7 +638,7 @@ export const applyChanges = mutation({
               }
               // createdAt/updatedAt are required by schema — keep them on insert
               const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
-              insertIdMap[recordId] = await ctx.db.insert("health_tracker_items", cleanPayload as any);
+              insertIdMap[recordId] = await ctx.db.insert("health_tracker_items", { ...cleanPayload, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "health_tracker_items",
@@ -650,7 +676,7 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-              insertIdMap[recordId] = await ctx.db.insert("finance_stores", cleanPayload(payload as Record<string, unknown>) as any);
+              insertIdMap[recordId] = await ctx.db.insert("finance_stores", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "finance_stores",
@@ -687,7 +713,7 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_recurring", cleanPayload(payload as Record<string, unknown>) as any);
+            insertIdMap[recordId] = await ctx.db.insert("finance_recurring", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_recurring",
@@ -724,7 +750,7 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_loans", cleanPayload(payload as Record<string, unknown>) as any);
+            insertIdMap[recordId] = await ctx.db.insert("finance_loans", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_loans",
@@ -761,7 +787,7 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_loan_rate_periods", cleanPayload(payload as Record<string, unknown>) as any);
+            insertIdMap[recordId] = await ctx.db.insert("finance_loan_rate_periods", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_loan_rate_periods",
@@ -798,7 +824,7 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_loan_amortization_events", cleanPayload(payload as Record<string, unknown>) as any);
+            insertIdMap[recordId] = await ctx.db.insert("finance_loan_amortization_events", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_loan_amortization_events",
@@ -835,7 +861,7 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-              insertIdMap[recordId] = await ctx.db.insert("finance_budgets", cleanPayload(payload as Record<string, unknown>) as any);
+              insertIdMap[recordId] = await ctx.db.insert("finance_budgets", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "finance_budgets",
@@ -872,7 +898,7 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_budget_rules", cleanPayload(payload as Record<string, unknown>) as any);
+            insertIdMap[recordId] = await ctx.db.insert("finance_budget_rules", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_budget_rules",
@@ -917,7 +943,7 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("user_preferences", cleanPayload(prefPayload) as any);
+            insertIdMap[recordId] = await ctx.db.insert("user_preferences", cleanPayload(prefPayload, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "user_preferences",
@@ -954,7 +980,7 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_goals", cleanPayload(payload as Record<string, unknown>) as any);
+            insertIdMap[recordId] = await ctx.db.insert("finance_goals", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_goals",
@@ -991,7 +1017,7 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_savings", cleanPayload(payload as Record<string, unknown>) as any);
+            insertIdMap[recordId] = await ctx.db.insert("finance_savings", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_savings",
@@ -1029,7 +1055,7 @@ export const applyChanges = mutation({
               continue;
             }
             const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
-            insertIdMap[recordId] = await ctx.db.insert("finance_split_items", insertData as any);
+            insertIdMap[recordId] = await ctx.db.insert("finance_split_items", { ...insertData, updatedAt: Date.now() } as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get("finance_split_items", recordId as Id<"finance_split_items">);
             if (!doc || doc.userId !== userId) {
@@ -1055,7 +1081,7 @@ export const applyChanges = mutation({
               continue;
             }
             const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
-            insertIdMap[recordId] = await ctx.db.insert("finance_notifications", insertData as any);
+            insertIdMap[recordId] = await ctx.db.insert("finance_notifications", { ...insertData, updatedAt: Date.now() } as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get("finance_notifications", recordId as Id<"finance_notifications">);
             if (!doc || doc.userId !== userId) {
@@ -1081,7 +1107,7 @@ export const applyChanges = mutation({
               continue;
             }
             const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, grantId: _dropGrantId, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
-            insertIdMap[recordId] = await ctx.db.insert("share_grants", insertData as any);
+            insertIdMap[recordId] = await ctx.db.insert("share_grants", { ...insertData, updatedAt: Date.now() } as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get("share_grants", recordId as Id<"share_grants">);
             if (!doc || doc.ownerId !== userId) {
@@ -1103,8 +1129,13 @@ export const applyChanges = mutation({
         // finance_monthly_summaries is computed server-side — client must NOT push
       }
 
+      if (operation === "delete") {
+        await recordDeletion(ctx, userId, tableName, recordId);
+      }
+
       accepted.push(recordId);
-      } catch {
+      } catch (err) {
+        console.error('[sync] applyChanges: error processing change', { tableName, operation, recordId, err });
         rejected.push(recordId);
       }
     }
@@ -1129,7 +1160,7 @@ export const applyChanges = mutation({
 // `timeField: "_creationTime"` — Convex auto-appends `_creationTime` to every index
 // so any user-scoped index supports `.gte("_creationTime", since)`.
 type SyncTableStrategy =
-  | { kind: "user"; index: string; field?: string; timeField: "updatedAt" | "_creationTime" }
+  | { kind: "user"; index: string; field?: string; timeField: "updatedAt" | "_creationTime" | "deletedAt" }
   | { kind: "via_routines"; timeField: "updatedAt" | "_creationTime" }
   | { kind: "via_loans"; childIndex: string; timeField: "updatedAt" | "_creationTime" };
 
@@ -1161,6 +1192,9 @@ const TABLE_SYNC_STRATEGY: Record<TableName, SyncTableStrategy> = {
   finance_notifications:      { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
   share_grants:               { kind: "user", index: "by_owner_updatedAt", field: "ownerId", timeField: "updatedAt" },
 
+  // ── Delete tombstones ─────────────────────────────────────────────
+  sync_deletions:             { kind: "user", index: "by_user_deletedAt", field: "userId", timeField: "deletedAt" },
+
   // ── Child tables (owned via parent) ──────────────────────────────
   fitness_exercises:           { kind: "via_routines", timeField: "updatedAt" },
   finance_loan_rate_periods:   { kind: "via_loans", childIndex: "by_loanId_updatedAt", timeField: "updatedAt" },
@@ -1171,6 +1205,7 @@ type SyncChangeRow = {
   tableName: string;
   recordId: string;
   convexId: string;
+  operation: "insert" | "update" | "delete";
   payload: Record<string, unknown>;
   serverTimestamp: number;
 };
@@ -1187,11 +1222,14 @@ function toSyncRow(
   now: number,
   extraPayload?: Record<string, unknown>,
 ): SyncChangeRow {
+  const isDeletion = tableName === "sync_deletions";
+  const targetId = isDeletion ? (doc.recordId as string) : doc._id;
   return {
-    tableName,
-    recordId: doc._id,
-    convexId: doc._id,
-    payload: { ...doc, ...extraPayload },
+    tableName: isDeletion ? (doc.tableName as string) : tableName,
+    recordId: targetId,
+    convexId: targetId,
+    operation: isDeletion ? "delete" : "insert",
+    payload: isDeletion ? {} : { ...doc, ...extraPayload },
     serverTimestamp: now,
   };
 }

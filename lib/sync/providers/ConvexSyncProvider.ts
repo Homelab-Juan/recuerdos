@@ -125,7 +125,7 @@ export class ConvexSyncProvider implements SyncProvider {
       changes.push({
         tableName: r.tableName,
         recordId: r.convexId,
-        operation: 'insert' as const,
+        operation: r.operation ?? 'insert',
         payload,
         clientId: '',
         clientTimestamp: r.serverTimestamp,

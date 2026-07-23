@@ -483,6 +483,14 @@ export class SyncEngine {
 
       const { table, idColumn } = mapping
       const convexId = change.recordId
+
+      // Handle delete operations first — hard deletes on the server must be
+      // propagated as local deletes on every pulling device.
+      if (change.operation === 'delete') {
+        await db.delete(table).where(eq((table as any).convexId, convexId))
+        continue
+      }
+
       const payload = { ...(change.payload as Record<string, unknown>) }
 
       // Strip system fields from the payload that we manage locally

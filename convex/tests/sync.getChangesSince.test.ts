@@ -257,4 +257,50 @@ describe("sync.getChangesSinceImpl", () => {
     expect(page.results).toEqual([]);
     expect(page.hasMore).toBe(false);
   });
+
+  it("derives serverTimestamp from the row's own updatedAt (app-wide)", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const updatedAt = Date.now();
+
+    const accountId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_accounts", {
+        userId,
+        name: "Timestamped",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: updatedAt,
+        updatedAt,
+      }),
+    );
+
+    const rows: Array<{ tableName: string; convexId: string; serverTimestamp: number }> = [];
+    let cursor: string | null = null;
+    let hasMore = true;
+    let guard = 0;
+    while (hasMore && guard++ < 20) {
+      const page: {
+        results: Array<{ tableName: string; convexId: string; serverTimestamp: number }>;
+        cursor: string | null;
+        hasMore: boolean;
+      } = await t
+        .withIdentity({ subject: userId })
+        .query(internal.sync.index.getChangesSinceImpl, {
+          since: 0,
+          cursor,
+          batchSize: 50,
+        });
+      rows.push(...page.results);
+      cursor = page.cursor;
+      hasMore = page.hasMore;
+    }
+
+    const row = rows.find(
+      (r) => r.tableName === "finance_accounts" && r.convexId === accountId,
+    );
+    expect(row).toBeDefined();
+    expect(row!.serverTimestamp).toBe(updatedAt);
+  });
 });

@@ -3,7 +3,7 @@
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
@@ -279,7 +279,7 @@ describe("applyChanges", () => {
           // Item 2: nonexistent update → rejected
           {
             tableName: "finance_accounts",
-            recordId: "nonexistent",
+            recordId: "k17ed979pchh074bpyya7rwpsh8199cb",
             operation: "update" as const,
             payload: { name: "Nope" },
             clientId: "c",
@@ -303,7 +303,7 @@ describe("applyChanges", () => {
       });
 
     expect(new Set(result.accepted)).toEqual(new Set(["item-1", "item-3"]));
-    expect(new Set(result.rejected)).toEqual(new Set(["item-0", "nonexistent"]));
+    expect(new Set(result.rejected)).toEqual(new Set(["item-0", "k17ed979pchh074bpyya7rwpsh8199cb"]));
   });
 
   it("accepts inserts for the three newly registered tables (P1)", async () => {
@@ -548,6 +548,76 @@ describe("applyChanges", () => {
       // succeeds — accepted will contain recordId.
       expect(result.accepted).toContain(recordId);
     });
+  });
+
+  it("sets updatedAt on fitness_exercises insert so the row is pullable", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const now = Date.now();
+
+    const routineId = await t.run(async (ctx) =>
+      ctx.db.insert("fitness_routines", { userId, name: "Test Routine" })
+    );
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.sync.index.applyChanges, {
+        changes: [
+          {
+            tableName: "fitness_exercises",
+            recordId: "ex-1",
+            operation: "insert" as const,
+            payload: {
+              routineId,
+              name: "Push Up",
+              sets: 3,
+              reps: 10,
+              order: 1,
+            },
+            clientId: "c",
+            clientTimestamp: now,
+          },
+        ],
+      });
+
+    expect(result.accepted).toEqual(["ex-1"]);
+
+    const exercise = await t.run(async (ctx) =>
+      ctx.db
+        .query("fitness_exercises")
+        .withIndex("by_routine_updatedAt", (q) => q.eq("routineId", routineId))
+        .unique(),
+    );
+    expect(exercise).toBeDefined();
+    expect(exercise!.updatedAt).toBeGreaterThan(0);
+
+    // Drain all pull pages — getChangesSinceImpl returns one table per page.
+    const seen: Array<{ tableName: string; convexId: string }> = [];
+    let cursor: string | null = null;
+    let hasMore = true;
+    let guard = 0;
+    while (hasMore && guard++ < 20) {
+      const page: {
+        results: Array<{ tableName: string; convexId: string; payload: any }>;
+        cursor: string | null;
+        hasMore: boolean;
+      } = await t
+        .withIdentity({ subject: userId })
+        .query(internal.sync.index.getChangesSinceImpl, {
+          since: 0,
+          cursor,
+          batchSize: 50,
+        });
+      seen.push(...page.results);
+      cursor = page.cursor;
+      hasMore = page.hasMore;
+    }
+    expect(
+      seen.some(
+        (r) =>
+          r.tableName === "fitness_exercises" && r.convexId === exercise!._id,
+      ),
+    ).toBe(true);
   });
 
   it("validates ownership on update/delete for share_grants", async () => {

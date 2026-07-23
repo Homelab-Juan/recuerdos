@@ -26,6 +26,10 @@ export function useRoutines() {
   const [selectedId, setSelectedId] = useState<RoutineId | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Local counter to force re-read of exercises after mutations.  Keeps the
+  // list in sync even if the global writeCount should already trigger it;
+  // it is cheap insurance against any races in the write-counter plumbing.
+  const [exerciseRefreshKey, setExerciseRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -40,6 +44,10 @@ export function useRoutines() {
       setIsLoading(false);
     }
   }, [userId]);
+
+  const refreshExercises = useCallback(() => {
+    setExerciseRefreshKey((k) => k + 1);
+  }, []);
 
   useEffect(() => { load(); }, [load, refreshKey, writeCount]);
 
@@ -64,7 +72,7 @@ export function useRoutines() {
       if (!cancelled) setExercises(refs.map((ref) => exerciseRefToDomain(ref, selectedId)));
     });
     return () => { cancelled = true; };
-  }, [selectedId]);
+  }, [selectedId, refreshKey, writeCount, exerciseRefreshKey]);
 
   const handleCreate = useCallback(async (name: string) => {
     if (!userId) return;
@@ -97,7 +105,8 @@ export function useRoutines() {
       ...(values.notes.trim() ? { notes: values.notes.trim() } : {}),
     });
     await load();
-  }, [selectedId, userId, load]);
+    refreshExercises();
+  }, [selectedId, userId, load, refreshExercises]);
 
   const handleSaveEdit = useCallback(async (
     exerciseId: ExerciseId,
@@ -111,11 +120,15 @@ export function useRoutines() {
       notes: values.notes.trim(),
     });
     await load();
-  }, [load]);
+    refreshExercises();
+  }, [load, refreshExercises]);
 
   const handleDeleteExercise = useCallback((exercise: Exercise) => {
-    routineRepository.deleteExercise(exercise.id).then(() => load());
-  }, [load]);
+    routineRepository.deleteExercise(exercise.id).then(() => {
+      load();
+      refreshExercises();
+    });
+  }, [load, refreshExercises]);
 
   const handleReorder = useCallback((orderedKeys: string[]) => {
     routineRepository.reorderExercises(
@@ -123,8 +136,11 @@ export function useRoutines() {
         id: id as ExerciseId,
         order: index,
       })),
-    ).then(() => load());
-  }, [load]);
+    ).then(() => {
+      load();
+      refreshExercises();
+    });
+  }, [load, refreshExercises]);
 
   const commitRename = useCallback((name: string) => {
     const trimmed = name.trim();
