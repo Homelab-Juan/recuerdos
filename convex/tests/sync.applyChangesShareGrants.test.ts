@@ -45,7 +45,7 @@ describe("applyChanges share_grants watermark fanout", () => {
 
     // A pushes a share_grants insert via applyChanges
     const grantId = uuid();
-    await t.withIdentity({ subject: userA }).mutation(api["sync/index"].applyChanges, {
+    await t.withIdentity({ subject: userA }).mutation(api.sync.index.applyChanges, {
       changes: [{
         tableName: "share_grants",
         recordId: grantId,
@@ -95,7 +95,7 @@ describe("applyChanges share_grants watermark fanout", () => {
       .query(api.sync.watermark.watch, {});
 
     // A deletes the grant via applyChanges
-    await t.withIdentity({ subject: userA }).mutation(api["sync/index"].applyChanges, {
+    await t.withIdentity({ subject: userA }).mutation(api.sync.index.applyChanges, {
       changes: [{
         tableName: "share_grants",
         recordId: grantId,
@@ -136,7 +136,7 @@ describe("applyChanges share_grants watermark fanout", () => {
 
     // A shares with themselves (weird but shouldn't crash or double-bump)
     const grantId = uuid();
-    await t.withIdentity({ subject: userA }).mutation(api["sync/index"].applyChanges, {
+    await t.withIdentity({ subject: userA }).mutation(api.sync.index.applyChanges, {
       changes: [{
         tableName: "share_grants",
         recordId: grantId,
@@ -167,7 +167,7 @@ describe("applyChanges share_grants watermark fanout", () => {
     const userA = await t.run(async (ctx) => ctx.db.insert("users", {})) as Id<"users">;
     const userB = await t.run(async (ctx) => ctx.db.insert("users", {})) as Id<"users">;
 
-    const result = await t.withIdentity({ subject: userB }).mutation(api["sync/index"].applyChanges, {
+    const result = await t.withIdentity({ subject: userB }).mutation(api.sync.index.applyChanges, {
       changes: [{
         tableName: "share_grants",
         recordId: uuid(),
