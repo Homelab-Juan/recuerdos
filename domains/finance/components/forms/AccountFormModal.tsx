@@ -7,6 +7,7 @@ import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
 import { PickerField } from '@/shared/ui/components/sheets/PickerField';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import { TimePickerField } from '@/shared/ui/components/sheets/TimePickerField';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { Trash2 } from 'lucide-react-native';
 import React from 'react';
@@ -255,12 +256,10 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
 
           <SheetSection label={t('finance.closing_time')}>
             <FieldRow>
-              <Input
+              <TimePickerField
                 value={form.closingTime}
-                onChangeText={form.setClosingTime}
-                placeholder="23:59"
-                keyboardType="numbers-and-punctuation"
-                editable={!isReadOnly}
+                onChange={(val) => form.setClosingTime(val)}
+                disabled={isReadOnly}
               />
             </FieldRow>
           </SheetSection>
