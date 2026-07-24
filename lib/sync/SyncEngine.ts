@@ -187,10 +187,9 @@ export class SyncEngine {
     this.setSyncing(true)
     try {
       if (this.stopped) return
-      console.log('[sync-debug] sync: starting push')
       await this.push()
       if (this.stopped) return
-      console.log('[sync-debug] sync: push done, starting pull')
+      console.log('[sync-debug] sync: starting pull')
       await this.pull()
       console.log('[sync-debug] sync: pull done')
     } finally {
@@ -275,6 +274,8 @@ export class SyncEngine {
       .all()
 
     if (pending.length === 0) return
+
+    console.log('[sync-debug] sync: starting push', { count: pending.length })
 
     const changes: SyncChange[] = pending.map((row) => ({
       tableName: row.tableName,
@@ -386,6 +387,7 @@ export class SyncEngine {
         }
       }
     }
+    console.log('[sync-debug] sync: push done')
   }
 
   private async pull(): Promise<void> {
