@@ -20,6 +20,7 @@ import type { Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "../sync/watermark";
+import { bumpWatermarksForResource } from "./grants";
 import { ensureDayKey } from "../shared/dateUtils";
 import { planMonthlyContribution, type GoalInputs } from "./goalMath";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
@@ -128,6 +129,7 @@ export const createGoal = mutation({
       updatedAt: now,
     });
     await bumpWatermark(ctx, userId);
+    if (args.categoryId) await bumpWatermarksForResource(ctx, "category", args.categoryId);
     return { id };
   },
 });
@@ -189,6 +191,8 @@ export const updateGoal = mutation({
 
     await ctx.db.patch(args.goalId, patch);
     await bumpWatermark(ctx, goal.userId);
+    const updatedCatId = args.categoryId === null ? undefined : (args.categoryId ?? goal.categoryId);
+    if (updatedCatId) await bumpWatermarksForResource(ctx, "category", updatedCatId);
     return { ok: true };
   },
 });
@@ -215,6 +219,7 @@ export const archiveGoal = mutation({
       updatedAt: Date.now(),
     });
     await bumpWatermark(ctx, goal.userId);
+    if (goal.categoryId) await bumpWatermarksForResource(ctx, "category", goal.categoryId);
     return { ok: true };
   },
 });

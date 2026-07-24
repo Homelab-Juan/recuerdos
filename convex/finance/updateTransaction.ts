@@ -21,6 +21,7 @@ import {
     type FinanceTransactionData,
     type FinanceTransactionKind
 } from "./transactionHelpers";
+import { bumpWatermarksForResource } from "./grants";
 import { isValidHHMM } from "./validators";
 
 export const updateTransaction = mutation({
@@ -224,6 +225,7 @@ export const updateTransaction = mutation({
     });
 
     await bumpWatermark(ctx, transactionUserId);
+    await bumpWatermarksForResource(ctx, "account", next.accountId);
     return { ok: true };
   },
 });
@@ -279,6 +281,7 @@ export const deleteTransaction = mutation({
     );
 
     await bumpWatermark(ctx, tx.userId);
+    await bumpWatermarksForResource(ctx, "account", tx.accountId);
     return { ok: true };
   },
 });

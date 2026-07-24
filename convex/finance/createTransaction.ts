@@ -20,6 +20,7 @@ import {
     TRANSACTION_KIND_SET,
     validateParticipants
 } from "./transactionHelpers";
+import { bumpWatermarksForResource } from "./grants";
 import { isValidHHMM } from "./validators";
 
 export const createTransaction = mutation({
@@ -206,6 +207,7 @@ export const createTransaction = mutation({
 
     await ctx.db.patch(account._id, { updatedAt: now });
     await bumpWatermark(ctx, transactionUserId);
+    await bumpWatermarksForResource(ctx, "account", account._id);
     console.log(`LOG  [finance] createTransaction_ok ${JSON.stringify({ eventId, dayKey: args.dayKey, kind: args.kind, amount: args.amount, userId: transactionUserId })}`);
     return { id: eventId };
   },

@@ -8,6 +8,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "../sync/watermark";
+import { bumpWatermarksForResource } from "./grants";
 import { openBillingCycle } from "./cycleOpen";
 import { mutation } from "./functions";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
@@ -350,6 +351,7 @@ export const updateAccount = mutation({
     });
 
     await bumpWatermark(ctx, account.userId);
+    await bumpWatermarksForResource(ctx, "account", account._id);
     return { ok: true };
   },
 });
@@ -396,6 +398,7 @@ export const deleteAccount = mutation({
 
     await ctx.db.delete(account._id);
     await bumpWatermark(ctx, account.userId);
+    await bumpWatermarksForResource(ctx, "account", account._id);
 
     return { ok: true };
   },

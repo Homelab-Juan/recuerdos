@@ -59,6 +59,7 @@ import {
     requireAccessibleCategory,
 } from "./transactionHelpers";
 import { bumpWatermark } from "../sync/watermark";
+import { bumpWatermarksForResource } from "./grants";
 
 const MAX_SCOPED_QUERY_ROWS = 300;
 
@@ -752,6 +753,7 @@ export const createLoan = mutation({
     }
 
     await bumpWatermark(ctx, userId);
+    await bumpWatermarksForResource(ctx, "account", args.accountId);
     return { id: loanId, recurringId };
   },
 });
@@ -1070,6 +1072,10 @@ export const updateLoan = mutation({
     }
 
     await bumpWatermark(ctx, userId);
+    const targetAccountId = args.accountId ?? loan.accountId;
+    if (targetAccountId) {
+      await bumpWatermarksForResource(ctx, "account", targetAccountId);
+    }
     return { ok: true };
   },
 });
@@ -1130,6 +1136,9 @@ export const deleteLoan = mutation({
     await ctx.db.delete(loan._id);
 
     await bumpWatermark(ctx, userId);
+    if (loan.accountId) {
+      await bumpWatermarksForResource(ctx, "account", loan.accountId);
+    }
     return { ok: true };
   },
 });
@@ -1537,7 +1546,10 @@ export const applyRateReview = mutation({
     }
 
     await bumpWatermark(ctx, userId);
-    return { ok: true, newInstallment };
+    if (loan.accountId) {
+      await bumpWatermarksForResource(ctx, "account", loan.accountId);
+    }
+    return { ok: true };
   },
 });
 
@@ -1734,6 +1746,7 @@ export const recordAmortization = mutation({
     }
 
     await bumpWatermark(ctx, userId);
+    await bumpWatermarksForResource(ctx, "account", accountId);
     return {
       eventId,
       principalTransactionId: principalTxId,
@@ -1772,6 +1785,9 @@ export const setNextReviewDate = mutation({
       updatedAt: now,
     });
     await bumpWatermark(ctx, userId);
+    if (loan.accountId) {
+      await bumpWatermarksForResource(ctx, "account", loan.accountId);
+    }
     return { ok: true };
   },
 });

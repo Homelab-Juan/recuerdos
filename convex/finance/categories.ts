@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "../sync/watermark";
+import { bumpWatermarksForResource } from "./grants";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import { loadSharedCategorySnapshots, loadSharedFinanceSnapshots, type SharedFinanceSnapshot } from "./sharedAccess";
 import { requireAccessibleCategory } from "./transactionHelpers";
@@ -191,6 +192,7 @@ export const createCategory = mutation({
     });
 
     await bumpWatermark(ctx, userId);
+    await bumpWatermarksForResource(ctx, "category", id);
     return { id };
   },
 });
@@ -236,6 +238,7 @@ export const updateCategory = mutation({
     });
 
     await bumpWatermark(ctx, category.userId);
+    await bumpWatermarksForResource(ctx, "category", category._id);
     return { ok: true };
   },
 });
@@ -263,6 +266,7 @@ export const deleteCategory = mutation({
 
     await ctx.db.delete(category._id);
     await bumpWatermark(ctx, category.userId);
+    await bumpWatermarksForResource(ctx, "category", category._id);
 
     return { ok: true };
   },

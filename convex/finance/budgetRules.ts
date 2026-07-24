@@ -20,6 +20,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "../sync/watermark";
+import { bumpWatermarksForResource } from "./grants";
 import { toDayKey } from "../shared/dateUtils";
 import { listGrantsForGrantee, listGrantsForResource } from "../shared/sharing/grants";
 import {
@@ -279,6 +280,7 @@ export const createBudgetRule = mutation({
       updatedAt: now,
     });
     await bumpWatermark(ctx, userId);
+    if (budgetId) await bumpWatermarksForResource(ctx, "budget", budgetId);
     return { id };
   },
 });
@@ -425,6 +427,7 @@ export const updateBudgetRule = mutation({
       updatedAt: Date.now(),
     });
     await bumpWatermark(ctx, rule.userId);
+    if (rule.budgetId) await bumpWatermarksForResource(ctx, "budget", rule.budgetId);
     return { ok: true };
   },
 });
@@ -455,6 +458,7 @@ export const archiveBudgetRule = mutation({
     void canWriteArchive;
     await ctx.db.delete(args.ruleId);
     await bumpWatermark(ctx, rule.userId);
+    if (rule.budgetId) await bumpWatermarksForResource(ctx, "budget", rule.budgetId);
     return { ok: true };
   },
 });
@@ -562,6 +566,7 @@ export const setBudgetForMonth = mutation({
         ...(existing.budgetId === undefined ? { budgetId } : {}),
       });
       await bumpWatermark(ctx, userId);
+      if (budgetId) await bumpWatermarksForResource(ctx, "budget", budgetId);
       return { ruleId: existing._id, created: false };
     }
 
@@ -578,6 +583,7 @@ export const setBudgetForMonth = mutation({
       updatedAt: now,
     });
     await bumpWatermark(ctx, userId);
+    if (budgetId) await bumpWatermarksForResource(ctx, "budget", budgetId);
     return { ruleId: newId, created: true };
   },
 });
@@ -783,6 +789,7 @@ export const archiveBudgetRuleFromMonth = mutation({
     // Hard-delete the original rule.
     await ctx.db.delete(args.ruleId);
     await bumpWatermark(ctx, rule.userId);
+    if (rule.budgetId) await bumpWatermarksForResource(ctx, "budget", rule.budgetId);
 
     return {
       ok: true,

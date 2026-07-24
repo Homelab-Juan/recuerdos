@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "../sync/watermark";
+import { bumpWatermarksForResource } from "./grants";
 import { toDayKey } from "../shared/dateUtils";
 import { expectedOccurrencesInMonth, getMonthlyAmount, type RecurringFrequency } from "./budgetMath";
 import { monthsInYear } from "./monthKeys";
@@ -390,6 +391,7 @@ export const createRecurring = mutation({
     });
 
     await bumpWatermark(ctx, userId);
+    await bumpWatermarksForResource(ctx, "account", args.accountId);
     return { id };
   },
 });
@@ -488,6 +490,7 @@ export const updateRecurring = mutation({
     });
 
     await bumpWatermark(ctx, recurring.userId);
+    await bumpWatermarksForResource(ctx, "account", (args.accountId ?? recurring.accountId));
     return { ok: true };
   },
 });
@@ -511,6 +514,7 @@ export const deleteRecurring = mutation({
 
     await ctx.db.delete(recurring._id);
     await bumpWatermark(ctx, recurring.userId);
+    await bumpWatermarksForResource(ctx, "account", recurring.accountId);
 
     return { ok: true };
   },

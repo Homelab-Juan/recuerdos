@@ -29,6 +29,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "../sync/watermark";
+import { bumpWatermarksForResource } from "./grants";
 import { listGrantsForGrantee } from "../shared/sharing/grants";
 import { FINANCE_DOMAIN } from "./access";
 import { assertUserCanWrite } from "./transactionHelpers";
@@ -264,6 +265,7 @@ export const createBudget = mutation({
       await ctx.db.patch(userId, { activeBudgetId: budgetId });
     }
     await bumpWatermark(ctx, userId);
+    await bumpWatermarksForResource(ctx, "budget", budgetId);
     return budgetId;
   },
 });
@@ -328,6 +330,7 @@ export const duplicateBudget = mutation({
     }
 
     await bumpWatermark(ctx, userId);
+    await bumpWatermarksForResource(ctx, "budget", newBudgetId);
     return newBudgetId;
   },
 });
@@ -365,6 +368,7 @@ export const updateBudget = mutation({
       updatedAt: Date.now(),
     });
     await bumpWatermark(ctx, budget.userId);
+    await bumpWatermarksForResource(ctx, "budget", budget._id);
   },
 });
 
@@ -412,6 +416,7 @@ export const archiveBudget = mutation({
     // Hard-delete the budget.
     await ctx.db.delete(args.budgetId);
     await bumpWatermark(ctx, budget.userId);
+    await bumpWatermarksForResource(ctx, "budget", budget._id);
   },
 });
 
@@ -610,5 +615,6 @@ export const syncBudgetWithRecurrings = mutation({
       }
     }
     await bumpWatermark(ctx, budget.userId);
+    await bumpWatermarksForResource(ctx, "budget", budget._id);
   },
 });

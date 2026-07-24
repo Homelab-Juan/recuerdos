@@ -332,6 +332,8 @@ Update these repositories to return **owned + shared** rows.
 
 ### Phase 6 — Watermark / realtime
 
+**Status: implemented.**
+
 1. **Initial grant creation:** In `convex/finance/grants.ts`, after `createShareGrant`, bump the **grantee's** watermark as well as the owner's:
    ```ts
    await bumpWatermark(ctx, ownerId);

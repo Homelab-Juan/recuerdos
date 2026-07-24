@@ -4,6 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { mutation, query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "../sync/watermark";
+import { bumpWatermarksForResource } from "./grants";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots, loadSharedStoreSnapshots } from "./sharedAccess";
 import { requireAccessibleStore } from "./transactionHelpers";
@@ -110,6 +111,7 @@ export const createStore = mutation({
     });
 
     await bumpWatermark(ctx, userId);
+    await bumpWatermarksForResource(ctx, "store", id);
     return { id };
   },
 });
@@ -129,6 +131,7 @@ export const updateStore = mutation({
     });
 
     await bumpWatermark(ctx, store.userId);
+    await bumpWatermarksForResource(ctx, "store", store._id);
     return { ok: true };
   },
 });
@@ -143,6 +146,7 @@ export const deleteStore = mutation({
 
     await ctx.db.delete(store._id);
     await bumpWatermark(ctx, store.userId);
+    await bumpWatermarksForResource(ctx, "store", store._id);
 
     return { ok: true };
   },

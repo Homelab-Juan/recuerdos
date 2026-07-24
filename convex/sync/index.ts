@@ -1305,7 +1305,7 @@ async function loadUserTableChanges(
   }
 
   if (strategy.kind === "via_grants") {
-    return await loadSharedFinanceEntities(ctx as QueryCtx, userId, tableName, since);
+    return await loadViaGrantsTableChanges(ctx as QueryCtx, userId, tableName, since);
   }
 
   if (strategy.kind === "owner_or_grantee") {
@@ -1344,6 +1344,52 @@ async function loadUserTableChanges(
     for (const child of children) {
       out.push(child);
     }
+  }
+  return out;
+}
+
+async function loadOwnedFinanceRows(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  tableName: TableName,
+  since: number,
+): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
+  const table = TABLE_MAP[tableName];
+  switch (tableName) {
+    case "finance_accounts":
+    case "finance_categories":
+    case "finance_stores":
+    case "finance_recurring":
+    case "finance_loans":
+      return await (ctx.db.query(table as any) as any)
+        .withIndex("by_userId_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
+        .collect();
+    case "finance_transactions":
+    case "finance_budgets":
+    case "finance_budget_rules":
+    case "finance_goals":
+      return await (ctx.db.query(table as any) as any)
+        .withIndex("by_user_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
+        .collect();
+    default:
+      return [];
+  }
+}
+
+async function loadViaGrantsTableChanges(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  tableName: TableName,
+  since: number,
+): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
+  const owned = await loadOwnedFinanceRows(ctx, userId, tableName, since);
+  const shared = await loadSharedFinanceEntities(ctx, userId, tableName, since);
+  const seen = new Set<string>();
+  const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
+  for (const row of [...owned, ...shared]) {
+    if (seen.has(row._id)) continue;
+    seen.add(row._id);
+    out.push(row);
   }
   return out;
 }
