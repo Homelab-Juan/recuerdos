@@ -675,12 +675,13 @@ async function getDashboardAsOf(
   const postDayMovements = new Map<Id<'finance_accounts'>, number>()
   for (const accountId of activeAccountIds) {
     let sum = 0
+    const acctType = accountTypeMap.get(accountId)
     for (const tx of postDayTxs) {
       if (tx.kind === 'transfer') {
         if (tx.accountId === accountId) sum -= tx.amount
         if (tx.toAccountId === accountId) sum += tx.amount
       } else if (tx.kind === 'initial_balance') {
-        if (tx.accountId === accountId) sum += tx.amount
+        if (tx.accountId === accountId) sum += (acctType === 'credit' ? -tx.amount : tx.amount)
       } else if (tx.kind === 'income') {
         if (tx.accountId === accountId) sum += tx.amount
       } else {

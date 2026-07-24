@@ -10,7 +10,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { FinanceDatePicker } from '../components';
 import { devFinanceLog } from '../devLog';
 import { useFinanceOverview, useOpenBillingCycles } from '../hooks';
-import { formatFinanceAmount } from '../utils';
+import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
 
 export function OverviewScreen() {
   const { colors } = useTheme();
@@ -83,7 +83,9 @@ export function OverviewScreen() {
               minimumFontScale={0.8}
               style={[styles.totalAmount, { color: colors.text }]}
             >
-              {formatFinanceAmount(netWorth)}
+              <Text style={{ color: netWorth < 0 ? colors.danger : colors.text }}>
+                {formatFinanceSignedAmount(netWorth)}
+              </Text>
             </Text>
           </View>
           <View style={styles.balanceGrid}>
@@ -91,7 +93,8 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="🏦" />}
               label={t('finance.balance_checking').toUpperCase()}
-              value={formatFinanceAmount(checkingBalance)}
+              value={formatFinanceSignedAmount(checkingBalance)}
+              valueColor={checkingBalance < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
@@ -102,7 +105,7 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="💵" />}
               label={t('finance.balance_checking_net').toUpperCase()}
-              value={formatFinanceAmount(availableAfterObligations)}
+              value={formatFinanceSignedAmount(availableAfterObligations)}
               valueColor={availableAfterObligations < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
@@ -114,7 +117,8 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="🐷" />}
               label={t('finance.balance_savings').toUpperCase()}
-              value={formatFinanceAmount(savingsBalance)}
+              value={formatFinanceSignedAmount(savingsBalance)}
+              valueColor={savingsBalance < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
               cardStyle={statCardStyle}
@@ -125,7 +129,8 @@ export function OverviewScreen() {
               density="compact"
               leading={<StatIcon emoji="📈" />}
               label={t('finance.balance_investments').toUpperCase()}
-              value={formatFinanceAmount(investmentBalance)}
+              value={formatFinanceSignedAmount(investmentBalance)}
+              valueColor={investmentBalance < 0 ? colors.danger : undefined}
               labelNumberOfLines={2}
               valueNumberOfLines={2}
               cardStyle={statCardStyle}

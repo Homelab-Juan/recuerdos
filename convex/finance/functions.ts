@@ -31,11 +31,12 @@ triggers.register("finance_transactions", async (ctx, change) => {
 
   // ── 1. Update finance_account_balances (existing behavior) ────────────
   for (const accountId of affectedAccountIds) {
+    const acctType = accountTypeMap.get(accountId);
     const before = oldDoc
-      ? movementForAccount(oldDoc.amount, oldDoc.kind, accountId, oldDoc.accountId, oldDoc.toAccountId)
+      ? movementForAccount(oldDoc.amount, oldDoc.kind, accountId, oldDoc.accountId, oldDoc.toAccountId, acctType)
       : 0;
     const after = newDoc
-      ? movementForAccount(newDoc.amount, newDoc.kind, accountId, newDoc.accountId, newDoc.toAccountId)
+      ? movementForAccount(newDoc.amount, newDoc.kind, accountId, newDoc.accountId, newDoc.toAccountId, acctType)
       : 0;
     const delta = after - before;
     if (delta === 0) continue;

@@ -238,7 +238,7 @@ export const createAccount = mutation({
       timezone: args.timezone,
     });
 
-    if (requestedInitialBalance !== 0 && args.type !== "credit") {
+    if (requestedInitialBalance !== 0) {
       await createInitialTransaction(ctx, userId, id, Math.abs(requestedInitialBalance));
     }
 

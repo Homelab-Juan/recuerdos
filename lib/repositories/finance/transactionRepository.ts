@@ -34,6 +34,7 @@ function movementForAccount(
   accountId: string,
   lineAccountId: string,
   toAccountId?: string,
+  accountType?: string,
 ): number {
   if (kind === 'transfer') {
     if (lineAccountId === accountId) return -amount
@@ -41,7 +42,11 @@ function movementForAccount(
     return 0
   }
   if (lineAccountId !== accountId) return 0
-  if (kind === 'initial_balance' || kind === 'income') return amount
+  if (kind === 'income') return amount
+  if (kind === 'initial_balance') {
+    if (accountType === 'credit') return -amount
+    return amount
+  }
   return -amount
 }
 
@@ -309,10 +314,11 @@ async function attachRunningBalances(
     if (row.toAccountId) accountIds.add(row.toAccountId)
   }
 
+  const accountTypeMap = new Map<string, string>()
   const balances = new Map<string, number>()
   for (const acctId of accountIds) {
     const account = await db
-      .select({ initialBalance: financeAccounts.initialBalance })
+      .select({ initialBalance: financeAccounts.initialBalance, type: financeAccounts.type })
       .from(financeAccounts)
       .where(eq(financeAccounts.convexId, acctId))
       .get()
@@ -324,6 +330,7 @@ async function attachRunningBalances(
     const initialBalance = account?.initialBalance ?? 0
     const movement = balRow?.movement ?? 0
     balances.set(acctId, initialBalance + movement)
+    if (account) accountTypeMap.set(acctId, account.type)
   }
 
   const newestOccurredAt = pageRows[0].occurredAt
@@ -350,6 +357,7 @@ async function attachRunningBalances(
         acctId,
         row.accountId,
         row.toAccountId ?? undefined,
+        accountTypeMap.get(acctId),
       )
       const current = balances.get(acctId) ?? 0
       balances.set(acctId, current - movement)
@@ -372,6 +380,7 @@ async function attachRunningBalances(
       acctId,
       row.accountId,
       row.toAccountId ?? undefined,
+      accountTypeMap.get(acctId),
     )
     running.set(acctId, bal - movement)
 
@@ -384,6 +393,7 @@ async function attachRunningBalances(
         destAcct,
         row.accountId,
         row.toAccountId,
+        accountTypeMap.get(destAcct),
       )
       running.set(destAcct, destBal - destMovement)
     }

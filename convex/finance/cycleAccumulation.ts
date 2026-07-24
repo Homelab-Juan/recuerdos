@@ -213,7 +213,8 @@ export async function applyTransactionToCreditCardCycle(
     && currentCycle.cycleEndDayKey !== undefined
     && isDayKeyInRange(tx.dayKey, currentCycle.cycleStartDayKey, currentCycle.cycleEndDayKey)
   ) {
-    if (tx.kind !== "expense") return;
+    const isValidKind = tx.kind === "expense" || tx.kind === "initial_balance";
+    if (!isValidKind) return;
     await ctx.db.patch(currentCycle._id, {
       amount: currentCycle.amount + sign * tx.amount,
       updatedAt: Date.now(),
@@ -228,7 +229,8 @@ export async function applyTransactionToCreditCardCycle(
     return;
   }
 
-  if (tx.kind !== "expense") return;
+  const isCycleKind = tx.kind === "expense" || tx.kind === "initial_balance";
+  if (!isCycleKind) return;
 
   // ── Branch (b): reopen a closed cycle for a late transaction ────────
   const closedCycle = await findClosedCycleContainingDayKey(ctx, tx.accountId, tx.dayKey);

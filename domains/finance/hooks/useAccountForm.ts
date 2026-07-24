@@ -191,7 +191,7 @@ export function useAccountForm(): UseAccountFormReturn {
   }, [editingAccountId, resetForm])
 
   const handleSubmit = useCallback(async () => {
-    const parsedBalance = type === 'credit' ? 0 : Number.parseFloat(initialBalance.replace(',', '.'))
+    const parsedBalance = Number.parseFloat(initialBalance.replace(',', '.'))
     const parsedCreditLimit = creditLimit ? Number.parseFloat(creditLimit.replace(',', '.')) : undefined
     const parsedPaymentDay = paymentDay ? Number.parseInt(paymentDay, 10) : undefined
     const parsedResetDay = resetDay ? Number.parseInt(resetDay, 10) : undefined

@@ -157,7 +157,7 @@ async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<W
   // The applyChanges mutation handles the UUID→Convex _id remapping
   // via insertIdMap when both are in the same push batch.
   const requestedInitialBalance = data.initialBalance ?? 0
-  if (requestedInitialBalance !== 0 && data.type !== 'credit') {
+  if (requestedInitialBalance !== 0) {
     const txId = generateId()
     const dayKey = new Date().toISOString().split('T')[0]
     const occurredAt = Math.max(

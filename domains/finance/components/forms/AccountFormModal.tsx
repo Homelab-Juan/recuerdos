@@ -76,7 +76,7 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
 
   const isReadOnly = form.isEditing && !form.isOwned;
   const isCredit = form.type === 'credit';
-  const showInitialBalance = !form.isEditing && !isCredit;
+  const showInitialBalance = !form.isEditing;
   const showDelete = form.isEditing && form.isOwned;
 
   const nonCreditAccounts = availableAccounts.filter((a) => a.type !== 'credit');
@@ -173,30 +173,30 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
           </SheetSection>
 
           <SheetSection label={t('finance.payment_day')}>
-            <FieldRow>
-              <Input
-                value={form.paymentDay}
-                onChangeText={form.setPaymentDay}
-                placeholder="1-31"
-                keyboardType="number-pad"
-                editable={!isReadOnly}
-              />
-              <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-                <Pressable
-                  onPress={() => form.setPaymentDay(form.paymentDay === '0' ? '' : '0')}
-                  style={{
-                    paddingHorizontal: 14,
-                    paddingVertical: 8,
-                    borderRadius: 20,
-                    borderWidth: 1.5,
-                    borderColor: form.paymentDay === '0' ? colors.primary : colors.border,
-                    backgroundColor: form.paymentDay === '0' ? colors.primarySoft : colors.card,
-                  }}
-                >
-                  <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.payment_day_last')}</Body>
-                </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  value={form.paymentDay}
+                  onChangeText={form.setPaymentDay}
+                  placeholder="1-31"
+                  keyboardType="number-pad"
+                  editable={!isReadOnly}
+                />
               </View>
-            </FieldRow>
+              <Pressable
+                onPress={() => form.setPaymentDay(form.paymentDay === '0' ? '' : '0')}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 20,
+                  borderWidth: 1.5,
+                  borderColor: form.paymentDay === '0' ? colors.primary : colors.border,
+                  backgroundColor: form.paymentDay === '0' ? colors.primarySoft : colors.card,
+                }}
+              >
+                <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.payment_day_last')}</Body>
+              </Pressable>
+            </View>
             {/*
              * Phase E: inline validation for the credit-account
              * form. The hook computes paymentDayError from the
@@ -220,30 +220,30 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
           </SheetSection>
 
           <SheetSection label={t('finance.reset_day')}>
-            <FieldRow>
-              <Input
-                value={form.resetDay}
-                onChangeText={form.setResetDay}
-                placeholder="1-31"
-                keyboardType="number-pad"
-                editable={!isReadOnly}
-              />
-              <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-                <Pressable
-                  onPress={() => form.setResetDay(form.resetDay === '0' ? '' : '0')}
-                  style={{
-                    paddingHorizontal: 14,
-                    paddingVertical: 8,
-                    borderRadius: 20,
-                    borderWidth: 1.5,
-                    borderColor: form.resetDay === '0' ? colors.primary : colors.border,
-                    backgroundColor: form.resetDay === '0' ? colors.primarySoft : colors.card,
-                  }}
-                >
-                  <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.reset_day_last')}</Body>
-                </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  value={form.resetDay}
+                  onChangeText={form.setResetDay}
+                  placeholder="1-31"
+                  keyboardType="number-pad"
+                  editable={!isReadOnly}
+                />
               </View>
-            </FieldRow>
+              <Pressable
+                onPress={() => form.setResetDay(form.resetDay === '0' ? '' : '0')}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 20,
+                  borderWidth: 1.5,
+                  borderColor: form.resetDay === '0' ? colors.primary : colors.border,
+                  backgroundColor: form.resetDay === '0' ? colors.primarySoft : colors.card,
+                }}
+              >
+                <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.reset_day_last')}</Body>
+              </Pressable>
+            </View>
           </SheetSection>
 
           <SheetSection label={t('finance.closing_time')}>
@@ -312,7 +312,7 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
       ) : null}
 
       {showInitialBalance ? (
-        <SheetSection label={t('finance.initial_balance')}>
+        <SheetSection label={isCredit ? t('finance.credit_outstanding_balance') : t('finance.initial_balance')}>
           <FinanceAmountField value={form.initialBalance} onChangeText={form.setInitialBalance} />
         </SheetSection>
       ) : null}

@@ -11,7 +11,11 @@ import type { getDb } from '@/lib/db/driver'
 type DrizzleDb = Awaited<ReturnType<typeof getDb>>
 type TriggerOperation = 'insert' | 'update' | 'delete'
 
-function computeBalanceDelta(kind: TransactionKind, amount: number): number {
+function computeBalanceDelta(kind: TransactionKind, amount: number, accountType?: string): number {
+  if (kind === 'initial_balance') {
+    if (accountType === 'credit') return -amount
+    return amount
+  }
   switch (kind) {
     case 'income':
       return amount
@@ -19,9 +23,8 @@ function computeBalanceDelta(kind: TransactionKind, amount: number): number {
       return -amount
     case 'transfer':
       return -amount
-    case 'initial_balance':
-      return amount
   }
+  return 0
 }
 
 async function applyBalanceDelta(
@@ -48,9 +51,10 @@ export function computeBalanceDeltas(
   operation: TriggerOperation,
   transaction: Transaction,
   previousTransaction?: Transaction,
+  accountType?: string,
 ): BalanceDelta[] {
   if (operation === 'insert') {
-    const delta = computeBalanceDelta(transaction.kind, transaction.amount)
+    const delta = computeBalanceDelta(transaction.kind, transaction.amount, accountType)
     const result: BalanceDelta[] = [{ accountId: transaction.accountId, delta }]
     if (transaction.toAccountId) {
       result.push({ accountId: transaction.toAccountId, delta: -delta })
@@ -62,8 +66,9 @@ export function computeBalanceDeltas(
     const oldDelta = computeBalanceDelta(
       previousTransaction.kind,
       previousTransaction.amount,
+      accountType,
     )
-    const newDelta = computeBalanceDelta(transaction.kind, transaction.amount)
+    const newDelta = computeBalanceDelta(transaction.kind, transaction.amount, accountType)
     const result: BalanceDelta[] = []
 
     if (previousTransaction.accountId === transaction.accountId) {
@@ -92,6 +97,7 @@ export function computeBalanceDeltas(
     const delta = computeBalanceDelta(
       previousTransaction.kind,
       previousTransaction.amount,
+      accountType,
     )
     const result: BalanceDelta[] = [
       { accountId: previousTransaction.accountId, delta: -delta },
@@ -111,7 +117,13 @@ async function updateAccountBalance(
   transaction: Transaction,
   previousTransaction?: Transaction,
 ): Promise<void> {
-  const deltas = computeBalanceDeltas(operation, transaction, previousTransaction)
+  const account = await db
+    .select({ type: financeAccounts.type })
+    .from(financeAccounts)
+    .where(eq(financeAccounts.convexId, transaction.accountId))
+    .get()
+  const accountType = account?.type
+  const deltas = computeBalanceDeltas(operation, transaction, previousTransaction, accountType)
   for (const { accountId, delta } of deltas) {
     await applyBalanceDelta(db, accountId, delta)
   }
@@ -144,10 +156,17 @@ function computeCategoryTotalsDelta(
 function computeAccountMovementsDelta(
   tx: Transaction,
   sign: 1 | -1,
+  creditAccountIds?: Set<string>,
 ): Record<string, { totalIn: number; totalOut: number }> {
   if (tx.excludeFromBudget) return {}
   const amount = sign * tx.amount
-  if (tx.kind === 'income' || tx.kind === 'initial_balance') {
+  if (tx.kind === 'income') {
+    return { [tx.accountId]: { totalIn: amount, totalOut: 0 } }
+  }
+  if (tx.kind === 'initial_balance') {
+    if (creditAccountIds?.has(tx.accountId)) {
+      return { [tx.accountId]: { totalIn: 0, totalOut: amount } }
+    }
     return { [tx.accountId]: { totalIn: amount, totalOut: 0 } }
   }
   if (tx.kind === 'expense') {
@@ -234,7 +253,7 @@ export function accumulateDelta(
     target.categoryTotals[catId] = (target.categoryTotals[catId] ?? 0) + d
   }
 
-  const accDelta = computeAccountMovementsDelta(source, sign)
+  const accDelta = computeAccountMovementsDelta(source, sign, creditAccountIds)
   for (const [accId, mov] of Object.entries(accDelta)) {
     const current = target.accountMovements[accId] ?? { totalIn: 0, totalOut: 0 }
     target.accountMovements[accId] = {
@@ -446,14 +465,21 @@ async function updateMonthlySummary(
 }
 
 export async function rebuildFinanceAccountBalances(db: DrizzleDb): Promise<void> {
-  const txs = await db
-    .select()
-    .from(financeTransactions)
-    .all()
+  const [txs, accounts] = await Promise.all([
+    db.select().from(financeTransactions).all(),
+    db.select({ convexId: financeAccounts.convexId, type: financeAccounts.type })
+      .from(financeAccounts).all(),
+  ])
+
+  const accountTypeMap = new Map<string, string>()
+  for (const acct of accounts) {
+    if (acct.convexId) accountTypeMap.set(acct.convexId, acct.type)
+  }
 
   const movements = new Map<string, number>()
   for (const tx of txs) {
-    const delta = computeBalanceDelta(tx.kind as TransactionKind, tx.amount)
+    const acctType = accountTypeMap.get(tx.accountId)
+    const delta = computeBalanceDelta(tx.kind as TransactionKind, tx.amount, acctType)
     const current = movements.get(tx.accountId) ?? 0
     movements.set(tx.accountId, current + delta)
   }

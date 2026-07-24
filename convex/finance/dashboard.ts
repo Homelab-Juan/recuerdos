@@ -127,6 +127,7 @@ export function applyTransactionToAccountBalance(
     amount: number;
   },
   accountId: Id<"finance_accounts">,
+  accountType?: "checking" | "savings" | "investment" | "credit",
 ): number {
   if (tx.kind === "transfer") {
     if (tx.accountId === accountId) return -tx.amount;
@@ -135,6 +136,7 @@ export function applyTransactionToAccountBalance(
   }
   if (tx.kind === "initial_balance") {
     if (tx.accountId !== accountId) return 0;
+    if (accountType === "credit") return -tx.amount;
     return tx.amount;
   }
   if (tx.accountId !== accountId) return 0;
@@ -149,6 +151,7 @@ export function buildMovementByAccount(
     toAccountId?: Id<"finance_accounts">;
     amount: number;
   }>,
+  accountTypeMap?: Map<Id<"finance_accounts">, "checking" | "savings" | "investment" | "credit">,
 ): Map<Id<"finance_accounts">, number> {
   const movement = new Map<Id<"finance_accounts">, number>();
   for (const tx of txs) {
@@ -159,7 +162,14 @@ export function buildMovementByAccount(
       }
       continue;
     }
-    const delta = tx.kind === "expense" ? -tx.amount : tx.amount;
+    let delta: number;
+    if (tx.kind === "initial_balance" && accountTypeMap?.get(tx.accountId) === "credit") {
+      delta = -tx.amount;
+    } else if (tx.kind === "expense") {
+      delta = -tx.amount;
+    } else {
+      delta = tx.amount;
+    }
     movement.set(tx.accountId, (movement.get(tx.accountId) ?? 0) + delta);
   }
   return movement;
@@ -616,6 +626,7 @@ function computePostDayAdjustments(
   allMonthTxs: Doc<"finance_transactions">[],
   dayKey: string,
   accountIds: Id<"finance_accounts">[],
+  accountTypeMap?: Map<Id<"finance_accounts">, "checking" | "savings" | "investment" | "credit">,
 ): {
   postDayTxs: Doc<"finance_transactions">[];
   postDayMovements: Map<Id<"finance_accounts">, number>;
@@ -629,7 +640,7 @@ function computePostDayAdjustments(
   for (const accountId of accountIds) {
     let sum = 0;
     for (const tx of postDayTxs) {
-      sum += applyTransactionToAccountBalance(tx, accountId);
+      sum += applyTransactionToAccountBalance(tx, accountId, accountTypeMap?.get(accountId));
     }
     if (sum !== 0) postDayMovements.set(accountId, sum);
   }
@@ -941,7 +952,7 @@ export const getFinanceDashboardAsOf = query({
     const activeAccountIds = entity.accountDocs.map((a) => a._id);
 
     // Build accountTypeMap for creditExpense computation
-    const accountTypeMap = new Map<Id<"finance_accounts">, string>();
+    const accountTypeMap = new Map<Id<"finance_accounts">, "checking" | "savings" | "investment" | "credit">();
     for (const a of entity.accountDocs) {
       accountTypeMap.set(a._id, a.type);
     }
@@ -1016,6 +1027,7 @@ export const getFinanceDashboardAsOf = query({
       allMonthTxs,
       args.dayKey,
       activeAccountIds,
+      accountTypeMap,
     );
 
     // Read current ledger and adjust for post-day

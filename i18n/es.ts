@@ -315,6 +315,7 @@ const es = {
     kind_investment: "Inversión",
     kind_initial_balance: "Saldo inicial",
     initial_balance: "Saldo inicial",
+    credit_outstanding_balance: "Deuda pendiente",
     to_account: "Cuenta destino",
     category: "Categoría",
     account_name: "Nombre de cuenta",

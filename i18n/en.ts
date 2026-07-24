@@ -315,6 +315,7 @@ const en = {
     kind_investment: "Investment",
     kind_initial_balance: "Initial balance",
     initial_balance: "Initial balance",
+    credit_outstanding_balance: "Outstanding balance",
     to_account: "To account",
     category: "Category",
     account_name: "Account name",

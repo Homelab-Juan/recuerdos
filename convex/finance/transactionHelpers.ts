@@ -33,6 +33,7 @@ export function movementForAccount(
   accountId: Id<"finance_accounts">,
   lineAccountId: Id<"finance_accounts">,
   toAccountId?: Id<"finance_accounts">,
+  accountType?: "checking" | "savings" | "investment" | "credit",
 ): number {
   if (kind === "transfer") {
     if (lineAccountId === accountId) return -amount;
@@ -40,7 +41,11 @@ export function movementForAccount(
     return 0;
   }
   if (lineAccountId !== accountId) return 0;
-  if (kind === "initial_balance" || kind === "income") return amount;
+  if (kind === "income") return amount;
+  if (kind === "initial_balance") {
+    if (accountType === "credit") return -amount;
+    return amount;
+  }
   return -amount; // expense
 }
 /**

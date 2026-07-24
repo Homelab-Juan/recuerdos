@@ -263,6 +263,7 @@ async function computeRunningBalances(
 
   // Fallback: compute currentBalance from the ledger for accounts absent from
   // the incoming map (sparse activity, newly created account, page 1, etc.).
+  const accountTypeMap = new Map<Id<"finance_accounts">, "checking" | "savings" | "investment" | "credit">();
   await Promise.all(
     toFetch.map(async (acctId) => {
       const [ledger, account] = await Promise.all([
@@ -275,8 +276,23 @@ async function computeRunningBalances(
       const initialBalance = account?.initialBalance ?? 0;
       const movement = ledger?.movement ?? 0;
       startBalance.set(acctId, initialBalance + movement);
+      if (account) accountTypeMap.set(acctId, account.type);
     }),
   );
+
+  // Load account types for accounts already in balanceBeforeMap.
+  const missingTypes: Id<"finance_accounts">[] = [];
+  for (const acctId of accountsInPage) {
+    if (!accountTypeMap.has(acctId)) missingTypes.push(acctId);
+  }
+  if (missingTypes.length > 0) {
+    await Promise.all(
+      missingTypes.map(async (acctId) => {
+        const account = await ctx.db.get(acctId);
+        if (account) accountTypeMap.set(acctId, account.type);
+      }),
+    );
+  }
 
   // Walk lines newest‑first, recording balanceAfter for each and decrementing.
   const running = new Map(startBalance);
@@ -297,6 +313,7 @@ async function computeRunningBalances(
       acctId,
       line.accountId,
       line.toAccountId,
+      accountTypeMap.get(acctId),
     );
     running.set(acctId, bal - movement);
 
@@ -309,6 +326,7 @@ async function computeRunningBalances(
         line.toAccountId,
         line.accountId,
         line.toAccountId,
+        accountTypeMap.get(line.toAccountId),
       );
       running.set(line.toAccountId, destBal - destMovement);
     }
