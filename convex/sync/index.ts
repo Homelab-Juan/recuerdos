@@ -129,6 +129,7 @@ export const applyChanges = mutation({
     const accepted: string[] = [];
     const rejected: string[] = [];
     const insertIdMap: Record<string, string> = {};
+    const granteeWatermarkIds = new Set<string>();
 
     // Sort changes so user_preferences are processed last, allowing other
     // inserts to populate insertIdMap first (needed for activeBudgetId resolution).
@@ -1157,6 +1158,9 @@ export const applyChanges = mutation({
             }
             const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, grantId: _dropGrantId, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
             insertIdMap[recordId] = await ctx.db.insert("share_grants", { ...insertData, updatedAt: Date.now() } as any);
+            if (payload.granteeId) {
+              granteeWatermarkIds.add(payload.granteeId as string);
+            }
           } else if (operation === "update") {
             const doc = await ctx.db.get("share_grants", recordId as Id<"share_grants">);
             if (!doc || doc.ownerId !== userId) {
@@ -1165,6 +1169,9 @@ export const applyChanges = mutation({
             }
             const { id: _dropId, convexId: _dropCid, updatedAt: _dropUpdated, syncedAt: _dropSynced, grantId: _dropGrantId, _id: _dropConvexId, _creationTime: _dropCreationTime, ...patchData } = payload as Record<string, unknown>;
             await ctx.db.patch("share_grants", recordId as Id<"share_grants">, { ...patchData, updatedAt: Date.now() });
+            if (doc.granteeId) {
+              granteeWatermarkIds.add(doc.granteeId);
+            }
           } else if (operation === "delete") {
             const doc = await ctx.db.get("share_grants", recordId as Id<"share_grants">);
             if (!doc || doc.ownerId !== userId) {
@@ -1172,6 +1179,11 @@ export const applyChanges = mutation({
               continue;
             }
             await ctx.db.delete("share_grants", recordId as Id<"share_grants">);
+            // Notify the grantee so their pull removes the stale local row.
+            if (doc.granteeId) {
+              await recordDeletion(ctx, doc.granteeId, "share_grants", recordId);
+              granteeWatermarkIds.add(doc.granteeId);
+            }
           }
           break;
         }
@@ -1192,6 +1204,15 @@ export const applyChanges = mutation({
     if (accepted.length > 0) {
       console.log('[sync] applyChanges: bumping watermark for', { userId, acceptedCount: accepted.length });
       await bumpWatermark(ctx, userId);
+      // Bump watermarks for share_grants grantees so their watch query fires
+      // and triggers a pull. Without this, the grantee only learns about new
+      // or revoked grants via Convex's cross-user subscription invalidation,
+      // which is unreliable for this specific table.
+      for (const granteeId of granteeWatermarkIds) {
+        if (granteeId !== userId) {
+          await bumpWatermark(ctx, granteeId as Id<"users">);
+        }
+      }
     }
 
     return { accepted, rejected, insertIdMap };
