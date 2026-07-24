@@ -5,7 +5,7 @@ import { internal } from "../_generated/api";
 import { action, internalQuery, mutation, type QueryCtx } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "./watermark";
-import { listGrantsForGrantee } from "../shared/sharing/grants";
+import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
 import { loadSharedFinanceSnapshots } from "../finance/sharedAccess";
 import { FINANCE_DOMAIN } from "../finance/access";
 import type { ScopeArgs } from "../finance/scope";
@@ -150,11 +150,15 @@ export const applyChanges = mutation({
         switch (tableName as TableName) {
           case "finance_transactions": {
             if (operation === "insert") {
-              // Resolve account ID (handle local UUID → Convex _id remapping)
+              // Resolve foreign-key IDs (handle local UUID → Convex _id remapping)
               const realAccountId =
                 payload.accountId && insertIdMap[payload.accountId as string]
                   ? insertIdMap[payload.accountId as string]
                   : payload.accountId;
+              const realCategoryId =
+                payload.categoryId && insertIdMap[payload.categoryId as string]
+                  ? insertIdMap[payload.categoryId as string]
+                  : payload.categoryId;
 
               // Ordered authorization:
               // 1. Load the account to determine its true owner.
@@ -203,13 +207,18 @@ export const applyChanges = mutation({
                 continue;
               }
 
-              const patchedPayload =
-                realAccountId !== payload.accountId
-                  ? { ...payload, accountId: realAccountId }
-                  : payload;
+              // Build patched payload with any resolved foreign-key IDs
+              const patchedPayload = { ...payload } as Record<string, unknown>;
+              if (realAccountId !== payload.accountId) {
+                patchedPayload.accountId = realAccountId;
+              }
+              if (realCategoryId !== payload.categoryId) {
+                patchedPayload.categoryId = realCategoryId;
+              }
               console.log('[sync-mutation] finance_transactions insert accepted', {
                 recordId,
                 accountIdRemapped: realAccountId !== payload.accountId,
+                categoryIdRemapped: realCategoryId !== payload.categoryId,
                 payloadKeys: Object.keys(payload as object),
               });
               insertIdMap[recordId] = await ctx.db.insert("finance_transactions", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
@@ -1402,6 +1411,12 @@ async function loadViaGrantsTableChanges(
  *   `by_accountId_updatedAt` index added in Phase 1).
  * - All other finance tables are derived from the shared snapshots produced by
  *   `loadSharedFinanceSnapshots` and filtered by `updatedAt`.
+ *
+ * Also handles the **owner-side cascade**: when the user owns accounts that
+ * have been shared with grantees, entities created by grantees on those
+ * accounts (e.g. categories, stores) must be synced back to the owner.
+ * Without this, the owner would never see categories a grantee created and
+ * used in transactions on the owner's account.
  */
 async function loadSharedFinanceEntities(
   ctx: QueryCtx,
@@ -1409,6 +1424,8 @@ async function loadSharedFinanceEntities(
   tableName: TableName,
   since: number,
 ): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
+  const MAX_ROWS = 300;
+
   if (tableName === "finance_accounts") {
     const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
     const out: Doc<"finance_accounts">[] = [];
@@ -1422,6 +1439,8 @@ async function loadSharedFinanceEntities(
     return out;
   }
 
+  const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
+
   if (tableName === "finance_transactions") {
     const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
     const accountIds: Id<"finance_accounts">[] = [];
@@ -1432,7 +1451,6 @@ async function loadSharedFinanceEntities(
         accountIds.push(account._id);
       }
     }
-    const out: Doc<"finance_transactions">[] = [];
     for (const accountId of accountIds) {
       const txs = await ctx.db
         .query("finance_transactions")
@@ -1445,7 +1463,6 @@ async function loadSharedFinanceEntities(
 
   const scopeArgs: ScopeArgs = { scope: "all" };
   const snapshots = await loadSharedFinanceSnapshots(ctx, userId, scopeArgs);
-  const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
 
   switch (tableName) {
     case "finance_categories":
@@ -1499,6 +1516,49 @@ async function loadSharedFinanceEntities(
       break;
     default:
       return [];
+  }
+
+  // ── Owner-side cascade: entities created by grantees on accounts the ──
+  //    user owns. The owner's own rows are loaded via `loadOwnedFinanceRows`;
+  //    the grantee-side entities via the snapshots above. But entities
+  //    created by a grantee on the owner's shared account (e.g. a category
+  //    used in a transaction) belong to the grantee, not the owner, so they
+  //    are missed by both paths. This cascade fills that gap.
+  const ownerGrants = await listGrantsByOwner(ctx, userId);
+  const accountGrants = ownerGrants.filter(
+    (g) => g.domain === FINANCE_DOMAIN && g.resourceType === "account",
+  );
+  if (accountGrants.length > 0 && (tableName === "finance_categories" || tableName === "finance_stores")) {
+    for (const grant of accountGrants) {
+      const account = await ctx.db.get(grant.resourceId as Id<"finance_accounts">);
+      if (!account || account.userId !== userId) continue;
+
+      const txs = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_account_day", (q) => q.eq("accountId", account._id))
+        .take(MAX_ROWS);
+
+      if (tableName === "finance_categories") {
+        const catIds = new Set<Id<"finance_categories">>();
+        for (const tx of txs) {
+          if (tx.categoryId) catIds.add(tx.categoryId);
+        }
+        for (const catId of catIds) {
+          const cat = await ctx.db.get(catId);
+          if (cat && cat.updatedAt >= since) out.push(cat);
+        }
+      } else {
+        // finance_stores
+        const storeIds = new Set<Id<"finance_stores">>();
+        for (const tx of txs) {
+          if (tx.storeId) storeIds.add(tx.storeId);
+        }
+        for (const storeId of storeIds) {
+          const store = await ctx.db.get(storeId);
+          if (store && store.updatedAt >= since) out.push(store);
+        }
+      }
+    }
   }
 
   return out;

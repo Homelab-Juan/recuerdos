@@ -1,4 +1,4 @@
-import { eq, and, desc, inArray, or, sql } from 'drizzle-orm'
+import { eq, and, desc, inArray, ne, or, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeCategories, financeTransactions } from '@/lib/db/schema'
 import type { Category } from '@/lib/types/finance'
@@ -6,7 +6,7 @@ import type { CategoryId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
-import { getVisibleAccountIds } from './grantRepository'
+import { getVisibleAccountIds, getVisibleCategoryIds } from './grantRepository'
 
 function drizzleRowToCategory(row: typeof financeCategories.$inferSelect): Category {
   return {
@@ -26,23 +26,36 @@ function drizzleRowToCategory(row: typeof financeCategories.$inferSelect): Categ
 
 async function list(userId: string): Promise<Category[]> {
   const db = await getDb()
-  const sharedIds = await getVisibleAccountIds(userId)
+  const sharedAccountIds = await getVisibleAccountIds(userId)
+  const sharedCategoryGrantIds = await getVisibleCategoryIds(userId)
 
-  const sharedCatIds = sharedIds.length > 0
+  const sharedCatIds = sharedAccountIds.length > 0
     ? await db
         .select()
         .from(financeTransactions)
         .where(
           and(
-            inArray(financeTransactions.accountId, sharedIds),
+            inArray(financeTransactions.accountId, sharedAccountIds),
             sql`${financeTransactions.categoryId} IS NOT NULL`,
           ),
         )
         .then(rows => [...new Set(rows.map(r => r.categoryId).filter(Boolean))] as string[])
     : []
 
-  const catCondition = sharedCatIds.length > 0
-    ? or(eq(financeCategories.userId, userId), inArray(financeCategories.convexId, sharedCatIds))!
+  const allSharedCatIds = [...sharedCatIds, ...sharedCategoryGrantIds]
+  const hasSharedCats = allSharedCatIds.length > 0
+
+  const catCondition = hasSharedCats
+    ? or(
+        eq(financeCategories.userId, userId),
+        inArray(financeCategories.convexId, allSharedCatIds),
+        // Categories synced via cascade (owned by another user, synced via
+        // account share) that haven't been materialized in a local transaction
+        // yet. Without this, the owner would never see a grantee's category
+        // used on a shared account until a transaction referencing it exists
+        // locally.
+        and(ne(financeCategories.userId, userId), sql`${financeCategories.convexId} IS NOT NULL`),
+      )!
     : eq(financeCategories.userId, userId)
 
   const rows = await db

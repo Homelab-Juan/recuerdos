@@ -6,7 +6,7 @@ import type { StoreId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
-import { getVisibleAccountIds } from './grantRepository'
+import { getVisibleAccountIds, getVisibleStoreIds } from './grantRepository'
 
 function drizzleRowToStore(row: typeof financeStores.$inferSelect): Store {
   return {
@@ -20,23 +20,27 @@ function drizzleRowToStore(row: typeof financeStores.$inferSelect): Store {
 
 async function list(userId: string): Promise<Store[]> {
   const db = await getDb()
-  const sharedIds = await getVisibleAccountIds(userId)
+  const sharedAccountIds = await getVisibleAccountIds(userId)
+  const sharedStoreGrantIds = await getVisibleStoreIds(userId)
 
-  const sharedStoreIds = sharedIds.length > 0
+  const sharedStoreIds = sharedAccountIds.length > 0
     ? await db
         .select()
         .from(financeTransactions)
         .where(
           and(
-            inArray(financeTransactions.accountId, sharedIds),
+            inArray(financeTransactions.accountId, sharedAccountIds),
             sql`${financeTransactions.storeId} IS NOT NULL`,
           ),
         )
         .then(rows => [...new Set(rows.map(r => r.storeId).filter(Boolean))] as string[])
     : []
 
-  const storeCondition = sharedStoreIds.length > 0
-    ? or(eq(financeStores.userId, userId), inArray(financeStores.convexId, sharedStoreIds))!
+  const allSharedStoreIds = [...sharedStoreIds, ...sharedStoreGrantIds]
+  const hasSharedStores = allSharedStoreIds.length > 0
+
+  const storeCondition = hasSharedStores
+    ? or(eq(financeStores.userId, userId), inArray(financeStores.convexId, allSharedStoreIds))!
     : eq(financeStores.userId, userId)
 
   const rows = await db

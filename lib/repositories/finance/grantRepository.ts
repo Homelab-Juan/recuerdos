@@ -165,4 +165,32 @@ export async function getVisibleAccountIds(userId: string): Promise<string[]> {
   return grants.map(g => g.resourceId).filter(Boolean)
 }
 
+export async function getVisibleCategoryIds(userId: string): Promise<string[]> {
+  const db = await getDb()
+  const grants = await db
+    .select()
+    .from(shareGrants)
+    .where(
+      and(
+        eq(shareGrants.granteeId, userId),
+        eq(shareGrants.resourceType, 'category'),
+      ),
+    )
+  return grants.map(g => g.resourceId).filter(Boolean)
+}
+
+export async function getVisibleStoreIds(userId: string): Promise<string[]> {
+  const db = await getDb()
+  const grants = await db
+    .select()
+    .from(shareGrants)
+    .where(
+      and(
+        eq(shareGrants.granteeId, userId),
+        eq(shareGrants.resourceType, 'store'),
+      ),
+    )
+  return grants.map(g => g.resourceId).filter(Boolean)
+}
+
 export const grantRepository = { listGrantsForEntity, listMyGrants, listByGrantee, createGrant, revokeGrant }
