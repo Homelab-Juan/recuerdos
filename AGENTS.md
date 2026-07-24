@@ -487,7 +487,17 @@ Even for tasks not directly about sync, two rules prevent subtle breakage:
    patch/delete, so pulls after the first insert miss subsequent modifications.
     Run `bash scripts/check-sync-strategy-creationtime.sh` to validate.
 
-3. **Backfill `updatedAt` for existing docs after schema change.**
+3. **Include direct resource-type grants in `list(userId)` queries.**
+   When `list(userId)` in a finance repository derives "visible shared" entities
+   from `share_grants`, it must account for grants where the resource type
+   matches the entity type directly (e.g. `resourceType: "category"` for
+   categories, `resourceType: "store"` for stores), not only those inferred
+   from account-level grants. Add a `getVisible<Type>Ids` helper to
+   `grantRepository.ts` (mirroring `getVisibleAccountIds`) and union its
+   result with any account-derived IDs. See `categoryRepository.list()` and
+   `storeRepository.list()` for the canonical pattern.
+
+4. **Backfill `updatedAt` for existing docs after schema change.**
    When adding `updatedAt` to a table that already has data, existing docs won't
    have it set, and the sync pull's `.gte("updatedAt", since)` won't find them.
    Run the migration backfill to set `updatedAt = _creationTime`:
