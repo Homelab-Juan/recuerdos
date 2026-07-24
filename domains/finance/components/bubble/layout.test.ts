@@ -16,6 +16,7 @@ function makeNode(args: {
   R?: number;
   color?: string;
   hasChildren?: boolean;
+  pillar?: 'income' | 'expense' | 'savings' | 'investment';
   isPinned?: boolean;
   pinnedSlot?: 'investment' | 'savings';
 }): BubbleNode {
@@ -26,6 +27,7 @@ function makeNode(args: {
     R: args.R ?? 0,
     color: args.color ?? '#a89c89',
     hasChildren: args.hasChildren ?? false,
+    pillar: args.pillar,
     ...(args.isPinned ? { isPinned: true } : {}),
     ...(args.pinnedSlot ? { pinnedSlot: args.pinnedSlot } : {}),
   };

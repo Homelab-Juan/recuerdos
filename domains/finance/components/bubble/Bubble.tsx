@@ -22,6 +22,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { t } from '@/i18n';
 import { formatFinanceAmount } from '../../utils';
+import { getContrastTextColor } from '@/shared/utils/colorUtils';
 import type { BubbleNode } from './layout';
 import { WaveFill } from './WaveFill';
 
@@ -133,6 +134,7 @@ export function Bubble({
     ? baseColor
     : lightenColor(baseColor, 0.45);
   const strokeColor = darkenColor(baseColor, 0.2);
+  const colorDeep = darkenColor(baseColor, 0.35);
   const textColor = isColorLight(softFillColor) ? '#3a3631' : '#FFFFFF';
 
   useEffect(() => {
@@ -246,10 +248,8 @@ export function Bubble({
 
   const isCenter = slot === 'center';
   const showLabels = !isFlat;
-  const nameFontSize = isCenter ? 13 : r > 50 ? 12 : r > 38 ? 10 : 9;
-  const subFontSize = isCenter ? 11 : r > 50 ? 10 : r > 38 ? 9 : 8;
-  const labelColor = isFlat ? '#fff' : textColor;
-
+  const nameFontSize = isCenter ? 14 : r > 50 ? 13 : r > 38 ? 11 : 10;
+  const subFontSize = isCenter ? 13 : r > 50 ? 12 : r > 38 ? 11 : 10;
   const displayName = (() => {
     const raw = node.name;
     if (raw.startsWith('finance.')) return t(raw as any);
@@ -268,7 +268,25 @@ export function Bubble({
   // the old guard `node.P > 0` short-circuited to ratio = 0. The
   // sign of P is conveyed by the accent color / icon, not by the
   // fill level.
-  const ratio = node.P !== 0 ? Math.abs(node.R) / Math.abs(node.P) : 0;
+  //
+  // When P=0 (no budget) but the category is an expense with
+  // realized transactions, force the overflow ratio so the
+  // bubble renders fully filled with the darker overflow color.
+  // Income categories with P=0 skip this — unbudgeted income is
+  // not an alert state.
+  const NO_BUDGET_OVERFLOW_RATIO = 2;
+  const ratio = node.P !== 0
+    ? Math.abs(node.R) / Math.abs(node.P)
+    : (node.pillar === 'expense' && node.R !== 0)
+      ? NO_BUDGET_OVERFLOW_RATIO
+      : 0;
+
+  const waveY = r * 2 * (1 - Math.min(Math.max(ratio, 0), 1));
+  const dominantBg = ratio >= 1 ? colorDeep : node.color;
+  const waveContrastFill = getContrastTextColor(dominantBg);
+  const nameColor = isFlat ? '#fff' : ((showLabels ? r - 12 : r) >= waveY ? waveContrastFill : textColor);
+  const line1Color = isFlat ? '#fff' : (r + 1 >= waveY ? waveContrastFill : textColor);
+  const line2Color = isFlat ? '#fff' : ((isCenter ? r + 14 : r + 13) >= waveY ? waveContrastFill : textColor);
 
   // Shared SVG content (outline + labels) used by both the wave
   // branch (rendered as children of `WaveFill`'s `<svg>`) and the
@@ -293,7 +311,7 @@ export function Bubble({
         alignmentBaseline="central"
         fontSize={nameFontSize}
         fontWeight="700"
-        fill={labelColor}
+        fill={nameColor}
       >
         {displayName.length > 12
           ? displayName.slice(0, 11) + '…'
@@ -308,7 +326,7 @@ export function Bubble({
             alignmentBaseline="central"
             fontSize={subFontSize}
             fontWeight="700"
-            fill={labelColor}
+            fill={line1Color}
             opacity={0.9}
           >
             {`${pLabel}: ${formatFinanceAmount(node.P)}`}
@@ -320,7 +338,7 @@ export function Bubble({
             alignmentBaseline="central"
             fontSize={subFontSize}
             fontWeight="700"
-            fill={labelColor}
+            fill={line2Color}
             opacity={0.9}
           >
             {`${rLabel}: ${formatFinanceAmount(node.R)}`}
@@ -336,7 +354,7 @@ export function Bubble({
             alignmentBaseline="central"
             fontSize={subFontSize}
             fontWeight="700"
-            fill={labelColor}
+            fill={line1Color}
             opacity={0.9}
           >
             {`${pLabel}: ${formatFinanceAmount(node.P)}`}
@@ -348,7 +366,7 @@ export function Bubble({
             alignmentBaseline="central"
             fontSize={subFontSize}
             fontWeight="700"
-            fill={labelColor}
+            fill={line2Color}
             opacity={0.9}
           >
             {`${rLabel}: ${formatFinanceAmount(node.R)}`}
@@ -377,7 +395,7 @@ export function Bubble({
                 size={r * 2}
                 ratio={ratio}
                 color={node.color}
-                colorDeep={darkenColor(node.color, 0.35)}
+                colorDeep={colorDeep}
               >
                 {bubbleContent}
               </WaveFill>

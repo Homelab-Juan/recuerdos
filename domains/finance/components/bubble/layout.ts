@@ -77,6 +77,9 @@ export type BubbleNode = {
   color: string;
   /** Whether this node has children (used for the tap behavior). */
   hasChildren: boolean;
+  /** Category pillar classification. Used by the ratio calculation
+   *  to scope no-budget overflow fill to expense categories only. */
+  pillar?: 'income' | 'expense' | 'savings' | 'investment';
   /** Whether this node is an anchored peer (Inversiones / Ahorros),
    *  which always gets a guaranteed slot in band1. */
   isPinned?: boolean;
@@ -658,7 +661,9 @@ export function treeNodeToBubble(
     name: node.name,
     // Display `P` is the raw planned amount — can be 0 for
     // budget-less categories with expenses. The wave fill's
-    // ratio formula handles `P=0` (ratio=0, no wave).
+    // ratio formula falls back to NO_BUDGET_OVERFLOW_RATIO for
+    // expense categories (P=0, R≠0), rendering a full overflow
+    // fill; other categories with P=0 show no wave.
     P: node.planned,
     R: node.realized,
     // The size map uses `sizeAmount` (max of P and |R|, floored
@@ -667,6 +672,7 @@ export function treeNodeToBubble(
     sizeAmount: Math.max(node.planned, Math.abs(node.realized), 1),
     color: node.color ?? '#a89c89',
     hasChildren: node.childIds.length > 0,
+    pillar: node.pillar,
     ...(isPinned ? { isPinned: true, pinnedSlot: isPinned.slot } : {}),
   };
 }

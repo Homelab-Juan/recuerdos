@@ -61,21 +61,21 @@ describe('Bubble — web label visibility (source contract)', () => {
     //    Anchor on the ternary with parens (unique to the return
     //    statement — the inline `showWave ? 'transparent' :` uses
     //    a string, not a paren).
-    const showWaveBranch = src.match(
-      /\{showWave \? \(([\s\S]*?)\)\s*:\s*\(/,
+    const fullTernary = src.match(
+      /\{showWave \? \(([\s\S]*?)\)\s*:\s*\(([\s\S]*?)\)\s*\}/,
     );
-    expect(showWaveBranch, 'showWave ternary not found').toBeTruthy();
-    expect(showWaveBranch![1]).toMatch(/<WaveFill[\s\S]*?\{bubbleContent\}[\s\S]*?<\/WaveFill>/);
+    expect(fullTernary, 'showWave ternary not found').toBeTruthy();
+
+    // (2) The showWave branch passes the fragment to WaveFill.
+    const showWaveBranchContent = fullTernary![1];
+    expect(showWaveBranchContent).toMatch(/<WaveFill[\s\S]*?\{bubbleContent\}[\s\S]*?<\/WaveFill>/);
     // The showWave branch must NOT close with </Svg> — that
     // would mean the labels are back in a sibling <Svg>.
-    expect(showWaveBranch![1]).not.toMatch(/<\/Svg>/);
+    expect(showWaveBranchContent).not.toMatch(/<\/Svg>/);
 
     // (3) The flat branch passes the fragment to a standalone Svg.
-    const flatBranch = src.match(
-      /\)\s*:\s*\(([\s\S]*?)\)\}/,
-    );
-    expect(flatBranch, 'flat ternary branch not found').toBeTruthy();
-    expect(flatBranch![1]).toMatch(/<Svg[\s\S]*?\{bubbleContent\}[\s\S]*?<\/Svg>/);
+    const flatBranchContent = fullTernary![2];
+    expect(flatBranchContent).toMatch(/<Svg[\s\S]*?\{bubbleContent\}[\s\S]*?<\/Svg>/);
   });
 
   it('keeps the flat (no-wave) branch rendering a self-contained <Svg>', () => {
@@ -87,6 +87,102 @@ describe('Bubble — web label visibility (source contract)', () => {
     expect(src).toMatch(
       /\)\s*:\s*\(\s*<Svg width=\{r \* 2\} height=\{r \* 2\}>/,
     );
+  });
+});
+
+describe('Bubble — no-budget overflow ratio (source contract)', () => {
+  // Regression guard: a category with no budget (P=0) but with expense
+  // transactions (R≠0) must render the overflow layer (ratio > 1).
+  // Income categories must NOT trigger this treatment.
+  //
+  // These tests assert the source structure that implements the rule.
+  // The constant and the conditional are tested separately from the
+  // WaveFill rendering to keep the diagnostic clear when they break.
+
+  it('defines NO_BUDGET_OVERFLOW_RATIO = 2 (forces full fill + overflow)', () => {
+    const src = fs.readFileSync(BUBBLE_FILE, 'utf-8');
+    expect(src).toMatch(/const NO_BUDGET_OVERFLOW_RATIO = 2;/);
+  });
+
+  it('computes normal ratio (|R|/|P|) when P !== 0', () => {
+    const src = fs.readFileSync(BUBBLE_FILE, 'utf-8');
+    expect(src).toMatch(
+      /const ratio = node\.P !== 0\s*\? Math\.abs\(node\.R\) \/ Math\.abs\(node\.P\)/,
+    );
+  });
+
+  it('falls back to NO_BUDGET_OVERFLOW_RATIO for expense categories with P=0, R≠0', () => {
+    const src = fs.readFileSync(BUBBLE_FILE, 'utf-8');
+    expect(src).toMatch(
+      /: \(node\.pillar === 'expense' && node\.R !== 0\)\s*\? NO_BUDGET_OVERFLOW_RATIO/,
+    );
+  });
+
+  it('falls back to 0 for income categories or categories with no activity (P=0, R=0)', () => {
+    const src = fs.readFileSync(BUBBLE_FILE, 'utf-8');
+    expect(src).toMatch(
+      /: \(node\.pillar === 'expense' && node\.R !== 0\)\s*\? NO_BUDGET_OVERFLOW_RATIO\s*: 0/,
+    );
+  });
+});
+
+describe('Bubble — wave-contrast text color (source contract)', () => {
+  const src = fs.readFileSync(BUBBLE_FILE, 'utf-8');
+
+  it('imports getContrastTextColor from shared colorUtils', () => {
+    expect(src).toMatch(
+      /import \{ getContrastTextColor \} from '@\/shared\/utils\/colorUtils';/,
+    );
+  });
+
+  it('computes waveY as the waterline in SVG coordinates', () => {
+    expect(src).toMatch(
+      /const waveY = r \* 2 \* \(1 - Math\.min\(Math\.max\(ratio, 0\), 1\)\);/,
+    );
+  });
+
+  it('computes dominantBg from colorDeep (overflow) or node.color', () => {
+    expect(src).toMatch(
+      /const dominantBg = ratio >= 1 \? colorDeep : node\.color;/,
+    );
+  });
+
+  it('defines nameColor per-element with waveY threshold', () => {
+    expect(src).toMatch(
+      /const nameColor = isFlat \? '#fff' : \(\(showLabels \? r - 12 : r\) >= waveY \? waveContrastFill : textColor\);/,
+    );
+  });
+
+  it('defines line1Color per-element with waveY threshold', () => {
+    expect(src).toMatch(
+      /const line1Color = isFlat \? '#fff' : \(r \+ 1 >= waveY \? waveContrastFill : textColor\);/,
+    );
+  });
+
+  it('defines line2Color per-element with waveY threshold (center = r+14, peer = r+13)', () => {
+    expect(src).toMatch(
+      /const line2Color = isFlat \? '#fff' : \(\(isCenter \? r \+ 14 : r \+ 13\) >= waveY \? waveContrastFill : textColor\);/,
+    );
+  });
+
+  it('uses nameColor for the name SvgText fill', () => {
+    expect(src).toMatch(/fill=\{nameColor\}\s*>\s*\{displayName\.length > 12/);
+  });
+
+  it('uses line1Color for the P SvgText fill', () => {
+    const peerMatch = src.match(
+      /\{showLabels && !isCenter \? \([\s\S]*?fill=\{line1Color\}[\s\S]*?\{`\$\{pLabel\}: \$\{formatFinanceAmount\(node\.P\)\}`/,
+    );
+    expect(peerMatch).toBeTruthy();
+    const centerMatch = src.match(
+      /\{showLabels && isCenter \? \([\s\S]*?fill=\{line1Color\}[\s\S]*?\{`\$\{pLabel\}: \$\{formatFinanceAmount\(node\.P\)\}`/,
+    );
+    expect(centerMatch).toBeTruthy();
+  });
+
+  it('uses line2Color for the R SvgText fill', () => {
+    expect(src).toMatch(/y=\{r \+ 13\}[\s\S]*?fill=\{line2Color\}/);
+    expect(src).toMatch(/y=\{r \+ 14\}[\s\S]*?fill=\{line2Color\}/);
   });
 });
 
