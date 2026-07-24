@@ -1,10 +1,14 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { action, internalQuery, mutation } from "../_generated/server";
+import { action, internalQuery, mutation, type QueryCtx } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "./watermark";
+import { listGrantsForGrantee } from "../shared/sharing/grants";
+import { loadSharedFinanceSnapshots } from "../finance/sharedAccess";
+import { FINANCE_DOMAIN } from "../finance/access";
+import type { ScopeArgs } from "../finance/scope";
 
 // Convex rejects null for optional fields (v.optional expects undefined, not null).
 // Strip both Drizzle-only meta fields AND null values so ctx.db.patch/insert passes
@@ -22,7 +26,7 @@ function cleanPayload(payload: Record<string, unknown>, serverTs?: number): Reco
  * We hard-delete the domain row but keep a small tombstone in sync_deletions.
  * Old tombstones can be garbage-collected once all devices have pulled them.
  */
-async function recordDeletion(
+export async function recordDeletion(
   ctx: { db: any },
   userId: Id<"users">,
   tableName: string,
@@ -1162,21 +1166,23 @@ export const applyChanges = mutation({
 type SyncTableStrategy =
   | { kind: "user"; index: string; field?: string; timeField: "updatedAt" | "_creationTime" | "deletedAt" }
   | { kind: "via_routines"; timeField: "updatedAt" | "_creationTime" }
-  | { kind: "via_loans"; childIndex: string; timeField: "updatedAt" | "_creationTime" };
+  | { kind: "via_loans"; childIndex: string; timeField: "updatedAt" | "_creationTime" }
+  | { kind: "via_grants" }
+  | { kind: "owner_or_grantee"; timeField: "updatedAt" | "_creationTime" };
 
 const TABLE_SYNC_STRATEGY: Record<TableName, SyncTableStrategy> = {
   // ── Tables with updatedAt → use by_*_updatedAt index ─────────────
-  finance_transactions:       { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
-  finance_accounts:           { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
-  finance_categories:         { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
-  finance_stores:             { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
-  finance_recurring:          { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
-  finance_loans:              { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  finance_transactions:       { kind: "via_grants" },
+  finance_accounts:           { kind: "via_grants" },
+  finance_categories:         { kind: "via_grants" },
+  finance_stores:             { kind: "via_grants" },
+  finance_recurring:          { kind: "via_grants" },
+  finance_loans:              { kind: "via_grants" },
   finance_savings:            { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
-  finance_budgets:            { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
-  finance_budget_rules:       { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  finance_budgets:            { kind: "via_grants" },
+  finance_budget_rules:       { kind: "via_grants" },
   user_preferences:           { kind: "user", index: "by_user_updatedAt", field: "userId", timeField: "updatedAt" },
-  finance_goals:              { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  finance_goals:              { kind: "via_grants" },
   finance_monthly_summaries:  { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
   fitness_workouts:           { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
   health_events:              { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
@@ -1190,7 +1196,7 @@ const TABLE_SYNC_STRATEGY: Record<TableName, SyncTableStrategy> = {
   health_trackers:            { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
   finance_split_items:        { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
   finance_notifications:      { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
-  share_grants:               { kind: "user", index: "by_owner_updatedAt", field: "ownerId", timeField: "updatedAt" },
+  share_grants:               { kind: "owner_or_grantee", timeField: "updatedAt" },
 
   // ── Delete tombstones ─────────────────────────────────────────────
   sync_deletions:             { kind: "user", index: "by_user_deletedAt", field: "userId", timeField: "deletedAt" },
@@ -1262,6 +1268,14 @@ async function loadUserTableChanges(
       .collect();
   }
 
+  if (strategy.kind === "via_grants") {
+    return await loadSharedFinanceEntities(ctx as QueryCtx, userId, tableName, since);
+  }
+
+  if (strategy.kind === "owner_or_grantee") {
+    return await loadOwnerOrGranteeChanges(ctx as QueryCtx, userId, since, strategy.timeField);
+  }
+
   if (strategy.kind === "via_routines") {
     const routines = await ctx.db
       .query("fitness_routines")
@@ -1295,6 +1309,153 @@ async function loadUserTableChanges(
       out.push(child);
     }
   }
+  return out;
+}
+
+/**
+ * Load finance rows that are visible to a grantee because another user shared
+ * a finance resource with them. Used for the `via_grants` sync strategy.
+ *
+ * - Accounts and transactions are loaded directly (transactions use the
+ *   `by_accountId_updatedAt` index added in Phase 1).
+ * - All other finance tables are derived from the shared snapshots produced by
+ *   `loadSharedFinanceSnapshots` and filtered by `updatedAt`.
+ */
+async function loadSharedFinanceEntities(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  tableName: TableName,
+  since: number,
+): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
+  if (tableName === "finance_accounts") {
+    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+    const out: Doc<"finance_accounts">[] = [];
+    for (const grant of grants) {
+      if (grant.resourceType !== "account") continue;
+      const account = await ctx.db.get(grant.resourceId as Id<"finance_accounts">);
+      if (account && account.userId === grant.ownerId && account.updatedAt >= since) {
+        out.push(account);
+      }
+    }
+    return out;
+  }
+
+  if (tableName === "finance_transactions") {
+    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+    const accountIds: Id<"finance_accounts">[] = [];
+    for (const grant of grants) {
+      if (grant.resourceType !== "account") continue;
+      const account = await ctx.db.get(grant.resourceId as Id<"finance_accounts">);
+      if (account && account.userId === grant.ownerId) {
+        accountIds.push(account._id);
+      }
+    }
+    const out: Doc<"finance_transactions">[] = [];
+    for (const accountId of accountIds) {
+      const txs = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_accountId_updatedAt", (q) => q.eq("accountId", accountId).gte("updatedAt", since))
+        .collect();
+      out.push(...txs);
+    }
+    return out;
+  }
+
+  const scopeArgs: ScopeArgs = { scope: "all" };
+  const snapshots = await loadSharedFinanceSnapshots(ctx, userId, scopeArgs);
+  const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
+
+  switch (tableName) {
+    case "finance_categories":
+      for (const snapshot of snapshots) {
+        for (const doc of snapshot.categories) {
+          if (doc.updatedAt >= since) out.push(doc);
+        }
+      }
+      break;
+    case "finance_stores":
+      for (const snapshot of snapshots) {
+        for (const doc of snapshot.stores) {
+          if (doc.updatedAt >= since) out.push(doc);
+        }
+      }
+      break;
+    case "finance_recurring":
+      for (const snapshot of snapshots) {
+        for (const doc of snapshot.recurring) {
+          if (doc.updatedAt >= since) out.push(doc);
+        }
+      }
+      break;
+    case "finance_loans":
+      for (const snapshot of snapshots) {
+        for (const doc of snapshot.loans) {
+          if (doc.updatedAt >= since) out.push(doc);
+        }
+      }
+      break;
+    case "finance_budgets":
+      for (const snapshot of snapshots) {
+        for (const doc of snapshot.budgets) {
+          if (doc.updatedAt >= since) out.push(doc);
+        }
+      }
+      break;
+    case "finance_budget_rules":
+      for (const snapshot of snapshots) {
+        for (const doc of snapshot.budgetRules) {
+          if (doc.updatedAt >= since) out.push(doc);
+        }
+      }
+      break;
+    case "finance_goals":
+      for (const snapshot of snapshots) {
+        for (const doc of snapshot.goals) {
+          if (doc.updatedAt >= since) out.push(doc);
+        }
+      }
+      break;
+    default:
+      return [];
+  }
+
+  return out;
+}
+
+/**
+ * Load `share_grants` rows where the caller is either the owner or the
+ * grantee. Both sides need the grant in their local database.
+ */
+async function loadOwnerOrGranteeChanges(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  since: number,
+  timeField: "updatedAt" | "_creationTime",
+): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
+  const [owned, granted] = await Promise.all([
+    ctx.db
+      .query("share_grants")
+      .withIndex("by_owner_updatedAt", (q) => q.eq("ownerId", userId).gte(timeField as any, since))
+      .collect(),
+    ctx.db
+      .query("share_grants")
+      .withIndex("by_grantee_updatedAt", (q) => q.eq("granteeId", userId).gte(timeField as any, since))
+      .collect(),
+  ]);
+
+  const seen = new Set<string>();
+  const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
+
+  for (const row of owned) {
+    seen.add(row._id);
+    out.push(row);
+  }
+  for (const row of granted) {
+    if (seen.has(row._id)) continue;
+    seen.add(row._id);
+    out.push(row);
+  }
+
   return out;
 }
 

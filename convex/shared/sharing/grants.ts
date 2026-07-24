@@ -113,6 +113,7 @@ export async function createGrant(
     resourceType: params.resource.resourceType,
     resourceId: params.resource.resourceId,
     createdAt: Date.now(),
+    updatedAt: Date.now(),
   });
   return { grantId, created: true };
 }

@@ -4,6 +4,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { bumpWatermark } from "../sync/watermark";
+import { recordDeletion } from "../sync";
 import {
     createGrant,
     deleteGrant,
@@ -147,6 +148,10 @@ export const revokeShareGrant = mutation({
       throw new ConvexError({ code: "no_access" });
     }
     await deleteGrant(ctx, args.grantId);
+    // Emit a sync_deletions tombstone for both sides of the grant so every
+    // device that synced the row can remove it locally.
+    await recordDeletion(ctx, grant.ownerId, "share_grants", grant._id);
+    await recordDeletion(ctx, grant.granteeId, "share_grants", grant._id);
     await bumpWatermark(ctx, grant.ownerId);
     return { revoked: true };
   },

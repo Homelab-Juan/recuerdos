@@ -193,6 +193,8 @@ The plan below is ordered so each step is testable before moving to the next. It
 
 ### Phase 2 — Server-side pull for grantee-visible data
 
+**Status: implemented.**
+
 1. In `convex/sync/index.ts`, introduce a new sync strategy kind, e.g. `kind: "via_grants"`, for finance tables that should be pulled based on what the user has been granted access to.
 2. Add a server helper `loadSharedFinanceEntities(ctx, userId, tableName, since)` that:
    - Reads `share_grants` where `granteeId = userId` and `domain = "finance"`.
