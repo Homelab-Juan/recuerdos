@@ -47,7 +47,7 @@ export function TransactionFab() {
   );
 
   const form = useTransactionForm(
-    accounts.map((a) => ({ id: a.id as unknown as Id<'finance_accounts'>, name: a.name })),
+    accounts.map((a) => ({ id: a.id as unknown as Id<'finance_accounts'>, name: a.name, userId: a.userId as unknown as Id<'users'> })),
     categoryTree,
     stores.map((s) => ({ id: s.id as unknown as Id<'finance_stores'>, name: s.name })),
   );

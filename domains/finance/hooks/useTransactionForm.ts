@@ -81,7 +81,7 @@ export type UseTransactionFormReturn = {
   parentCategories: ({ id: Id<'finance_categories'>; name: string; color?: string } & {
     depth: number
   })[]
-  accounts: { id: Id<'finance_accounts'>; name: string }[]
+  accounts: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'> }[]
   stores: { id: Id<'finance_stores'>; name: string }[]
 
   // Setters
@@ -111,7 +111,7 @@ export type UseTransactionFormReturn = {
 }
 
 export function useTransactionForm(
-  accounts: { id: Id<'finance_accounts'>; name: string }[],
+  accounts: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'> }[],
   parentCategories: ({ id: Id<'finance_categories'>; name: string; color?: string } & {
     depth: number
   })[],
@@ -316,9 +316,10 @@ export function useTransactionForm(
         devFinanceLog('form_update_ok', { ms: Date.now() - t0 })
         result = { id: formState.editingId }
       } else {
+        const transactionUserId = selectedAccount ? selectedAccount.userId : userId
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const createResult = await transactionRepository.create({
-          userId: userId as string,
+          userId: transactionUserId as string,
           accountId: formState.accountId,
           name: formState.name || undefined,
           amount,

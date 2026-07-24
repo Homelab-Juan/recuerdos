@@ -43,6 +43,7 @@ export type FinanceAccountType = 'checking' | 'savings' | 'investment' | 'credit
 
 export type FinanceAccount = {
   id: Id<'finance_accounts'>;
+  userId: Id<'users'>;
   name: string;
   type: FinanceAccountType;
   currency: string;

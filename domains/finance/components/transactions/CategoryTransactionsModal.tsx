@@ -39,7 +39,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   const isLoading = txLoading || categories === undefined || recurringStatus === undefined;
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
-  const accountList = useMemo(() => accounts.map((a) => ({ id: a.id, name: a.name })), [accounts]);
+  const accountList = useMemo(() => accounts.map((a) => ({ id: a.id, name: a.name, userId: a.userId })), [accounts]);
 
   const parentCategoriesForSelector = useMemo(
     () => flattenCategoryTree((categories ?? []) as any[]),

@@ -96,6 +96,7 @@ export type Category = {
 
 export type AccountRow = {
   id: AccountId;
+  userId: UserId;
   name: string;
   type: AccountType;
   currency: string;

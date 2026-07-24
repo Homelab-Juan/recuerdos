@@ -13,6 +13,7 @@ function toAccountRow(
   fields: {
     id: number | null
     convexId: string | null
+    userId: string
     name: string
     type: string
     currency: string
@@ -31,6 +32,7 @@ function toAccountRow(
   const id = (fields.convexId ?? String(fields.id)) as AccountId
   return {
     id,
+    userId: fields.userId as Account['userId'],
     name: fields.name,
     type: fields.type as AccountType,
     currency: fields.currency,
@@ -71,6 +73,7 @@ function drizzleRowToAccount(row: typeof financeAccounts.$inferSelect): Account 
 const accountColumns = {
   id: financeAccounts.id,
   convexId: financeAccounts.convexId,
+  userId: financeAccounts.userId,
   name: financeAccounts.name,
   type: financeAccounts.type,
   currency: financeAccounts.currency,
@@ -96,7 +99,7 @@ async function list(userId: string): Promise<AccountRow[]> {
     .where(eq(financeAccounts.userId, userId))
     .orderBy(desc(financeAccounts.createdAt))
 
-  return rows.map(row => toAccountRow(row, row.movement ?? 0))
+  return rows.map(row => toAccountRow(row as unknown as Parameters<typeof toAccountRow>[0], (row as unknown as { movement: number | null }).movement ?? 0))
 }
 
 async function getById(id: string): Promise<AccountRow | null> {
@@ -108,7 +111,7 @@ async function getById(id: string): Promise<AccountRow | null> {
     .where(eq(financeAccounts.convexId, id))
     .get()
 
-  return row ? toAccountRow(row, row.movement ?? 0) : null
+  return row ? toAccountRow(row as unknown as Parameters<typeof toAccountRow>[0], (row as unknown as { movement: number | null }).movement ?? 0) : null
 }
 
 async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<WriteResult<Account> & { id: string }> {
