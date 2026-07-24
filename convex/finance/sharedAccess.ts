@@ -143,28 +143,14 @@ async function buildAccountSnapshot(
   const snapshot = emptySnapshot(ownerId);
   snapshot.account = account;
 
-  // Transactions on the account — used only to derive the referenced
-  // categories/stores for display; the docs themselves are NOT surfaced
-  // (money flows through the unified account-id transaction loaders).
-  const txns = await ctx.db
-    .query("finance_transactions")
-    .withIndex("by_account_day", (q) => q.eq("accountId", account._id))
-    .take(MAX_ROWS);
-
-  const categoryIds = new Set<Id<"finance_categories">>();
-  const storeIds = new Set<Id<"finance_stores">>();
-  for (const tx of txns) {
-    if (tx.categoryId) categoryIds.add(tx.categoryId);
-    if (tx.storeId) storeIds.add(tx.storeId);
-  }
-
-  const [categories, stores, loans, recurring] = await Promise.all([
-    Promise.all(Array.from(categoryIds).map((id) => ctx.db.get(id))),
-    Promise.all(Array.from(storeIds).map((id) => ctx.db.get(id))),
+  const [txns, loans, recurring, { budgetRules, goals }] = await Promise.all([
+    ctx.db
+      .query("finance_transactions")
+      .withIndex("by_account_day", (q) => q.eq("accountId", account._id))
+      .take(MAX_ROWS),
     ctx.db
       .query("finance_loans")
-      .withIndex("by_accountId", (q) => q.eq("accountId", account._id),
-      )
+      .withIndex("by_accountId", (q) => q.eq("accountId", account._id))
       .take(MAX_ROWS),
     ctx.db
       .query("finance_recurring")
@@ -172,21 +158,39 @@ async function buildAccountSnapshot(
         q.eq("userId", account.userId).eq("accountId", account._id),
       )
       .take(MAX_ROWS),
+    loadAllRulesAndGoalsForOwner(ctx, account.userId),
+  ]);
+
+  const categoryIds = new Set<Id<"finance_categories">>();
+  const storeIds = new Set<Id<"finance_stores">>();
+
+  for (const tx of txns) {
+    if (tx.categoryId) categoryIds.add(tx.categoryId);
+    if (tx.storeId) storeIds.add(tx.storeId);
+  }
+  for (const r of recurring) {
+    if (r.categoryId) categoryIds.add(r.categoryId);
+  }
+  for (const rule of budgetRules) {
+    if (rule.categoryId) categoryIds.add(rule.categoryId);
+  }
+  for (const goal of goals) {
+    if (goal.categoryId) categoryIds.add(goal.categoryId);
+  }
+
+  const [categories, stores] = await Promise.all([
+    Promise.all(Array.from(categoryIds).map((id) => ctx.db.get(id))),
+    Promise.all(Array.from(storeIds).map((id) => ctx.db.get(id))),
   ]);
 
   snapshot.categories = categories.filter(
-    (c): c is Doc<"finance_categories"> => c !== null ,
+    (c): c is Doc<"finance_categories"> => c !== null,
   );
   snapshot.stores = stores.filter(
-    (s): s is Doc<"finance_stores"> => s !== null ,
+    (s): s is Doc<"finance_stores"> => s !== null,
   );
   snapshot.loans = loans;
   snapshot.recurring = recurring;
-
-  const { budgetRules, goals } = await loadAllRulesAndGoalsForOwner(
-    ctx,
-    account.userId,
-  );
   snapshot.budgetRules = budgetRules;
   snapshot.goals = goals;
 

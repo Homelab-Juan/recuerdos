@@ -727,23 +727,35 @@ async function loadMonthTransactions(
   const nextMonth =
     m === "12" ? `${Number(y) + 1}-01-01` : `${y}-${String(Number(m) + 1).padStart(2, "0")}-01`;
 
-  // Privacy: same scoping rule as `budgetTree.loadAllTransactions`
-  // (PR 6). The previous implementation took the full table and
-  // only filtered by dayKey, leaking other users' category IDs
-  // into the engine's per-category aggregate. Scoped to own +
-  // group + transactions on visible accounts.
-  const visibleAccountIds = await loadUserVisibleAccountIds(
-    ctx,
-    userId,
-  );
-  const visibleAccountSet = new Set(visibleAccountIds);
-  const all = await ctx.db.query("finance_transactions").take(MAX_SCAN);
-  const parents = all.filter(
-    (t: Doc<"finance_transactions">) =>
-      t.dayKey >= startKey &&
-      t.dayKey < nextMonth &&
-      (t.userId === userId || visibleAccountSet.has(t.accountId)),
-  );
+  const inRange = (q: any) => q.gte("dayKey", startKey).lt("dayKey", nextMonth);
+
+  // Load transactions via indexed queries so we don't miss shared-account
+  // transactions due to the MAX_SCAN cap on a full-table scan.
+  // Pattern mirrors budgetTree.ts loadTransactionsInRange:
+  //   1. owned transactions (by_user_day)
+  //   2. one query per visible shared account (by_account_day)
+  // Merge by _id to dedup (owned txs on owned accounts will appear in both).
+  const visibleAccountIds = await loadUserVisibleAccountIds(ctx, userId);
+
+  const queries: Promise<Doc<"finance_transactions">[]>[] = [
+    ctx.db
+      .query("finance_transactions")
+      .withIndex("by_user_day", (q: any) => inRange(q.eq("userId", userId)))
+      .take(MAX_SCAN),
+    ...visibleAccountIds.map((accountId: Id<"finance_accounts">) =>
+      ctx.db
+        .query("finance_transactions")
+        .withIndex("by_account_day", (q: any) => inRange(q.eq("accountId", accountId)))
+        .take(MAX_SCAN),
+    ),
+  ];
+
+  const results = await Promise.all(queries);
+  const byId = new Map<Id<"finance_transactions">, Doc<"finance_transactions">>();
+  for (const rows of results) {
+    for (const t of rows) byId.set(t._id, t);
+  }
+  const parents = Array.from(byId.values());
   if (parents.length === 0) return [];
   const itemsByParent = await batchLoadSplitItems(
     ctx,
@@ -755,12 +767,14 @@ async function loadMonthTransactions(
 async function loadAccounts(
   ctx: any,
   userId: Id<"users">,
-  scope: ScopeArgs,
+  _scope: ScopeArgs,
 ): Promise<Doc<"finance_accounts">[]> {
-  const all = await ctx.db.query("finance_accounts").take(MAX_SCAN);
-  return all.filter(
-    (a: Doc<"finance_accounts">) =>
-      a.userId === userId,
+  const visibleAccountIds = await loadUserVisibleAccountIds(ctx, userId);
+  const results = await Promise.all(
+    visibleAccountIds.map((id: Id<"finance_accounts">) => ctx.db.get(id)),
+  );
+  return results.filter(
+    (a: Doc<"finance_accounts"> | null): a is Doc<"finance_accounts"> => a !== null,
   );
 }
 

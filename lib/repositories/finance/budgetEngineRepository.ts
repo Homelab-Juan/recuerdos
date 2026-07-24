@@ -181,16 +181,47 @@ async function loadCategories(userId: string) {
 
 async function loadAccounts(userId: string) {
   const db = await getDb()
-  return await safeSelect(() =>
+  // Own accounts
+  const ownedAccounts = await safeSelect(() =>
     db
       .select()
       .from(financeAccounts)
+      .where(eq(financeAccounts.userId, userId)),
+  )
+
+  // Accounts the user can see as a grantee (account-type share grants)
+  const accountGrants = await safeSelect(() =>
+    db
+      .select()
+      .from(shareGrants)
       .where(
         and(
-          eq(financeAccounts.userId, userId),
+          eq(shareGrants.granteeId, userId),
+          eq(shareGrants.domain, 'finance'),
+          eq(shareGrants.resourceType, 'account'),
         ),
       ),
   )
+  if (accountGrants.length === 0) return ownedAccounts
+
+  const grantedAccountIds = accountGrants.map((g) => g.resourceId)
+  const grantedAccounts = await safeSelect(() =>
+    db
+      .select()
+      .from(financeAccounts)
+      .where(inArray(financeAccounts.convexId, grantedAccountIds)),
+  )
+
+  // Merge, dedup by id (seed seen from owned first)
+  const seen = new Set<number>(ownedAccounts.map((a) => a.id))
+  const all = [...ownedAccounts]
+  for (const a of grantedAccounts) {
+    if (!seen.has(a.id)) {
+      seen.add(a.id)
+      all.push(a)
+    }
+  }
+  return all
 }
 
 async function loadRecurring(userId: string) {
@@ -266,30 +297,47 @@ async function loadTransactionsInRange(
   categoryIdMap: Map<string, string>,
 ): Promise<ExpandedLine[]> {
   const db = await getDb()
-  const all = await db
-    .select()
-    .from(financeTransactions)
-    .where(
-      and(
-      eq(financeTransactions.userId, userId),
+  // Load all visible accounts (owned + granted) once — reused for both
+  // the account-ID set and the recurring loader below.
+  const visibleAccounts = await loadAccounts(userId)
+  const visibleAccountIds = new Set(visibleAccounts.map((a) => getAccountId(a)))
+
+  // Own transactions in range
+  const ownTxs = await safeSelect(() =>
+    db
+      .select()
+      .from(financeTransactions)
+      .where(
+        and(
+          eq(financeTransactions.userId, userId),
+        ),
       ),
-    )
-  const inRange = all.filter(
+  )
+  const inRange = ownTxs.filter(
     (t) => t.dayKey >= startDayKey && t.dayKey < endDayKeyExclusive,
   )
-  // Also load transactions on visible accounts (shared)
-  const accounts = await loadAccounts(userId)
-  const accountIds = new Set(accounts.map((a) => getAccountId(a)))
-  const sharedTxs = all.filter(
-    (t) => t.userId !== userId && accountIds.has(t.accountId),
+
+  // Transactions on shared accounts (different userId, but account is visible)
+  const allTxs = await safeSelect(() =>
+    db.select().from(financeTransactions),
   )
+  const sharedTxs = allTxs.filter(
+    (t) =>
+      t.userId !== userId &&
+      t.dayKey >= startDayKey &&
+      t.dayKey < endDayKeyExclusive &&
+      visibleAccountIds.has(t.accountId),
+  )
+
   const merged = [...inRange, ...sharedTxs]
   const seen = new Set<number>()
-  return merged.filter((t) => {
-    if (seen.has(t.id)) return false
-    seen.add(t.id)
-    return true
-  }).map((t) => txToExpandedLine(t, categoryIdMap))
+  return merged
+    .filter((t) => {
+      if (seen.has(t.id)) return false
+      seen.add(t.id)
+      return true
+    })
+    .map((t) => txToExpandedLine(t, categoryIdMap))
 }
 
 // ── Shared budget data (grantee-side) ────────────────────────────────────

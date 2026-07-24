@@ -404,6 +404,41 @@ export function buildPillarBubbleView(
     const id = (c.convexId as string) ?? (c.id as string) ?? (c._id as string)
     categoryById.set(id, c)
   }
+  for (const r of [...rules, ...sharedRulesToRender]) {
+    const cid = r.categoryId as string | undefined
+    if (cid && !categoryById.has(cid)) {
+      const rec = recurrings.find((rec) => rec.categoryId === cid)
+      const tx = monthTxs.find((t) => t.categoryId === cid)
+      const fallbackName = (r.name as string) || (rec?.name as string) || tx?.name || 'Sin categoría'
+      categoryById.set(cid, {
+        convexId: cid,
+        id: cid,
+        name: fallbackName,
+      })
+    }
+  }
+  for (const r of recurrings) {
+    const cid = r.categoryId as string | undefined
+    if (cid && !categoryById.has(cid)) {
+      const tx = monthTxs.find((t) => t.categoryId === cid)
+      const fallbackName = (r.name as string) || tx?.name || 'Sin categoría'
+      categoryById.set(cid, {
+        convexId: cid,
+        id: cid,
+        name: fallbackName,
+      })
+    }
+  }
+  for (const tx of monthTxs) {
+    const cid = tx.categoryId
+    if (cid && !categoryById.has(cid)) {
+      categoryById.set(cid, {
+        convexId: cid,
+        id: cid,
+        name: tx.name || 'Sin categoría',
+      })
+    }
+  }
 
   const goalById = new Map<string, Record<string, unknown>>()
   for (const g of goals) {
@@ -796,6 +831,41 @@ export function buildTreeForMonth(
   for (const c of data.sharedCategories) {
     const id = (c.convexId as string) ?? (c.id as string) ?? (c._id as string)
     categoryById.set(id, c)
+  }
+  for (const r of allRules) {
+    const cid = r.categoryId as string | undefined
+    if (cid && !categoryById.has(cid)) {
+      const rec = allRecurrings.find((rec) => rec.categoryId === cid)
+      const tx = transactions.find((t) => t.categoryId === cid)
+      const fallbackName = (r.name as string) || (rec?.name as string) || tx?.name || 'Sin categoría'
+      categoryById.set(cid, {
+        convexId: cid,
+        id: cid,
+        name: fallbackName,
+      })
+    }
+  }
+  for (const r of allRecurrings) {
+    const cid = r.categoryId as string | undefined
+    if (cid && !categoryById.has(cid)) {
+      const tx = transactions.find((t) => t.categoryId === cid)
+      const fallbackName = (r.name as string) || tx?.name || 'Sin categoría'
+      categoryById.set(cid, {
+        convexId: cid,
+        id: cid,
+        name: fallbackName,
+      })
+    }
+  }
+  for (const tx of transactions) {
+    const cid = tx.categoryId
+    if (cid && !categoryById.has(cid)) {
+      categoryById.set(cid, {
+        convexId: cid,
+        id: cid,
+        name: tx.name || 'Sin categoría',
+      })
+    }
   }
 
   const goalById = new Map<string, Record<string, unknown>>()

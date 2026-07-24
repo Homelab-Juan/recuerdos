@@ -117,6 +117,7 @@ async function createGrant(params: {
       domain: params.domain,
       resourceType: params.resourceType,
       resourceId: params.resourceId,
+      createdAt: now,
     },
   })
 

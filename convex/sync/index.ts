@@ -1451,7 +1451,7 @@ async function loadSharedFinanceEntities(
     case "finance_categories":
       for (const snapshot of snapshots) {
         for (const doc of snapshot.categories) {
-          if (doc.updatedAt >= since) out.push(doc);
+          out.push(doc);
         }
       }
       break;
