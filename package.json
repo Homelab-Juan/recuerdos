@@ -32,10 +32,10 @@
   "dependencies": {
     "@auth/core": "0.37.0",
     "@convex-dev/auth": "^0.0.90",
-    "@expo/ui": "^0.0.0",
     "@convex-dev/migrations": "^0.3.5",
+    "@expo/ui": "^0.0.0",
     "@expo/vector-icons": "^15.0.3",
-    "convex": "^1.40.0",
+    "convex": "^1.42.3",
     "convex-helpers": "^0.1.120",
     "drizzle-orm": "^0.45.2",
     "expo": "^57.0.0",
