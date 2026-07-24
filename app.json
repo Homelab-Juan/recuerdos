@@ -9,8 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.recuerdos.app",
-      "supportedOrientations": ["portrait", "landscape", "landscapeLeft", "landscapeRight"]
+      "bundleIdentifier": "com.recuerdos.app"
     },
     "android": {
       "package": "com.recuerdos.app",
@@ -20,8 +19,7 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false,
-      "screenOrientation": "default"
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "static",
