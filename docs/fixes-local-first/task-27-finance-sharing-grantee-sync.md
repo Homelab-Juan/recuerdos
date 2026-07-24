@@ -176,12 +176,20 @@ The plan below is ordered so each step is testable before moving to the next. It
 
 ### Phase 1 — Schema & indexes
 
+**Status: implemented.**
+
 1. **Add `by_grantee_updatedAt` index to `share_grants`** in `convex/schema.ts`:
    ```ts
    .index("by_grantee_updatedAt", ["granteeId", "updatedAt"])
    ```
-2. **Add `by_accountId_updatedAt` index to `finance_transactions`** (if not already present) so we can pull transactions by visible account IDs.
-3. Run `npx convex codegen` and `npx convex deploy` (dev) to apply schema changes.
+2. **Add `by_accountId_updatedAt` index to `finance_transactions`** so we can pull transactions by visible account IDs.
+3. Run `npx convex codegen` to regenerate the TypeScript API bindings.
+
+**Implementation notes:**
+- Added both indexes to `convex/schema.ts`.
+- `npx convex codegen` completed successfully.
+- `npx tsc --noEmit` still reports pre-existing TypeScript errors in repository files that were not touched by this phase (see Phase 0 baseline note); the schema change itself introduces no new errors.
+- Did **not** run `npx convex deploy`, because `npx convex deploy` targets production by default and `npx convex dev` is already running in the background and will auto-apply the schema change to the dev deployment.
 
 ### Phase 2 — Server-side pull for grantee-visible data
 

@@ -240,7 +240,8 @@ const schema = defineSchema({
       "resourceType",
       "resourceId",
     ])
-    .index("by_owner_updatedAt", ["ownerId", "updatedAt"]),
+    .index("by_owner_updatedAt", ["ownerId", "updatedAt"])
+    .index("by_grantee_updatedAt", ["granteeId", "updatedAt"]),
 
   fitness_routines: defineTable({
     userId: v.id("users"),
@@ -451,6 +452,7 @@ const schema = defineSchema({
     // catches transactions on shared (grantee) accounts owned by another
     // user, which no user index can reach.
     .index("by_account_day", ["accountId", "dayKey"])
+    .index("by_accountId_updatedAt", ["accountId", "updatedAt"])
     .index("by_recurringId", ["recurringId"])
     .index("by_recurringId_dayKey", ["recurringId", "dayKey"])
     // by_loanId / by_savingId: let the dashboard compute per-loan "paid" and
