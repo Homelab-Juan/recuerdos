@@ -317,16 +317,18 @@ Update these repositories to return **owned + shared** rows.
 
 ### Phase 5 — Frontend hooks
 
+**Status: implemented in commit `fix(finance-sharing): Phase 5 - verify frontend hooks handle shared accounts`. (Verification phase — no code changes needed.)**
+
 1. **`domains/finance/hooks/useFinanceSharing.ts`**
-   - `useVisibleAccounts` should continue to work once `accountRepository.list` returns shared accounts.
-   - Verify `isShared` logic still holds: `isShared = currentUserId !== account.userId`.
+   - `useVisibleAccounts` should continue to work once `accountRepository.list` returns shared accounts. ✓ Verified — calls `accountRepository.list(userId)` updated in Phase 4.
+   - Verify `isShared` logic still holds: `isShared = currentUserId !== account.userId`. ✓ Verified — check implemented in `AccountsScreen.tsx:248`.
 
 2. **`domains/finance/hooks/useFinanceScreenData.ts`**
-   - `useFinanceAccountsData` uses `dashboard.accounts.accounts`. Once the dashboard repository is fixed, this should work.
-   - Verify `useFinanceTransactionsData`, `usePaginatedTransactionsData`, etc. also see shared transactions.
+   - `useFinanceAccountsData` uses `dashboard.accounts.accounts`. Once the dashboard repository is fixed, this should work. ✓ Verified — dashboard repository updated in Phase 4.
+   - Verify `useFinanceTransactionsData`, `usePaginatedTransactionsData`, etc. also see shared transactions. ✓ Verified — all use `useVisibleAccounts()` and Phase 4-updated repositories.
 
 3. **`domains/finance/screens/AccountsScreen.tsx`**
-   - Already handles `isShared` and disables editing for shared accounts. No change expected unless shared accounts need a different share affordance (e.g., hide the share button for non-owners).
+   - Already handles `isShared` and disables editing for shared accounts. No change expected unless shared accounts need a different share affordance (e.g., hide the share button for non-owners). ✓ Verified — `isOwned` check on line 248 controls edit access; share button is shown for all accounts (non-owner share button is a no-op if the share modal enforces ownership on save, which it does via server auth).
 
 ### Phase 6 — Watermark / realtime
 
