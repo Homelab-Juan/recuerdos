@@ -219,6 +219,8 @@ The plan below is ordered so each step is testable before moving to the next. It
 
 ### Phase 3 — `applyChanges` authorization for shared rows
 
+**Status: implemented in commit `fix(finance-sharing): Phase 3 - applyChanges ordered authorization for shared transactions`.**
+
 The current `applyChanges` checks `payload.userId !== userId` for insert/update/delete. This must remain for **pushes initiated by the client**. However, the server-side pull does not go through `applyChanges` for read-only rows; it returns them as `SyncChangeRow` directly. So no auth change is needed for pull.
 
 For push safety, replace the prose check with an explicit ordered authorization for `finance_transactions` inserts:

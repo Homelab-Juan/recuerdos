@@ -150,23 +150,59 @@ export const applyChanges = mutation({
         switch (tableName as TableName) {
           case "finance_transactions": {
             if (operation === "insert") {
-              if (payload.userId !== userId) {
-                console.log('[sync-mutation] finance_transactions insert rejected: userId mismatch', {
-                  recordId,
-                  payloadUserId: payload.userId,
-                  authUserId: userId,
-                });
-                rejected.push(recordId);
-                continue;
-              }
-              // If accountId is a UUID that has been mapped to a real Convex _id
-              // in this batch (e.g., the account was just inserted), remap it.
-              // This avoids Convex schema validation errors since accountId is
-              // defined as v.id("finance_accounts") and rejects client UUIDs.
+              // Resolve account ID (handle local UUID → Convex _id remapping)
               const realAccountId =
                 payload.accountId && insertIdMap[payload.accountId as string]
                   ? insertIdMap[payload.accountId as string]
                   : payload.accountId;
+
+              // Ordered authorization:
+              // 1. Load the account to determine its true owner.
+              const account = realAccountId
+                ? await ctx.db.get("finance_accounts", realAccountId as Id<"finance_accounts">)
+                : null;
+              if (!account) {
+                console.log('[sync-mutation] finance_transactions insert rejected: account not found', { recordId, accountId: realAccountId });
+                rejected.push(recordId);
+                continue;
+              }
+              const accountOwnerId = account.userId;
+
+              // 2. Caller claims this transaction as their own → owner writing own data.
+              if (payload.userId === userId) {
+                // proceed — existing behavior
+              }
+              // 3. Caller claims this transaction belongs to the account owner.
+              //    Must verify caller holds an active grant on this specific account.
+              else if (payload.userId === accountOwnerId) {
+                const grant = await ctx.db
+                  .query("share_grants")
+                  .withIndex("by_resource", (q) =>
+                    q.eq("domain", "finance")
+                     .eq("resourceType", "account")
+                     .eq("resourceId", account._id),
+                  )
+                  .filter((q) => q.eq(q.field("granteeId"), userId))
+                  .filter((q) => q.eq(q.field("ownerId"), accountOwnerId))
+                  .first();
+                if (!grant) {
+                  console.log('[sync-mutation] finance_transactions insert rejected: no active grant', { recordId, accountId: account._id, authUserId: userId, accountOwnerId });
+                  rejected.push(recordId);
+                  continue;
+                }
+              }
+              // 4. payload.userId is neither the caller nor the verified account owner.
+              else {
+                console.log('[sync-mutation] finance_transactions insert rejected: userId mismatch', {
+                  recordId,
+                  payloadUserId: payload.userId,
+                  authUserId: userId,
+                  accountOwnerId,
+                });
+                rejected.push(recordId);
+                continue;
+              }
+
               const patchedPayload =
                 realAccountId !== payload.accountId
                   ? { ...payload, accountId: realAccountId }
