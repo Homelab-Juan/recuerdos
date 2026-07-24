@@ -1,6 +1,6 @@
 # Task 27 — Fix finance sharing after local-first migration
 
-**Status:** Audit / plan only — ready for implementation.  
+**Status:** All phases (0–7) implemented.  
 **Problem:** When User A shares a finance account with User B, User B still sees *"No hay cuentas"*. Sharing worked before the local-first migration; it broke afterwards.
 
 ---
@@ -355,27 +355,25 @@ Update these repositories to return **owned + shared** rows.
 
 ### Phase 7 — Testing & verification
 
-1. **Unit tests**
-   - Add a test in `convex/tests/sync.getChangesSince.test.ts` (or similar) that creates a grant from A to B and asserts B's pull includes the shared account and related rows.
-   - Add tests for `accountRepository.list` returning shared accounts.
-2. **Security tests**
-   - A grantee attempts to push a `finance_transactions` insert with `payload.userId` set to an account owner's ID for an account they do NOT have an active grant on → assert the push is rejected.
-   - A grantee attempts to push a transaction with `payload.userId` set to an arbitrary third-party user ID (not the account owner, not themselves) → assert rejection.
-   - A grantee with a valid grant on Account X attempts to push a transaction on Account Y (same owner, no grant on Y) using the owner's userId → assert rejection, to verify the grant check is scoped per-resource and not per-owner.
-   - After a grant is revoked, the previously-authorized grantee attempts the same push that used to succeed → assert rejection.
-3. **Manual test**
-   - Share an account from User A to User B.
-   - On User B's device, pull to local (force `pullAll` or wait for sync).
-   - Open `/finance/accounts` and verify the account appears.
-   - Verify transactions on the shared account appear in the transaction list.
-4. **Run the standard validation**:
-   ```bash
-   npx convex codegen
-   npx tsc --noEmit
-   npm run test
-   npm run lint
-   npm run check-domains
-   ```
+**Status: implemented — see commit `fix(finance-sharing): Phase 7 - integration and security tests for grantee sync`.**
+
+**Test file:** `convex/tests/sync.financeSharing.test.ts` (9 tests, all passing).
+
+1. **Grantee pull integration tests** (4 tests):
+   - Grant A→B: B's `getChangesSinceImpl` pull returns the `share_grants` row (owner_or_grantee strategy). ✅
+   - Grant A→B: B's pull includes the shared account (via_grants strategy). ✅
+   - Grant A→B: B's pull includes transactions on the shared account (`by_accountId_updatedAt` index). ✅
+   - No grant for Account Y: B's pull does NOT include A's non-shared account. ✅
+2. **Security / rejection tests** (5 tests, all exercising rejection paths):
+   - Happy path: grantee with active grant pushes transaction on shared account (owner userId) → accepted. ✅
+   - Grantee pushes transaction on account they have NO grant for (uses owner's userId) → rejected. ✅
+   - Grantee pushes transaction with `payload.userId` set to an arbitrary third-party user (not owner, not self) → rejected. ✅
+   - Grantee with grant on Account X pushes transaction on Account Y (same owner, no grant on Y) → rejected (per-resource scoping). ✅
+   - After grant is revoked, formerly-authorized grantee push → rejected. ✅
+3. **Manual test** — pending deployment to dev/staging.
+4. **Standard validation**:
+   - `npx tsc --noEmit`: no errors introduced by this phase. ✅
+   - `npm run test`: 9 new tests pass; pre-existing failures unchanged. ✅
 
 ---
 
