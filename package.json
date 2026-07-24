@@ -26,7 +26,8 @@
     "local:build:prod:push": "bash scripts/local-build.sh --env=prod --push",
     "local:env:dev": "[ -f .env.dev ] || cp .env.example .env.dev; echo 'edit .env.dev with real dev Convex URLs'",
     "local:env:prod": "[ -f .env.prod ] || cp .env.example .env.prod; echo 'edit .env.prod with real prod Convex URLs'",
-    "local:smoke": "docker run --rm -p 8080:8080 ghcr.io/moto999999/recuerdos-web:dev"
+    "local:smoke": "docker run --rm -p 8080:8080 ghcr.io/moto999999/recuerdos-web:dev",
+    "knip": "knip"
   },
   "dependencies": {
     "@auth/core": "0.37.0",
@@ -39,8 +40,8 @@
     "drizzle-orm": "^0.45.2",
     "expo": "^57.0.0",
     "expo-auth-session": "~57.0.5",
-    "expo-constants": "~57.0.7",
     "expo-clipboard": "~57.0.1",
+    "expo-constants": "~57.0.7",
     "expo-dev-client": "~57.0.9",
     "expo-font": "~57.0.1",
     "expo-haptics": "~57.0.1",
@@ -79,12 +80,14 @@
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
     "@tailwindcss/postcss": "^4.2.1",
+    "@types/node": "^26.1.1",
     "@types/react": "~19.2.10",
     "convex-test": "^0.0.51",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~57.0.0",
     "jest-expo": "~57.0.2",
+    "knip": "^6.29.0",
     "postcss": "^8.5.8",
     "tailwindcss": "^4.2.1",
     "typescript": "~6.0.3",
