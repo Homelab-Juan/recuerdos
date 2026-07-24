@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import { Body, Button, Input, ThemedCard } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { ChevronRight } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
@@ -32,6 +33,7 @@ type CategoryFormModalProps = {
 };
 
 export function CategoryFormModal({ visible, onClose, form, parentOptions, onEditSubcategory, onAddSubcategory, onSaved }: CategoryFormModalProps) {
+  const { showConfirm } = useConfirm();
   const { colors } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
   const isReadOnly = form.isEditing && !form.isOwned;
@@ -99,15 +101,26 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
           label: form.isEditing ? t('common.save') : t('common.create'),
           disabled: form.isSubmitting,
         },
-        ...(showDelete
-          ? {
-              destructive: {
-                onPress: () => void form.handleDelete().then((ok) => ok && onClose()),
-                label: form.isDeleting ? t('common.loading') : t('finance.delete_category_action'),
-                disabled: form.isDeleting,
-              },
-            }
-          : {}),
+          ...(showDelete
+            ? {
+                destructive: {
+                  onPress: () => {
+                    showConfirm({
+                      title: t('finance.delete_category_title'),
+                      message: t('finance.delete_category_confirm'),
+                      confirmLabel: t('finance.delete_category_action'),
+                      destructive: true,
+                      onConfirm: async () => {
+                        const ok = await form.handleDelete();
+                        if (ok) onClose();
+                      },
+                    });
+                  },
+                  label: form.isDeleting ? t('common.loading') : t('finance.delete_category_action'),
+                  disabled: form.isDeleting,
+                },
+              }
+            : {}),
       }}
     >
       <SheetSection label={t('finance.category_name')}>

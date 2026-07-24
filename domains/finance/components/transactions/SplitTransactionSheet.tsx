@@ -12,6 +12,7 @@ import { Trash2 } from "lucide-react-native";
 import React from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { useConfirm } from "@/shared/ui/components/sheets/ConfirmDialogProvider";
 import { useCategoryForm } from "../../hooks/useCategoryForm";
 import { useSplitItems, useSplitTransaction, SplitConflictError } from "../../hooks/useSplitTransaction";
 import type { SplitInputItem } from "../../hooks/useSplitTransaction";
@@ -104,6 +105,7 @@ export function SplitTransactionSheet({
   onConflict,
   onSaved,
 }: SplitTransactionSheetProps) {
+  const { showConfirm } = useConfirm();
   const { colors } = useTheme();
 
   // ── Inline category creation ──────────────────────────────────────
@@ -321,7 +323,15 @@ export function SplitTransactionSheet({
           ...(isEditing
             ? {
                 destructive: {
-                  onPress: () => void handleUnSplit(),
+                  onPress: () => {
+                    showConfirm({
+                      title: t("finance.un_split"),
+                      message: t("finance.un_split_confirm"),
+                      confirmLabel: t("finance.un_split"),
+                      destructive: true,
+                      onConfirm: () => void handleUnSplit(),
+                    });
+                  },
                   label: t("finance.un_split"),
                   disabled: isSubmitting,
                 },

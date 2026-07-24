@@ -9,6 +9,7 @@ import { Screen, Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { dayKeyToDate, getTodayKey } from '@/shared/utils/dateUtils';
 import { formatNumber } from '@/shared/utils/numberUtils';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { Pencil, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -27,6 +28,7 @@ function getWeekOffsetFromDayKey(dayKey: string): number {
 }
 
 export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: React.RefObject<unknown> }) {
+  const { showConfirm } = useConfirm();
   const { colors } = useTheme();
   const [selectedDayKey, setSelectedDayKey] = useState(() => getTodayKey());
   const [plannerVisible, setPlannerVisible] = useState(false);
@@ -225,7 +227,13 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
                   <IconButton
                     icon={<X size={18} />}
                     tone="danger"
-                    onPress={() => void handleUnassignDay()}
+                    onPress={() => showConfirm({
+                      title: t('workouts.unassign_title'),
+                      message: t('workouts.unassign_confirm'),
+                      confirmLabel: t('workouts.unassign_title'),
+                      destructive: true,
+                      onConfirm: () => void handleUnassignDay(),
+                    })}
                   />
                 </View>
               </Pressable>

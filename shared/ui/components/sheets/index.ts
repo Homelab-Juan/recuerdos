@@ -1,3 +1,5 @@
+export { ConfirmDialog } from './ConfirmDialog';
+export { ConfirmDialogProvider, useConfirm } from './ConfirmDialogProvider';
 export { ChipGroup, type ChipGroupProps, type ChipOption } from './ChipGroup';
 export { ColorPickerField } from './ColorPickerField';
 export { DatePickerField } from './DatePickerField';

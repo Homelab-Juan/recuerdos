@@ -7,6 +7,7 @@ import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
 import { PickerField } from '@/shared/ui/components/sheets/PickerField';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { Trash2 } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, View } from 'react-native';
@@ -72,6 +73,7 @@ function buildTimezoneOptions(): ReadonlyArray<{ value: string; label: string }>
 const TIMEZONE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = buildTimezoneOptions();
 
 export function AccountFormModal({ visible, onClose, form, availableAccounts = [], onSaved }: AccountFormModalProps) {
+  const { showConfirm } = useConfirm();
   const { colors } = useTheme();
 
   const isReadOnly = form.isEditing && !form.isOwned;
@@ -88,11 +90,16 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
       : t('finance.edit_account');
 
   const handleDeletePress = () => {
-    if (form.handleDelete) {
-      void form.handleDelete().then((ok) => {
+    showConfirm({
+      title: t('finance.delete_account_title'),
+      message: t('finance.delete_account_confirm'),
+      confirmLabel: t('finance.delete_account_action'),
+      destructive: true,
+      onConfirm: async () => {
+        const ok = await form.handleDelete();
         if (ok) onClose();
-      });
-    }
+      },
+    });
   };
 
   const footerActions = React.useMemo(() => {

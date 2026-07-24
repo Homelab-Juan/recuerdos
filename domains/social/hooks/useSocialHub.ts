@@ -3,11 +3,11 @@ import { useConvexMutation } from '@/lib/convex/mutations';
 import { api, type Id } from '@/lib/convex/queries';
 import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { useViewer } from '@/shared/hooks/useViewer';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert } from 'react-native';
 
 function getDateFormatter() {
   const locale = getLocale() === 'en' ? 'en-US' : 'es-ES';
@@ -27,6 +27,7 @@ function extractMessage(error: unknown): string {
 }
 
 export function useSocialHub() {
+  const { showConfirm } = useConfirm();
   const viewer = useViewer();
   const router = useRouter();
   const inviteParams = useLocalSearchParams<{ inviteToken?: string | string[] }>();
@@ -164,28 +165,23 @@ export function useSocialHub() {
 
   const removeFriend = useCallback(
     (friendUserId: Id<'users'>) => {
-      Alert.alert(
-        t('social.remove_friend_title'),
-        t('social.remove_friend_confirm'),
-        [
-          { text: t('common.cancel'), style: 'cancel' },
-          {
-            text: t('social.remove_friend_action'),
-            style: 'destructive',
-            onPress: async () => {
-              setRequestActionError(null);
-              setActiveRequestActionId(friendUserId);
-              try {
-                await removeFriendMutation({ friendUserId });
-              } catch (error) {
-                setRequestActionError(extractMessage(error));
-              } finally {
-                setActiveRequestActionId(null);
-              }
-            },
-          },
-        ],
-      );
+      showConfirm({
+        title: t('social.remove_friend_title'),
+        message: t('social.remove_friend_confirm'),
+        confirmLabel: t('social.remove_friend_action'),
+        destructive: true,
+        onConfirm: async () => {
+          setRequestActionError(null);
+          setActiveRequestActionId(friendUserId);
+          try {
+            await removeFriendMutation({ friendUserId });
+          } catch (error) {
+            setRequestActionError(extractMessage(error));
+          } finally {
+            setActiveRequestActionId(null);
+          }
+        },
+      });
     },
     [removeFriendMutation],
   );

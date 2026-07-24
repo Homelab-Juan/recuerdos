@@ -23,6 +23,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { t } from '@/i18n';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import {
   useActiveBudgetRow,
   useArchiveBudget,
@@ -45,6 +46,7 @@ function BudgetSettingsModal({
   budget: BudgetRow | null;
   onClose: () => void;
 }) {
+  const { showConfirm } = useConfirm();
   const { colors } = useTheme();
   const { updateBudget } = useUpdateBudget();
   const { archiveBudget } = useArchiveBudget();
@@ -77,29 +79,25 @@ function BudgetSettingsModal({
 
   const handleArchive = useCallback(() => {
     if (!budget) return;
-    Alert.alert(
-      t('finance.budget_archive'),
-      t('finance.budget_archive_confirm'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('finance.budget_archive'),
-          style: 'destructive',
-          onPress: async () => {
-            if (busy) return;
-            setBusy(true);
-            try {
-              await archiveBudget({ budgetId: budget._id });
-              onClose();
-            } catch (e) {
-              Alert.alert(t('common.error'), String(e));
-            } finally {
-              setBusy(false);
-            }
-          },
-        },
-      ],
-    );
+    const doArchive = async () => {
+      if (busy) return;
+      setBusy(true);
+      try {
+        await archiveBudget({ budgetId: budget._id });
+        onClose();
+      } catch (e) {
+        Alert.alert(t('common.error'), String(e));
+      } finally {
+        setBusy(false);
+      }
+    };
+    showConfirm({
+      title: t('finance.budget_archive'),
+      message: t('finance.budget_archive_confirm'),
+      confirmLabel: t('finance.budget_archive'),
+      destructive: true,
+      onConfirm: doArchive,
+    });
   }, [budget, archiveBudget, onClose, busy]);
 
   if (!budget) return null;
@@ -150,6 +148,7 @@ function BudgetSettingsModal({
 }
 
 export function BudgetTabContent() {
+  const { showConfirm } = useConfirm();
   const { colors } = useTheme();
   const viewer = useViewer();
   const { budgets } = useBudgets();
@@ -288,18 +287,13 @@ export function BudgetTabContent() {
                       icon={<Trash2 size={16} />}
                       tone="danger"
                       onPress={() =>
-                        Alert.alert(
-                          t('finance.budget_archive'),
-                          t('finance.budget_archive_confirm'),
-                          [
-                            { text: t('common.cancel'), style: 'cancel' },
-                            {
-                              text: t('finance.budget_archive'),
-                              style: 'destructive',
-                              onPress: () => setEditingBudget(b),
-                            },
-                          ],
-                        )
+                        showConfirm({
+                          title: t('finance.budget_archive'),
+                          message: t('finance.budget_archive_confirm'),
+                          confirmLabel: t('finance.budget_archive'),
+                          destructive: true,
+                          onConfirm: () => setEditingBudget(b),
+                        })
                       }
                       accessibilityLabel={t('finance.budget_archive')}
                       style={styles.actionBtn}

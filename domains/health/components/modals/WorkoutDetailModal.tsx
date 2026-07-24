@@ -9,6 +9,7 @@ import { ActivityIndicator, Image, Linking, Pressable, useWindowDimensions, View
 import { Body, Button, Input } from '@/shared/ui/components';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { useTheme } from '@/shared/ui/theme';
 
 interface WorkoutDetailModalProps {
@@ -56,6 +57,7 @@ export function WorkoutDetailModal({
   workoutId,
   onClose,
 }: WorkoutDetailModalProps) {
+  const { showConfirm } = useConfirm();
   const { colors } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [editingUrl, setEditingUrl] = useState('');
@@ -150,10 +152,18 @@ export function WorkoutDetailModal({
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (!workout) return;
-    await deleteWorkout({ workoutId: workout.id });
-    onClose();
+    showConfirm({
+      title: t('healthWorkouts.delete_workout'),
+      message: t('healthWorkouts.confirm_delete'),
+      confirmLabel: t('healthWorkouts.delete_workout'),
+      destructive: true,
+      onConfirm: async () => {
+        await deleteWorkout({ workoutId: workout.id });
+        onClose();
+      },
+    });
   };
 
   if (!visible) return null;

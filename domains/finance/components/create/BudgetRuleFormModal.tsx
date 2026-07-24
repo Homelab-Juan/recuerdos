@@ -11,6 +11,7 @@ import { SheetSection } from "@/shared/ui/components/sheets/SheetSection";
 import React from "react";
 
 import { useCategoryForm } from "../../hooks/useCategoryForm";
+import { useConfirm } from "@/shared/ui/components/sheets/ConfirmDialogProvider";
 import type {
   BudgetRuleFormKind,
   UseBudgetRuleFormReturn,
@@ -65,6 +66,7 @@ export function BudgetRuleFormModal({
   mode = "create",
   onArchive,
 }: BudgetRuleFormModalProps) {
+  const { showConfirm } = useConfirm();
   const { colors } = useTheme();
   const isEdit = mode === "edit";
   const editForm = isEditForm(form) ? form : null;
@@ -160,7 +162,15 @@ export function BudgetRuleFormModal({
           ...(isEdit && onArchive && editForm
             ? {
                 destructive: {
-                  onPress: () => void onArchive(),
+                  onPress: () => {
+                    showConfirm({
+                      title: t("finance.delete_budget_rule_title"),
+                      message: t("finance.delete_budget_rule_confirm"),
+                      confirmLabel: t("common.delete"),
+                      destructive: true,
+                      onConfirm: () => void onArchive(),
+                    });
+                  },
                   label: t("common.delete"),
                   disabled: form.isSubmitting,
                 },

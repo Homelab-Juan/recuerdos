@@ -1,6 +1,7 @@
 import { t } from '@/i18n';
 import { Body, Button, Input, SharedEditorModal } from '@/shared/ui/components';
-import { Alert, useWindowDimensions, View } from 'react-native';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
+import { useWindowDimensions, View } from 'react-native';
 
 import type { UseStoreFormReturn } from '../../hooks/useStoreForm';
 
@@ -12,6 +13,7 @@ type StoreFormModalProps = {
 };
 
 export function StoreFormModal({ visible, onClose, form, onSaved }: StoreFormModalProps) {
+  const { showConfirm } = useConfirm();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const horizontalPadding = Math.max(12, Math.min(24, Math.round(windowWidth * 0.05)));
   const verticalPadding = 12;
@@ -21,21 +23,16 @@ export function StoreFormModal({ visible, onClose, form, onSaved }: StoreFormMod
   const isReadOnly = form.isEditing && !form.isOwned;
 
   const handleDeletePress = () => {
-    Alert.alert(
-      t('finance.delete_store_title'),
-      t('finance.delete_store_confirm'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('finance.delete_store_action'),
-          style: 'destructive',
-          onPress: async () => {
-            const ok = await form.handleDelete();
-            if (ok) onClose();
-          },
-        },
-      ],
-    );
+    showConfirm({
+      title: t('finance.delete_store_title'),
+      message: t('finance.delete_store_confirm'),
+      confirmLabel: t('finance.delete_store_action'),
+      destructive: true,
+      onConfirm: async () => {
+        const ok = await form.handleDelete();
+        if (ok) onClose();
+      },
+    });
   };
 
   const getTitle = () => {

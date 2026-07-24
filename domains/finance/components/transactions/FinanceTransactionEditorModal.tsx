@@ -11,6 +11,7 @@ import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { TimePickerField } from '@/shared/ui/components/sheets/TimePickerField';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { Split } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -82,6 +83,7 @@ export function FinanceTransactionEditorModal({
   allowInitialBalance = false,
   onSplit,
 }: FinanceTransactionEditorModalProps) {
+  const { showConfirm } = useConfirm();
   const { colors } = useTheme();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
@@ -376,7 +378,15 @@ export function FinanceTransactionEditorModal({
           ...(showDelete
             ? {
                 destructive: {
-                  onPress: () => void form.handleDelete(),
+                  onPress: () => {
+                    showConfirm({
+                      title: t('finance.delete_transaction_title'),
+                      message: t('finance.delete_transaction_confirm'),
+                      confirmLabel: t('finance.delete_transaction_action'),
+                      destructive: true,
+                      onConfirm: () => void form.handleDelete(),
+                    });
+                  },
                   label: t('common.delete'),
                   disabled: form.isSubmitting,
                 },
@@ -430,7 +440,15 @@ export function FinanceTransactionEditorModal({
           ...(showDelete
             ? {
                 destructive: {
-                  onPress: () => void form.handleDelete(),
+                  onPress: () => {
+                    showConfirm({
+                      title: t('finance.delete_transaction_title'),
+                      message: t('finance.delete_transaction_confirm'),
+                      confirmLabel: t('finance.delete_transaction_action'),
+                      destructive: true,
+                      onConfirm: () => void form.handleDelete(),
+                    });
+                  },
                   label: t('common.delete'),
                   disabled: form.isSubmitting,
                 },

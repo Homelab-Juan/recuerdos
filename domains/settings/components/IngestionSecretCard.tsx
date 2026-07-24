@@ -2,6 +2,7 @@ import { t } from '@/i18n';
 import { Body, Button, Caption } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { View } from 'react-native';
 
 interface IngestionSecretCardProps {
@@ -19,6 +20,7 @@ export function IngestionSecretCard({
   onCopy,
   onRegenerate,
 }: IngestionSecretCardProps) {
+  const { showConfirm } = useConfirm();
   const { colors, tokens } = useTheme();
 
   return (
@@ -52,7 +54,15 @@ export function IngestionSecretCard({
           <Button
             label={t('settings.external_secret_regenerate_action')}
             variant="danger"
-            onPress={onRegenerate}
+            onPress={() => {
+              showConfirm({
+                title: t('settings.external_secret_regenerate_title'),
+                message: t('settings.external_secret_regenerate_message'),
+                confirmLabel: t('settings.external_secret_regenerate_action'),
+                destructive: true,
+                onConfirm: onRegenerate,
+              });
+            }}
             disabled={isGenerating || isRegenerating}
           />
         </View>

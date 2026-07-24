@@ -3,6 +3,7 @@ import type { Id } from '@/lib/convex/queries';
 import { Body, Button, EmptyState, ThemedCard, TitleM } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { Stack } from '@/shared/ui/layout';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { View } from 'react-native';
 
 type PendingRow = {
@@ -31,6 +32,7 @@ export function PendingRequestsCard({
   onAccept,
   onReject,
 }: PendingRequestsCardProps) {
+  const { showConfirm } = useConfirm();
   return (
     <ThemedCard>
       <Stack space={16}>
@@ -73,7 +75,15 @@ export function PendingRequestsCard({
                     label={t('social.reject_request')}
                     variant="danger"
                     fullWidth={false}
-                    onPress={() => onReject(request.requestId)}
+                    onPress={() => {
+                      showConfirm({
+                        title: t('social.reject_request_confirm_title'),
+                        message: t('social.reject_request_confirm_message'),
+                        confirmLabel: t('social.reject_request'),
+                        destructive: true,
+                        onConfirm: () => onReject(request.requestId),
+                      });
+                    }}
                     disabled={isActing}
                   />
                 </View>

@@ -4,6 +4,7 @@ import { useFontScale } from '@/shared/hooks';
 import { t } from '@/i18n';
 import type { Exercise } from '@/domains/routines/types/routine.types';
 import type { ExerciseId } from '@/lib/types/branded';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { IconButton, EmptyState, ThemedCard, ThemedFrame, TitleM, Input } from '@/shared/ui/components';
 import { Alert, View } from 'react-native';
 import { Screen, Stack } from '@/shared/ui/layout';
@@ -37,16 +38,20 @@ export function RoutinesScreen() {
   } = useRoutines();
   const [editingId, setEditingId] = useState<ExerciseId | null>(null);
   const [createModalVisible, setCreateModalVisible] = useState(false);
+  const { showConfirm } = useConfirm();
   const [renamingRoutine, setRenamingRoutine] = useState(false);
   const [renameText, setRenameText] = useState('');
   const { colors } = useTheme();
 
   const onDeleteRoutine = () => {
     if (!selectedRoutine) return;
-    Alert.alert(t('routines.delete_routine_title'), t('routines.delete_routine_confirm').replace('{name}', selectedRoutine.name), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('common.delete'), style: 'destructive', onPress: () => handleDelete() },
-    ]);
+    showConfirm({
+      title: t('routines.delete_routine_title'),
+      message: t('routines.delete_routine_confirm').replace('{name}', selectedRoutine.name),
+      confirmLabel: t('common.delete'),
+      destructive: true,
+      onConfirm: () => handleDelete(),
+    });
   };
 
   const startRename = () => {
@@ -74,10 +79,13 @@ export function RoutinesScreen() {
   };
 
   const onDeleteExercise = (exercise: Exercise) => {
-    Alert.alert(t('routines.delete_exercise_title'), t('routines.delete_exercise_confirm').replace('{name}', exercise.name), [
-      { text: t('common.cancel') },
-      { text: t('common.delete'), style: 'destructive', onPress: () => handleDeleteExercise(exercise) },
-    ]);
+    showConfirm({
+      title: t('routines.delete_exercise_title'),
+      message: t('routines.delete_exercise_confirm').replace('{name}', exercise.name),
+      confirmLabel: t('common.delete'),
+      destructive: true,
+      onConfirm: () => handleDeleteExercise(exercise),
+    });
   };
 
   const editingExercise = exercises?.find((exercise) => exercise.id === editingId) ?? null;

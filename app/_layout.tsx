@@ -6,6 +6,7 @@ import { secureStorage } from '@/lib/mmkv';
 import { AuthRootProvider } from '@/lib/auth';
 import { useSyncEngine } from '@/lib/sync/useSyncEngine';
 import { ThemeProvider } from '@/shared/ui/theme';
+import { ConfirmDialogProvider } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -29,7 +30,9 @@ export default function RootLayout() {
         <KeyboardProvider>
           <AuthRootProvider client={convexClient} storage={secureStorage}>
             <ThemeProvider>
-              <AppContent />
+              <ConfirmDialogProvider>
+                <AppContent />
+              </ConfirmDialogProvider>
             </ThemeProvider>
           </AuthRootProvider>
         </KeyboardProvider>

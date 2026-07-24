@@ -10,6 +10,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { type Id } from '@/lib/convex/queries';
 import { GlobalCreateFab, PillarListView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
@@ -180,6 +181,7 @@ export function BudgetScreen() {
   // the impact before confirming.
   const handleDeleteForThisMonth = useCallback(
     (categoryId: string) => {
+      const { showConfirm } = useConfirm();
       const rule = (allRules ?? []).find((r) => r.categoryId === categoryId);
       if (!rule) return;
       // Count past months between the rule's createdAt and
@@ -197,20 +199,15 @@ export function BudgetScreen() {
               .replace('{count}', String(pastCount))
           : t('finance.budget_delete_for_this_month_no_history')
               .replace('{month}', monthLabel);
-      Alert.alert(
-        t('finance.budget_delete_for_this_month'),
+      showConfirm({
+        title: t('finance.budget_delete_for_this_month'),
         message,
-        [
-          { text: t('common.cancel'), style: 'cancel' },
-          {
-            text: t('finance.budget_delete_for_this_month'),
-            style: 'destructive',
-            onPress: () => {
-              void archiveFromMonth(rule.ruleId, selectedMonthKey);
-            },
-          },
-        ],
-      );
+        confirmLabel: t('finance.budget_delete_for_this_month'),
+        destructive: true,
+        onConfirm: () => {
+          void archiveFromMonth(rule.ruleId, selectedMonthKey);
+        },
+      });
     },
     [allRules, archiveFromMonth, selectedMonthKey],
   );

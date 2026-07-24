@@ -11,6 +11,7 @@ import { useTheme } from '@/shared/ui/theme';
 import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
 import type { Id } from '@/convex/_generated/dataModel';
 import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Switch, View, type ViewStyle } from 'react-native';
 
@@ -84,6 +85,7 @@ const RATE_TYPE_OPTIONS = [
 ];
 
 export function LoanFormModal({ visible, onClose, form, accounts, categories, summary, initialInstallment }: LoanFormModalProps) {
+  const { showConfirm } = useConfirm();
   const { colors, tokens } = useTheme();
   const isReadOnly = form.isEditing && !form.isOwned;
 
@@ -340,7 +342,18 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           ...(showDelete
             ? {
                 destructive: {
-                  onPress: () => void form.handleDelete().then((ok) => ok && onClose()),
+                  onPress: () => {
+                    showConfirm({
+                      title: t('finance.delete_loan_title'),
+                      message: t('finance.delete_loan_confirm'),
+                      confirmLabel: t('finance.delete_loan_action'),
+                      destructive: true,
+                      onConfirm: async () => {
+                        const ok = await form.handleDelete();
+                        if (ok) onClose();
+                      },
+                    });
+                  },
                   label: form.isDeleting ? t('common.loading') : t('finance.delete_loan_action'),
                   disabled: form.isDeleting,
                 },

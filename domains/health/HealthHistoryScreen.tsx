@@ -1,3 +1,4 @@
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { useCurrentUserId } from '@/lib/auth';
 import { trackerRepository } from '@/lib/repositories';
 import { t } from '@/i18n';
@@ -6,7 +7,7 @@ import type { HealthEventId } from '@/lib/types/branded';
 import { toDayKey } from '@/shared/utils/dateUtils';
 import { useRouter } from 'expo-router';
 import React from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Body, Card, EmptyState, useSwipeableTab } from '@/shared/ui/components';
 import { Stack } from '@/shared/ui/layout';
 import { HealthHistoryTabs } from './components/history/HealthHistoryTabs';
@@ -37,6 +38,7 @@ type HealthHistoryScreenProps = {
 };
 
 export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
+  const { showConfirm } = useConfirm();
   const router = useRouter();
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
@@ -136,10 +138,13 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   }, [setup, weightHistory, measurementHistory, healthMeasurementHistory, injectionCycles, activeTab]);
 
   const onConfirmDelete = React.useCallback((onConfirm: () => void) => {
-    Alert.alert(t('health.history_delete_title'), t('health.history_delete_confirm'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('common.delete'), style: 'destructive', onPress: onConfirm },
-    ]);
+    showConfirm({
+      title: t('health.history_delete_title'),
+      message: t('health.history_delete_confirm'),
+      confirmLabel: t('common.delete'),
+      destructive: true,
+      onConfirm,
+    });
   }, []);
 
   const openWeightEditor = (id: string) => {
