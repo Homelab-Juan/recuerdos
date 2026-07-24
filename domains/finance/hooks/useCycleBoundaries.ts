@@ -1,0 +1,40 @@
+import { useConvexMutation } from '@/lib/convex/mutations';
+import { api } from '@/lib/convex/queries';
+import { billingCycleRepository, type CycleBoundaryRow } from '@/lib/repositories/finance/billingCycleRepository';
+import { useCurrentUserId } from '@/lib/auth';
+import { useWriteCount } from '@/lib/repositories/writeCounter';
+import { useEffect, useState } from 'react';
+
+type CycleBoundaryState = {
+  boundaries: CycleBoundaryRow[];
+  isLoading: boolean;
+};
+
+export function useCycleBoundaries(): CycleBoundaryState {
+  const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
+  const [boundaries, setBoundaries] = useState<CycleBoundaryRow[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (!userId) {
+      setBoundaries([]);
+      setIsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    billingCycleRepository.listBoundaries(userId).then((rows) => {
+      if (cancelled) return;
+      setBoundaries(rows);
+      setIsLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [userId, writeCount]);
+
+  return { boundaries, isLoading };
+}
+
+export function useShiftCycleBoundary() {
+  const shiftMutation = useConvexMutation(api.finance.cycleBoundaryShift.shiftCycleEndDay);
+  return shiftMutation;
+}

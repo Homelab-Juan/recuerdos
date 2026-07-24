@@ -13,6 +13,7 @@ export {
 export { StoreList } from './StoreList';
 export type { StoreListRow } from './StoreList';
 export { CategoryTransactionsModal } from './transactions/CategoryTransactionsModal';
+export { CycleBoundarySeparator } from './transactions/CycleBoundarySeparator';
 export {
     EMPTY_FILTERS,
     FiltersSheet,

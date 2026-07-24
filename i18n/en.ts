@@ -388,6 +388,7 @@ const en = {
     // Dashboard stat: the running total of the credit card's current
     // open billing cycle (the "card payment accrued this month").
     credit_card_cycle_accrued: "Accrued this cycle",
+    cycle_boundary_label: "{account} cutoff · {start} → {end}",
     // Transaction row badges.
     cycle_attribution_unattributed_badge: "Not linked to a payment cycle",
     cycle_attribution_unattributed_tooltip: "This transaction's date doesn't match any known billing cycle for the credit card. The card's payment cycle is unaffected.",

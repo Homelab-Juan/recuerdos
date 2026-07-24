@@ -6,6 +6,7 @@ import { Screen } from '@/shared/ui/layout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, SectionList, StyleSheet, View } from 'react-native';
 import {
+  CycleBoundarySeparator,
   EMPTY_FILTERS,
   FiltersSheet,
   FinanceTransactionEditorModal,
@@ -84,6 +85,8 @@ export function TransactionsScreen() {
     form,
     accountMap,
     categoryTreeForSelector,
+    cycleEndDayMap,
+    shiftCycleBoundary,
   } = useFinanceTransactions();
   const { scope, setScope } = useFinanceScope();
   const { hasTransactions, upcomingRecurring } = useTransactionsScreenData();
@@ -97,6 +100,7 @@ export function TransactionsScreen() {
   // id.
   const [splitParent, setSplitParent] = useState<SplitParentSnapshot | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
+  const [isShiftingBoundary, setIsShiftingBoundary] = useState(false);
   const listRef = useRef<SectionList<FlatTransaction, FinanceTransactionSection>>(null);
 
   const openNewTransaction = useCallback(() => {
@@ -303,13 +307,39 @@ export function TransactionsScreen() {
     );
   }, [isLoading, openNewTransaction]);
 
+  const handleShiftBoundary = useCallback(
+    async (cycleId: string, deltaDays: 1 | -1) => {
+      setIsShiftingBoundary(true);
+      try {
+        await shiftCycleBoundary({ cycleId: cycleId as any, deltaDays });
+      } finally {
+        setIsShiftingBoundary(false);
+      }
+    },
+    [shiftCycleBoundary],
+  );
+
   const renderSectionHeader = useCallback(
-    ({ section }: { section: FinanceTransactionSection }) => (
-      <Caption color="subtext" style={styles.dayHeader}>
-        {section.title}
-      </Caption>
-    ),
-    [],
+    ({ section }: { section: FinanceTransactionSection }) => {
+      const dayKey = section.data[0]?.dayKey;
+      const boundariesAtDay = dayKey ? cycleEndDayMap.get(dayKey) : undefined;
+      return (
+        <View>
+          {boundariesAtDay?.map((b) => (
+            <CycleBoundarySeparator
+              key={b.cycleId}
+              boundary={b}
+              onShift={handleShiftBoundary}
+              isShifting={isShiftingBoundary}
+            />
+          ))}
+          <Caption color="subtext" style={styles.dayHeader}>
+            {section.title}
+          </Caption>
+        </View>
+      );
+    },
+    [cycleEndDayMap, handleShiftBoundary, isShiftingBoundary],
   );
 
   const renderItem = useCallback(

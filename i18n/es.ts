@@ -390,6 +390,7 @@ const es = {
     // Stat del dashboard: total acumulado del ciclo de pago abierto
     // de la tarjeta de crédito.
     credit_card_cycle_accrued: "Acumulado del ciclo",
+    cycle_boundary_label: "Corte {account} · {start} → {end}",
     // Badges de la lista de movimientos.
     cycle_attribution_unattributed_badge: "No vinculada a un ciclo de pago",
     cycle_attribution_unattributed_tooltip: "La fecha de este movimiento no coincide con ningún ciclo de pago conocido de la tarjeta. El ciclo de pago de la tarjeta no se ve afectado.",

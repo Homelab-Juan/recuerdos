@@ -123,4 +123,5 @@ export { useStores } from './useStores';
 export { useStoreForm } from './useStoreForm';
 export { useOpenBillingCycles } from './useOpenBillingCycles';
 export type { OpenBillingCycleRow } from './useOpenBillingCycles';
+export { useCycleBoundaries, useShiftCycleBoundary } from './useCycleBoundaries';
 

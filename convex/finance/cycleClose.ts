@@ -224,8 +224,21 @@ export const resetAndOpenNext = internalMutation({
     if (cycle.cycleStatus !== "open") {
       return { skipped: true, reason: "not_open" };
     }
-    if (!cycle.creditAccountId || !cycle.cycleEndDayKey) {
+    if (!cycle.creditAccountId || !cycle.cycleEndDayKey || !cycle.timezone) {
       return { skipped: true, reason: "missing_fields" };
+    }
+
+    // Guard: if the cycle's end day was shifted forward (via shiftCycleEndDay),
+    // the originally scheduled reset fires too early. Recompute the intended
+    // reset instant from the current cycleEndDayKey and reschedule.
+    const intendedResetAtMs = dayKeyToUtcMsInTz(cycle.cycleEndDayKey, cycle.timezone);
+    if (Date.now() < intendedResetAtMs) {
+      await ctx.scheduler.runAt(
+        intendedResetAtMs,
+        internal.finance.cycleClose.resetAndOpenNextScheduled,
+        { recurringId: cycle._id },
+      );
+      return { skipped: true, reason: "boundary_extended" };
     }
 
     const creditAccount = await ctx.db.get("finance_accounts", cycle.creditAccountId);
