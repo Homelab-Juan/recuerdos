@@ -236,6 +236,3 @@ export function SortableList<T>({
     </View>
   );
 }
-
-// Default export for Metro bundler compatibility
-export default SortableList;

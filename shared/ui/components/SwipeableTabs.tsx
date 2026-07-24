@@ -27,13 +27,9 @@ import {
 
 const AnimatedGHSWScrollView = Animated.createAnimatedComponent(GHSWScrollView);
 
-// Re-export so callers can import from SwipeableTabs directly
-export { interpolateIndicator } from '@/shared/ui/components/swipeableTabsUtils';
-
-
 // ─── Tab Refresh Context ─────────────────────────────────────────────────────
 
-export const SwipeableTabContext = createContext<{ refreshKey: number }>({ refreshKey: 0 });
+const SwipeableTabContext = createContext<{ refreshKey: number }>({ refreshKey: 0 });
 
 export function useSwipeableTab() {
   const { refreshKey } = useContext(SwipeableTabContext);

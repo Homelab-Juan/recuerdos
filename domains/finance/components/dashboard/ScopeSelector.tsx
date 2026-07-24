@@ -36,8 +36,6 @@ export function FinanceScopeSelector() {
   );
 }
 
-export const ScopeSelector = FinanceScopeSelector;
-
 const styles = {
   card: {
     borderWidth: 1,

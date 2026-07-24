@@ -2,7 +2,7 @@ export { Bubble } from './Bubble';
 export { CategoryList } from './CategoryList';
 export type { CategoryListRow } from './CategoryList';
 export { FinanceDatePicker } from './dashboard/FinanceDatePicker';
-export { FinanceScopeSelector, ScopeSelector } from './dashboard/ScopeSelector';
+export { FinanceScopeSelector } from './dashboard/ScopeSelector';
 export {
     AccountFormModal,
     CategoryFormModal,

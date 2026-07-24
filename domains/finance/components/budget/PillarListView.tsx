@@ -233,7 +233,7 @@ function PillarSection({
   );
 }
 
-export { PillarSection };
+
 
 const styles = StyleSheet.create({
   loading: { paddingVertical: 40, alignItems: 'center' },

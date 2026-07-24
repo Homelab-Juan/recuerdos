@@ -406,5 +406,3 @@ const styles = StyleSheet.create({
   },
 });
 
-// (Re-exported for the year-grid view that wires the cell.)
-export { PILLAR_COLORS };

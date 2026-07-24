@@ -111,4 +111,3 @@ export function DayPlannerModal({
   );
 }
 
-export default DayPlannerModal;

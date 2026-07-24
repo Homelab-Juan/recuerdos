@@ -67,5 +67,3 @@ export function Chip({ children, selected = false, selectedBackgroundColor, styl
     </Pressable>
   );
 }
-
-export default Chip;

@@ -28,7 +28,7 @@ const PortalContext = React.createContext<{
   unregister: (id: string) => void;
 } | null>(null);
 
-export function PortalProvider({ children }: { children: React.ReactNode }) {
+function PortalProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = React.useState<PortalItem[]>([]);
 
   const register = React.useCallback((id: string, node: React.ReactNode) => {
@@ -53,7 +53,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Portal({ children }: { children: React.ReactNode }) {
+function Portal({ children }: { children: React.ReactNode }) {
   const context = React.useContext(PortalContext);
   if (!context) {
     return <>{children}</>;

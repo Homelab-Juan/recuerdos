@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
 import { t } from '@/i18n';
 
-export function HeaderUserButton() {
+function HeaderUserButton() {
   const router = useRouter();
   const viewer = useViewer();
   const { colors } = useTheme();
@@ -32,7 +32,7 @@ export function HeaderUserButton() {
   );
 }
 
-export function HeaderSocialButton() {
+function HeaderSocialButton() {
   const router = useRouter();
   const { colors, themeName } = useTheme();
   const isModern = themeName === 'modern';
