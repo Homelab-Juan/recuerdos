@@ -1,4 +1,4 @@
-import { eq, and, gte, lte } from 'drizzle-orm'
+import { eq, and, gte, lte, inArray, or } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import {
   financeMonthlySummaries,
@@ -11,6 +11,7 @@ import {
   financeTransactions,
 } from '@/lib/db/schema'
 import type { Id } from '@/lib/convex/queries'
+import { getVisibleAccountIds } from './grantRepository'
 
 // ── Public types ──────────────────────────────────────────────────────────
 
@@ -447,11 +448,25 @@ async function getMonthlySummary(
 
 async function loadEntityRows(userId: string) {
   const db = await getDb()
+  const sharedIds = await getVisibleAccountIds(userId)
+
+  const accountCondition = sharedIds.length > 0
+    ? or(eq(financeAccounts.userId, userId), inArray(financeAccounts.convexId, sharedIds))
+    : eq(financeAccounts.userId, userId)
+
+  const loanCondition = sharedIds.length > 0
+    ? or(eq(financeLoans.userId, userId), inArray(financeLoans.accountId, sharedIds))
+    : eq(financeLoans.userId, userId)
+
+  const recurringCondition = sharedIds.length > 0
+    ? or(eq(financeRecurring.userId, userId), inArray(financeRecurring.accountId, sharedIds))
+    : eq(financeRecurring.userId, userId)
+
   const [accountRows, loanRows, savingRows, recurringRows, categoryRows, balanceRows] = await Promise.all([
-    db.select().from(financeAccounts).where(eq(financeAccounts.userId, userId)),
-    db.select().from(financeLoans).where(eq(financeLoans.userId, userId)),
+    db.select().from(financeAccounts).where(accountCondition),
+    db.select().from(financeLoans).where(loanCondition),
     db.select().from(financeSavings).where(eq(financeSavings.userId, userId)),
-    db.select().from(financeRecurring).where(eq(financeRecurring.userId, userId)),
+    db.select().from(financeRecurring).where(recurringCondition),
     db.select().from(financeCategories),
     db.select().from(financeAccountBalances),
   ])
@@ -573,6 +588,11 @@ async function getDashboardAsOf(
   const recurringDocs = recurringRows.map(toRecurringDoc)
   const categoryDocs = categoryRows.map(toCategoryDoc)
 
+  const sharedIds = await getVisibleAccountIds(userId)
+  const txCondition = sharedIds.length > 0
+    ? or(eq(financeTransactions.userId, userId), inArray(financeTransactions.accountId, sharedIds))
+    : eq(financeTransactions.userId, userId)
+
   const monthComplete = isMonthComplete(monthKey)
   const atEndOfMonth = isEndOfMonth(dayKey)
 
@@ -617,7 +637,7 @@ async function getDashboardAsOf(
 
     const db2 = await getDb()
     const monthTxs = await db2.select().from(financeTransactions)
-      .where(eq(financeTransactions.userId, userId))
+      .where(txCondition)
 
     const filteredTxs = monthTxs.filter((tx) => tx.dayKey >= `${monthKey}-01` && tx.dayKey <= `${monthKey}-31`)
 
@@ -632,7 +652,7 @@ async function getDashboardAsOf(
   // ── Case 2: Current month, mid-month ────────────────────────────────
   const db = await getDb()
   const allMonthTxs = await db.select().from(financeTransactions)
-    .where(eq(financeTransactions.userId, userId))
+    .where(txCondition)
 
   const filteredTxs = allMonthTxs.filter((tx) => tx.dayKey >= `${monthKey}-01` && tx.dayKey <= `${monthKey}-31` && !tx.excludeFromBudget && tx.kind !== 'transfer' && tx.kind !== 'initial_balance' && !isDraftSplit(tx))
 

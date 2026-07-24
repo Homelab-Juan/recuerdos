@@ -1,4 +1,4 @@
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, inArray, or } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import {
   financeLoans,
@@ -7,6 +7,7 @@ import {
   financeNotifications,
   financeRecurring,
 } from '@/lib/db/schema'
+import { getVisibleAccountIds } from './grantRepository'
 import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification } from '@/lib/types/finance'
 import type { LoanId, LoanRatePeriodId, LoanAmortizationEventId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
@@ -114,12 +115,16 @@ export type CreateLoanData = {
 
 async function list(userId: string): Promise<Loan[]> {
   const db = await getDb()
+  const sharedIds = await getVisibleAccountIds(userId)
+
+  const condition = sharedIds.length > 0
+    ? or(eq(financeLoans.userId, userId), inArray(financeLoans.accountId, sharedIds))
+    : eq(financeLoans.userId, userId)
+
   const rows = await db
     .select()
     .from(financeLoans)
-    .where(
-      eq(financeLoans.userId, userId),
-    )
+    .where(condition)
     .orderBy(desc(financeLoans.createdAt))
 
   return rows.map(drizzleRowToLoan)
@@ -656,16 +661,25 @@ export type LoanStatusRow = {
 
 async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
   const db = await getDb()
+  const sharedIds = await getVisibleAccountIds(userId)
   const [rows, recurringRows] = await Promise.all([
     db
       .select()
       .from(financeLoans)
-      .where(eq(financeLoans.userId, userId))
+      .where(
+        sharedIds.length > 0
+          ? or(eq(financeLoans.userId, userId), inArray(financeLoans.accountId, sharedIds))
+          : eq(financeLoans.userId, userId),
+      )
       .orderBy(desc(financeLoans.createdAt)),
     db
       .select()
       .from(financeRecurring)
-      .where(eq(financeRecurring.userId, userId)),
+      .where(
+        sharedIds.length > 0
+          ? or(eq(financeRecurring.userId, userId), inArray(financeRecurring.accountId, sharedIds))
+          : eq(financeRecurring.userId, userId),
+      ),
   ])
 
   const recurringById = new Map(recurringRows.map((r) => [r.convexId ?? String(r.id), r]))
@@ -744,10 +758,15 @@ type YearProjectionResult = {
 
 async function getYearProjection(userId: string, year: number): Promise<YearProjectionResult> {
   const db = await getDb()
+  const sharedIds = await getVisibleAccountIds(userId)
   const rows = await db
     .select()
     .from(financeLoans)
-    .where(eq(financeLoans.userId, userId))
+    .where(
+      sharedIds.length > 0
+        ? or(eq(financeLoans.userId, userId), inArray(financeLoans.accountId, sharedIds))
+        : eq(financeLoans.userId, userId),
+    )
     .all()
 
   const months = monthsInYear(year)

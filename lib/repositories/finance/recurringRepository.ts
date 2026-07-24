@@ -1,6 +1,7 @@
-import { eq, and, desc, gte, lte, lt, isNotNull, inArray } from 'drizzle-orm'
+import { eq, and, desc, gte, lte, lt, isNotNull, inArray, or } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeRecurring, financeTransactions, financeAccounts } from '@/lib/db/schema'
+import { getVisibleAccountIds } from './grantRepository'
 import { toDayKey } from '@/shared/utils/dateUtils'
 import type { Recurring } from '@/lib/types/finance'
 import type { RecurringId } from '@/lib/types/branded'
@@ -43,10 +44,16 @@ function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recur
 
 async function list(userId: string): Promise<Array<Recurring & { id: string }>> {
   const db = await getDb()
+  const sharedIds = await getVisibleAccountIds(userId)
+
+  const condition = sharedIds.length > 0
+    ? or(eq(financeRecurring.userId, userId), inArray(financeRecurring.accountId, sharedIds))
+    : eq(financeRecurring.userId, userId)
+
   const rows = await db
     .select()
     .from(financeRecurring)
-    .where(eq(financeRecurring.userId, userId))
+    .where(condition)
     .orderBy(desc(financeRecurring.createdAt))
 
   return rows.map(drizzleRowToRecurring)
@@ -438,20 +445,29 @@ async function listUpcoming(userId: string, maxMonths: number = 12): Promise<Upc
   const db = await getDb();
   const today = new Date();
   const todayDayKey = toDayKey(today);
+  const sharedIds = await getVisibleAccountIds(userId);
 
   const startWindow = new Date(today.getFullYear() - 1, today.getMonth(), 1);
   const endWindow = new Date(today.getFullYear() + 1, today.getMonth() + 1, 0);
   const startDayKey = toDayKey(startWindow);
   const endDayKey = toDayKey(endWindow);
 
+  const recurringCondition = sharedIds.length > 0
+    ? or(eq(financeRecurring.userId, userId), inArray(financeRecurring.accountId, sharedIds))
+    : eq(financeRecurring.userId, userId)
+
+  const txCondition = sharedIds.length > 0
+    ? or(eq(financeTransactions.userId, userId), inArray(financeTransactions.accountId, sharedIds))
+    : eq(financeTransactions.userId, userId)
+
   const [recurringRows, txRows] = await Promise.all([
-    db.select().from(financeRecurring).where(eq(financeRecurring.userId, userId)),
+    db.select().from(financeRecurring).where(recurringCondition),
     db
       .select({ recurringId: financeTransactions.recurringId, dayKey: financeTransactions.dayKey })
       .from(financeTransactions)
       .where(
         and(
-          eq(financeTransactions.userId, userId),
+          txCondition,
           isNotNull(financeTransactions.recurringId),
           gte(financeTransactions.dayKey, startDayKey),
           lte(financeTransactions.dayKey, endDayKey),
@@ -594,11 +610,11 @@ async function listRecurringStatus(
     .from(financeRecurring)
     .where(eq(financeRecurring.userId, userId))
 
-  // Load recurring on shared accounts (same logic as budgetEngineRepository)
-  const accounts = await db
-    .select()
-    .from(financeAccounts)
-    .where(eq(financeAccounts.userId, userId))
+  // Load recurring on shared accounts
+  const sharedIds = await getVisibleAccountIds(userId)
+  const accounts = sharedIds.length > 0
+    ? await db.select().from(financeAccounts).where(inArray(financeAccounts.convexId, sharedIds))
+    : []
   const accountIds = new Set(accounts.map((a) => a.convexId ?? String(a.id)))
   const allRecurringRows = await db.select().from(financeRecurring)
   const sharedAccountRecurring = allRecurringRows.filter(

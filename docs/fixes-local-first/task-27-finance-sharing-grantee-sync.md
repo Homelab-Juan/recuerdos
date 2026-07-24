@@ -276,6 +276,8 @@ For all other finance tables, keep the existing `payload.userId !== userId` reje
 
 ### Phase 4 — Local repositories
 
+**Status: implemented in commit `fix(finance-sharing): Phase 4 - local repositories return owned + shared rows`.**
+
 Update these repositories to return **owned + shared** rows.
 
 1. **`lib/repositories/finance/accountRepository.ts`**
@@ -299,6 +301,19 @@ Update these repositories to return **owned + shared** rows.
    - `transactionRepository.list`
    - Each needs a similar union: owned + reachable via grants.
    - For `transactionRepository.list`, ensure the query returns transactions where `accountId` is in the visible account set, not only where `userId = me`.
+
+**Implementation notes:**
+- Added `getVisibleAccountIds` helper to `lib/repositories/finance/grantRepository.ts` that queries `share_grants` where `granteeId = me` and `resourceType = "account"`, returning the list of shared `resourceId` values (which match `convexId` on the accounts table).
+- Updated `accountRepository.list` to use `or(eq(userId), inArray(convexId, sharedIds))`.
+- Updated `dashboardRepository.loadEntityRows` to include shared accounts, loans, and recurrings via `or` conditions.
+- Updated `dashboardRepository.getDashboardAsOf` transaction queries (both complete-month and mid-month paths) to use shared `txCondition`.
+- Updated `categoryRepository.list` to query categories owned by me OR referenced by transactions on shared accounts.
+- Updated `storeRepository.list` with same pattern as categories.
+- Updated `recurringRepository.list` to include recurrings on shared accounts via `or(eq(userId), inArray(accountId, sharedIds))`.
+- Updated `recurringRepository.listUpcoming` and `listRecurringStatus` to use shared account IDs for both recurring and transaction queries.
+- Updated `loanRepository.list`, `getStatusList`, and `getYearProjection` to include loans on shared accounts.
+- Updated `transactionRepository.list`, `listPage`, and `attachRunningBalances` to include shared transactions.
+- Did NOT change `finance_monthly_summaries` queries — they remain owner-scoped as specified. Completed-month dashboards for grantees will only reflect owned data (the mid-month recomputation path handles shared transactions). This matches the plan's intent of keeping summaries owner-scoped.
 
 ### Phase 5 — Frontend hooks
 

@@ -1,4 +1,4 @@
-import { eq, and, desc, isNull, sql } from 'drizzle-orm'
+import { eq, and, desc, isNull, inArray, or, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeTransactions, financeAccounts, financeAccountBalances, financeCategories } from '@/lib/db/schema'
 import type { Transaction, TransactionRow, TransactionKind } from '@/lib/types/finance'
@@ -7,6 +7,7 @@ import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 import { applyTransactionTriggers } from './triggers'
+import { getVisibleAccountIds } from './grantRepository'
 
 async function loadCategoryIdMap(db: any): Promise<Map<string, string>> {
   const rows = await db.select().from(financeCategories)
@@ -116,26 +117,30 @@ async function list(
   limit: number = 100,
 ): Promise<TransactionRow[]> {
   const db = await getDb()
+  const sharedIds = await getVisibleAccountIds(userId)
+
+  const txCondition = sharedIds.length > 0
+    ? or(eq(financeTransactions.userId, userId), inArray(financeTransactions.accountId, sharedIds))
+    : eq(financeTransactions.userId, userId)
+
   const [rows, categoryMap] = await Promise.all([
     (async () => {
-      const conditions = [eq(financeTransactions.userId, userId)]
+      const andConditions = [txCondition]
 
       if (filters?.dayKey) {
-        conditions.push(eq(financeTransactions.dayKey, filters.dayKey))
+        andConditions.push(eq(financeTransactions.dayKey, filters.dayKey))
       }
       if (filters?.monthKey) {
-        // dayKey is YYYY-MM-DD; monthKey is YYYY-MM. Match every
-        // transaction whose dayKey starts with the monthKey.
-        conditions.push(sql`${financeTransactions.dayKey} LIKE ${filters.monthKey + '%'}`)
+        andConditions.push(sql`${financeTransactions.dayKey} LIKE ${filters.monthKey + '%'}`)
       }
       if (filters?.accountId) {
-        conditions.push(eq(financeTransactions.accountId, filters.accountId))
+        andConditions.push(eq(financeTransactions.accountId, filters.accountId))
       }
 
       return await db
         .select()
         .from(financeTransactions)
-        .where(and(...conditions))
+        .where(and(...andConditions.filter(Boolean)))
         .orderBy(desc(financeTransactions.occurredAt))
         .limit(limit)
     })(),
@@ -256,11 +261,16 @@ async function listPage(
   const db = await getDb()
   const limit = options.limit
   const offset = options.offset ?? 0
+  const sharedIds = await getVisibleAccountIds(userId)
+
+  const txCondition = sharedIds.length > 0
+    ? or(eq(financeTransactions.userId, userId), inArray(financeTransactions.accountId, sharedIds))
+    : eq(financeTransactions.userId, userId)
 
   const rows = await db
     .select()
     .from(financeTransactions)
-    .where(eq(financeTransactions.userId, userId))
+    .where(txCondition)
     .orderBy(desc(financeTransactions.occurredAt))
     .limit(limit + 1)
     .offset(offset)
@@ -273,7 +283,7 @@ async function listPage(
   }
 
   const [enriched, categoryMap] = await Promise.all([
-    attachRunningBalances(db, userId, pageRows),
+    attachRunningBalances(db, userId, pageRows, sharedIds),
     loadCategoryIdMap(db),
   ])
   const page = enriched.map((row) => {
@@ -289,6 +299,7 @@ async function attachRunningBalances(
   db: any,
   userId: string,
   pageRows: (typeof financeTransactions.$inferSelect)[],
+  sharedIds?: string[],
 ): Promise<TransactionRow[]> {
   if (pageRows.length === 0) return []
 
@@ -318,11 +329,15 @@ async function attachRunningBalances(
   const newestOccurredAt = pageRows[0].occurredAt
   const newestId = pageRows[0].convexId ?? String(pageRows[0].id)
 
+  const newerTxCondition = sharedIds && sharedIds.length > 0
+    ? or(eq(financeTransactions.userId, userId), inArray(financeTransactions.accountId, sharedIds))
+    : eq(financeTransactions.userId, userId)
+
   const newerRows = await db
     .select()
     .from(financeTransactions)
     .where(and(
-      eq(financeTransactions.userId, userId),
+      newerTxCondition,
       sql`occurred_at > ${newestOccurredAt} OR (occurred_at = ${newestOccurredAt} AND (convex_id > ${newestId} OR (convex_id IS NULL AND id > ${pageRows[0].id})))`,
     ))
     .orderBy(desc(financeTransactions.occurredAt))

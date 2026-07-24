@@ -1,4 +1,4 @@
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, or, inArray } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeAccounts, financeAccountBalances, financeTransactions } from '@/lib/db/schema'
 import type { Account, AccountRow, AccountType, Transaction } from '@/lib/types/finance'
@@ -8,6 +8,7 @@ import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 import { getSyncEngine } from '@/lib/sync/SyncEngine'
 import { applyTransactionTriggers } from './triggers'
+import { getVisibleAccountIds } from './grantRepository'
 
 function toAccountRow(
   fields: {
@@ -92,11 +93,17 @@ const accountColumns = {
 
 async function list(userId: string): Promise<AccountRow[]> {
   const db = await getDb()
+  const sharedIds = await getVisibleAccountIds(userId)
+
+  const condition = sharedIds.length > 0
+    ? or(eq(financeAccounts.userId, userId), inArray(financeAccounts.convexId, sharedIds))
+    : eq(financeAccounts.userId, userId)
+
   const rows = await db
     .select({ ...accountColumns, movement: financeAccountBalances.movement })
     .from(financeAccounts)
     .leftJoin(financeAccountBalances, eq(financeAccounts.convexId, financeAccountBalances.accountId))
-    .where(eq(financeAccounts.userId, userId))
+    .where(condition)
     .orderBy(desc(financeAccounts.createdAt))
 
   return rows.map(row => toAccountRow(row as unknown as Parameters<typeof toAccountRow>[0], (row as unknown as { movement: number | null }).movement ?? 0))

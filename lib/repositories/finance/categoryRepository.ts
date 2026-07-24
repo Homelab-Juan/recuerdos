@@ -1,11 +1,12 @@
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, inArray, or, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeCategories } from '@/lib/db/schema'
+import { financeCategories, financeTransactions } from '@/lib/db/schema'
 import type { Category } from '@/lib/types/finance'
 import type { CategoryId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { getVisibleAccountIds } from './grantRepository'
 
 function drizzleRowToCategory(row: typeof financeCategories.$inferSelect): Category {
   return {
@@ -25,10 +26,29 @@ function drizzleRowToCategory(row: typeof financeCategories.$inferSelect): Categ
 
 async function list(userId: string): Promise<Category[]> {
   const db = await getDb()
+  const sharedIds = await getVisibleAccountIds(userId)
+
+  const sharedCatIds = sharedIds.length > 0
+    ? await db
+        .select()
+        .from(financeTransactions)
+        .where(
+          and(
+            inArray(financeTransactions.accountId, sharedIds),
+            sql`${financeTransactions.categoryId} IS NOT NULL`,
+          ),
+        )
+        .then(rows => [...new Set(rows.map(r => r.categoryId).filter(Boolean))] as string[])
+    : []
+
+  const catCondition = sharedCatIds.length > 0
+    ? or(eq(financeCategories.userId, userId), inArray(financeCategories.convexId, sharedCatIds))!
+    : eq(financeCategories.userId, userId)
+
   const rows = await db
     .select()
     .from(financeCategories)
-    .where(eq(financeCategories.userId, userId))
+    .where(catCondition)
     .orderBy(desc(financeCategories.createdAt))
 
   return rows.map(drizzleRowToCategory)

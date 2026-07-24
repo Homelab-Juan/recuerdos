@@ -1,11 +1,12 @@
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, inArray, or, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeStores } from '@/lib/db/schema'
+import { financeStores, financeTransactions } from '@/lib/db/schema'
 import type { Store } from '@/lib/types/finance'
 import type { StoreId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { getVisibleAccountIds } from './grantRepository'
 
 function drizzleRowToStore(row: typeof financeStores.$inferSelect): Store {
   return {
@@ -19,10 +20,29 @@ function drizzleRowToStore(row: typeof financeStores.$inferSelect): Store {
 
 async function list(userId: string): Promise<Store[]> {
   const db = await getDb()
+  const sharedIds = await getVisibleAccountIds(userId)
+
+  const sharedStoreIds = sharedIds.length > 0
+    ? await db
+        .select()
+        .from(financeTransactions)
+        .where(
+          and(
+            inArray(financeTransactions.accountId, sharedIds),
+            sql`${financeTransactions.storeId} IS NOT NULL`,
+          ),
+        )
+        .then(rows => [...new Set(rows.map(r => r.storeId).filter(Boolean))] as string[])
+    : []
+
+  const storeCondition = sharedStoreIds.length > 0
+    ? or(eq(financeStores.userId, userId), inArray(financeStores.convexId, sharedStoreIds))!
+    : eq(financeStores.userId, userId)
+
   const rows = await db
     .select()
     .from(financeStores)
-    .where(eq(financeStores.userId, userId))
+    .where(storeCondition)
     .orderBy(desc(financeStores.createdAt))
 
   return rows.map(drizzleRowToStore)
