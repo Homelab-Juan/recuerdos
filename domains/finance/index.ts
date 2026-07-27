@@ -15,4 +15,5 @@ export { BudgetScreen } from './screens/BudgetScreen';
 export { RecurrentesScreen } from './screens/RecurrentesScreen';
 export { StoresScreen } from './screens/StoresScreen';
 export * from './types/finance.types';
+export * from './types/receiptExtraction';
 

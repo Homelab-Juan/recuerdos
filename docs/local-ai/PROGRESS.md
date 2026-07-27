@@ -10,7 +10,7 @@
 | # | File | Area | Status | Last session |
 |---|---|---|---|---|
 | 02 | `02-types-interfaces.md` | `lib/ai/types.ts` + barrel | ✅ Done | 2026-07-27 |
-| 03 | `03-receipt-extraction-schema.md` | `domains/finance/types/receiptExtraction.ts` | ⏳ Pending | — |
+| 03 | `03-receipt-extraction-schema.md` | `domains/finance/types/receiptExtraction.ts` | ✅ Done | 2026-07-27 |
 | 04 | `04-llama-rn-driver.md` | `LlamaRnDriver` + `catalog.ts` | ⏳ Pending | — |
 | 05 | `05-native-driver-stubs.md` | Apple + Gemini stubs | ⏳ Pending | — |
 | 06 | `06-resolver.md` | `lib/ai/resolver.ts` | ⏳ Pending | — |
@@ -48,7 +48,8 @@ Dependency-respecting order from `01-overview.md`:
 
 | Date | Session | What was done | Commit(s) | Next step |
 |---|---|---|---|---|
-| 2026-07-27 | 1 | Subtask 02: types & interfaces — `lib/ai/types.ts`, `lib/ai/index.ts`, `zod` dep | (see upcoming commit) | Subtask 03 or 04 |
+| 2026-07-27 | 1 | Subtask 02: types & interfaces — `lib/ai/types.ts`, `lib/ai/index.ts`, `zod` dep | `f6aacfe` | Subtask 03 or 04 |
+| 2026-07-27 | 2 | Subtask 03: receipt extraction schema — `domains/finance/types/receiptExtraction.ts` + tests + barrel | `0ed3f79` | Subtask 07 or 04 |
 
 ---
 
@@ -98,4 +99,4 @@ Dependency-respecting order from `01-overview.md`:
 
 | Branch | Last commit on branch | Last local-ai commit |
 |---|---|---|---|
-| — | — | (pending commit) |
+| `master` | `0ed3f79` | `0ed3f79` |
