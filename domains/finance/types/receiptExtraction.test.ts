@@ -83,11 +83,12 @@ describe('ReceiptExtraction', () => {
     ).toThrow();
   });
 
-  it('defaults unrecognized transactionType to expense', () => {
-    const result = ReceiptExtraction.parse({
-      amount: 10,
-      transactionType: 'transfer',
-    });
-    expect(result.transactionType).toBe('expense');
+  it('rejects invalid transactionType', () => {
+    expect(() =>
+      ReceiptExtraction.parse({
+        amount: 10,
+        transactionType: 'transfer',
+      }),
+    ).toThrow();
   });
 });

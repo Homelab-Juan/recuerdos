@@ -267,8 +267,13 @@ function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): st
 function extractExample(schema: ZodTypeAny): Record<string, string> {
   if (schema instanceof z.ZodObject) {
     const ex: Record<string, string> = {};
-    for (const key of Object.keys(schema.shape)) {
-      ex[key] = '<' + key + '>';
+    for (const [key, field] of Object.entries(schema.shape)) {
+      const f = field as ZodTypeAny;
+      if (f instanceof z.ZodEnum) {
+        ex[key] = '<' + f._def.values.join('|') + '>';
+      } else {
+        ex[key] = '<' + key + '>';
+      }
     }
     return ex;
   }
