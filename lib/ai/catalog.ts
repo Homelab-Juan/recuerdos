@@ -28,7 +28,7 @@ export const QWEN35_2B_MANIFEST: ModelManifest = {
 export const QWEN35_0_8B_MANIFEST: ModelManifest = {
   id: 'qwen3.5-0.8b',
   displayName: 'Qwen3.5 0.8B',
-  description: 'Smallest Qwen3.5 vision model. Fast, ~700 MB download.',
+  description: 'Smallest Qwen3.5 vision model. Fast, ~620 MB download.',
   version: '1.0.0',
   driverId: 'llama-rn',
   contextWindowTokens: 4096,
@@ -42,9 +42,9 @@ export const QWEN35_0_8B_MANIFEST: ModelManifest = {
       role: 'model',
     },
     {
-      filename: 'Qwen3.5-0.8B-mmproj-BF16.gguf',
-      hfRepo: 'unsloth/Qwen3.5-0.8B-GGUF',
-      sizeBytes: 207_346_528,
+      filename: 'Qwen3.5-0.8B.mmproj-q8_0.gguf',
+      hfRepo: 'prithivMLmods/Qwen3.5-0.8B-f32-GGUF',
+      sizeBytes: 115_923_680,
       role: 'mmproj',
     },
   ],
@@ -53,7 +53,7 @@ export const QWEN35_0_8B_MANIFEST: ModelManifest = {
 export const QWEN35_4B_MANIFEST: ModelManifest = {
   id: 'qwen3.5-4b',
   displayName: 'Qwen3.5 4B',
-  description: 'Largest Qwen3.5 vision model. Most accurate, ~3.2 GB download.',
+  description: 'Largest Qwen3.5 vision model. Most accurate, ~3.1 GB download.',
   version: '1.0.0',
   driverId: 'llama-rn',
   contextWindowTokens: 4096,
@@ -67,9 +67,9 @@ export const QWEN35_4B_MANIFEST: ModelManifest = {
       role: 'model',
     },
     {
-      filename: 'Qwen3.5-4B-mmproj-BF16.gguf',
-      hfRepo: 'unsloth/Qwen3.5-4B-GGUF',
-      sizeBytes: 675_569_344,
+      filename: 'Qwen3.5-4B.mmproj-q8_0.gguf',
+      hfRepo: 'prithivMLmods/Qwen3.5-4B-f32-GGUF',
+      sizeBytes: 366_894_656,
       role: 'mmproj',
     },
   ],
