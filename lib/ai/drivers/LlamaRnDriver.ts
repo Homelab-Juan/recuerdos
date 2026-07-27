@@ -253,10 +253,19 @@ async function getModelPath(filename: string): Promise<string | null> {
 }
 
 function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): string {
-  let prompt = 'Extract data from this receipt. Output ONLY valid JSON.\n';
+  let prompt = 'Extract data from this receipt. Output ONLY a valid JSON object — no markdown, no code fences, no explanation.\n\n';
   prompt += 'Fields:\n';
-  prompt += extractFieldDescriptions(schema);
-  prompt += '\nExample: {"merchantName": "STORE NAME", "amount": 12.34, "currency": "EUR", "date": "2026-01-15", "time": "14:30", "transactionType": "expense"}\n';
+  prompt += '- merchantName (string)\n';
+  prompt += '- suggestedCategory (string): one of [groceries, restaurant, transport, utilities, health, shopping, entertainment, other]\n';
+  prompt += '- amount (number): final total paid, plain number, period as decimal separator\n';
+  prompt += '- currency (string): 3-letter ISO code (e.g. EUR, USD)\n';
+  prompt += '- date (string): ISO 8601, YYYY-MM-DD\n';
+  prompt += '- time (string): 24-hour, HH:MM\n';
+  prompt += '- transactionType (string): "expense" or "income" — default "expense" unless clearly a refund/income document\n';
+  prompt += '\nIf a field cannot be determined from the image, omit it from the JSON entirely. Never use null, "N/A", or placeholders.\n';
+  prompt += '\nExample output:\n';
+  prompt += '{"merchantName": "STORE NAME", "suggestedCategory": "groceries", "amount": 12.34, "currency": "EUR", "date": "2026-01-15", "time": "14:30", "transactionType": "expense"}\n';
+  prompt += '\nReturn only the JSON object.\n';
 
   if (input.text) {
     prompt += '\nContext:\n' + input.text + '\n';
