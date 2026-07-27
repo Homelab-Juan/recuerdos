@@ -8,14 +8,14 @@
 ## Subtask Status
 
 | # | File | Area | Status | Last session |
-|---|---|---|---|---|
+|---|---|---|---|---|---|
 | 02 | `02-types-interfaces.md` | `lib/ai/types.ts` + barrel | ✅ Done | 2026-07-27 |
 | 03 | `03-receipt-extraction-schema.md` | `domains/finance/types/receiptExtraction.ts` | ✅ Done | 2026-07-27 |
 | 04 | `04-llama-rn-driver.md` | `LlamaRnDriver` + `catalog.ts` | ✅ Done | 2026-07-27 |
 | 05 | `05-native-driver-stubs.md` | Apple + Gemini stubs | ✅ Done | 2026-07-27 |
 | 06 | `06-resolver.md` | `lib/ai/resolver.ts` | ⏳ Pending | — |
 | 07 | `07-deterministic-resolver.md` | `receiptResolver.ts` + tests | ✅ Done | 2026-07-27 |
-| 08 | `08-model-management.md` | `registry.ts` + Settings UI | ⏳ Pending | — |
+| 08 | `08-model-management.md` | `registry.ts` + Settings UI | ✅ Done | 2026-07-27 |
 | 09 | `09-ui-wiring.md` | `useReceiptExtraction` + `ReceiptCaptureButton` + editor wiring | ⏳ Pending | — |
 | 10 | `10-i18n.md` | i18n keys (es/en) | ⏳ Pending | — |
 | 11 | `11-image-preprocessing.md` | `ImageProcessor` + `ExpoImageProcessor` + factory | ✅ Done | 2026-07-27 |
@@ -52,7 +52,8 @@ Dependency-respecting order from `01-overview.md`:
 | 2026-07-27 | 2 | Subtask 03: receipt extraction schema — `domains/finance/types/receiptExtraction.ts` + tests + barrel | `0ed3f79` | Subtask 07 or 04 |
 | 2026-07-27 | 4 | Subtask 11: image preprocessing — `ImageProcessor` abstraction + `ExpoImageProcessor` driver + factory + barrel + `expo-image-manipulator` dep | `8e71ad9` | Subtask 04 |
 | 2026-07-27 | 5 | Subtask 04: `LlamaRnDriver` (manifest-bound, no-download, two-file init) + `catalog.ts` (Qwen3-VL-2B manifest) + `drivers/` barrel + `llama.rn` dep | `a982462` | Subtask 05 |
-| 2026-07-27 | 6 | Subtask 05: `AppleFoundationDriver` + `GeminiNanoDriver` stubs (manifest-bound, `isAvailable()=false`) + drivers barrel update | `6f4772b` | Subtask 08 (model management) |
+| 2026-07-27 | 6 | Subtask 05: `AppleFoundationDriver` + `GeminiNanoDriver` stubs (manifest-bound, `isAvailable()=false`) + drivers barrel update | `ab085b4` | Subtask 08 (model management) |
+| 2026-07-27 | 7 | Subtask 08: `ModelRegistry` (MMKV-backed) + `expo-file-system` helpers + `ModelManagementSection` (native Settings UI, download/delete/default, progress bar, `useConfirm`-gated delete, cancellable via `AbortController`) + i18n keys | `3f79eca` | Subtask 06 (resolver) |
 
 ---
 
@@ -102,4 +103,4 @@ Dependency-respecting order from `01-overview.md`:
 
 | Branch | Last commit on branch | Last local-ai commit |
 |---|---|---|---|
-| `master` | `6f4772b` | `6f4772b` |
+| `master` | `3f79eca` | `3f79eca` |

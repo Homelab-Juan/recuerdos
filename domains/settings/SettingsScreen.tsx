@@ -6,6 +6,7 @@ import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
 import { ScrollView, View } from 'react-native';
 import { ExportDatabaseCard } from './components/ExportDatabaseCard';
 import { IngestionSecretCard } from './components/IngestionSecretCard';
+import { ModelManagementSection } from './components/ModelManagementSection';
 import { ProfileCard } from './components/ProfileCard';
 import { SyncStatusIndicator } from './components/SyncStatusIndicator';
 import { ThemeSelector } from './components/ThemeSelector';
@@ -45,6 +46,11 @@ export function SettingsScreen() {
           <Section title={t('settings.export_db_title')}>
             <ThemedCard>
               <ExportDatabaseCard />
+            </ThemedCard>
+          </Section>
+          <Section title={t('settings.ai_model_title')}>
+            <ThemedCard>
+              <ModelManagementSection />
             </ThemedCard>
           </Section>
           <ThemedCard>
