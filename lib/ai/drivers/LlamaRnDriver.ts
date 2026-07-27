@@ -117,6 +117,7 @@ export class LlamaRnDriver implements LocalModelDriver {
       throw new ModelUnavailableError(this.manifest.id, [mmprojFile.filename], true);
     }
 
+    const t0 = Date.now();
     console.log('[ai-llama] initLlama...', modelPath, {
       n_ctx: this.manifest.contextWindowTokens,
       n_gpu_layers: 99,
@@ -132,7 +133,7 @@ export class LlamaRnDriver implements LocalModelDriver {
         use_mlock: true,
         ctx_shift: false,
       });
-      console.log('[ai-llama] initLlama done, context:', typeof context, !!context);
+      console.log('[ai-llama] initLlama done', { ms: Date.now() - t0 });
     } catch (initErr) {
       console.error('[ai-llama] initLlama FAILED:', initErr);
       throw initErr;
@@ -140,11 +141,12 @@ export class LlamaRnDriver implements LocalModelDriver {
 
     let mmproj: unknown = null;
     if (mmprojPath) {
+      const t1 = Date.now();
       console.log('[ai-llama] initMultimodal...', mmprojPath);
       try {
         await context.initMultimodal({ path: mmprojPath, use_gpu: true });
         mmproj = context;
-        console.log('[ai-llama] initMultimodal done');
+        console.log('[ai-llama] initMultimodal done', { ms: Date.now() - t1 });
       } catch (mmErr) {
         console.error('[ai-llama] initMultimodal FAILED:', mmErr);
         throw mmErr;
@@ -199,11 +201,10 @@ export class LlamaRnDriver implements LocalModelDriver {
       '<|endoftext|>',
     ];
 
+    const t0 = Date.now();
     console.log('[ai-llama] completion call start', {
       hasImage: !!imageUri,
       promptLen: prompt.length,
-      n_predict: 1024,
-      temperature: 0.1,
     });
 
     let result: any;
@@ -229,8 +230,11 @@ export class LlamaRnDriver implements LocalModelDriver {
 
     if (signal?.aborted) throw new ExtractionAbortedError();
 
-    console.log('[ai-llama] completion done, result text length:', (result.text as string)?.length);
-    return result.text as string;
+    const ms = Date.now() - t0;
+    const text = result.text as string;
+    const tokenEstimate = Math.round(text?.length / 4);
+    console.log('[ai-llama] completion done', { ms, textLen: text?.length, tokenEstimate, tokensPerSec: tokenEstimate > 0 ? Math.round(tokenEstimate / (ms / 1000)) : 0 });
+    return text;
   }
 }
 
