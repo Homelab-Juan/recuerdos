@@ -6,7 +6,7 @@ export const QWEN35_2B_MANIFEST: ModelManifest = {
   description: 'Vision-language model for receipt OCR. ~2.0 GB download.',
   version: '1.0.0',
   driverId: 'llama-rn',
-  contextWindowTokens: 262_144,
+  contextWindowTokens: 4096,
   vision: true,
   url: 'https://huggingface.co/NobodyWho/Qwen_Qwen3.5-2B-GGUF',
   files: [
