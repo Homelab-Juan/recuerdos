@@ -253,9 +253,10 @@ async function getModelPath(filename: string): Promise<string | null> {
 }
 
 function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): string {
-  let prompt = 'Extract data from this receipt.\n\n';
-  prompt += 'Output ONLY valid JSON matching this schema — no other text:\n';
-  prompt += JSON.stringify(extractExample(schema), null, 2) + '\n';
+  let prompt = 'Extract data from this receipt. Output ONLY valid JSON.\n';
+  prompt += 'Fields:\n';
+  prompt += extractFieldDescriptions(schema);
+  prompt += '\nExample: {"merchantName": "STORE NAME", "amount": 12.34, "currency": "EUR", "date": "2026-01-15", "time": "14:30", "transactionType": "expense"}\n';
 
   if (input.text) {
     prompt += '\nContext:\n' + input.text + '\n';
@@ -264,34 +265,27 @@ function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): st
   return prompt;
 }
 
-function extractExample(schema: ZodTypeAny): Record<string, string> {
+function extractFieldDescriptions(schema: ZodTypeAny): string {
   if (schema instanceof z.ZodObject) {
-    const ex: Record<string, string> = {};
+    const lines: string[] = [];
     for (const [key, field] of Object.entries(schema.shape)) {
       const f = field as ZodTypeAny;
-      if (f instanceof z.ZodEnum) {
-        ex[key] = '<' + f._def.values.join('|') + '>';
-      } else {
-        ex[key] = '<' + key + '>';
+      let desc = '- ' + key;
+      if (f instanceof z.ZodNumber) desc += ' (number)';
+      else if (f instanceof z.ZodString) desc += ' (string)';
+      else if (f instanceof z.ZodEnum) desc += ' (' + f._def.values.join(' | ') + ')';
+      else if (f instanceof z.ZodOptional) {
+        const inner = (f as any).unwrap();
+        if (inner instanceof z.ZodNumber) desc += ' (number, optional)';
+        else if (inner instanceof z.ZodString) desc += ' (string, optional)';
+        else if (inner instanceof z.ZodEnum) desc += ' (' + inner._def.values.join(' | ') + ', optional)';
+        else desc += ' (optional)';
       }
+      lines.push(desc);
     }
-    return ex;
+    return lines.join('\n') + '\n';
   }
-  return {};
-}
-
-function extractFields(schema: ZodTypeAny): Record<string, unknown> | null {
-  if (schema instanceof z.ZodObject) {
-    const shape = schema.shape;
-    const desc: Record<string, unknown> = {};
-    for (const [key, field] of Object.entries(shape)) {
-      const def = (field as ZodTypeAny)._def;
-      const description = def?.description ?? key;
-      desc[key] = description;
-    }
-    return desc;
-  }
-  return null;
+  return '';
 }
 
 function parseAndValidate<T>(rawOutput: string, schema: ZodSchema<T>): T {
