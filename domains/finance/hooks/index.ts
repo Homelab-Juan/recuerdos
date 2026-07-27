@@ -121,6 +121,8 @@ export { useShareBudgetModal } from './useShareBudgetModal';
 export type { UseShareBudgetModalReturn } from './useShareBudgetModal';
 export { useStores } from './useStores';
 export { useStoreForm } from './useStoreForm';
+export { useReceiptExtraction } from './useReceiptExtraction';
+export type { ReceiptExtractionState, UseReceiptExtractionReturn } from './useReceiptExtraction';
 export { useOpenBillingCycles } from './useOpenBillingCycles';
 export type { OpenBillingCycleRow } from './useOpenBillingCycles';
 export { useCycleBoundaries, useShiftCycleBoundary } from './useCycleBoundaries';

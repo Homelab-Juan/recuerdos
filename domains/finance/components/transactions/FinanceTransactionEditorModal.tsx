@@ -21,6 +21,9 @@ import { useAccountForm } from '../../hooks/useAccountForm';
 import { useCategoryForm } from '../../hooks/useCategoryForm';
 import { useStoreForm } from '../../hooks/useStoreForm';
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
+import { resolveReceiptExtraction } from '../../utils/receiptResolver';
+import type { StoreCandidate, CategoryCandidate } from '../../utils/receiptResolver';
+import { ReceiptCaptureButton } from './ReceiptCaptureButton';
 import { devFinanceLog } from '../../devLog';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
 import { AccountFormModal } from '../forms/AccountFormModal';
@@ -114,6 +117,40 @@ export function FinanceTransactionEditorModal({
     { value: Id<'finance_stores'>; label: string }[]
   >([]);
 
+  // Receipt extraction suggestions (subtask 09)
+  const [storeSuggestion, setStoreSuggestion] = React.useState<string | null>(null)
+  const [categorySuggestion, setCategorySuggestion] = React.useState<string | null>(null)
+
+  const handleReceiptResolved = React.useCallback(
+    ({ extraction, receiptPath, resolution }: {
+      extraction: any
+      receiptPath: string
+      resolution: ReturnType<typeof resolveReceiptExtraction>
+    }) => {
+      if (extraction.merchantName) form.setName(extraction.merchantName)
+      form.setAmountText(String(extraction.amount))
+      if (extraction.date) form.setDayKey(extraction.date)
+      if (extraction.time) form.setTransactionTime(extraction.time)
+      if (extraction.transactionType) form.setKind(extraction.transactionType)
+      form.setReceiptPath(receiptPath)
+
+      if (resolution.store.storeId) {
+        form.setStoreId(resolution.store.storeId)
+        setStoreSuggestion(null)
+      } else if (resolution.store.suggestedStoreName) {
+        setStoreSuggestion(resolution.store.suggestedStoreName)
+      }
+
+      if (resolution.category.categoryId) {
+        form.setCategoryId(resolution.category.categoryId)
+        setCategorySuggestion(null)
+      } else if (resolution.category.suggestedCategoryName) {
+        setCategorySuggestion(resolution.category.suggestedCategoryName)
+      }
+    },
+    [form],
+  )
+
   // Reset extra options when the editor modal reopens so stale
   // optimistic entries don't accumulate across editing sessions.
   React.useEffect(() => {
@@ -121,6 +158,8 @@ export function FinanceTransactionEditorModal({
       setAccountExtraOptions([]);
       setCategoryExtraOptions([]);
       setStoreExtraOptions([]);
+      setStoreSuggestion(null);
+      setCategorySuggestion(null);
     }
   }, [visible]);
 
@@ -512,6 +551,16 @@ export function FinanceTransactionEditorModal({
           />
         </SheetSection>
 
+        {!form.editingId && (form.kind === 'expense' || form.kind === 'income') ? (
+          <SheetSection topGap={EDITOR_SECTION_GAP}>
+            <ReceiptCaptureButton
+              stores={form.stores}
+              categories={form.parentCategories}
+              onResolved={handleReceiptResolved}
+            />
+          </SheetSection>
+        ) : null}
+
         <SheetSection label={t('finance.day_key').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
           <DatePickerField
             value={form.dayKey}
@@ -543,8 +592,13 @@ export function FinanceTransactionEditorModal({
               selectedLabel={selectedCategoryLabel}
               placeholder={t('finance.select_category')}
               onPress={() => setShowCategoryPicker(true)}
-              onClear={() => form.setCategoryId(undefined)}
+              onClear={() => { form.setCategoryId(undefined); setCategorySuggestion(null) }}
             />
+            {categorySuggestion ? (
+              <Body style={{ color: colors.subtext, fontSize: 12, marginTop: 4 }}>
+                {t('finance.receipt_category_suggestion', { name: categorySuggestion })}
+              </Body>
+            ) : null}
           </SheetSection>
         ) : null}
 
@@ -554,8 +608,13 @@ export function FinanceTransactionEditorModal({
               selectedLabel={selectedStoreLabel}
               placeholder={t('finance.no_store')}
               onPress={() => setShowStorePicker(true)}
-              onClear={() => form.setStoreId(undefined)}
+              onClear={() => { form.setStoreId(undefined); setStoreSuggestion(null) }}
             />
+            {storeSuggestion ? (
+              <Body style={{ color: colors.subtext, fontSize: 12, marginTop: 4 }}>
+                {t('finance.receipt_store_suggestion', { name: storeSuggestion })}
+              </Body>
+            ) : null}
           </SheetSection>
         ) : null}
 
@@ -578,7 +637,7 @@ export function FinanceTransactionEditorModal({
             title={t('finance.category')}
             options={mergedCategoryOptions}
             value={form.categoryId}
-            onChange={(value) => form.setCategoryId(value)}
+            onChange={(value) => { form.setCategoryId(value); setCategorySuggestion(null) }}
             addLabel={`+ ${t('finance.add_category')}`}
             onAddNew={handleAddNewCategory}
           />
@@ -592,7 +651,7 @@ export function FinanceTransactionEditorModal({
             title={t('finance.store')}
             options={mergedStoreOptions}
             value={form.storeId}
-            onChange={(value) => form.setStoreId(value)}
+            onChange={(value) => { form.setStoreId(value); setStoreSuggestion(null) }}
             addLabel={`+ ${t('finance.add_store')}`}
             onAddNew={handleAddNewStore}
           />

@@ -16,7 +16,7 @@
 | 06 | `06-resolver.md` | `lib/ai/resolver.ts` | ✅ Done | 2026-07-27 |
 | 07 | `07-deterministic-resolver.md` | `receiptResolver.ts` + tests | ✅ Done | 2026-07-27 |
 | 08 | `08-model-management.md` | `registry.ts` + Settings UI | ✅ Done | 2026-07-27 |
-| 09 | `09-ui-wiring.md` | `useReceiptExtraction` + `ReceiptCaptureButton` + editor wiring | ⏳ Pending | — |
+| 09 | `09-ui-wiring.md` | `useReceiptExtraction` + `ReceiptCaptureButton` + editor wiring | ✅ Done | 2026-07-27 |
 | 10 | `10-i18n.md` | i18n keys (es/en) | ⏳ Pending | — |
 | 11 | `11-image-preprocessing.md` | `ImageProcessor` + `ExpoImageProcessor` + factory | ✅ Done | 2026-07-27 |
 
@@ -55,6 +55,7 @@ Dependency-respecting order from `01-overview.md`:
 | 2026-07-27 | 6 | Subtask 05: `AppleFoundationDriver` + `GeminiNanoDriver` stubs (manifest-bound, `isAvailable()=false`) + drivers barrel update | `ab085b4` | Subtask 08 (model management) |
 | 2026-07-27 | 7 | Subtask 08: `ModelRegistry` (MMKV-backed) + `expo-file-system` helpers + `ModelManagementSection` (native Settings UI, download/delete/default, progress bar, `useConfirm`-gated delete, cancellable via `AbortController`) + i18n keys | `3f79eca` | Subtask 06 (resolver) |
 | 2026-07-27 | 8 | Subtask 06: resolver — `lib/ai/resolver.ts` (`resolveLocalModelDriver` + `getLocalModelDriver`), barrel export | `1fb61e8` | Subtask 09 (UI wiring) |
+| 2026-07-27 | 9 | Subtask 09: UI wiring — `useReceiptExtraction` hook, `ReceiptCaptureButton` (camera → preprocess → extract → resolve), `useTransactionForm.receiptPath`, editor modal integration (suggested names, `needs_model` → Settings), i18n keys for receipt UI + AI errors, `expo-image-picker` dep | TBD | Subtask 10 (i18n) |
 
 ---
 
@@ -104,4 +105,4 @@ Dependency-respecting order from `01-overview.md`:
 
 | Branch | Last commit on branch | Last local-ai commit |
 |---|---|---|---|
-| `master` | `3f79eca` | `3f79eca` |
+| `master` | `4ad70a0` | `4ad70a0` |

@@ -40,8 +40,16 @@ describe('useTransactionForm — transactionTime contract', () => {
   });
 
   it('exposes a setTransactionTime setter on the hook return', () => {
-    expect(FORM_SOURCE).toMatch(/setTransactionTime,\s*\n\s*setRecurringId/);
+    expect(FORM_SOURCE).toMatch(/setTransactionTime,\s*\n\s*setReceiptPath/);
     expect(FORM_SOURCE).toMatch(/setEditingTransaction/);
+  });
+
+  it('exposes a setReceiptPath setter on the hook return', () => {
+    expect(FORM_SOURCE).toMatch(/setReceiptPath,\s*\n\s*setRecurringId/);
+  });
+
+  it('passes receiptPath on create if non-empty', () => {
+    expect(FORM_SOURCE).toMatch(/\.\.\.\(formState\.receiptPath \? \{ receiptPath: formState\.receiptPath \} : \{\}\)/);
   });
 
   it('loads transactionTime from the tx in setEditingTransaction', () => {

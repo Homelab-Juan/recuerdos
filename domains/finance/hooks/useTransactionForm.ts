@@ -50,6 +50,7 @@ type TransactionFormState = {
   // `undefined`; on update, the empty string is sent as `null` to
   // clear the existing value.
   transactionTime: string
+  receiptPath: string
 }
 
 export type UseTransactionFormReturn = {
@@ -67,6 +68,7 @@ export type UseTransactionFormReturn = {
   splitGroupId: string
   // Wall-clock time-of-day (HH:mm). Empty string = user cleared.
   transactionTime: string
+  receiptPath: string
   recurringId: Id<'finance_recurring'> | undefined
   loanId: Id<'finance_loans'> | undefined
 
@@ -96,6 +98,7 @@ export type UseTransactionFormReturn = {
   setToAccountId: (id: Id<'finance_accounts'> | undefined) => void
   setStoreId: (id: Id<'finance_stores'> | undefined) => void
   setTransactionTime: (value: string) => void
+  setReceiptPath: (value: string) => void
   setRecurringId: (id: Id<'finance_recurring'> | undefined) => void
   setLoanId: (id: Id<'finance_loans'> | undefined) => void
 
@@ -139,6 +142,7 @@ export function useTransactionForm(
     recurringId: undefined,
     loanId: undefined,
     transactionTime: getCurrentDeviceHHMM(),
+    receiptPath: '',
   }))
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -183,6 +187,10 @@ export function useTransactionForm(
     setFormState((prev) => ({ ...prev, transactionTime: value }))
   }, [])
 
+  const setReceiptPath = useCallback((value: string) => {
+    setFormState((prev) => ({ ...prev, receiptPath: value }))
+  }, [])
+
   const setRecurringId = useCallback((id: Id<'finance_recurring'> | undefined) => {
     setFormState((prev) => ({ ...prev, recurringId: id }))
   }, [])
@@ -206,6 +214,7 @@ export function useTransactionForm(
       recurringId: undefined,
       loanId: undefined,
       transactionTime: '',
+      receiptPath: '',
     })
     setError(null)
   }, [])
@@ -257,6 +266,7 @@ export function useTransactionForm(
       recurringId: tx.tx.recurringId,
       loanId: tx.tx.loanId,
       transactionTime: tx.tx.transactionTime ?? '',
+      receiptPath: tx.tx.receiptPath ?? '',
     })
   }, [])
 
@@ -329,6 +339,7 @@ export function useTransactionForm(
           ...(formState.storeId ? { storeId: formState.storeId } : {}),
           ...(formState.recurringId ? { recurringId: formState.recurringId } : {}),
           ...(formState.loanId ? { loanId: formState.loanId } : {}),
+          ...(formState.receiptPath ? { receiptPath: formState.receiptPath } : {}),
           transactionTime: trimmedTime || undefined,
           dayKey: formState.dayKey,
           occurredAt: Date.now(),
@@ -352,6 +363,7 @@ export function useTransactionForm(
         recurringId: undefined,
         loanId: undefined,
         transactionTime: '',
+        receiptPath: '',
       }))
       devFinanceLog('form_submit_done', { ms: Date.now() - t0 })
       return result?.id ?? null
@@ -392,6 +404,7 @@ export function useTransactionForm(
         recurringId: undefined,
         loanId: undefined,
         transactionTime: '',
+        receiptPath: '',
       }))
       return formState.editingId
     } catch (e) {
@@ -417,6 +430,7 @@ export function useTransactionForm(
     storeId: formState.storeId,
     splitGroupId: '',
     transactionTime: formState.transactionTime,
+    receiptPath: formState.receiptPath,
     recurringId: formState.recurringId,
     loanId: formState.loanId,
     selectedAccount,
@@ -435,6 +449,7 @@ export function useTransactionForm(
     setToAccountId,
     setStoreId,
     setTransactionTime,
+    setReceiptPath,
     setRecurringId,
     setLoanId,
     setEditingTransaction,
