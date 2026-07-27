@@ -42,7 +42,7 @@ export const QWEN35_0_8B_MANIFEST: ModelManifest = {
       role: 'model',
     },
     {
-      filename: 'mmproj-BF16.gguf',
+      filename: 'Qwen3.5-0.8B-mmproj-BF16.gguf',
       hfRepo: 'unsloth/Qwen3.5-0.8B-GGUF',
       sizeBytes: 207_346_528,
       role: 'mmproj',
@@ -67,7 +67,7 @@ export const QWEN35_4B_MANIFEST: ModelManifest = {
       role: 'model',
     },
     {
-      filename: 'mmproj-BF16.gguf',
+      filename: 'Qwen3.5-4B-mmproj-BF16.gguf',
       hfRepo: 'unsloth/Qwen3.5-4B-GGUF',
       sizeBytes: 675_569_344,
       role: 'mmproj',
