@@ -52,9 +52,8 @@ export function useReceiptExtraction(): UseReceiptExtractionReturn {
       const driver = await getLocalModelDriver()
       console.log('[receipt-extract] driver obtained', { driverId: driver.id, capabilities: driver.capabilities() })
       console.log('[receipt-extract] calling extractStructured...')
-      // TEMP: text-only to isolate image processing hang
       const extraction = await driver.extractStructured(
-        { text: 'Extract receipt from: 2x coffee $8.50, 1x sandwich $12.00, total $20.50' },
+        { imageUri },
         ReceiptExtraction,
         { signal: ac.signal },
       )

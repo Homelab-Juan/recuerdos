@@ -212,7 +212,7 @@ export class LlamaRnDriver implements LocalModelDriver {
       result = await ctx.completion(
         {
           messages,
-          n_predict: 10,
+          n_predict: 256,
           temperature: 0.1,
           stop: stopWords,
         },
@@ -252,7 +252,7 @@ async function getModelPath(filename: string): Promise<string | null> {
 
 function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): string {
   let prompt = 'Extract information from the provided content.\n\n';
-  prompt += 'Return ONLY valid JSON. No markdown, no code fences, no explanation.\n';
+  prompt += 'Respond with ONLY a single JSON object. Do NOT say anything else — no greetings, no explanations, no thinking, no markdown.\n';
   prompt += 'Expected JSON structure:\n';
 
   const fields = extractFields(schema);

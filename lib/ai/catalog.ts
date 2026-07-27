@@ -3,7 +3,7 @@ import type { ModelManifest } from './types';
 export const QWEN35_2B_MANIFEST: ModelManifest = {
   id: 'qwen3.5-2b',
   displayName: 'Qwen3.5 2B',
-  description: 'Vision-language model for receipt OCR. ~2.0 GB download.',
+  description: 'Vision-language model for receipt OCR. ~1.6 GB download.',
   version: '1.0.0',
   driverId: 'llama-rn',
   contextWindowTokens: 4096,
@@ -17,9 +17,9 @@ export const QWEN35_2B_MANIFEST: ModelManifest = {
       role: 'model',
     },
     {
-      filename: 'mmproj-BF16.gguf',
-      hfRepo: 'unsloth/Qwen3.5-2B-GGUF',
-      sizeBytes: 671_372_992,
+      filename: 'Qwen3.5-2B.mmproj-q8_0.gguf',
+      hfRepo: 'prithivMLmods/Qwen3.5-2B-f32-GGUF',
+      sizeBytes: 364_664_384,
       role: 'mmproj',
     },
   ],
