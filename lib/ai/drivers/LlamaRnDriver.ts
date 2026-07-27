@@ -1,7 +1,7 @@
 import type { ZodSchema, ZodTypeAny } from 'zod';
 import { z } from 'zod';
-import { File, Paths } from 'expo-file-system';
 
+import { fileExists } from '../registry';
 import type {
   ChatMessage,
   DriverCapabilities,
@@ -200,9 +200,7 @@ export function createLlamaRnDriver(manifest: ModelManifest): LlamaRnDriver {
 
 async function getModelPath(filename: string): Promise<string | null> {
   try {
-    const file = new File(Paths.document, filename);
-    if (file.exists) return file.uri;
-    return null;
+    return await fileExists(filename);
   } catch {
     return null;
   }

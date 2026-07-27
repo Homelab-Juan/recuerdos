@@ -1,8 +1,7 @@
 import React from 'react'
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native'
 import { Camera } from 'lucide-react-native'
 import { useRouter } from 'expo-router'
-import * as ImagePicker from 'expo-image-picker'
 import { useTheme } from '@/shared/ui/theme'
 import { Body, Button } from '@/shared/ui/components'
 import { t } from '@/i18n'
@@ -37,8 +36,10 @@ export function ReceiptCaptureButton({ stores, categories, onResolved }: Props) 
     }
   }, [state, stores, categories, onResolved, reset])
 
-  const handlePress = React.useCallback(async () => {
-    const result = await ImagePicker.launchCameraAsync({
+  const pickFrom = React.useCallback(async (source: 'camera' | 'library') => {
+    const { launchCameraAsync, launchImageLibraryAsync } = await import('expo-image-picker')
+    const launcher = source === 'camera' ? launchCameraAsync : launchImageLibraryAsync
+    const result = await launcher({
       mediaTypes: ['images'],
       quality: 1,
     })
@@ -48,6 +49,14 @@ export function ReceiptCaptureButton({ stores, categories, onResolved }: Props) 
     const processed = await processor.process(pickedUri)
     await run(processed.processedUri)
   }, [run])
+
+  const handlePress = React.useCallback(() => {
+    Alert.alert(t('finance.receipt_scan'), undefined, [
+      { text: t('finance.receipt_camera'), onPress: () => pickFrom('camera') },
+      { text: t('finance.receipt_library'), onPress: () => pickFrom('library') },
+      { text: t('common.cancel'), style: 'cancel' },
+    ])
+  }, [pickFrom])
 
   const needsModel = state.kind === 'needs_model'
 

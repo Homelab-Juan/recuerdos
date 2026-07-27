@@ -354,6 +354,8 @@ const es = {
     receipt_path: "Ruta recibo (local)",
     receipt_path_placeholder: "file:///... o ruta local",
     receipt_scan: "Escanear recibo",
+    receipt_camera: "Cámara",
+    receipt_library: "Galería",
     receipt_extracting: "Extrayendo datos del recibo…",
     receipt_model_missing: "Modelo de IA no instalado. Descárgalo en Ajustes.",
     receipt_store_suggestion: "Sugerencia del recibo: {name}",

@@ -354,6 +354,8 @@ const en = {
     receipt_path: "Receipt path (local)",
     receipt_path_placeholder: "file:///... or local path",
     receipt_scan: "Scan receipt",
+    receipt_camera: "Camera",
+    receipt_library: "Photo Library",
     receipt_extracting: "Extracting receipt data…",
     receipt_model_missing: "AI model not installed. Download it in Settings.",
     receipt_store_suggestion: "Receipt suggestion: {name}",
