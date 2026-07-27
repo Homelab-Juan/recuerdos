@@ -54,7 +54,7 @@ Dependency-respecting order from `01-overview.md`:
 | 2026-07-27 | 5 | Subtask 04: `LlamaRnDriver` (manifest-bound, no-download, two-file init) + `catalog.ts` (Qwen3-VL-2B manifest) + `drivers/` barrel + `llama.rn` dep | `a982462` | Subtask 05 |
 | 2026-07-27 | 6 | Subtask 05: `AppleFoundationDriver` + `GeminiNanoDriver` stubs (manifest-bound, `isAvailable()=false`) + drivers barrel update | `ab085b4` | Subtask 08 (model management) |
 | 2026-07-27 | 7 | Subtask 08: `ModelRegistry` (MMKV-backed) + `expo-file-system` helpers + `ModelManagementSection` (native Settings UI, download/delete/default, progress bar, `useConfirm`-gated delete, cancellable via `AbortController`) + i18n keys | `3f79eca` | Subtask 06 (resolver) |
-| 2026-07-27 | 8 | Subtask 06: resolver — `lib/ai/resolver.ts` (`resolveLocalModelDriver` + `getLocalModelDriver`), barrel export | `f32f28b` | Subtask 09 (UI wiring) |
+| 2026-07-27 | 8 | Subtask 06: resolver — `lib/ai/resolver.ts` (`resolveLocalModelDriver` + `getLocalModelDriver`), barrel export | `1fb61e8` | Subtask 09 (UI wiring) |
 
 ---
 
