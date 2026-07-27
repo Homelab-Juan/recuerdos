@@ -216,7 +216,7 @@ export class LlamaRnDriver implements LocalModelDriver {
           n_predict: 512,
           temperature: 0.1,
           stop: stopWords,
-          enable_thinking: true,
+          enable_thinking: false,
         },
         undefined,
       );

@@ -14,7 +14,7 @@ function normalizeDate(val: unknown): unknown {
 
 function normalizeTxType(val: unknown): unknown {
   const s = typeof val === 'string' ? val.toLowerCase() : val;
-  if (s === 'purchase') return 'expense';
+  if (s === 'purchase' || s === 'receipt') return 'expense';
   if (s === 'sale' || s === 'earning') return 'income';
   return val;
 }
