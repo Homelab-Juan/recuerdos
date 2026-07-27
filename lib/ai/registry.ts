@@ -81,7 +81,7 @@ export async function pauseActiveDownload(): Promise<ActiveDownloadMeta | null> 
 
   if (task) {
     try {
-      task.pause();
+      await task.pauseAsync();
       const state = task.savable();
       const updated = { ...existing, pauseState: JSON.stringify(state) };
       saveActiveDownloadMeta(updated);
