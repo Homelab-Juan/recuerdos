@@ -8,17 +8,17 @@ export const QWEN35_2B_MANIFEST: ModelManifest = {
   driverId: 'llama-rn',
   contextWindowTokens: 4096,
   vision: true,
-  url: 'https://huggingface.co/NobodyWho/Qwen_Qwen3.5-2B-GGUF',
+  url: 'https://huggingface.co/unsloth/Qwen3.5-2B-GGUF',
   files: [
     {
-      filename: 'Qwen_Qwen3.5-2B-Q4_K_M-vendor-sampling.gguf',
-      hfRepo: 'NobodyWho/Qwen_Qwen3.5-2B-GGUF',
-      sizeBytes: 1_280_836_064,
+      filename: 'Qwen3.5-2B-Q4_K_M.gguf',
+      hfRepo: 'unsloth/Qwen3.5-2B-GGUF',
+      sizeBytes: 1_280_835_840,
       role: 'model',
     },
     {
       filename: 'mmproj-BF16.gguf',
-      hfRepo: 'NobodyWho/Qwen_Qwen3.5-2B-GGUF',
+      hfRepo: 'unsloth/Qwen3.5-2B-GGUF',
       sizeBytes: 671_372_992,
       role: 'mmproj',
     },
