@@ -81,7 +81,8 @@ export class LlamaRnDriver implements LocalModelDriver {
     console.log('[ai-llama] prompt built', { promptLen: prompt.length, hasImage: !!input.imageUri });
 
     const rawOutput = await this.runInference(prompt, input.imageUri, options?.signal);
-    console.log('[ai-llama] raw output received', { rawLen: rawOutput?.length, preview: rawOutput?.slice(0, 200) });
+    console.log('[ai-llama] raw output received', { rawLen: rawOutput?.length, preview: rawOutput?.slice(0, 500) });
+    console.log('[ai-llama] raw output tail:', rawOutput?.slice(-1000));
 
     const parsed = parseAndValidate(rawOutput, schema);
     console.log('[ai-llama] parseAndValidate done');
