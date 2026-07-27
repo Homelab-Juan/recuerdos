@@ -9,7 +9,7 @@
 
 | # | File | Area | Status | Last session |
 |---|---|---|---|---|
-| 02 | `02-types-interfaces.md` | `lib/ai/types.ts` + barrel | ⏳ Pending | — |
+| 02 | `02-types-interfaces.md` | `lib/ai/types.ts` + barrel | ✅ Done | 2026-07-27 |
 | 03 | `03-receipt-extraction-schema.md` | `domains/finance/types/receiptExtraction.ts` | ⏳ Pending | — |
 | 04 | `04-llama-rn-driver.md` | `LlamaRnDriver` + `catalog.ts` | ⏳ Pending | — |
 | 05 | `05-native-driver-stubs.md` | Apple + Gemini stubs | ⏳ Pending | — |
@@ -48,7 +48,7 @@ Dependency-respecting order from `01-overview.md`:
 
 | Date | Session | What was done | Commit(s) | Next step |
 |---|---|---|---|---|
-| — | — | Nothing implemented yet | — | Start with subtask 02 |
+| 2026-07-27 | 1 | Subtask 02: types & interfaces — `lib/ai/types.ts`, `lib/ai/index.ts`, `zod` dep | (see upcoming commit) | Subtask 03 or 04 |
 
 ---
 
@@ -97,5 +97,5 @@ Dependency-respecting order from `01-overview.md`:
 ## Git checkpoint
 
 | Branch | Last commit on branch | Last local-ai commit |
-|---|---|---|
-| — | — | — |
+|---|---|---|---|
+| — | — | (pending commit) |
