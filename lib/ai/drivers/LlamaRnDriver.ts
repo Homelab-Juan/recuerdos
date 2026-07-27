@@ -216,7 +216,7 @@ export class LlamaRnDriver implements LocalModelDriver {
           n_predict: 512,
           temperature: 0.1,
           stop: stopWords,
-          response_format: { type: 'json_object' },
+          enable_thinking: false,
         },
         undefined,
       );
@@ -253,26 +253,26 @@ async function getModelPath(filename: string): Promise<string | null> {
 }
 
 function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): string {
-  let prompt = 'Extract information from the provided content.\n\n';
-  prompt += 'Respond with ONLY a single JSON object. Do NOT say anything else — no greetings, no explanations, no thinking, no markdown.\n';
-  prompt += 'Expected JSON structure:\n';
-
-  const fields = extractFields(schema);
-  if (fields) {
-    prompt += JSON.stringify(fields, null, 2) + '\n';
-  }
-
-  prompt += '\nRules:\n';
-  prompt += '- If a field cannot be determined, omit it from the output\n';
-  prompt += '- Do NOT invent values\n';
-  prompt += '- amount must always be a positive number\n';
-  prompt += '- Return ONLY the JSON object, no other text\n';
+  let prompt = 'Extract data from this receipt.\n\n';
+  prompt += 'Output ONLY valid JSON matching this schema — no other text:\n';
+  prompt += JSON.stringify(extractExample(schema), null, 2) + '\n';
 
   if (input.text) {
-    prompt += '\nAdditional context:\n' + input.text + '\n';
+    prompt += '\nContext:\n' + input.text + '\n';
   }
 
   return prompt;
+}
+
+function extractExample(schema: ZodTypeAny): Record<string, string> {
+  if (schema instanceof z.ZodObject) {
+    const ex: Record<string, string> = {};
+    for (const key of Object.keys(schema.shape)) {
+      ex[key] = '<' + key + '>';
+    }
+    return ex;
+  }
+  return {};
 }
 
 function extractFields(schema: ZodTypeAny): Record<string, unknown> | null {
