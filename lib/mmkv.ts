@@ -1,128 +1,143 @@
 import { Platform } from 'react-native';
+import { Paths, File } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 
-type StorageLike = {
-  getString: (key: string) => string | undefined;
-  set: (key: string, value: string) => void;
-  remove: (key: string) => boolean;
-  getAllKeys: () => string[];
-  clearAll: () => void;
-};
-
+const STATE_FILENAME = 'app-state.json';
 const WEB_PREFIX = 'recuerdos.';
 
-function createWebStorage(): StorageLike {
-  const local = globalThis.localStorage;
+// ── In-memory store (fast reads/writes, debounced to disk on native) ──────
 
-  return {
-    getString: (key) => {
-      const value = local.getItem(`${WEB_PREFIX}${key}`);
-      return value ?? undefined;
-    },
-    set: (key, value) => {
-      local.setItem(`${WEB_PREFIX}${key}`, value);
-    },
-    remove: (key) => {
-      const scopedKey = `${WEB_PREFIX}${key}`;
-      const existed = local.getItem(scopedKey) !== null;
-      local.removeItem(scopedKey);
-      return existed;
-    },
-    getAllKeys: () => {
-      const keys: string[] = [];
-      for (let i = 0; i < local.length; i += 1) {
-        const key = local.key(i);
-        if (key?.startsWith(WEB_PREFIX)) {
-          keys.push(key.slice(WEB_PREFIX.length));
+let _mem: Map<string, string> | null = null;
+let _stateFile: File | null = null;
+let _saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function ensureMem(): Map<string, string> {
+  if (_mem) return _mem;
+  _mem = new Map();
+  if (Platform.OS !== 'web') {
+    try {
+      const file = new File(Paths.document, STATE_FILENAME);
+      _stateFile = file;
+      if (file.exists) {
+        const raw = file.textSync();
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          for (const [k, v] of Object.entries(parsed)) _mem.set(k, String(v));
         }
       }
-      return keys;
-    },
-    clearAll: () => {
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < local.length; i += 1) {
-        const key = local.key(i);
-        if (key?.startsWith(WEB_PREFIX)) {
-          keysToRemove.push(key);
-        }
-      }
-      keysToRemove.forEach((key) => local.removeItem(key));
-    },
-  };
-}
-
-function createMemoryStorage(): StorageLike {
-  const map = new Map<string, string>();
-  return {
-    getString: (key) => map.get(key),
-    set: (key, value) => {
-      map.set(key, value);
-    },
-    remove: (key) => map.delete(key),
-    getAllKeys: () => Array.from(map.keys()),
-    clearAll: () => {
-      map.clear();
-    },
-  };
-}
-
-function createStorage(): StorageLike {
-  if (Platform.OS === 'web' && typeof globalThis.localStorage !== 'undefined') {
-    return createWebStorage();
+    } catch {
+      console.warn('[mmkv] Could not load state file, starting fresh');
+    }
   }
-
-  return createMemoryStorage();
+  return _mem;
 }
 
-export const storage = createStorage();
+function debouncePersist(): void {
+  if (Platform.OS === 'web') return;
+  if (_saveTimer) clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(() => {
+    try {
+      const file = _stateFile ?? new File(Paths.document, STATE_FILENAME);
+      _stateFile = file;
+      const obj: Record<string, string> = {};
+      if (_mem) for (const [k, v] of _mem) obj[k] = v;
+      file.write(JSON.stringify(obj));
+    } catch (e) {
+      console.warn('[mmkv] persist failed', e);
+    }
+    _saveTimer = null;
+  }, 300);
+}
 
 export function getStringItem(key: string): string | undefined {
   try {
-    return storage.getString(key);
-  } catch (error) {
-    console.warn('[mmkv] Failed to read string item', { key, error });
+    if (Platform.OS === 'web') {
+      const val = globalThis.localStorage.getItem(`${WEB_PREFIX}${key}`);
+      return val ?? undefined;
+    }
+    return ensureMem().get(key);
+  } catch {
     return undefined;
   }
 }
 
 export function setStringItem(key: string, value: string): boolean {
   try {
-    storage.set(key, value);
+    if (Platform.OS === 'web') {
+      globalThis.localStorage.setItem(`${WEB_PREFIX}${key}`, value);
+      return true;
+    }
+    ensureMem().set(key, value);
+    debouncePersist();
     return true;
-  } catch (error) {
-    console.warn('[mmkv] Failed to write string item', { key, error });
+  } catch {
     return false;
   }
 }
 
 export function removeItem(key: string): boolean {
   try {
-    return storage.remove(key);
-  } catch (error) {
-    console.warn('[mmkv] Failed to remove item', { key, error });
+    if (Platform.OS === 'web') {
+      const scopedKey = `${WEB_PREFIX}${key}`;
+      const existed = globalThis.localStorage.getItem(scopedKey) !== null;
+      globalThis.localStorage.removeItem(scopedKey);
+      return existed;
+    }
+    const existed = ensureMem().has(key);
+    ensureMem().delete(key);
+    debouncePersist();
+    return existed;
+  } catch {
     return false;
   }
 }
 
 export function getItem<T>(key: string): T | undefined {
+  const raw = getStringItem(key);
+  if (raw === undefined) return undefined;
   try {
-    const raw = getStringItem(key);
-    if (raw === undefined) return undefined;
     return JSON.parse(raw) as T;
-  } catch (error) {
-    console.warn('[mmkv] Failed to parse cached item', { key, error });
+  } catch {
     return undefined;
   }
 }
 
 export function setItem<T>(key: string, value: T): boolean {
-  try {
-    return setStringItem(key, JSON.stringify(value));
-  } catch (error) {
-    console.warn('[mmkv] Failed to write cached item', { key, error });
-    return false;
-  }
+  return setStringItem(key, JSON.stringify(value));
 }
+
+export function clearAll(): void {
+  if (Platform.OS === 'web') {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < globalThis.localStorage.length; i++) {
+      const k = globalThis.localStorage.key(i);
+      if (k?.startsWith(WEB_PREFIX)) keysToRemove.push(k);
+    }
+    keysToRemove.forEach((k) => globalThis.localStorage.removeItem(k));
+    return;
+  }
+  ensureMem().clear();
+  debouncePersist();
+}
+
+export function clearConvexCache(): void {
+  const CONVEX_CACHE_PREFIX = 'convex-cache:';
+  if (Platform.OS === 'web') {
+    for (let i = 0; i < globalThis.localStorage.length; i++) {
+      const k = globalThis.localStorage.key(i);
+      if (k?.startsWith(`${WEB_PREFIX}${CONVEX_CACHE_PREFIX}`)) {
+        globalThis.localStorage.removeItem(k);
+      }
+    }
+    return;
+  }
+  for (const k of ensureMem().keys()) {
+    if (k.startsWith(CONVEX_CACHE_PREFIX)) ensureMem().delete(k);
+  }
+  debouncePersist();
+}
+
+// ── Secure storage (unchanged) ─────────────────────────────────────────────
 
 export const secureStorage = {
   getItem: async (key: string): Promise<string | null> => {
@@ -131,8 +146,7 @@ export const secureStorage = {
         return globalThis.localStorage.getItem(`${WEB_PREFIX}${key}`);
       }
       return await SecureStore.getItemAsync(key);
-    } catch (error) {
-      console.warn('[mmkv] secureStorage.getItem failed', { key, error });
+    } catch {
       return null;
     }
   },
@@ -143,8 +157,8 @@ export const secureStorage = {
         return;
       }
       await SecureStore.setItemAsync(key, value);
-    } catch (error) {
-      console.warn('[mmkv] secureStorage.setItem failed', { key, error });
+    } catch (e) {
+      console.warn('[mmkv] secureStorage.setItem failed', { key, error: e });
     }
   },
   removeItem: async (key: string): Promise<void> => {
@@ -154,23 +168,8 @@ export const secureStorage = {
         return;
       }
       await SecureStore.deleteItemAsync(key);
-    } catch (error) {
-      console.warn('[mmkv] secureStorage.removeItem failed', { key, error });
+    } catch (e) {
+      console.warn('[mmkv] secureStorage.removeItem failed', { key, error: e });
     }
   },
 };
-
-export function clearAll() {
-  storage.clearAll();
-}
-
-const CONVEX_CACHE_PREFIX = 'convex-cache:';
-
-export function clearConvexCache() {
-  const keys = storage.getAllKeys();
-  keys.forEach((key) => {
-    if (key.startsWith(CONVEX_CACHE_PREFIX)) {
-      storage.remove(key);
-    }
-  });
-}
