@@ -276,17 +276,21 @@ function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): st
 
 function parseAndValidate<T>(rawOutput: string, schema: ZodSchema<T>): T {
   const cleaned = stripCodeFences(rawOutput).trim();
-  const jsonStart = cleaned.indexOf('{');
-  const jsonEnd = cleaned.lastIndexOf('}');
+  // With thinking mode, the model may output JSON inside <think> AND after </think>.
+  // Use only the content after </think> to pick the final answer.
+  const thinkEnd = cleaned.lastIndexOf('</think>');
+  const body = thinkEnd >= 0 ? cleaned.slice(thinkEnd + 8).trim() : cleaned;
+  const jsonStart = body.indexOf('{');
+  const jsonEnd = body.lastIndexOf('}');
   if (jsonStart === -1 || jsonEnd === -1 || jsonEnd <= jsonStart) {
     console.error('[ai-llama] parseAndValidate: no JSON found', { cleaned: cleaned.slice(0, 500) });
     throw new ExtractionSchemaError(rawOutput, 'No JSON object found.');
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(cleaned.slice(jsonStart, jsonEnd + 1));
+    parsed = JSON.parse(body.slice(jsonStart, jsonEnd + 1));
   } catch (e) {
-    console.error('[ai-llama] parseAndValidate: JSON.parse failed', { e, jsonSlice: cleaned.slice(jsonStart, jsonEnd + 1).slice(0, 500) });
+    console.error('[ai-llama] parseAndValidate: JSON.parse failed', { e, jsonSlice: body.slice(jsonStart, jsonEnd + 1).slice(0, 500) });
     throw new ExtractionSchemaError(rawOutput, `JSON.parse failed: ${String(e)}`);
   }
   const result = schema.safeParse(parsed);
