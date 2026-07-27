@@ -34,8 +34,14 @@ const es = {
     social_invite_not_pending: "La invitación al grupo ya no está pendiente.",
     social_invite_expired: "La invitación al grupo ha caducado.",
     social_invite_token_invalid: "El token de invitación no es válido.",
+    // ── AI / local model layer (docs/local-ai/02-types-interfaces.md) ──
+    ai_invalid_input: "La extracción necesita una imagen o un texto, pero no ambos.",
     ai_model_unavailable: "El modelo de IA no está instalado. Ve a Ajustes para descargarlo.",
     ai_schema_validation: "El modelo devolvió un resultado inesperado. Inténtalo de nuevo.",
+    ai_aborted: "Se canceló la extracción del recibo.",
+    ai_not_implemented: "Esta función de IA aún no está disponible.",
+    // ── v3.1: image preprocessing (ReceiptImageProcessor, subtask 11) ──
+    ai_image_processing: "No se pudo procesar la imagen del recibo. Prueba con otra foto.",
   },
   common: {
     save: "Guardar",
@@ -360,6 +366,13 @@ const es = {
     receipt_model_missing: "Modelo de IA no instalado. Descárgalo en Ajustes.",
     receipt_store_suggestion: "Sugerencia del recibo: {name}",
     receipt_category_suggestion: "Sugerencia del recibo: {name}",
+    // ── Receipt scanning / canonical pipeline (docs/local-ai/09-ui-wiring.md) ──
+    receipt_capture_camera: "Hacer foto",
+    receipt_capture_library: "Elegir de la galería",
+    receipt_processing: "Preparando imagen…",
+    receipt_retry: "Reintentar",
+    receipt_error_title: "No se pudo leer el recibo",
+    receipt_manage_models: "Gestionar modelos",
     transactions: "Movimientos",
     no_transactions: "No hay movimientos",
     accounts: "Cuentas",
@@ -957,7 +970,7 @@ const es = {
     ai_model_available: "Disponibles",
     ai_model_default: "Por defecto",
     ai_model_download: "Descargar",
-    ai_model_downloading: "Descargando...",
+    ai_model_downloading: "Descargando… {percent}%",
     ai_model_cancel: "Cancelar",
     ai_model_delete: "Eliminar",
     ai_model_delete_title: "Eliminar modelo",
@@ -968,6 +981,15 @@ const es = {
     ai_model_not_installed: "No instalado",
     ai_model_download_error: "Error al descargar el modelo.",
     ai_model_go_to_settings: "Ir a Ajustes",
+    // ── AI model management (docs/local-ai/08-model-management.md) ──
+    ai_models_title: "Modelos de IA",
+    ai_models_description: "Descarga y gestiona los modelos para el escaneo de recibos.",
+    ai_model_download_cancel: "Cancelar",
+    ai_model_delete_confirm: "Esto eliminará el modelo del dispositivo. No se puede deshacer.",
+    ai_model_delete_action: "Eliminar",
+    ai_model_set_default: "Usar por defecto",
+    ai_model_default_badge: "Por defecto",
+    ai_model_disk_usage: "Uso de disco: {size}",
   },
   medication: {
     mounjaro: "Mounjaro",

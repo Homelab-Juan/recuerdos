@@ -34,8 +34,14 @@ const en = {
     social_invite_not_pending: "The group invite is no longer pending.",
     social_invite_expired: "The group invite has expired.",
     social_invite_token_invalid: "The invite token is invalid.",
+    // ── AI / local model layer (docs/local-ai/02-types-interfaces.md) ──
+    ai_invalid_input: "Extraction needs either an image or text, but not both.",
     ai_model_unavailable: "The AI model is not installed. Go to Settings to download it.",
     ai_schema_validation: "The model returned an unexpected result. Please try again.",
+    ai_aborted: "Receipt extraction was cancelled.",
+    ai_not_implemented: "This AI feature isn't available yet.",
+    // ── v3.1: image preprocessing (ReceiptImageProcessor, subtask 11) ──
+    ai_image_processing: "Couldn't process the receipt image. Try another photo.",
   },
   common: {
     save: "Save",
@@ -360,6 +366,13 @@ const en = {
     receipt_model_missing: "AI model not installed. Download it in Settings.",
     receipt_store_suggestion: "Receipt suggestion: {name}",
     receipt_category_suggestion: "Receipt suggestion: {name}",
+    // ── Receipt scanning / canonical pipeline (docs/local-ai/09-ui-wiring.md) ──
+    receipt_capture_camera: "Take photo",
+    receipt_capture_library: "Choose from library",
+    receipt_processing: "Preparing image…",
+    receipt_retry: "Retry",
+    receipt_error_title: "Couldn't read the receipt",
+    receipt_manage_models: "Manage models",
     transactions: "Transactions",
     no_transactions: "No transactions.",
     accounts: "Accounts",
@@ -957,7 +970,7 @@ const en = {
     ai_model_available: "Available",
     ai_model_default: "Default",
     ai_model_download: "Download",
-    ai_model_downloading: "Downloading...",
+    ai_model_downloading: "Downloading… {percent}%",
     ai_model_cancel: "Cancel",
     ai_model_delete: "Delete",
     ai_model_delete_title: "Delete model",
@@ -968,6 +981,15 @@ const en = {
     ai_model_not_installed: "Not installed",
     ai_model_download_error: "Error downloading model.",
     ai_model_go_to_settings: "Go to Settings",
+    // ── AI model management (docs/local-ai/08-model-management.md) ──
+    ai_models_title: "AI models",
+    ai_models_description: "Download and manage models for receipt scanning.",
+    ai_model_download_cancel: "Cancel",
+    ai_model_delete_confirm: "This will remove the model from the device. This cannot be undone.",
+    ai_model_delete_action: "Delete",
+    ai_model_set_default: "Set as default",
+    ai_model_default_badge: "Default",
+    ai_model_disk_usage: "Disk usage: {size}",
   },
   medication: {
     mounjaro: "Mounjaro",

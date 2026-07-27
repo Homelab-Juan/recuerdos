@@ -17,7 +17,7 @@
 | 07 | `07-deterministic-resolver.md` | `receiptResolver.ts` + tests | ✅ Done | 2026-07-27 |
 | 08 | `08-model-management.md` | `registry.ts` + Settings UI | ✅ Done | 2026-07-27 |
 | 09 | `09-ui-wiring.md` | `useReceiptExtraction` + `ReceiptCaptureButton` + editor wiring | ✅ Done | 2026-07-27 |
-| 10 | `10-i18n.md` | i18n keys (es/en) | ⏳ Pending | — |
+| 10 | `10-i18n.md` | i18n keys (es/en) | ✅ Done | 2026-07-27 |
 | 11 | `11-image-preprocessing.md` | `ImageProcessor` + `ExpoImageProcessor` + factory | ✅ Done | 2026-07-27 |
 
 ### Legend
@@ -56,6 +56,7 @@ Dependency-respecting order from `01-overview.md`:
 | 2026-07-27 | 7 | Subtask 08: `ModelRegistry` (MMKV-backed) + `expo-file-system` helpers + `ModelManagementSection` (native Settings UI, download/delete/default, progress bar, `useConfirm`-gated delete, cancellable via `AbortController`) + i18n keys | `3f79eca` | Subtask 06 (resolver) |
 | 2026-07-27 | 8 | Subtask 06: resolver — `lib/ai/resolver.ts` (`resolveLocalModelDriver` + `getLocalModelDriver`), barrel export | `1fb61e8` | Subtask 09 (UI wiring) |
 | 2026-07-27 | 9 | Subtask 09: UI wiring — `useReceiptExtraction` hook, `ReceiptCaptureButton` (camera → preprocess → extract → resolve), `useTransactionForm.receiptPath`, editor modal integration (suggested names, `needs_model` → Settings), i18n keys for receipt UI + AI errors, `expo-image-picker` dep | `bf25158` | Subtask 10 (i18n) |
+| 2026-07-27 | 10 | Subtask 10: i18n keys — added `errors.ai_*` (invalid_input, aborted, not_implemented, image_processing), `finance.receipt_*` (capture_camera, capture_library, processing, retry, error_title, manage_models), `settings.ai_models_*` (title, description, download_cancel, delete_confirm, delete_action, set_default, default_badge, disk_usage) + updated `ai_model_downloading` with `{percent}%` interpolation | (pending) | All subtasks done — local-ai MVP complete |
 
 ---
 
@@ -105,4 +106,4 @@ Dependency-respecting order from `01-overview.md`:
 
 | Branch | Last commit on branch | Last local-ai commit |
 |---|---|---|---|
-| `master` | `bf25158` | `bf25158` |
+| `master` | `bf25158` | `bf25158` (pending commit for subtask 10) |
