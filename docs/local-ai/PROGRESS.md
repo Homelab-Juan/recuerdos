@@ -51,7 +51,7 @@ Dependency-respecting order from `01-overview.md`:
 | 2026-07-27 | 1 | Subtask 02: types & interfaces — `lib/ai/types.ts`, `lib/ai/index.ts`, `zod` dep | `f6aacfe` | Subtask 03 or 04 |
 | 2026-07-27 | 2 | Subtask 03: receipt extraction schema — `domains/finance/types/receiptExtraction.ts` + tests + barrel | `0ed3f79` | Subtask 07 or 04 |
 | 2026-07-27 | 4 | Subtask 11: image preprocessing — `ImageProcessor` abstraction + `ExpoImageProcessor` driver + factory + barrel + `expo-image-manipulator` dep | `8e71ad9` | Subtask 04 |
-| 2026-07-27 | 5 | Subtask 04: `LlamaRnDriver` (manifest-bound, no-download, two-file init) + `catalog.ts` (Qwen3-VL-2B manifest) + `drivers/` barrel + `llama.rn` dep | `2a6b9e4` | Subtask 05 |
+| 2026-07-27 | 5 | Subtask 04: `LlamaRnDriver` (manifest-bound, no-download, two-file init) + `catalog.ts` (Qwen3-VL-2B manifest) + `drivers/` barrel + `llama.rn` dep | `a982462` | Subtask 05 |
 
 ---
 
@@ -101,4 +101,4 @@ Dependency-respecting order from `01-overview.md`:
 
 | Branch | Last commit on branch | Last local-ai commit |
 |---|---|---|---|
-| `master` | `2a6b9e4` | `2a6b9e4` |
+| `master` | `a982462` | `a982462` |
