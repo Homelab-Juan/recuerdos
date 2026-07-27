@@ -78,10 +78,14 @@ export class LlamaRnDriver implements LocalModelDriver {
     await this.ensureReady();
 
     const prompt = buildExtractionPrompt(input, schema);
+    console.log('[ai-llama] prompt built', { promptLen: prompt.length, hasImage: !!input.imageUri });
 
     const rawOutput = await this.runInference(prompt, input.imageUri, options?.signal);
+    console.log('[ai-llama] raw output received', { rawLen: rawOutput?.length, preview: rawOutput?.slice(0, 200) });
 
-    return parseAndValidate(rawOutput, schema);
+    const parsed = parseAndValidate(rawOutput, schema);
+    console.log('[ai-llama] parseAndValidate done');
+    return parsed;
   }
 
   chat(
@@ -113,20 +117,38 @@ export class LlamaRnDriver implements LocalModelDriver {
       throw new ModelUnavailableError(this.manifest.id, [mmprojFile.filename], true);
     }
 
-    console.log('[ai-llama] initLlama...', modelPath);
-    const context = await mod.initLlama({
-      model: modelPath,
+    console.log('[ai-llama] initLlama...', modelPath, {
       n_ctx: this.manifest.contextWindowTokens,
       n_gpu_layers: 99,
-      use_mlock: true,
-      ctx_shift: false,
+      modelSizeBytes: modelFile.sizeBytes,
+      mmprojSizeBytes: mmprojFile?.sizeBytes,
     });
+    let context: any;
+    try {
+      context = await mod.initLlama({
+        model: modelPath,
+        n_ctx: this.manifest.contextWindowTokens,
+        n_gpu_layers: 99,
+        use_mlock: true,
+        ctx_shift: false,
+      });
+      console.log('[ai-llama] initLlama done, context:', typeof context, !!context);
+    } catch (initErr) {
+      console.error('[ai-llama] initLlama FAILED:', initErr);
+      throw initErr;
+    }
 
     let mmproj: unknown = null;
     if (mmprojPath) {
       console.log('[ai-llama] initMultimodal...', mmprojPath);
-      await context.initMultimodal({ path: mmprojPath, use_gpu: true });
-      mmproj = context;
+      try {
+        await context.initMultimodal({ path: mmprojPath, use_gpu: true });
+        mmproj = context;
+        console.log('[ai-llama] initMultimodal done');
+      } catch (mmErr) {
+        console.error('[ai-llama] initMultimodal FAILED:', mmErr);
+        throw mmErr;
+      }
     }
 
     this.state = { kind: 'ready', context, mmproj };
@@ -177,19 +199,38 @@ export class LlamaRnDriver implements LocalModelDriver {
       '<|endoftext|>',
     ];
 
-    const result = await ctx.completion(
-      {
-        messages,
-        n_predict: 1024,
-        temperature: 0.1,
-        stop: stopWords,
-        response_format: { type: 'json_object' },
-      },
-      undefined,
-    );
+    console.log('[ai-llama] completion call start', {
+      hasImage: !!imageUri,
+      promptLen: prompt.length,
+      n_predict: 1024,
+      temperature: 0.1,
+    });
+
+    let result: any;
+    try {
+      result = await ctx.completion(
+        {
+          messages,
+          n_predict: 1024,
+          temperature: 0.1,
+          stop: stopWords,
+          response_format: { type: 'json_object' },
+        },
+        undefined,
+      );
+    } catch (inferErr) {
+      console.error('[ai-llama] completion FAILED:', inferErr);
+      console.log('[ai-llama] state at failure:', {
+        stateKind: this.state.kind,
+        hasContext: !!(this.state.kind === 'ready' && this.state.context),
+        hasMmproj: !!(this.state.kind === 'ready' && this.state.mmproj),
+      });
+      throw inferErr;
+    }
 
     if (signal?.aborted) throw new ExtractionAbortedError();
 
+    console.log('[ai-llama] completion done, result text length:', (result.text as string)?.length);
     return result.text as string;
   }
 }
@@ -248,16 +289,19 @@ function parseAndValidate<T>(rawOutput: string, schema: ZodSchema<T>): T {
   const jsonStart = cleaned.indexOf('{');
   const jsonEnd = cleaned.lastIndexOf('}');
   if (jsonStart === -1 || jsonEnd === -1 || jsonEnd <= jsonStart) {
+    console.error('[ai-llama] parseAndValidate: no JSON found', { cleaned: cleaned.slice(0, 500) });
     throw new ExtractionSchemaError(rawOutput, 'No JSON object found.');
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(cleaned.slice(jsonStart, jsonEnd + 1));
   } catch (e) {
+    console.error('[ai-llama] parseAndValidate: JSON.parse failed', { e, jsonSlice: cleaned.slice(jsonStart, jsonEnd + 1).slice(0, 500) });
     throw new ExtractionSchemaError(rawOutput, `JSON.parse failed: ${String(e)}`);
   }
   const result = schema.safeParse(parsed);
   if (!result.success) {
+    console.error('[ai-llama] parseAndValidate: schema validation failed', { issues: result.error.issues });
     throw new ExtractionSchemaError(rawOutput, result.error.issues);
   }
   return result.data;

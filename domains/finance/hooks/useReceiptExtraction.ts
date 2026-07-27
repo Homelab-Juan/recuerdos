@@ -45,18 +45,31 @@ export function useReceiptExtraction(): UseReceiptExtractionReturn {
     const ac = new AbortController()
     abortRef.current = ac
     setState({ kind: 'extracting' })
+    console.log('[receipt-extract] run start', { imageUriLen: imageUri.length })
 
     try {
+      console.log('[receipt-extract] getting driver...')
       const driver = await getLocalModelDriver()
+      console.log('[receipt-extract] driver obtained', { driverId: driver.id, capabilities: driver.capabilities() })
+      console.log('[receipt-extract] calling extractStructured...')
       const extraction = await driver.extractStructured(
         { imageUri },
         ReceiptExtraction,
         { signal: ac.signal },
       )
       if (ac.signal.aborted) return
+      console.log('[receipt-extract] extraction done', extraction)
       setState({ kind: 'done', extraction, receiptPath: imageUri })
     } catch (e) {
       if (ac.signal.aborted) return
+      console.error('[receipt-extract] extraction FAILED:', e)
+      console.log('[receipt-extract] error details:', {
+        name: (e as any)?.name,
+        message: (e as any)?.message,
+        code: (e as any)?.code,
+        stack: (e as any)?.stack?.split('\n')?.slice(0, 4)?.join('\n'),
+        constructor: (e as any)?.constructor?.name,
+      })
       if (e instanceof ExtractionAbortedError) { setState({ kind: 'idle' }); return }
       if (e instanceof ModelUnavailableError && e.routeToSettings) {
         setState({ kind: 'needs_model', manifestId: e.manifestId })
