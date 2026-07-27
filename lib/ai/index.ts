@@ -1,3 +1,5 @@
 export * from './types';
 export * from './imageProcessor';
 export * from './imageProcessorFactory';
+export * from './catalog';
+export * from './drivers';

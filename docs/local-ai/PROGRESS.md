@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | 02 | `02-types-interfaces.md` | `lib/ai/types.ts` + barrel | ✅ Done | 2026-07-27 |
 | 03 | `03-receipt-extraction-schema.md` | `domains/finance/types/receiptExtraction.ts` | ✅ Done | 2026-07-27 |
-| 04 | `04-llama-rn-driver.md` | `LlamaRnDriver` + `catalog.ts` | ⏳ Pending | — |
+| 04 | `04-llama-rn-driver.md` | `LlamaRnDriver` + `catalog.ts` | ✅ Done | 2026-07-27 |
 | 05 | `05-native-driver-stubs.md` | Apple + Gemini stubs | ⏳ Pending | — |
 | 06 | `06-resolver.md` | `lib/ai/resolver.ts` | ⏳ Pending | — |
 | 07 | `07-deterministic-resolver.md` | `receiptResolver.ts` + tests | ✅ Done | 2026-07-27 |
@@ -50,7 +50,8 @@ Dependency-respecting order from `01-overview.md`:
 |---|---|---|---|---|
 | 2026-07-27 | 1 | Subtask 02: types & interfaces — `lib/ai/types.ts`, `lib/ai/index.ts`, `zod` dep | `f6aacfe` | Subtask 03 or 04 |
 | 2026-07-27 | 2 | Subtask 03: receipt extraction schema — `domains/finance/types/receiptExtraction.ts` + tests + barrel | `0ed3f79` | Subtask 07 or 04 |
-| 2026-07-27 | 4 | Subtask 11: image preprocessing — `ImageProcessor` abstraction + `ExpoImageProcessor` driver + factory + barrel + `expo-image-manipulator` dep | %H | Subtask 04 |
+| 2026-07-27 | 4 | Subtask 11: image preprocessing — `ImageProcessor` abstraction + `ExpoImageProcessor` driver + factory + barrel + `expo-image-manipulator` dep | `8e71ad9` | Subtask 04 |
+| 2026-07-27 | 5 | Subtask 04: `LlamaRnDriver` (manifest-bound, no-download, two-file init) + `catalog.ts` (Qwen3-VL-2B manifest) + `drivers/` barrel + `llama.rn` dep | `2a6b9e4` | Subtask 05 |
 
 ---
 
@@ -100,4 +101,4 @@ Dependency-respecting order from `01-overview.md`:
 
 | Branch | Last commit on branch | Last local-ai commit |
 |---|---|---|---|
-| `master` | `c38319d` | `c38319d` |
+| `master` | `2a6b9e4` | `2a6b9e4` |
