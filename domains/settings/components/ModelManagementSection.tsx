@@ -4,17 +4,20 @@ import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
 import { Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import React from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { AppState, Platform, Pressable, View } from 'react-native';
 import {
   MODEL_CATALOG,
   deleteModel,
   downloadModel,
+  getActiveDownloadMeta,
   getDefaultManifest,
   getDiskUsage,
   getInstalledModels,
+  pauseActiveDownload,
   setDefaultModel,
+  clearActiveDownloadMeta,
 } from '@/lib/ai';
-import type { ModelManifest } from '@/lib/ai';
+import type { ModelManifest, ActiveDownloadMeta } from '@/lib/ai';
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
@@ -32,6 +35,7 @@ export function ModelManagementSection() {
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
   const [progress, setProgress] = React.useState<number | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
+  const downloadingManifestRef = React.useRef<ModelManifest | null>(null);
 
   const refresh = React.useCallback(() => {
     setInstalled(getInstalledModels());
@@ -40,18 +44,85 @@ export function ModelManagementSection() {
 
   const installedIds = new Set(installed.map((m) => m.manifestId));
 
+  // ── Restore active download on mount / focus ──────────────────────────
+
+  const doResume = React.useCallback(
+    async (meta: ActiveDownloadMeta) => {
+      const manifest = MODEL_CATALOG.find((m) => m.id === meta.manifestId);
+      if (!manifest) {
+        clearActiveDownloadMeta();
+        return;
+      }
+      const ac = new AbortController();
+      abortRef.current = ac;
+      downloadingManifestRef.current = manifest;
+      setDownloadingId(manifest.id);
+      setProgress(meta.bytesDownloaded > 0 && meta.totalManifestBytes > 0
+        ? Math.round((meta.bytesDownloaded / meta.totalManifestBytes) * 100)
+        : 0);
+
+      try {
+        await downloadModel(manifest, ({ percent }) => setProgress(percent), ac.signal, meta);
+        refresh();
+      } catch {
+        if (!ac.signal.aborted) {
+          setProgress(null);
+          setDownloadingId(null);
+        }
+      } finally {
+        if (!ac.signal.aborted) {
+          setDownloadingId(null);
+          setProgress(null);
+          abortRef.current = null;
+          downloadingManifestRef.current = null;
+        }
+      }
+    },
+    [refresh],
+  );
+
+  React.useEffect(() => {
+    const meta = getActiveDownloadMeta();
+    if (meta && !installedIds.has(meta.manifestId) && !downloadingManifestRef.current) {
+      doResume(meta);
+    }
+  }, [doResume, installedIds]);
+
+  // ── Auto-pause on unmount (screen change) ─────────────────────────────
+
+  React.useEffect(() => {
+    return () => {
+      pauseActiveDownload();
+    };
+  }, []);
+
+  // ── Handle app background / foreground ────────────────────────────────
+
+  React.useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') {
+        pauseActiveDownload();
+      } else if (state === 'active') {
+        const meta = getActiveDownloadMeta();
+        if (meta && !downloadingManifestRef.current) {
+          doResume(meta);
+        }
+      }
+    });
+    return () => sub.remove();
+  }, [doResume]);
+
+  // ── Start / cancel download ────────────────────────────────────────────
+
   const handleDownload = React.useCallback(
     async (manifest: ModelManifest) => {
       setDownloadingId(manifest.id);
       setProgress(0);
       const ac = new AbortController();
       abortRef.current = ac;
+      downloadingManifestRef.current = manifest;
       try {
-        await downloadModel(
-          manifest,
-          ({ percent }) => setProgress(percent),
-          ac.signal,
-        );
+        await downloadModel(manifest, ({ percent }) => setProgress(percent), ac.signal);
         refresh();
       } catch {
         if (!ac.signal.aborted) {
@@ -62,6 +133,7 @@ export function ModelManagementSection() {
           setDownloadingId(null);
           setProgress(null);
           abortRef.current = null;
+          downloadingManifestRef.current = null;
         }
       }
     },
@@ -70,9 +142,11 @@ export function ModelManagementSection() {
 
   const handleCancel = React.useCallback(() => {
     abortRef.current?.abort();
+    clearActiveDownloadMeta();
     setDownloadingId(null);
     setProgress(null);
     abortRef.current = null;
+    downloadingManifestRef.current = null;
   }, []);
 
   const handleDelete = React.useCallback(
@@ -82,6 +156,8 @@ export function ModelManagementSection() {
     },
     [refresh],
   );
+
+  // ── Render ──────────────────────────────────────────────────────────────
 
   return (
     <Stack space={12}>

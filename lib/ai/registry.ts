@@ -1,10 +1,12 @@
-import { Paths, File, Directory } from 'expo-file-system';
+import { Paths, File, Directory, DownloadTask } from 'expo-file-system';
+import type { DownloadPauseState } from 'expo-file-system';
 import { getStringItem, setStringItem, removeItem } from '@/lib/mmkv';
 import { MODEL_CATALOG, QWEN3_VL_2B_MANIFEST } from './catalog';
 import type { ModelFile, ModelManifest } from './types';
 
 const INSTALLED_KEY = 'ai_installed_models';
 const DEFAULT_KEY = 'ai_default_model';
+const ACTIVE_DOWNLOAD_KEY = 'ai_active_download';
 
 let _modelsDir: Directory | null = null;
 
@@ -14,6 +16,8 @@ function getModelsDir(): Directory {
   }
   return _modelsDir;
 }
+
+// ── Public types ────────────────────────────────────────────────────────────
 
 export type DownloadProgress = (info: {
   manifestId: string;
@@ -28,6 +32,68 @@ export interface InstalledModel {
   version: string;
   installedAt: number;
 }
+
+export interface ActiveDownloadMeta {
+  manifestId: string;
+  fileIndex: number;
+  bytesDownloaded: number;
+  totalManifestBytes: number;
+  pauseState: string | null;
+  startedAt: number;
+}
+
+// ── Module-level live state (survives component unmount) ────────────────────
+
+let _activeTask: DownloadTask | null = null;
+let _activeManifestId: string | null = null;
+
+export function getActiveTask(): DownloadTask | null {
+  return _activeTask;
+}
+
+export function getActiveManifestId(): string | null {
+  return _activeManifestId;
+}
+
+// ── Persisted active-download state (MMKV) ──────────────────────────────────
+
+export function getActiveDownloadMeta(): ActiveDownloadMeta | null {
+  const raw = getStringItem(ACTIVE_DOWNLOAD_KEY);
+  return raw ? JSON.parse(raw) : null;
+}
+
+function saveActiveDownloadMeta(meta: ActiveDownloadMeta): void {
+  setStringItem(ACTIVE_DOWNLOAD_KEY, JSON.stringify(meta));
+}
+
+export function clearActiveDownloadMeta(): void {
+  removeItem(ACTIVE_DOWNLOAD_KEY);
+}
+
+/**
+ * Pause the active download and persist the pause state to MMKV.
+ * Returns the updated meta, or null if nothing was active.
+ */
+export async function pauseActiveDownload(): Promise<ActiveDownloadMeta | null> {
+  const task = _activeTask;
+  const existing = getActiveDownloadMeta();
+  if (!existing) return null;
+
+  if (task) {
+    try {
+      task.pause();
+      const state = task.savable();
+      const updated = { ...existing, pauseState: JSON.stringify(state) };
+      saveActiveDownloadMeta(updated);
+      return updated;
+    } catch {
+      return existing;
+    }
+  }
+  return existing;
+}
+
+// ── Installed-model helpers ─────────────────────────────────────────────────
 
 export function getInstalledModels(): InstalledModel[] {
   const raw = getStringItem(INSTALLED_KEY);
@@ -46,44 +112,6 @@ export function getDefaultManifest(): ModelManifest {
 
 export function setDefaultModel(manifestId: string): void {
   setStringItem(DEFAULT_KEY, manifestId);
-}
-
-export async function downloadModel(
-  manifest: ModelManifest,
-  onProgress?: DownloadProgress,
-  signal?: AbortSignal,
-): Promise<void> {
-  const totalBytes = manifest.files.reduce((sum, f) => sum + f.sizeBytes, 0);
-  let downloadedSoFar = 0;
-
-  for (const file of manifest.files) {
-    if (signal?.aborted) throw new Error('download aborted');
-    const onFileProgress = (fileDownloaded: number) => {
-      const aggregate =
-        totalBytes > 0
-          ? ((downloadedSoFar + fileDownloaded) / totalBytes) * 100
-          : 0;
-      onProgress?.({
-        manifestId: manifest.id,
-        file,
-        downloadedBytes: fileDownloaded,
-        totalBytes: file.sizeBytes,
-        percent: aggregate,
-      });
-    };
-    await downloadFile(file, onFileProgress, signal);
-    downloadedSoFar += file.sizeBytes;
-  }
-
-  const installed = getInstalledModels().filter(
-    (m) => m.manifestId !== manifest.id,
-  );
-  installed.push({
-    manifestId: manifest.id,
-    version: manifest.version,
-    installedAt: Date.now(),
-  });
-  setStringItem(INSTALLED_KEY, JSON.stringify(installed));
 }
 
 export async function deleteModel(manifestId: string): Promise<void> {
@@ -118,24 +146,111 @@ export function getDiskUsage(manifestId?: string): number {
   );
 }
 
+// ── Download orchestration ──────────────────────────────────────────────────
+
+/**
+ * Download all files for a manifest. Supports pause/resume via saved state:
+ * pass `savedState` from `getActiveDownloadMeta()` to resume.
+ */
+export async function downloadModel(
+  manifest: ModelManifest,
+  onProgress?: DownloadProgress,
+  signal?: AbortSignal,
+  savedState?: ActiveDownloadMeta | null,
+): Promise<void> {
+  const totalBytes = manifest.files.reduce((sum, f) => sum + f.sizeBytes, 0);
+  let downloadedSoFar = savedState?.bytesDownloaded ?? 0;
+  const startFileIndex = savedState?.fileIndex ?? 0;
+
+  _activeManifestId = manifest.id;
+
+  for (let i = startFileIndex; i < manifest.files.length; i++) {
+    const file = manifest.files[i];
+    if (signal?.aborted) throw new Error('download aborted');
+
+    const filePauseState =
+      i === startFileIndex && savedState?.pauseState
+        ? (JSON.parse(savedState.pauseState) as DownloadPauseState)
+        : undefined;
+
+    const onFileProgress = (fileDownloaded: number) => {
+      const aggregate =
+        totalBytes > 0
+          ? ((downloadedSoFar + fileDownloaded) / totalBytes) * 100
+          : 0;
+      onProgress?.({
+        manifestId: manifest.id,
+        file,
+        downloadedBytes: fileDownloaded,
+        totalBytes: file.sizeBytes,
+        percent: aggregate,
+      });
+      saveActiveDownloadMeta({
+        manifestId: manifest.id,
+        fileIndex: i,
+        bytesDownloaded: downloadedSoFar + fileDownloaded,
+        totalManifestBytes: totalBytes,
+        pauseState: null,
+        startedAt: savedState?.startedAt ?? Date.now(),
+      });
+    };
+
+    await downloadFile(file, onFileProgress, signal, filePauseState);
+    downloadedSoFar += file.sizeBytes;
+  }
+
+  const installed = getInstalledModels().filter(
+    (m) => m.manifestId !== manifest.id,
+  );
+  installed.push({
+    manifestId: manifest.id,
+    version: manifest.version,
+    installedAt: Date.now(),
+  });
+  setStringItem(INSTALLED_KEY, JSON.stringify(installed));
+  clearActiveDownloadMeta();
+  _activeManifestId = null;
+}
+
 async function downloadFile(
   file: ModelFile,
   onProgress: (bytes: number) => void,
   signal?: AbortSignal,
+  savedState?: DownloadPauseState,
 ): Promise<void> {
   const dir = getModelsDir();
   if (!dir.exists) {
     dir.create({ idempotent: true });
   }
   const destFile = new File(dir, file.filename);
-  if (destFile.exists) {
+
+  if (destFile.exists && !savedState) {
+    const info = destFile.info();
+    if (info.size === file.sizeBytes) return;
     destFile.delete();
   }
-  const task = File.createDownloadTask(hfUrl(file), destFile, {
-    onProgress: (d) => onProgress(d.bytesWritten),
-    signal,
-  });
-  await task.downloadAsync();
+
+  const task: DownloadTask = savedState
+    ? DownloadTask.fromSavable(savedState, {
+        onProgress: (d) => onProgress(d.bytesWritten),
+        signal,
+      })
+    : File.createDownloadTask(hfUrl(file), destFile, {
+        onProgress: (d) => onProgress(d.bytesWritten),
+        signal,
+      });
+
+  _activeTask = task;
+  try {
+    if (savedState) {
+      await task.resumeAsync();
+    } else {
+      await task.downloadAsync();
+    }
+  } finally {
+    _activeTask = null;
+  }
+
   if (signal?.aborted) {
     if (destFile.exists) {
       destFile.delete();
