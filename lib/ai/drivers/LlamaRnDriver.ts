@@ -1,4 +1,4 @@
-import type { ZodSchema, ZodTypeAny } from 'zod';
+import type { ZodSchema } from 'zod';
 import { z } from 'zod';
 
 import { fileExists } from '../registry';
@@ -272,29 +272,6 @@ function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): st
   }
 
   return prompt;
-}
-
-function extractFieldDescriptions(schema: ZodTypeAny): string {
-  if (schema instanceof z.ZodObject) {
-    const lines: string[] = [];
-    for (const [key, field] of Object.entries(schema.shape)) {
-      const f = field as ZodTypeAny;
-      let desc = '- ' + key;
-      if (f instanceof z.ZodNumber) desc += ' (number)';
-      else if (f instanceof z.ZodString) desc += ' (string)';
-      else if (f instanceof z.ZodEnum) desc += ' (' + f._def.values.join(' | ') + ')';
-      else if (f instanceof z.ZodOptional) {
-        const inner = (f as any).unwrap();
-        if (inner instanceof z.ZodNumber) desc += ' (number, optional)';
-        else if (inner instanceof z.ZodString) desc += ' (string, optional)';
-        else if (inner instanceof z.ZodEnum) desc += ' (' + inner._def.values.join(' | ') + ', optional)';
-        else desc += ' (optional)';
-      }
-      lines.push(desc);
-    }
-    return lines.join('\n') + '\n';
-  }
-  return '';
 }
 
 function parseAndValidate<T>(rawOutput: string, schema: ZodSchema<T>): T {
