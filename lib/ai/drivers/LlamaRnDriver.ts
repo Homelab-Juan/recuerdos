@@ -213,7 +213,7 @@ export class LlamaRnDriver implements LocalModelDriver {
       result = await ctx.completion(
         {
           messages,
-          n_predict: 512,
+          n_predict: 1024,
           temperature: 0.1,
           stop: stopWords,
           enable_thinking: true,
