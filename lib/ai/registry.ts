@@ -159,8 +159,16 @@ export async function downloadModel(
   savedState?: ActiveDownloadMeta | null,
 ): Promise<void> {
   const totalBytes = manifest.files.reduce((sum, f) => sum + f.sizeBytes, 0);
-  let downloadedSoFar = savedState?.bytesDownloaded ?? 0;
   const startFileIndex = savedState?.fileIndex ?? 0;
+  // Only count fully completed files as base — the resumed task's onProgress
+  // reports total bytes written to the current file (including pre-pause data),
+  // so including the current file's partial bytes would double-count them.
+  let downloadedSoFar = 0;
+  if (savedState) {
+    for (let i = 0; i < startFileIndex; i++) {
+      downloadedSoFar += manifest.files[i].sizeBytes;
+    }
+  }
 
   _activeManifestId = manifest.id;
 
