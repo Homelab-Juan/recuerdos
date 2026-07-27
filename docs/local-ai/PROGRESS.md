@@ -50,7 +50,7 @@ Dependency-respecting order from `01-overview.md`:
 |---|---|---|---|---|
 | 2026-07-27 | 1 | Subtask 02: types & interfaces — `lib/ai/types.ts`, `lib/ai/index.ts`, `zod` dep | `f6aacfe` | Subtask 03 or 04 |
 | 2026-07-27 | 2 | Subtask 03: receipt extraction schema — `domains/finance/types/receiptExtraction.ts` + tests + barrel | `0ed3f79` | Subtask 07 or 04 |
-| 2026-07-27 | 3 | Subtask 07: deterministic resolver — `domains/finance/utils/receiptResolver.ts` + tests + barrel update | `cf9576d` | Subtask 11 or 04 |
+| 2026-07-27 | 3 | Subtask 07: deterministic resolver — `domains/finance/utils/receiptResolver.ts` + tests + barrel update | `c38319d` | Subtask 11 or 04 |
 
 ---
 
@@ -100,4 +100,4 @@ Dependency-respecting order from `01-overview.md`:
 
 | Branch | Last commit on branch | Last local-ai commit |
 |---|---|---|---|
-| `master` | `cf9576d` | `cf9576d` |
+| `master` | `c38319d` | `c38319d` |
