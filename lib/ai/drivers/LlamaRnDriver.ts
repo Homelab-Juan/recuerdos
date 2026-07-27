@@ -214,7 +214,6 @@ export class LlamaRnDriver implements LocalModelDriver {
           n_predict: 1024,
           temperature: 0.1,
           stop: stopWords,
-          response_format: { type: 'json_object' },
         },
         undefined,
       );
