@@ -2,6 +2,7 @@ import React from 'react'
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native'
 import { Camera } from 'lucide-react-native'
 import { useRouter } from 'expo-router'
+import * as Clipboard from 'expo-clipboard'
 import { useTheme } from '@/shared/ui/theme'
 import { Body, Button } from '@/shared/ui/components'
 import { t } from '@/i18n'
@@ -25,6 +26,7 @@ export function ReceiptCaptureButton({ stores, categories, onResolved }: Props) 
   const { colors } = useTheme()
   const router = useRouter()
   const { state, run, cancel, reset } = useReceiptExtraction()
+  const [copiedToast, setCopiedToast] = React.useState(false)
 
   if (Platform.OS === 'web') return null
 
@@ -98,10 +100,33 @@ export function ReceiptCaptureButton({ stores, categories, onResolved }: Props) 
       )}
       {state.kind === 'error' && (
         <View style={[styles.row, { backgroundColor: colors.card, borderColor: colors.danger }]}>
-          <Body style={[styles.label, { color: colors.danger }]}>{state.message}</Body>
-          <Pressable onPress={reset} style={styles.cancelButton}>
-            <Body style={{ color: colors.primary ?? colors.text }}>{t('common.retry')}</Body>
-          </Pressable>
+          <View style={styles.errorContent}>
+            <Body style={[styles.label, { color: colors.danger }]}>{state.message}</Body>
+            {copiedToast && (
+              <Body style={[styles.copiedToast, { color: colors.success ?? colors.text }]}>
+                {t('finance.receipt_trace_copied')}
+              </Body>
+            )}
+          </View>
+          <View style={styles.errorActions}>
+            {state.rawOutput && (
+              <Pressable
+                onPress={async () => {
+                  await Clipboard.setStringAsync(state.rawOutput!)
+                  setCopiedToast(true)
+                  setTimeout(() => setCopiedToast(false), 2500)
+                }}
+                style={styles.traceButton}
+              >
+                <Body style={{ color: colors.primary ?? colors.text, fontSize: 12 }}>
+                  {t('finance.receipt_copy_trace')}
+                </Body>
+              </Pressable>
+            )}
+            <Pressable onPress={reset} style={styles.cancelButton}>
+              <Body style={{ color: colors.primary ?? colors.text }}>{t('common.retry')}</Body>
+            </Pressable>
+          </View>
         </View>
       )}
     </View>
@@ -138,5 +163,21 @@ const styles = StyleSheet.create({
   },
   cancelButton: {
     paddingLeft: 8,
+  },
+  errorContent: {
+    flex: 1,
+  },
+  errorActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  traceButton: {
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  copiedToast: {
+    fontSize: 11,
+    marginTop: 2,
   },
 })

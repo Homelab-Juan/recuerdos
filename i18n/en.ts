@@ -373,6 +373,8 @@ const en = {
     receipt_retry: "Retry",
     receipt_error_title: "Couldn't read the receipt",
     receipt_manage_models: "Manage models",
+    receipt_copy_trace: "Copy trace",
+    receipt_trace_copied: "Trace copied to clipboard",
     transactions: "Transactions",
     no_transactions: "No transactions.",
     accounts: "Accounts",

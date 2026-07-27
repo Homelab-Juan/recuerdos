@@ -132,6 +132,7 @@ export class LlamaRnDriver implements LocalModelDriver {
         n_gpu_layers: 99,
         use_mlock: true,
         ctx_shift: false,
+        devices: ['HTP0'],
       });
       console.log('[ai-llama] initLlama done', { ms: Date.now() - t0 });
     } catch (initErr) {

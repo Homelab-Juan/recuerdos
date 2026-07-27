@@ -16,7 +16,7 @@ export type ReceiptExtractionState =
   | { kind: 'extracting' }
   | { kind: 'done'; extraction: ReceiptExtraction; receiptPath: string }
   | { kind: 'needs_model'; manifestId: string }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; message: string; rawOutput?: string }
 
 export interface UseReceiptExtractionReturn {
   state: ReceiptExtractionState
@@ -81,7 +81,11 @@ export function useReceiptExtraction(): UseReceiptExtractionReturn {
         : e instanceof LocalModelError
           ? (t(`errors.${e.code}`) !== `errors.${e.code}` ? t(`errors.${e.code}`) : t('errors.generic'))
           : resolveErrorMessage(e)
-      setState({ kind: 'error', message })
+      setState({
+        kind: 'error',
+        message,
+        rawOutput: e instanceof ExtractionSchemaError ? e.rawOutput : undefined,
+      })
     } finally {
       abortRef.current = null
     }

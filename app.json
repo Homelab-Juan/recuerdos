@@ -44,7 +44,23 @@
       "expo-font",
       "expo-image",
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "llama.rn",
+        {
+          "enableEntitlements": true,
+          "forceCxx20": true,
+          "enableOpenCLAndHexagon": true
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "proguardRules": "-keep class com.rnllama.** { *; }\n"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
