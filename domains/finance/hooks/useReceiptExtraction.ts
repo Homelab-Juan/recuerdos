@@ -52,12 +52,13 @@ export function useReceiptExtraction(): UseReceiptExtractionReturn {
       const driver = await getLocalModelDriver()
       console.log('[receipt-extract] driver obtained', { driverId: driver.id, capabilities: driver.capabilities() })
       console.log('[receipt-extract] calling extractStructured...')
-      const extraction = await driver.extractStructured(
+      const rawExtraction = await driver.extractStructured(
         { imageUri },
         ReceiptExtraction,
         { signal: ac.signal },
       )
       if (ac.signal.aborted) return
+      const extraction = rawExtraction as ReceiptExtraction
       console.log('[receipt-extract] extraction done', extraction)
       setState({ kind: 'done', extraction, receiptPath: imageUri })
     } catch (e) {

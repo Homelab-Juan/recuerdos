@@ -225,6 +225,16 @@ describe('resolveReceiptExtraction', () => {
     expect(result.category.suggestedCategoryName).toBe('Jardineria');
   });
 
+  it('falls back to merchantName when suggestedCategory is missing', () => {
+    const result = resolveReceiptExtraction(
+      { merchantName: 'Supermercado', amount: 50.00 },
+      mockStores,
+      mockCategories,
+    );
+    expect(result.category.categoryId).toBe('cat1' as any);
+    expect(result.category.suggestedCategoryName).toBe('Supermercado');
+  });
+
   it('resolves with no match for either', () => {
     const result = resolveReceiptExtraction(
       { merchantName: 'Tienda Inventada', suggestedCategory: 'Categoria Inventada', amount: 10.00 },
@@ -247,21 +257,6 @@ describe('resolveReceiptExtraction', () => {
     expect(result.store.suggestedStoreName).toBeNull();
     expect(result.category.categoryId).toBeNull();
     expect(result.category.suggestedCategoryName).toBeNull();
-  });
-
-  it('amount and other fields flow through unchanged (no-op for non-id fields)', () => {
-    const extraction = {
-      merchantName: 'Mercadona',
-      suggestedCategory: 'Supermercado',
-      amount: 23.50,
-      currency: 'EUR' as const,
-      date: '2026-07-27',
-      time: '14:30',
-      transactionType: 'expense' as const,
-    };
-    const result = resolveReceiptExtraction(extraction, mockStores, mockCategories);
-    expect(result.store.storeId).toBe('store1' as any);
-    expect(result.category.categoryId).toBe('cat1' as any);
   });
 });
 

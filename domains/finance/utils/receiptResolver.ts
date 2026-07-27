@@ -138,8 +138,9 @@ export function resolveReceiptExtraction(
   stores: StoreCandidate[],
   categories: CategoryCandidate[],
 ): ReceiptResolution {
+  const catResult = resolveCategory(extraction.suggestedCategory ?? extraction.merchantName, categories);
   return {
     store: resolveStore(extraction.merchantName, stores),
-    category: resolveCategory(extraction.suggestedCategory, categories),
+    category: catResult,
   };
 }

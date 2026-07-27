@@ -1,13 +1,31 @@
 import { z } from 'zod';
 
+function normalizeAmount(val: unknown): unknown {
+  return typeof val === 'string' ? parseFloat(val) : val;
+}
+
+function normalizeDate(val: unknown): unknown {
+  if (typeof val === 'string') {
+    const m = val.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  }
+  return val;
+}
+
+function normalizeTxType(val: unknown): unknown {
+  if (val === 'purchase') return 'expense';
+  if (val === 'sale' || val === 'earning') return 'income';
+  return val;
+}
+
 export const ReceiptExtraction = z.object({
   merchantName: z.string().min(1).max(200).optional(),
   suggestedCategory: z.string().min(1).max(100).optional(),
-  amount: z.number().positive(),
+  amount: z.preprocess(normalizeAmount, z.number().positive()),
   currency: z.string().regex(/^[A-Z]{3}$/).optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  date: z.preprocess(normalizeDate, z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).optional(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
-  transactionType: z.enum(['expense', 'income']).optional(),
+  transactionType: z.preprocess(normalizeTxType, z.enum(['expense', 'income'])).optional(),
 });
 
 export type ReceiptExtraction = z.infer<typeof ReceiptExtraction>;

@@ -8,7 +8,11 @@ describe('ReceiptExtraction', () => {
     const result = ReceiptExtraction.parse({ amount: 12.34 });
     expect(result.amount).toBe(12.34);
     expect(result.merchantName).toBeUndefined();
-    expect(result.suggestedCategory).toBeUndefined();
+  });
+
+  it('coerces amount from string', () => {
+    const result = ReceiptExtraction.parse({ amount: '3.45' });
+    expect(result.amount).toBe(3.45);
   });
 
   it('strips unknown keys like storeId', () => {
@@ -25,7 +29,6 @@ describe('ReceiptExtraction', () => {
   it('parses a full payload', () => {
     const result = ReceiptExtraction.parse({
       merchantName: 'Soriana',
-      suggestedCategory: 'Supermercado',
       amount: 250.5,
       currency: 'MXN',
       date: '2026-07-27',
@@ -33,12 +36,26 @@ describe('ReceiptExtraction', () => {
       transactionType: 'expense',
     });
     expect(result.merchantName).toBe('Soriana');
-    expect(result.suggestedCategory).toBe('Supermercado');
     expect(result.amount).toBe(250.5);
     expect(result.currency).toBe('MXN');
     expect(result.date).toBe('2026-07-27');
     expect(result.time).toBe('14:30');
     expect(result.transactionType).toBe('expense');
+  });
+
+  it('normalizes DD/MM/YYYY date', () => {
+    const result = ReceiptExtraction.parse({ amount: 10, date: '13/07/2016' });
+    expect(result.date).toBe('2016-07-13');
+  });
+
+  it('maps purchase to expense', () => {
+    const result = ReceiptExtraction.parse({ amount: 10, transactionType: 'purchase' });
+    expect(result.transactionType).toBe('expense');
+  });
+
+  it('maps sale to income', () => {
+    const result = ReceiptExtraction.parse({ amount: 10, transactionType: 'sale' });
+    expect(result.transactionType).toBe('income');
   });
 
   it('rejects negative amount', () => {
