@@ -13,10 +13,11 @@ function normalizeDate(val: unknown): unknown {
 }
 
 function normalizeTxType(val: unknown): unknown {
-  const s = typeof val === 'string' ? val.toLowerCase() : val;
-  if (s === 'purchase') return 'expense';
-  if (s === 'sale' || s === 'earning') return 'income';
-  return val;
+  const s = typeof val === 'string' ? val.toLowerCase() : '';
+  if (['purchase', 'expense', 'payment', 'debit', 'spend', 'buy', 'transaction'].includes(s)) return 'expense';
+  if (['sale', 'income', 'earning', 'refund', 'deposit', 'credit', 'reimbursement'].includes(s)) return 'income';
+  // Most receipts are expenses — default to expense for anything else
+  return 'expense';
 }
 
 export const ReceiptExtraction = z.object({
