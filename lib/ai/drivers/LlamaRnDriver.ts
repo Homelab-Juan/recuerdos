@@ -254,19 +254,29 @@ async function getModelPath(filename: string): Promise<string | null> {
 }
 
 function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): string {
-  let prompt = 'Extract data from this receipt. Output ONLY a valid JSON object — no markdown, no code fences, no explanation.\n\n';
-  prompt += 'Fields:\n';
-  prompt += '- merchantName (string)\n';
-  prompt += '- suggestedCategory (string): one of [groceries, restaurant, transport, utilities, health, shopping, entertainment, other]\n';
-  prompt += '- amount (number): final total paid, plain number, period as decimal separator\n';
-  prompt += '- currency (string): 3-letter ISO code (e.g. EUR, USD)\n';
-  prompt += '- date (string): ISO 8601, YYYY-MM-DD\n';
-  prompt += '- time (string): 24-hour, HH:MM\n';
-  prompt += '- transactionType (string): "expense" or "income" — default "expense" unless clearly a refund/income document\n';
-  prompt += '\nIf a field cannot be determined from the image, omit it from the JSON entirely. Never use null, "N/A", or placeholders.\n';
-  prompt += '\nExample output:\n';
+  let prompt = 'Extract data from this receipt. Output ONLY a valid JSON object — no markdown, no code fences, no reasoning, no explanation.\n\n';
+  prompt += 'FIELDS:\n';
+  prompt += '- merchantName (string): transcribe exactly as printed on the receipt.\n';
+  prompt += '- suggestedCategory (string): choose the single best match from this list:\n';
+  prompt += '  [groceries, restaurant, transport, utilities, health, shopping, entertainment, subscriptions, fuel, other]\n';
+  prompt += '- amount (number): the final amount charged to the customer. Plain number, period as decimal separator, no currency symbol, no thousands separator.\n';
+  prompt += '- currency (string): 3-letter ISO code (e.g. EUR, USD).\n';
+  prompt += '- date (string): ISO 8601 format, YYYY-MM-DD. Spanish/European receipts are usually printed DD/MM/YYYY — convert accordingly (e.g. "13/07/2016" → "2016-07-13").\n';
+  prompt += '- time (string): 24-hour format, HH:MM.\n';
+  prompt += '- transactionType (string): "expense" or "income". Default to "expense" unless the receipt is clearly a refund or income document.\n';
+  prompt += '\nAMOUNT — LABEL PRIORITY (English / Spanish):\n';
+  prompt += 'Use the line labeled TOTAL, "TOTAL A PAGAR", or "IMPORTE TOTAL" ("TOTAL," "AMOUNT DUE," "GRAND TOTAL" in English). This is the amount actually charged.\n';
+  prompt += '\nDo NOT use these lines for "amount," even if the number looks similar:\n';
+  prompt += '- CASH / EFECTIVO — cash handed over by the customer (may be more than the total).\n';
+  prompt += '- CHANGE / CAMBIO / VUELTO — change returned to the customer.\n';
+  prompt += '- Any subtotal, tax breakdown (TAX / IVA / BASE IMPONIBLE / CUOTA), tip, or partial line item.\n';
+  prompt += '\nIf several TOTAL-like lines appear, use the one in the main payment summary, before any cash/change breakdown.\n';
+  prompt += '\nGENERAL RULES:\n';
+  prompt += '- If a field cannot be determined from the image, omit it from the JSON entirely. Never use null, "N/A", or placeholder text.\n';
+  prompt += '- Convert comma decimal separators to periods in numeric output (e.g. "3,79" → 3.79).\n';
+  prompt += '- Return only the JSON object. Nothing before or after it.\n';
+  prompt += '\nEXAMPLE OUTPUT:\n';
   prompt += '{"merchantName": "STORE NAME", "suggestedCategory": "groceries", "amount": 12.34, "currency": "EUR", "date": "2026-01-15", "time": "14:30", "transactionType": "expense"}\n';
-  prompt += '\nReturn only the JSON object.\n';
 
   if (input.text) {
     prompt += '\nContext:\n' + input.text + '\n';
