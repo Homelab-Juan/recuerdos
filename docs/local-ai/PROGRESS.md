@@ -1,0 +1,101 @@
+# Local AI — Progress Tracker
+
+> One file to track what's done, what's in progress, and what's next across
+> agent sessions. **Update this file at the end of every session.**
+
+---
+
+## Subtask Status
+
+| # | File | Area | Status | Last session |
+|---|---|---|---|---|
+| 02 | `02-types-interfaces.md` | `lib/ai/types.ts` + barrel | ⏳ Pending | — |
+| 03 | `03-receipt-extraction-schema.md` | `domains/finance/types/receiptExtraction.ts` | ⏳ Pending | — |
+| 04 | `04-llama-rn-driver.md` | `LlamaRnDriver` + `catalog.ts` | ⏳ Pending | — |
+| 05 | `05-native-driver-stubs.md` | Apple + Gemini stubs | ⏳ Pending | — |
+| 06 | `06-resolver.md` | `lib/ai/resolver.ts` | ⏳ Pending | — |
+| 07 | `07-deterministic-resolver.md` | `receiptResolver.ts` + tests | ⏳ Pending | — |
+| 08 | `08-model-management.md` | `registry.ts` + Settings UI | ⏳ Pending | — |
+| 09 | `09-ui-wiring.md` | `useReceiptExtraction` + `ReceiptCaptureButton` + editor wiring | ⏳ Pending | — |
+| 10 | `10-i18n.md` | i18n keys (es/en) | ⏳ Pending | — |
+| 11 | `11-image-preprocessing.md` | `ImageProcessor` + `ExpoImageProcessor` + factory | ⏳ Pending | — |
+
+### Legend
+
+| Symbol | Meaning |
+|--------|---------|
+| ⏳ Pending | Not started |
+| 🔄 In progress | Being worked on this session |
+| ✅ Done | Implemented, committed |
+| 🚫 Blocked | Blocked by another subtask (note which) |
+
+---
+
+## Implementation order
+
+Dependency-respecting order from `01-overview.md`:
+
+1. **02** (types) + **03** (receipt schema) + **07** (deterministic resolver) + **11** (image processor) — parallelizable
+2. **04** (llama.rn driver) + **05** (stubs)
+3. **08** (model management)
+4. **06** (resolver)
+5. **09** (UI wiring)
+6. **10** (i18n)
+
+---
+
+## Session log
+
+| Date | Session | What was done | Commit(s) | Next step |
+|---|---|---|---|---|
+| — | — | Nothing implemented yet | — | Start with subtask 02 |
+
+---
+
+## Decisions captured (from `00-decisions.md` + `01-overview.md`)
+
+| # | Decision | Source |
+|---|---|---|
+| 1 | Package: `mybigday/llama.rn` (direct dep) | `00-decisions.md` |
+| 2 | Model: Qwen3-VL-2B-Instruct (downloaded from HF, not bundled) | `00-decisions.md` |
+| 3 | Receipt capture: camera + photo library | `00-decisions.md` |
+| 4 | Receipt storage: local filesystem only this phase; `receiptPath` is plain `string` | `00-decisions.md` |
+| 5 | Module location: `lib/ai/` (not `lib/localModel/`) | `00-decisions.md` |
+| 6 | LLM output is domain-agnostic (neutral `ReceiptExtraction`, no app ids) | `01-overview.md` v3 |
+| 7 | Store/category resolution: deterministic fuzzy-matching in app code | `01-overview.md` v3 |
+| 8 | No `needsReview` flag — modal is the review step | `01-overview.md` v3 |
+| 9 | Multi-model via `ModelManifest` | `01-overview.md` v3 |
+| 10 | Settings-driven model management (no auto-download) | `01-overview.md` v3 |
+| 11 | No new AI persistence tables for MVP | `01-overview.md` v3 |
+| 12 | Image preprocessing is first-class pipeline step (subtask 11) | `01-overview.md` v3.1 |
+| 13 | AI pipeline never imports `expo-image-manipulator` directly | `01-overview.md` v3.1 |
+| 14 | Filesystem: `expo-file-system` confirmed | `01-overview.md` v3.1 |
+| 15 | Compression: ~1600px longest side, JPEG 80-85% (default 82), `expo-image-manipulator` | `01-overview.md` v3.1 |
+| 16 | Processed image used for BOTH inference and `receiptPath`; original not kept | `01-overview.md` v3.1 |
+
+---
+
+## Tombstone files (do NOT implement)
+
+| File | Why dead |
+|---|---|
+| `07-needs-review-schema-change.md` | v3 removed `needsReview` flag entirely |
+| `08-ui-wiring.md` | Content moved to `09-ui-wiring.md` |
+| `09-i18n.md` | Content moved to `10-i18n.md` |
+
+---
+
+## Verification checklist (run after every session)
+
+- [ ] `npx convex codegen` (if any `convex/` file touched)
+- [ ] `npx tsc --noEmit`
+- [ ] `npm run test`
+- [ ] `npm run lint`
+
+---
+
+## Git checkpoint
+
+| Branch | Last commit on branch | Last local-ai commit |
+|---|---|---|
+| — | — | — |
