@@ -18,7 +18,7 @@
 | 08 | `08-model-management.md` | `registry.ts` + Settings UI | ⏳ Pending | — |
 | 09 | `09-ui-wiring.md` | `useReceiptExtraction` + `ReceiptCaptureButton` + editor wiring | ⏳ Pending | — |
 | 10 | `10-i18n.md` | i18n keys (es/en) | ⏳ Pending | — |
-| 11 | `11-image-preprocessing.md` | `ImageProcessor` + `ExpoImageProcessor` + factory | ⏳ Pending | — |
+| 11 | `11-image-preprocessing.md` | `ImageProcessor` + `ExpoImageProcessor` + factory | ✅ Done | 2026-07-27 |
 
 ### Legend
 
@@ -50,7 +50,7 @@ Dependency-respecting order from `01-overview.md`:
 |---|---|---|---|---|
 | 2026-07-27 | 1 | Subtask 02: types & interfaces — `lib/ai/types.ts`, `lib/ai/index.ts`, `zod` dep | `f6aacfe` | Subtask 03 or 04 |
 | 2026-07-27 | 2 | Subtask 03: receipt extraction schema — `domains/finance/types/receiptExtraction.ts` + tests + barrel | `0ed3f79` | Subtask 07 or 04 |
-| 2026-07-27 | 3 | Subtask 07: deterministic resolver — `domains/finance/utils/receiptResolver.ts` + tests + barrel update | `c38319d` | Subtask 11 or 04 |
+| 2026-07-27 | 4 | Subtask 11: image preprocessing — `ImageProcessor` abstraction + `ExpoImageProcessor` driver + factory + barrel + `expo-image-manipulator` dep | %H | Subtask 04 |
 
 ---
 
