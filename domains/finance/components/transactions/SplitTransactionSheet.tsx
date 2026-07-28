@@ -2,13 +2,13 @@ import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 
 import { t } from "@/i18n";
 import { type Id } from "@/lib/convex/queries";
-import { Body, Button, Caption, Input } from "@/shared/ui/components";
+import { Body, Button, Caption, IconButton, Input } from "@/shared/ui/components";
 import { DatePickerField } from "@/shared/ui/components/sheets/DatePickerField";
 import { EntityPickerField } from "@/shared/ui/components/sheets/EntityPickerField";
 import { PickerSheet } from "@/shared/ui/components/sheets/PickerSheet";
 import { Sheet } from "@/shared/ui/components/sheets/Sheet";
 import { useTheme } from "@/shared/ui/theme";
-import { Trash2 } from "lucide-react-native";
+import { Plus, Trash2, Wand2 } from "lucide-react-native";
 import React from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
@@ -426,19 +426,19 @@ export function SplitTransactionSheet({
             </Body>
           </View>
           <View style={styles.actionButtons}>
-            <Button
-              label={t("finance.split_add_line")}
-              variant="standard"
-              fullWidth={false}
+            <IconButton
+              icon={<Plus size={20} />}
+              tone="primary"
               onPress={addLine}
               disabled={drafts.length >= MAX_SPLIT_ITEMS}
+              accessibilityLabel={t("finance.split_add_line")}
             />
-            <Button
-              label={t("finance.split_distribute_remaining")}
-              variant="standard"
-              fullWidth={false}
+            <IconButton
+              icon={<Wand2 size={20} />}
+              tone="primary"
               onPress={handleAutoDistribute}
               disabled={drafts.length < 2}
+              accessibilityLabel={t("finance.split_distribute_remaining")}
             />
           </View>
         </View>
