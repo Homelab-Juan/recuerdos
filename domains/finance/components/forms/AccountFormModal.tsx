@@ -104,7 +104,7 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
   };
 
   const footerActions = React.useMemo(() => {
-    const base = { cancel: { onPress: onClose } };
+    const base = {};
     const destructiveAction = showDelete
       ? {
           onPress: handleDeletePress,

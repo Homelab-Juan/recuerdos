@@ -90,7 +90,6 @@ export function CategoryFormModal({ visible, onClose, form, parentOptions, onEdi
       maxHeight={sheetMaxHeight}
       error={form.error ?? null}
       footerActions={{
-        cancel: { onPress: onClose },
         save: {
           onPress: () => void form.handleSubmit().then((result) => {
             if (result) {

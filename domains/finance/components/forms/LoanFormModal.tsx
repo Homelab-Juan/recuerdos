@@ -329,7 +329,6 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
         title={getTitle()}
         error={form.error ?? null}
         footerActions={{
-          cancel: { onPress: onClose },
           ...(isReadOnly
             ? {}
             : {

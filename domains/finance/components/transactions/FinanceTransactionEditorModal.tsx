@@ -421,7 +421,6 @@ export function FinanceTransactionEditorModal({
         title={title}
         error={form.error ?? null}
         footerActions={{
-          cancel: { onPress: onClose },
           save: {
             onPress: () => {
               if (form.editingId) onSplit?.({ kind: 'existing', transactionId: form.editingId, snapshot: captureSnapshot() });
@@ -468,14 +467,6 @@ export function FinanceTransactionEditorModal({
             placeholderTextColor={colors.subtext}
           />
         </SheetSection>
-        <Button
-          label={t('finance.edit_split')}
-          variant="primary"
-          fullWidth
-          onPress={() => {
-            if (form.editingId) onSplit?.({ kind: 'existing', transactionId: form.editingId, snapshot: captureSnapshot() });
-          }}
-        />
       </Sheet>
     );
   }
@@ -489,7 +480,6 @@ export function FinanceTransactionEditorModal({
         title={title}
         error={form.error ?? null}
         footerActions={{
-          cancel: { onPress: onClose },
           save: { onPress: () => void handleSubmit(), label: submitLabel, disabled: form.isSubmitting },
           ...(showDelete
             ? {

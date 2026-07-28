@@ -38,7 +38,6 @@ export function GoalFormModal({
       title={t("finance.goals_add")}
       error={form.error ?? null}
       footerActions={{
-        cancel: { onPress: onClose },
         save: {
           onPress: () =>
             void form.handleSubmit().then((ok) => {

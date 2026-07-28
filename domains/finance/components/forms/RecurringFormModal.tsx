@@ -204,7 +204,6 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
         title={getTitle()}
         error={form.error ?? null}
         footerActions={{
-          cancel: { onPress: onClose },
           ...(isReadOnly
             ? {}
             : {

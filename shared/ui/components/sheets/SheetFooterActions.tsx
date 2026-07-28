@@ -3,7 +3,7 @@ import { View, type ViewStyle } from 'react-native';
 
 type EditFooter = {
   layout: 'edit';
-  cancel: { onPress: () => void; label?: string };
+  cancel?: { onPress: () => void; label?: string };
   save?: { onPress: () => void; label: string; disabled?: boolean; loading?: boolean; variant?: 'primary' | 'standard' };
   destructive?: { onPress: () => void; label: string; disabled?: boolean; loading?: boolean };
 };
@@ -33,35 +33,26 @@ const FOOTER_BUTTON_BASE: ViewStyle = {
 
 export function SheetFooterActions(props: SheetFooterActionsProps) {
   if (props.layout === 'edit') {
-    const hasDestructive = !!props.destructive;
     return (
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-        {props.save ? (
-          <View style={{ ...FOOTER_BUTTON_BASE, flexGrow: hasDestructive ? 1 : 1.5 }}>
-            <Button
-              label={props.save.label}
-              variant={props.save.variant ?? 'primary'}
-              onPress={props.save.onPress}
-              disabled={props.save.disabled}
-              fullWidth
-            />
-          </View>
-        ) : null}
-        <View style={FOOTER_BUTTON_BASE}>
-          <Button
-            label={props.cancel.label ?? 'Cancelar'}
-            variant="secondary"
-            onPress={props.cancel.onPress}
-            fullWidth
-          />
-        </View>
         {props.destructive ? (
-          <View style={{ ...FOOTER_BUTTON_BASE, minWidth: 110 }}>
+          <View style={FOOTER_BUTTON_BASE}>
             <Button
               label={props.destructive.label}
               variant="danger"
               onPress={props.destructive.onPress}
               disabled={props.destructive.disabled}
+              fullWidth
+            />
+          </View>
+        ) : null}
+        {props.save ? (
+          <View style={FOOTER_BUTTON_BASE}>
+            <Button
+              label={props.save.label}
+              variant={props.save.variant ?? 'primary'}
+              onPress={props.save.onPress}
+              disabled={props.save.disabled}
               fullWidth
             />
           </View>

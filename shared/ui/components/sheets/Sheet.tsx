@@ -12,7 +12,7 @@ import {
 } from './tokens';
 
 type EditFooter = {
-  cancel: { onPress: () => void; label?: string };
+  cancel?: { onPress: () => void; label?: string };
   save?: { onPress: () => void; label: string; disabled?: boolean; loading?: boolean; variant?: 'primary' | 'standard' };
   destructive?: { onPress: () => void; label: string; disabled?: boolean; loading?: boolean };
 };
@@ -90,11 +90,11 @@ export function Sheet(props: SheetProps) {
     if (props.footer) return props.footer;
     if (props.footerActions) {
       const fa = props.footerActions;
-      if (props.mode === 'edit' && 'cancel' in fa) {
+      if (props.mode === 'edit' && ('cancel' in fa || 'save' in fa || 'destructive' in fa)) {
         return (
           <SheetFooterActions
             layout="edit"
-            cancel={fa.cancel}
+            {...(fa.cancel ? { cancel: fa.cancel } : {})}
             {...(fa.save ? { save: fa.save } : {})}
             {...(fa.destructive ? { destructive: fa.destructive } : {})}
           />

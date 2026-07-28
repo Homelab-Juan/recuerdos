@@ -143,7 +143,6 @@ export function AmortizationFormModal({
       title={t('finance.loan_add_amortization')}
       error={form.error ?? null}
       footerActions={{
-        cancel: { onPress: onClose },
         save: {
           onPress: () => void form.handleSubmit().then((ok) => ok && onClose()),
           label: form.isSubmitting ? t('common.loading') : t('common.save'),

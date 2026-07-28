@@ -147,7 +147,6 @@ export function BudgetRuleFormModal({
         title={isEdit ? t("finance.budget_rules_edit") : t("finance.budget_rules_add_fixed")}
         error={form.error ?? null}
         footerActions={{
-          cancel: { onPress: onClose },
           save: {
             onPress: () =>
               void form.handleSubmit().then((ok) => {

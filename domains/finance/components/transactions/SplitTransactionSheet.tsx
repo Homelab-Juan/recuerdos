@@ -354,7 +354,6 @@ export function SplitTransactionSheet({
         subtitle={subtitle}
         error={error}
         footerActions={{
-          cancel: { onPress: onClose },
           save: { onPress: () => void handleSave(), label: t("common.save"), disabled: !canSubmit || isSubmitting, loading: isSubmitting },
           ...(isEditing
             ? {
