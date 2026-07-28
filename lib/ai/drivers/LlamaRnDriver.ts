@@ -214,10 +214,10 @@ export class LlamaRnDriver implements LocalModelDriver {
       result = await ctx.completion(
         {
           messages,
-          n_predict: 2048,
+          n_predict: 512,
           temperature: 0.1,
           stop: stopWords,
-          enable_thinking: true,
+          enable_thinking: false,
         },
         undefined,
       );
@@ -254,29 +254,14 @@ async function getModelPath(filename: string): Promise<string | null> {
 }
 
 function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): string {
-  let prompt = 'Extract data from this receipt. Output ONLY a valid JSON object — no markdown, no code fences, no reasoning, no explanation.\n\n';
-  prompt += 'FIELDS:\n';
-  prompt += '- merchantName (string): transcribe exactly as printed on the receipt.\n';
-  prompt += '- suggestedCategory (string): choose the single best match from this list:\n';
-  prompt += '  [groceries, restaurant, transport, utilities, health, shopping, entertainment, subscriptions, fuel, other]\n';
-  prompt += '- amount (number): the final amount charged to the customer. Plain number, period as decimal separator, no currency symbol, no thousands separator.\n';
-  prompt += '- currency (string): 3-letter ISO code (e.g. EUR, USD).\n';
-  prompt += '- date (string): ISO 8601 format, YYYY-MM-DD. Spanish/European receipts are usually printed DD/MM/YYYY — convert accordingly (e.g. "13/07/2016" → "2016-07-13").\n';
-  prompt += '- time (string): 24-hour format, HH:MM.\n';
-  prompt += '- transactionType (string): "expense" or "income". Default to "expense" unless the receipt is clearly a refund or income document.\n';
-  prompt += '\nAMOUNT — LABEL PRIORITY (English / Spanish):\n';
-  prompt += 'Use the line labeled TOTAL, "TOTAL A PAGAR", or "IMPORTE TOTAL" ("TOTAL," "AMOUNT DUE," "GRAND TOTAL" in English). This is the amount actually charged.\n';
-  prompt += '\nDo NOT use these lines for "amount," even if the number looks similar:\n';
-  prompt += '- CASH / EFECTIVO — cash handed over by the customer (may be more than the total).\n';
-  prompt += '- CHANGE / CAMBIO / VUELTO — change returned to the customer.\n';
-  prompt += '- Any subtotal, tax breakdown (TAX / IVA / BASE IMPONIBLE / CUOTA), tip, or partial line item.\n';
-  prompt += '\nIf several TOTAL-like lines appear, use the one in the main payment summary, before any cash/change breakdown.\n';
-  prompt += '\nGENERAL RULES:\n';
-  prompt += '- If a field cannot be determined from the image, omit it from the JSON entirely. Never use null, "N/A", or placeholder text.\n';
-  prompt += '- Convert comma decimal separators to periods in numeric output (e.g. "3,79" → 3.79).\n';
-  prompt += '- Return only the JSON object. Nothing before or after it.\n';
-  prompt += '\nEXAMPLE OUTPUT:\n';
-  prompt += '{"merchantName": "STORE NAME", "suggestedCategory": "groceries", "amount": 12.34, "currency": "EUR", "date": "2026-01-15", "time": "14:30", "transactionType": "expense"}\n';
+  let prompt = 'Extract JSON from receipt. Only JSON, no other text.\n';
+  prompt += 'Fields: merchantName, suggestedCategory(groceries|restaurant|transport|utilities|health|shopping|entertainment|subscriptions|fuel|other), amount(number), currency(ISO3), date(YYYY-MM-DD), time(HH:MM), transactionType(expense|income, default expense)\n';
+  prompt += '\n';
+  prompt += 'amount = the TOTAL/IMPORTE TOTAL line, NEVER cash/efectivo or cambio/change lines.\n';
+  prompt += 'date: DD/MM/YYYY on receipt \u2192 convert to YYYY-MM-DD.\n';
+  prompt += 'Omit unknown fields, don\'t use null.\n';
+  prompt += '\n';
+  prompt += 'Example: {"merchantName":"MERCADONA","suggestedCategory":"groceries","amount":12.34,"currency":"EUR","date":"2026-01-15","time":"14:30","transactionType":"expense"}\n';
 
   if (input.text) {
     prompt += '\nContext:\n' + input.text + '\n';
