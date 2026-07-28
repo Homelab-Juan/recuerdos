@@ -984,6 +984,19 @@ const es = {
     ai_model_download_error: "Error al descargar el modelo.",
     ai_model_go_to_settings: "Ir a Ajustes",
     // ── AI model management (docs/local-ai/08-model-management.md) ──
+    // ── Settings tabs ──
+    general_tab: "General",
+    ai_models_tab: "Modelos de IA",
+    // ── Cloud models (docs/local-ai/12-gemini-api-driver.md) ──
+    ai_model_cloud_title: "Modelos cloud",
+    ai_model_api_key: "Clave de API de Gemini",
+    ai_model_api_key_placeholder: "Introduce tu clave de API de Gemini",
+    ai_model_api_key_save: "Guardar",
+    ai_model_api_key_saved: "Clave guardada",
+    ai_model_api_key_get: "Obtener clave de API",
+    ai_model_api_key_clear: "Eliminar clave",
+    ai_model_api_key_missing: "Sin clave de API configurada",
+    ai_model_api_key_configured: "Clave de API configurada",
     ai_models_title: "Modelos de IA",
     ai_models_description: "Descarga y gestiona los modelos para el escaneo de recibos.",
     ai_model_download_cancel: "Cancelar",

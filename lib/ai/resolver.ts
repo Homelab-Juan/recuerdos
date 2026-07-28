@@ -32,6 +32,9 @@ export async function resolveLocalModelDriver(
     const { createGeminiNanoDriver } = await import('./drivers/GeminiNanoDriver');
     const driver = createGeminiNanoDriver(manifest);
     if (await driver.isAvailable()) return driver;
+  } else if (manifest.driverId === 'gemini-api') {
+    const { createGeminiApiDriver } = await import('./drivers/GeminiApiDriver');
+    return createGeminiApiDriver(manifest);
   }
 
   const { createLlamaRnDriver } = await import('./drivers/LlamaRnDriver');

@@ -5,3 +5,5 @@ export * from './catalog';
 export * from './drivers';
 export * from './registry';
 export * from './resolver';
+export * from './apiKeyStore';
+export * from './parseAndValidate';

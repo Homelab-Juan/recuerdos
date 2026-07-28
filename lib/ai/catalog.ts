@@ -75,8 +75,47 @@ export const QWEN35_4B_MANIFEST: ModelManifest = {
   ],
 };
 
+export const GEMMA_4_26B_MANIFEST: ModelManifest = {
+  id: 'gemma-4-26b-a4b-it',
+  displayName: 'Gemma 4 26B (cloud)',
+  description: 'Google open model via API. Requires your own API key and network connection.',
+  version: '1.0.0',
+  driverId: 'gemini-api',
+  contextWindowTokens: 32_768,
+  vision: true,
+  url: 'https://ai.google.dev/gemma-api',
+  files: [],
+};
+
+export const GEMMA_4_31B_MANIFEST: ModelManifest = {
+  id: 'gemma-4-31b-it',
+  displayName: 'Gemma 4 31B (cloud)',
+  description: 'Largest Gemma 4 model via API. Requires your own API key and network connection.',
+  version: '1.0.0',
+  driverId: 'gemini-api',
+  contextWindowTokens: 32_768,
+  vision: true,
+  url: 'https://ai.google.dev/gemma-api',
+  files: [],
+};
+
+export const GEMINI_3_5_FLASH_LITE_MANIFEST: ModelManifest = {
+  id: 'gemini-3.5-flash-lite',
+  displayName: 'Gemini 3.5 Flash Lite (cloud)',
+  description: 'Fast, lightweight Gemini model via API. Requires your own API key.',
+  version: '1.0.0',
+  driverId: 'gemini-api',
+  contextWindowTokens: 1_000_000,
+  vision: true,
+  url: 'https://ai.google.dev/gemini-api/docs',
+  files: [],
+};
+
 export const MODEL_CATALOG: ModelManifest[] = [
   QWEN35_0_8B_MANIFEST,
   QWEN35_2B_MANIFEST,
   QWEN35_4B_MANIFEST,
+  GEMMA_4_26B_MANIFEST,
+  GEMMA_4_31B_MANIFEST,
+  GEMINI_3_5_FLASH_LITE_MANIFEST,
 ];

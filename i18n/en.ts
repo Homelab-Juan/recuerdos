@@ -984,6 +984,19 @@ const en = {
     ai_model_download_error: "Error downloading model.",
     ai_model_go_to_settings: "Go to Settings",
     // ── AI model management (docs/local-ai/08-model-management.md) ──
+    // ── Settings tabs ──
+    general_tab: "General",
+    ai_models_tab: "AI Models",
+    // ── Cloud models (docs/local-ai/12-gemini-api-driver.md) ──
+    ai_model_cloud_title: "Cloud models",
+    ai_model_api_key: "Gemini API Key",
+    ai_model_api_key_placeholder: "Enter your Gemini API key",
+    ai_model_api_key_save: "Save",
+    ai_model_api_key_saved: "Key saved",
+    ai_model_api_key_get: "Get API key",
+    ai_model_api_key_clear: "Remove key",
+    ai_model_api_key_missing: "No API key configured",
+    ai_model_api_key_configured: "API key configured",
     ai_models_title: "AI models",
     ai_models_description: "Download and manage models for receipt scanning.",
     ai_model_download_cancel: "Cancel",

@@ -1,12 +1,16 @@
 import { useCallback, useRef, useState } from 'react'
 import { getLocalModelDriver } from '@/lib/ai'
 import {
+  ApiKeyMissingError,
   ExtractionAbortedError,
   ExtractionSchemaError,
   LocalModelError,
   ModelUnavailableError,
 } from '@/lib/ai/types'
 import { ReceiptExtraction } from '../types/receiptExtraction'
+import { categoryRepository } from '@/lib/repositories'
+import { storeRepository } from '@/lib/repositories/finance/storeRepository'
+import { useCurrentUserId } from '@/lib/auth'
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage'
 import { t } from '@/i18n'
 
@@ -28,6 +32,7 @@ export interface UseReceiptExtractionReturn {
 export function useReceiptExtraction(): UseReceiptExtractionReturn {
   const [state, setState] = useState<ReceiptExtractionState>({ kind: 'idle' })
   const abortRef = useRef<AbortController | null>(null)
+  const userId = useCurrentUserId()
 
   const cancel = useCallback(() => {
     abortRef.current?.abort()
@@ -48,12 +53,25 @@ export function useReceiptExtraction(): UseReceiptExtractionReturn {
     console.log('[receipt-extract] run start', { imageUriLen: imageUri.length })
 
     try {
+      const [categories, stores] = await Promise.all([
+        categoryRepository.listAll(),
+        userId ? storeRepository.list(userId) : Promise.resolve([]),
+      ])
+      const contextParts: string[] = []
+      if (categories.length > 0) {
+        contextParts.push(`User categories: ${categories.map((c) => c.name).join(', ')}`)
+      }
+      if (stores.length > 0) {
+        contextParts.push(`Known stores: ${stores.map((s) => s.name).join(', ')}`)
+      }
+      const context = contextParts.join('\n')
+
       console.log('[receipt-extract] getting driver...')
       const driver = await getLocalModelDriver()
       console.log('[receipt-extract] driver obtained', { driverId: driver.id, capabilities: driver.capabilities() })
       console.log('[receipt-extract] calling extractStructured...')
       const rawExtraction = await driver.extractStructured(
-        { imageUri },
+        { imageUri, text: context || undefined },
         ReceiptExtraction,
         { signal: ac.signal },
       )
@@ -72,6 +90,10 @@ export function useReceiptExtraction(): UseReceiptExtractionReturn {
         constructor: (e as any)?.constructor?.name,
       })
       if (e instanceof ExtractionAbortedError) { setState({ kind: 'idle' }); return }
+      if (e instanceof ApiKeyMissingError) {
+        setState({ kind: 'needs_model', manifestId: e.manifestId })
+        return
+      }
       if (e instanceof ModelUnavailableError && e.routeToSettings) {
         setState({ kind: 'needs_model', manifestId: e.manifestId })
         return
@@ -90,7 +112,7 @@ export function useReceiptExtraction(): UseReceiptExtractionReturn {
     } finally {
       abortRef.current = null
     }
-  }, [])
+  }, [userId])
 
   return { state, cancel, run, reset }
 }

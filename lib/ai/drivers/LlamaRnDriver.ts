@@ -2,6 +2,7 @@ import type { ZodSchema } from 'zod';
 import { z } from 'zod';
 
 import { fileExists } from '../registry';
+import { parseAndValidate } from '../parseAndValidate';
 import type {
   ChatMessage,
   DriverCapabilities,
@@ -13,7 +14,6 @@ import type {
 import {
   DRIVER_IDS,
   ExtractionAbortedError,
-  ExtractionSchemaError,
   InvalidExtractInputError,
   ModelUnavailableError,
   NotImplementedError,
@@ -71,7 +71,7 @@ export class LlamaRnDriver implements LocalModelDriver {
   ): Promise<T> {
     const hasImage = !!input.imageUri;
     const hasText = !!input.text;
-    if (hasImage === hasText) throw new InvalidExtractInputError();
+    if (!hasImage && !hasText) throw new InvalidExtractInputError();
 
     if (options?.signal?.aborted) throw new ExtractionAbortedError();
 
@@ -270,33 +270,4 @@ function buildExtractionPrompt<T>(input: ExtractInput, schema: ZodSchema<T>): st
   return prompt;
 }
 
-function parseAndValidate<T>(rawOutput: string, schema: ZodSchema<T>): T {
-  const cleaned = stripCodeFences(rawOutput).trim();
-  // With thinking mode, the model may output JSON inside <think> AND after </think>.
-  // Use only the content after </think> to pick the final answer.
-  const thinkEnd = cleaned.lastIndexOf('</think>');
-  const body = thinkEnd >= 0 ? cleaned.slice(thinkEnd + 8).trim() : cleaned;
-  const jsonStart = body.indexOf('{');
-  const jsonEnd = body.lastIndexOf('}');
-  if (jsonStart === -1 || jsonEnd === -1 || jsonEnd <= jsonStart) {
-    console.error('[ai-llama] parseAndValidate: no JSON found', { cleaned: cleaned.slice(0, 500) });
-    throw new ExtractionSchemaError(rawOutput, 'No JSON object found.');
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body.slice(jsonStart, jsonEnd + 1));
-  } catch (e) {
-    console.error('[ai-llama] parseAndValidate: JSON.parse failed', { e, jsonSlice: body.slice(jsonStart, jsonEnd + 1).slice(0, 500) });
-    throw new ExtractionSchemaError(rawOutput, `JSON.parse failed: ${String(e)}`);
-  }
-  const result = schema.safeParse(parsed);
-  if (!result.success) {
-    console.error('[ai-llama] parseAndValidate: schema validation failed', { issues: result.error.issues });
-    throw new ExtractionSchemaError(rawOutput, result.error.issues);
-  }
-  return result.data;
-}
 
-function stripCodeFences(raw: string): string {
-  return raw.replace(/^```(?:json)?\s*\n?/gm, '').replace(/\n?```\s*$/gm, '');
-}

@@ -14,7 +14,7 @@ export interface ModelManifest {
   description: string;
   version: string;
   files: ModelFile[];
-  driverId: 'llama-rn' | 'apple-foundation' | 'gemini-nano';
+  driverId: 'llama-rn' | 'apple-foundation' | 'gemini-nano' | 'gemini-api';
   contextWindowTokens: number;
   vision: boolean;
   url?: string;
@@ -118,8 +118,19 @@ export class NotImplementedError extends LocalModelError {
   }
 }
 
+export class ApiKeyMissingError extends LocalModelError {
+  public readonly routeToSettings = true;
+  constructor(public readonly manifestId: string) {
+    super(
+      `No Gemini API key configured for '${manifestId}'.`,
+      'ai_api_key_missing',
+    );
+  }
+}
+
 export const DRIVER_IDS = {
   llamaRn: 'llama-rn',
   appleFoundation: 'apple-foundation',
   geminiNano: 'gemini-nano',
+  geminiApi: 'gemini-api',
 } as const;

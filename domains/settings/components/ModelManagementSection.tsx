@@ -4,7 +4,7 @@ import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
 import { Stack } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import React from 'react';
-import { AppState, Platform, Pressable, View } from 'react-native';
+import { AppState, Platform, Pressable, TextInput, View, Linking } from 'react-native';
 import {
   MODEL_CATALOG,
   deleteModel,
@@ -17,6 +17,7 @@ import {
   setDefaultModel,
   clearActiveDownloadMeta,
 } from '@/lib/ai';
+import { getGeminiApiKey, setGeminiApiKey, clearGeminiApiKey } from '@/lib/ai/apiKeyStore';
 import type { ModelManifest, ActiveDownloadMeta } from '@/lib/ai';
 
 function formatBytes(bytes: number): string {
@@ -34,6 +35,9 @@ export function ModelManagementSection() {
   const [defaultId, setDefaultId] = React.useState(getDefaultManifest().id);
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
   const [progress, setProgress] = React.useState<number | null>(null);
+  const [hasApiKey, setHasApiKey] = React.useState(false);
+  const [apiKeyInput, setApiKeyInput] = React.useState('');
+  const [isSavingKey, setIsSavingKey] = React.useState(false);
   const abortRef = React.useRef<AbortController | null>(null);
   const downloadingManifestRef = React.useRef<ModelManifest | null>(null);
 
@@ -42,13 +46,27 @@ export function ModelManagementSection() {
     setDefaultId(getDefaultManifest().id);
   }, []);
 
+  // ── Load API key status on mount ───────────────────────────────────────
+
+  React.useEffect(() => {
+    getGeminiApiKey().then((key) => {
+      setHasApiKey(!!key);
+    });
+  }, []);
+
+  const cloudManifests = MODEL_CATALOG.filter(
+    (m) => m.driverId === 'gemini-api',
+  );
+  const localManifests = MODEL_CATALOG.filter(
+    (m) => m.driverId !== 'gemini-api',
+  );
   const installedIds = new Set(installed.map((m) => m.manifestId));
 
   // ── Restore active download on mount / focus ──────────────────────────
 
   const doResume = React.useCallback(
     async (meta: ActiveDownloadMeta) => {
-      const manifest = MODEL_CATALOG.find((m) => m.id === meta.manifestId);
+      const manifest = localManifests.find((m) => m.id === meta.manifestId);
       if (!manifest) {
         clearActiveDownloadMeta();
         return;
@@ -78,7 +96,7 @@ export function ModelManagementSection() {
         }
       }
     },
-    [refresh],
+    [refresh, localManifests],
   );
 
   React.useEffect(() => {
@@ -157,6 +175,25 @@ export function ModelManagementSection() {
     [refresh],
   );
 
+  // ── API key handlers ────────────────────────────────────────────────────
+
+  const handleSaveApiKey = React.useCallback(async () => {
+    if (!apiKeyInput.trim()) return;
+    setIsSavingKey(true);
+    try {
+      await setGeminiApiKey(apiKeyInput.trim());
+      setHasApiKey(true);
+      setApiKeyInput('');
+    } finally {
+      setIsSavingKey(false);
+    }
+  }, [apiKeyInput]);
+
+  const handleClearApiKey = React.useCallback(async () => {
+    await clearGeminiApiKey();
+    setHasApiKey(false);
+  }, []);
+
   // ── Render ──────────────────────────────────────────────────────────────
 
   return (
@@ -169,11 +206,131 @@ export function ModelManagementSection() {
         </ThemedCard>
       )}
 
+      {/* ── Cloud models ──────────────────────────────────────────────────── */}
+      {cloudManifests.length > 0 && (
+        <>
+          <Micro color="subtext">{t('settings.ai_model_cloud_title')}</Micro>
+          <ThemedCard>
+            <Stack space={8}>
+              <Body>{t('settings.ai_model_api_key')}</Body>
+              <TextInput
+                style={{
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: tokens.radius.sm,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  color: colors.text,
+                  fontSize: 14,
+                }}
+                placeholder={t('settings.ai_model_api_key_placeholder')}
+                placeholderTextColor={colors.subtext}
+                value={apiKeyInput}
+                onChangeText={setApiKeyInput}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Button
+                    label={
+                      isSavingKey
+                        ? `${t('settings.ai_model_api_key_save')}…`
+                        : t('settings.ai_model_api_key_save')
+                    }
+                    variant="edit"
+                    fullWidth={false}
+                    onPress={() => void handleSaveApiKey()}
+                    disabled={isSavingKey || !apiKeyInput.trim()}
+                  />
+                  {hasApiKey && (
+                    <Button
+                      label={t('settings.ai_model_api_key_clear')}
+                      variant="secondary"
+                      fullWidth={false}
+                      onPress={() => void handleClearApiKey()}
+                    />
+                  )}
+                </View>
+                <Caption color="subtext">
+                  {hasApiKey
+                    ? t('settings.ai_model_api_key_configured')
+                    : t('settings.ai_model_api_key_missing')}
+                </Caption>
+              </View>
+              <Caption
+                color="subtext"
+                style={{ textDecorationLine: 'underline' }}
+                onPress={() =>
+                  Linking.openURL('https://aistudio.google.com/apikey')
+                }
+              >
+                {t('settings.ai_model_api_key_get')}
+              </Caption>
+            </Stack>
+          </ThemedCard>
+          {cloudManifests.map((manifest) => {
+            const isDefault = manifest.id === defaultId;
+            return (
+              <Pressable
+                key={manifest.id}
+                onPress={() => {
+                  setDefaultModel(manifest.id);
+                  setDefaultId(manifest.id);
+                }}
+              >
+                <ThemedCard>
+                  <Stack space={4}>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Body>{manifest.displayName}</Body>
+                        {isDefault && (
+                          <View
+                            style={{
+                              backgroundColor: colors.primary,
+                              paddingHorizontal: 6,
+                              paddingVertical: 2,
+                              borderRadius: tokens.radius.sm,
+                            }}
+                          >
+                            <Caption
+                              color="text"
+                              style={{ color: colors.card }}
+                            >
+                              {t('settings.ai_model_default')}
+                            </Caption>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                    <Caption color="subtext">{manifest.description}</Caption>
+                  </Stack>
+                </ThemedCard>
+              </Pressable>
+            );
+          })}
+        </>
+      )}
+
+      {/* ── Installed local models ────────────────────────────────────────── */}
       {installed.length > 0 && (
         <>
           <Micro color="subtext">{t('settings.ai_model_installed')}</Micro>
           {installed.map((model) => {
-            const manifest = MODEL_CATALOG.find(
+            const manifest = localManifests.find(
               (m) => m.id === model.manifestId,
             );
             if (!manifest) return null;
@@ -242,10 +399,11 @@ export function ModelManagementSection() {
         </>
       )}
 
-      {MODEL_CATALOG.filter((m) => !installedIds.has(m.id)).length > 0 && (
+      {/* ── Available local models ────────────────────────────────────────── */}
+      {localManifests.filter((m) => !installedIds.has(m.id)).length > 0 && (
         <>
           <Micro color="subtext">{t('settings.ai_model_available')}</Micro>
-          {MODEL_CATALOG.filter((m) => !installedIds.has(m.id)).map(
+          {localManifests.filter((m) => !installedIds.has(m.id)).map(
             (manifest) => {
               const isDownloading = downloadingId === manifest.id;
               return (

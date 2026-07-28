@@ -19,6 +19,7 @@
 | 09 | `09-ui-wiring.md` | `useReceiptExtraction` + `ReceiptCaptureButton` + editor wiring | ✅ Done | 2026-07-27 |
 | 10 | `10-i18n.md` | i18n keys (es/en) | ✅ Done | 2026-07-27 |
 | 11 | `11-image-preprocessing.md` | `ImageProcessor` + `ExpoImageProcessor` + factory | ✅ Done | 2026-07-27 |
+| 12 | `12-gemini-api-driver.md` | `GeminiApiDriver` + cloud manifests + API key store + Settings UI tabs + prompt enrichment | ✅ Done | 2026-07-28 |
 
 ### Legend
 
@@ -57,6 +58,7 @@ Dependency-respecting order from `01-overview.md`:
 | 2026-07-27 | 8 | Subtask 06: resolver — `lib/ai/resolver.ts` (`resolveLocalModelDriver` + `getLocalModelDriver`), barrel export | `1fb61e8` | Subtask 09 (UI wiring) |
 | 2026-07-27 | 9 | Subtask 09: UI wiring — `useReceiptExtraction` hook, `ReceiptCaptureButton` (camera → preprocess → extract → resolve), `useTransactionForm.receiptPath`, editor modal integration (suggested names, `needs_model` → Settings), i18n keys for receipt UI + AI errors, `expo-image-picker` dep | `bf25158` | Subtask 10 (i18n) |
 | 2026-07-27 | 10 | Subtask 10: i18n keys — added `errors.ai_*` (invalid_input, aborted, not_implemented, image_processing), `finance.receipt_*` (capture_camera, capture_library, processing, retry, error_title, manage_models), `settings.ai_models_*` (title, description, download_cancel, delete_confirm, delete_action, set_default, default_badge, disk_usage) + updated `ai_model_downloading` with `{percent}%` interpolation | `3e3e8a6` | All subtasks done — local-ai MVP complete |
+| 2026-07-28 | 11 | Subtask 12: `GeminiApiDriver` (cloud, `fetch`-based, hand-written `zodToGeminiSchema`, `parseAndValidate` extracted to shared module) + 3 cloud manifests (`gemma-4-26b-a4b-it`, `gemma-4-31b-it`, `gemini-3.5-flash-lite`) + `apiKeyStore.ts` (`expo-secure-store`) + Settings refactored to SwipeableTabs (General / AI Models) + cloud model cards with API key input + `useReceiptExtraction` enrichment (categories & stores from local DB) + `ApiKeyMissingError` handling + i18n keys | — | — |
 
 ---
 
@@ -80,6 +82,13 @@ Dependency-respecting order from `01-overview.md`:
 | 14 | Filesystem: `expo-file-system` confirmed | `01-overview.md` v3.1 |
 | 15 | Compression: ~1600px longest side, JPEG 80-85% (default 82), `expo-image-manipulator` | `01-overview.md` v3.1 |
 | 16 | Processed image used for BOTH inference and `receiptPath`; original not kept | `01-overview.md` v3.1 |
+| 17 | Cloud models use `GeminiApiDriver` — plain `fetch`, no Gemini SDK | `12-gemini-api-driver.md` |
+| 18 | API key stored in `expo-secure-store` (not MMKV) | `12-gemini-api-driver.md` |
+| 19 | BYOK (bring your own key) — users provide their own Gemini API key | `12-gemini-api-driver.md` |
+| 20 | No `zod-to-json-schema` dep — hand-written `zodToGeminiSchema` walker | `12-gemini-api-driver.md` |
+| 21 | `parseAndValidate` extracted to shared `lib/ai/parseAndValidate.ts` | `12-gemini-api-driver.md` |
+| 22 | Prompt enrichment (categories + stores) lives in the hook layer, not driver | `12-gemini-api-driver.md` |
+| 23 | Settings UI uses SwipeableTabs (General / AI Models) | `12-gemini-api-driver.md` |
 
 ---
 
@@ -106,4 +115,4 @@ Dependency-respecting order from `01-overview.md`:
 
 | Branch | Last commit on branch | Last local-ai commit |
 |---|---|---|---|
-| `master` | `3e3e8a6` | `3e3e8a6` |
+| `master` | (not yet committed) | `3e3e8a6` |
