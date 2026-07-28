@@ -3,6 +3,7 @@ import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
 import { Body, Button, Input } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
+import { useRouter } from 'expo-router';
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
@@ -12,18 +13,19 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { TimePickerField } from '@/shared/ui/components/sheets/TimePickerField';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
-import { Split } from 'lucide-react-native';
+import { Camera, Split } from 'lucide-react-native';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import { useSplitItems } from '../../hooks/useSplitTransaction';
 import { useAccountForm } from '../../hooks/useAccountForm';
 import { useCategoryForm } from '../../hooks/useCategoryForm';
 import { useStoreForm } from '../../hooks/useStoreForm';
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
+import { useReceiptExtraction } from '../../hooks/useReceiptExtraction';
 import { resolveReceiptExtraction } from '../../utils/receiptResolver';
 import type { StoreCandidate, CategoryCandidate } from '../../utils/receiptResolver';
-import { ReceiptCaptureButton } from './ReceiptCaptureButton';
+import { getReceiptImageProcessor } from '@/lib/ai';
 import { devFinanceLog } from '../../devLog';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
 import { AccountFormModal } from '../forms/AccountFormModal';
@@ -88,6 +90,7 @@ export function FinanceTransactionEditorModal({
 }: FinanceTransactionEditorModalProps) {
   const { showConfirm } = useConfirm();
   const { colors } = useTheme();
+  const router = useRouter();
   const viewer = useViewer();
   const currentUserId = viewer?._id ?? null;
 
@@ -117,9 +120,29 @@ export function FinanceTransactionEditorModal({
     { value: Id<'finance_stores'>; label: string }[]
   >([]);
 
-  // Receipt extraction suggestions (subtask 09)
+  // Receipt extraction (subtask 09 + 12)
+  const receipt = useReceiptExtraction()
   const [storeSuggestion, setStoreSuggestion] = React.useState<string | null>(null)
   const [categorySuggestion, setCategorySuggestion] = React.useState<string | null>(null)
+
+  const pickReceipt = React.useCallback(async (source: 'camera' | 'library') => {
+    const { launchCameraAsync, launchImageLibraryAsync } = await import('expo-image-picker')
+    const launcher = source === 'camera' ? launchCameraAsync : launchImageLibraryAsync
+    const result = await launcher({ mediaTypes: ['images'], quality: 1 })
+    if (result.canceled) return
+    const pickedUri = result.assets[0].uri
+    const processor = await getReceiptImageProcessor()
+    const processed = await processor.process(pickedUri)
+    await receipt.run(processed.processedUri)
+  }, [receipt.run])
+
+  const handleReceiptPress = React.useCallback(() => {
+    Alert.alert(t('finance.receipt_scan'), undefined, [
+      { text: t('finance.receipt_camera'), onPress: () => pickReceipt('camera') },
+      { text: t('finance.receipt_library'), onPress: () => pickReceipt('library') },
+      { text: t('common.cancel'), style: 'cancel' },
+    ])
+  }, [pickReceipt])
 
   const handleReceiptResolved = React.useCallback(
     ({ extraction, receiptPath, resolution }: {
@@ -150,6 +173,26 @@ export function FinanceTransactionEditorModal({
     },
     [form],
   )
+
+  // When receipt extraction completes, populate the form
+  React.useEffect(() => {
+    if (receipt.state.kind === 'done') {
+      const resolution = resolveReceiptExtraction(receipt.state.extraction, form.stores, form.parentCategories)
+      handleReceiptResolved({
+        extraction: receipt.state.extraction,
+        receiptPath: receipt.state.receiptPath,
+        resolution,
+      })
+      receipt.reset()
+    }
+  }, [receipt.state, form.stores, form.parentCategories, handleReceiptResolved, receipt.reset])
+
+  // Reset receipt state when the editor modal reopens
+  React.useEffect(() => {
+    if (visible) {
+      receipt.reset()
+    }
+  }, [visible, receipt.reset])
 
   // Reset extra options when the editor modal reopens so stale
   // optimistic entries don't accumulate across editing sessions.
@@ -497,6 +540,26 @@ export function FinanceTransactionEditorModal({
       >
         <SheetSection topGap={EDITOR_SECTION_GAP}>
           <View style={styles.amountRow}>
+            {!form.editingId && (form.kind === 'expense' || form.kind === 'income') ? (
+              <View style={styles.receiptButtonWrapper}>
+                {receipt.state.kind === 'extracting' ? (
+                  <View style={[styles.iconButton, { borderColor: colors.border, backgroundColor: colors.card }]}>
+                    <ActivityIndicator size="small" color={colors.text} />
+                  </View>
+                ) : (
+                  <Pressable
+                    onPress={handleReceiptPress}
+                    accessibilityLabel={t('finance.receipt_scan')}
+                    style={({ pressed }) => [
+                      styles.iconButton,
+                      { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },
+                    ]}
+                  >
+                    <Camera size={20} color={colors.primary ?? colors.text} />
+                  </Pressable>
+                )}
+              </View>
+            ) : null}
             <View style={styles.amountFieldWrapper}>
               <View style={styles.amountField}>
                 <FinanceAmountField value={form.amountText} onChangeText={form.setAmountText} />
@@ -551,13 +614,24 @@ export function FinanceTransactionEditorModal({
           />
         </SheetSection>
 
-        {!form.editingId && (form.kind === 'expense' || form.kind === 'income') ? (
+        {receipt.state.kind === 'needs_model' ? (
           <SheetSection topGap={EDITOR_SECTION_GAP}>
-            <ReceiptCaptureButton
-              stores={form.stores}
-              categories={form.parentCategories}
-              onResolved={handleReceiptResolved}
+            <Body>{t('finance.receipt_model_missing')}</Body>
+            <Button
+              label={t('settings.ai_model_go_to_settings')}
+              variant="primary"
+              onPress={() => router.push('/settings/user')}
             />
+          </SheetSection>
+        ) : null}
+        {receipt.state.kind === 'error' ? (
+          <SheetSection topGap={EDITOR_SECTION_GAP}>
+            <View style={styles.receiptErrorRow}>
+              <Body style={{ color: colors.danger, flex: 1 }}>{receipt.state.message}</Body>
+              <Pressable onPress={receipt.reset}>
+                <Body style={{ color: colors.primary ?? colors.text }}>{t('common.retry')}</Body>
+              </Pressable>
+            </View>
           </SheetSection>
         ) : null}
 
@@ -744,5 +818,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  receiptButtonWrapper: {
+    position: 'absolute' as const,
+    left: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  iconButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  receiptErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
 });
