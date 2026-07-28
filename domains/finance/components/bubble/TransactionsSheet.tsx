@@ -395,10 +395,30 @@ export function TransactionsSheet({
 
   const openTransactionForEdit = useCallback(
     (transaction: FinanceTransactionRowItem) => {
+      // For split children, open the parent transaction editor so the
+      // full amount and split items are shown (not the child-only data).
+      if (transaction.tx.isSplitChild && transaction.tx.parentId) {
+        const parent = (transactions as any[]).find(
+          (tx: any) => tx.id === transaction.tx.parentId,
+        )
+        if (parent) {
+          const parentCategoryName =
+            categoryMap.get(parent.categoryId ?? '') ??
+            transaction.categoryName
+          form.setEditingTransaction({
+            tx: parent,
+            categoryName: parentCategoryName,
+            accountName: transaction.accountName,
+            detail: transaction.detail,
+          })
+          setIsEditorOpen(true)
+          return
+        }
+      }
       form.setEditingTransaction(transaction);
       setIsEditorOpen(true);
     },
-    [form],
+    [form, transactions, categoryMap],
   );
 
   const closeEditor = useCallback(() => {
