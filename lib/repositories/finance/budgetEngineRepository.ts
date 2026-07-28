@@ -12,6 +12,7 @@ import {
   financeGoals,
   financeCategories,
   financeTransactions,
+  financeSplitItems,
   financeAccounts,
   financeRecurring,
   shareGrants,
@@ -272,7 +273,7 @@ function txToExpandedLine(
     kind: t.kind as ExpandedLine['kind'],
     dayKey: t.dayKey,
     occurredAt: t.occurredAt,
-    isSplitChild: t.isSplit === true,
+    isSplitChild: false,
     ...(t.categoryId ? { categoryId: normalizeCategoryId(t.categoryId, categoryIdMap) } : {}),
     ...(t.toAccountId ? { toAccountId: t.toAccountId } : {}),
     ...(t.loanId ? { loanId: t.loanId } : {}),
@@ -331,13 +332,85 @@ async function loadTransactionsInRange(
 
   const merged = [...inRange, ...sharedTxs]
   const seen = new Set<number>()
-  return merged
-    .filter((t) => {
-      if (seen.has(t.id)) return false
-      seen.add(t.id)
-      return true
-    })
-    .map((t) => txToExpandedLine(t, categoryIdMap))
+  const deduped = merged.filter((t) => {
+    if (seen.has(t.id)) return false
+    seen.add(t.id)
+    return true
+  })
+
+  // Expand split transactions: replace each split parent with its child lines.
+  // Each child carries its own `categoryId` and `amount`, matching the Convex
+  // `expandSplits` pattern in `convex/finance/splitExpansion.ts`.
+  const splitParents = deduped.filter((t) => t.isSplit === true)
+  const nonSplit = deduped.filter((t) => t.isSplit !== true)
+
+  if (splitParents.length === 0) {
+    return nonSplit.map((t) => txToExpandedLine(t, categoryIdMap))
+  }
+
+  const parentIds = splitParents.map((t) => getAccountId(t))
+  const splitItemRows = await safeSelect(() =>
+    db
+      .select()
+      .from(financeSplitItems)
+      .where(inArray(financeSplitItems.transactionId, parentIds))
+      .orderBy(financeSplitItems.order),
+  )
+
+  const itemsByParent = new Map<string, Array<typeof financeSplitItems.$inferSelect>>()
+  for (const row of splitItemRows) {
+    const tid = row.transactionId
+    if (!itemsByParent.has(tid)) itemsByParent.set(tid, [])
+    itemsByParent.get(tid)!.push(row)
+  }
+
+  const result: ExpandedLine[] = nonSplit.map((t) => txToExpandedLine(t, categoryIdMap))
+
+  for (const parent of splitParents) {
+    const items = itemsByParent.get(getAccountId(parent)) ?? []
+    if (items.length === 0) continue
+
+    const common = {
+      accountId: parent.accountId,
+      ...(parent.toAccountId ? { toAccountId: parent.toAccountId } : {}),
+      kind: parent.kind as ExpandedLine['kind'],
+      dayKey: parent.dayKey,
+      occurredAt: parent.occurredAt,
+      ...(parent.pillar ? { pillar: parent.pillar as ExpandedLine['pillar'] } : {}),
+      ...(parent.goalAllocations
+        ? { goalAllocations: parent.goalAllocations as GoalAllocation[] }
+        : {}),
+      ...(parent.loanId ? { loanId: parent.loanId } : {}),
+      ...(parent.recurringId ? { recurringId: parent.recurringId } : {}),
+      ...(parent.storeId ? { storeId: parent.storeId } : {}),
+      ...(parent.splitGroupId ? { splitGroupId: parent.splitGroupId } : {}),
+      ...(parent.splitStatus
+        ? { splitStatus: parent.splitStatus as 'draft' | 'final' }
+        : {}),
+      ...(parent.excludeFromBudget != null
+        ? { excludeFromBudget: parent.excludeFromBudget }
+        : {}),
+      ...(parent.savingId ? { savingId: parent.savingId } : {}),
+    }
+
+    for (const item of items) {
+      result.push({
+        id: `${getAccountId(parent)}::${item.id}`,
+        parentId: getAccountId(parent),
+        splitItemId: item.id,
+        amount: item.amount,
+        ...(item.categoryId
+          ? { categoryId: normalizeCategoryId(item.categoryId, categoryIdMap) }
+          : {}),
+        ...(item.savingId ? { savingId: item.savingId } : {}),
+        ...common,
+        ...(parent.name ? { parentName: parent.name } : {}),
+        isSplitChild: true,
+      })
+    }
+  }
+
+  return result
 }
 
 // ── Shared budget data (grantee-side) ────────────────────────────────────

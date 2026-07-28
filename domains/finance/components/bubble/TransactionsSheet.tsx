@@ -28,9 +28,10 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useTheme } from '@/shared/ui/theme';
 import { ChevronRight, Pencil, Trash2 } from 'lucide-react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 
+import { splitRepository } from '@/lib/repositories/finance/splitRepository';
 import {
     useFinanceCategories,
     useRecurringStatus,
@@ -128,6 +129,54 @@ export function TransactionsSheet({
 
   const { transactions, isLoading: txLoading } = useTransactions({ monthKey });
   const { accounts } = useVisibleAccounts();
+
+  // Expand split parent transactions into their child lines so that
+  // each split line is visible under its own category. This mirrors
+  // the budget engine's `expandSplits` pattern.
+  const [expandedTransactions, setExpandedTransactions] = useState<any[]>([]);
+
+  useEffect(() => {
+    const txs = (transactions as any[]);
+    const splitParents = txs.filter((tx: any) => tx.isSplit === true);
+    if (splitParents.length === 0) {
+      setExpandedTransactions(txs);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const parentIds = splitParents.map((tx: any) => tx.id);
+      const items = await splitRepository.listByTransactions(parentIds);
+      if (cancelled) return;
+      const itemsByParent = new Map<string, any[]>();
+      for (const item of items) {
+        const tid = item.transactionId;
+        if (!itemsByParent.has(tid)) itemsByParent.set(tid, []);
+        itemsByParent.get(tid)!.push(item);
+      }
+      const expanded: any[] = [];
+      for (const tx of txs) {
+        if (tx.isSplit === true) continue;
+        expanded.push(tx);
+      }
+      for (const parent of splitParents) {
+        const children = itemsByParent.get(parent.id) ?? [];
+        for (const child of children) {
+          expanded.push({
+            ...parent,
+            id: `${parent.id}::${child.id}`,
+            parentId: parent.id,
+            splitItemId: child.id,
+            amount: child.amount,
+            categoryId: child.categoryId,
+            isSplitChild: true,
+            parentName: parent.name,
+          });
+        }
+      }
+      if (!cancelled) setExpandedTransactions(expanded);
+    })();
+    return () => { cancelled = true; };
+  }, [transactions]);
   // Local-first categories (replaces the Convex category query).
   // Same shape: array of { id, name, parentIds, color, icon, userId, ... }.
   const { categories: localCategories, isLoading: catLoading } = useFinanceCategories();
@@ -300,7 +349,7 @@ export function TransactionsSheet({
 
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();
-    for (const tx of (transactions as any[] ?? [])) {
+    for (const tx of (expandedTransactions as any[] ?? [])) {
       if (!tx.categoryId) continue;
       if (!targetCategoryIds.has(tx.categoryId)) continue;
       // Pillar filter: when set, only list transactions whose
@@ -326,7 +375,7 @@ export function TransactionsSheet({
         label: formatFinanceDayHeaderLabel(dayKey),
         items,
       }));
-  }, [categoryMap, transactions, targetCategoryIds, accountList, pillar]);
+  }, [categoryMap, expandedTransactions, targetCategoryIds, accountList, pillar]);
 
   // Header R must match the LIST contents. The engine's node R
   // is the SIGNED sum across ALL pillars for that node — fine

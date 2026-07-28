@@ -49,6 +49,7 @@ function createFakeDb() {
         const rows = TABLES.get(table) ?? []
         return rows.find((row) => evaluateCondition(row, conditions))
       },
+      orderBy: () => queryResult,
       then: (resolve: any, reject: any) =>
         queryResult.all().then(resolve, reject),
     }
@@ -423,6 +424,77 @@ describe('budgetEngineRepository: getBudgetTree with user export data (Comida re
     expect(comida.realized).toBe(-5)
     expect(comida.planned).toBe(0)
     expect(tree.expenseCategoryIds).toContain(categoryId)
+  })
+})
+
+describe('budgetEngineRepository: split transaction expansion (local-first)', () => {
+  beforeEach(() => {
+    TABLES.clear()
+  })
+
+  it('expands split parents: each child line contributes to its own category realized amount', async () => {
+    const userId = 'user-split-tester'
+    const catComida = 'cat-comida-split-01'
+    const catJuegos = 'cat-juegos-split-02'
+    const accountId = 'acct-split-checking'
+    const parentTxId = 'tx-amazon-split'
+
+    // syncMeta
+    const { syncMeta } = await import('@/lib/db/schema')
+    TABLES.set(syncMeta, [{ key: 'activeBudgetId', value: '' }])
+
+    // Categories
+    const financeCategoriesTable = (await import('@/lib/db/schema')).financeCategories
+    TABLES.set(financeCategoriesTable, [
+      { id: 1, userId, name: 'Comida', convexId: catComida, parentIds: null, color: '#EF4444', icon: null, monthlyBudget: null, isSystem: null, createdAt: 100, updatedAt: 100, syncedAt: null },
+      { id: 2, userId, name: 'Juegos', convexId: catJuegos, parentIds: null, color: '#22C55E', icon: null, monthlyBudget: null, isSystem: null, createdAt: 100, updatedAt: 100, syncedAt: null },
+    ])
+
+    // Account
+    const financeAccountsTable = (await import('@/lib/db/schema')).financeAccounts
+    TABLES.set(financeAccountsTable, [
+      { id: 1, userId, name: 'Checking', type: 'checking', currency: 'EUR', initialBalance: 0, currentBalance: 100, createdAt: 100, updatedAt: 100, convexId: accountId, parentAccountId: null, creditLimit: null, paymentDay: null, resetDay: null, installmentMonths: null, interestRate: null, closingTime: null, timezone: null, syncedAt: null },
+    ])
+
+    // Split parent transaction: "Amazon" 50€ split into Comida 25€ + Juegos 25€
+    const financeTransactionsTable = (await import('@/lib/db/schema')).financeTransactions
+    TABLES.set(financeTransactionsTable, [
+      {
+        id: 1, userId, accountId, name: 'Amazon',
+        amount: 50, categoryId: null, kind: 'expense',
+        toAccountId: null, loanId: null, loanAmortizationEventId: null,
+        savingId: null, recurringId: null, storeId: null,
+        splitGroupId: null, splitStatus: null, pillar: 'expense',
+        isSplit: true,
+        goalAllocations: null, externalRef: null, participants: null,
+        tags: null, receiptPath: null, occurredAt: 1700000000000,
+        dayKey: '2026-07-15', transactionTime: null, createdAt: 100,
+        updatedAt: 100, syncedAt: null, convexId: parentTxId,
+        excludeFromBudget: null,
+      },
+    ])
+
+    // Split items: 25€ Comida + 25€ Juegos
+    const financeSplitItemsTable = (await import('@/lib/db/schema')).financeSplitItems
+    TABLES.set(financeSplitItemsTable, [
+      { id: 'split-1', convexId: 'split-1', userId, transactionId: parentTxId, order: 0, amount: 25, categoryId: catComida, savingId: null, note: null, createdAt: 100, updatedAt: 100, syncedAt: null },
+      { id: 'split-2', convexId: 'split-2', userId, transactionId: parentTxId, order: 1, amount: 25, categoryId: catJuegos, savingId: null, note: null, createdAt: 100, updatedAt: 100, syncedAt: null },
+    ])
+
+    const { budgetEngineRepository } = await import('./budgetEngineRepository')
+    const tree = await budgetEngineRepository.getBudgetTree(userId, '2026-07')
+
+    const comida = tree.byCategoryId[catComida]
+    const juegos = tree.byCategoryId[catJuegos]
+
+    expect(comida).toBeDefined()
+    expect(comida.realized).toBe(-25)
+    expect(juegos).toBeDefined()
+    expect(juegos.realized).toBe(-25)
+
+    // Parent is not counted (its categoryId is null) — no double counting
+    expect(tree.expenseCategoryIds).toContain(catComida)
+    expect(tree.expenseCategoryIds).toContain(catJuegos)
   })
 })
 

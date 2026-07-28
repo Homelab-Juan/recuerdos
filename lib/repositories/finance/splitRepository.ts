@@ -1,4 +1,4 @@
-import { eq, and } from 'drizzle-orm'
+import { eq, and, inArray } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeSplitItems } from '@/lib/db/schema'
 import type { SplitItem } from '@/lib/types/finance'
@@ -171,4 +171,16 @@ async function unSplit(transactionId: string): Promise<WriteResult<SplitItem[]>>
   return { data: items, queued: true }
 }
 
-export const splitRepository = { listByTransaction, create, update, hardDelete, unSplit }
+async function listByTransactions(transactionIds: string[]): Promise<SplitItem[]> {
+  if (transactionIds.length === 0) return []
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(financeSplitItems)
+    .where(inArray(financeSplitItems.transactionId, transactionIds))
+    .orderBy(financeSplitItems.order)
+
+  return rows.map(drizzleRowToSplitItem)
+}
+
+export const splitRepository = { listByTransaction, listByTransactions, create, update, hardDelete, unSplit }

@@ -1,5 +1,6 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { splitRepository } from '@/lib/repositories/finance/splitRepository';
 import type { BudgetTree, BudgetTreeNode } from './useBudgetTree';
 import { useBudgetTree } from './useBudgetTree';
 import { useLeafROverrides } from './useLeafROverrides';
@@ -121,10 +122,53 @@ export function useBudgetPillarViewData(
   const { transactions } = useTransactions({ monthKey });
   const recurringStatus = useRecurringStatus(monthKey);
 
-  const rawTransactions = useMemo(
-    () => (transactions as RawTransaction[]) ?? [],
-    [transactions],
-  );
+  // Expand split parents into their child lines so that per-category
+  // realized amounts correctly include each split line's category.
+  const [expandedTransactions, setExpandedTransactions] = useState<RawTransaction[]>([]);
+
+  useEffect(() => {
+    const txs = (transactions as any[]) ?? [];
+    const splitParents = txs.filter((tx: any) => tx.isSplit === true);
+    if (splitParents.length === 0) {
+      setExpandedTransactions(txs as RawTransaction[]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const parentIds = splitParents.map((tx: any) => tx.id);
+      const items = await splitRepository.listByTransactions(parentIds);
+      if (cancelled) return;
+      const itemsByParent = new Map<string, any[]>();
+      for (const item of items) {
+        const tid = item.transactionId;
+        if (!itemsByParent.has(tid)) itemsByParent.set(tid, []);
+        itemsByParent.get(tid)!.push(item);
+      }
+      const expanded: RawTransaction[] = [];
+      for (const tx of txs) {
+        if ((tx as any).isSplit === true) continue;
+        expanded.push(tx as RawTransaction);
+      }
+      for (const parent of splitParents) {
+        const children = itemsByParent.get((parent as any).id) ?? [];
+        for (const child of children) {
+          expanded.push({
+            ...(parent as any),
+            id: `${(parent as any).id}::${child.id}`,
+            parentId: (parent as any).id,
+            splitItemId: child.id,
+            amount: child.amount,
+            categoryId: child.categoryId,
+            isSplitChild: true,
+            parentName: (parent as any).name,
+          } as RawTransaction);
+        }
+      }
+      if (!cancelled) setExpandedTransactions(expanded);
+    })();
+    return () => { cancelled = true; };
+  }, [transactions]);
+  const rawTransactions = expandedTransactions;
   const recurringData = useMemo(
     () => toRecurringData(recurringStatus.recurring as RawRecurring[] | undefined),
     [recurringStatus.recurring],
