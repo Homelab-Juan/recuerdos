@@ -1,11 +1,13 @@
-import { SwipeableTabs } from '@/shared/ui/components';
+import { SwipeableTabs, FloatingActionButton } from '@/shared/ui/components';
 import { t } from '@/i18n';
-import { OverviewScreen } from '@/domains/finance/screens/OverviewScreen';
-import { TransactionsScreen } from '@/domains/finance/screens/TransactionsScreen';
+import { useRef } from 'react';
 import { View } from 'react-native';
-import { TransactionFab } from '../components';
+import { OverviewScreen } from '@/domains/finance/screens/OverviewScreen';
+import { TransactionsScreen, type TransactionsScreenHandle } from '@/domains/finance/screens/TransactionsScreen';
 
 export function ResumenMovimientosScreen() {
+  const transactionsRef = useRef<TransactionsScreenHandle>(null);
+
   return (
     <View style={{ flex: 1 }}>
       <SwipeableTabs initialIndex={0}>
@@ -13,11 +15,11 @@ export function ResumenMovimientosScreen() {
           <OverviewScreen />
         </SwipeableTabs.Screen>
         <SwipeableTabs.Screen title={t('finance.transactions')}>
-          <TransactionsScreen />
+          <TransactionsScreen ref={transactionsRef} />
         </SwipeableTabs.Screen>
       </SwipeableTabs>
 
-      <TransactionFab />
+      <FloatingActionButton onPress={() => transactionsRef.current?.openNewTransaction()} />
     </View>
   );
 }

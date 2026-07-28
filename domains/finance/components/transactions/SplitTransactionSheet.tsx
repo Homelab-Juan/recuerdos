@@ -2,15 +2,15 @@ import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
 
 import { t } from "@/i18n";
 import { type Id } from "@/lib/convex/queries";
-import { Body, Button, Input } from "@/shared/ui/components";
+import { Body, Button, Caption, Input } from "@/shared/ui/components";
+import { DatePickerField } from "@/shared/ui/components/sheets/DatePickerField";
 import { EntityPickerField } from "@/shared/ui/components/sheets/EntityPickerField";
 import { PickerSheet } from "@/shared/ui/components/sheets/PickerSheet";
 import { Sheet } from "@/shared/ui/components/sheets/Sheet";
-import { SheetSection } from "@/shared/ui/components/sheets/SheetSection";
 import { useTheme } from "@/shared/ui/theme";
 import { Trash2 } from "lucide-react-native";
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
 import { useConfirm } from "@/shared/ui/components/sheets/ConfirmDialogProvider";
 import { useCategoryForm } from "../../hooks/useCategoryForm";
@@ -22,8 +22,7 @@ import { FinanceAmountField } from "../forms/FinanceAmountField";
 import { CategoryFormModal } from "../forms/CategoryFormModal";
 
 const MAX_SPLIT_ITEMS = 50;
-const AMOUNT_TOLERANCE = 0.005;
-const CENTS_TOLERANCE = 1; // half a cent
+const CENTS_TOLERANCE = 1;
 
 type EditorLineDraft = {
   key: string;
@@ -36,14 +35,17 @@ export type SplitTransactionSheetProps = {
   visible: boolean;
   onClose: () => void;
   parent: {
-    id: Id<"finance_transactions">;
+    mode: 'edit' | 'create';
+    id?: Id<"finance_transactions">;
     name?: string;
     amount: number;
-    accountName: string;
+    accountName?: string;
+    accountId?: Id<"finance_accounts">;
     dayKey: string;
     kind: "expense" | "income";
   };
   parentCategories: CategoryPickerCategory[];
+  accounts?: { id: Id<'finance_accounts'>; name: string }[];
   onConflict: (currentUpdatedAt: number) => void;
   onSaved: () => void;
 };
@@ -82,10 +84,6 @@ function parseAmountText(text: string): number {
 }
 
 function distributeRemainder(targets: EditorLineDraft[], remainder: number): EditorLineDraft[] {
-  // Largest-remainder method: distribute `remainder` cents across
-  // `targets` so the final sum matches `parent.amount` exactly. We
-  // apply the cents to the lines that need the largest bump, in
-  // stable order.
   if (targets.length === 0 || remainder <= 0) return targets;
   const totalCents = Math.round(remainder * 100);
   const baseCents = Math.floor(totalCents / targets.length);
@@ -102,11 +100,14 @@ export function SplitTransactionSheet({
   onClose,
   parent,
   parentCategories,
+  accounts,
   onConflict,
   onSaved,
 }: SplitTransactionSheetProps) {
   const { showConfirm } = useConfirm();
-  const { colors } = useTheme();
+  const { colors, tokens, themeName } = useTheme();
+  const isModern = themeName === 'modern';
+  const isCreate = parent.mode === 'create';
 
   // ── Inline category creation ──────────────────────────────────────
   const categoryForm = useCategoryForm();
@@ -128,14 +129,12 @@ export function SplitTransactionSheet({
     [parentCategories],
   );
 
-  // Which draft line's category picker is open. Only one at a time.
   const [pickingLineKey, setPickingLineKey] = React.useState<string | null>(null);
   const pendingLineKeyRef = React.useRef<string | null>(null);
   const [showCategoryForm, setShowCategoryForm] = React.useState(false);
   const categoryJustSavedRef = React.useRef(false);
 
   const handleAddNewCategory = React.useCallback(() => {
-    // Save which line we were picking for, so we can auto-select after creation
     setPickingLineKey((prev) => {
       pendingLineKeyRef.current = prev;
       return null;
@@ -167,9 +166,31 @@ export function SplitTransactionSheet({
     [],
   );
 
-  const items = useSplitItems(visible ? parent.id : null);
-  const isEditing = (items?.length ?? 0) > 0;
-  const { splitTransaction, updateSplitTransaction, unSplitTransaction } = useSplitTransaction();
+  const items = useSplitItems(visible && parent.id ? parent.id : null);
+  const isEditing = !isCreate && (items?.length ?? 0) > 0;
+  const { createTransactionAndSplit, splitTransaction, updateSplitTransaction, unSplitTransaction } = useSplitTransaction();
+
+  // ── Parent editable fields (create mode) ──────────────────────────
+  const [parentAmountText, setParentAmountText] = React.useState(() =>
+    parent.amount > 0 ? String(Math.abs(parent.amount)).replace('.', ',') : ''
+  );
+  const [parentAccountId, setParentAccountId] = React.useState<Id<'finance_accounts'> | undefined>(
+    isCreate ? parent.accountId : undefined
+  );
+  const [parentName, setParentName] = React.useState(parent.name ?? '');
+  const [parentDayKey, setParentDayKey] = React.useState(parent.dayKey);
+  const [showAccountPicker, setShowAccountPicker] = React.useState(false);
+  const selectedAccountLabel = React.useMemo(
+    () => (isCreate && parentAccountId && accounts
+      ? (accounts.find((a) => a.id === parentAccountId)?.name ?? '')
+      : parent.accountName ?? ''),
+    [isCreate, parentAccountId, accounts, parent.accountName],
+  );
+
+  const effectiveAmount = React.useMemo(
+    () => (isCreate ? parseAmountText(parentAmountText) : parent.amount),
+    [isCreate, parentAmountText, parent.amount],
+  );
 
   const [drafts, setDrafts] = React.useState<EditorLineDraft[]>(() => [buildEmptyDraft(), buildEmptyDraft()]);
   const [parentUpdatedAt, setParentUpdatedAt] = React.useState<number | undefined>(undefined);
@@ -177,9 +198,6 @@ export function SplitTransactionSheet({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const lastItemsRef = React.useRef<typeof items>(undefined);
 
-  // When the sheet opens, seed the draft rows from the existing items
-  // (edit) or empty lines (new). The seed is keyed on (visible, id, items)
-  // so re-opening with new items replaces the draft.
   React.useEffect(() => {
     if (!visible) return;
     if (items === lastItemsRef.current) return;
@@ -195,7 +213,7 @@ export function SplitTransactionSheet({
     () => drafts.reduce((sum, d) => sum + parseAmountText(d.amountText), 0),
     [drafts],
   );
-  const remaining = parent.amount - total;
+  const remaining = effectiveAmount - total;
   const remainingCents = Math.abs(Math.round(remaining * 100));
   const isBalanced = remainingCents <= CENTS_TOLERANCE;
 
@@ -204,7 +222,8 @@ export function SplitTransactionSheet({
     return v > 0 && Number.isFinite(v);
   });
   const allCategoriesSet = drafts.every((d) => Boolean(d.categoryId));
-  const canSubmit = isBalanced && allAmountsValid && allCategoriesSet && drafts.length >= 2 && drafts.length <= MAX_SPLIT_ITEMS;
+  const parentFieldsValid = !isCreate || (effectiveAmount > 0 && !!parentAccountId);
+  const canSubmit = isBalanced && allAmountsValid && allCategoriesSet && parentFieldsValid && drafts.length >= 2 && drafts.length <= MAX_SPLIT_ITEMS;
 
   const updateDraft = (key: string, patch: Partial<EditorLineDraft>) => {
     setDrafts((prev) => prev.map((d) => (d.key === key ? { ...d, ...patch } : d)));
@@ -222,11 +241,8 @@ export function SplitTransactionSheet({
 
   const handleAutoDistribute = () => {
     setDrafts((prev) => {
-      // First reset every line to 0, then distribute the parent total
-      // across N lines. Avoids the "lines have leftover from a prior
-      // edit" footgun.
       const zeroed: EditorLineDraft[] = prev.map((d) => ({ ...d, amountText: "" }));
-      return distributeRemainder(zeroed, parent.amount);
+      return distributeRemainder(zeroed, effectiveAmount);
     });
   };
 
@@ -246,20 +262,34 @@ export function SplitTransactionSheet({
       else if (drafts.length > MAX_SPLIT_ITEMS) setError(t("finance.split_max_lines").replace("{max}", String(MAX_SPLIT_ITEMS)));
       else if (!isBalanced) setError(t("finance.split_sum_mismatch"));
       else if (!allCategoriesSet) setError(t("finance.split_no_category"));
+      else if (isCreate && !parentAccountId) setError(t("finance.select_account"));
+      else if (isCreate && !(effectiveAmount > 0)) setError(t("finance.validation_account_amount"));
       return;
     }
     setError(null);
     setIsSubmitting(true);
     try {
-      const payload = {
-        transactionId: parent.id,
-        ...(parentUpdatedAt !== undefined ? { expectedParentUpdatedAt: parentUpdatedAt } : {}),
-        items: buildPayload(),
-      };
-      const result = isEditing
-        ? await updateSplitTransaction(payload)
-        : await splitTransaction(payload);
-      setParentUpdatedAt(result.parentUpdatedAt);
+      if (isCreate) {
+        const result = await createTransactionAndSplit({
+          name: parentName || undefined,
+          amount: effectiveAmount,
+          accountId: parentAccountId!,
+          dayKey: parentDayKey,
+          kind: parent.kind,
+          items: buildPayload(),
+        } as any);
+        setParentUpdatedAt(result.parentUpdatedAt);
+      } else {
+        const payload = {
+          transactionId: parent.id as Id<"finance_transactions">,
+          ...(parentUpdatedAt !== undefined ? { expectedParentUpdatedAt: parentUpdatedAt } : {}),
+          items: buildPayload(),
+        };
+        const result = isEditing
+          ? await updateSplitTransaction(payload)
+          : await splitTransaction(payload);
+        setParentUpdatedAt(result.parentUpdatedAt);
+      }
       onSaved();
       onClose();
     } catch (e) {
@@ -283,7 +313,7 @@ export function SplitTransactionSheet({
     try {
       const restoreCategoryId = items?.[0]?.categoryId;
       const result = await unSplitTransaction({
-        transactionId: parent.id,
+        transactionId: parent.id as Id<"finance_transactions">,
         ...(restoreCategoryId ? { restoreCategoryId } : {}),
         ...(parentUpdatedAt !== undefined ? { expectedParentUpdatedAt: parentUpdatedAt } : {}),
       });
@@ -305,8 +335,14 @@ export function SplitTransactionSheet({
     }
   };
 
-  const title = isEditing ? t("finance.edit_split") : t("finance.split_transaction");
-  const subtitle = `${parent.accountName} · ${parent.dayKey} · ${formatAmountForRemaining(parent.amount)}`;
+  const title = isCreate
+    ? t("finance.split_transaction")
+    : isEditing ? t("finance.edit_split") : t("finance.split_transaction");
+  const subtitle = isCreate
+    ? `${parentDayKey} · ${formatAmountForRemaining(effectiveAmount)}`
+    : `${selectedAccountLabel} · ${parent.dayKey} · ${formatAmountForRemaining(effectiveAmount)}`;
+
+  const remainingFormatted = formatAmountForRemaining(remaining);
 
   return (
     <>
@@ -339,66 +375,65 @@ export function SplitTransactionSheet({
             : {}),
         }}
       >
-        <SheetSection label={t("finance.amount").toUpperCase()}>
-          <Body color="subtext" style={styles.parentAmount}>
-            {formatAmountForRemaining(parent.amount)} · {parent.name ?? t("finance.transaction_singular")}
-          </Body>
-        </SheetSection>
-
-        {drafts.map((d, index) => (
-          <SheetSection
-            key={d.key}
-            label={`${t("finance.amount").toUpperCase()} · ${index + 1}`}
-          >
+        {/* ── Hero: total amount ───────────────────────────────── */}
+        <View style={[styles.heroCard, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: tokens.radius.lg }]}>
+          <Caption style={styles.heroLabel}>{t("finance.split_total_to_distribute")}</Caption>
+          {isCreate ? (
             <FinanceAmountField
-              value={d.amountText}
-              onChangeText={(text) => updateDraft(d.key, { amountText: text })}
+              value={parentAmountText}
+              onChangeText={setParentAmountText}
             />
-            <EntityPickerField
-              selectedLabel={d.categoryId ? (mergedOptions.find((o) => o.value === d.categoryId)?.label ?? null) : null}
-              placeholder={t("finance.split_line_category_placeholder")}
-              onPress={() => setPickingLineKey(d.key)}
-              onClear={() => updateDraft(d.key, { categoryId: undefined })}
-            />
-            <Input
-              value={d.note}
-              onChangeText={(text) => updateDraft(d.key, { note: text })}
-              placeholder={t("finance.split_line_note_placeholder")}
-              placeholderTextColor={colors.subtext}
-            />
-            {drafts.length > 2 ? (
-              <Pressable
-                onPress={() => removeLine(d.key)}
-                style={({ pressed }) => [styles.deleteLine, { opacity: pressed ? 0.6 : 1 }]}
-                accessibilityLabel={t("finance.split_delete_line")}
-              >
-                <Trash2 size={16} color={colors.danger ?? colors.text} />
-                <Body color="danger" style={styles.deleteLineLabel}>
-                  {t("finance.split_delete_line")}
-                </Body>
-              </Pressable>
-            ) : null}
-          </SheetSection>
-        ))}
-
-        <View style={styles.addRow}>
-          <Button
-            label={t("finance.split_add_line")}
-            variant="standard"
-            fullWidth={false}
-            onPress={addLine}
-            disabled={drafts.length >= MAX_SPLIT_ITEMS}
-          />
+          ) : (
+            <Body style={[styles.heroAmount, { color: colors.text }]}>
+              {formatAmountForRemaining(effectiveAmount)}
+            </Body>
+          )}
         </View>
 
-        <SheetSection label={t("finance.split_distribute_remaining").toUpperCase()}>
-          <View style={styles.remainingRow}>
+        {/* ── Parent fields (create mode) ──────────────────────── */}
+        {isCreate ? (
+          <View style={styles.parentFieldsContainer}>
+            <EntityPickerField
+              selectedLabel={selectedAccountLabel}
+              placeholder={t("finance.select_account")}
+              onPress={() => setShowAccountPicker(true)}
+              onClear={() => setParentAccountId(undefined)}
+            />
+            <Input
+              value={parentName}
+              onChangeText={setParentName}
+              placeholder={t("finance.name")}
+              placeholderTextColor={colors.subtext}
+            />
+            <DatePickerField
+              value={parentDayKey}
+              onChange={setParentDayKey}
+            />
+          </View>
+        ) : (
+          <Body color="subtext" style={styles.editInfo}>
+            {selectedAccountLabel} · {parent.dayKey}
+          </Body>
+        )}
+
+        {/* ── Action bar: remaining + add + distribute ─────────── */}
+        <View style={[styles.actionBar, { borderColor: colors.border, backgroundColor: colors.inputBg, borderRadius: tokens.radius.md }]}>
+          <View style={styles.remainingContainer}>
             <Body
-              color={isBalanced ? "success" : "danger"}
-              style={styles.remainingLabel}
+              color={isBalanced && remaining === 0 ? "success" : "danger"}
+              style={styles.remainingAmount}
             >
-              {t("finance.split_remaining").replace("{amount}", formatAmountForRemaining(remaining))}
+              {t("finance.split_remaining").replace("{amount}", remainingFormatted)}
             </Body>
+          </View>
+          <View style={styles.actionButtons}>
+            <Button
+              label={t("finance.split_add_line")}
+              variant="standard"
+              fullWidth={false}
+              onPress={addLine}
+              disabled={drafts.length >= MAX_SPLIT_ITEMS}
+            />
             <Button
               label={t("finance.split_distribute_remaining")}
               variant="standard"
@@ -407,12 +442,57 @@ export function SplitTransactionSheet({
               disabled={drafts.length < 2}
             />
           </View>
-          {Math.abs(remaining) > AMOUNT_TOLERANCE ? (
-            <Body color="subtext" style={styles.helpText}>
-              {t("finance.split_sum_mismatch")}
-            </Body>
-          ) : null}
-        </SheetSection>
+        </View>
+
+        {/* ── Draft line cards ─────────────────────────────────── */}
+        <View style={styles.linesContainer}>
+          {drafts.map((d, index) => (
+            <View key={d.key} style={[styles.lineCard, { borderColor: colors.border, backgroundColor: colors.card, borderRadius: tokens.radius.md }]}>
+              <View style={styles.lineHeader}>
+                <Body color="subtext" style={styles.lineNumber}>#{index + 1}</Body>
+                {drafts.length > 2 && (
+                  <Pressable
+                    onPress={() => removeLine(d.key)}
+                    hitSlop={8}
+                    style={styles.deleteButton}
+                    accessibilityLabel={t("finance.split_delete_line")}
+                  >
+                    <Trash2 size={14} color={colors.danger ?? colors.text} />
+                  </Pressable>
+                )}
+              </View>
+              <View style={styles.lineFieldsRow}>
+                <View style={[styles.amountInputWrapper, { borderColor: colors.border, borderRadius: tokens.radius.md, backgroundColor: colors.inputBg }]}>
+                  <TextInput
+                    value={d.amountText}
+                    onChangeText={(text) => updateDraft(d.key, { amountText: text })}
+                    placeholder="0,00"
+                    keyboardType="numeric"
+                    inputMode="decimal"
+                    style={[styles.lineAmountInput, { color: colors.text }]}
+                    placeholderTextColor={colors.subtext}
+                  />
+                  <Body color="subtext" style={styles.lineCurrencyChar}>€</Body>
+                </View>
+                <View style={styles.categoryWrapper}>
+                  <EntityPickerField
+                    selectedLabel={d.categoryId ? (mergedOptions.find((o) => o.value === d.categoryId)?.label ?? null) : null}
+                    placeholder={t("finance.split_line_category_placeholder")}
+                    onPress={() => setPickingLineKey(d.key)}
+                    onClear={() => updateDraft(d.key, { categoryId: undefined })}
+                  />
+                </View>
+              </View>
+              <TextInput
+                value={d.note}
+                onChangeText={(text) => updateDraft(d.key, { note: text })}
+                placeholder={t("finance.split_line_note_placeholder")}
+                placeholderTextColor={colors.subtext}
+                style={[styles.lineNoteInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.inputBg, borderRadius: tokens.radius.md }]}
+              />
+            </View>
+          ))}
+        </View>
 
         <PickerSheet<Id<"finance_categories">>
           visible={pickingLineKey !== null}
@@ -429,6 +509,21 @@ export function SplitTransactionSheet({
           onAddNew={handleAddNewCategory}
         />
 
+        {isCreate && accounts ? (
+          <PickerSheet<Id<'finance_accounts'>>
+            visible={showAccountPicker}
+            searchable
+            onClose={() => setShowAccountPicker(false)}
+            title={t('finance.account')}
+            options={accounts.map((a) => ({ value: a.id, label: a.name }))}
+            value={parentAccountId}
+            onChange={(value) => {
+              setParentAccountId(value);
+              setShowAccountPicker(false);
+            }}
+          />
+        ) : null}
+
         <CategoryFormModal
           visible={showCategoryForm}
           onClose={handleCategoryFormClose}
@@ -442,39 +537,110 @@ export function SplitTransactionSheet({
 }
 
 const styles = StyleSheet.create({
-  parentAmount: {
-    textAlign: "center",
-    fontSize: 18,
-    fontWeight: "600",
-  },
-  addRow: {
-    flexDirection: "row",
-    justifyContent: "flex-start",
-    marginTop: 4,
-  },
-  deleteLine: {
-    flexDirection: "row",
+  heroCard: {
     alignItems: "center",
-    gap: 8,
-    alignSelf: "flex-end",
-    marginTop: 4,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    borderWidth: 1,
   },
-  deleteLineLabel: {
-    fontSize: 13,
-    fontWeight: "600",
+  heroLabel: {
+    letterSpacing: 1,
+    fontWeight: "700",
+    marginBottom: 4,
+    opacity: 0.7,
   },
-  remainingRow: {
+  heroAmount: {
+    fontSize: 36,
+    fontWeight: "700",
+    letterSpacing: -1,
+    lineHeight: 44,
+  },
+  parentFieldsContainer: {
+    gap: 10,
+  },
+  editInfo: {
+    fontSize: 14,
+    textAlign: "center",
+  },
+  actionBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderWidth: 1,
   },
-  remainingLabel: {
-    fontSize: 16,
+  remainingContainer: {
+    flexShrink: 0,
+  },
+  remainingAmount: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  actionButtons: {
+    flexDirection: "row",
+    gap: 8,
+    flexShrink: 0,
+  },
+  linesContainer: {
+    gap: 8,
+  },
+  lineCard: {
+    borderWidth: 1,
+    padding: 0,
+  },
+  lineHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  lineNumber: {
+    fontSize: 12,
     fontWeight: "600",
   },
-  helpText: {
-    marginTop: 4,
-    fontSize: 12,
+  deleteButton: {
+    padding: 4,
+  },
+  lineFieldsRow: {
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingBottom: 6,
+  },
+  amountInputWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 0.38,
+    borderWidth: 1,
+    paddingLeft: 8,
+    paddingRight: 4,
+  },
+  lineAmountInput: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: "600",
+    textAlign: "right",
+    paddingVertical: 6,
+    paddingHorizontal: 0,
+  },
+  lineCurrencyChar: {
+    fontSize: 14,
+    fontWeight: "500",
+    marginLeft: 2,
+  },
+  categoryWrapper: {
+    flex: 0.62,
+  },
+  lineNoteInput: {
+    borderWidth: 1,
+    fontSize: 13,
+    fontWeight: "400",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginHorizontal: 10,
+    marginBottom: 8,
   },
 });

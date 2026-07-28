@@ -14,6 +14,7 @@ export { StoreList } from './StoreList';
 export type { StoreListRow } from './StoreList';
 export { CategoryTransactionsModal } from './transactions/CategoryTransactionsModal';
 export { CycleBoundarySeparator } from './transactions/CycleBoundarySeparator';
+export { ExpandableSplitRow } from './transactions/ExpandableSplitRow';
 export {
     EMPTY_FILTERS,
     FiltersSheet,
@@ -49,7 +50,6 @@ export { GoalFormModal } from './create/GoalFormModal';
 export { PillarPickerModal } from './create/PillarPickerModal';
 export { RecurringsScreenFab } from './create/RecurringsScreenFab';
 export { RuleTypePickerModal } from './create/RuleTypePickerModal';
-export { TransactionFab } from './create/TransactionFab';
 export { TransactionsUpcomingSection } from './TransactionsUpcomingSection';
 export type { UpcomingRecurringEntry } from './TransactionsUpcomingSection';
 

@@ -100,6 +100,7 @@ export type FinanceTransaction = {
   transactionTime?: string;
   /** Account balance immediately after this transaction. */
   runningBalanceAfter?: number;
+  isSplit?: boolean;
 };
 
 export type FinanceTransactionRowItem = {

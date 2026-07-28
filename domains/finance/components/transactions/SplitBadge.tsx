@@ -1,48 +1,44 @@
-// Small badge rendered on split child rows. Visual hint that the
-// transaction is part of a larger purchase that was split into
-// multiple categories.
-
 import { t } from "@/i18n";
-import { View, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
-
+import { Caption } from "@/shared/ui/components/Typography";
 import { useTheme } from "@/shared/ui/theme";
+import React from "react";
+import { View } from "react-native";
 
 type SplitBadgeProps = {
   count?: number;
-  style?: StyleProp<ViewStyle>;
 };
 
-export function SplitBadge({ count, style }: SplitBadgeProps) {
-  const { colors } = useTheme();
-  const label = count && count > 1 ? `${t("finance.split_badge")} · ${count}` : t("finance.split_badge");
+export function SplitBadge({ count }: SplitBadgeProps) {
+  const { colors, tokens } = useTheme();
+  const label = count && count > 1
+    ? `${t("finance.split_badge")} · ${count}`
+    : t("finance.split_badge");
+
   return (
     <View
-      style={[
-        styles.badge,
-        { backgroundColor: colors.card, borderColor: colors.border },
-        style,
-      ]}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: colors.primarySoft,
+        borderColor: colors.border,
+        borderWidth: 1,
+        borderRadius: tokens.radius.xl,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        alignSelf: "flex-start",
+        gap: 4,
+      }}
       accessibilityLabel={label}
     >
-      <View style={[styles.dot, { backgroundColor: colors.text }]} />
+      <View
+        style={{
+          width: 6,
+          height: 6,
+          borderRadius: 3,
+          backgroundColor: colors.primary,
+        }}
+      />
+      <Caption style={{ fontWeight: "700" }}>{label}</Caption>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  badge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignSelf: "flex-start",
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 4,
-  },
-});

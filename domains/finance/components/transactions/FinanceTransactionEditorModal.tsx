@@ -59,26 +59,23 @@ type SplitSnapshot = {
   kind: FinanceKindFull;
 };
 
+type SplitOpenParams =
+  | { kind: 'existing'; transactionId: Id<'finance_transactions'>; snapshot: SplitSnapshot }
+  | { kind: 'new'; snapshot: SplitSnapshot };
+
 type FinanceTransactionEditorModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseTransactionFormReturn;
   allowInitialBalance?: boolean;
   /**
-   * Called when the user wants to open the split editor for a
-   * transaction. The first argument is the transaction id to split:
-   * for existing transactions it's `form.editingId`; for a brand-new
-   * transaction the editor saves the form first and then passes the
-   * freshly created id. The second argument is a snapshot of the
-   * form values the user just confirmed — the caller needs it to
-   * build the split sheet's parent header (the form is reset right
-   * after the save, so reading it from the form afterwards would
-   * return the empty initial state).
-   *
-   * The caller is expected to open the `SplitTransactionSheet`. The
-   * editor closes itself once the save succeeds.
+   * Called when the user wants to open the split editor.
+   * - For existing transactions: `{ kind: 'existing', transactionId, snapshot }`
+   * - For new transactions: `{ kind: 'new', snapshot }` — the parent is not
+   *   created yet; the split sheet handles creation on save.
+   * The caller is expected to open the `SplitTransactionSheet`.
    */
-  onSplit?: (transactionId: Id<'finance_transactions'>, snapshot: SplitSnapshot) => void;
+  onSplit?: (params: SplitOpenParams) => void;
 };
 
 export function FinanceTransactionEditorModal({
@@ -235,13 +232,6 @@ export function FinanceTransactionEditorModal({
     }
   }, [form, onClose]);
 
-  // "Save and split" — used when the user is creating a brand-new
-  // transaction and wants to split it in the same flow. Validates +
-  // saves the form via `form.onSubmit`; if the save succeeds, the
-  // hook returns the new transaction id and we hand it (plus a
-  // snapshot of the form values) to the caller to open the split
-  // sheet. If the save fails, the editor stays open with the form's
-  // error message.
   const captureSnapshot = React.useCallback((): SplitSnapshot => ({
     name: form.name,
     amountText: form.amountText,
@@ -249,16 +239,6 @@ export function FinanceTransactionEditorModal({
     dayKey: form.dayKey,
     kind: form.kind,
   }), [form.name, form.amountText, form.accountId, form.dayKey, form.kind]);
-
-  const handleSaveAndSplit = React.useCallback(async () => {
-    if (!onSplit) return;
-    const snapshot = captureSnapshot();
-    const newId = await form.onSubmit();
-    if (newId) {
-      onSplit(newId, snapshot);
-      onClose();
-    }
-  }, [form, onSplit, onClose, captureSnapshot]);
 
   React.useEffect(() => {
     if (visible) {
@@ -429,16 +409,8 @@ export function FinanceTransactionEditorModal({
     [form],
   );
 
-  // The split entry point is contextual:
-  //  - editing an existing non-split, non-recurring, expense/income:
-  //    "Split this transaction" button in the body.
-  //  - creating a new expense/income transaction: "Save and split"
-  //    button in the body.
-  //  - split parent: read-only mode with "Edit split" in the footer.
   const canSplit = !!onSplit && (form.kind === 'expense' || form.kind === 'income');
   const showSplitBodyButton = canSplit && !isSplitParent;
-  const showSaveAndSplit = canSplit && !form.editingId;
-  const showSplitExisting = canSplit && !!form.editingId && !isSplitParent;
 
   if (isSplitParent) {
     return (
@@ -452,7 +424,7 @@ export function FinanceTransactionEditorModal({
           cancel: { onPress: onClose },
           save: {
             onPress: () => {
-              if (form.editingId) onSplit?.(form.editingId, captureSnapshot());
+              if (form.editingId) onSplit?.({ kind: 'existing', transactionId: form.editingId, snapshot: captureSnapshot() });
             },
             label: t('finance.edit_split'),
             disabled: form.isSubmitting,
@@ -501,7 +473,7 @@ export function FinanceTransactionEditorModal({
           variant="primary"
           fullWidth
           onPress={() => {
-            if (form.editingId) onSplit?.(form.editingId, captureSnapshot());
+            if (form.editingId) onSplit?.({ kind: 'existing', transactionId: form.editingId, snapshot: captureSnapshot() });
           }}
         />
       </Sheet>
@@ -569,19 +541,16 @@ export function FinanceTransactionEditorModal({
               <View style={styles.splitButtonWrapper}>
                 <Pressable
                   onPress={() => {
-                    if (showSaveAndSplit) {
-                      void handleSaveAndSplit();
-                    } else if (form.editingId) {
-                      onSplit?.(form.editingId, captureSnapshot());
+                    const snapshot = captureSnapshot();
+                    if (form.editingId) {
+                      onSplit?.({ kind: 'existing', transactionId: form.editingId, snapshot });
                       onClose();
+                    } else {
+                      onSplit?.({ kind: 'new', snapshot });
                     }
                   }}
                   disabled={form.isSubmitting}
-                  accessibilityLabel={
-                    showSaveAndSplit
-                      ? t('finance.save_and_split')
-                      : t('finance.split_this_transaction')
-                  }
+                  accessibilityLabel={t('finance.split_this_transaction')}
                   style={({ pressed }) => [
                     styles.splitButton,
                     { borderColor: colors.border, backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 },

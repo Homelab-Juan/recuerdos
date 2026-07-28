@@ -78,6 +78,7 @@ function toTransactionRow(row: typeof financeTransactions.$inferSelect, category
     ...(row.excludeFromBudget ? { excludeFromBudget: true } : {}),
     ...(row.cycleAttributionStatus ? { cycleAttributionStatus: row.cycleAttributionStatus as TransactionRow['cycleAttributionStatus'] } : {}),
     ...(row.transactionTime ? { transactionTime: row.transactionTime } : {}),
+    ...(row.isSplit === true ? { isSplit: true } : {}),
   }
 }
 

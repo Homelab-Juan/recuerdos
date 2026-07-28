@@ -138,6 +138,7 @@ export type TransactionRow = {
   cycleAttributionStatus?: "unattributed";
   transactionTime?: string;
   runningBalanceAfter?: number;
+  isSplit?: boolean;
 };
 
 export type CategoryRow = {

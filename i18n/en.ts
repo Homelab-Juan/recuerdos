@@ -495,6 +495,7 @@ const en = {
     select_account: "Select account",
     select_category: "Select category",
     split_group_optional: "Split group (optional)",
+    split_total_to_distribute: "Total to split",
     split_transaction: "Split transaction",
     edit_split: "Edit split",
     split_this_transaction: "Split this transaction",

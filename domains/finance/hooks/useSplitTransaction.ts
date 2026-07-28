@@ -172,6 +172,9 @@ export function useSplitItems(transactionId: Id<"finance_transactions"> | null |
 // ── useSplitTransaction ────────────────────────────────────────────────────
 
 type UseSplitTransactionReturn = {
+  createTransactionAndSplit: (
+    args: { name?: string; amount: number; accountId: string; dayKey: string; kind: 'expense' | 'income'; items: SplitInputItem[] },
+  ) => Promise<{ ok: true; id: string; parentUpdatedAt: number }>;
   splitTransaction: (
     args: { transactionId: Id<"finance_transactions">; expectedParentUpdatedAt?: number; items: SplitInputItem[] },
   ) => Promise<{ ok: true; parentUpdatedAt: number; itemCount: number }>;
@@ -189,6 +192,47 @@ type UseSplitTransactionReturn = {
 export function useSplitTransaction(): UseSplitTransactionReturn {
   const userId = useCurrentUserId();
   const uid = (userId ?? "") as unknown as string;
+
+  const createTransactionAndSplit = useCallback(
+    async (args: {
+      name?: string;
+      amount: number;
+      accountId: string;
+      dayKey: string;
+      kind: 'expense' | 'income';
+      items: SplitInputItem[];
+    }) => {
+      const parentResult = await transactionRepository.create({
+        userId: uid,
+        accountId: args.accountId,
+        ...(args.name?.trim() ? { name: args.name.trim() } : {}),
+        amount: args.amount,
+        kind: args.kind,
+        dayKey: args.dayKey,
+        occurredAt: Date.now(),
+        isSplit: true,
+        source: 'manual',
+      } as any);
+
+      const txId = parentResult.id;
+
+      for (let i = 0; i < args.items.length; i += 1) {
+        const it = args.items[i];
+        await splitRepository.create({
+          userId: uid,
+          transactionId: txId,
+          order: i,
+          amount: it.amount,
+          categoryId: it.categoryId as unknown as string,
+          ...(it.savingId ? { savingId: it.savingId as unknown as string } : {}),
+          ...(it.note ? { note: it.note } : {}),
+        } as any);
+      }
+
+      return { ok: true as const, id: txId, parentUpdatedAt: Date.now() };
+    },
+    [uid],
+  );
 
   const splitTransaction = useCallback(
     async (args: {
@@ -304,5 +348,5 @@ export function useSplitTransaction(): UseSplitTransactionReturn {
     [uid],
   );
 
-  return { splitTransaction, updateSplitTransaction, unSplitTransaction, deleteSplitTransaction };
+  return { createTransactionAndSplit, splitTransaction, updateSplitTransaction, unSplitTransaction, deleteSplitTransaction };
 }

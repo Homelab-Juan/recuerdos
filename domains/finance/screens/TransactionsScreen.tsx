@@ -1,16 +1,16 @@
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
-import { Body, Caption, Chip, EmptyState, FloatingActionButton, Micro } from '@/shared/ui/components';
+import { Body, Caption, Chip, EmptyState, Micro } from '@/shared/ui/components';
 import { FilterActiveBadge } from '@/shared/ui/components/sheets/FilterActiveBadge';
 import { Screen } from '@/shared/ui/layout';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react';
 import { ActivityIndicator, SectionList, StyleSheet, View } from 'react-native';
 import {
   CycleBoundarySeparator,
   EMPTY_FILTERS,
+  ExpandableSplitRow,
   FiltersSheet,
   FinanceTransactionEditorModal,
-  FinanceTransactionRow,
   TransactionsUpcomingSection,
   SplitTransactionSheet,
   SplitTransactionConflictModal,
@@ -60,20 +60,31 @@ function FilterChip({
   );
 }
 
-// Snapshot of the parent transaction that the split editor opens
-// against. Built from the form values at the moment the user opens
-// the split flow (either from the editor body button for an existing
-// transaction, or from the editor's "Save and split" for a new one).
-type SplitParentSnapshot = {
-  id: Id<'finance_transactions'>;
-  name?: string;
-  amount: number;
-  accountName: string;
-  dayKey: string;
-  kind: 'expense' | 'income';
+type SplitParentSnapshot =
+  | {
+      mode: 'edit';
+      id: Id<'finance_transactions'>;
+      name?: string;
+      amount: number;
+      accountName: string;
+      dayKey: string;
+      kind: 'expense' | 'income';
+    }
+  | {
+      mode: 'create';
+      name?: string;
+      amount: number;
+      accountName?: string;
+      accountId?: Id<'finance_accounts'>;
+      dayKey: string;
+      kind: 'expense' | 'income';
+    };
+
+export type TransactionsScreenHandle = {
+  openNewTransaction: () => void;
 };
 
-export function TransactionsScreen() {
+export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function TransactionsScreen(_props, ref) {
   const {
     isLoading,
     isLoadingMore,
@@ -83,6 +94,7 @@ export function TransactionsScreen() {
     loadMore,
     hasMore,
     form,
+    accounts,
     accountMap,
     categoryTreeForSelector,
     cycleEndDayMap,
@@ -98,6 +110,14 @@ export function TransactionsScreen() {
   // sheet is open. The editor's onSplit callback builds this from
   // the form values and the freshly-saved (or existing) transaction
   // id.
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const cat of categoryTreeForSelector) {
+      map.set(cat.id, cat.name);
+    }
+    return map;
+  }, [categoryTreeForSelector]);
+
   const [splitParent, setSplitParent] = useState<SplitParentSnapshot | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [isShiftingBoundary, setIsShiftingBoundary] = useState(false);
@@ -107,6 +127,8 @@ export function TransactionsScreen() {
     form.resetForm();
     setIsTransactionModalOpen(true);
   }, [form]);
+
+  useImperativeHandle(ref, () => ({ openNewTransaction }), [openNewTransaction]);
 
   const openTransactionForEdit = useCallback(
     (transaction: FinanceTransactionRowItem) => {
@@ -137,32 +159,53 @@ export function TransactionsScreen() {
     [form],
   );
 
-  // Build a SplitParentSnapshot from the editor's snapshot. The
-  // editor passes us the just-confirmed form values via the second
-  // arg of `onSplit`. For existing transactions these come from the
-  // row the user tapped; for new ones they come from the form the
-  // user just submitted.
   const handleOpenSplit = useCallback(
     (
-      id: Id<'finance_transactions'>,
-      snapshot: {
-        name: string;
-        amountText: string;
-        accountId: Id<'finance_accounts'> | undefined;
-        dayKey: string;
-        kind: 'income' | 'expense' | 'transfer' | 'initial_balance';
-      },
+      params:
+        | { kind: 'existing'; transactionId: Id<'finance_transactions'>; snapshot: { name: string; amountText: string; accountId: Id<'finance_accounts'> | undefined; dayKey: string; kind: string } }
+        | { kind: 'new'; snapshot: { name: string; amountText: string; accountId: Id<'finance_accounts'> | undefined; dayKey: string; kind: string } },
     ) => {
+      const snapshot = params.snapshot;
       const amount = Number.parseFloat(snapshot.amountText.replace(',', '.')) || 0;
-      const accountName = accountMap.get(String(snapshot.accountId)) ?? '';
       const kind: 'expense' | 'income' = snapshot.kind === 'income' ? 'income' : 'expense';
+      if (params.kind === 'existing') {
+        const accountName = accountMap.get(String(snapshot.accountId)) ?? '';
+        setSplitParent({
+          mode: 'edit',
+          id: params.transactionId,
+          ...(snapshot.name.trim() ? { name: snapshot.name } : {}),
+          amount,
+          accountName,
+          dayKey: snapshot.dayKey,
+          kind,
+        });
+      } else {
+        const accountName = snapshot.accountId ? (accountMap.get(String(snapshot.accountId)) ?? '') : '';
+        setSplitParent({
+          mode: 'create',
+          ...(snapshot.name.trim() ? { name: snapshot.name } : {}),
+          amount,
+          ...(snapshot.accountId ? { accountId: snapshot.accountId, accountName } : {}),
+          dayKey: snapshot.dayKey,
+          kind,
+        });
+      }
+      setIsTransactionModalOpen(false);
+    },
+    [accountMap],
+  );
+
+  const handleOpenSplitFromRow = useCallback(
+    (item: FinanceTransactionRowItem) => {
+      const accountName = accountMap.get(String(item.tx.accountId)) ?? '';
       setSplitParent({
-        id,
-        ...(snapshot.name.trim() ? { name: snapshot.name } : {}),
-        amount,
+        mode: 'edit',
+        id: item.tx.id,
+        ...(item.tx.name?.trim() ? { name: item.tx.name } : {}),
+        amount: item.tx.amount,
         accountName,
-        dayKey: snapshot.dayKey,
-        kind,
+        dayKey: item.tx.dayKey,
+        kind: item.tx.kind === 'income' ? 'income' : 'expense',
       });
       setIsTransactionModalOpen(false);
     },
@@ -346,14 +389,16 @@ export function TransactionsScreen() {
     ({ item }: { item: FlatTransaction }) => {
       return (
         <View style={styles.txRow}>
-          <FinanceTransactionRow
-            {...item}
-            onEdit={() => openTransactionForEdit(item)}
+          <ExpandableSplitRow
+            item={item}
+            onEdit={openTransactionForEdit}
+            onOpenSplit={handleOpenSplitFromRow}
+            categoryMap={categoryMap}
           />
         </View>
       );
     },
-    [openTransactionForEdit],
+    [openTransactionForEdit, handleOpenSplitFromRow, categoryMap],
   );
 
   if (isLoading) {
@@ -408,6 +453,7 @@ export function TransactionsScreen() {
           onClose={closeSplitSheet}
           parent={splitParent}
           parentCategories={categoryTreeForSelector}
+          accounts={accounts?.map((a: any) => ({ id: a.id as Id<'finance_accounts'>, name: a.name }))}
           onConflict={() => setConflictOpen(true)}
           onSaved={closeSplitSheet}
         />
@@ -418,11 +464,9 @@ export function TransactionsScreen() {
         onReload={() => setConflictOpen(false)}
         onKeepEditing={() => setConflictOpen(false)}
       />
-
-      <FloatingActionButton onPress={openNewTransaction} />
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   contentContainer: {

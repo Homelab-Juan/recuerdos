@@ -30,6 +30,7 @@ import { mutation } from "./functions";
 import {
     batchLoadSplitItems,
     MAX_SPLIT_ITEMS_PER_PARENT,
+    splitItemsInputValidator,
     validateSplitItemsShape,
     type ExpandedLine,
 } from "./splitExpansion";
@@ -37,8 +38,10 @@ import {
     MAX_SCOPED_QUERY_ROWS,
     requireAccessibleAccount,
     requireAccessibleCategory,
+    dayKeyToUtcMs,
     type FinanceTransactionKind,
 } from "./transactionHelpers";
+import { bumpWatermarksForResource } from "./grants";
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -187,10 +190,13 @@ async function applySplit(
 
 // ── Public mutations ───────────────────────────────────────────────────────
 
-export const splitTransaction = mutation({
+export const createTransactionAndSplit = mutation({
   args: {
-    transactionId: v.id("finance_transactions"),
-    expectedParentUpdatedAt: v.optional(v.number()),
+    dayKey: v.string(),
+    accountId: v.id("finance_accounts"),
+    name: v.optional(v.string()),
+    amount: v.number(),
+    kind: v.union(v.literal("expense"), v.literal("income")),
     items: v.array(
       v.object({
         amount: v.number(),
@@ -199,6 +205,85 @@ export const splitTransaction = mutation({
         note: v.optional(v.string()),
       }),
     ),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireAuth(ctx);
+
+    if (!isAllowedKind(args.kind as FinanceTransactionKind)) {
+      throw new Error("Solo se pueden dividir gastos e ingresos");
+    }
+    if (!(args.amount > 0)) throw new Error("El importe debe ser mayor que cero");
+
+    const accountAccess = await requireAccessibleAccount(ctx, userId, args.accountId);
+    const transactionUserId = accountAccess.isShared ? accountAccess.ownerId : userId;
+
+    const shapeError = validateSplitItemsShape(args.items, args.amount);
+    if (shapeError === "split_min_lines") {
+      throw new Error("Añade al menos 2 líneas");
+    }
+    if (shapeError === "split_max_lines") {
+      throw new Error(`Máximo ${MAX_SPLIT_ITEMS_PER_PARENT} líneas por división`);
+    }
+    if (shapeError === "split_amount_invalid") {
+      throw new Error("Cada línea debe tener un importe mayor que cero");
+    }
+    if (shapeError === "split_sum_mismatch") {
+      throw new Error("La suma de las líneas debe ser igual al importe del movimiento");
+    }
+
+    await validateLineCategories(ctx, userId, args.items, {
+      isShared: accountAccess.isShared,
+      ownerId: accountAccess.ownerId,
+    });
+
+    const now = Date.now();
+    const occurredAt = dayKeyToUtcMs(args.dayKey);
+
+    const transactionId = await ctx.db.insert("finance_transactions", {
+      userId: transactionUserId,
+      accountId: args.accountId,
+      ...(args.name?.trim() ? { name: args.name.trim() } : {}),
+      amount: args.amount,
+      kind: args.kind as FinanceTransactionKind,
+      dayKey: args.dayKey,
+      occurredAt,
+      isSplit: true,
+      source: "manual",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    for (let i = 0; i < args.items.length; i += 1) {
+      const it = args.items[i];
+      await ctx.db.insert("finance_split_items", {
+        transactionId,
+        userId: transactionUserId,
+        order: i,
+        amount: it.amount,
+        categoryId: it.categoryId,
+        ...(it.savingId ? { savingId: it.savingId } : {}),
+        ...(it.note ? { note: it.note } : {}),
+      });
+    }
+
+    const account = accountAccess.account;
+    await ctx.db.patch(account._id, { updatedAt: now });
+    await bumpWatermark(ctx, transactionUserId);
+    await bumpWatermarksForResource(ctx, "account", account._id);
+
+    return {
+      ok: true as const,
+      id: transactionId,
+      parentUpdatedAt: now,
+    };
+  },
+});
+
+export const splitTransaction = mutation({
+  args: {
+    transactionId: v.id("finance_transactions"),
+    expectedParentUpdatedAt: v.optional(v.number()),
+    items: splitItemsInputValidator,
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);

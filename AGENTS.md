@@ -1,11 +1,11 @@
 <!-- convex-ai-start -->
 
-This project uses [Convex](https://convex.dev) as its backend.
+This project uses [Convex](https://convex.dev) as its sync/backend. **SQLite on
+device is the source of truth.** Convex is a sync transport + cloud replica.
 
 When working on Convex code, **always read
 `convex/_generated/ai/guidelines.md` first** for important guidelines on
-how to correctly use Convex APIs and patterns. The file contains rules that
-override what you may have learned about Convex from training data.
+how to correctly use Convex APIs and patterns.
 
 Convex agent skills for common tasks can be installed by running
 `npx convex ai-files install`.
@@ -15,8 +15,24 @@ Convex agent skills for common tasks can be installed by running
 ## Agent Orientation (read this first)
 
 This app is **feature-first**. Almost everything lives in a `domains/<feature>/`
-folder (frontend) with a matching `convex/<feature>/` folder (backend). Start
-there, not in `app/`.
+folder (frontend) with matching `lib/repositories/<domain>/` for data access.
+Start there, not in `app/` or `convex/`.
+
+### Architecture at a glance
+
+```
+UI (screens)
+  → Domain hooks (useTransactions, useHealthDashboard...)
+    → lib/repositories/<domain>/ (storage-agnostic, pure async)
+      → lib/db/driver.ts (platform dispatch: expo-sqlite / wa-sqlite)
+        → SQLite on device (source of truth)
+          ↕ lib/sync/SyncEngine (background push/pull)
+            → convex/sync/ (applyChanges + getChangesSince)
+              → Convex (cloud replica + auth)
+```
+
+**Chain:** Screen → Hook → Repository → SQLite. Sync runs in the background.
+Hooks talk to repositories, never directly to Convex.
 
 ### Top-level map
 
@@ -26,33 +42,38 @@ there, not in `app/`.
 | `domains/<feature>/` | All feature code: `screens/`, `components/`, `hooks/`, `constants/`, `context/`, `types/`, `utils/`, and a public `index.ts` barrel. |
 | `shared/ui/` | Design system: `components/`, `layout/`, `theme/`, `victorian/`, `modern/`. Domain-agnostic, no Convex. |
 | `shared/hooks/`, `shared/utils/` | Generic reusable hooks/utils (e.g. `useCachedQuery`, `useResponsiveLayout`, `dateUtils`, `resolveErrorMessage`). |
-| `lib/` | Infrastructure only: `auth/`, `convex/` (client + `useConvexMutation` + `api`), `mmkv.ts`. No business logic. |
-| `convex/` | Backend, split by domain: `finance/`, `health/`, `workout/`, `social/`, `shared/`. Plus root `auth.ts`, `users.ts`, `http.ts`, `crons.ts`, `schema.ts`. |
+| `lib/db/` | Drizzle ORM schema (`schema/`), platform drivers (`drivers/`), migrations. Source of truth. |
+| `lib/repositories/` | Storage-agnostic data access layer. One file per entity (`transactionRepository.ts`). **Never imports from `convex/`.** |
+| `lib/sync/` | SyncEngine, SyncProvider, queue, idGenerator, crypto, tableMap. Background push/pull to Convex. |
+| `lib/types/` | Branded domain types (`AccountId`, `TransactionId`, etc.) — decoupled from Convex `Id<"table">`. |
+| `lib/auth/` | Auth bridge (`useCurrentUserId`, `useAuthState`). Currently backed by Convex auth. |
+| `lib/convex/` | Convex client (`client.ts`, `api.ts`, `mutations.ts`). Thin infra only. |
+| `convex/` | Convex backend functions. **Sync endpoints** (`sync/index.ts`: `applyChanges`, `getChangesSince`). Plus domain functions used before migration. Auth, schema, crons, users. |
 | `i18n/` | `es.ts` (source of truth) + `en.ts`. All user-facing text lives here. |
 | `components/` | App shell only: `layout/AppShell.tsx`, `layout/Header.tsx`, `ui/Sidebar.tsx`. |
 
 ### "Vague request → where to look"
 
-Resolve a fuzzy ask (e.g. *"add X to transactions"*) using this table. Frontend
-hooks own orchestration; the convex file owns persistence + validation.
+Resolve a fuzzy ask (e.g. *"add X to transactions"*) using this table. Hooks
+own orchestration; repositories own persistence + denormalization triggers.
 
-| Area | Frontend (`domains/...`) | Backend (`convex/...`) | Route / URL |
+| Area | Frontend (`domains/...`) | Repository (`lib/repositories/...`) | Route / URL |
 | --- | --- | --- | --- |
-| **Transactions** | `finance/screens/TransactionsScreen.tsx`, `finance/components/transactions/`, `finance/hooks/useTransactionForm.ts`, `useTransactions.ts` | `finance/createTransaction.ts`, `updateTransaction.ts`, `transactionHelpers.ts`, `splits.ts` | `/finance/transactions` |
-| **Budget / planning** | `finance/screens/BudgetScreen.tsx`, `finance/components/budget/`, `finance/hooks/useBudget*.ts` | `finance/budgets.ts`, `budgetRules.ts`, `budgetTree.ts`, `budgetEngine.ts` | `/finance/budget` |
-| **Accounts** | `finance/screens/AccountsScreen.tsx`, `finance/hooks/useAccountForm.ts` | `finance/accounts.ts` | `/finance/accounts` |
-| **Categories** | `finance/screens/CategoriesScreen.tsx`, `finance/hooks/useCategoryForm.ts` | `finance/categories.ts` | `/finance/categories` |
-| **Stores** | `finance/screens/StoresScreen.tsx`, `finance/hooks/useStoreForm.ts` | `finance/stores.ts` | `/finance/stores` |
-| **Loans** | `finance/screens/LoanDetailScreen.tsx`, `finance/components/loan/`, `finance/hooks/useLoanForm.ts` | `finance/loans.ts`, `loanMath.ts` | `/finance/loans/[id]` |
-| **Goals** | `finance/hooks/useGoalForm.ts` | `finance/goals.ts`, `financeGoals.ts` | — |
-| **Recurring** | `finance/hooks/useRecurringForm.ts` | `finance/recurring.ts` | — |
-| **Finance config / sharing** | `finance/screens/ConfigurationScreen.tsx`, `finance/hooks/useShare*Modal.ts`, `finance/context/FinanceScopeProvider.tsx` | `finance/grants.ts`, `finance/access.ts`, `finance/visibilityLoader.ts`, `finance/scope.ts` | `/finance/configuration` |
-| **Health** | `health/HealthDashboardScreen.tsx`, `HealthHistoryScreen.tsx`, `HealthSettingsScreen.tsx`, `health/hooks/`, `health/components/` | `health/*` (`measurements`, `medication`, `weight`, `steps`, `dashboard`, …) | `/health`, `/health/history`, `/health/settings` |
-| **Workouts** | `workouts/WorkoutsScreen.tsx`, `workouts/components/`, `workouts/hooks/useWorkoutDay.ts` | `workout/workouts.ts`, `routines.ts`, `helpers.ts` | `/workouts` |
-| **Routines** | `routines/RoutinesScreen.tsx`, `routines/components/` (reuses `ExerciseForm` from `@/domains/workouts`) | `workout/routines.ts` | `/routines` |
-| **Social / friends** | `social/SocialHubScreen.tsx`, `social/hooks/useSocialHub.ts` | `social/*` + `convex/shared/social/` | `/social` |
-| **Settings / profile / theme** | `settings/SettingsScreen.tsx`, `settings/components/` | `users.ts` | `/settings/user` |
-| **Home dashboard** | `home/HomeScreen.tsx`, `home/hooks/useHomeData.ts`, and `domains/activity/` (cross-feature aggregator) | reads health + workout queries | `/` |
+| **Transactions** | `finance/screens/TransactionsScreen.tsx`, `finance/components/transactions/`, `finance/hooks/useTransactionsScreenData.ts` | `finance/transactionRepository.ts`, `splitRepository.ts` | `/finance/transactions` |
+| **Budget / planning** | `finance/screens/BudgetScreen.tsx`, `finance/components/budget/`, `finance/hooks/useBudget*.ts` | `finance/budgetEngineRepository.ts`, `budgetRepository.ts`, `budgetRuleRepository.ts` | `/finance/budget` |
+| **Accounts** | `finance/screens/AccountsScreen.tsx` | `finance/accountRepository.ts`, `triggers.ts` | `/finance/accounts` |
+| **Categories** | `finance/screens/CategoriesScreen.tsx` | `finance/categoryRepository.ts` | `/finance/categories` |
+| **Stores** | `finance/screens/StoresScreen.tsx` | `finance/storeRepository.ts` | `/finance/stores` |
+| **Loans** | `finance/screens/LoanDetailScreen.tsx`, `finance/components/loan/` | `finance/loanRepository.ts`, `loanMath.ts` | `/finance/loans/[id]` |
+| **Goals** | `finance/hooks/useFinanceGoals.ts` | `finance/goalRepository.ts` | — |
+| **Recurring** | `finance/hooks/useRecurring*.ts` | `finance/recurringRepository.ts` | — |
+| **Finance config / sharing** | `finance/screens/ConfigurationScreen.tsx`, `finance/hooks/useShare*Modal.ts` | `finance/grantRepository.ts` | `/finance/configuration` |
+| **Health** | `health/*` | `health/trackerRepository.ts`, `eventRepository.ts` | `/health`, `/health/history`, `/health/settings` |
+| **Workouts** | `workouts/*` | `fitness/workoutRepository.ts` | `/workouts` |
+| **Routines** | `routines/*` (reuses ExerciseForm) | `fitness/routineRepository.ts` | `/routines` |
+| **Social / friends** | `social/*` | (read-only from Convex, uses `useCachedQuery`) | `/social` |
+| **Settings / profile / theme** | `settings/*` | `finance/userPreferencesRepository.ts`, Convex `users.ts` | `/settings/user` |
+| **Home dashboard** | `home/HomeScreen.tsx`, `domains/activity/` (cross-feature aggregator) | reads via domain hooks | `/` |
 
 > `domains/activity/` is the **only** cross-feature aggregator: it composes
 > health + workouts through their public barrels and is explicitly allowlisted
@@ -73,16 +94,18 @@ domains/<feature>/
 ```
 
 A route renders the screen via the barrel; the screen calls a hook; the hook
-talks to Convex. Keep that chain intact.
+calls a repository. Keep that chain intact.
 
 ## Conventions & Good Practices
 
-- **Public API only across domains** — see [Domain Isolation (Hard)](#domain-isolation-hard) under Architecture Rules.
+- **Public API only across domains** — see [Domain Isolation (Hard)](#domain-isolation-hard).
   Enforced by `eslint-rules/no-cross-domain.js` + `scripts/check-domain-boundaries.js`.
-- **Data reads → `useCachedQuery`** (stale-while-revalidate). Use `'skip'` for
-  conditional queries; batch reads in a domain hook instead of per-item
-  subscriptions. **Writes → `useConvexMutation`** (`@/lib/convex/mutations`),
-  wrapped inside a domain hook.
+- **Data reads → repository methods** (e.g. `transactionRepository.list(...)`). Hooks use
+  `useState` + `useCallback` + `useEffect` to load data. No more `useCachedQuery` for
+  migrated domains (only social/share modals still use it).
+- **Writes → repository methods** (e.g. `transactionRepository.create(...)`). Each write
+  enqueues to `sync_queue` automatically. No more `useConvexMutation`.
+  See `lib/repositories/*/transactionRepository.ts` for the canonical pattern.
 - **Theming is mandatory.** Any component rendering UI calls `useTheme()`. No
   hardcoded colors/fonts — use `colors.*`, `fonts.*`, `tokens.*`. Gate Victorian
   visuals behind `themeName !== 'modern'`. Victorian tokens only inside
@@ -95,167 +118,185 @@ talks to Convex. Keep that chain intact.
   Add the code to the `errors.*` namespace in both locales. Frontend catch sites
   display `resolveErrorMessage(e)` (`@/shared/utils/resolveErrorMessage`) — never
   `e.message`. Reuse generic codes (`not_found`, `no_access`, `unauthenticated`,
-  `generic`) where possible. User-facing product Spanish stays in `i18n`; it is
-  not "untranslated code".
-- **Backend rules** (see `convex/_generated/ai/guidelines.md` too): enforce auth
-  + ownership in every mutation, return safe defaults for unauthenticated reads,
-  use indexed + bounded queries, preserve canonical formats (`YYYY-MM-DD`).
+  `generic`) where possible.
 - **Naming:** screens `PascalCaseScreen.tsx`; descriptive filenames
   (`budgetCalculations.ts`, not `utils.ts`/`helpers.ts`); **all file names and
   code identifiers in English** (user-facing copy may be Spanish).
 
-## Convex Dev DB queries
+## Local-First Architecture
 
-> **`npx convex dev` is always running in the background.** It watches for
-> changes to `convex/` files and automatically deploys them to the dev
-> deployment. You do **not** need to run any deploy command manually during
-> development — just save the file and `convex dev` picks it up.
->
-> **After every change to a Convex file** (adding, renaming, or modifying a
-> function or schema), run:
-> ```bash
-> npx convex codegen
-> ```
-> This regenerates `convex/_generated/` types so the frontend `api.*` references
-> stay in sync. Do this before running TypeScript checks or tests.
+**SQLite on device is the source of truth.** Convex is a cloud replica + sync
+transport + auth provider.
 
-Query the dev deployment directly from CLI (most reliable way to debug):
+### Key principles
 
-```bash
-# Inline query (no auth needed — runs as admin):
-npx convex run --inline-query '
-  const txs = await ctx.db.query("finance_transactions").take(20);
-  return txs.length;
-'
+| Principle | Detail |
+|-----------|--------|
+| **Repositories never import from `convex/`** | ESLint enforced |
+| **Domain types use branded IDs** (`AccountId`, not `Id<"finance_accounts">`) | See `lib/types/branded.ts` |
+| **Every write enqueues to `sync_queue`** | Automatic in repository methods via `enqueueWrite()` |
+| **IDs generated client-side** (UUID v4) | `lib/sync/idGenerator.ts` — no server round-trip for inserts |
+| **Screens import hooks only** | Screens never import repositories directly |
+| **Web uses wa-sqlite** | `lib/db/drivers/wa-sqlite.ts` for WASM-based SQLite in browser |
 
-# With userId filter (simulate auth):
-npx convex run --inline-query '
-  const userId = "k17ed979pchh074bpyya7rwpsh8199cb";
-  const txs = await ctx.db.query("finance_transactions")
-    .withIndex("by_user_time", (q) => q.eq("userId", userId))
-    .order("desc").take(20);
-  return txs.filter(t => !t.deletedAt).map(t => ({ name: t.name, dayKey: t.dayKey }));
-'
+### Drizzle schema (`lib/db/schema/`)
 
-# Call an exported query function (⚠️ getAuthUserId() returns null from CLI):
-npx convex run 'finance/listTransactions:listTransactions' '{"scope":"personal"}'
+SQLite tables mirror the Convex schema with additions for sync:
 
-# If function requires auth, write a temp debug query taking userId param:
-# 1. Create convex/finance/debugQuery.ts with query that uses the param directly
-# 2. Run: npx convex run '<module>:<fn>' '{"userId":"..."}'
-#    (convex dev already deployed it — no --push needed)
-# 3. Delete the file after debugging; run npx convex codegen to clean up types
+```
+lib/db/schema/
+  finance.ts    — finance_accounts, finance_transactions, finance_categories, etc.
+  fitness.ts    — fitness_routines, fitness_exercises, fitness_workouts, etc.
+  health.ts     — health_trackers, health_events, health_tracker_items
+  sync.ts       — sync_queue, sync_meta (sync infrastructure)
+  index.ts      — barrel export
 ```
 
-Key facts:
-- **Dev deployment**: `joyous-goldfinch-620` (set via `CONVEX_DEPLOYMENT=dev:joyous-goldfinch-620` in `.env.local`)
-- **Prod deployment**: `mild-echidna-341` (via `.env.prod`). **Never deploy to prod by accident.**
-- For which `npx convex run` / `npx convex deploy` commands target which deployment, see [Production Safety](#production-safety--convex-cli-ops).
+Every domain table includes `syncedAt` (last confirmed server sync) and
+`convexId` (Convex `_id` for mapping). Text-ID tables (fitness, health) use
+the Convex `_id` as the local PK. Integer-ID tables (finance) use auto-increment
+with a separate `convexId` column.
 
-## Production Safety — Convex CLI ops
+### Repository layer (`lib/repositories/`)
 
-Accidentally running a mutation on prod can corrupt real user data. Follow these
-rules strictly when using `npx convex run` outside of normal dev work.
+Repository methods are pure async functions. They never import from `convex/`
+or React hooks.
 
-### Defaults
-
-- `npx convex run` (bare) targets **dev** (your personal dev deployment)
-- `npx convex run --prod` or `npx convex run --deployment prod` targets **prod**
-- `npx convex deploy` targets **prod** and has **no `--deployment` flag**
-  - In CI: driven by `CONVEX_DEPLOY_KEY`
-  - Locally: use `--env-file .env.prod` to load the prod deployment config
-- `npx convex dev` targets dev (always running, always syncing)
-
-**To run against prod, you must pass `--prod` or `--deployment prod` explicitly.**
-Never rely on env vars or `.convex/project.json` to save you.
-
-### Rules for prod mutations
-
-1. **Prefer using an existing mutation** with `--identity` flag instead of
-   writing inline code. For example:
-   ```bash
-   npx convex run --prod --identity '{"subject":"<userId>","name":"user"}' \
-     'finance/budgetRules:archiveBudgetRule' '{"ruleId":"<id>"}'
-   ```
-   Existing mutations enforce auth + ownership and prevent orphan writes.
-
-2. **`npx convex deploy` has no `--deployment` flag.** Don't try to pass one.
-   To deploy to a specific target locally, use `--env-file`:
-   ```bash
-   npx convex deploy --env-file .env.prod
-   ```
-
-3. **Inline queries are read-only** (`ctx.db` methods available depend on the
-   function type — `--inline-query` runs as a query, not a mutation). You
-   cannot delete/insert from an inline query.
-
-4. **Temp debug file pattern** — when a mutation doesn't exist and you must
-   write one:
-   - Name it `convex/<domain>/_debug<Purpose>.ts`
-   - Since `npx convex dev` is running, it will auto-deploy to dev immediately
-   - Run via `npx convex run '<module>:<fn>' '<args>'` (targets dev by default)
-   - For prod, run `npx convex run --prod '<module>:<fn>' '<args>'` (the function
-     must already be deployed to prod separately)
-   - **Delete the file immediately after** and run `npx convex codegen` to
-     clean up the generated API types
-
-5. **Prefer soft-delete** mutations (like `archiveBudgetRule`) over hard
-   deletes. They preserve referential integrity and are easy to revert.
-
-6. **Verify before running.** Read the current state first with an inline
-   query, confirm you have the right id and deployment, then run the mutation.
-
-### Determining which deployment a `npx convex run` hits
-
-| Command | Targets |
-|---------|---------|
-| `npx convex run` (bare) | dev |
-| `npx convex run --deployment dev` | dev |
-| `npx convex run --deployment prod` | prod |
-| `npx convex run --prod` | prod |
-| `npx convex dev` (auto-sync) | dev (per `.env.local`) |
-| `npx convex deploy` | prod (no `--deployment` flag exists) |
-| `npx convex deploy --env-file .env.prod` | prod (via env file) |
-
-When in doubt, run a harmless inline query first:
-```bash
-npx convex run --inline-query 'return "checking which deployment"'
+```ts
+// Canonical pattern: lib/repositories/finance/transactionRepository.ts
+export const transactionRepository = {
+  async list(opts: ListOptions): Promise<Transaction[]> { /* Drizzle query */ },
+  async getById(id: TransactionId): Promise<Transaction | null> { /* ... */ },
+  async create(data: CreateTransaction): Promise<WriteResult<Transaction>> {
+    // insert into SQLite + enqueueWrite + applyTransactionTriggers
+  },
+  async update(id: TransactionId, patch: Partial<Transaction>): Promise<WriteResult<Transaction>> { /* ... */ },
+  async softDelete(id: TransactionId): Promise<WriteResult<void>> { /* ... */ },
+}
 ```
 
-## Convex Cost & Performance Rules (mandatory)
+**Write-path triggers** (`lib/repositories/finance/triggers.ts`) maintain
+denormalized tables (`finance_account_balances`, `finance_monthly_summaries`)
+on every write, replacing the old Convex server-side triggers.
 
-Convex bills on **database bandwidth (bytes read)** and **function calls**. A
-slow query that reads the whole table costs money even with two users. Treat
-these as hard rules — violating them is a regression, not a style nit.
+### Sync Engine (`lib/sync/`)
 
-### Reads (backend)
-- **Bound every query.** Never read more than the active window. No 5-year
-  full scans for a dashboard. Pull the smallest date range the screen shows.
-- **One pass, not N passes.** Never re-scan the same array per entity
-  (`accounts.map(a => allTx.reduce(...))` is O(accounts×txs) — build one
-  `Map<accountId, total>` in a single loop instead).
-- **Existence checks use `.take(1)`**, never `.collect()`/`length > 0`.
-- **One screen → one aggregate query.** Don't ship `getX` + `getMonthlySummary`
-  + `getAccountBalances` + `getCategoryBreakdown` for the same view; return one
-  shaped payload. Don't expand splits or load relations you won't render.
-- **Index everything bounded.** No `.take(MAX)` + JS filter when an index
-  exists. Counts/sums on big tables → `@convex-dev/aggregate`, not a scan.
-- Reads must still return safe defaults when unauthenticated.
+```
+SyncEngine (background loop, interval + watermark)
+  → push(): sync_queue (pending) → ConvexSyncProvider.push() → convex/sync/applyChanges
+  → pull(): sync_meta.lastPulledAt → ConvexSyncProvider.pull() → convex/sync/getChangesSince
+```
 
-### Subscriptions (frontend)
-- **Reuse, don't fan out.** Identical `(query,args)` must share one live
-  subscription (`useCachedQuery` dedupes). Never per-item subscriptions.
-- **Lazy tabs.** Pass `'skip'` to inactive `SwipeableTabs` screens — don't keep
-  3 dashboards live at once. Mount on first activation.
-- **Window the args.** Summaries pull ~90 days, not 365/800-item history.
-- **No duplicate hooks.** Share data via context; never call the same data hook
-  in two ancestors of one screen.
+- **Push:** selects pending rows from `sync_queue`, sends to `applyChanges` mutation.
+  On success, marks as `synced`. On conflict, retries up to 3 times.
+- **Pull:** calls `getChangesSince` (action wrapper around `getChangesSinceImpl`
+  internal query) with cursor-based pagination across all 23+ tables.
+  Upserts pulled records into local domain tables. Rebuilds finance triggers
+  after pulling transactions.
+- **Subscription:** Convex watermark mechanism fires a callback on remote changes.
+  SyncEngine debounces (250ms) and triggers a full sync cycle.
+- **Wired in app:** `useSyncEngine` hook in `lib/sync/useSyncEngine.ts` starts
+  the engine on auth, stops on unmount. 300s interval + app-state listener.
 
-### Before merging a backend query, check
-- Does it scan the whole table? → bound or index it.
-- Does it re-loop the same rows per entity? → single pass.
-- Is this the only query the screen needs? → consolidate.
-- Re-pull `usage/*.md` after big changes and confirm I/O dropped.
+Key files:
+- `lib/sync/SyncEngine.ts` — orchestrates push/pull lifecycle
+- `lib/sync/SyncProvider.ts` — interface (swappable)
+- `lib/sync/providers/ConvexSyncProvider.ts` — Convex implementation
+- `lib/sync/queue.ts` — `enqueueWrite()`
+- `lib/sync/idGenerator.ts` — UUID v4
+- `lib/sync/tableMap.ts` — `TABLE_MAP` (Drizzle table references by name)
+- `lib/sync/keyStore.ts` / `crypto.ts` — local encryption key management
+- `lib/sync/prune.ts` — cleanup old synced entries
+
+### Convex backend roles
+
+Convex now serves three purposes:
+
+1. **Auth provider** — via `@convex-dev/auth`. The `useAuthState` bridge in
+   `lib/auth/` wraps Convex auth.
+2. **Sync endpoint** — `convex/sync/index.ts`:
+   - `applyChanges` mutation: receives client changes, validates ownership,
+     writes to Convex, returns `insertIdMap` (client UUID → Convex `_id`).
+   - `getChangesSince` action + internal query: paginated, user-scoped pull
+     across all tables using indexed pushdown (`.gte(updatedAt, since)`).
+3. **Legacy domain functions** — old queries/mutations still exist in `convex/finance/`,
+   `convex/health/`, etc. but are **not called from migrated hooks**. They remain
+   for backward compatibility and Convex-side triggers.
+
+### Hook migration pattern (Convex → repository)
+
+Migrated hooks use `useState` + `useCallback` + `useEffect` instead of
+`useCachedQuery` + `useConvexMutation`:
+
+```ts
+// MIGRATED — uses repository
+export function useTransactions(accountId?: AccountId) {
+  const userId = useCurrentUserId()
+  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    if (!userId) return
+    setIsLoading(true)
+    const data = await transactionRepository.list({ userId, accountId })
+    setTransactions(data)
+    setIsLoading(false)
+  }, [userId, accountId])
+
+  useEffect(() => { load() }, [load])
+
+  const create = useCallback(async (data) => {
+    const result = await transactionRepository.create(data)
+    await load()
+    return result
+  }, [load])
+
+  return { transactions, create, isLoading }
+}
+```
+
+**Still using `useCachedQuery`:** social/friends (unmigrated), share modals
+(need friends list). These read directly from Convex.
+
+## Local-First / Sync Pitfalls
+
+**Before touching sync code, read [docs/sync-pitfalls.md](docs/sync-pitfalls.md) for the full reference (hook migration patterns, pull upsert, Drizzle vs Convex schema gaps, sync push stripping, Drizzle migrations, common errors, and sync strategy validation).**
+
+### Always-apply rules
+
+1. **Strip Drizzle-only fields before `ctx.db.patch()`.** Any mutation that patches
+   a Convex doc with data from local SQLite must drop `id`, `convexId`, `createdAt`,
+   `updatedAt`, `syncedAt`, `_id`, `_creationTime` from the payload. Convex rejects
+   unknown fields with "Object contains extra field".
+
+2. **`_creationTime` timeField + UPDATE/DELETE = cross-device sync bug.**
+   A table using `timeField: "_creationTime"` in `TABLE_SYNC_STRATEGY` must NOT
+   support UPDATE or DELETE in `applyChanges` — `_creationTime` never changes on
+   patch/delete, so pulls after the first insert miss subsequent modifications.
+   Run `bash scripts/check-sync-strategy-creationtime.sh` to validate.
+
+3. **Include direct resource-type grants in `list(userId)` queries.**
+   When `list(userId)` in a finance repository derives "visible shared" entities
+   from `share_grants`, it must account for grants where the resource type
+   matches the entity type directly (e.g. `resourceType: "category"` for
+   categories, `resourceType: "store"` for stores). Add a `getVisible<Type>Ids`
+   helper to `grantRepository.ts` and union its result with account-derived IDs.
+
+4. **Backfill `updatedAt` for existing docs after schema change.**
+   When adding `updatedAt` to a table that already has data, existing docs won't
+   have it set, and the sync pull's `.gte("updatedAt", since)` won't find them.
+   Run the migration backfill:
+   ```bash
+   npx convex run migrations:runBackfillUpdatedAtAll
+   npx convex run --prod migrations:runBackfillUpdatedAtAll
+   ```
+
+5. **Repositories never import from `convex/`.** Ever. The ESLint rule enforces this.
+   Domain types use branded IDs from `lib/types/branded.ts`, never `Id<"table">`.
+
+6. **IDs are UUID v4, generated client-side.** `lib/sync/idGenerator.ts`. No server
+   round-trip for inserts. The SyncEngine's push maps client UUID → Convex `_id`
+   via `insertIdMap` returned by `applyChanges`.
 
 ## Validation & Gotchas
 
@@ -322,11 +363,7 @@ describe("feature", () => {
   it("does what it should", async () => {
     const t = convexTest({ schema, modules });
 
-    // Seed data via direct DB writes (bypasses auth/validation)
     const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
-    // ... more seeding
-
-    // Authenticate and call a query/mutation
     const result = await t
       .withIdentity({ subject: userId })
       .query(api.finance.budgetEngine.getPillarBubbleView, { monthKey: "2026-06", scope: "personal" });
@@ -337,13 +374,10 @@ describe("feature", () => {
 ```
 
 Key helpers:
-- `t.run(fn)` — raw DB access for seeding (`ctx.db.insert`, `ctx.db.get`, etc.)
-- `t.withIdentity({ subject: userId })` — sets the caller identity for the next query/mutation
-- `asUser(t, userId)` — convenience alias pattern
-- `.query(api.<dir>.<file>.<fn>, args)` / `.mutation(api.<dir>.<file>.<fn>, args)`
-- Tests errors with `expect(call()).resolves.not.toThrow()` / `rejects.toThrow()`.
-- ConvexError assertions check the **code** string, not the message:
-  `expect(e.data).toMatchObject({ code: "not_found" })`
+- `t.run(fn)` — raw DB access for seeding
+- `t.withIdentity({ subject: userId })` — sets the caller identity
+- `.query(api.<dir>.<file>.<fn>, args)` / `.mutation(...)`
+- ConvexError assertions check the **code** string: `expect(e.data).toMatchObject({ code: "not_found" })`
 
 ### Frontend / domain tests (`domains/*/`)
 
@@ -409,6 +443,74 @@ domains/* → @/domains/<other>     # ONLY the public barrel, never internals
 domains/* → @/domains/<other>/<internal file or folder>
 ```
 
+## Convex Dev DB queries
+
+> **`npx convex dev` is always running in the background.** It watches for
+> changes to `convex/` files and automatically deploys them to the dev
+> deployment. You do **not** need to run any deploy command manually during
+> development.
+>
+> **After every change to a Convex file:** run `npx convex codegen` to regenerate
+> `convex/_generated/` types so the frontend `api.*` references stay in sync.
+
+Query the dev deployment from CLI (useful for debugging sync issues):
+
+```bash
+# Inline query (no auth needed — runs as admin):
+npx convex run --inline-query '
+  const txs = await ctx.db.query("finance_transactions").take(20);
+  return txs.length;
+'
+
+# Check sync state for a user:
+npx convex run --inline-query '
+  const userId = "k17ed979pchh074bpyya7rwpsh8199cb";
+  const watermark = await ctx.db.query("sync_watermarks")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .first();
+  return watermark;
+'
+
+# Test getChangesSince pagination:
+npx convex run --deployment dev 'sync/index:getChangesSince' '{"since": 0, "batchSize": 50}'
+```
+
+Key facts:
+- **Dev deployment**: `joyous-goldfinch-620` (set via `CONVEX_DEPLOYMENT=dev:joyous-goldfinch-620` in `.env.local`)
+- **Prod deployment**: `mild-echidna-341` (via `.env.prod`). **Never deploy to prod by accident.**
+- For which `npx convex run` / `npx convex deploy` commands target which deployment, see [Production Safety](#production-safety--convex-cli-ops).
+
+## Production Safety — Convex CLI ops
+
+Accidentally running a mutation on prod can corrupt real user data. Follow these
+rules strictly when using `npx convex run` outside of normal dev work.
+
+### Defaults
+
+- `npx convex run` (bare) targets **dev** (your personal dev deployment)
+- `npx convex run --prod` or `npx convex run --deployment prod` targets **prod**
+- `npx convex deploy` targets **prod** and has **no `--deployment` flag**
+- `npx convex dev` targets dev (always running, always syncing)
+
+**To run against prod, you must pass `--prod` or `--deployment prod` explicitly.**
+
+### Determining which deployment a `npx convex run` hits
+
+| Command | Targets |
+|---------|---------|
+| `npx convex run` (bare) | dev |
+| `npx convex run --deployment dev` | dev |
+| `npx convex run --deployment prod` | prod |
+| `npx convex run --prod` | prod |
+| `npx convex dev` (auto-sync) | dev (per `.env.local`) |
+| `npx convex deploy` | prod (no `--deployment` flag exists) |
+| `npx convex deploy --env-file .env.prod` | prod (via env file) |
+
+When in doubt, run a harmless inline query first:
+```bash
+npx convex run --inline-query 'return "checking which deployment"'
+```
+
 ## Web & Deployment
 
 - The web build is a static SPA (`app.json` has `"web": { "output": "static" }`) shipped via `nginx` in a container.
@@ -451,67 +553,19 @@ export default () => {
 
 ### Hooks
 
-Business logic MUST be in hooks:
+Business logic MUST be in hooks. Hooks talk to repositories:
 
 ```tsx
-// GOOD: hooks encapsulate data + mutations
+// GOOD: hooks encapsulate data access via repository
 export function useWorkoutDay(selectedDayKey, ...) {
-  // server subscriptions, mutations, derived state
+  // calls workoutRepository, manages state
   return { ... };
 }
 
 // BAD: screen manages business logic
 function WorkoutsScreen() {
-  const data = useCachedQuery(...); // violates separation
+  const data = useCachedQuery(...); // violates separation (unless social)
 }
 ```
 
 For shared UI patterns (DataCard, typography, layout, section headers, list rendering, grid, empty states, credit account details, SwipeableTabs auto-refresh, and Local-First Reactivity), see [docs/ui-patterns.md](docs/ui-patterns.md).
-
-## Local-First / Sync Pitfalls
-
-**Before touching sync code, read [docs/sync-pitfalls.md](docs/sync-pitfalls.md) for the full reference (hook migration patterns, pull upsert, Drizzle vs Convex schema gaps, sync push stripping, Drizzle migrations, common errors, and sync strategy validation).**
-
-### Always-apply rules
-
-Even for tasks not directly about sync, two rules prevent subtle breakage:
-
-1. **Strip Drizzle-only fields before `ctx.db.patch()`.** Any mutation that patches
-   a Convex doc with data from local SQLite must drop `id`, `convexId`, `createdAt`,
-   `updatedAt`, `syncedAt`, `_id`, `_creationTime` from the payload. Convex rejects
-   unknown fields with "Object contains extra field".
-
-2. **`_creationTime` timeField + UPDATE/DELETE = cross-device sync bug.**
-   A table using `timeField: "_creationTime"` in `TABLE_SYNC_STRATEGY` must NOT
-   support UPDATE or DELETE in `applyChanges` — `_creationTime` never changes on
-   patch/delete, so pulls after the first insert miss subsequent modifications.
-    Run `bash scripts/check-sync-strategy-creationtime.sh` to validate.
-
-3. **Include direct resource-type grants in `list(userId)` queries.**
-   When `list(userId)` in a finance repository derives "visible shared" entities
-   from `share_grants`, it must account for grants where the resource type
-   matches the entity type directly (e.g. `resourceType: "category"` for
-   categories, `resourceType: "store"` for stores), not only those inferred
-   from account-level grants. Add a `getVisible<Type>Ids` helper to
-   `grantRepository.ts` (mirroring `getVisibleAccountIds`) and union its
-   result with any account-derived IDs. See `categoryRepository.list()` and
-   `storeRepository.list()` for the canonical pattern.
-
-4. **Backfill `updatedAt` for existing docs after schema change.**
-   When adding `updatedAt` to a table that already has data, existing docs won't
-   have it set, and the sync pull's `.gte("updatedAt", since)` won't find them.
-   Run the migration backfill to set `updatedAt = _creationTime`:
-   ```bash
-   # Dev (convex dev auto-deploys):
-   npx convex run migrations:runBackfillUpdatedAtAll
-
-   # Prod:
-   npx convex run --prod migrations:runBackfillUpdatedAtAll
-
-   # Dry-run a single table first:
-   npx convex run migrations:backfillUpdatedAt_fitness_routines '{"dryRun": true}'
-   ```
-   Migration defined in `convex/migrations.ts`.
-
-
-

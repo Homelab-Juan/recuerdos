@@ -2,6 +2,7 @@ export { createTransaction } from "./createTransaction";
 export { updateTransaction, deleteTransaction } from "./updateTransaction";
 export { listTransactions, paginatedListTransactions, listGroupTransactions, listSharedTransactions, listTransactionsPage } from "./listTransactions";
 export {
+  createTransactionAndSplit,
   splitTransaction,
   updateSplitTransaction,
   unSplitTransaction,
