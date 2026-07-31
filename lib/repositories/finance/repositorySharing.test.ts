@@ -267,6 +267,71 @@ describe('categoryRepository.list() with grants', () => {
     const names = result.map((c: any) => c.name)
     expect(names).toEqual(['Comida'])
   })
+
+  it('surfaces the parent category when only a child is used on a shared account', async () => {
+    const { categoryRepository } = await import('./categoryRepository')
+    const shareGrantsTable = (await import('@/lib/db/schema')).shareGrants
+    const financeCategoriesTable = (await import('@/lib/db/schema')).financeCategories
+    const financeTransactionsTable = (await import('@/lib/db/schema')).financeTransactions
+    const now = Date.now()
+
+    TABLES.set(shareGrantsTable, [
+      {
+        id: 1,
+        ownerId: 'user-b',
+        granteeId: 'user-a',
+        domain: 'finance',
+        resourceType: 'account',
+        resourceId: 'acc-1',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
+
+    // Only the child (Comunidad) is referenced by the shared-account
+    // transaction; the parent (Calderon) is a pure container linked via
+    // parentIds. The list must still surface the parent so the budget
+    // bubble/list can build the full tree path.
+    TABLES.set(financeTransactionsTable, [
+      {
+        id: 1,
+        userId: 'user-b',
+        accountId: 'acc-1',
+        categoryId: 'cat-comunidad',
+        dayKey: '2026-01-15',
+        amount: 10,
+        isSplit: false,
+      },
+    ])
+
+    TABLES.set(financeCategoriesTable, [
+      {
+        id: 1,
+        userId: 'user-b',
+        name: 'Calderon',
+        convexId: 'cat-calderon',
+        parentIds: [],
+        createdAt: now,
+        updatedAt: now,
+        isSystem: false,
+      },
+      {
+        id: 2,
+        userId: 'user-b',
+        name: 'Comunidad',
+        convexId: 'cat-comunidad',
+        parentIds: ['cat-calderon'],
+        createdAt: now,
+        updatedAt: now,
+        isSystem: false,
+      },
+    ])
+
+    const result = await categoryRepository.list('user-a')
+    const names = result.map((c: any) => c.name)
+    expect(names).toContain('Comunidad')
+    expect(names).toContain('Calderon')
+  })
 })
 
 describe('storeRepository.list() with grants', () => {

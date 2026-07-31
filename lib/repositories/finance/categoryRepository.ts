@@ -24,6 +24,29 @@ function drizzleRowToCategory(row: typeof financeCategories.$inferSelect): Categ
   }
 }
 
+async function expandCategoryAncestors(
+  db: Awaited<ReturnType<typeof getDb>>,
+  ids: string[],
+): Promise<string[]> {
+  if (ids.length === 0) return []
+  const rows = await db.select().from(financeCategories)
+  const byId = new Map<string, { convexId: string | null; parentIds: unknown }>()
+  for (const r of rows) byId.set(r.convexId ?? String(r.id), r)
+  const result = new Set<string>()
+  const stack = [...ids]
+  while (stack.length > 0) {
+    const id = stack.pop()!
+    if (result.has(id)) continue
+    result.add(id)
+    const cat = byId.get(id)
+    if (!cat) continue
+    for (const p of (cat.parentIds as string[]) ?? []) {
+      if (!result.has(p)) stack.push(p)
+    }
+  }
+  return Array.from(result)
+}
+
 async function list(userId: string): Promise<Category[]> {
   const db = await getDb()
   const sharedAccountIds = await getVisibleAccountIds(userId)
@@ -42,7 +65,12 @@ async function list(userId: string): Promise<Category[]> {
         .then(rows => [...new Set(rows.map(r => r.categoryId).filter(Boolean))] as string[])
     : []
 
-  const allSharedCatIds = [...sharedCatIds, ...sharedCategoryGrantIds]
+  // Expand with ancestors so a shared container parent (e.g. "Calderon")
+  // — referenced only via a child's `parentIds` — surfaces in the list.
+  const allSharedCatIds = await expandCategoryAncestors(db, [
+    ...sharedCatIds,
+    ...sharedCategoryGrantIds,
+  ])
   const hasSharedCats = allSharedCatIds.length > 0
 
   const catCondition = hasSharedCats

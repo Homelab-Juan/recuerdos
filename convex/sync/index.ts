@@ -6,7 +6,7 @@ import { action, internalQuery, mutation, type MutationCtx, type QueryCtx } from
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "./watermark";
 import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
-import { loadSharedFinanceSnapshots } from "../finance/sharedAccess";
+import { expandCategoryAncestors, loadSharedFinanceSnapshots } from "../finance/sharedAccess";
 import { FINANCE_DOMAIN } from "../finance/access";
 import type { ScopeArgs } from "../finance/scope";
 
@@ -1635,9 +1635,14 @@ async function loadSharedFinanceEntities(
         for (const tx of txs) {
           if (tx.categoryId) catIds.add(tx.categoryId);
         }
-        for (const catId of catIds) {
+        // Include ancestors so a container parent (referenced only via a
+        // child's `parentIds`) still reaches the owner — the local tree
+        // needs the full path. Ancestors are delivered even when older
+        // than `since`; the originally-referenced ids keep the gate.
+        const expanded = await expandCategoryAncestors(ctx, catIds);
+        for (const catId of expanded) {
           const cat = await ctx.db.get(catId);
-          if (cat && cat.updatedAt >= since) out.push(cat);
+          if (cat && (cat.updatedAt >= since || !catIds.has(cat._id))) out.push(cat);
         }
       } else {
         // finance_stores

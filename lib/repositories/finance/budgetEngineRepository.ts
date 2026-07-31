@@ -536,7 +536,7 @@ export async function loadSharedBudgetData(
     } else if (grant.resourceType === 'category') {
       // Category grant exposes rules/goals for the granted category and
       // any descendants; recurring is not included.
-      const allowedCategoryIds = getCategorySubtreeIds(
+      const allowedCategoryIds = getCategoryClosureIds(
         sharedCategoriesRows,
         grant.resourceId,
       )
@@ -603,7 +603,7 @@ export async function loadSharedBudgetData(
   }
 }
 
-function getCategorySubtreeIds(
+function getCategoryClosureIds(
   categories: Array<
     Pick<typeof financeCategories.$inferSelect, 'convexId' | 'parentIds'>
   >,
@@ -616,9 +616,16 @@ function getCategorySubtreeIds(
     byConvexId.set(cat.convexId, (cat.parentIds as string[]) ?? [])
   }
 
+  // Closure = the granted category + its descendants + its ancestors.
+  // Sharing a child must also expose the parent chain, and sharing a
+  // parent must expose all children. The `result.has` guard terminates
+  // the recursion even on malformed cyclic parent pointers.
   function add(id: string) {
     if (result.has(id)) return
     result.add(id)
+    for (const parentId of byConvexId.get(id) ?? []) {
+      add(parentId)
+    }
     for (const [convexId, parentIds] of byConvexId.entries()) {
       if (parentIds.includes(id)) add(convexId)
     }

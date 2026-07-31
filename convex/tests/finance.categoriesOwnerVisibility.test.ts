@@ -46,6 +46,7 @@ async function insertCategory(
     userId: Id<"users">;
     name?: string;
     isSystem?: boolean;
+    parentIds?: Id<"finance_categories">[];
   },
 ): Promise<Id<"finance_categories">> {
   return await t.run(async (ctx) =>
@@ -53,6 +54,7 @@ async function insertCategory(
       userId: args.userId,
       name: args.name ?? "Test category",
       ...(args.isSystem !== undefined ? { isSystem: args.isSystem } : {}),
+      ...(args.parentIds !== undefined ? { parentIds: args.parentIds } : {}),
       createdAt: 0,
       updatedAt: 0,
     }),
@@ -317,5 +319,80 @@ describe("getFinanceCategories: owner-side visibility (PR 2)", () => {
 
     const matches = result.filter((c) => c._id === ownersCategoryId);
     expect(matches.length).toBe(1);
+  });
+
+  it("grantee sees the owner's parent category when only a child is used on the shared account", async () => {
+    // Regression for the missing-container-parent bug: A shares an
+    // account with B; only "Comunidad" (a child of the pure-container
+    // "Calderon") is referenced by activity on the account. The
+    // account snapshot must include Calderon (via the ancestor
+    // closure) so the grantee's local tree can surface the parent.
+    const t = convexTest({ schema, modules });
+    const ownerId = await insertUser(t);
+    const granteeId = await insertUser(t);
+    const sharedAccountId = await insertAccount(t, {
+      userId: ownerId,
+      name: "Shared",
+    });
+    const calderonId = await insertCategory(t, {
+      userId: ownerId,
+      name: "Calderon",
+    });
+    const comunidadId = await insertCategory(t, {
+      userId: ownerId,
+      name: "Comunidad",
+      parentIds: [calderonId],
+    });
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "account",
+      entityId: sharedAccountId,
+    });
+    await insertTransaction(t, {
+      userId: ownerId,
+      accountId: sharedAccountId,
+      categoryId: comunidadId,
+    });
+
+    const result = await t.run(async (ctx) =>
+      getFinanceCategories(ctx, granteeId, { scope: "all" }),
+    );
+
+    const ids = result.map((c) => c._id);
+    expect(ids).toContain(comunidadId);
+    expect(ids).toContain(calderonId);
+  });
+
+  it("category-root grant on a child exposes the parent chain", async () => {
+    // Sharing a child category must also share its parents (the
+    // path up to the root), mirroring the "share the whole tree"
+    // rule for category grants.
+    const t = convexTest({ schema, modules });
+    const ownerId = await insertUser(t);
+    const granteeId = await insertUser(t);
+    const calderonId = await insertCategory(t, {
+      userId: ownerId,
+      name: "Calderon",
+    });
+    const comunidadId = await insertCategory(t, {
+      userId: ownerId,
+      name: "Comunidad",
+      parentIds: [calderonId],
+    });
+    await insertActiveGrant(t, {
+      ownerId,
+      granteeId,
+      entityType: "category",
+      entityId: comunidadId,
+    });
+
+    const result = await t.run(async (ctx) =>
+      getFinanceCategories(ctx, granteeId, { scope: "all" }),
+    );
+
+    const ids = result.map((c) => c._id);
+    expect(ids).toContain(comunidadId);
+    expect(ids).toContain(calderonId);
   });
 });

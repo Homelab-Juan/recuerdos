@@ -80,6 +80,35 @@ async function loadFinanceGrantsByType(
   return result;
 }
 
+/**
+ * Expand a set of category ids with every ancestor reachable via
+ * `parentIds` (the path up to the root). Categories are shared by
+ * "whoever is in use": a transaction/recurring/rule references a leaf,
+ * but the grantee needs the full parent chain too — otherwise a
+ * container parent (e.g. "Calderon") is missing locally and the budget
+ * bubble/list can't surface it. Walks via `ctx.db.get` so the closure
+ * is correct even when the chain spans multiple owners.
+ */
+export async function expandCategoryAncestors(
+  ctx: QueryCtx,
+  categoryIds: Iterable<Id<"finance_categories">>,
+): Promise<Set<Id<"finance_categories">>> {
+  const result = new Set<Id<"finance_categories">>();
+  const stack: Id<"finance_categories">[] = [];
+  for (const id of categoryIds) stack.push(id);
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (result.has(id)) continue;
+    result.add(id);
+    const cat = await ctx.db.get(id as Id<"finance_categories">);
+    if (!cat) continue;
+    for (const parentId of cat.parentIds ?? []) {
+      if (!result.has(parentId)) stack.push(parentId);
+    }
+  }
+  return result;
+}
+
 /** Budget rules on the given categories (owned by `ownerId`), plus goals. */
 async function loadRulesAndGoalsForCategories(
   ctx: QueryCtx,
@@ -178,8 +207,13 @@ async function buildAccountSnapshot(
     if (goal.categoryId) categoryIds.add(goal.categoryId);
   }
 
+  // Expand with ancestors so container parents (e.g. "Calderon") that
+  // are only referenced via a child's `parentIds` still reach the
+  // grantee — the budget bubble/list needs the full tree path.
+  const expandedCategoryIds = await expandCategoryAncestors(ctx, categoryIds);
+
   const [categories, stores] = await Promise.all([
-    Promise.all(Array.from(categoryIds).map((id) => ctx.db.get(id))),
+    Promise.all(Array.from(expandedCategoryIds).map((id) => ctx.db.get(id))),
     Promise.all(Array.from(storeIds).map((id) => ctx.db.get(id))),
   ]);
 
@@ -207,8 +241,23 @@ async function loadCategoryWithDescendants(
     )
     .take(MAX_ROWS);
 
-  const result: Doc<"finance_categories">[] = [category];
-  const ids = new Set<Id<"finance_categories">>([category._id]);
+  const byId = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
+  for (const cat of all) byId.set(cat._id, cat);
+
+  // Ancestors of the granted category (path up to the root), so a
+  // category grant on a child also exposes its parent chain.
+  const result: Doc<"finance_categories">[] = [];
+  const ids = new Set<Id<"finance_categories">>();
+  const walkUp = (id: Id<"finance_categories">) => {
+    if (ids.has(id)) return;
+    ids.add(id);
+    const cat = byId.get(id);
+    if (!cat) return;
+    result.push(cat);
+    for (const parentId of cat.parentIds ?? []) walkUp(parentId);
+  };
+  walkUp(category._id);
+
   const queue: Id<"finance_categories">[] = [category._id];
   while (queue.length > 0) {
     const parentId = queue.shift()!;

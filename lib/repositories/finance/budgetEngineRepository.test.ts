@@ -726,6 +726,114 @@ describe('budgetEngineRepository: grant-type-aware shared budget data loading (T
     expect(recurringIds).toEqual([])
   })
 
+  it('category grant on a child exposes the parent chain (ancestor closure)', async () => {
+    const { loadSharedBudgetData } = await import('./budgetEngineRepository')
+
+    const shareGrantsTable = (await import('@/lib/db/schema')).shareGrants
+    const financeBudgetRulesTable = (await import('@/lib/db/schema')).financeBudgetRules
+    const financeGoalsTable = (await import('@/lib/db/schema')).financeGoals
+    const financeCategoriesTable = (await import('@/lib/db/schema')).financeCategories
+    const financeRecurringTable = (await import('@/lib/db/schema')).financeRecurring
+
+    // Sharing a child category must also share its parents (the path
+    // up to the root). The grant is on the leaf "Comunidad", so the
+    // parent "Calderon" is included in the closure.
+    TABLES.set(shareGrantsTable, [
+      {
+        id: 1,
+        ownerId: 'user-owner',
+        granteeId: 'user-grantee',
+        domain: 'finance',
+        resourceType: 'category',
+        resourceId: 'cat-comunidad',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+    ])
+
+    TABLES.set(financeCategoriesTable, [
+      {
+        id: 1,
+        userId: 'user-owner',
+        name: 'Calderon',
+        convexId: 'cat-calderon',
+        parentIds: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        isSystem: false,
+      },
+      {
+        id: 2,
+        userId: 'user-owner',
+        name: 'Comunidad',
+        convexId: 'cat-comunidad',
+        parentIds: ['cat-calderon'],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        isSystem: false,
+      },
+      {
+        id: 3,
+        userId: 'user-owner',
+        name: 'Other Category',
+        convexId: 'cat-other',
+        parentIds: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        isSystem: false,
+      },
+    ])
+
+    TABLES.set(financeBudgetRulesTable, [
+      {
+        id: 'rule-child',
+        userId: 'user-owner',
+        categoryId: 'cat-comunidad',
+        budgetId: null,
+        pillar: 'expense',
+        kind: 'fixed',
+        amount: 44,
+        isActive: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+      {
+        id: 'rule-parent',
+        userId: 'user-owner',
+        categoryId: 'cat-calderon',
+        budgetId: null,
+        pillar: 'expense',
+        kind: 'fixed',
+        amount: 100,
+        isActive: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+      {
+        id: 'rule-out-of-scope',
+        userId: 'user-owner',
+        categoryId: 'cat-other',
+        budgetId: null,
+        pillar: 'expense',
+        kind: 'fixed',
+        amount: 200,
+        isActive: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+    ])
+
+    TABLES.set(financeGoalsTable, [])
+    TABLES.set(financeRecurringTable, [])
+
+    const result = await loadSharedBudgetData('user-grantee')
+
+    const ruleIds = result.sharedRules.map((r: any) => r.id).sort()
+    expect(ruleIds).toEqual(['rule-child', 'rule-parent'])
+    expect(ruleIds).not.toContain('rule-out-of-scope')
+    expect(result.sharedRecurring).toEqual([])
+  })
+
   it('account grant surfaces all owner rules/goals and only recurring on the granted account', async () => {
     const { loadSharedBudgetData } = await import('./budgetEngineRepository')
 
