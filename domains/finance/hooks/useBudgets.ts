@@ -16,15 +16,20 @@ export type BudgetRow = {
   sharedFromName?: string;
 };
 
-function toBudgetRow(b: { id: BudgetId; userId: UserId; name: string; createdAt: number; updatedAt: number }): BudgetRow {
+function toBudgetRow(
+  b: { id: BudgetId; userId: UserId; name: string; createdAt: number; updatedAt: number },
+  viewerId?: UserId,
+): BudgetRow {
+  const isShared = !!viewerId && b.userId !== viewerId
   return {
     _id: b.id,
     userId: b.userId,
     name: b.name,
     createdAt: b.createdAt,
     updatedAt: b.updatedAt,
-    isShared: false,
-  };
+    isShared,
+    ...(isShared ? { sharedFrom: b.userId } : {}),
+  }
 }
 
 export function useBudgets(): {
@@ -38,7 +43,7 @@ export function useBudgets(): {
   const load = useCallback(async () => {
     if (!userId) return;
     const data = await budgetRepository.list(userId);
-    setBudgets(data.map(toBudgetRow));
+    setBudgets(data.map((b) => toBudgetRow(b, userId)));
   }, [userId]);
 
   useEffect(() => {
@@ -65,7 +70,7 @@ export function useActiveBudgetRow(): {
     }
     const all = await budgetRepository.list(userId);
     const enriched = all.find((b) => b.id === activeBudget.id);
-    setActive(enriched ? toBudgetRow(enriched) : { ...toBudgetRow(activeBudget), isShared: false });
+    setActive(enriched ? toBudgetRow(enriched, userId) : toBudgetRow(activeBudget, userId));
   }, [userId]);
 
   useEffect(() => {

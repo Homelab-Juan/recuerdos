@@ -1,7 +1,8 @@
-import { eq, desc } from 'drizzle-orm'
+import { eq, desc, or, inArray } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeBudgets } from '@/lib/db/schema'
 import { userPreferencesRepository } from '@/lib/repositories/finance/userPreferencesRepository'
+import { getVisibleBudgetIds } from './grantRepository'
 import type { Budget } from '@/lib/types/finance'
 import type { BudgetId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
@@ -24,10 +25,16 @@ function drizzleRowToBudget(row: typeof financeBudgets.$inferSelect): Budget {
 
 async function list(userId: string): Promise<Budget[]> {
   const db = await getDb()
+  const visibleBudgetIds = await getVisibleBudgetIds(userId)
   const rows = await db
     .select()
     .from(financeBudgets)
-    .where(eq(financeBudgets.userId, userId))
+    .where(
+      or(
+        eq(financeBudgets.userId, userId),
+        inArray(financeBudgets.convexId, visibleBudgetIds),
+      ),
+    )
     .orderBy(desc(financeBudgets.createdAt))
 
   return rows.map(drizzleRowToBudget)

@@ -2,7 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { action, internalQuery, mutation, type QueryCtx } from "../_generated/server";
+import { action, internalQuery, mutation, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "./watermark";
 import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
@@ -19,6 +19,24 @@ function cleanPayload(payload: Record<string, unknown>, serverTs?: number): Reco
   const { id: _id, convexId: _cid, syncedAt: _sa, _id: _di, _creationTime: _ct, ...rest } = payload;
   const clean = Object.fromEntries(Object.entries(rest).filter(([_, v]) => v !== null));
   return serverTs ? { ...clean, updatedAt: serverTs } : clean;
+}
+
+/**
+ * True if `userId` holds an active budget-root grant on `budgetId`.
+ * Mirrors the legacy `assertUserCanWrite` budget branch: a grantee who
+ * can read a shared budget may also write it, its rules, and the
+ * categories those rules reference.
+ */
+async function hasBudgetGrant(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  budgetId: Id<"finance_budgets"> | undefined,
+): Promise<boolean> {
+  if (!budgetId) return false;
+  const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+  return grants.some(
+    (g) => g.resourceType === "budget" && g.resourceId === budgetId,
+  );
 }
 
 /**
@@ -917,7 +935,11 @@ export const applyChanges = mutation({
                 "finance_budgets",
                 recordId as Id<"finance_budgets">,
               );
-              if (!doc || doc.userId !== userId) {
+              if (
+                !doc ||
+                (doc.userId !== userId &&
+                  !(await hasBudgetGrant(ctx, userId, doc._id)))
+              ) {
                 rejected.push(recordId);
                 continue;
               }
@@ -931,9 +953,25 @@ export const applyChanges = mutation({
               "finance_budgets",
               recordId as Id<"finance_budgets">,
             );
-            if (!doc || doc.userId !== userId) {
+            if (
+              !doc ||
+              (doc.userId !== userId &&
+                !(await hasBudgetGrant(ctx, userId, doc._id)))
+            ) {
               rejected.push(recordId);
               continue;
+            }
+            // Mirror legacy `archiveBudget`: detach the budget's rules so
+            // they become invisible to the engine after the budget is gone.
+            const rules = await ctx.db
+              .query("finance_budget_rules")
+              .withIndex("by_budget", (q) => q.eq("budgetId", doc._id))
+              .take(300);
+            for (const rule of rules) {
+              await ctx.db.patch(rule._id, {
+                budgetId: undefined,
+                updatedAt: Date.now(),
+              });
             }
             await ctx.db.delete(
               "finance_budgets",
@@ -948,27 +986,60 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
+            // The caller may attach a rule to a budget they own OR that is
+            // shared to them via a budget-root grant. Resolve fresh-batch
+            // UUIDs through insertIdMap before the ownership check.
+            const realBudgetId =
+              payload.budgetId && insertIdMap[payload.budgetId as string]
+                ? insertIdMap[payload.budgetId as string]
+                : payload.budgetId;
+            if (realBudgetId) {
+              const budget = realBudgetId
+                ? await ctx.db.get("finance_budgets", realBudgetId as Id<"finance_budgets">)
+                : null;
+              const allowed = budget && (
+                budget.userId === userId ||
+                (await hasBudgetGrant(ctx, userId, budget._id))
+              );
+              if (!allowed) {
+                rejected.push(recordId);
+                continue;
+              }
+            }
             insertIdMap[recordId] = await ctx.db.insert("finance_budget_rules", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_budget_rules",
               recordId as Id<"finance_budget_rules">,
             );
-            if (!doc || doc.userId !== userId) {
+            if (
+              !doc ||
+              (doc.userId !== userId &&
+                !(await hasBudgetGrant(ctx, userId, doc.budgetId)))
+            ) {
               rejected.push(recordId);
               continue;
             }
             await ctx.db.patch(
                 "finance_budget_rules",
                 recordId as Id<"finance_budget_rules">,
-                cleanPayload(payload as Record<string, unknown>, Date.now()),
+                {
+                  ...cleanPayload(payload as Record<string, unknown>, Date.now()),
+                  // Preserve ownership: a grantee's payload must not transfer
+                  // the rule to them. The doc keeps its original userId.
+                  userId: doc.userId,
+                },
               );
           } else if (operation === "delete") {
             const doc = await ctx.db.get(
               "finance_budget_rules",
               recordId as Id<"finance_budget_rules">,
             );
-            if (!doc || doc.userId !== userId) {
+            if (
+              !doc ||
+              (doc.userId !== userId &&
+                !(await hasBudgetGrant(ctx, userId, doc.budgetId)))
+            ) {
               rejected.push(recordId);
               continue;
             }

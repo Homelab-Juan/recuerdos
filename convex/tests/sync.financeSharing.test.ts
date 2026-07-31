@@ -225,6 +225,78 @@ describe("sync.getChangesSinceImpl — grantee pull (Phase 7)", () => {
     const nonSharedAccount = accountRows.find((r) => r.convexId === accountY);
     expect(nonSharedAccount).toBeUndefined();
   });
+
+  it("B's pull includes A's shared budget and its rules after a budget-root grant", async () => {
+    const { t, now, userA, userB } = await setup();
+
+    const budgetId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budgets", {
+        userId: userA,
+        name: "Viajes 2026",
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const otherBudgetId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budgets", {
+        userId: userA,
+        name: "No compartido",
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const categoryId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_categories", {
+        userId: userA,
+        name: "Viajes",
+        isSystem: false,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId: userA,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 200,
+        frequency: "monthly",
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+
+    await t.run(async (ctx) =>
+      ctx.db.insert("share_grants", {
+        ownerId: userA,
+        granteeId: userB,
+        domain: "finance",
+        resourceType: "budget",
+        resourceId: budgetId,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+
+    const rows = await drainPull(t, userB);
+    const budgetRows = rows.filter((r) => r.tableName === "finance_budgets");
+    const ruleRows = rows.filter((r) => r.tableName === "finance_budget_rules");
+
+    const sharedBudget = budgetRows.find((r) => r.convexId === budgetId);
+    expect(sharedBudget).toBeDefined();
+    expect(sharedBudget!.payload.userId).toBe(userA);
+
+    const sharedRule = ruleRows.find((r) => r.convexId === ruleId);
+    expect(sharedRule).toBeDefined();
+    expect(sharedRule!.payload.budgetId).toBe(budgetId);
+
+    // B must NOT pull A's non-shared budget.
+    const nonSharedBudget = budgetRows.find((r) => r.convexId === otherBudgetId);
+    expect(nonSharedBudget).toBeUndefined();
+  });
 });
 
 // ---------------------------------------------------------------------------

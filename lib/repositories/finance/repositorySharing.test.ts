@@ -136,6 +136,12 @@ vi.mock('@/lib/sync/queue', () => ({
   enqueueWrite: vi.fn(),
 }))
 
+vi.mock('@/lib/mmkv', () => ({
+  setStringItem: vi.fn(() => true),
+  getStringItem: vi.fn(() => null),
+  removeItem: vi.fn(() => true),
+}))
+
 // ─── Contract tests (source-level) ───
 
 describe('categoryRepository: direct grant integration', () => {
@@ -161,6 +167,19 @@ describe('storeRepository: direct grant integration', () => {
 
   it('uses getVisibleStoreIds in list()', () => {
     expect(src).toContain('getVisibleStoreIds(userId)');
+  });
+});
+
+describe('budgetRepository: direct grant integration', () => {
+  const src = read('lib/repositories/finance/budgetRepository.ts');
+
+  it('imports getVisibleBudgetIds from grantRepository', () => {
+    expect(src).toContain('getVisibleBudgetIds');
+    expect(src).toContain("from './grantRepository'");
+  });
+
+  it('uses getVisibleBudgetIds in list()', () => {
+    expect(src).toContain('getVisibleBudgetIds(userId)');
   });
 });
 
@@ -329,5 +348,95 @@ describe('storeRepository.list() with grants', () => {
     const result = await storeRepository.list('user-a')
     const names = result.map((s: any) => s.name)
     expect(names).toEqual(['Carrefour'])
+  })
+})
+
+describe('budgetRepository.list() with grants', () => {
+  beforeEach(() => {
+    TABLES.clear()
+  })
+
+  it('returns owned + directly-shared budgets via budget-root grant', async () => {
+    const { budgetRepository } = await import('./budgetRepository')
+    const shareGrantsTable = (await import('@/lib/db/schema')).shareGrants
+    const financeBudgetsTable = (await import('@/lib/db/schema')).financeBudgets
+    const now = Date.now()
+
+    TABLES.set(shareGrantsTable, [
+      {
+        id: 1,
+        ownerId: 'user-b',
+        granteeId: 'user-a',
+        domain: 'finance',
+        resourceType: 'budget',
+        resourceId: 'budget-viajes',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
+
+    TABLES.set(financeBudgetsTable, [
+      {
+        id: 1,
+        userId: 'user-a',
+        name: 'Casa',
+        convexId: 'budget-casa',
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 2,
+        userId: 'user-b',
+        name: 'Viajes',
+        convexId: 'budget-viajes',
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 3,
+        userId: 'user-b',
+        name: 'Ocio',
+        convexId: 'budget-ocio',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
+
+    const result = await budgetRepository.list('user-a')
+    const names = result.map((b: any) => b.name)
+    expect(names).toContain('Casa')
+    expect(names).toContain('Viajes')
+    expect(names).not.toContain('Ocio')
+  })
+
+  it('returns only owned budgets when no grants exist', async () => {
+    const { budgetRepository } = await import('./budgetRepository')
+    const shareGrantsTable = (await import('@/lib/db/schema')).shareGrants
+    const financeBudgetsTable = (await import('@/lib/db/schema')).financeBudgets
+    const now = Date.now()
+
+    TABLES.set(shareGrantsTable, [])
+    TABLES.set(financeBudgetsTable, [
+      {
+        id: 1,
+        userId: 'user-a',
+        name: 'Casa',
+        convexId: 'budget-casa',
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 2,
+        userId: 'user-b',
+        name: 'Viajes',
+        convexId: 'budget-viajes',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ])
+
+    const result = await budgetRepository.list('user-a')
+    const names = result.map((b: any) => b.name)
+    expect(names).toEqual(['Casa'])
   })
 })

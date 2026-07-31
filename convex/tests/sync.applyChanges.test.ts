@@ -441,6 +441,328 @@ describe("applyChanges", () => {
     expect(result.rejected).toEqual(["grant-1"]);
   });
 
+  // ── Grantee writes to shared budgets ─────────────────────────────────
+  // Budget-root grants let a grantee rename/archive a shared budget and
+  // edit/delete its rules, mirroring the legacy `assertUserCanWrite`
+  // budget branch. Ownership is preserved: a grantee's update payload
+  // must not transfer a rule to them.
+  describe("budget grantee writes", () => {
+    async function seedBudgetShare(t: ReturnType<typeof convexTest>) {
+      const now = Date.now();
+      const userA = await t.run(async (ctx) => ctx.db.insert("users", {}));
+      const userB = await t.run(async (ctx) => ctx.db.insert("users", {}));
+      const categoryId = await t.run(async (ctx) =>
+        ctx.db.insert("finance_categories", {
+          userId: userA,
+          name: "Viajes",
+          isSystem: false,
+          createdAt: now,
+          updatedAt: now,
+        })
+      );
+      const budgetId = await t.run(async (ctx) =>
+        ctx.db.insert("finance_budgets", {
+          userId: userA,
+          name: "Viajes 2026",
+          createdAt: now,
+          updatedAt: now,
+        })
+      );
+      const ruleId = await t.run(async (ctx) =>
+        ctx.db.insert("finance_budget_rules", {
+          userId: userA,
+          categoryId,
+          budgetId,
+          pillar: "expense",
+          kind: "fixed",
+          amount: 200,
+          frequency: "monthly",
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        })
+      );
+      await t.run(async (ctx) =>
+        ctx.db.insert("share_grants", {
+          ownerId: userA,
+          granteeId: userB,
+          domain: "finance",
+          resourceType: "budget",
+          resourceId: budgetId,
+          createdAt: now,
+          updatedAt: now,
+        })
+      );
+      return { userA, userB, budgetId, ruleId, categoryId, now };
+    }
+
+    it("accepts a grantee updating a rule on a shared budget (ownership preserved)", async () => {
+      const t = convexTest({ schema, modules });
+      const { userA, userB, ruleId, categoryId, budgetId, now } = await seedBudgetShare(t);
+
+      const result = await t
+        .withIdentity({ subject: userB })
+        .mutation(api.sync.index.applyChanges, {
+          changes: [
+            {
+              tableName: "finance_budget_rules",
+              recordId: ruleId,
+              operation: "update" as const,
+              payload: {
+                userId: userA,
+                categoryId,
+                budgetId,
+                pillar: "expense",
+                kind: "fixed",
+                amount: 250,
+                frequency: "monthly",
+                isActive: true,
+                createdAt: now,
+                updatedAt: now,
+              },
+              clientId: "c",
+              clientTimestamp: now,
+            },
+          ],
+        });
+
+      expect(result.accepted).toEqual([ruleId]);
+      expect(result.rejected).toEqual([]);
+      const rule = await t.run((ctx) => ctx.db.get(ruleId));
+      expect(rule?.amount).toBe(250);
+      expect(rule?.userId).toBe(userA);
+    });
+
+    it("rejects a grantee updating a rule on a non-shared budget", async () => {
+      const t = convexTest({ schema, modules });
+      const { userA, userB, ruleId, categoryId, budgetId, now } = await seedBudgetShare(t);
+      // Remove the grant: userB no longer has access.
+      await t.run(async (ctx) => {
+        const grants = await ctx.db
+          .query("share_grants")
+          .withIndex("by_grantee_domain", (q) =>
+            q.eq("granteeId", userB).eq("domain", "finance"),
+          )
+          .collect();
+        for (const g of grants) await ctx.db.delete(g._id);
+      });
+
+      const result = await t
+        .withIdentity({ subject: userB })
+        .mutation(api.sync.index.applyChanges, {
+          changes: [
+            {
+              tableName: "finance_budget_rules",
+              recordId: ruleId,
+              operation: "update" as const,
+              payload: {
+                userId: userA,
+                categoryId,
+                budgetId,
+                pillar: "expense",
+                kind: "fixed",
+                amount: 250,
+                frequency: "monthly",
+                isActive: true,
+                createdAt: now,
+                updatedAt: now,
+              },
+              clientId: "c",
+              clientTimestamp: now,
+            },
+          ],
+        });
+
+      expect(result.accepted).toEqual([]);
+      expect(result.rejected).toEqual([ruleId]);
+    });
+
+    it("accepts a grantee deleting a rule on a shared budget", async () => {
+      const t = convexTest({ schema, modules });
+      const { userB, ruleId, now } = await seedBudgetShare(t);
+
+      const result = await t
+        .withIdentity({ subject: userB })
+        .mutation(api.sync.index.applyChanges, {
+          changes: [
+            {
+              tableName: "finance_budget_rules",
+              recordId: ruleId,
+              operation: "delete" as const,
+              payload: { id: ruleId },
+              clientId: "c",
+              clientTimestamp: now,
+            },
+          ],
+        });
+
+      expect(result.accepted).toEqual([ruleId]);
+      const rule = await t.run((ctx) => ctx.db.get(ruleId));
+      expect(rule).toBeNull();
+    });
+
+    it("accepts a grantee renaming a shared budget", async () => {
+      const t = convexTest({ schema, modules });
+      const { userA, userB, budgetId, now } = await seedBudgetShare(t);
+
+      const result = await t
+        .withIdentity({ subject: userB })
+        .mutation(api.sync.index.applyChanges, {
+          changes: [
+            {
+              tableName: "finance_budgets",
+              recordId: budgetId,
+              operation: "update" as const,
+              payload: {
+                userId: userA,
+                name: "Viajes Renombrado",
+                createdAt: now,
+                updatedAt: now,
+              },
+              clientId: "c",
+              clientTimestamp: now,
+            },
+          ],
+        });
+
+      expect(result.accepted).toEqual([budgetId]);
+      const budget = await t.run((ctx) => ctx.db.get(budgetId));
+      expect(budget?.name).toBe("Viajes Renombrado");
+    });
+
+    it("accepts a grantee archiving a shared budget and detaches its rules", async () => {
+      const t = convexTest({ schema, modules });
+      const { userB, budgetId, ruleId, now } = await seedBudgetShare(t);
+
+      const result = await t
+        .withIdentity({ subject: userB })
+        .mutation(api.sync.index.applyChanges, {
+          changes: [
+            {
+              tableName: "finance_budgets",
+              recordId: budgetId,
+              operation: "delete" as const,
+              payload: { id: budgetId },
+              clientId: "c",
+              clientTimestamp: now,
+            },
+          ],
+        });
+
+      expect(result.accepted).toEqual([budgetId]);
+      const budget = await t.run((ctx) => ctx.db.get(budgetId));
+      expect(budget).toBeNull();
+      const rule = await t.run((ctx) => ctx.db.get(ruleId));
+      expect(rule?.budgetId).toBeUndefined();
+    });
+
+    it("rejects a grantee deleting a non-shared budget", async () => {
+      const t = convexTest({ schema, modules });
+      const { userA, userB, budgetId, now } = await seedBudgetShare(t);
+      const otherBudgetId = await t.run(async (ctx) =>
+        ctx.db.insert("finance_budgets", {
+          userId: userA,
+          name: "No compartido",
+          createdAt: now,
+          updatedAt: now,
+        })
+      );
+
+      const result = await t
+        .withIdentity({ subject: userB })
+        .mutation(api.sync.index.applyChanges, {
+          changes: [
+            {
+              tableName: "finance_budgets",
+              recordId: otherBudgetId,
+              operation: "delete" as const,
+              payload: { id: otherBudgetId },
+              clientId: "c",
+              clientTimestamp: now,
+            },
+          ],
+        });
+
+      expect(result.accepted).toEqual([]);
+      expect(result.rejected).toEqual([otherBudgetId]);
+    });
+
+    it("accepts a grantee inserting a rule into a shared budget", async () => {
+      const t = convexTest({ schema, modules });
+      const { userB, budgetId, categoryId, now } = await seedBudgetShare(t);
+
+      const result = await t
+        .withIdentity({ subject: userB })
+        .mutation(api.sync.index.applyChanges, {
+          changes: [
+            {
+              tableName: "finance_budget_rules",
+              recordId: "new-rule-1",
+              operation: "insert" as const,
+              payload: {
+                userId: userB,
+                categoryId,
+                budgetId,
+                pillar: "expense",
+                kind: "fixed",
+                amount: 100,
+                frequency: "monthly",
+                isActive: true,
+                createdAt: now,
+                updatedAt: now,
+              },
+              clientId: "c",
+              clientTimestamp: now,
+            },
+          ],
+        });
+
+      expect(result.accepted).toEqual(["new-rule-1"]);
+    });
+
+    it("rejects a grantee inserting a rule into a non-shared budget", async () => {
+      const t = convexTest({ schema, modules });
+      const { userA, userB, categoryId, now } = await seedBudgetShare(t);
+      const otherBudgetId = await t.run(async (ctx) =>
+        ctx.db.insert("finance_budgets", {
+          userId: userA,
+          name: "No compartido",
+          createdAt: now,
+          updatedAt: now,
+        })
+      );
+
+      const result = await t
+        .withIdentity({ subject: userB })
+        .mutation(api.sync.index.applyChanges, {
+          changes: [
+            {
+              tableName: "finance_budget_rules",
+              recordId: "new-rule-1",
+              operation: "insert" as const,
+              payload: {
+                userId: userB,
+                categoryId,
+                budgetId: otherBudgetId,
+                pillar: "expense",
+                kind: "fixed",
+                amount: 100,
+                frequency: "monthly",
+                isActive: true,
+                createdAt: now,
+                updatedAt: now,
+              },
+              clientId: "c",
+              clientTimestamp: now,
+            },
+          ],
+        });
+
+      expect(result.accepted).toEqual([]);
+      expect(result.rejected).toEqual(["new-rule-1"]);
+    });
+  });
+
   // ── Regression test: 6 tables with Drizzle-only fields in payload ──
   // These tables have Local-first Drizzle fields (id, createdAt, updatedAt,
   // syncedAt, convexId) that are NOT in the Convex schema. The applyChanges
