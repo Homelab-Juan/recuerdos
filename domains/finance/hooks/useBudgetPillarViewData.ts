@@ -6,7 +6,7 @@ import { useBudgetTree } from './useBudgetTree';
 import { useLeafROverrides } from './useLeafROverrides';
 import { useRecurringStatus } from './useRecurringStatus';
 import { useTransactions } from './useTransactions';
-import { applyLeafROverride } from '../utils';
+import { scopedNode } from '../utils';
 import {
   getDrillInChildNodes as getBubbleDrillInChildNodes,
   getIncomeAnchorNode,
@@ -94,15 +94,22 @@ function applyRowOverrides(
   overrides: Record<PillarKind, Record<string, number>>,
 ): BudgetTreeNode[] {
   const pillarOverrides = overrides[pillar] ?? {};
-  return nodes.map((node) =>
-    applyLeafROverride(
-      node,
-      node.categoryId,
-      node.childIds.length > 0,
-      pillarOverrides,
-      "realized",
-    ),
-  );
+  return nodes.map((node) => {
+    // Scope P/R to the list's pillar via the engine's per-node
+    // `byPillar` so a mixed-pillar node (e.g. a parent with an
+    // income subcategory shown in the expense drill) displays only
+    // the side the user is browsing. Leaf R still uses the
+    // per-pillar override (the popup's own re-derivation); parent
+    // R uses the pillar-scoped engine aggregate.
+    const scoped = scopedNode(node, pillar);
+    return {
+      ...scoped,
+      realized:
+        node.childIds.length > 0
+          ? scoped.realized
+          : (pillarOverrides[node.categoryId] ?? scoped.realized),
+    };
+  });
 }
 
 /**
@@ -213,7 +220,11 @@ export function useBudgetPillarViewData(
       if (!tree) return null;
       const totalPlanned = tree.incomeCategoryIds.reduce((sum, catId) => {
         const node = tree.byCategoryId[catId];
-        return sum + (node?.planned ?? 0);
+        if (!node) return sum;
+        // Income-scoped planned: a mixed-pillar category (income rule
+        // + expense rule) contributes only its income side to the
+        // Ingresos anchor's P.
+        return sum + (node.byPillar?.income.planned ?? node.planned);
       }, 0);
       const totalRealized = pillarTotals.income;
       return getIncomeAnchorNode(tree, totalPlanned, totalRealized, name);
@@ -239,7 +250,7 @@ export function useBudgetPillarViewData(
         categoryIds,
       );
       return {
-        base,
+        base: base ? scopedNode(base, pillar) : undefined,
         children: applyRowOverrides(children, pillar, leafROverridesByPillar),
       };
     },
@@ -270,7 +281,10 @@ export function useBudgetPillarViewData(
       listPillar: PillarKind,
     ): RowAction => {
       const overrides = leafROverridesByPillar[listPillar] ?? {};
-      return getRowAction(node, role, listPillar, overrides);
+      // Scope P/R to the list's pillar so the popup header shows the
+      // matching side (a mixed-pillar parent's base row popup shows
+      // only the browsed pillar's aggregate).
+      return getRowAction(scopedNode(node, listPillar), role, listPillar, overrides);
     },
     [leafROverridesByPillar],
   );

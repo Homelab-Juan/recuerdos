@@ -427,6 +427,78 @@ describe('budgetEngineRepository: getBudgetTree with user export data (Comida re
   })
 })
 
+describe('budgetEngineRepository: per-node byPillar scoping (Calderón regression)', () => {
+  beforeEach(() => {
+    TABLES.clear()
+  })
+
+  it('keeps the signed cross-pillar sum but emits pillar-scoped planned/realized for a mixed parent', async () => {
+    // The user-reported bug: Calderon has an income rule (+450
+    // Alquiler) and an expense rule (-44.13 Comunidad) on its
+    // children. The old engine emitted a single signed net
+    // (450 − 44.13 = 405.87) for the outer/parent bubble and the
+    // pillar-list rows, so the expense context showed income too.
+    // The engine now emits `byPillar` per node alongside the
+    // unchanged signed `planned`/`realized`.
+    const userId = 'user-calderon-scoping'
+    const catCalderon = 'cat-calderon'
+    const catAlquiler = 'cat-alquiler'
+    const catComunidad = 'cat-comunidad'
+    const accountId = 'acct-calderon-checking'
+    const monthKey = '2026-07'
+
+    const { syncMeta, financeCategories, financeAccounts, financeBudgetRules, financeTransactions } = await import('@/lib/db/schema')
+    TABLES.set(syncMeta, [{ key: 'activeBudgetId', value: 'budget-calderon' }])
+
+    TABLES.set(financeCategories, [
+      { id: 1, userId, name: 'Calderon', convexId: catCalderon, parentId: null, parentIds: null, color: '#123456', icon: null, monthlyBudget: null, isSystem: null, createdAt: 100, updatedAt: 100, syncedAt: null },
+      { id: 2, userId, name: 'Alquiler', convexId: catAlquiler, parentId: catCalderon, parentIds: null, color: '#22C55E', icon: null, monthlyBudget: null, isSystem: null, createdAt: 100, updatedAt: 100, syncedAt: null },
+      { id: 3, userId, name: 'Comunidad', convexId: catComunidad, parentId: catCalderon, parentIds: null, color: '#EF4444', icon: null, monthlyBudget: null, isSystem: null, createdAt: 100, updatedAt: 100, syncedAt: null },
+    ])
+
+    TABLES.set(financeAccounts, [
+      { id: 1, userId, name: 'Checking', type: 'checking', currency: 'EUR', initialBalance: 0, currentBalance: 0, createdAt: 100, updatedAt: 100, convexId: accountId, parentAccountId: null, creditLimit: null, paymentDay: null, resetDay: null, installmentMonths: null, interestRate: null, closingTime: null, timezone: 'Europe/Madrid', syncedAt: null },
+    ])
+
+    TABLES.set(financeBudgetRules, [
+      { id: 'rule-alquiler', userId, categoryId: catAlquiler, budgetId: 'budget-calderon', pillar: 'income', kind: 'one_month', amount: 450, frequency: null, goalId: null, monthKey, monthOfYear: null, isActive: true, createdAt: 100, updatedAt: 100, syncedAt: null },
+      { id: 'rule-comunidad', userId, categoryId: catComunidad, budgetId: 'budget-calderon', pillar: 'expense', kind: 'one_month', amount: 44.13, frequency: null, goalId: null, monthKey, monthOfYear: null, isActive: true, createdAt: 100, updatedAt: 100, syncedAt: null },
+    ])
+
+    // Pending income/expense recurrings (not materialized by any tx)
+    // fold into realized — mirroring the user's 450 / 44.13 amounts.
+    const { financeRecurring } = await import('@/lib/db/schema')
+    TABLES.set(financeRecurring, [
+      { id: 1, userId, accountId, categoryId: catAlquiler, name: 'Alquiler', amount: 450, kind: 'income', frequency: 'monthly', dayOfMonth: 1, dayOfWeek: null, daysOfMonth: null, interval: null, monthOfYear: null, hour: 9, cycleStatus: null, cycleStartDayKey: null, cycleEndDayKey: null, closingTime: null, timezone: 'Europe/Madrid', cycleLocale: null, creditAccountId: null, budgetRuleId: 'rule-alquiler', loanId: null, activateFromDayKey: null, isActive: true, createdAt: 100, updatedAt: 100, syncedAt: null },
+      { id: 2, userId, accountId, categoryId: catComunidad, name: 'Comunidad', amount: 44.13, kind: 'expense', frequency: 'monthly', dayOfMonth: 1, dayOfWeek: null, daysOfMonth: null, interval: null, monthOfYear: null, hour: 9, cycleStatus: null, cycleStartDayKey: null, cycleEndDayKey: null, closingTime: null, timezone: 'Europe/Madrid', cycleLocale: null, creditAccountId: null, budgetRuleId: 'rule-comunidad', loanId: null, activateFromDayKey: null, isActive: true, createdAt: 100, updatedAt: 100, syncedAt: null },
+    ])
+
+    // No transactions — nothing else can leak into the aggregates.
+    TABLES.set(financeTransactions, [])
+
+    const { budgetEngineRepository } = await import('./budgetEngineRepository')
+    const tree = await budgetEngineRepository.getBudgetTree(userId, monthKey)
+
+    const calderon = tree.byCategoryId[catCalderon]
+    expect(calderon).toBeDefined()
+    // The signed cross-pillar sum is UNCHANGED (450 − 44.13).
+    expect(calderon.planned).toBeCloseTo(405.87, 5)
+    expect(calderon.realized).toBeCloseTo(405.87, 5)
+    // The pillar-scoped side is what the expense context should show.
+    expect(calderon.byPillar.income.planned).toBeCloseTo(450, 5)
+    expect(calderon.byPillar.income.realized).toBeCloseTo(450, 5)
+    expect(calderon.byPillar.expense.planned).toBeCloseTo(-44.13, 5)
+    expect(calderon.byPillar.expense.realized).toBeCloseTo(-44.13, 5)
+    expect(calderon.byPillar.savings.planned).toBe(0)
+    expect(calderon.byPillar.investment.planned).toBe(0)
+    // Flat child nodes carry their own scoped values.
+    const alquiler = tree.byCategoryId[catAlquiler]
+    expect(alquiler.byPillar.income.planned).toBeCloseTo(450, 5)
+    const comunidad = tree.byCategoryId[catComunidad]
+    expect(comunidad.byPillar.expense.planned).toBeCloseTo(-44.13, 5)
+  })
+})
+
 describe('budgetEngineRepository: split transaction expansion (local-first)', () => {
   beforeEach(() => {
     TABLES.clear()

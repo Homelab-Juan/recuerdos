@@ -111,21 +111,22 @@ export function PillarCardsView({ tree, pillarTotals, onPillarPress }: PillarCar
     for (const n of tree.nodes) {
       if (n.isContainer) continue;
       if (n.pillar === 'savings') {
-        byPillar.savings.planned += n.planned;
+        byPillar.savings.planned += n.byPillar?.savings.planned ?? n.planned;
         byPillar.savings.count += 1;
       } else if (n.pillar === 'investment') {
-        byPillar.investment.planned += n.planned;
+        byPillar.investment.planned += n.byPillar?.investment.planned ?? n.planned;
         byPillar.investment.count += 1;
       } else {
-        // Income/expense: add planned for each category that
-        // has items of that pillar (via the engine's category
-        // ID sets). A mixed-pillar category like alquiler
-        // contributes to BOTH income and expense planned.
+        // Income/expense: add the PILLAR-scoped planned for each
+        // category that has items of that pillar (via the engine's
+        // category ID sets). A mixed-pillar category like alquiler
+        // contributes its income planned to the income card and its
+        // expense planned to the expense card — never its signed net.
         if (tree.incomeCategoryIds.includes(n.categoryId)) {
-          byPillar.income.planned += n.planned;
+          byPillar.income.planned += n.byPillar?.income.planned ?? n.planned;
         }
         if (tree.expenseCategoryIds.includes(n.categoryId)) {
-          byPillar.expense.planned += n.planned;
+          byPillar.expense.planned += n.byPillar?.expense.planned ?? n.planned;
         }
       }
     }

@@ -359,10 +359,67 @@ describe('treeNodeToBubble', () => {
         childIds: ['a'],
         isContainer: false,
       },
+      undefined,
       { slot: 'investment' },
     );
     expect(result!.isPinned).toBe(true);
     expect(result!.pinnedSlot).toBe('investment');
+  });
+
+  it('scopes P/R to the requested pillar via byPillar (mixed-parent bug)', () => {
+    // Calderon: raw planned/realized are the SIGNED cross-pillar
+    // net (450 income − 44.13 expense = 405.87). With pillar
+    // 'expense' the bubble must show only the expense side.
+    const result = treeNodeToBubble(
+      {
+        categoryId: 'calderon',
+        parentId: undefined,
+        name: 'Calderon',
+        color: '#123456',
+        icon: undefined,
+        isLeaf: false,
+        pillar: 'expense',
+        planned: 405.87,
+        realized: 405.87,
+        childIds: ['alquiler', 'comunidad'],
+        isContainer: true,
+        byPillar: {
+          income: { planned: 450, realized: 450 },
+          expense: { planned: -44.13, realized: -44.13 },
+          savings: { planned: 0, realized: 0 },
+          investment: { planned: 0, realized: 0 },
+        },
+      },
+      'expense',
+    );
+    expect(result).not.toBeNull();
+    expect(result!.P).toBeCloseTo(-44.13, 5);
+    expect(result!.R).toBeCloseTo(-44.13, 5);
+    expect(result!.sizeAmount).toBeCloseTo(44.13, 5);
+  });
+
+  it('falls back to the raw signed P/R when byPillar is absent', () => {
+    // Test fixtures / synthetic nodes without `byPillar` keep the
+    // previous behavior (raw `planned`/`realized`).
+    const result = treeNodeToBubble(
+      {
+        categoryId: 'legacy',
+        parentId: undefined,
+        name: 'Legacy',
+        color: '#fff',
+        icon: undefined,
+        isLeaf: false,
+        pillar: 'expense',
+        planned: 405.87,
+        realized: 405.87,
+        childIds: ['a'],
+        isContainer: false,
+      },
+      'expense',
+    );
+    expect(result).not.toBeNull();
+    expect(result!.P).toBeCloseTo(405.87, 5);
+    expect(result!.R).toBeCloseTo(405.87, 5);
   });
 
   it('never places two bubbles that overlap (coche/casa collision bug)', () => {

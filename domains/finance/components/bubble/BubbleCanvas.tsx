@@ -195,7 +195,11 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
     const listPillar = getListPillar(path);
     const children = getDrillInChildNodes(active, listPillar);
     const rest = children
-      .map((n) => treeNodeToBubble(n))
+      // Scope P/R to the level's pillar: `getDrillInChildNodes`
+      // already filters which children surface, but a filtered-in
+      // child may itself be mixed-pillar (income + expense rules)
+      // and would otherwise show its income−expense net here.
+      .map((n) => treeNodeToBubble(n, listPillar))
       .filter((n): n is BubbleNode => n !== null)
       .sort((a, b) => b.P - a.P);
     return { pinned: [], rest };
@@ -231,7 +235,10 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
       // categories' planned values.
       const incomePlanned = tree.incomeCategoryIds.reduce((sum, catId) => {
         const node = tree.byCategoryId[catId];
-        return sum + (node?.planned ?? 0);
+        if (!node) return sum;
+        // Income-scoped planned: a mixed-pillar category (income rule
+        // + expense rule) contributes only its income side here.
+        return sum + (node.byPillar?.income.planned ?? node.planned);
       }, 0);
       return {
         name: ROOT_CENTER_NAME,
@@ -258,22 +265,28 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
     }
     // Real-node drill-in. For a leaf center, override the
     // engine's per-node R with the pillar-scoped total (same as
-    // the leaf popup header).
+    // the leaf popup header). P/R for an aggregate center are
+    // scoped to the level's pillar (`getListPillar`) so a
+    // mixed-pillar parent like "Calderon" shows its expense side
+    // when drilled from the expense root — not the income−expense
+    // net.
+    const listPillar = getListPillar(path);
+    const scoped = a.byPillar?.[listPillar];
     const aIsLeaf = a.childIds.length === 0;
     const aPillar = a.pillar ?? 'expense';
     const aR = aIsLeaf
-      ? (leafROverridesByPillar[aPillar]?.[a.categoryId] ?? a.realized)
-      : a.realized;
+      ? (leafROverridesByPillar[aPillar]?.[a.categoryId] ?? scoped?.realized ?? a.realized)
+      : (scoped?.realized ?? a.realized);
     return {
       name: a.name,
       color: a.color ?? '#7c9070',
-      P: a.planned,
+      P: scoped?.planned ?? a.planned,
       R: aR,
       // Use the pillar-filtered child count so the breadcrumb's
       // "N peers" matches the visible peer set for a mixed-pillar
       // parent (Calderon shows 1, not 2).
       childCount: tree
-        ? getDrillInChildNodes(tree.byCategoryId[a.categoryId] ?? a, getListPillar(path)).length
+        ? getDrillInChildNodes(tree.byCategoryId[a.categoryId] ?? a, listPillar).length
         : 0,
     };
   }, [tree, path, rootPeers, leafROverridesByPillar, pillarTotals, getDrillInChildNodes, getListPillar]);
@@ -440,14 +453,20 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
         // real descendants in the categories list.
         const a = path[path.length - 1];
         const isIngresosAnchor = a.categoryId === INGRESOS_ANCHOR_CATEGORY_ID;
+        // Scope the aggregate popup to the level's pillar so a
+        // mixed-pillar parent's center tap shows the matching side
+        // (and its `pillar` filter opens on the context, not the
+        // engine's iteration-order-dependent classification).
+        const listPillar = getListPillar(path);
+        const scopedA = a.byPillar?.[listPillar];
         setPopup({
           categoryId: a.categoryId,
           categoryName: a.name,
           color: a.color ?? '#7c9070',
-          realized: a.realized,
-          planned: a.planned,
+          realized: scopedA?.realized ?? a.realized,
+          planned: scopedA?.planned ?? a.planned,
           aggregate: true,
-          pillar: a.pillar,
+          pillar: listPillar,
           ...(isIngresosAnchor && tree
             ? { targetCategoryIds: tree.incomeCategoryIds }
             : {}),
@@ -498,10 +517,10 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
         // reachable via the Ingresos anchor.
         const nextLevelPeers = (() => {
           if (newChild) {
-            const newListPillar = getListPillar([...path, newChild]);
-            const children = getDrillInChildNodes(newChild, newListPillar);
+            const listPillar = getListPillar([...path, newChild]);
+            const children = getDrillInChildNodes(newChild, listPillar);
             return children
-              .map((n) => treeNodeToBubble(n))
+              .map((n) => treeNodeToBubble(n, listPillar))
               .filter((n): n is BubbleNode => n !== null)
               .sort((a, b) => b.P - a.P);
           }
@@ -513,11 +532,16 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
           pinned: [],
           rest: nextLevelPeers,
         });
+        // Scope the new center's P/R to the level's pillar (same as
+        // the settled-level `active` memo) so the transition doesn't
+        // flash a mixed-pillar parent's income−expense net.
+        const newListPillar = getListPillar([...path, newChild]);
+        const scopedNewChild = newChild.byPillar?.[newListPillar];
         const nextActive: ActiveNode = {
           name: newChild.name,
           color: newChild.color ?? '#7c9070',
-          P: newChild.planned,
-          R: newChild.realized,
+          P: scopedNewChild?.planned ?? newChild.planned,
+          R: scopedNewChild?.realized ?? newChild.realized,
           childCount: nextLevelPeers.length,
         };
         const nextBubbles: RenderedBubble[] = [

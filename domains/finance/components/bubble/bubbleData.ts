@@ -223,7 +223,10 @@ export function getRootLevelPeers(
     return hasDescendantInSet(n, tree, expenseSet);
   });
   const rest = expenseRootNodes
-    .map((n) => treeNodeToBubble(n))
+    // Scope P/R to the expense pillar so a mixed-pillar parent
+    // (e.g. "Calderon" with an income subcategory) shows only its
+    // expense side — the income stays inside the Ingresos anchor.
+    .map((n) => treeNodeToBubble(n, 'expense'))
     .filter((n): n is BubbleNode => n !== null)
     .map((n) =>
       applyLeafROverride(
@@ -314,7 +317,9 @@ export function getIncomeLevelPeers(
 ): BubbleNode[] {
   const incomeNodes = dataNodesInPillar(tree, 'income', tree.incomeCategoryIds);
   return incomeNodes
-    .map((n) => treeNodeToBubble(n))
+    // Scope P/R to the income pillar (a mixed-pillar category like
+    // "alquiler" shows only its income side here).
+    .map((n) => treeNodeToBubble(n, 'income'))
     .filter((n): n is BubbleNode => n !== null)
     .map((n) =>
       applyLeafROverride(

@@ -642,17 +642,29 @@ function applyOverflowRule(
  * budget (`P=0, R≠0`) is still sized to a visible bubble, while
  * `P` (the displayed "P:" label value) is the raw planned amount
  * (which can be 0).
+ *
+ * When `pillar` is given, P/R are taken from the node's
+ * pillar-scoped `byPillar` aggregate instead of the signed
+ * cross-pillar sum — so a mixed-pillar parent (e.g. "Calderon",
+ * an expense parent with an income subcategory) shows only the
+ * side the caller is browsing (the outer expense bubble shows
+ * 44.13, not the 405.87 income−expense net). The caller still
+ * applies the per-leaf R override afterwards where applicable.
  */
 export function treeNodeToBubble(
   node: BudgetTreeNode,
+  pillar?: 'income' | 'expense' | 'savings' | 'investment',
   isPinned?: { slot: 'investment' | 'savings' },
 ): BubbleNode | null {
+  const scoped = pillar ? node.byPillar?.[pillar] : undefined;
+  const planned = scoped ? scoped.planned : node.planned;
+  const realized = scoped ? scoped.realized : node.realized;
   // Skip empty containers (no planned, no realized, no children).
   // The canvas decides what to show for these at the navigation level
   // (they show as peers with a "no data" label, but the packer
   // doesn't include them in the size-sorted set).
   const hasNoActivity =
-    node.planned === 0 && node.realized === 0 && node.childIds.length === 0;
+    planned === 0 && realized === 0 && node.childIds.length === 0;
   if (hasNoActivity && !isPinned) {
     return null;
   }
@@ -664,12 +676,12 @@ export function treeNodeToBubble(
     // ratio formula falls back to NO_BUDGET_OVERFLOW_RATIO for
     // expense categories (P=0, R≠0), rendering a full overflow
     // fill; other categories with P=0 show no wave.
-    P: node.planned,
-    R: node.realized,
+    P: planned,
+    R: realized,
     // The size map uses `sizeAmount` (max of P and |R|, floored
     // at 1) so a budget-less category with expenses still has a
     // visible bubble.
-    sizeAmount: Math.max(node.planned, Math.abs(node.realized), 1),
+    sizeAmount: Math.max(planned, Math.abs(realized), 1),
     color: node.color ?? '#a89c89',
     hasChildren: node.childIds.length > 0,
     pillar: node.pillar,

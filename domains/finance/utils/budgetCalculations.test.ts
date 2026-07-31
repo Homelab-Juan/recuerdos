@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { applyLeafROverride, hasDescendantInSet } from './budgetCalculations';
+import { applyLeafROverride, hasDescendantInSet, scopedNode } from './budgetCalculations';
 
 // ── BubbleNode fixture ───────────────────────────────────────────────────
 type BubbleNode = {
@@ -40,6 +40,7 @@ type BudgetTreeNode = {
   realized: number;
   childIds: string[];
   isContainer: boolean;
+  byPillar?: Record<'income' | 'expense' | 'savings' | 'investment', { planned: number; realized: number }>;
 };
 
 function budgetTreeNode(
@@ -58,6 +59,7 @@ function budgetTreeNode(
     realized: args.realized ?? 0,
     childIds,
     isContainer: args.isContainer ?? false,
+    byPillar: args.byPillar,
   };
 }
 
@@ -233,6 +235,59 @@ describe('hasDescendantInSet', () => {
     });
     const tree = makeTreeWithNodes([a, b]);
     expect(hasDescendantInSet(a, tree, new Set(['x']))).toBe(false);
+  });
+});
+
+// ── scopedNode ─────────────────────────────────────────────────────────────
+
+describe('scopedNode', () => {
+  const byPillar = {
+    income: { planned: 450, realized: 450 },
+    expense: { planned: -44.13, realized: -44.13 },
+    savings: { planned: 0, realized: 0 },
+    investment: { planned: 0, realized: 0 },
+  };
+
+  it('rewrites planned/realized to the requested pillar (Calderon regression)', () => {
+    const node = budgetTreeNode({
+      categoryId: 'calderon',
+      planned: 405.87,
+      realized: 405.87,
+      byPillar,
+    });
+    const expense = scopedNode(node, 'expense');
+    expect(expense.planned).toBeCloseTo(-44.13, 5);
+    expect(expense.realized).toBeCloseTo(-44.13, 5);
+    const income = scopedNode(node, 'income');
+    expect(income.planned).toBeCloseTo(450, 5);
+    expect(income.realized).toBeCloseTo(450, 5);
+  });
+
+  it('returns a shallow copy that preserves the other fields', () => {
+    const node = budgetTreeNode({
+      categoryId: 'calderon',
+      planned: 405.87,
+      realized: 405.87,
+      childIds: ['alquiler', 'comunidad'],
+      isContainer: true,
+      byPillar,
+    });
+    const scoped = scopedNode(node, 'expense');
+    expect(scoped.categoryId).toBe('calderon');
+    expect(scoped.childIds).toEqual(['alquiler', 'comunidad']);
+    expect(scoped.isContainer).toBe(true);
+    expect(scoped).not.toBe(node);
+  });
+
+  it('falls back to the raw node when byPillar is absent', () => {
+    const node = budgetTreeNode({
+      categoryId: 'legacy',
+      planned: 405.87,
+      realized: 405.87,
+    });
+    const scoped = scopedNode(node, 'expense');
+    expect(scoped).toBe(node);
+    expect(scoped.planned).toBeCloseTo(405.87, 5);
   });
 });
 

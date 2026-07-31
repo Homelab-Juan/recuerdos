@@ -11,6 +11,11 @@ import { useActiveBudgetRow } from './useBudgets';
 // definition source for the frontend (mirrors the pattern used by
 // `usePillarBubbleView.ts`).
 
+export type PillarScopedAmounts = {
+  planned: number;
+  realized: number;
+};
+
 export type BudgetTreeNode = {
   categoryId: string;
   parentId: string | undefined;
@@ -24,6 +29,17 @@ export type BudgetTreeNode = {
   actualRealized?: number;
   childIds: string[];
   isContainer: boolean;
+  /**
+   * Pillar-scoped planned/realized aggregates over this node's
+   * descendants. `planned`/`realized` are the SIGNED cross-pillar
+   * sum; the view layers use `byPillar[listPillar]` so a
+   * mixed-pillar parent (e.g. an expense parent with an income
+   * subcategory) shows only the side the user is browsing.
+   *
+   * Optional so test fixtures and synthetic nodes (e.g. the
+   * Ingresos anchor) can omit it; the engine always emits it.
+   */
+  byPillar?: Record<'income' | 'expense' | 'savings' | 'investment', PillarScopedAmounts>;
 };
 
 export type BudgetTree = {

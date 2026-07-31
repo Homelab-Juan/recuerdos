@@ -42,6 +42,7 @@ function makeNode(args: {
   planned?: number;
   realized?: number;
   isContainer?: boolean;
+  byPillar?: BudgetTreeNode['byPillar'];
 }): BudgetTreeNode {
   return {
     categoryId: args.id,
@@ -55,6 +56,7 @@ function makeNode(args: {
     realized: args.realized ?? 0,
     childIds: args.childIds ?? [],
     isContainer: args.isContainer ?? false,
+    byPillar: args.byPillar,
   };
 }
 
@@ -197,12 +199,34 @@ function makeCalderonTree(): BudgetTree {
     name: 'Calderon',
     isContainer: true,
     childIds: ['hipotecaCuenca', 'alquilerCuenca'],
+    // Engine output (post-byPillar): `planned`/`realized` remain the
+    // SIGNED cross-pillar net (450 income − 210.92 expense = 239.08);
+    // `byPillar` carries each pillar's side so the view layers can
+    // scope a mixed-pillar parent to the browsed pillar.
+    planned: 239.08,
+    realized: 239.08,
+    byPillar: {
+      income: { planned: 450, realized: 450 },
+      expense: { planned: -210.92, realized: -210.92 },
+      savings: { planned: 0, realized: 0 },
+      investment: { planned: 0, realized: 0 },
+    },
   });
   const coche = makeNode({
     id: 'coche',
     name: 'Coche',
     isContainer: true,
     childIds: ['prestamoCoche'],
+    // Pure-expense parent: engine net == expense-scoped, so
+    // scoping leaves P/R unchanged.
+    planned: -232.11,
+    realized: -232.11,
+    byPillar: {
+      income: { planned: 0, realized: 0 },
+      expense: { planned: -232.11, realized: -232.11 },
+      savings: { planned: 0, realized: 0 },
+      investment: { planned: 0, realized: 0 },
+    },
   });
   const hipotecaCuenca = makeNode({
     id: 'hipotecaCuenca',
@@ -565,6 +589,24 @@ describe('getRootLevelPeers (Calderon mixed-pillar parent)', () => {
     // nominaJ is income-only — not in the expense root, reachable
     // via the Ingresos anchor's income drill.
     expect(ids).not.toContain('nominaJ');
+  });
+
+  it('scopes the outer bubble to the expense pillar (calderon shows -210.92, not the 239.08 income−expense net)', () => {
+    // The user-reported bug: the outer bubble showed P/R = 405.87
+    // (= 450 income − 44.13 expense) for Calderon because the engine
+    // emitted only the signed cross-pillar sum. In an expense-scoped
+    // context the outer bubble must show only the expense side.
+    const tree = makeCalderonTree();
+    const overrides = computeLeafROverridesByPillar(tree, EMPTY_TXS, EMPTY_RECURRING);
+    const { rest } = getRootLevelPeers(tree, overrides);
+    const calderon = rest.find((b) => b.id === 'calderon');
+    expect(calderon).toBeDefined();
+    expect(calderon?.P).toBeCloseTo(-210.92, 5);
+    expect(calderon?.R).toBeCloseTo(-210.92, 5);
+    // coche is a pure-expense parent — scoping leaves it unchanged.
+    const coche = rest.find((b) => b.id === 'coche');
+    expect(coche?.P).toBeCloseTo(-232.11, 5);
+    expect(coche?.R).toBeCloseTo(-232.11, 5);
   });
 });
 

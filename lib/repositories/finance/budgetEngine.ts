@@ -75,6 +75,11 @@ export type PillarBubbleView = {
   isEmpty: boolean
 }
 
+export type PillarScopedAmounts = {
+  planned: number
+  realized: number
+}
+
 export type BudgetTreeNode = {
   categoryId: string
   parentId: string | undefined
@@ -88,6 +93,12 @@ export type BudgetTreeNode = {
   actualRealized?: number
   childIds: string[]
   isContainer: boolean
+  /** Pillar-scoped planned/realized aggregates over this node's
+   *  descendants. `planned`/`realized` are the SIGNED cross-pillar
+   *  sum; the view layers use `byPillar[listPillar]` so a
+   *  mixed-pillar parent (e.g. an expense parent with an income
+   *  subcategory) shows only the side the user is browsing. */
+  byPillar: Record<FinancePillar, PillarScopedAmounts>
 }
 
 export type BudgetTree = {
@@ -106,6 +117,8 @@ export type BudgetYearGrid = {
   months: string[]
   byMonth: Record<string, BudgetTree>
 }
+
+const PILLARS: readonly FinancePillar[] = ['income', 'expense', 'savings', 'investment']
 
 // ── Goal math ────────────────────────────────────────────────────────────
 
@@ -886,6 +899,7 @@ export function buildTreeForMonth(
   }
 
   const realizedByCategory = new Map<string, number>()
+  const realizedByCategoryByPillar = new Map<string, Partial<Record<FinancePillar, number>>>()
   for (const tx of transactions) {
     if (!isBudgetedTransaction(tx)) continue
     if (!tx.categoryId) continue
@@ -895,6 +909,10 @@ export function buildTreeForMonth(
       tx.categoryId,
       (realizedByCategory.get(tx.categoryId) ?? 0) + signed,
     )
+    const pillar = tx.kind === 'income' ? 'income' : 'expense'
+    const byPillar = realizedByCategoryByPillar.get(tx.categoryId) ?? {}
+    byPillar[pillar] = (byPillar[pillar] ?? 0) + signed
+    realizedByCategoryByPillar.set(tx.categoryId, byPillar)
   }
 
   const recurringLinkedRuleIds = new Set<string>()
@@ -938,6 +956,7 @@ export function buildTreeForMonth(
   }
 
   const plannedByCategory = new Map<string, number>()
+  const plannedByCategoryByPillar = new Map<string, Partial<Record<FinancePillar, number>>>()
   for (const r of allRules) {
     if (!r.isActive) continue
     if (r.kind !== 'one_month' && overriddenPairs.has(`${r.categoryId}::${r.pillar}`)) {
@@ -958,6 +977,10 @@ export function buildTreeForMonth(
         r.categoryId as string,
         (plannedByCategory.get(r.categoryId as string) ?? 0) + planned * sign,
       )
+      const pillar = r.pillar as FinancePillar
+      const byPillar = plannedByCategoryByPillar.get(r.categoryId as string) ?? {}
+      byPillar[pillar] = (byPillar[pillar] ?? 0) + planned * sign
+      plannedByCategoryByPillar.set(r.categoryId as string, byPillar)
     }
   }
 
@@ -984,6 +1007,7 @@ export function buildTreeForMonth(
   }
 
   const pendingByCategory = new Map<string, number>()
+  const pendingByCategoryByPillar = new Map<string, Partial<Record<FinancePillar, number>>>()
   for (const r of allRecurrings) {
     if (!r.isActive) continue
     if (r.kind !== 'income' && r.kind !== 'expense') continue
@@ -994,6 +1018,10 @@ export function buildTreeForMonth(
       r.categoryId as string,
       (pendingByCategory.get(r.categoryId as string) ?? 0) + amount,
     )
+    const pillar = r.kind === 'income' ? 'income' : 'expense'
+    const byPillar = pendingByCategoryByPillar.get(r.categoryId as string) ?? {}
+    byPillar[pillar] = (byPillar[pillar] ?? 0) + amount
+    pendingByCategoryByPillar.set(r.categoryId as string, byPillar)
   }
 
   const childIdByParent = new Map<string, string[]>()
@@ -1027,12 +1055,33 @@ export function buildTreeForMonth(
     let realized = 0
     let actualRealized = 0
     let pillar: FinancePillar | undefined
+    const byPillar: Record<FinancePillar, PillarScopedAmounts> = {
+      income: { planned: 0, realized: 0 },
+      expense: { planned: 0, realized: 0 },
+      savings: { planned: 0, realized: 0 },
+      investment: { planned: 0, realized: 0 },
+    }
     for (const d of descendants) {
       planned += plannedByCategory.get(d) ?? 0
       actualRealized += realizedByCategory.get(d) ?? 0
       realized += realizedByCategory.get(d) ?? 0
       realized += pendingByCategory.get(d) ?? 0
       if (!pillar) pillar = pillarByCategory.get(d)
+      const plannedByPillar = plannedByCategoryByPillar.get(d)
+      if (plannedByPillar) {
+        for (const p of PILLARS) {
+          const amount = plannedByPillar[p]
+          if (amount) byPillar[p].planned += amount
+        }
+      }
+      const realizedByPillar = realizedByCategoryByPillar.get(d)
+      const pendingByPillar = pendingByCategoryByPillar.get(d)
+      for (const p of ['income', 'expense'] as const) {
+        const rAmount = realizedByPillar?.[p]
+        const pAmount = pendingByPillar?.[p]
+        if (rAmount) byPillar[p].realized += rAmount
+        if (pAmount) byPillar[p].realized += pAmount
+      }
     }
     const childIds = childIdByParent.get(cid) ?? []
     const ownPlanned = plannedByCategory.get(cid) ?? 0
@@ -1054,6 +1103,7 @@ export function buildTreeForMonth(
       actualRealized,
       childIds,
       isContainer: ownPlanned === 0 && ownRealized === 0,
+      byPillar,
     })
   }
 

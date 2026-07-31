@@ -38,6 +38,30 @@ export function applyLeafROverride<T extends object, K extends keyof T>(
 }
 
 /**
+ * Returns a shallow copy of `node` whose `planned`/`realized` are
+ * scoped to a single pillar (via the engine's per-node `byPillar`).
+ *
+ * The engine's raw `planned`/`realized` are the SIGNED cross-pillar
+ * sum over descendants, so a mixed-pillar parent (an expense parent
+ * with an income subcategory) would otherwise show the net in an
+ * expense-only context. The view layers call this with
+ * `byPillar[listPillar]` — the pillar the user is browsing — so an
+ * outer bubble, a drill-in row, or a popup shows only the matching
+ * side.
+ *
+ * Falls back to the raw node when `byPillar` is absent (e.g. test
+ * fixtures that predate the field).
+ */
+export function scopedNode(
+  node: BudgetTreeNode,
+  pillar: 'income' | 'expense' | 'savings' | 'investment',
+): BudgetTreeNode {
+  const scoped = node.byPillar?.[pillar];
+  if (!scoped) return node;
+  return { ...node, planned: scoped.planned, realized: scoped.realized };
+}
+
+/**
  * Walks `node`'s descendants via `childIds` and returns true if
  * `node` itself or any descendant's `categoryId` is in `set`.
  * Guarded against cycles by the visited set.
