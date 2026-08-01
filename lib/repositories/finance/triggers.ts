@@ -47,6 +47,23 @@ async function applyBalanceDelta(
 
 type BalanceDelta = { accountId: string; delta: number }
 
+export function computeRebuildBalanceDeltas(
+  transaction: {
+    accountId: string
+    toAccountId?: string
+    amount: number
+    kind: TransactionKind
+  },
+  accountType?: string,
+): BalanceDelta[] {
+  const delta = computeBalanceDelta(transaction.kind, transaction.amount, accountType)
+  const result: BalanceDelta[] = [{ accountId: transaction.accountId, delta }]
+  if (transaction.kind === 'transfer' && transaction.toAccountId) {
+    result.push({ accountId: transaction.toAccountId, delta: transaction.amount })
+  }
+  return result
+}
+
 export function computeBalanceDeltas(
   operation: TriggerOperation,
   transaction: Transaction,
@@ -479,9 +496,16 @@ export async function rebuildFinanceAccountBalances(db: DrizzleDb): Promise<void
   const movements = new Map<string, number>()
   for (const tx of txs) {
     const acctType = accountTypeMap.get(tx.accountId)
-    const delta = computeBalanceDelta(tx.kind as TransactionKind, tx.amount, acctType)
-    const current = movements.get(tx.accountId) ?? 0
-    movements.set(tx.accountId, current + delta)
+    const deltas = computeRebuildBalanceDeltas({
+      accountId: tx.accountId,
+      toAccountId: tx.toAccountId ?? undefined,
+      amount: tx.amount,
+      kind: tx.kind as TransactionKind,
+    }, acctType)
+    for (const { accountId, delta } of deltas) {
+      const current = movements.get(accountId) ?? 0
+      movements.set(accountId, current + delta)
+    }
   }
 
   const now = Date.now()

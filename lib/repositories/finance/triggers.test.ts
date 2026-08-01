@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeBalanceDeltas, accumulateDelta, emptyMonthDelta } from './triggers';
+import {
+  computeBalanceDeltas,
+  computeRebuildBalanceDeltas,
+  accumulateDelta,
+  emptyMonthDelta,
+} from './triggers';
 import type { Transaction } from '@/lib/types/finance';
 
 function makeTx(overrides: Partial<Transaction>): Transaction {
@@ -81,6 +86,22 @@ describe('computeBalanceDeltas', () => {
 
     const expenseDeltas = computeBalanceDeltas('insert', makeTx({ kind: 'expense', amount: 50 }));
     expect(expenseDeltas).toEqual([{ accountId: 'acc1', delta: -50 }]);
+  });
+});
+
+describe('computeRebuildBalanceDeltas', () => {
+  it('includes the destination credit when rebuilding a transfer', () => {
+    const deltas = computeRebuildBalanceDeltas({
+      accountId: 'acc1',
+      toAccountId: 'acc2',
+      amount: 1200,
+      kind: 'transfer',
+    });
+
+    expect(deltas).toEqual([
+      { accountId: 'acc1', delta: -1200 },
+      { accountId: 'acc2', delta: 1200 },
+    ]);
   });
 });
 
