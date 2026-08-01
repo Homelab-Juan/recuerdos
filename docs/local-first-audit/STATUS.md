@@ -129,3 +129,19 @@
   interactions are documented in `07-timing-multiuser-investigation.md`. No
   fixes have been applied for the cursor race, grantee-originated watermark
   fan-out, or sync-applied Convex cycle accumulation.
+
+## Phase A fixes
+
+- [x] **Finding #7 — cursor overlap and empty-pull retry (client-side)** —
+  `SyncEngine.pull()` in `lib/sync/SyncEngine.ts` now (1) queries every pull
+  from `effectiveSince = max(0, storedSince - 300_000)` (a fixed five-minute
+  overlap computed once per pull run), (2) retries an ordinary empty page once
+  with the exact same `since` and page cursor before processing it, and (3)
+  never advances `sync_meta.lastPulledAt` on an ordinary empty page (ciphertext
+  rewinds below `storedSince` still rewind, non-empty pages still advance).
+  Wire protocol and `PullResult` unchanged; no Convex file touched. Done; 5
+  regression tests added in `lib/sync/SyncEngine.cursor.test.ts` (4 fail on
+  pre-fix code; the ciphertext-rewind guard passes both ways), suite stable
+  (final flake-free run: 1453 passed, 11 failed — same 11 pre-existing). See
+  `08-phase-A-fixes.md`. Phase B (watermark fan-out) and Phase C (cycle
+  accumulation) remain not yet implemented.

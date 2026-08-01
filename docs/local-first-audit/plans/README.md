@@ -1,7 +1,7 @@
 # Remaining Sync Fix Plans
 
-These are implementation plans only. None of the three phases has been
-implemented yet.
+These are implementation plans. Phase A is implemented; Phases B and C are not
+yet implemented.
 
 ## Execution Order
 
@@ -15,7 +15,7 @@ then be validated against the already-improved notification and pull behavior.
 
 | Order | Plan | Scope | Status |
 |---|---|---|---|
-| A | [`phase-A-cursor-overlap-plan.md`](phase-A-cursor-overlap-plan.md) | Finding #7: five-minute overlap plus one same-cursor retry/no-advance for ordinary empty pulls | **not yet implemented** |
+| A | [`phase-A-cursor-overlap-plan.md`](phase-A-cursor-overlap-plan.md) | Finding #7: five-minute overlap plus one same-cursor retry/no-advance for ordinary empty pulls | **implemented — see [`08-phase-A-fixes.md`](../08-phase-A-fixes.md)** |
 | B | [`phase-B-watermark-fanout-plan.md`](phase-B-watermark-fanout-plan.md) | Finding #10: `finance_transactions` insert/update/delete fan-out only | **not yet implemented** |
 | C | [`phase-C-cycle-accumulation-plan.md`](phase-C-cycle-accumulation-plan.md) | Finding #12 case 2: sync-applied transaction inserts call Convex cycle helper | **not yet implemented** |
 

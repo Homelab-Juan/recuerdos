@@ -1,6 +1,6 @@
 # Phase A — Cursor Overlap and Empty-Pull Retry
 
-**Status: not yet implemented**
+**Status: implemented — see [08-phase-A-fixes.md](../08-phase-A-fixes.md)**
 
 ## Summary
 

@@ -64,6 +64,11 @@ const BATCH_SIZE = 50
 const RETRY_LIMIT = 3
 const RETRY_BACKOFF_MS = [1000, 5000, 30000]
 
+// Pull cursor overlap: query from up to five minutes before the stored
+// cursor so a write whose server timestamp lands just before the persisted
+// `lastPulledAt` is not skipped by the next `.gte("updatedAt", since)` query.
+const PULL_OVERLAP_MS = 300_000
+
 export class SyncEngine {
   private provider: SyncProvider
   private intervalId: ReturnType<typeof setInterval> | null = null
@@ -398,8 +403,12 @@ export class SyncEngine {
       .where(eq(syncMeta.key, 'lastPulledAt'))
       .get()
 
-    const since = meta ? parseInt(meta.value, 10) : 0
-    console.log('[sync-debug] pull: starting', { since })
+    const storedSince = meta ? parseInt(meta.value, 10) : 0
+    // Clamp the pull start to no more than PULL_OVERLAP_MS before the stored
+    // cursor. Computed once from the persisted cursor, then used for every
+    // page of this pull run. Never subtracted again per page.
+    const effectiveSince = Math.max(0, storedSince - PULL_OVERLAP_MS)
+    console.log('[sync-debug] pull: starting', { storedSince, effectiveSince })
 
     let cursor: string | null = null
     let hasMore = true
@@ -409,7 +418,20 @@ export class SyncEngine {
     while (hasMore) {
       let result: PullResult
       try {
-        result = await this.provider.pull(since, cursor ?? undefined)
+        result = await this.provider.pull(effectiveSince, cursor ?? undefined)
+        // A write can land after the first read snapshot but before response
+        // handling, making the page appear empty and causing the stored cursor
+        // to skip the write forever. When the provider reports an ordinary
+        // empty page (no decoded changes, timestamp not below the stored
+        // cursor), retry once with the exact same `effectiveSince` and page
+        // cursor so the write gets a chance to appear. Ciphertext rewinds
+        // (timestamp < storedSince) and non-empty pages are never retried.
+        if (
+          result.changes.length === 0 &&
+          result.timestamp >= storedSince
+        ) {
+          result = await this.provider.pull(effectiveSince, cursor ?? undefined)
+        }
       } catch (e) {
         console.error('[sync] pull failed:', e)
         throw e
@@ -434,15 +456,26 @@ export class SyncEngine {
         .where(eq(syncMeta.key, 'lastPulledAt'))
         .get()
 
-      if (existing) {
-        await db
-          .update(syncMeta)
-          .set({ value: String(result.timestamp) })
-          .where(eq(syncMeta.key, 'lastPulledAt'))
-      } else {
-        await db
-          .insert(syncMeta)
-          .values({ key: 'lastPulledAt', value: String(result.timestamp) })
+      // Ordinary empty pages must not advance the stored cursor: the overlap
+      // makes `effectiveSince` lower than the stored value, so advancing to a
+      // newer empty-page timestamp would skip a write that lands in the
+      // overlap window. Ciphertext rewinds (empty + timestamp < storedSince)
+      // must still persist the lower timestamp, and non-empty pages advance
+      // normally.
+      const isOrdinaryEmptyPage =
+        result.changes.length === 0 && result.timestamp >= storedSince
+
+      if (!isOrdinaryEmptyPage) {
+        if (existing) {
+          await db
+            .update(syncMeta)
+            .set({ value: String(result.timestamp) })
+            .where(eq(syncMeta.key, 'lastPulledAt'))
+        } else {
+          await db
+            .insert(syncMeta)
+            .values({ key: 'lastPulledAt', value: String(result.timestamp) })
+        }
       }
 
       this.onProgress?.({ pulled: totalPulled, stage: 'pulling' })
