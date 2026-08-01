@@ -314,7 +314,18 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
-              insertIdMap[recordId] = await ctx.db.insert("finance_accounts", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+              // Resolve parentAccountId from the same batch (client UUID → real
+              // Convex _id) so a sub-account created alongside its parent account
+              // points at the actual parent doc.
+              const realParentAccountId =
+                payload.parentAccountId && insertIdMap[payload.parentAccountId as string]
+                  ? insertIdMap[payload.parentAccountId as string]
+                  : payload.parentAccountId;
+              const patchedPayload = { ...payload } as Record<string, unknown>;
+              if (realParentAccountId !== payload.parentAccountId) {
+                patchedPayload.parentAccountId = realParentAccountId;
+              }
+              insertIdMap[recordId] = await ctx.db.insert("finance_accounts", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "finance_accounts",
@@ -374,7 +385,33 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
-              insertIdMap[recordId] = await ctx.db.insert("finance_categories", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+              // Resolve parent relationships from the same batch. `parentId` is a
+              // single id; `parentIds` is an array (every element is a candidate
+              // for a parent inserted earlier in this batch — remap each one).
+              const realParentId =
+                payload.parentId && insertIdMap[payload.parentId as string]
+                  ? insertIdMap[payload.parentId as string]
+                  : payload.parentId;
+              let parentIdsChanged = false;
+              const rawParentIds = payload.parentIds as string[] | undefined;
+              const realParentIds = Array.isArray(rawParentIds)
+                ? rawParentIds.map((pid) => {
+                    const mapped = insertIdMap[pid];
+                    if (mapped) {
+                      parentIdsChanged = true;
+                      return mapped;
+                    }
+                    return pid;
+                  })
+                : rawParentIds;
+              const patchedPayload = { ...payload } as Record<string, unknown>;
+              if (realParentId !== payload.parentId) {
+                patchedPayload.parentId = realParentId;
+              }
+              if (parentIdsChanged) {
+                patchedPayload.parentIds = realParentIds;
+              }
+              insertIdMap[recordId] = await ctx.db.insert("finance_categories", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "finance_categories",
