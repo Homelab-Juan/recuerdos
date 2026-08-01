@@ -97,3 +97,27 @@
   changed. Done; 4 regression tests added (`sync.sharedTruncation.test.ts`), 2
   fail on pre-fix code, suite stable. Full pagination remains a future
   product decision informed by the new logs.
+
+## Phase 2e fixes
+
+- [x] **Foreign-key remapping for the remaining Finding #4 tables (all except
+  loans)** — `applyChanges` now resolves, via `insertIdMap` within the same
+  batch (the Phase 2a loans pattern), every remaining FK in the Finding #4
+  inventory: fitness (`fitness_exercises.routineId`,
+  `fitness_calendar_assignments.routineId`, `fitness_workout_logs.exerciseId`,
+  `fitness_exercise_notes.exerciseId`), health (`health_events.trackerId` /
+  `parentEventId`, `health_tracker_items.trackerId` / `parentId`), and finance
+  (`finance_accounts.parentAccountId`, `finance_categories.parentId` +
+  per-element `parentIds`, `finance_loans.accountId` / `recurringId`,
+  `finance_recurring.accountId` / `categoryId` / `loanId` / `budgetRuleId` /
+  `creditAccountId`, `finance_budget_rules.categoryId` / `budgetId` / `goalId`
+  — with the `budgetId` inconsistency fixed so the **resolved** value is now
+  persisted, `finance_goals.categoryId`, `finance_split_items.transactionId` /
+  `categoryId` / `savingId`, `finance_notifications.loanId`,
+  `share_grants.resourceId`). `user_preferences.activeBudgetId` verified
+  already-correct (no code change, regression test added).
+  `finance_loans.counterpartyId` and `share_grants.ownerId`/`granteeId` are
+  auth user IDs and are deliberately not remapped. Done; 13 regression tests
+  added across 5 new files, suite stable (final flake-free run: 1448 passed,
+  11 failed — same 11 pre-existing). Same-batch only; cross-batch mapping
+  remains out of scope (see `06-phase2e-fixes.md`).
