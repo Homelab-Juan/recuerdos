@@ -13,6 +13,12 @@ import schema from "../schema";
 // updates this coverage test. A hardcoded copy would silently drift.
 import { TABLES } from "../sync/index";
 
+// Server-write-only tables (Finding #3 / Phase 2d Fix 1): a client push to
+// these must be REJECTED by applyChanges, not silently accepted. Keeping the
+// list here makes the two-phase assertion below explicit while still deriving
+// the loop from the source-of-truth `TABLES` export.
+const SERVER_WRITE_ONLY_TABLES = new Set(["finance_monthly_summaries", "sync_deletions"]);
+
 const modules = import.meta.glob([
   "../**/*.ts",
   "!../**/*.test.ts",
@@ -381,6 +387,7 @@ describe("watermark coverage", () => {
       const before = await getWatermark(t, userId);
       const payload = payloads[tableName];
       expect(payload).toBeDefined();
+      const recordId = `coverage-${tableName}-${now}`;
 
       const result = await t
         .withIdentity({ subject: userId })
@@ -388,7 +395,7 @@ describe("watermark coverage", () => {
           changes: [
             {
               tableName,
-              recordId: `coverage-${tableName}-${now}`,
+              recordId,
               operation: "insert" as const,
               payload,
               clientId: "coverage",
@@ -397,9 +404,27 @@ describe("watermark coverage", () => {
           ],
         });
 
-      expect(result.rejected).toEqual([]);
-      const after = await getWatermark(t, userId);
-      expect(after).toBeGreaterThan(before);
+      if (SERVER_WRITE_ONLY_TABLES.has(tableName)) {
+        // Finding #3 / Phase 2d Fix 1: these tables are computed/protocol-only,
+        // so a client push must be REJECTED — not accepted and never persisted.
+        expect(result.rejected).toEqual([recordId]);
+        expect(result.accepted).toEqual([]);
+        // Nothing may have been written to the target table.
+        const persisted = await t.run(async (ctx) => {
+          if (tableName === "sync_deletions") {
+            return ctx.db.query("sync_deletions").collect();
+          }
+          return ctx.db.query("finance_monthly_summaries").collect();
+        });
+        expect(persisted).toHaveLength(0);
+        // And the watermark must NOT advance for this specific change.
+        const after = await getWatermark(t, userId);
+        expect(after).toBe(before);
+      } else {
+        expect(result.rejected).toEqual([]);
+        const after = await getWatermark(t, userId);
+        expect(after).toBeGreaterThan(before);
+      }
     }
   });
 });

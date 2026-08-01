@@ -7,6 +7,7 @@ import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "./watermark";
 import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
 import { expandCategoryAncestors, loadSharedFinanceSnapshots } from "../finance/sharedAccess";
+import { warnIfTruncated } from "../shared/log";
 import { FINANCE_DOMAIN } from "../finance/access";
 import type { ScopeArgs } from "../finance/scope";
 
@@ -131,6 +132,26 @@ export const TABLES: TableName[] = [
   "sync_deletions",
 ];
 
+// Tables a client must never push through `applyChanges`.
+//
+// - `finance_monthly_summaries` is recomputed server-side from transactions
+//   (`convex/finance/summaryTrigger.ts`) and locally from SQLite triggers
+//   (`lib/repositories/finance/triggers.ts`). The switch below has no write case
+//   for it by design (comment: "client must NOT push"). Without this guard a push
+//   would fall through the switch and be reported accepted + bump the watermark
+//   while persisting nothing.
+// - `sync_deletions` is the server-only tombstone protocol table. Rows are
+//   written exclusively by `recordDeletion()` server-side; clients only ever PULL
+//   them and there is no local Drizzle table for them (`lib/sync/tableMap.ts`
+//   omits it). A client push has no valid target.
+//
+// Rejecting here (before the switch) turns a stray push into a loud rejection
+// instead of a silent false "accepted".
+const SERVER_WRITE_ONLY_TABLES = new Set<TableName>([
+  "finance_monthly_summaries",
+  "sync_deletions",
+]);
+
 const syncChangeValidator = v.object({
   tableName: v.string(),
   recordId: v.string(),
@@ -167,6 +188,15 @@ export const applyChanges = mutation({
       const { tableName, recordId, operation, payload } = change;
 
       if (!(tableName in TABLE_MAP)) {
+        rejected.push(recordId);
+        continue;
+      }
+
+      if (SERVER_WRITE_ONLY_TABLES.has(tableName as TableName)) {
+        console.log(
+          '[sync-mutation] rejected: client-write not allowed (server-write-only table)',
+          { tableName, recordId, operation, userId },
+        );
         rejected.push(recordId);
         continue;
       }
@@ -1736,6 +1766,12 @@ async function loadSharedFinanceEntities(
         .query("finance_transactions")
         .withIndex("by_account_day", (q) => q.eq("accountId", account._id))
         .take(MAX_ROWS);
+      warnIfTruncated({
+        limit: MAX_ROWS,
+        rowsLength: txs.length,
+        event: "sync_ownerCascadeTransactions_truncated",
+        context: { ownerId: userId, accountId: account._id },
+      });
 
       if (tableName === "finance_categories") {
         const catIds = new Set<Id<"finance_categories">>();

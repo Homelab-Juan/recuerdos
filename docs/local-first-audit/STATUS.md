@@ -2,13 +2,13 @@
 
 - [x] 1. Missing local `updatedAt` and legacy timestamp/watermark writes — **partial**
 - [x] 2. `finance_monthly_summaries` metadata/delete mismatch — **partial** (delete branch fixed in Phase 2c; tombstone no-op gap remains)
-- [x] 3. `finance_monthly_summaries` / `sync_deletions` no-op acceptance — **confirmed**
+- [x] 3. `finance_monthly_summaries` / `sync_deletions` no-op acceptance — **confirmed** (fixed in Phase 2d)
 - [x] 4. Foreign-key remapping coverage — **confirmed**
 - [x] 5. Missing local `convexId` on loan children — **confirmed**
 - [x] 6. `deletedAt` field mismatch — **partial** (pull-side handling confirmed harmless in Phase 2c; server soft-delete → local delete still open)
 - [x] 7. Pull cursor advancement race — **confirmed**
 - [x] 8. Shared loan/split child omission — **confirmed** (fixed in Phase 2c)
-- [x] 9. Shared-data `.take(300)` truncation — **confirmed**
+- [x] 9. Shared-data `.take(300)` truncation — **confirmed** (observability added in Phase 2d; pagination still open)
 - [x] 10. Watermark fan-out — **partial**
 - [x] 11. Tombstone collision — **confirmed**
 - [x] 12. Duplicate trigger paths and stale derived data — **confirmed**
@@ -75,3 +75,25 @@
   `deletedAt`-shaped field. 3 regression-guard tests added to lock in the
   silent-drop behavior. (Server soft-deletes are still not translated into
   local deletes — a data-visibility gap, not a stale-field-read bug.)
+
+## Phase 2d fixes
+
+- [x] **Fix 1 — No-op `applyChanges` cases for `finance_monthly_summaries` /
+  `sync_deletions` (Finding #3)** — a client push to either server-write-only
+  table used to fall through the switch, be reported **accepted**, and bump the
+  watermark while persisting nothing. `applyChanges` now rejects both via a
+  `SERVER_WRITE_ONLY_TABLES` guard (with a `[sync-mutation]` reason log) before
+  the switch. Pull paths are untouched. Done; 5 regression tests (4 new in
+  `sync.clientWriteReject.test.ts` + strengthened assertions in
+  `sync.watermarkCoverage.test.ts`), all fail on pre-fix code, suite stable.
+- [x] **Fix 2 — Shared-data truncation observability via `.take(N)` warnings
+  (Finding #9)** — every capped shared-snapshot read
+  (`convex/finance/sharedAccess.ts` ×7, `convex/sync/index.ts` owner cascade,
+  `convex/shared/sharing/grants.ts` ×4) now fires a
+  `LOG  [finance] *_truncated` `console.warn` when `.take(N)` returns exactly N
+  rows (the only signal Convex gives that the real dataset is larger). New
+  helper `convex/shared/log.ts` (`warnIfTruncated`), matching the existing
+  `LOG  [finance]` convention. Limits left unchanged; no caller-facing shape
+  changed. Done; 4 regression tests added (`sync.sharedTruncation.test.ts`), 2
+  fail on pre-fix code, suite stable. Full pagination remains a future
+  product decision informed by the new logs.

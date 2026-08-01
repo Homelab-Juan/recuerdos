@@ -77,6 +77,7 @@ import type * as migrations from "../migrations.js";
 import type * as publicIngestion from "../publicIngestion.js";
 import type * as shared_constants from "../shared/constants.js";
 import type * as shared_dateUtils from "../shared/dateUtils.js";
+import type * as shared_log from "../shared/log.js";
 import type * as shared_monthlyGoalResolver from "../shared/monthlyGoalResolver.js";
 import type * as shared_sharing_grants from "../shared/sharing/grants.js";
 import type * as shared_sharing_index from "../shared/sharing/index.js";
@@ -176,6 +177,7 @@ declare const fullApi: ApiFromModules<{
   publicIngestion: typeof publicIngestion;
   "shared/constants": typeof shared_constants;
   "shared/dateUtils": typeof shared_dateUtils;
+  "shared/log": typeof shared_log;
   "shared/monthlyGoalResolver": typeof shared_monthlyGoalResolver;
   "shared/sharing/grants": typeof shared_sharing_grants;
   "shared/sharing/index": typeof shared_sharing_index;

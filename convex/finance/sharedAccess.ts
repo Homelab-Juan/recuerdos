@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { listGrantsForGrantee } from "../shared/sharing/grants";
+import { warnIfTruncated } from "../shared/log";
 import { FINANCE_DOMAIN, type FinanceResourceType } from "./access";
 import type { ScopeArgs } from "./scope";
 
@@ -124,6 +125,12 @@ async function loadRulesAndGoalsForCategories(
         q.eq("userId", ownerId).eq("categoryId", categoryId),
       )
       .take(MAX_ROWS);
+    warnIfTruncated({
+      limit: MAX_ROWS,
+      rowsLength: rows.length,
+      event: "sharedAccess_budgetRules_truncated",
+      context: { ownerId, categoryId },
+    });
     for (const rule of rows) {
             if (seenRule.has(rule._id)) continue;
       seenRule.add(rule._id);
@@ -160,6 +167,12 @@ async function loadAllRulesAndGoalsForOwner(
     .withIndex("by_userId", (q) => q.eq("userId", ownerId),
     )
     .take(MAX_ROWS);
+  warnIfTruncated({
+    limit: MAX_ROWS,
+    rowsLength: allCategories.length,
+    event: "sharedAccess_ownerCategories_truncated",
+    context: { ownerId },
+  });
   const categoryIds = new Set(allCategories.map((c) => c._id));
   return loadRulesAndGoalsForCategories(ctx, ownerId, categoryIds);
 }
@@ -189,6 +202,28 @@ async function buildAccountSnapshot(
       .take(MAX_ROWS),
     loadAllRulesAndGoalsForOwner(ctx, account.userId),
   ]);
+
+  // Finding #9 / Phase 2d Fix 2: `.take(MAX_ROWS)` returns exactly MAX_ROWS
+  // rows when the real dataset is larger — silent truncation. Log counts so a
+  // grantee's incomplete shared snapshot is visible in production logs.
+  warnIfTruncated({
+    limit: MAX_ROWS,
+    rowsLength: txns.length,
+    event: "sharedAccess_accountTransactions_truncated",
+    context: { ownerId, accountId: account._id },
+  });
+  warnIfTruncated({
+    limit: MAX_ROWS,
+    rowsLength: loans.length,
+    event: "sharedAccess_accountLoans_truncated",
+    context: { ownerId, accountId: account._id },
+  });
+  warnIfTruncated({
+    limit: MAX_ROWS,
+    rowsLength: recurring.length,
+    event: "sharedAccess_accountRecurring_truncated",
+    context: { ownerId, accountId: account._id },
+  });
 
   const categoryIds = new Set<Id<"finance_categories">>();
   const storeIds = new Set<Id<"finance_stores">>();
@@ -240,6 +275,12 @@ async function loadCategoryWithDescendants(
     .withIndex("by_userId", (q) => q.eq("userId", category.userId),
     )
     .take(MAX_ROWS);
+  warnIfTruncated({
+    limit: MAX_ROWS,
+    rowsLength: all.length,
+    event: "sharedAccess_categoryTree_truncated",
+    context: { userId: category.userId, categoryId: category._id },
+  });
 
   const byId = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
   for (const cat of all) byId.set(cat._id, cat);
@@ -335,6 +376,12 @@ export async function loadSharedFinanceSnapshots(
         .query("finance_budget_rules")
         .withIndex("by_budget", (q) => q.eq("budgetId", budget._id))
         .take(MAX_ROWS);
+      warnIfTruncated({
+        limit: MAX_ROWS,
+        rowsLength: rules.length,
+        event: "sharedAccess_budgetGrantRules_truncated",
+        context: { ownerId: grant.ownerId, budgetId: budget._id },
+      });
       const activeRules = rules;
       const goals = await loadGoalsForRules(ctx, activeRules);
       const snapshot = emptySnapshot(grant.ownerId);
