@@ -737,8 +737,26 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
+              // Resolve trackerId (parent tracker) and parentEventId (same-table
+              // self-reference) from the same batch when their parents were
+              // inserted earlier in this applyChanges call.
+              const realTrackerId =
+                payload.trackerId && insertIdMap[payload.trackerId as string]
+                  ? insertIdMap[payload.trackerId as string]
+                  : payload.trackerId;
+              const realParentEventId =
+                payload.parentEventId && insertIdMap[payload.parentEventId as string]
+                  ? insertIdMap[payload.parentEventId as string]
+                  : payload.parentEventId;
+              const patchedPayload = { ...payload } as Record<string, unknown>;
+              if (realTrackerId !== payload.trackerId) {
+                patchedPayload.trackerId = realTrackerId;
+              }
+              if (realParentEventId !== payload.parentEventId) {
+                patchedPayload.parentEventId = realParentEventId;
+              }
               // createdAt/updatedAt are required by schema — keep them on insert
-              const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
+              const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = patchedPayload as Record<string, unknown>;
               insertIdMap[recordId] = await ctx.db.insert("health_events", { ...cleanPayload, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
@@ -777,8 +795,26 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
+              // Resolve trackerId (parent tracker) and parentId (same-table
+              // self-reference) from the same batch when their parents were
+              // inserted earlier in this applyChanges call.
+              const realTrackerId =
+                payload.trackerId && insertIdMap[payload.trackerId as string]
+                  ? insertIdMap[payload.trackerId as string]
+                  : payload.trackerId;
+              const realParentId =
+                payload.parentId && insertIdMap[payload.parentId as string]
+                  ? insertIdMap[payload.parentId as string]
+                  : payload.parentId;
+              const patchedPayload = { ...payload } as Record<string, unknown>;
+              if (realTrackerId !== payload.trackerId) {
+                patchedPayload.trackerId = realTrackerId;
+              }
+              if (realParentId !== payload.parentId) {
+                patchedPayload.parentId = realParentId;
+              }
               // createdAt/updatedAt are required by schema — keep them on insert
-              const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = payload as Record<string, unknown>;
+              const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...cleanPayload } = patchedPayload as Record<string, unknown>;
               insertIdMap[recordId] = await ctx.db.insert("health_tracker_items", { ...cleanPayload, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
