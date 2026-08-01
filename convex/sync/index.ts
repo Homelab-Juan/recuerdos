@@ -1345,7 +1345,16 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_goals", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+            // Resolve categoryId from the same batch (client UUID → real Convex _id).
+            const realCategoryId =
+              payload.categoryId && insertIdMap[payload.categoryId as string]
+                ? insertIdMap[payload.categoryId as string]
+                : payload.categoryId;
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            if (realCategoryId !== payload.categoryId) {
+              patchedPayload.categoryId = realCategoryId;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_goals", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_goals",
@@ -1419,7 +1428,25 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
+            // Resolve foreign-key IDs from the same batch: transactionId (the
+            // parent split transaction) plus the optional categoryId / savingId.
+            const realTransactionId =
+              payload.transactionId && insertIdMap[payload.transactionId as string]
+                ? insertIdMap[payload.transactionId as string]
+                : payload.transactionId;
+            const realCategoryId =
+              payload.categoryId && insertIdMap[payload.categoryId as string]
+                ? insertIdMap[payload.categoryId as string]
+                : payload.categoryId;
+            const realSavingId =
+              payload.savingId && insertIdMap[payload.savingId as string]
+                ? insertIdMap[payload.savingId as string]
+                : payload.savingId;
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            if (realTransactionId !== payload.transactionId) patchedPayload.transactionId = realTransactionId;
+            if (realCategoryId !== payload.categoryId) patchedPayload.categoryId = realCategoryId;
+            if (realSavingId !== payload.savingId) patchedPayload.savingId = realSavingId;
+            const { id: _dropId, convexId: _dropCid, createdAt: _dropCreated, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = patchedPayload as Record<string, unknown>;
             insertIdMap[recordId] = await ctx.db.insert("finance_split_items", { ...insertData, updatedAt: Date.now() } as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get("finance_split_items", recordId as Id<"finance_split_items">);
@@ -1445,7 +1472,17 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
+            // Resolve loanId from the same batch (client UUID → real Convex _id)
+            // so a notification pushed alongside its loan points at the loan doc.
+            const realLoanId =
+              payload.loanId && insertIdMap[payload.loanId as string]
+                ? insertIdMap[payload.loanId as string]
+                : payload.loanId;
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            if (realLoanId !== payload.loanId) {
+              patchedPayload.loanId = realLoanId;
+            }
+            const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = patchedPayload as Record<string, unknown>;
             insertIdMap[recordId] = await ctx.db.insert("finance_notifications", { ...insertData, updatedAt: Date.now() } as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get("finance_notifications", recordId as Id<"finance_notifications">);
@@ -1471,7 +1508,20 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, grantId: _dropGrantId, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = payload as Record<string, unknown>;
+            // ownerId / granteeId are auth user IDs — never client UUIDs, do NOT
+            // remap. resourceId, however, can reference a resource created
+            // earlier in the same batch (e.g. a brand-new account being shared);
+            // resolve it so the stored grant points at the real Convex _id
+            // instead of silently keeping the client UUID.
+            const realResourceId =
+              payload.resourceId && insertIdMap[payload.resourceId as string]
+                ? insertIdMap[payload.resourceId as string]
+                : payload.resourceId;
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            if (realResourceId !== payload.resourceId) {
+              patchedPayload.resourceId = realResourceId;
+            }
+            const { id: _dropId, convexId: _dropCid, syncedAt: _dropSynced, grantId: _dropGrantId, _id: _dropConvexId, _creationTime: _dropCreationTime, ...insertData } = patchedPayload as Record<string, unknown>;
             insertIdMap[recordId] = await ctx.db.insert("share_grants", { ...insertData, updatedAt: Date.now() } as any);
             if (payload.granteeId) {
               granteeWatermarkIds.add(payload.granteeId as string);
