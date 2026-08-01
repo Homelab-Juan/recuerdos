@@ -1373,7 +1373,7 @@ const TABLE_SYNC_STRATEGY: Record<TableName, SyncTableStrategy> = {
   fitness_workout_logs:       { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
   fitness_exercise_notes:     { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
   health_trackers:            { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
-  finance_split_items:        { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
+  finance_split_items:        { kind: "via_grants" },
   finance_notifications:      { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
   share_grants:               { kind: "owner_or_grantee", timeField: "updatedAt" },
 
@@ -1478,11 +1478,27 @@ async function loadUserTableChanges(
     .query("finance_loans")
     .withIndex("by_userId", (q: any) => q.eq("userId", userId))
     .collect();
+  // A grantee must also receive the children of loans that were shared to
+  // them. The loan ROOT rows reach grantees via loadSharedFinanceSnapshots
+  // (the same snapshot source sharedAccess.ts uses for the via_grants root
+  // tables) — enumerate those loans too so their rate periods / amortization
+  // events are pulled. Dedupe by loan _id so each parent is queried once.
+  const scopeArgs: ScopeArgs = { scope: "all" };
+  const sharedSnapshots = await loadSharedFinanceSnapshots(
+    ctx as QueryCtx,
+    userId,
+    scopeArgs,
+  );
+  const seenLoanIds = new Set<string>();
+  for (const loan of loans) seenLoanIds.add(loan._id);
+  for (const snapshot of sharedSnapshots) {
+    for (const loan of snapshot.loans) seenLoanIds.add(loan._id);
+  }
   const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
-  for (const loan of loans) {
+  for (const loanId of seenLoanIds) {
     const children = await ctx.db
       .query(table)
-      .withIndex(strategy.childIndex, (q: any) => q.eq("loanId", loan._id).gte(strategy.timeField, since))
+      .withIndex(strategy.childIndex, (q: any) => q.eq("loanId", loanId).gte(strategy.timeField, since))
       .collect();
     for (const child of children) {
       out.push(child);
@@ -1511,6 +1527,7 @@ async function loadOwnedFinanceRows(
     case "finance_budgets":
     case "finance_budget_rules":
     case "finance_goals":
+    case "finance_split_items":
       return await (ctx.db.query(table as any) as any)
         .withIndex("by_user_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
         .collect();
@@ -1591,6 +1608,54 @@ async function loadSharedFinanceEntities(
         .withIndex("by_accountId_updatedAt", (q) => q.eq("accountId", accountId).gte("updatedAt", since))
         .collect();
       out.push(...txs);
+    }
+    return out;
+  }
+
+  if (tableName === "finance_split_items") {
+    // Split items are owned by their parent transaction's owner, so a
+    // grantee's own `by_user_updatedAt` pull never sees them. Load the split
+    // items of transactions on accounts shared to this user instead (the same
+    // account-grant lookup the finance_transactions branch above uses), gated
+    // by each item's own updatedAt. Parents are gated by updatedAt too: every
+    // split-item write also bumps the parent (splits.ts applySplit patches the
+    // parent with updatedAt), so no changed item is missed.
+    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+    const accountIds: Id<"finance_accounts">[] = [];
+    for (const grant of grants) {
+      if (grant.resourceType !== "account") continue;
+      const account = await ctx.db.get(grant.resourceId as Id<"finance_accounts">);
+      if (account && account.userId === grant.ownerId) {
+        accountIds.push(account._id);
+      }
+    }
+    const parentIds: Id<"finance_transactions">[] = [];
+    const seenTx = new Set<string>();
+    for (const accountId of accountIds) {
+      const txs = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_accountId_updatedAt", (q) => q.eq("accountId", accountId).gte("updatedAt", since))
+        .collect();
+      for (const tx of txs) {
+        if (seenTx.has(tx._id)) continue;
+        seenTx.add(tx._id);
+        parentIds.push(tx._id);
+      }
+    }
+    // Same indexed per-parent lookup as splitExpansion.batchLoadSplitItems,
+    // parallelized over the parent set rather than one serial query per parent.
+    const itemsPerParent = await Promise.all(
+      parentIds.map((parentId) =>
+        ctx.db
+          .query("finance_split_items")
+          .withIndex("by_transaction_order", (q) => q.eq("transactionId", parentId))
+          .collect(),
+      ),
+    );
+    for (const items of itemsPerParent) {
+      for (const item of items) {
+        if (typeof item.updatedAt === "number" && item.updatedAt >= since) out.push(item);
+      }
     }
     return out;
   }

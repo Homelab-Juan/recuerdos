@@ -489,7 +489,29 @@ export class SyncEngine {
       // Handle delete operations first — hard deletes on the server must be
       // propagated as local deletes on every pulling device.
       if (change.operation === 'delete') {
-        await db.delete(table).where(eq((table as any).convexId, convexId))
+        if (change.tableName === 'finance_monthly_summaries') {
+          // This table is keyed locally by (userId, monthKey), not by convexId
+          // (no convex_id column exists — see lib/sync/tableMap.ts). Mirror the
+          // insert/update special case below: match on the payload's own key
+          // fields. A tombstone with an empty payload is skipped rather than
+          // producing an invalid `WHERE = ?` expression (the generic
+          // eq(table.convexId, ...) branch would render exactly that).
+          const deletePayload = change.payload as Record<string, unknown> | undefined
+          const uid = deletePayload?.userId as string | undefined
+          const mk = deletePayload?.monthKey as string | undefined
+          if (uid && mk) {
+            await db
+              .delete(table)
+              .where(
+                and(
+                  eq((table as any).userId, uid),
+                  eq((table as any).monthKey, mk),
+                ),
+              )
+          }
+        } else {
+          await db.delete(table).where(eq((table as any).convexId, convexId))
+        }
         continue
       }
 
