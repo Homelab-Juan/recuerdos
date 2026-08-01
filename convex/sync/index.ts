@@ -43,6 +43,12 @@ async function hasBudgetGrant(
  * Remember a deletion so other clients can be told to remove the same row.
  * We hard-delete the domain row but keep a small tombstone in sync_deletions.
  * Old tombstones can be garbage-collected once all devices have pulled them.
+ *
+ * Dedup is scoped to (tableName, recordId, userId): tombstone visibility is
+ * user-scoped (pull reads `by_user_deletedAt`), so two different users deleting
+ * the same record — e.g. a shared grant's owner and grantee on revocation —
+ * must each get their own tombstone row. Without the userId key the second
+ * call silently skipped its insert and one side kept a stale local row forever.
  */
 export async function recordDeletion(
   ctx: { db: any },
@@ -52,7 +58,7 @@ export async function recordDeletion(
 ): Promise<void> {
   const existing = await ctx.db
     .query("sync_deletions")
-    .withIndex("by_record", (q: any) => q.eq("tableName", tableName).eq("recordId", recordId))
+    .withIndex("by_record_user", (q: any) => q.eq("tableName", tableName).eq("recordId", recordId).eq("userId", userId))
     .first();
   if (existing) return;
   await ctx.db.insert("sync_deletions", {
@@ -855,7 +861,18 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_loan_rate_periods", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+            // Resolve foreign-key ID: if the loan was inserted earlier in this
+            // same batch, its client UUID is in insertIdMap — substitute the
+            // real Convex _id so the child row points at the actual loan doc.
+            const realLoanId =
+              payload.loanId && insertIdMap[payload.loanId as string]
+                ? insertIdMap[payload.loanId as string]
+                : payload.loanId;
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            if (realLoanId !== payload.loanId) {
+              patchedPayload.loanId = realLoanId;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_loan_rate_periods", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_loan_rate_periods",
@@ -892,7 +909,32 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_loan_amortization_events", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+            // Resolve foreign-key IDs for rows created in the same push batch:
+            // loanId (parent loan), plus principalTransactionId / feeTransactionId
+            // when the underlying transactions were also pushed this batch.
+            const realLoanId =
+              payload.loanId && insertIdMap[payload.loanId as string]
+                ? insertIdMap[payload.loanId as string]
+                : payload.loanId;
+            const realPrincipalTxId =
+              payload.principalTransactionId && insertIdMap[payload.principalTransactionId as string]
+                ? insertIdMap[payload.principalTransactionId as string]
+                : payload.principalTransactionId;
+            const realFeeTxId =
+              payload.feeTransactionId && insertIdMap[payload.feeTransactionId as string]
+                ? insertIdMap[payload.feeTransactionId as string]
+                : payload.feeTransactionId;
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            if (realLoanId !== payload.loanId) {
+              patchedPayload.loanId = realLoanId;
+            }
+            if (realPrincipalTxId !== payload.principalTransactionId) {
+              patchedPayload.principalTransactionId = realPrincipalTxId;
+            }
+            if (realFeeTxId !== payload.feeTransactionId) {
+              patchedPayload.feeTransactionId = realFeeTxId;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_loan_amortization_events", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_loan_amortization_events",

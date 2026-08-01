@@ -914,7 +914,8 @@ const schema = defineSchema({
     deletedAt: v.number(),
   })
     .index("by_user_deletedAt", ["userId", "deletedAt"])
-    .index("by_record", ["tableName", "recordId"]),
+    .index("by_record", ["tableName", "recordId"])
+    .index("by_record_user", ["tableName", "recordId", "userId"]),
 
   // ── Sync watermarks ───────────────────────────────────────────────────────
   // One small document per user that is bumped on every write to a synced

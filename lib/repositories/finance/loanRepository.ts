@@ -208,8 +208,10 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
       : {}),
   })
 
+  const ratePeriodId = generateId()
   await db.insert(financeLoanRatePeriods).values({
-    id: generateId(),
+    id: ratePeriodId,
+    convexId: ratePeriodId,
     userId: data.userId,
     loanId: recordId,
     startDate: data.startDate,
@@ -345,6 +347,7 @@ async function addRatePeriod(
 
   await db.insert(financeLoanRatePeriods).values({
     id: recordId,
+    convexId: recordId,
     userId: data.userId,
     loanId,
     startDate: data.startDate,
@@ -394,6 +397,7 @@ async function createAmortizationEvent(
 
   await db.insert(financeLoanAmortizationEvents).values({
     id: recordId,
+    convexId: recordId,
     userId: data.userId,
     loanId: data.loanId,
     dayKey: data.dayKey,
