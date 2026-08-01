@@ -27,7 +27,11 @@ export const createRoutine = mutation({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
     const userId = await requireAuth(ctx);
-    const id = await ctx.db.insert("fitness_routines", { userId, name });
+    const id = await ctx.db.insert("fitness_routines", {
+      userId,
+      name,
+      updatedAt: Date.now(),
+    });
     await bumpWatermark(ctx, userId);
     return id;
   },
@@ -38,7 +42,7 @@ export const renameRoutine = mutation({
   handler: async (ctx, { routineId, name }) => {
     const userId = await requireAuth(ctx);
     await requireRoutineOwner(ctx, routineId, userId);
-    await ctx.db.patch(routineId, { name });
+    await ctx.db.patch(routineId, { name, updatedAt: Date.now() });
     await bumpWatermark(ctx, userId);
   },
 });
@@ -56,7 +60,7 @@ export const deleteRoutine = mutation({
       .withIndex("by_routine", (q) => q.eq("routineId", routineId))
       .take(50);
     const now = Date.now();
-    for (const ex of exercises) await ctx.db.patch(ex._id, { deletedAt: now });
+    for (const ex of exercises) await ctx.db.patch(ex._id, { deletedAt: now, updatedAt: now });
 
     // Cascade: remove any calendar assignments pointing to this routine.
     const assignments = await ctx.db
@@ -123,6 +127,7 @@ export const addExercise = mutation({
       order,
       ...(trackSides !== undefined ? { trackSides } : {}),
       ...(notes !== undefined ? { notes } : {}),
+      updatedAt: Date.now(),
     });
     await bumpWatermark(ctx, userId);
     return id;
@@ -169,7 +174,7 @@ export const updateExercise = mutation({
       rawNotes !== undefined
         ? { notes: rawNotes === "" ? undefined : rawNotes }
         : {};
-    await ctx.db.patch(exerciseId, { ...rest, ...notesUpdate });
+    await ctx.db.patch(exerciseId, { ...rest, ...notesUpdate, updatedAt: Date.now() });
     await bumpWatermark(ctx, userId);
   },
 });
@@ -180,7 +185,7 @@ export const deleteExercise = mutation({
     const userId = await requireAuth(ctx);
     await requireExerciseOwner(ctx, exerciseId, userId);
     // Soft-delete to preserve historical workout logs that reference this exercise.
-    await ctx.db.patch(exerciseId, { deletedAt: Date.now() });
+    await ctx.db.patch(exerciseId, { deletedAt: Date.now(), updatedAt: Date.now() });
     await bumpWatermark(ctx, userId);
   },
 });
@@ -197,7 +202,7 @@ export const reorderExercises = mutation({
     }
     // All exercises validated — safe to patch.
     for (const { id, order } of exercises) {
-      await ctx.db.patch(id, { order });
+      await ctx.db.patch(id, { order, updatedAt: Date.now() });
     }
     await bumpWatermark(ctx, userId);
   },

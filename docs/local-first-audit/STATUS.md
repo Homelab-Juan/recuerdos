@@ -28,3 +28,23 @@
   `feeTransactionId`) on loan-child inserts through `insertIdMap` within the
   same batch. Done (partial scope: loans only); 2 regression tests added, suite
   stable.
+
+## Phase 2b fixes
+
+- [x] **Fix 1 — Legacy Convex writes missing server-side `updatedAt` (Finding
+  #1)** — every `ctx.db.insert`/`ctx.db.patch` on a synced table in
+  `convex/workout/routines.ts`, `calendar.ts`, `workoutLogs.ts`,
+  `convex/shared/trackerUtils.ts`, `convex/finance/splits.ts`, and
+  `convex/finance/loans.ts` now stamps `updatedAt` (schema field stays
+  optional). Also fixed `seedRateReviewNotifications` so a brand-new
+  notification adds its owner to `ownersToBump` (watermark now bumps on seed,
+  not just on overdue-flip). Done; 11 regression tests added, suite stable.
+- [x] **Fix 2 — Local credit-card cycle accumulation (Finding #12, case 1)** —
+  new local port of `applyTransactionToCreditCardCycle` in
+  `lib/repositories/finance/triggers.ts`
+  (`computeCycleAccumulationOps` + `applyTransactionToCreditCardCycles`),
+  wired into `applyTransactionTriggers`, so a local transaction write on a
+  credit account updates the local open-cycle amount on `finance_recurring`.
+  Non-credit accounts are untouched. Done; 16 regression tests added, suite
+  stable. (Case 2 — sync-applied writes not updating the Convex-side cycle
+  accumulation — remains open, see `03-phase2b-fixes.md`.)

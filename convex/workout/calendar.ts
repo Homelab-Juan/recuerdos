@@ -102,7 +102,7 @@ export const assignRoutine = mutation({
       .unique();
 
     if (existing) {
-      await ctx.db.patch(existing._id, { routineId });
+      await ctx.db.patch(existing._id, { routineId, updatedAt: Date.now() });
       await bumpWatermark(ctx, userId);
       return existing._id;
     }
@@ -110,6 +110,7 @@ export const assignRoutine = mutation({
       userId,
       dayKey,
       routineId,
+      updatedAt: Date.now(),
     });
     await bumpWatermark(ctx, userId);
     return id;

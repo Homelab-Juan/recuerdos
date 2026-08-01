@@ -649,6 +649,7 @@ export const createLoan = mutation({
       rate: args.initialRate,
       origin: "agreed",
       createdAt: now,
+      updatedAt: now,
     });
 
     // Compute the defer-activation day key when startsNextMonth is
@@ -1515,6 +1516,7 @@ export const applyRateReview = mutation({
       rate: args.newRate,
       origin: "review",
       createdAt: now,
+      updatedAt: now,
     });
     await ctx.db.patch(loan._id, {
       currentInstallment: newInstallment,
@@ -1541,7 +1543,7 @@ export const applyRateReview = mutation({
       .take(MAX_SCOPED_QUERY_ROWS);
     for (const n of openNotifs) {
       if (n.kind === "loan_rate_review" && !n.dismissedAt) {
-        await ctx.db.patch(n._id, { dismissedAt: now });
+        await ctx.db.patch(n._id, { dismissedAt: now, updatedAt: now });
       }
     }
 
@@ -1661,6 +1663,7 @@ export const recordAmortization = mutation({
       principalTransactionId: undefined,
       feeTransactionId: undefined,
       createdAt: now,
+      updatedAt: now,
     });
 
     // ── Principal leg ──────────────────────────────────────────────
@@ -1725,6 +1728,7 @@ export const recordAmortization = mutation({
     await ctx.db.patch(eventId, {
       principalTransactionId: principalTxId,
       ...(feeTxId ? { feeTransactionId: feeTxId } : {}),
+      updatedAt: now,
     });
 
     // Patch the loan: new remainingPrincipal, new installment.
@@ -1820,7 +1824,7 @@ export const dismissLoanNotification = mutation({
     const n = await ctx.db.get(args.notificationId);
     if (!n) throw new Error("Notificación no encontrada");
     if (n.userId !== userId) throw new ConvexError({ code: "not_found" });
-    await ctx.db.patch(n._id, { dismissedAt: Date.now() });
+    await ctx.db.patch(n._id, { dismissedAt: Date.now(), updatedAt: Date.now() });
     await bumpWatermark(ctx, userId);
     return { ok: true };
   },
@@ -1945,8 +1949,10 @@ export const seedRateReviewNotifications = internalMutation({
             loanId: loan._id,
             dayKey: loan.nextReviewDate,
             createdAt: Date.now(),
+            updatedAt: Date.now(),
           });
           seeded++;
+          ownersToBump.add(loan.userId);
         }
       } else if (daysUntil <= 0) {
         // Past due: flip the existing review row to overdue, or
@@ -1958,13 +1964,18 @@ export const seedRateReviewNotifications = internalMutation({
             loanId: loan._id,
             dayKey: loan.nextReviewDate,
             createdAt: Date.now(),
+            updatedAt: Date.now(),
           });
           seeded++;
+          ownersToBump.add(loan.userId);
         } else if (
           existing.kind === "loan_rate_review" &&
           !existing.dismissedAt
         ) {
-          await ctx.db.patch(existing._id, { kind: "loan_rate_overdue" });
+          await ctx.db.patch(existing._id, {
+            kind: "loan_rate_overdue",
+            updatedAt: Date.now(),
+          });
           flipped++;
           ownersToBump.add(loan.userId);
         }

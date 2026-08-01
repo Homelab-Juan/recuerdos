@@ -48,11 +48,19 @@ export const logSet = mutation({
       .first();
 
     if (existing) {
-      await ctx.db.patch(existing._id, { reps: args.reps, weight: args.weight });
+      await ctx.db.patch(existing._id, {
+        reps: args.reps,
+        weight: args.weight,
+        updatedAt: Date.now(),
+      });
       await bumpWatermark(ctx, userId);
       return existing._id;
     }
-    const logId = await ctx.db.insert("fitness_workout_logs", { userId, ...args });
+    const logId = await ctx.db.insert("fitness_workout_logs", {
+      userId,
+      ...args,
+      updatedAt: Date.now(),
+    });
     await bumpWatermark(ctx, userId);
     return logId;
   },
@@ -172,9 +180,15 @@ export const upsertExerciseNote = mutation({
       return;
     }
     if (existing) {
-      await ctx.db.patch(existing._id, { notes });
+      await ctx.db.patch(existing._id, { notes, updatedAt: Date.now() });
     } else {
-      await ctx.db.insert("fitness_exercise_notes", { userId, exerciseId, dayKey, notes });
+      await ctx.db.insert("fitness_exercise_notes", {
+        userId,
+        exerciseId,
+        dayKey,
+        notes,
+        updatedAt: Date.now(),
+      });
     }
     await bumpWatermark(ctx, userId);
   },

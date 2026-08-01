@@ -177,6 +177,7 @@ async function applySplit(
       categoryId: it.categoryId,
       ...(it.savingId ? { savingId: it.savingId } : {}),
       ...(it.note ? { note: it.note } : {}),
+      updatedAt: now,
     });
   }
   // Mark parent and clear its top-level categoryId so the parent does
@@ -263,6 +264,7 @@ export const createTransactionAndSplit = mutation({
         categoryId: it.categoryId,
         ...(it.savingId ? { savingId: it.savingId } : {}),
         ...(it.note ? { note: it.note } : {}),
+        updatedAt: now,
       });
     }
 

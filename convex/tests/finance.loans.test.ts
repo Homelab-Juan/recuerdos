@@ -1353,6 +1353,55 @@ describe("finance.loans: seedRateReviewNotifications", () => {
     expect(notifs2[0]._id).toBe(notifs1[0]._id);
   });
 
+  it("bumps the owner's watermark when seeding a brand-new notification", async () => {
+    // Phase 2b — Finding #1: `seedRateReviewNotifications` only added the
+    // owner to `ownersToBump` when an EXISTING notification changed kind.
+    // Newly seeded rows (upcoming review, or overdue with no prior row) got
+    // no watermark bump, so the reactive watch never fired and the pull
+    // waited for the 5-minute backstop. This pins the fix: seeding a fresh
+    // notification must advance the owner's watermark.
+    const t = convexTest({ schema, modules });
+    const { userId, accountId, categoryId } = await setupFull(t);
+
+    // Loan with an upcoming review inside the 30-day window. `createLoan`
+    // bumps the watermark itself, so we capture its ts as the baseline.
+    const future = new Date();
+    future.setUTCDate(future.getUTCDate() + 15);
+    const futureDayKey = future.toISOString().slice(0, 10);
+
+    const { id: loanId } = await createLoan(t, userId, {
+      accountId,
+      categoryId,
+      name: "UpcomingBump",
+      rateType: "variable",
+      principal: 10_000,
+      nextReviewDate: futureDayKey,
+    });
+
+    const before = await t.run((ctx) =>
+      ctx.db.query("sync_watermarks").withIndex("by_user", (q) => q.eq("userId", userId)).first());
+
+    await t.run(async (ctx) => {
+      await ctx.runMutation(internal.finance.loans.seedRateReviewNotifications, {});
+    });
+
+    // The new-notification seed must have bumped the owner's watermark
+    // (pre-fix: ts stayed identical, so this comparison failed).
+    const after = await t.run((ctx) =>
+      ctx.db.query("sync_watermarks").withIndex("by_user", (q) => q.eq("userId", userId)).first());
+    expect(after?.ts).toBeTypeOf("number");
+    expect(after!.ts).toBeGreaterThan(before!.ts);
+
+    const notifs = await t.run((ctx) =>
+      ctx.db.query("finance_notifications")
+        .withIndex("by_userId_loanId_dayKey", (q) =>
+          q.eq("userId", userId).eq("loanId", loanId),
+        )
+        .collect(),
+    );
+    expect(notifs).toHaveLength(1);
+  });
+
   it("flips a past-due loan_rate_review to loan_rate_overdue", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryId } = await setupFull(t);

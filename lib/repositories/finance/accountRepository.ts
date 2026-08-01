@@ -194,7 +194,7 @@ async function create(data: Omit<Account, 'createdAt' | 'updatedAt'>): Promise<W
       updatedAt: now,
     } as Transaction
 
-    await applyTransactionTriggers(db, 'insert', transaction)
+    await applyTransactionTriggers(db, 'insert', transaction, undefined, txId)
     await enqueueWrite({
       operation: 'insert',
       tableName: 'finance_transactions',
@@ -299,7 +299,7 @@ async function deleteAccount(id: string): Promise<WriteResult<Account>> {
     await db
       .delete(financeTransactions)
       .where(eq(financeTransactions.convexId, tx.convexId))
-    await applyTransactionTriggers(db, 'delete', txRecord, txRecord)
+    await applyTransactionTriggers(db, 'delete', txRecord, txRecord, tx.convexId ?? undefined)
     await enqueueWrite({
       operation: 'delete',
       tableName: 'finance_transactions',

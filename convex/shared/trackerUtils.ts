@@ -34,6 +34,7 @@ export async function ensureTracker(
       enabled,
       config,
       archivedAt: undefined,
+      updatedAt: Date.now(),
     });
     return existing._id;
   }
@@ -50,6 +51,7 @@ export async function ensureTracker(
     enabled,
     sortOrder: current.length,
     config,
+    updatedAt: Date.now(),
   });
 }
 
@@ -73,6 +75,7 @@ export async function ensureTrackerByType(
     config: initialConfig ?? {},
     lastEventAt: undefined,
     archivedAt: undefined,
+    updatedAt: now,
   });
 
   const tracker = await ctx.db.get(trackerId);
@@ -82,6 +85,7 @@ export async function ensureTrackerByType(
 
   await ctx.db.patch(trackerId, {
     config: { ...tracker.config, initializedAt: now },
+    updatedAt: now,
   });
 
   const patched = await ctx.db.get(trackerId);

@@ -183,7 +183,7 @@ async function create(data: Omit<Transaction, 'createdAt' | 'updatedAt'>): Promi
   })
 
   const transaction: Transaction = { ...data, createdAt: now, updatedAt: now }
-  await applyTransactionTriggers(db, 'insert', transaction)
+  await applyTransactionTriggers(db, 'insert', transaction, undefined, recordId)
   await enqueueWrite({
     operation: 'insert',
     tableName: 'finance_transactions',
@@ -219,7 +219,7 @@ async function update(
     .where(eq(financeTransactions.convexId, id))
 
   const newTransaction: Transaction = { ...previousTransaction, ...data, updatedAt: now }
-  await applyTransactionTriggers(db, 'update', newTransaction, previousTransaction)
+  await applyTransactionTriggers(db, 'update', newTransaction, previousTransaction, existing.convexId ?? String(existing.id))
   await enqueueWrite({
     operation: 'update',
     tableName: 'finance_transactions',
@@ -249,7 +249,7 @@ async function deleteTransaction(id: string): Promise<WriteResult<Transaction>> 
     .delete(financeTransactions)
     .where(eq(financeTransactions.convexId, id))
 
-  await applyTransactionTriggers(db, 'delete', previousTransaction, previousTransaction)
+  await applyTransactionTriggers(db, 'delete', previousTransaction, previousTransaction, existing.convexId ?? String(existing.id))
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_transactions',

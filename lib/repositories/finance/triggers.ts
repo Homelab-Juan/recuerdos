@@ -4,6 +4,7 @@ import {
   financeAccountBalances,
   financeAccounts,
   financeMonthlySummaries,
+  financeRecurring,
   financeTransactions,
 } from '@/lib/db/schema'
 import type { getDb } from '@/lib/db/driver'
@@ -569,7 +570,298 @@ export async function applyTransactionTriggers(
   operation: TriggerOperation,
   transaction: Transaction,
   previousTransaction?: Transaction,
+  txConvexId?: string,
 ): Promise<void> {
   await updateAccountBalance(db, operation, transaction, previousTransaction)
   await updateMonthlySummary(db, operation, transaction, previousTransaction)
+  await applyTransactionToCreditCardCycles(
+    db,
+    operation,
+    transaction,
+    previousTransaction,
+    txConvexId,
+  )
+}
+
+// ── Credit-card billing-cycle accumulation (Finding #12 case 1) ──────────────
+//
+// Local port of `convex/finance/cycleAccumulation.ts`
+// `applyTransactionToCreditCardCycle`. The Convex helper patches the credit
+// cycle's `amount` on `finance_recurring` when a transaction is written on a
+// credit account. Before this fix the local SQLite write path only updated
+// `finance_account_balances` and `finance_monthly_summaries`, leaving the
+// local open-cycle amount stale. The math below mirrors the Convex branches:
+//
+//   (a)  tx.dayKey inside the genuinely current open cycle  → patch the cycle
+//        amount in place (+/- sign * tx.amount).
+//   (b)  tx.dayKey inside a closed/reopened cycle (late tx) → patch the cycle
+//        amount, patch the auto-generated payment transaction (looked up by
+//        (recurringId=cycle.convexId, dayKey=cycleEndDayKey)) and adjust the
+//        credit-side balance; the cycle ends "closed" (the "reopened" transient
+//        is never observed).
+//   (b') tx.dayKey inside a pending_payment cycle (Phase D) → patch the cycle
+//        amount, defensively patch the payment tx if it exists.
+//   (c)  no known cycle contains the dayKey → flag the tx
+//        `cycleAttributionStatus = "unattributed"`.
+//
+// The local port differs from the Convex original in two deliberate ways:
+//   • `patch-cycle` for branch (b) emits the final status ("closed") directly
+//     instead of the reopened→closed two-step, because the intermediate state
+//     is never observable.
+//   • The `cycleAttributionStatus` flag is derived from the pre-write
+//     `previousTransaction` (the best local approximation of the Convex
+//     re-read of the current doc), and flag ops are skipped on delete (the row
+//     is already gone). A non-credit account or an account with no credit-card
+//     recurring rows produces no ops at all.
+
+type CreditCycleRow = {
+  id: number
+  convexId: string | null
+  amount: number
+  cycleStatus: string | null
+  cycleStartDayKey: string | null
+  cycleEndDayKey: string | null
+}
+
+type CyclePaymentTx = {
+  id: number
+  recurringId: string | null
+  dayKey: string | null
+  amount: number
+  creditCardPaymentCreditAccountId: string | null
+}
+
+export type CycleAccumulationOp =
+  | { type: 'patch-cycle'; cycleId: number; amount: number; cycleStatus?: string }
+  | { type: 'patch-tx-amount'; txId: number; amount: number }
+  | { type: 'patch-tx-flag'; txConvexId: string; cycleAttributionStatus: 'unattributed' | null }
+  | { type: 'adjust-credit-balance'; creditAccountId: string; delta: number }
+
+function isDayKeyInCycleRange(
+  dayKey: string,
+  start: string | null,
+  end: string | null,
+): boolean {
+  return start !== null && end !== null && dayKey >= start && dayKey < end
+}
+
+function findCyclePaymentTx(
+  paymentTxs: CyclePaymentTx[],
+  cycle: CreditCycleRow,
+): CyclePaymentTx | undefined {
+  return paymentTxs.find(
+    (p) =>
+      p.recurringId !== null &&
+      p.recurringId === cycle.convexId &&
+      p.dayKey === cycle.cycleEndDayKey,
+  )
+}
+
+/**
+ * Pure computation mirroring `applyTransactionToCreditCardCycle`. Given the
+ * account type, the credit account's cycle rows, and the auto-generated
+ * payment transactions for those cycles, returns the list of local DB
+ * operations that keep the cycle accumulation in sync. Returns `[]` for any
+ * non-credit account (regression guard: non-credit transactions must never
+ * touch billing-cycle fields).
+ */
+export function computeCycleAccumulationOps(
+  tx: Pick<
+    Transaction,
+    'accountId' | 'amount' | 'kind' | 'dayKey' | 'cycleAttributionStatus'
+  >,
+  accountType: string | undefined,
+  cycles: CreditCycleRow[],
+  paymentTxs: CyclePaymentTx[],
+  sign: 1 | -1,
+  txConvexId: string,
+): CycleAccumulationOp[] {
+  if (accountType !== 'credit') return []
+  if (tx.amount <= 0) return []
+
+  const currentFlag = tx.cycleAttributionStatus
+  const isCycleKind = tx.kind === 'expense' || tx.kind === 'initial_balance'
+
+  // ── Branch (a): genuinely current open cycle contains the dayKey ──────
+  const openCycle = cycles.find(
+    (c) =>
+      c.cycleStatus === 'open' &&
+      isDayKeyInCycleRange(tx.dayKey, c.cycleStartDayKey, c.cycleEndDayKey),
+  )
+  if (openCycle) {
+    if (!isCycleKind) return []
+    const ops: CycleAccumulationOp[] = [
+      { type: 'patch-cycle', cycleId: openCycle.id, amount: openCycle.amount + sign * tx.amount },
+    ]
+    if (currentFlag === 'unattributed') {
+      ops.push({ type: 'patch-tx-flag', txConvexId, cycleAttributionStatus: null })
+    }
+    return ops
+  }
+
+  if (!isCycleKind) return []
+
+  // ── Branch (b): closed/reopened cycle contains the dayKey (late tx) ──
+  const closedCycle = cycles.find(
+    (c) =>
+      (c.cycleStatus === 'closed' || c.cycleStatus === 'reopened') &&
+      isDayKeyInCycleRange(tx.dayKey, c.cycleStartDayKey, c.cycleEndDayKey),
+  )
+  if (closedCycle) {
+    const ops: CycleAccumulationOp[] = [
+      {
+        type: 'patch-cycle',
+        cycleId: closedCycle.id,
+        amount: closedCycle.amount + sign * tx.amount,
+        cycleStatus: 'closed',
+      },
+    ]
+    const paymentTx = findCyclePaymentTx(paymentTxs, closedCycle)
+    if (paymentTx) {
+      ops.push({ type: 'patch-tx-amount', txId: paymentTx.id, amount: paymentTx.amount + sign * tx.amount })
+      if (paymentTx.creditCardPaymentCreditAccountId) {
+        ops.push({
+          type: 'adjust-credit-balance',
+          creditAccountId: paymentTx.creditCardPaymentCreditAccountId,
+          delta: sign * tx.amount,
+        })
+      }
+    }
+    if (currentFlag === 'unattributed') {
+      ops.push({ type: 'patch-tx-flag', txConvexId, cycleAttributionStatus: null })
+    }
+    return ops
+  }
+
+  // ── Branch (b'): pending_payment cycle contains the dayKey (Phase D) ──
+  const pendingCycle = cycles.find(
+    (c) =>
+      c.cycleStatus === 'pending_payment' &&
+      isDayKeyInCycleRange(tx.dayKey, c.cycleStartDayKey, c.cycleEndDayKey),
+  )
+  if (pendingCycle) {
+    const ops: CycleAccumulationOp[] = [
+      { type: 'patch-cycle', cycleId: pendingCycle.id, amount: pendingCycle.amount + sign * tx.amount },
+    ]
+    const paymentTx = findCyclePaymentTx(paymentTxs, pendingCycle)
+    if (paymentTx) {
+      ops.push({ type: 'patch-tx-amount', txId: paymentTx.id, amount: paymentTx.amount + sign * tx.amount })
+      if (paymentTx.creditCardPaymentCreditAccountId) {
+        ops.push({
+          type: 'adjust-credit-balance',
+          creditAccountId: paymentTx.creditCardPaymentCreditAccountId,
+          delta: sign * tx.amount,
+        })
+      }
+    }
+    if (currentFlag === 'unattributed') {
+      ops.push({ type: 'patch-tx-flag', txConvexId, cycleAttributionStatus: null })
+    }
+    return ops
+  }
+
+  // ── Branch (c): no known cycle contains this dayKey ───────────────────
+  if (currentFlag !== 'unattributed') {
+    return [{ type: 'patch-tx-flag', txConvexId, cycleAttributionStatus: 'unattributed' }]
+  }
+  return []
+}
+
+async function applyCycleAccumulationOps(
+  db: DrizzleDb,
+  ops: CycleAccumulationOp[],
+): Promise<void> {
+  const now = Date.now()
+  for (const op of ops) {
+    if (op.type === 'patch-cycle') {
+      const set: Record<string, unknown> = { amount: op.amount, updatedAt: now }
+      if (op.cycleStatus !== undefined) set.cycleStatus = op.cycleStatus
+      await db
+        .update(financeRecurring)
+        .set(set as unknown as typeof financeRecurring.$inferInsert)
+        .where(eq(financeRecurring.id, op.cycleId))
+    } else if (op.type === 'patch-tx-amount') {
+      await db
+        .update(financeTransactions)
+        .set({ amount: op.amount, updatedAt: now } as unknown as typeof financeTransactions.$inferInsert)
+        .where(eq(financeTransactions.id, op.txId))
+    } else if (op.type === 'patch-tx-flag') {
+      await db
+        .update(financeTransactions)
+        .set({ cycleAttributionStatus: op.cycleAttributionStatus } as unknown as typeof financeTransactions.$inferInsert)
+        .where(eq(financeTransactions.convexId, op.txConvexId))
+    } else if (op.type === 'adjust-credit-balance') {
+      await applyBalanceDelta(db, op.creditAccountId, op.delta)
+    }
+  }
+}
+
+/**
+ * Replicate the Convex-side credit-cycle accumulation on the local SQLite
+ * write path. No-op for transactions whose account is not a credit account,
+ * for amounts <= 0, or when the credit account has no recurring/cycle rows.
+ */
+export async function applyTransactionToCreditCardCycles(
+  db: DrizzleDb,
+  operation: TriggerOperation,
+  transaction: Transaction,
+  previousTransaction: Transaction | undefined,
+  txConvexId?: string,
+): Promise<void> {
+  // The transactions that participate in a diff (update reverses the old
+  // state, then applies the new; delete reverses the old state).
+  const participants: Array<{ tx: Transaction; sign: 1 | -1 }> =
+    operation === 'insert'
+      ? [{ tx: transaction, sign: 1 }]
+      : operation === 'delete'
+        ? [{ tx: previousTransaction ?? transaction, sign: -1 }]
+        : [
+            { tx: previousTransaction ?? transaction, sign: -1 },
+            { tx: transaction, sign: 1 },
+          ]
+
+  const accountIds = [...new Set(participants.map((p) => p.tx.accountId))]
+  for (const accountId of accountIds) {
+    const account = await db
+      .select()
+      .from(financeAccounts)
+      .where(eq(financeAccounts.convexId, accountId))
+      .get()
+    if (!account || account.type !== 'credit') continue
+
+    const cycles = (await db
+      .select()
+      .from(financeRecurring)
+      .where(eq(financeRecurring.creditAccountId, accountId))
+      .all()) as unknown as CreditCycleRow[]
+    if (cycles.length === 0) continue
+
+    const cycleConvexIds = cycles
+      .map((c) => c.convexId)
+      .filter((id): id is string => id !== null)
+    let paymentTxs: CyclePaymentTx[] = []
+    if (cycleConvexIds.length > 0) {
+      paymentTxs = (await db
+        .select()
+        .from(financeTransactions)
+        .where(inArray(financeTransactions.recurringId, cycleConvexIds))
+        .all()) as unknown as CyclePaymentTx[]
+    }
+
+    for (const { tx, sign } of participants) {
+      if (tx.accountId !== accountId) continue
+      let ops = computeCycleAccumulationOps(tx, 'credit', cycles, paymentTxs, sign, txConvexId ?? tx.accountId)
+      // The tx row is gone on delete — flag ops would no-op anyway, drop them.
+      if (operation === 'delete') {
+        ops = ops.filter((op) => op.type !== 'patch-tx-flag')
+      }
+      // Without a local tx identifier we cannot target the right row for flag
+      // ops — drop them rather than risk patching a wrong (or nonexistent)
+      // finance_transactions row. The cycle amount math is unaffected.
+      if (!txConvexId) {
+        ops = ops.filter((op) => op.type !== 'patch-tx-flag')
+      }
+      await applyCycleAccumulationOps(db, ops)
+    }
+  }
 }
