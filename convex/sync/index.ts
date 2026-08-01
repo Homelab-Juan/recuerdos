@@ -446,15 +446,25 @@ export const applyChanges = mutation({
           }
           case "fitness_exercises": {
             if (operation === "insert") {
+              // Resolve routineId from the same batch (client UUID → real Convex
+              // _id) before the ownership lookup and the insert.
+              const realRoutineId =
+                payload.routineId && insertIdMap[payload.routineId as string]
+                  ? insertIdMap[payload.routineId as string]
+                  : payload.routineId;
               const routine = await ctx.db.get(
                 "fitness_routines",
-                payload.routineId as Id<"fitness_routines">,
+                realRoutineId as Id<"fitness_routines">,
               );
               if (!routine || routine.userId !== userId) {
                 rejected.push(recordId);
                 continue;
               }
-              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, userId: _dropUserId1, ...cleanPayload1 } = payload as Record<string, unknown>;
+              const patchedPayload = { ...payload } as Record<string, unknown>;
+              if (realRoutineId !== payload.routineId) {
+                patchedPayload.routineId = realRoutineId;
+              }
+              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, userId: _dropUserId1, ...cleanPayload1 } = patchedPayload as Record<string, unknown>;
               insertIdMap[recordId] = await ctx.db.insert("fitness_exercises", { ...cleanPayload1, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
@@ -505,7 +515,16 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
-              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = payload as Record<string, unknown>;
+              // Resolve routineId from the same batch (client UUID → real Convex _id).
+              const realRoutineId =
+                payload.routineId && insertIdMap[payload.routineId as string]
+                  ? insertIdMap[payload.routineId as string]
+                  : payload.routineId;
+              const patchedPayload = { ...payload } as Record<string, unknown>;
+              if (realRoutineId !== payload.routineId) {
+                patchedPayload.routineId = realRoutineId;
+              }
+              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = patchedPayload as Record<string, unknown>;
               insertIdMap[recordId] = await ctx.db.insert("fitness_calendar_assignments", { ...cleanPayload1, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
@@ -544,7 +563,16 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
-              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = payload as Record<string, unknown>;
+              // Resolve exerciseId from the same batch (client UUID → real Convex _id).
+              const realExerciseId =
+                payload.exerciseId && insertIdMap[payload.exerciseId as string]
+                  ? insertIdMap[payload.exerciseId as string]
+                  : payload.exerciseId;
+              const patchedPayload = { ...payload } as Record<string, unknown>;
+              if (realExerciseId !== payload.exerciseId) {
+                patchedPayload.exerciseId = realExerciseId;
+              }
+              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = patchedPayload as Record<string, unknown>;
               insertIdMap[recordId] = await ctx.db.insert("fitness_workout_logs", { ...cleanPayload1, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
@@ -583,7 +611,16 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
-              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = payload as Record<string, unknown>;
+              // Resolve exerciseId from the same batch (client UUID → real Convex _id).
+              const realExerciseId =
+                payload.exerciseId && insertIdMap[payload.exerciseId as string]
+                  ? insertIdMap[payload.exerciseId as string]
+                  : payload.exerciseId;
+              const patchedPayload = { ...payload } as Record<string, unknown>;
+              if (realExerciseId !== payload.exerciseId) {
+                patchedPayload.exerciseId = realExerciseId;
+              }
+              const { id: _dropId1, convexId: _dropCid1, createdAt: _dropCreated1, syncedAt: _dropSynced1, _id: _dropConvexId1, _creationTime: _dropCreationTime1, ...cleanPayload1 } = patchedPayload as Record<string, unknown>;
               insertIdMap[recordId] = await ctx.db.insert("fitness_exercise_notes", { ...cleanPayload1, updatedAt: Date.now() } as any);
             } else if (operation === "update") {
               const doc = await ctx.db.get(
