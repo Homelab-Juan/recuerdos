@@ -15,7 +15,7 @@ import { AccountFormModal, AccountScreenFab, ShareAccountModal } from '../compon
 import { useAccountForm, useFinanceAccountsData } from '../hooks';
 import type { FinanceAccountType } from '../types/finance.types';
 import { useMmkvOrder } from '../hooks/useMmkvOrder';
-import { formatFinanceAmount } from '../utils';
+import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
 
 type DashboardAccountRow = ReturnType<typeof useFinanceAccountsData>['accounts'][number];
 
@@ -87,7 +87,10 @@ function AccountRow({
         shared={isShared}
         density="compact"
         meta={meta}
-        headerValue={{ value: formatFinanceAmount(account.balance) }}
+        headerValue={{
+          value: formatFinanceSignedAmount(account.balance),
+          valueColor: account.balance < 0 ? 'danger' : undefined,
+        }}
         leading={<GripVertical size={18} color={colors.subtext} />}
         onPress={onPress}
         actions={[
