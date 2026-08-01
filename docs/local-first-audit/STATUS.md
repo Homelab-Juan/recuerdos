@@ -121,3 +121,11 @@
   added across 5 new files, suite stable (final flake-free run: 1448 passed,
   11 failed — same 11 pre-existing). Same-batch only; cross-batch mapping
   remains out of scope (see `06-phase2e-fixes.md`).
+
+## Timing & multi-user investigation
+
+- [x] **Investigation — Findings #7, #10, and #12 case 2** — detailed scenarios,
+  mitigation coverage, candidate strategies, risk assessment, and cross-finding
+  interactions are documented in `07-timing-multiuser-investigation.md`. No
+  fixes have been applied for the cursor race, grantee-originated watermark
+  fan-out, or sync-applied Convex cycle accumulation.
