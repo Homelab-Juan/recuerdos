@@ -927,7 +927,36 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_recurring", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+            // Resolve all foreign-key IDs created in the same push batch:
+            // accountId/categoryId (fresh account/category), and the optional
+            // loanId/budgetRuleId/creditAccountId links.
+            const realAccountId =
+              payload.accountId && insertIdMap[payload.accountId as string]
+                ? insertIdMap[payload.accountId as string]
+                : payload.accountId;
+            const realCategoryId =
+              payload.categoryId && insertIdMap[payload.categoryId as string]
+                ? insertIdMap[payload.categoryId as string]
+                : payload.categoryId;
+            const realLoanId =
+              payload.loanId && insertIdMap[payload.loanId as string]
+                ? insertIdMap[payload.loanId as string]
+                : payload.loanId;
+            const realBudgetRuleId =
+              payload.budgetRuleId && insertIdMap[payload.budgetRuleId as string]
+                ? insertIdMap[payload.budgetRuleId as string]
+                : payload.budgetRuleId;
+            const realCreditAccountId =
+              payload.creditAccountId && insertIdMap[payload.creditAccountId as string]
+                ? insertIdMap[payload.creditAccountId as string]
+                : payload.creditAccountId;
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            if (realAccountId !== payload.accountId) patchedPayload.accountId = realAccountId;
+            if (realCategoryId !== payload.categoryId) patchedPayload.categoryId = realCategoryId;
+            if (realLoanId !== payload.loanId) patchedPayload.loanId = realLoanId;
+            if (realBudgetRuleId !== payload.budgetRuleId) patchedPayload.budgetRuleId = realBudgetRuleId;
+            if (realCreditAccountId !== payload.creditAccountId) patchedPayload.creditAccountId = realCreditAccountId;
+            insertIdMap[recordId] = await ctx.db.insert("finance_recurring", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_recurring",
@@ -964,7 +993,26 @@ export const applyChanges = mutation({
               rejected.push(recordId);
               continue;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_loans", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+            // Resolve foreign-key IDs created in the same push batch. accountId
+            // points at a (possibly fresh) account; recurringId at a fresh
+            // recurring. counterpartyId is NOT remapped — it references a
+            // `users` doc (auth ID), never a client UUID.
+            const realAccountId =
+              payload.accountId && insertIdMap[payload.accountId as string]
+                ? insertIdMap[payload.accountId as string]
+                : payload.accountId;
+            const realRecurringId =
+              payload.recurringId && insertIdMap[payload.recurringId as string]
+                ? insertIdMap[payload.recurringId as string]
+                : payload.recurringId;
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            if (realAccountId !== payload.accountId) {
+              patchedPayload.accountId = realAccountId;
+            }
+            if (realRecurringId !== payload.recurringId) {
+              patchedPayload.recurringId = realRecurringId;
+            }
+            insertIdMap[recordId] = await ctx.db.insert("finance_loans", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_loans",
@@ -1170,11 +1218,21 @@ export const applyChanges = mutation({
             }
             // The caller may attach a rule to a budget they own OR that is
             // shared to them via a budget-root grant. Resolve fresh-batch
-            // UUIDs through insertIdMap before the ownership check.
+            // UUIDs through insertIdMap before both the ownership check AND the
+            // insert — the RESOLVED budgetId (plus categoryId / goalId) is what
+            // must be persisted, not the original client UUID.
             const realBudgetId =
               payload.budgetId && insertIdMap[payload.budgetId as string]
                 ? insertIdMap[payload.budgetId as string]
                 : payload.budgetId;
+            const realCategoryId =
+              payload.categoryId && insertIdMap[payload.categoryId as string]
+                ? insertIdMap[payload.categoryId as string]
+                : payload.categoryId;
+            const realGoalId =
+              payload.goalId && insertIdMap[payload.goalId as string]
+                ? insertIdMap[payload.goalId as string]
+                : payload.goalId;
             if (realBudgetId) {
               const budget = realBudgetId
                 ? await ctx.db.get("finance_budgets", realBudgetId as Id<"finance_budgets">)
@@ -1188,7 +1246,11 @@ export const applyChanges = mutation({
                 continue;
               }
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_budget_rules", cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            if (realBudgetId !== payload.budgetId) patchedPayload.budgetId = realBudgetId;
+            if (realCategoryId !== payload.categoryId) patchedPayload.categoryId = realCategoryId;
+            if (realGoalId !== payload.goalId) patchedPayload.goalId = realGoalId;
+            insertIdMap[recordId] = await ctx.db.insert("finance_budget_rules", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_budget_rules",
