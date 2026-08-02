@@ -6,6 +6,7 @@ import { action, internalQuery, mutation, type MutationCtx, type QueryCtx } from
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "./watermark";
 import { bumpWatermarksForResource } from "../finance/grants";
+import { applyTransactionToCreditCardCycle } from "../finance/cycleAccumulation";
 import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
 import { expandCategoryAncestors, loadSharedFinanceSnapshots } from "../finance/sharedAccess";
 import { warnIfTruncated } from "../shared/log";
@@ -278,6 +279,25 @@ export const applyChanges = mutation({
                 payloadKeys: Object.keys(payload as object),
               });
               insertIdMap[recordId] = await ctx.db.insert("finance_transactions", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
+              // Keep the server-side credit-card billing cycle accumulation in
+              // sync for accepted sync inserts (Finding #12 case 2). Reuses the
+              // existing Convex helper with sign +1, passing the actual Convex
+              // transaction ID from insertIdMap and the resolved account ID.
+              // Insert-only: update/delete diff parity is out of scope.
+              await applyTransactionToCreditCardCycle(
+                ctx,
+                {
+                  _id: insertIdMap[recordId] as Id<"finance_transactions">,
+                  accountId: realAccountId as Id<"finance_accounts">,
+                  amount: payload.amount as number,
+                  kind: payload.kind as "income" | "expense" | "transfer" | "initial_balance",
+                  dayKey: payload.dayKey as string,
+                  occurredAt: payload.occurredAt as number,
+                  userId: payload.userId as Id<"users">,
+                  cycleAttributionStatus: payload.cycleAttributionStatus as "unattributed" | undefined,
+                },
+                +1,
+              );
               await bumpWatermarksForResource(ctx, "account", account._id);
               if (account.userId !== userId) {
                 await bumpWatermark(ctx, account.userId);

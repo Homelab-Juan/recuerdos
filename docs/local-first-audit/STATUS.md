@@ -161,5 +161,23 @@
   caller bump and `share_grants` grantee loop are untouched. Done; 5 regression
   tests added in `convex/tests/sync.transactionWatermarkFanout.test.ts` (all 5
   fail on pre-fix code), suite stable (final flake-free run: 1458 passed, 11
-  failed — same 11 pre-existing). See `09-phase-B-fixes.md`. Phase C (cycle
-  accumulation) remains not yet implemented.
+  failed — same 11 pre-existing). See `09-phase-B-fixes.md`.
+
+## Phase C fixes
+
+- [x] **Finding #12, case 2 — sync-applied transaction inserts now update the
+  Convex billing cycle (server-side, insert-only)** — a `finance_transactions`
+  insert arriving through `applyChanges` was previously stored raw while the
+  server's `finance_recurring` cycle amount stayed stale. The insert branch now
+  calls the existing `applyTransactionToCreditCardCycle(ctx, tx, +1)` helper
+  immediately after `ctx.db.insert`, passing the actual Convex transaction ID
+  (`insertIdMap[recordId]`) and the resolved account ID (`realAccountId`,
+  including same-batch remapping) — never the client UUID. Strategy 12-A
+  insert-only: update/delete diff parity, server balance/summary triggers, and
+  historical cycle repair are explicitly deferred. No schema/migration/index
+  change; the update and delete branches and the `accepted`/watermark paths are
+  untouched. Done; 3 regression tests added in
+  `convex/tests/sync.transactionCycleAccumulation.test.ts` (positive tests 1
+  and 3 fail on pre-fix code for the intended reasons; guard 2 passes both
+  ways), suite stable (final flake-free run: 1461 passed, 11 failed — same 11
+  pre-existing). See `10-phase-C-fixes.md`.
