@@ -21,7 +21,7 @@ As of this writing, the **only** runtime `api.*` consumers left in the app are:
 | `CategoryTransactionsModal.tsx` | ~~`api['finance/categories'].listCategories`, `api["finance/recurring"].listRecurring`~~ — **migrated** (`18-ui-migration-components-1-2.md`) | — |
 | `EditableBudgetCell.tsx` | `api['finance/budgetRules'].listBudgetRules` (only via the optimistic-update cache store, not a hook) | `api['finance/budgetRules'].setBudgetForMonth` |
 | `BudgetSwitcher.tsx` | — (reads are already local via `useBudgets`/`useActiveBudgetRow`) | `api['finance/budgets'].syncBudgetWithRecurrings` |
-| `useCycleBoundaries.ts` | already local (`billingCycleRepository.listBoundaries`) | `api.finance.cycleBoundaryShift.shiftCycleEndDay` |
+| `useCycleBoundaries.ts` | already local (`billingCycleRepository.listBoundaries`) | ~~`api.finance.cycleBoundaryShift.shiftCycleEndDay`~~ — **migrated** (`19-ui-migration-component-3-cycle-boundaries.md`) |
 | `WorkoutDetailModal.tsx` | `api.workout.workouts.getWorkoutDetail` | `api.workout.workouts.updateWorkoutUserMetadata`, `api.workout.workouts.deleteWorkout` |
 
 No file imports `useQuery`/`useMutation`/`useAction` from `convex/react` except
@@ -419,7 +419,7 @@ gated workout modal.
 | --- | --- | --- | --- |
 | 1 | `FiltersSheet` (reads) — **done** (`18-ui-migration-components-1-2.md`) | small | `finance/accounts.listAccounts` |
 | 2 | `CategoryTransactionsModal` (reads) — **done** (`18-ui-migration-components-1-2.md`) | small | `finance/categories.listCategories` (last caller), `finance/recurring.listRecurring` (only caller) |
-| 3 | `useCycleBoundaries` (write) | medium | `finance/cycleBoundaryShift.shiftCycleEndDay` |
+| 3 | `useCycleBoundaries` (write) — **done** (`19-ui-migration-component-3-cycle-boundaries.md`) | medium | `finance/cycleBoundaryShift.shiftCycleEndDay` |
 | 4 | `EditableBudgetCell` (write) | medium | `finance/budgetRules.setBudgetForMonth`, `finance/budgetRules.listBudgetRules` (last live caller) |
 | 5 | `BudgetSwitcher` (write) | medium | `finance/budgets.syncBudgetWithRecurrings` |
 | 6 | `WorkoutDetailModal` (read+write) | small, **after product decision** | `workout/workouts.getWorkoutDetail` / `updateWorkoutUserMetadata` / `deleteWorkout` (if wired back) or the entire file (if deleted) |

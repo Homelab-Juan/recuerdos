@@ -302,3 +302,25 @@ explicitly and narrowly incomplete in exactly the areas above.
   errors (none new), lint/check-domains/check-sync clean. See
   `18-ui-migration-components-1-2.md`. Steps 3-5 (`useCycleBoundaries`,
   `EditableBudgetCell`, `BudgetSwitcher`) remain; step 6 was closed by plan 17.
+
+## UI migration — Component 3 (cycle-boundary shift write)
+
+- [x] **Priority 1 component step 3 migrated (step 3 of the 6-step order,
+  closed)** — the `useShiftCycleBoundary` write in `useCycleBoundaries.ts`
+  stopped calling `useConvexMutation(api.finance.cycleBoundaryShift.shiftCycleEndDay)`
+  and now calls the new `billingCycleRepository.shiftCycleEndDay(userId,
+  cycleId, deltaDays)` port (`lib/repositories/finance/billingCycleRepository.ts`),
+  which validates owner-only, shifts `cycleEndDayKey` ±1, adjusts the contiguous
+  next open cycle's start, recomputes the cycle `amount` (the Phase 2b
+  branch-(a) `sign * Σ amount` arithmetic) and patches `cycleAttributionStatus`
+  on the boundary-day transactions — three separate `enqueueWrite`s. The
+  `TransactionsScreen` call site dropped its now-unneeded `cycleId as any`
+  cast. `finance/cycleBoundaryShift.shiftCycleEndDay` now has **zero `api.*`
+  callers** in app code (verified via `rg`) and is reclassified
+  **safe-to-remove** in `12-dead-functions-inventory.md` (function not deleted —
+  dead-functions cleanup pass). Components 4-5 (`EditableBudgetCell`,
+  `BudgetSwitcher`) remain. Done; 19 new tests (9 repository + 6 hook contract
+  + 4 screen contract, all fail on pre-migration code, all pass after), suite
+  stable (1514 passed, 11 failed — same 11 pre-existing), tsc 44 pre-existing
+  errors (none new), lint/check-domains/check-sync clean. See
+  `19-ui-migration-component-3-cycle-boundaries.md`.

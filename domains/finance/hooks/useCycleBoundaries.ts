@@ -1,5 +1,4 @@
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api } from '@/lib/convex/queries';
+import { useCallback } from 'react';
 import { billingCycleRepository, type CycleBoundaryRow } from '@/lib/repositories/finance/billingCycleRepository';
 import { useCurrentUserId } from '@/lib/auth';
 import { useWriteCount } from '@/lib/repositories/writeCounter';
@@ -35,6 +34,12 @@ export function useCycleBoundaries(): CycleBoundaryState {
 }
 
 export function useShiftCycleBoundary() {
-  const shiftMutation = useConvexMutation(api.finance.cycleBoundaryShift.shiftCycleEndDay);
-  return shiftMutation;
+  const userId = useCurrentUserId();
+  return useCallback(
+    async (args: { cycleId: string; deltaDays: 1 | -1 }) => {
+      if (!userId) throw new Error('Not authenticated');
+      return billingCycleRepository.shiftCycleEndDay(userId, args.cycleId, args.deltaDays);
+    },
+    [userId],
+  );
 }

@@ -354,7 +354,7 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
     async (cycleId: string, deltaDays: 1 | -1) => {
       setIsShiftingBoundary(true);
       try {
-        await shiftCycleBoundary({ cycleId: cycleId as any, deltaDays });
+        await shiftCycleBoundary({ cycleId, deltaDays });
       } finally {
         setIsShiftingBoundary(false);
       }

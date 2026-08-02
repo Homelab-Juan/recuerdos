@@ -64,7 +64,6 @@ first-party callers today** and are therefore **keep**:
 | `finance/budgetRules.listBudgetRules` | `EditableBudgetCell.tsx:104,118,154` (optimistic cache) |
 | `finance/budgetRules.setBudgetForMonth` | `EditableBudgetCell.tsx:90` |
 | `finance/budgets.syncBudgetWithRecurrings` | `BudgetSwitcher.tsx:21` |
-| `finance/cycleBoundaryShift.shiftCycleEndDay` | `useCycleBoundaries.ts:38` → `TransactionsScreen.tsx:357` |
 | `users.viewer` | `lib/auth/useAuthState.ts:27`, `shared/hooks/useViewer.ts:5` |
 | `users.normalizeUserId` | `useSocialHub.ts:50` |
 | `users.getUsersPublicProfiles` | `useSocialHub.ts:65`, 4 share modals |
@@ -73,10 +72,11 @@ first-party callers today** and are therefore **keep**:
 | `social/friendships.listFriends` / `listPendingIncomingRequests` / `listPendingOutgoingRequests` | `useSocialHub.ts:46-48` + 4 share modals |
 | `social/friendRequests.sendFriendRequest` / `acceptFriendRequest` / `rejectFriendRequest` / `removeFriend` | `useSocialHub.ts:54-57` |
 
-Components 1 and 2 migrated (see `18-ui-migration-components-1-2.md`): their
-three rows were removed from this table and reclassified **safe-to-remove** in
-their sections below. Migrating the remaining components (3-5) would move the
-next five rows out of this list and make those functions dead too. (The
+Components 1, 2, and 3 migrated (see `18-ui-migration-components-1-2.md` and
+`19-ui-migration-component-3-cycle-boundaries.md`): their four rows were
+removed from this table and reclassified **safe-to-remove** in their sections
+below. Migrating the remaining components (4-5) would move the next three rows
+out of this list and make those functions dead too. (The
 `workout/workouts.*` row was removed when plan 17 reconnected
 `WorkoutDetailModal` onto `workoutRepository` — see the Workout section below.)
 
@@ -193,7 +193,7 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 
 | Function | Status | Reasoning |
 | --- | --- | --- |
-| `cycleBoundaryShift.shiftCycleEndDay` | **keep** | `useCycleBoundaries.ts:38` (until Component 5 migrates). |
+| `cycleBoundaryShift.shiftCycleEndDay` | **safe-to-remove** | **Moved here from `keep` by doc 19.** `useShiftCycleBoundary` now calls local `billingCycleRepository.shiftCycleEndDay` (`19-ui-migration-component-3-cycle-boundaries.md`); no `api.finance.cycleBoundaryShift` caller remains anywhere. The next dead-functions cleanup pass should delete the file. |
 | `listCycleBoundaries.listCycleBoundaries`, `billingCyclesQueries.listOpenBillingCycles` | **needs-decision** | No first-party callers (local `billingCycleRepository.listBoundaries`/`listOpen` used), but `listOpenBillingCycles` has 293 dev / prod calls in snapshot (path was `finance/billingCyclesQueries.listOpenBillingCycles`). |
 | `cycleClose.*`, `cycleOpen.*`, `autoRecurring.processRecurringDueDates` | **keep** | Cron + internal scheduler chain (`crons.ts:9,29`, `cycleOpen.ts:160`). |
 | `_deleteDuplicateRule.run` | **safe-to-remove** | Zero references anywhere; not in any barrel. |
