@@ -350,7 +350,8 @@ This does not establish a fitness-sharing gap because current finance grants are
 
 ### Assessment
 
-**Confirmed.** The shared snapshot code uses hard limits without continuation or a truncation marker.
+**Confirmed and fully resolved.** The shared snapshot code used hard limits
+without continuation or a truncation marker.
 
 `convex/finance/sharedAccess.ts:18` defines `MAX_ROWS = 300`. It is applied to account transactions, loans, recurring rows, owner categories, and budget rules at `:175-190`, `:234-242`, and `:153-164`. The sync-side owner cascade also defines `MAX_ROWS = 300` at `convex/sync/index.ts:1519` and uses `.take(300)` at `:1628-1632`.
 
@@ -372,10 +373,27 @@ Rows after the limit are silently absent from the grantee’s view. Because the 
 - `convex/sync/index.ts:1480-1495` merges owned and shared rows but cannot recover rows omitted by the snapshot loader.
 - `convex/sync/index.ts:1556-1661` filters snapshot rows by timestamp after the capped snapshot has already been constructed.
 
+### Resolution (Fix 23)
+
+**Fully resolved** in [`../fixes/23-shared-snapshot-pagination.md`](../fixes/23-shared-snapshot-pagination.md).
+Every capped read in `convex/finance/sharedAccess.ts` (7), the sync owner
+cascade and budget-delete detach in `convex/sync/index.ts` (2), and
+`convex/shared/sharing/grants.ts` (4) is replaced with Convex's built-in
+cursor-based `.paginate()` via the new `collectAllPaginated` helper
+(`convex/shared/paginate.ts`). `MAX_ROWS` / `MAX_GRANTS` and the Phase 2d
+`warnIfTruncated` call sites were removed (the helper remains as a
+defense-in-depth utility). Truncation is now impossible rather than logged.
+Regression tests seed 350 rows / 550 grants (above the old caps) and assert the
+full set is delivered across pages; the client pull loop (`SyncEngine.pull()`)
+is verified to drain every page. See the fix doc for the consistency-model note
+(snapshot-isolated reads per function invocation → no torn reads), the
+no-wire-protocol-change rationale, and validation results.
+
 ### Open Questions
 
-- Realistic row counts per shared resource are not available from the repository.
-- It is unclear whether product-level limits intentionally cap shared datasets, because no user-visible truncation indicator is present in these functions.
+- ~~Realistic row counts per shared resource are not available from the repository.~~
+- ~~It is unclear whether product-level limits intentionally cap shared datasets, because no user-visible truncation indicator is present in these functions.~~
+  Both are moot after Fix 23 — the limits no longer exist.
 
 ## 10. Watermark Fan-Out
 

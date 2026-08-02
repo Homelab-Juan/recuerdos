@@ -9,7 +9,7 @@ import { bumpWatermarksForResource } from "../finance/grants";
 import { applyTransactionToCreditCardCycle } from "../finance/cycleAccumulation";
 import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
 import { expandCategoryAncestors, loadSharedFinanceSnapshots } from "../finance/sharedAccess";
-import { warnIfTruncated } from "../shared/log";
+import { collectAllPaginated } from "../shared/paginate";
 import { FINANCE_DOMAIN } from "../finance/access";
 import type { ScopeArgs } from "../finance/scope";
 
@@ -1244,10 +1244,12 @@ export const applyChanges = mutation({
             }
             // Mirror legacy `archiveBudget`: detach the budget's rules so
             // they become invisible to the engine after the budget is gone.
-            const rules = await ctx.db
-              .query("finance_budget_rules")
-              .withIndex("by_budget", (q) => q.eq("budgetId", doc._id))
-              .take(300);
+            const rules = await collectAllPaginated<Doc<"finance_budget_rules">>(
+              ctx,
+              "finance_budget_rules",
+              "by_budget",
+              (q) => q.eq("budgetId", doc._id),
+            );
             for (const rule of rules) {
               await ctx.db.patch(rule._id, {
                 budgetId: undefined,
@@ -1878,8 +1880,6 @@ async function loadSharedFinanceEntities(
   tableName: TableName,
   since: number,
 ): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
-  const MAX_ROWS = 300;
-
   if (tableName === "finance_accounts") {
     const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
     const out: Doc<"finance_accounts">[] = [];
@@ -2035,16 +2035,12 @@ async function loadSharedFinanceEntities(
       const account = await ctx.db.get(grant.resourceId as Id<"finance_accounts">);
       if (!account || account.userId !== userId) continue;
 
-      const txs = await ctx.db
-        .query("finance_transactions")
-        .withIndex("by_account_day", (q) => q.eq("accountId", account._id))
-        .take(MAX_ROWS);
-      warnIfTruncated({
-        limit: MAX_ROWS,
-        rowsLength: txs.length,
-        event: "sync_ownerCascadeTransactions_truncated",
-        context: { ownerId: userId, accountId: account._id },
-      });
+      const txs = await collectAllPaginated<Doc<"finance_transactions">>(
+        ctx,
+        "finance_transactions",
+        "by_account_day",
+        (q) => q.eq("accountId", account._id),
+      );
 
       if (tableName === "finance_categories") {
         const catIds = new Set<Id<"finance_categories">>();

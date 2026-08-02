@@ -1,7 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { listGrantsForGrantee } from "../shared/sharing/grants";
-import { warnIfTruncated } from "../shared/log";
+import { collectAllPaginated } from "../shared/paginate";
 import { FINANCE_DOMAIN, type FinanceResourceType } from "./access";
 import type { ScopeArgs } from "./scope";
 
@@ -15,8 +15,6 @@ import type { ScopeArgs } from "./scope";
 // in the budget/dashboard aggregations. Snapshots only carry entity
 // docs (accounts, categories, stores, loans, recurring, budget rules,
 // goals, budgets) that other reads don't already surface.
-
-const MAX_ROWS = 300;
 
 export type SharedFinanceSnapshot = {
   ownerId: Id<"users">;
@@ -119,20 +117,14 @@ async function loadRulesAndGoalsForCategories(
   const rules: Doc<"finance_budget_rules">[] = [];
   const seenRule = new Set<string>();
   for (const categoryId of new Set(categoryIds)) {
-    const rows = await ctx.db
-      .query("finance_budget_rules")
-      .withIndex("by_user_category", (q) =>
-        q.eq("userId", ownerId).eq("categoryId", categoryId),
-      )
-      .take(MAX_ROWS);
-    warnIfTruncated({
-      limit: MAX_ROWS,
-      rowsLength: rows.length,
-      event: "sharedAccess_budgetRules_truncated",
-      context: { ownerId, categoryId },
-    });
+    const rows = await collectAllPaginated<Doc<"finance_budget_rules">>(
+      ctx,
+      "finance_budget_rules",
+      "by_user_category",
+      (q) => q.eq("userId", ownerId).eq("categoryId", categoryId),
+    );
     for (const rule of rows) {
-            if (seenRule.has(rule._id)) continue;
+      if (seenRule.has(rule._id)) continue;
       seenRule.add(rule._id);
       rules.push(rule);
     }
@@ -162,17 +154,12 @@ async function loadAllRulesAndGoalsForOwner(
   ctx: QueryCtx,
   ownerId: Id<"users">,
 ): Promise<{ budgetRules: Doc<"finance_budget_rules">[]; goals: Doc<"finance_goals">[] }> {
-  const allCategories = await ctx.db
-    .query("finance_categories")
-    .withIndex("by_userId", (q) => q.eq("userId", ownerId),
-    )
-    .take(MAX_ROWS);
-  warnIfTruncated({
-    limit: MAX_ROWS,
-    rowsLength: allCategories.length,
-    event: "sharedAccess_ownerCategories_truncated",
-    context: { ownerId },
-  });
+  const allCategories = await collectAllPaginated<Doc<"finance_categories">>(
+    ctx,
+    "finance_categories",
+    "by_userId",
+    (q) => q.eq("userId", ownerId),
+  );
   const categoryIds = new Set(allCategories.map((c) => c._id));
   return loadRulesAndGoalsForCategories(ctx, ownerId, categoryIds);
 }
@@ -186,44 +173,26 @@ async function buildAccountSnapshot(
   snapshot.account = account;
 
   const [txns, loans, recurring, { budgetRules, goals }] = await Promise.all([
-    ctx.db
-      .query("finance_transactions")
-      .withIndex("by_account_day", (q) => q.eq("accountId", account._id))
-      .take(MAX_ROWS),
-    ctx.db
-      .query("finance_loans")
-      .withIndex("by_accountId", (q) => q.eq("accountId", account._id))
-      .take(MAX_ROWS),
-    ctx.db
-      .query("finance_recurring")
-      .withIndex("by_userId_accountId", (q) =>
-        q.eq("userId", account.userId).eq("accountId", account._id),
-      )
-      .take(MAX_ROWS),
+    collectAllPaginated<Doc<"finance_transactions">>(
+      ctx,
+      "finance_transactions",
+      "by_account_day",
+      (q) => q.eq("accountId", account._id),
+    ),
+    collectAllPaginated<Doc<"finance_loans">>(
+      ctx,
+      "finance_loans",
+      "by_accountId",
+      (q) => q.eq("accountId", account._id),
+    ),
+    collectAllPaginated<Doc<"finance_recurring">>(
+      ctx,
+      "finance_recurring",
+      "by_userId_accountId",
+      (q) => q.eq("userId", account.userId).eq("accountId", account._id),
+    ),
     loadAllRulesAndGoalsForOwner(ctx, account.userId),
   ]);
-
-  // Finding #9 / Phase 2d Fix 2: `.take(MAX_ROWS)` returns exactly MAX_ROWS
-  // rows when the real dataset is larger — silent truncation. Log counts so a
-  // grantee's incomplete shared snapshot is visible in production logs.
-  warnIfTruncated({
-    limit: MAX_ROWS,
-    rowsLength: txns.length,
-    event: "sharedAccess_accountTransactions_truncated",
-    context: { ownerId, accountId: account._id },
-  });
-  warnIfTruncated({
-    limit: MAX_ROWS,
-    rowsLength: loans.length,
-    event: "sharedAccess_accountLoans_truncated",
-    context: { ownerId, accountId: account._id },
-  });
-  warnIfTruncated({
-    limit: MAX_ROWS,
-    rowsLength: recurring.length,
-    event: "sharedAccess_accountRecurring_truncated",
-    context: { ownerId, accountId: account._id },
-  });
 
   const categoryIds = new Set<Id<"finance_categories">>();
   const storeIds = new Set<Id<"finance_stores">>();
@@ -270,17 +239,12 @@ async function loadCategoryWithDescendants(
   ctx: QueryCtx,
   category: Doc<"finance_categories">,
 ): Promise<Doc<"finance_categories">[]> {
-  const all = await ctx.db
-    .query("finance_categories")
-    .withIndex("by_userId", (q) => q.eq("userId", category.userId),
-    )
-    .take(MAX_ROWS);
-  warnIfTruncated({
-    limit: MAX_ROWS,
-    rowsLength: all.length,
-    event: "sharedAccess_categoryTree_truncated",
-    context: { userId: category.userId, categoryId: category._id },
-  });
+  const all = await collectAllPaginated<Doc<"finance_categories">>(
+    ctx,
+    "finance_categories",
+    "by_userId",
+    (q) => q.eq("userId", category.userId),
+  );
 
   const byId = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
   for (const cat of all) byId.set(cat._id, cat);
@@ -372,16 +336,12 @@ export async function loadSharedFinanceSnapshots(
     if (resourceType === "budget") {
       const budget = await ctx.db.get(grant.resourceId as Id<"finance_budgets">);
       if (!budget || budget.userId !== grant.ownerId) continue;
-      const rules = await ctx.db
-        .query("finance_budget_rules")
-        .withIndex("by_budget", (q) => q.eq("budgetId", budget._id))
-        .take(MAX_ROWS);
-      warnIfTruncated({
-        limit: MAX_ROWS,
-        rowsLength: rules.length,
-        event: "sharedAccess_budgetGrantRules_truncated",
-        context: { ownerId: grant.ownerId, budgetId: budget._id },
-      });
+      const rules = await collectAllPaginated<Doc<"finance_budget_rules">>(
+        ctx,
+        "finance_budget_rules",
+        "by_budget",
+        (q) => q.eq("budgetId", budget._id),
+      );
       const activeRules = rules;
       const goals = await loadGoalsForRules(ctx, activeRules);
       const snapshot = emptySnapshot(grant.ownerId);

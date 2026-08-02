@@ -1,28 +1,27 @@
 /// <reference types="vite/client" />
 
 /**
- * Phase 2d — Finding #9: shared-data truncation via unbounded `.take(N)`.
+ * Finding #9 — shared-data truncation via unbounded `.take(300)` / `.take(500)`.
  *
- * Several shared-snapshot helpers cap results with `.take(300)` /
- * `.take(500)` and no continuation cursor. When the real dataset is larger,
- * Convex silently returns exactly `limit` rows — no error, no `hasMore` flag.
- * The fix makes that observable: a `console.warn` fires whenever a `.take(N)`
- * result length equals its limit (strong truncation signal), so production
- * logs surface the gap instead of hiding it.
+ * Phase 2d made truncation *observable* (`warnIfTruncated`, now unused). This
+ * phase makes it *impossible*: every capped shared-snapshot read is replaced
+ * with cursor-based pagination (Convex `.paginate()` via `collectAllPaginated`),
+ * so a grantee/owner receives the FULL dataset across pages.
  *
- * These tests verify the warning FIRES on an oversized shared account (301
- * transactions on a shared account) and on an oversized grant list (501
- * grants), and that NO warning fires when the row count is comfortably under
- * the limit (regression guard against false positives).
+ * These regression tests seed MORE than the old cap (350 rows against the old
+ * 300 cap; 550 grants against the old 500 cap) and assert EVERY row is
+ * delivered. On the pre-fix code each "over-cap" test FAILS because `.take(N)`
+ * silently returns the first N rows with no continuation cursor. The
+ * under-cap guards assert a small dataset still round-trips cleanly.
  */
 
 import { convexTest } from "convex-test";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
-import { listGrantsForGrantee } from "../shared/sharing/grants";
+import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
 
 const modules = import.meta.glob([
   "../**/*.ts",
@@ -32,45 +31,53 @@ const modules = import.meta.glob([
 
 type Ctx = ReturnType<typeof convexTest>;
 
-const MAX_ROWS = 300;
-const MAX_GRANTS = 500;
+const OLD_TX_CAP = 300;
+const OLD_GRANT_CAP = 500;
 
-async function drainPull(
+type PullRow = {
+  tableName: string;
+  convexId: string;
+  payload: Record<string, unknown>;
+};
+
+async function drainAllPages(
   t: Ctx,
   userId: Id<"users">,
-): Promise<void> {
+  batchSize = 100,
+): Promise<PullRow[]> {
+  const rows: PullRow[] = [];
   let cursor: string | null = null;
   let hasMore = true;
   let guard = 0;
-  while (hasMore && guard++ < 50) {
-    const page: {
-      results: Array<{ tableName: string; convexId: string; payload: any }>;
-      cursor: string | null;
-      hasMore: boolean;
-    } = await t
-      .withIdentity({ subject: userId })
-      .query(internal.sync.index.getChangesSinceImpl, {
-        since: 0,
-        cursor,
-        batchSize: 100,
-      });
+  while (hasMore && guard++ < 100) {
+    const page = await t.withIdentity({ subject: userId }).query(
+      internal.sync.index.getChangesSinceImpl,
+      { since: 0, cursor, batchSize },
+    );
+    rows.push(...page.results);
     cursor = page.cursor;
     hasMore = page.hasMore;
   }
-  expect(guard).toBeLessThan(50); // drain completed, not loop-exhausted
+  expect(guard).toBeLessThan(100); // drain completed, not loop-exhausted
+  return rows;
 }
 
-async function seedSharedAccount(
+function countRows(rows: PullRow[], tableName: string): number {
+  return rows.filter((r) => r.tableName === tableName).length;
+}
+
+/** Shared account with `txCount` transactions, each referencing a distinct owner category. */
+async function seedSharedAccountWithCategories(
   t: Ctx,
   ownerId: Id<"users">,
   granteeId: Id<"users">,
   txCount: number,
-): Promise<Id<"finance_accounts">> {
+): Promise<void> {
   const now = Date.now();
-  const accountId = await t.run(async (ctx) => {
+  await t.run(async (ctx) => {
     const acct = await ctx.db.insert("finance_accounts", {
       userId: ownerId,
-      name: "Shared checking",
+      name: "Shared",
       type: "checking",
       currency: "EUR",
       initialBalance: 0,
@@ -79,87 +86,113 @@ async function seedSharedAccount(
       updatedAt: now,
     });
     for (let i = 0; i < txCount; i++) {
+      const catId = await ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: `cat-${i}`,
+        createdAt: now,
+        updatedAt: now,
+      });
       await ctx.db.insert("finance_transactions", {
         userId: ownerId,
         accountId: acct,
         amount: 10,
         kind: "expense",
+        categoryId: catId,
         occurredAt: now,
         dayKey: "2026-07-01",
         createdAt: now,
         updatedAt: now,
       });
     }
-    return acct;
-  });
-  await t.run(async (ctx) =>
-    ctx.db.insert("share_grants", {
+    await ctx.db.insert("share_grants", {
       ownerId,
       granteeId,
       domain: "finance",
       resourceType: "account",
-      resourceId: String(accountId),
+      resourceId: String(acct),
       createdAt: now,
       updatedAt: now,
-    }),
-  );
-  return accountId;
+    });
+  });
 }
 
-function warnCalls(
-  warnSpy: ReturnType<typeof vi.spyOn>,
-  event: string,
-): Array<readonly unknown[]> {
-  return warnSpy.mock.calls.filter(
-    (args) => typeof args[0] === "string" && args[0].includes(event),
-  );
-}
-
-describe("Finding #9 — shared snapshot truncation is observable", () => {
-  it("warns when a shared account has more than MAX_ROWS transactions (grantee pull)", async () => {
+describe("Finding #9 — shared snapshots deliver the FULL dataset (pagination)", () => {
+  it("grantee receives ALL categories referenced by an over-cap shared account (sharedAccess.ts)", async () => {
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
 
-    await seedSharedAccount(t, ownerId, granteeId, MAX_ROWS + 1);
+    await seedSharedAccountWithCategories(t, ownerId, granteeId, OLD_TX_CAP + 50);
 
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await drainPull(t, granteeId);
-
-      const calls = warnCalls(warnSpy, "sharedAccess_accountTransactions_truncated");
-      expect(calls.length).toBeGreaterThan(0);
-      expect(String(calls[0][0])).toContain(`limit=${MAX_ROWS}`);
-      expect(String(calls[0][0])).toContain(`rows=${MAX_ROWS}`);
-    } finally {
-      warnSpy.mockRestore();
-    }
+    const rows = await drainAllPages(t, granteeId);
+    // Pre-fix: only OLD_TX_CAP (300) categories reach the grantee.
+    expect(countRows(rows, "finance_categories")).toBe(OLD_TX_CAP + 50);
+    // Transactions are loaded via by_accountId_updatedAt (not the capped
+    // snapshot), so they round-trip fully either way — asserted as a sanity
+    // check on the multi-page drain.
+    expect(countRows(rows, "finance_transactions")).toBe(OLD_TX_CAP + 50);
   });
 
-  it("does NOT warn when the shared account is comfortably under MAX_ROWS", async () => {
-    const t = convexTest({ schema, modules });
-    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
-    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
-
-    await seedSharedAccount(t, ownerId, granteeId, 10);
-
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await drainPull(t, granteeId);
-      expect(warnCalls(warnSpy, "sharedAccess_accountTransactions_truncated")).toHaveLength(0);
-    } finally {
-      warnSpy.mockRestore();
-    }
-  });
-
-  it("warns when a grantee holds more than MAX_GRANTS grants", async () => {
+  it("owner receives ALL categories a grantee created on an over-cap shared account (sync/index.ts owner cascade)", async () => {
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const now = Date.now();
 
     await t.run(async (ctx) => {
-      for (let i = 0; i < MAX_GRANTS + 1; i++) {
+      const acct = await ctx.db.insert("finance_accounts", {
+        userId: ownerId,
+        name: "Shared",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await ctx.db.insert("share_grants", {
+        ownerId,
+        granteeId,
+        domain: "finance",
+        resourceType: "account",
+        resourceId: String(acct),
+        createdAt: now,
+        updatedAt: now,
+      });
+      for (let i = 0; i < OLD_TX_CAP + 50; i++) {
+        const catId = await ctx.db.insert("finance_categories", {
+          userId: granteeId,
+          name: `gcat-${i}`,
+          createdAt: now,
+          updatedAt: now,
+        });
+        await ctx.db.insert("finance_transactions", {
+          userId: granteeId,
+          accountId: acct,
+          amount: 5,
+          kind: "expense",
+          categoryId: catId,
+          occurredAt: now,
+          dayKey: "2026-07-01",
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    });
+
+    const rows = await drainAllPages(t, ownerId);
+    // Pre-fix: the owner cascade `.take(300)` misses the last 50 categories.
+    expect(countRows(rows, "finance_categories")).toBe(OLD_TX_CAP + 50);
+  });
+
+  it("listGrantsForGrantee returns ALL grants past the old 500 cap (grants.ts)", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const now = Date.now();
+
+    await t.run(async (ctx) => {
+      for (let i = 0; i < OLD_GRANT_CAP + 50; i++) {
         await ctx.db.insert("share_grants", {
           ownerId,
           granteeId,
@@ -172,22 +205,50 @@ describe("Finding #9 — shared snapshot truncation is observable", () => {
       }
     });
 
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await t.run(async (ctx) => {
-        await listGrantsForGrantee(ctx as any, granteeId, "finance");
-      });
-
-      const calls = warnCalls(warnSpy, "grants_forGrantee_truncated");
-      expect(calls).toHaveLength(1);
-      expect(String(calls[0][0])).toContain(`limit=${MAX_GRANTS}`);
-      expect(String(calls[0][0])).toContain(`rows=${MAX_GRANTS}`);
-    } finally {
-      warnSpy.mockRestore();
-    }
+    const grants = await t.run(async (ctx) =>
+      listGrantsForGrantee(ctx as any, granteeId, "finance"),
+    );
+    expect(grants.length).toBe(OLD_GRANT_CAP + 50);
   });
 
-  it("does NOT warn when the grant count is comfortably under MAX_GRANTS", async () => {
+  it("listGrantsByOwner returns ALL grants past the old 500 cap (grants.ts)", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const now = Date.now();
+
+    await t.run(async (ctx) => {
+      for (let i = 0; i < OLD_GRANT_CAP + 50; i++) {
+        await ctx.db.insert("share_grants", {
+          ownerId,
+          granteeId,
+          domain: "finance",
+          resourceType: "account",
+          resourceId: `res-${i}`,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    });
+
+    const grants = await t.run(async (ctx) =>
+      listGrantsByOwner(ctx as any, ownerId),
+    );
+    expect(grants.length).toBe(OLD_GRANT_CAP + 50);
+  });
+
+  it("does NOT truncate a comfortably small shared account (regression guard)", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+
+    await seedSharedAccountWithCategories(t, ownerId, granteeId, 10);
+
+    const rows = await drainAllPages(t, granteeId);
+    expect(countRows(rows, "finance_categories")).toBe(10);
+  });
+
+  it("does NOT truncate a comfortably small grant list (regression guard)", async () => {
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
@@ -207,14 +268,9 @@ describe("Finding #9 — shared snapshot truncation is observable", () => {
       }
     });
 
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await t.run(async (ctx) => {
-        await listGrantsForGrantee(ctx as any, granteeId, "finance");
-      });
-      expect(warnCalls(warnSpy, "grants_forGrantee_truncated")).toHaveLength(0);
-    } finally {
-      warnSpy.mockRestore();
-    }
+    const grants = await t.run(async (ctx) =>
+      listGrantsForGrantee(ctx as any, granteeId, "finance"),
+    );
+    expect(grants.length).toBe(10);
   });
 });

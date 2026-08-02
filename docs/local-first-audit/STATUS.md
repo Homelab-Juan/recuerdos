@@ -14,7 +14,7 @@ the index of every doc lives in [`README.md`](README.md).
 - [x] 6. `deletedAt` field mismatch — **partial** (pull-side handling confirmed harmless in Phase 2c; server soft-delete → local delete still open)
 - [x] 7. Pull cursor advancement race — **confirmed**
 - [x] 8. Shared loan/split child omission — **confirmed** (fixed in Phase 2c)
-- [x] 9. Shared-data `.take(300)` truncation — **confirmed** (observability added in Phase 2d; pagination still open)
+- [x] 9. Shared-data `.take(300)` truncation — **resolved** (observability added in Phase 2d; real cursor-based pagination landed in Fix 23)
 - [x] 10. Watermark fan-out — **partial**
 - [x] 11. Tombstone collision — **confirmed**
 - [x] 12. Duplicate trigger paths and stale derived data — **confirmed**
@@ -30,7 +30,7 @@ the cleanup pass; only documentation here.
 | Phase 2a (3 fixes) | [`fixes/02-phase2a-fixes.md`](fixes/02-phase2a-fixes.md) | Loan-child `convexId` (#5), tombstone dedup by user (#11), loans FK remap (#4). |
 | Phase 2b (2 fixes) | [`fixes/03-phase2b-fixes.md`](fixes/03-phase2b-fixes.md) | Legacy `updatedAt` stamps (#1), local credit-cycle accumulation (#12 case 1). |
 | Phase 2c (3 fixes) | [`fixes/04-phase2c-fixes.md`](fixes/04-phase2c-fixes.md) | Monthly-summary delete (#2), shared loan children + split items (#8), `deletedAt` audit — confirmed harmless (#6). |
-| Phase 2d (2 fixes) | [`fixes/05-phase2d-fixes.md`](fixes/05-phase2d-fixes.md) | Server-write-only push rejection (#3), shared-truncation observability (#9). |
+| Phase 2d (2 fixes) | [`fixes/05-phase2d-fixes.md`](fixes/05-phase2d-fixes.md) | Server-write-only push rejection (#3), shared-truncation observability (#9, superseded by Fix 23). |
 | Phase 2e | [`fixes/06-phase2e-fixes.md`](fixes/06-phase2e-fixes.md) | FK remapping for every remaining Finding #4 table. |
 | Phase A | [`fixes/08-phase-A-fixes.md`](fixes/08-phase-A-fixes.md) | Cursor overlap + empty-pull retry (#7). |
 | Phase B | [`fixes/09-phase-B-fixes.md`](fixes/09-phase-B-fixes.md) | `finance_transactions` watermark fan-out (#10). |
@@ -43,6 +43,7 @@ the cleanup pass; only documentation here.
 | UI component 4 | [`fixes/19-ui-migration-component-4-budget-cell.md`](fixes/19-ui-migration-component-4-budget-cell.md) | `EditableBudgetCell` budget-rule write ported. |
 | UI component 5 | [`fixes/20-ui-migration-component-5-budget-switcher.md`](fixes/20-ui-migration-component-5-budget-switcher.md) | `BudgetSwitcher` sync with recurrings — closes the last Priority-1 component. |
 | Dead-functions cleanup | [`fixes/21-dead-functions-cleanup.md`](fixes/21-dead-functions-cleanup.md) | Doc 12's safe-to-remove category executed (Priority 4). |
+| Shared-snapshot pagination | [`fixes/23-shared-snapshot-pagination.md`](fixes/23-shared-snapshot-pagination.md) | Real cursor-based pagination for every Finding #9 capped read (`sharedAccess`, sync owner cascade, `grants`); truncation impossible, not just logged. |
 
 ## Bottom line on remaining work
 
@@ -69,9 +70,12 @@ the cleanup pass; only documentation here.
      (rate-period enqueue, linked recurring/budget-rule creation).
   3. **Cross-batch FK map + server upper-bound cursor** — latent
      same-batch-only limitation and the deliberately-deferred cursor strategy.
-- **Two items need a human decision** before they can close: shared-snapshot
-  truncation limits (300/500), and old-app-version support. A third —
-  trackerGoals — is closed (see
+- **Two items need a human decision** before they can close: old-app-version
+  support, and the deferred cursor strategy (server upper-bound cursor). A
+  third — shared-snapshot truncation limits (300/500) — is **closed**: the
+  limits no longer exist, replaced by real pagination in
+  [`fixes/23-shared-snapshot-pagination.md`](fixes/23-shared-snapshot-pagination.md).
+  trackerGoals is closed (see
   [`fixes/15-trackerGoals-deletion.md`](fixes/15-trackerGoals-deletion.md)).
 
 The sync engine's 12 audit findings remain fully closed; the migration is now

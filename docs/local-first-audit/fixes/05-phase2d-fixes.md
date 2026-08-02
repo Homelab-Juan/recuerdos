@@ -1,5 +1,12 @@
 # Phase 2d Fixes — Sync Engine
 
+> **Superseded:** Fix 2 (observability-only) was replaced by
+> [`23-shared-snapshot-pagination.md`](23-shared-snapshot-pagination.md) — the
+> `.take(300)` / `.take(500)` caps were removed entirely in favor of real
+> cursor-based pagination, and the `warnIfTruncated` call sites this phase added
+> were removed. Finding #9 is fully resolved; this doc remains as the historical
+> record of the observability step.
+
 Phase 2d implemented exactly two of the confirmed bugs from
 `../findings/01-sync-engine-findings.md`: **Finding #3** (no-op `applyChanges` cases for
 `finance_monthly_summaries` and `sync_deletions` — a client push was reported

@@ -29,9 +29,9 @@ Classification legend:
 | 11 | Server-side soft-deletes are not translated into local deletes (Finding #6 blast radius; Phase 2c item 2, Phase 2b item 2). A pulled row with `deletedAt` is silently dropped by Drizzle, never removed. | **Still open.** `fitness_exercises`, `fitness_workouts`, `health_events`, `health_tracker_items` still carry server `deletedAt`; local schema has none. `WorkoutDetailModal`'s `deleteWorkout` is the only reachable soft-delete, and it is orphaned UI (see doc 11). | Still deferred, low-risk (only reachable through legacy/orphaned paths) |
 | 12 | Tombstone deletes for `finance_monthly_summaries` arrive with an empty payload, so the Phase 2c fix's `(userId, monthKey)` match can't fire and the delete no-ops (Phase 2c item 1, Phase 2d edge case). No producer exists; the `recordId` format is undefined. | **Still open.** Phase 2d rejects client **pushes** to the table, and no repository enqueues it; the pull-side tombstone format is still unspecified. | Moot (no producer, and Phase 2d made the push path loudly rejected; if a future producer appears, the `recordId` format must be specified — documented, not guessed) |
 | 13 | `lib/db/migrate.ts` bootstrap schema drift: creates `is_deleted` / `deleted_at` columns the Drizzle schema no longer declares (Phase 2c item 4). | **Still open.** Confirmed at `lib/db/migrate.ts:33,58,78,108,119` (`is_deleted`) and `:153` (`deleted_at`). Harmless (Drizzle filters against declared columns) but drift between bootstrap and migration-derived schema. | Still deferred, low-risk (cosmetic; Drizzle never references the extra columns) |
-| 14 | Truncation limits (300 / 500) deliberately not raised (Phase 2d item 1). Product decision on limits. | **Still open.** Limits unchanged; the Phase 2d `*_truncated` warnings are the evidence source. **Log check (best-effort):** queried the last ~360 prod log lines and ~200 dev log lines via `npx convex logs` — **zero** `*_truncated` / `over_cap` warnings. Caveats: small window, logging only ~1 day old (Phase 2d landed 2026-08-01), and prod may not be running Phase 2d yet. Not conclusive. | Needs product decision (whether to raise limits; full pagination is item 15) |
-| 15 | Full pagination for shared snapshots — Finding #9's real fix (Phase 2d item 2). Logging-only mitigation; a grantee still receives at most 300 of a larger dataset. | **Still open.** `convex/finance/sharedAccess.ts` and the sync owner cascade still `.take(300)` / `.take(500)` with no continuation. | Still deferred, low-risk (no evidence of real truncation in accessible logs — item 14) |
-| 16 | `findGrant` logs a potential truncation on a hot-ish path (Phase 2d item 4). | **Still open** but only fires when a single owner+resource has ≥ 500 grants (effectively never). | Moot (defensive logging; no data-modelling problem observed) |
+| 14 | Truncation limits (300 / 500) deliberately not raised (Phase 2d item 1). Product decision on limits. | **Closed by Fix 23.** The limits no longer exist — every Finding #9 capped read was replaced with cursor-based pagination (`collectAllPaginated`, `../fixes/23-shared-snapshot-pagination.md`), so raising-vs-keeping is moot. The Phase 2d `*_truncated` warnings had no call sites left and were removed (the `warnIfTruncated` helper is retained as defense-in-depth). | Moot (resolved in Fix 23) |
+| 15 | Full pagination for shared snapshots — Finding #9's real fix (Phase 2d item 2). Logging-only mitigation; a grantee still receives at most 300 of a larger dataset. | **Closed by Fix 23.** `convex/finance/sharedAccess.ts` (7 reads), the sync owner cascade + budget-delete detach (`convex/sync/index.ts`), and all four grant listers (`convex/shared/sharing/grants.ts`) now paginate via Convex's `.paginate()`; regression tests seed 350 rows / 550 grants and assert full delivery across pages. | Moot (resolved in Fix 23) |
+| 16 | `findGrant` logs a potential truncation on a hot-ish path (Phase 2d item 4). | **Closed by Fix 23.** The `.take(500)` and its warning were removed — `findGrant` now paginates fully like the other grant listers, so the "only fires when a single owner+resource has ≥ 500 grants" concern no longer applies. | Moot (resolved in Fix 23) |
 | 17 | `routineRepository.create()` never enqueues its locally-inserted exercises (Finding #34; Phase 2e item 7). | **Closed.** `lib/repositories/fitness/routineRepository.ts` `create()` now enqueues one `fitness_exercises` insert per attached exercise (with `convexId` = local `id`, matching `addExercise`), parent-first, reusing the exact Phase 2e `addExercise` record shape `applyChanges` already handles. 2 regression tests added (`lib/repositories/fitness/routineRepository.test.ts`), both fail on pre-fix code; suite stable. See `../fixes/14-finding-17-exercise-sync-fix.md`. | Moot (fixed in Finding #17 fix) |
 | 18 | `health_tracker_items` has no local producer (Phase 2e item 2); the FK remap is defensive. | **Still open.** Confirmed: only read in `lib/repositories/health/trackerRepository.ts:240`; no `enqueueWrite` targets it. No phase created a producer. | Moot (defensive remap correct; no producer reachable) |
 | 19 | `finance_notifications.loanId` — no local insert producer (Phase 2e item 3); remap is defensive. | **Still open.** `loanNotificationRepository` only reads/dismisses; notifications are seeded server-side and pulled. No producer added by B/C. | Moot (defensive remap; no producer reachable) |
@@ -45,7 +45,7 @@ Classification legend:
 | 27 | No all-table affected-user framework; `granteeWatermarkIds` not generalized (Phase B item 4). | **Still open.** Each branch calls `bumpWatermarksForResource` directly. | Moot (a general framework is a refactor preference, not a correctness gap; the transaction case that matters is covered) |
 | 28 | `weight.ts:294` patches `health_trackers.lastEventAt` without `updatedAt` (Phase 2b item 3) — the one legacy write still missing the timestamp. | **Still open.** Confirmed at `convex/health/weight.ts:294`. The patched row still carries `updatedAt` from its `ensureTracker` insert, so pull visibility is only at risk if the patch is the *only* change. `saveSetup` (the caller) is dead UI (doc 12, health). | Still deferred, low-risk (dead code path; fix it when the health legacy functions are removed or resurrected) |
 | 29 | trackerGoals writes in `weight.ts` (Phase 2b item 5; original audit #43). | **Closed.** Table, legacy `convex/finance/goals.ts` CRUD, the `saveSetup` goal-write block, the dead `getSetupState`/`getDashboard` readers, the vestigial `FinanceGoal` type, and `migrateToGoals.ts` Pass C all removed. No backfill — user explicitly accepted loss of the 2 prod weight-goal rows (backfill plan `../plans/15-trackerGoals-backfill-plan.md` superseded). See `../fixes/15-trackerGoals-deletion.md`. | Moot (closed in `../fixes/15-trackerGoals-deletion.md`) |
-| 30 | Truncation / shared-snapshot behavior can combine with #7 and #10 (07 cross-finding interactions). A missed shared child can be caused by #7, #9, or the shared loader; logs can't distinguish without cursor telemetry. | **Still open** as an observability gap. No cursor telemetry added; Phase A reduced #7 exposure; #9 pagination still open (item 15). | Still deferred, low-risk (documented interaction; not a new defect) |
+| 30 | Truncation / shared-snapshot behavior can combine with #7 and #10 (07 cross-finding interactions). A missed shared child can be caused by #7, #9, or the shared loader; logs can't distinguish without cursor telemetry. | **#9 leg closed by Fix 23** (full pagination); the observability gap and the #7/#10 legs remain as documented. | Still deferred, low-risk (documented interaction; #9 truncation is no longer a cause) |
 | 31 | `health_tracker_items`, `finance_notifications`, and the defensive FK remaps remain unreachable (Phase 2e items 2-3, 5). | **Still open** but confirmed no producer was created by Phase B/C/2e. | Moot (defensive code correct and inert) |
 
 ---
@@ -54,13 +54,14 @@ Classification legend:
 
 | Classification | Count |
 | --- | --- |
-| **Moot / safely closeable** | **12** (items 5, 6-inserts, 12, 16, 17, 18, 19, 22, 26, 27, 29, 31) |
-| **Still deferred, low-risk** | **12** (items 1, 2, 4, 9, 10, 11, 13, 15, 23, 25, 28, 30) |
+| **Moot / safely closeable** | **14** (items 5, 6-inserts, 12, 14, 15, 16, 17, 18, 19, 22, 26, 27, 29, 31) |
+| **Still deferred, low-risk** | **11** (items 1, 2, 4, 9, 10, 11, 13, 23, 25, 28, 30) |
 | **Still deferred, higher-priority** | **5** (items 3, 7, 8, 20, 21) |
-| **Needs product decision** | **2** (items 14/15-limit, 24) |
+| **Needs product decision** | **1** (item 24) |
 
 Total items: **31** de-duplicated (some entries carry sub-items; counts reflect the
-table rows above).
+table rows above). Items 14/15 were reclassified **Moot** by
+`../fixes/23-shared-snapshot-pagination.md` (Finding #9 fully resolved).
 
 ### What this means for closing the migration
 
@@ -69,7 +70,10 @@ table rows above).
   Items 12, 16, 18, 19, 26, 27, 31 are "close the defensive-code note"; 22 is
   done; 5 and 6-inserts are done/incidental; **17 was fixed** (Finding #17 fix —
   `routineRepository.create()` now enqueues its exercises); **29 was closed**
-  (trackerGoals deletion — `../fixes/15-trackerGoals-deletion.md`).
+  (trackerGoals deletion — `../fixes/15-trackerGoals-deletion.md`). Fix 23 added
+  **14 and 15** (Finding #9's truncation limits and full shared-snapshot
+  pagination — see `../fixes/23-shared-snapshot-pagination.md`), bringing the
+  moot/closeable total to **14 of 31**.
 - **The genuinely open work clusters into three threads:**
   1. **Server-side derived-data parity** (items 7, 8, 9): sync update/delete
      cycle accumulation, server balance/monthly-summary triggers, historical
@@ -81,8 +85,9 @@ table rows above).
   3. **Cross-batch FK mapping + cursor depth** (items 1, 2, 23): latent
      same-batch-only limitations and the deliberately-deferred server
      upper-bound cursor. Low-risk but the "known architectural limits."
-- **Two items need a human decision** (14/15 truncation limits, 24 old-app
-  versions) before they can be closed.
+- **One item needs a human decision** (24 old-app
+  versions) before it can be closed. The truncation-limits decision
+  (items 14/15) is now moot — resolved by Fix 23.
 
 The migration is therefore **explicitly and narrowly incomplete**: the sync
 engine's 12 findings are closed, but these three threads (plus the untouched
