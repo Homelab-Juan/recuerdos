@@ -61,7 +61,6 @@ first-party callers today** and are therefore **keep**:
 
 | Function | Live caller |
 | --- | --- |
-| `finance/budgets.syncBudgetWithRecurrings` | `BudgetSwitcher.tsx:21` |
 | `users.viewer` | `lib/auth/useAuthState.ts:27`, `shared/hooks/useViewer.ts:5` |
 | `users.normalizeUserId` | `useSocialHub.ts:50` |
 | `users.getUsersPublicProfiles` | `useSocialHub.ts:65`, 4 share modals |
@@ -70,14 +69,15 @@ first-party callers today** and are therefore **keep**:
 | `social/friendships.listFriends` / `listPendingIncomingRequests` / `listPendingOutgoingRequests` | `useSocialHub.ts:46-48` + 4 share modals |
 | `social/friendRequests.sendFriendRequest` / `acceptFriendRequest` / `rejectFriendRequest` / `removeFriend` | `useSocialHub.ts:54-57` |
 
-Components 1, 2, 3, and 4 migrated (see `18-ui-migration-components-1-2.md`,
-`19-ui-migration-component-3-cycle-boundaries.md`, and
-`20-ui-migration-component-4-budget-cell.md`): their rows were removed from this
-table and reclassified **safe-to-remove** in their sections below. Migrating the
-remaining component (5, `BudgetSwitcher`) would move the
-`syncBudgetWithRecurrings` row out of this list and make that function dead too.
-(The `workout/workouts.*` row was removed when plan 17 reconnected
-`WorkoutDetailModal` onto `workoutRepository` — see the Workout section below.)
+Components 1, 2, 3, 4, and 5 migrated (see `18-ui-migration-components-1-2.md`,
+`19-ui-migration-component-3-cycle-boundaries.md`,
+`20-ui-migration-component-4-budget-cell.md`, and
+`21-ui-migration-component-5-budget-switcher.md`): their rows were removed from
+this table and reclassified **safe-to-remove** in their sections below.
+`syncBudgetWithRecurrings` was the last of the six — doc 21 moved it out of
+this list and made it dead. (The `workout/workouts.*` row was removed when plan
+17 reconnected `WorkoutDetailModal` onto `workoutRepository` — see the Workout
+section below.)
 
 ---
 
@@ -139,7 +139,7 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 
 | Function | Status | Reasoning |
 | --- | --- | --- |
-| `syncBudgetWithRecurrings` | **keep** | `BudgetSwitcher.tsx:21` (until Component 4 migrates). |
+| `syncBudgetWithRecurrings` | **safe-to-remove** | **Moved here from `keep` by doc 21.** `BudgetSwitcher` now calls the local `budgetRepository.syncWithRecurrings` via `useSyncBudgetWithRecurrings` (`21-ui-migration-component-5-budget-switcher.md`); no `api.finance.budgets.syncBudgetWithRecurrings` caller remains anywhere in app code. The next dead-functions cleanup pass should delete it. |
 | `archiveBudget`, `createBudget`, `getActiveBudget`, `getActiveBudgetId`, `getBudget`, `setActiveBudget`, `updateBudget`, `duplicateBudget` | **safe-to-remove** | No callers; all replaced by local `budgetRepository` methods. |
 | `listBudgets` | **needs-decision** | No first-party caller (local `budgetRepository.list`), but 484 dev / 315 prod calls in snapshot. |
 | `devWipeAllFinanceData` | **safe-to-remove** | No caller; dev-only destructive helper, not referenced anywhere. |
@@ -303,9 +303,11 @@ were still reading goals, but the goals themselves number 2).
 
 ## Bottom line
 
-- **~9 rows (~15 functions)** are genuinely **live** today (UI remnants —
-  `finance/budgets.syncBudgetWithRecurrings` (Component 5) + `users.*` writes +
-  social) and must stay until their UI callers migrate. (Was ~11 before
+- **~8 rows (~14 functions)** are genuinely **live** today (UI remnants —
+  `users.*` writes + social) and must stay until their UI callers migrate.
+  `finance/budgets.syncBudgetWithRecurrings` was the last of the six Component
+  rows and moved to **safe-to-remove** in doc 21
+  (`21-ui-migration-component-5-budget-switcher.md`). (Was ~11 before
   Components 1+2 removed the `listAccounts` / `listCategories` / `listRecurring`
   rows and doc 20 removed the two `budgetRules` rows — see
   `18-ui-migration-components-1-2.md` and `20-ui-migration-component-4-budget-cell.md`.)

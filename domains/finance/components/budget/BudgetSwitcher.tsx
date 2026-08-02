@@ -4,12 +4,11 @@ import { ChevronDown, RefreshCw } from 'lucide-react-native';
 import { t } from '@/i18n';
 import { Body, Button, Micro } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api } from '@/lib/convex/queries';
 import {
   useActiveBudgetRow,
   useBudgets,
   useSetActiveBudget,
+  useSyncBudgetWithRecurrings,
 } from '../../hooks';
 import { CreateBudgetModal } from '../create/CreateBudgetModal';
 
@@ -18,7 +17,7 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
   const { budgets } = useBudgets();
   const { active } = useActiveBudgetRow();
   const { setActiveBudget } = useSetActiveBudget();
-  const syncBudget = useConvexMutation(api['finance/budgets'].syncBudgetWithRecurrings);
+  const syncBudget = useSyncBudgetWithRecurrings();
   const [showCreate, setShowCreate] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,7 +42,7 @@ export function BudgetSwitcher({ compact }: { compact?: boolean }) {
     if (syncing || !active) return;
     setSyncing(true);
     try {
-      await syncBudget({ budgetId: active._id as any });
+      await syncBudget({ budgetId: active._id });
       Alert.alert(t('finance.budget_sync_title'), t('finance.budget_sync_success'));
     } catch (e) {
       Alert.alert(t('common.error'), String(e));

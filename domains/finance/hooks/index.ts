@@ -123,6 +123,7 @@ export { useStores } from './useStores';
 export { useStoreForm } from './useStoreForm';
 export { useSetBudgetForMonth } from './useSetBudgetForMonth';
 export type { SetBudgetForMonthArgs } from './useSetBudgetForMonth';
+export { useSyncBudgetWithRecurrings } from './useSyncBudgetWithRecurrings';
 export { useReceiptExtraction } from './useReceiptExtraction';
 export type { ReceiptExtractionState, UseReceiptExtractionReturn } from './useReceiptExtraction';
 export { useOpenBillingCycles } from './useOpenBillingCycles';

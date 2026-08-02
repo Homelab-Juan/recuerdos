@@ -238,24 +238,26 @@ fixed" item. Three new documents, no code changes:
 
 Bottom line on remaining work:
 
-- **Priority 1 (6 UI components):** two are small read-only swaps
-  (`FiltersSheet`, `CategoryTransactionsModal`), two need one new repository
-  method each (`EditableBudgetCell` → `setBudgetForMonth`,
-  `BudgetSwitcher` → `syncWithRecurrings`), one needs a medium local port
-  (`useCycleBoundaries` → `shiftCycleEndDay`). `WorkoutDetailModal` was the
-  sixth — **closed by plan 17** (reconnected via `onWorkoutPress`, moved into
-  `domains/workouts/`, ported to local reads; see
-  [`17-workoutdetailmodal-reconnect.md`](17-workoutdetailmodal-reconnect.md)).
-- **Priority 4 (dead functions):** only ~14 of the "dead" list are actually
-  live today (all tied to the six components + `users.*` writes + social). The
-  bulk (~120+) is safe-to-remove once the UI callers migrate; the finance
-  dashboard/transactions/loans/health/workout read families are
+- **Priority 1 (6 UI components):** **100% complete.** The two read-only swaps
+  (`FiltersSheet`, `CategoryTransactionsModal`), the three write ports
+  (`useCycleBoundaries` → `shiftCycleEndDay`,
+  `EditableBudgetCell` → `setBudgetForMonth`,
+  `BudgetSwitcher` → `syncWithRecurrings`), and `WorkoutDetailModal` (closed by
+  plan 17, reconnected via `onWorkoutPress`, moved into `domains/workouts/`,
+  ported to local reads; see
+  [`17-workoutdetailmodal-reconnect.md`](17-workoutdetailmodal-reconnect.md))
+  are all migrated. Every Convex function they used has **zero `api.*`
+  callers** and is reclassified **safe-to-remove** in doc 12.
+- **Priority 4 (dead functions):** only ~8 rows (~14 functions) are genuinely
+  live today (`users.*` writes + social). The bulk (~120+) is safe-to-remove;
+  the finance dashboard/transactions/loans/health/workout read families are
   needs-decision gated on confirming old app versions left the field.
 - **Deferred debt:** the genuinely open work clusters into server derived-data
   parity (sync update/delete cycle accumulation, server balance/summary
   triggers, historical cycle repair), local lifecycle divergence (the
   loan/recurring side-effect graph — `routineRepository.create` exercise sync
-  is now fixed, see the Finding #17 fix section), and the deliberately-deferred
+  is now fixed, see the Finding #17 fix section; `syncWithRecurrings` closed the
+  sync direction of debt item #21, doc 21), and the deliberately-deferred
   cross-batch FK map / server upper-bound cursor. Two items need a human
   decision (truncation limits, old-app-version support) — the third,
   trackerGoals, is closed (see the trackerGoals deletion section).
@@ -301,7 +303,10 @@ explicitly and narrowly incomplete in exactly the areas above.
   stable (1495 passed, 11 failed — same 11 pre-existing), tsc 44 pre-existing
   errors (none new), lint/check-domains/check-sync clean. See
   `18-ui-migration-components-1-2.md`. Steps 3-5 (`useCycleBoundaries`,
-  `EditableBudgetCell`, `BudgetSwitcher`) remain; step 6 was closed by plan 17.
+  `EditableBudgetCell`, `BudgetSwitcher`) then landed in
+  `19-ui-migration-component-3-cycle-boundaries.md`,
+  `20-ui-migration-component-4-budget-cell.md`, and
+  `21-ui-migration-component-5-budget-switcher.md`; step 6 was closed by plan 17.
 
 ## UI migration — Component 3 (cycle-boundary shift write)
 
@@ -319,7 +324,8 @@ explicitly and narrowly incomplete in exactly the areas above.
   callers** in app code (verified via `rg`) and is reclassified
   **safe-to-remove** in `12-dead-functions-inventory.md` (function not deleted —
   dead-functions cleanup pass). Components 4-5 (`EditableBudgetCell`,
-  `BudgetSwitcher`) remain. Done; 19 new tests (9 repository + 6 hook contract
+  `BudgetSwitcher`) landed next (docs 20 and 21). Done; 19 new tests (9 repository
+  + 6 hook contract
   + 4 screen contract, all fail on pre-migration code, all pass after), suite
   stable (1514 passed, 11 failed — same 11 pre-existing), tsc 44 pre-existing
   errors (none new), lint/check-domains/check-sync clean. See
@@ -346,9 +352,37 @@ explicitly and narrowly incomplete in exactly the areas above.
   now have **zero `api.*` callers** in app code (verified via `rg`) and are
   reclassified **safe-to-remove** in `12-dead-functions-inventory.md` (functions
   not deleted — dead-functions cleanup pass). Component 5 (`BudgetSwitcher`)
-  remains. Done; 17 new tests (8 repository + 3 hook contract + 6 cell contract,
+  remained. Done; 17 new tests (8 repository + 3 hook contract + 6 cell contract,
   all fail on pre-migration code, all pass after), suite stable (1531 passed, 11
   failed — same 11 pre-existing; the documented rotating `sync.getChangesSince`
   flake fired on the first full run and cleared on re-run), tsc 44 pre-existing
   errors (none new), lint/check-domains/check-sync clean. See
   `20-ui-migration-component-4-budget-cell.md`.
+
+## UI migration — Component 5 (BudgetSwitcher sync with recurrings)
+
+- [x] **Priority 1 component step 5 migrated (step 5 of the 6-step order,
+  closed)** — the sync/refresh button in `BudgetSwitcher.tsx` stopped calling
+  `useConvexMutation(api['finance/budgets'].syncBudgetWithRecurrings)` and now
+  calls the new `useSyncBudgetWithRecurrings()` hook →
+  `budgetRepository.syncWithRecurrings(userId, budgetId)`, a local port of the
+  server mutation's three-way decision tree (leave-and-sync / move-and-sync /
+  create-and-link) over `recurringRepository.list` +
+  `budgetRuleRepository.{getById,create,update}` + `recurringRepository.update`.
+  The create-and-link path enqueues the `finance_budget_rules` INSERT **before**
+  the `finance_recurring.budgetRuleId` UPDATE within the same batch, satisfying
+  the Phase 2e same-batch FK remap and consolidated-debt item #2 ordering
+  invariant. `active._id` verified to equal the Convex `_id` once synced
+  (matching the mutation's `budgetId` argument); ownership gate not mirrored
+  locally (doc 20 policy). `finance/budgets.syncBudgetWithRecurrings` now has
+  **zero `api.*` callers** in app code (verified via `rg`) and is reclassified
+  **safe-to-remove** in `12-dead-functions-inventory.md` (function not deleted —
+  dead-functions cleanup pass). **This closes the last of the six original
+  Priority-1 UI components.** Done; 15 new tests (7 repository + 3 hook contract
+  + 5 component contract, all fail on pre-migration code, all pass after), suite
+  stable (1546 passed, 11 failed — same 11 pre-existing; two known scheduling-
+  race flakes — `sync.getChangesSince` and
+  `finance.loans.seedRateReviewNotifications` — fired on separate middle runs
+  and cleared on the final full-suite re-run), tsc 44 pre-existing errors (none
+  new), lint/check-domains/check-sync clean. See
+  `21-ui-migration-component-5-budget-switcher.md`.

@@ -2,9 +2,11 @@ import { eq, desc, or, inArray } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeBudgets } from '@/lib/db/schema'
 import { userPreferencesRepository } from '@/lib/repositories/finance/userPreferencesRepository'
+import { budgetRuleRepository } from './budgetRuleRepository'
+import { recurringRepository } from './recurringRepository'
 import { getVisibleBudgetIds } from './grantRepository'
-import type { Budget } from '@/lib/types/finance'
-import type { BudgetId } from '@/lib/types/branded'
+import type { Budget, BudgetRule } from '@/lib/types/finance'
+import type { BudgetId, BudgetRuleId, CategoryId, RecurringId, UserId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
@@ -201,4 +203,94 @@ async function setActive(userId: string, budgetId: string): Promise<void> {
   bumpWriteCount()
 }
 
-export const budgetRepository = { list, getById, create, update, deleteBudget, getActive, setActive }
+/**
+ * Local-first port of the Convex `syncBudgetWithRecurrings` mutation
+ * (`convex/finance/budgets.ts:550`) — the BudgetSwitcher sync/refresh button
+ * (doc 11 Component 4, migrated here in doc 21).
+ *
+ * Iterates every active recurring the user can see (own + shared-account, via
+ * `recurringRepository.list`) and, per recurring, runs the same three-way
+ * decision tree as the server:
+ *
+ *  1. **leave-and-sync** — `budgetRuleId` exists, is active, and is on this
+ *     budget → keep it, patch amount/frequency/monthOfYear to match.
+ *  2. **move-and-sync** — `budgetRuleId` exists and is active but on a
+ *     different budget → patch `budgetId` to this budget, then sync
+ *     amount/frequency/monthOfYear (two writes, mirroring the server's two
+ *     `ctx.db.patch` calls).
+ *  3. **create-and-link** — no `budgetRuleId`, or the linked rule is missing /
+ *     inactive → create a fixed rule for the recurring's category on this
+ *     budget, then link the recurring's `budgetRuleId` back to the new rule.
+ *
+ * Ordering is load-bearing: a create+link enqueues the `finance_budget_rules`
+ * INSERT before the `finance_recurring` UPDATE within the same batch, so Phase
+ * 2e's same-batch FK remap (`finance_recurring.budgetRuleId` →
+ * `finance_budget_rules` insertIdMap) resolves server-side. See doc 11's risk
+ * notes and consolidated-debt item #2.
+ *
+ * Ownership gate: NOT mirrored locally (same policy as `setBudgetForMonth`,
+ * doc 20) — `lib/repositories/` never imports from `convex/` and the full
+ * share/group grant graph isn't on-device, so unauthorized writes rely on
+ * `applyChanges`' server-side validation to be rejected after the fact. The
+ * budget-existence check IS mirrored ('Presupuesto no encontrado').
+ */
+async function syncWithRecurrings(userId: string, budgetId: string): Promise<void> {
+  const budget = await getById(budgetId)
+  if (!budget) {
+    throw new Error('Presupuesto no encontrado')
+  }
+
+  const recurrings = (await recurringRepository.list(userId)).filter((r) => r.isActive)
+
+  for (const recurring of recurrings) {
+    let ruleId: string | undefined = recurring.budgetRuleId as string | undefined
+
+    if (ruleId) {
+      const rule = await budgetRuleRepository.getById(ruleId)
+      if (!rule || !rule.isActive) {
+        ruleId = undefined
+      } else if (rule.budgetId !== budgetId) {
+        // Move the existing rule onto this budget (server's first patch).
+        await budgetRuleRepository.update(ruleId, { budgetId: budgetId as BudgetId })
+      }
+    }
+
+    if (!ruleId) {
+      const pillar: BudgetRule['pillar'] = recurring.kind === 'income' ? 'income' : 'expense'
+      const created = await budgetRuleRepository.create({
+        userId: userId as UserId,
+        categoryId: recurring.categoryId as CategoryId,
+        budgetId: budgetId as BudgetId,
+        pillar,
+        kind: 'fixed',
+        amount: recurring.amount,
+        frequency: recurring.frequency,
+        ...(recurring.monthOfYear !== undefined ? { monthOfYear: recurring.monthOfYear } : {}),
+        isActive: true,
+      })
+      // Rule INSERT enqueued above (inside create) — before the recurring
+      // UPDATE below, so the same-batch FK remap resolves server-side.
+      await recurringRepository.update(recurring.id as RecurringId, {
+        budgetRuleId: created.id as BudgetRuleId,
+      })
+    } else {
+      // Leave-and-sync / move-and-sync second patch: sync amount/frequency/monthOfYear.
+      await budgetRuleRepository.update(ruleId, {
+        amount: recurring.amount,
+        frequency: recurring.frequency,
+        ...(recurring.monthOfYear !== undefined ? { monthOfYear: recurring.monthOfYear } : {}),
+      })
+    }
+  }
+}
+
+export const budgetRepository = {
+  list,
+  getById,
+  create,
+  update,
+  deleteBudget,
+  getActive,
+  setActive,
+  syncWithRecurrings,
+}

@@ -20,7 +20,7 @@ As of this writing, the **only** runtime `api.*` consumers left in the app are:
 | `FiltersSheet.tsx` | ~~`api['finance/accounts'].listAccounts`, `api['finance/categories'].listCategories`~~ — **migrated** (`18-ui-migration-components-1-2.md`) | — |
 | `CategoryTransactionsModal.tsx` | ~~`api['finance/categories'].listCategories`, `api["finance/recurring"].listRecurring`~~ — **migrated** (`18-ui-migration-components-1-2.md`) | — |
 | `EditableBudgetCell.tsx` | ~~`api['finance/budgetRules'].listBudgetRules` (optimistic-update cache store)~~ — **migrated** (`20-ui-migration-component-4-budget-cell.md`) | ~~`api['finance/budgetRules'].setBudgetForMonth`~~ — **migrated** (`20-ui-migration-component-4-budget-cell.md`) |
-| `BudgetSwitcher.tsx` | — (reads are already local via `useBudgets`/`useActiveBudgetRow`) | `api['finance/budgets'].syncBudgetWithRecurrings` |
+| `BudgetSwitcher.tsx` | — (reads are already local via `useBudgets`/`useActiveBudgetRow`) | ~~`api['finance/budgets'].syncBudgetWithRecurrings`~~ — **migrated** (`21-ui-migration-component-5-budget-switcher.md`) |
 | `useCycleBoundaries.ts` | already local (`billingCycleRepository.listBoundaries`) | ~~`api.finance.cycleBoundaryShift.shiftCycleEndDay`~~ — **migrated** (`19-ui-migration-component-3-cycle-boundaries.md`) |
 | `WorkoutDetailModal.tsx` | `api.workout.workouts.getWorkoutDetail` | `api.workout.workouts.updateWorkoutUserMetadata`, `api.workout.workouts.deleteWorkout` |
 
@@ -421,11 +421,25 @@ gated workout modal.
 | 2 | `CategoryTransactionsModal` (reads) — **done** (`18-ui-migration-components-1-2.md`) | small | `finance/categories.listCategories` (last caller), `finance/recurring.listRecurring` (only caller) |
 | 3 | `useCycleBoundaries` (write) — **done** (`19-ui-migration-component-3-cycle-boundaries.md`) | medium | `finance/cycleBoundaryShift.shiftCycleEndDay` |
 | 4 | `EditableBudgetCell` (write) — **done** (`20-ui-migration-component-4-budget-cell.md`) | medium | `finance/budgetRules.setBudgetForMonth`, `finance/budgetRules.listBudgetRules` (last live caller) |
-| 5 | `BudgetSwitcher` (write) | medium | `finance/budgets.syncBudgetWithRecurrings` |
-| 6 | `WorkoutDetailModal` (read+write) | small, **after product decision** | `workout/workouts.getWorkoutDetail` / `updateWorkoutUserMetadata` / `deleteWorkout` (if wired back) or the entire file (if deleted) |
+| 5 | `BudgetSwitcher` (write) — **done** (`21-ui-migration-component-5-budget-switcher.md`) | medium | `finance/budgets.syncBudgetWithRecurrings` |
+| 6 | `WorkoutDetailModal` (read+write) — **done** (closed by plan 17, `17-workoutdetailmodal-reconnect.md`) | small | `workout/workouts.getWorkoutDetail` / `updateWorkoutUserMetadata` / `deleteWorkout` (reconnected onto `workoutRepository`) |
 
 Dependency notes: steps 1 and 2 both touch `listCategories` and landed
 together (`18-ui-migration-components-1-2.md`), freeing it; steps 4 and 5 both
 touch `finance_budget_rules` but are otherwise independent and could be swapped;
 step 3 is independent of the budget steps. None of the six depends on another
 component's data-shape decision except the shared categories read (1+2).
+
+### Closing summary — the original 6-component Priority 1 migration is now 100% complete
+
+Every step of this table is now done. The **original audit Priority 1** (the six
+components that accessed Convex directly) is fully migrated to local
+repositories/hooks, with zero `api.*` callers remaining for any of the freed
+Convex functions (`finance/accounts.listAccounts`, `finance/categories.listCategories`,
+`finance/recurring.listRecurring`, `finance/cycleBoundaryShift.shiftCycleEndDay`,
+`finance/budgetRules.setBudgetForMonth`, `finance/budgetRules.listBudgetRules`,
+`finance/budgets.syncBudgetWithRecurrings`, and the `workout/workouts.*` trio).
+The Convex functions themselves are not deleted — doc 12 owns that cleanup and
+has reclassified them **safe-to-remove**. The only remaining live `api.*`
+consumers in app code are the intentional ones documented above: `useViewer`,
+the social/friends hooks, the share modals, and `users.*` writes.
