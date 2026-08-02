@@ -2,23 +2,24 @@
 //
 // Phase 4a of the Year Budget Grid View. Renders a single
 // `(category, month)` cell that the user can click to edit.
-// On commit, calls the `setBudgetForMonth` mutation which
-// inserts or updates the `one_month` override for the
-// target month — the recurring rule (if any) is preserved.
+// On commit, calls the local `setBudgetForMonth` repository
+// write (via `useSetBudgetForMonth`) which inserts or updates
+// the `one_month` override for the target month — the recurring
+// rule (if any) is preserved.
 //
 // The cell uses local state for the in-flight value (a 1-2
-// frame "draft" pattern), AND Convex's `optimisticUpdate`
-// on the rules list query. The local state makes the cell
-// re-render immediately with the typed value; the
-// optimistic update makes the rules list (consumed by the
-// bubble view's pencil icon) update immediately too. On
-// server rejection, Convex automatically rolls back the
-// list query; the cell's local state is cleared in the
-// catch handler, so the cell reverts to the live amount.
+// frame "draft" pattern). The repository write enqueues to
+// `sync_queue` and bumps the global write counter, which the
+// `useSwipeableTab` `writeCount` reactivity feeds back into
+// `useBudgetYearGrid` so the year grid re-reads from SQLite.
+// The bubble view's pencil-icon rule list already reads from
+// local SQLite (`useBudgetScreenData`), so the whole rules
+// surface updates without a Convex round-trip. On a local
+// error (no active budget, invalid pillar/amount) the
+// repository throws before any write; the cell clears its
+// in-flight marker, so it reverts to the live amount.
 
 import { t } from '@/i18n';
-import { useOptimisticConvexMutation } from '@/lib/convex/mutations';
-import { api } from '@/lib/convex/queries';
 import { Body, Micro } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 
@@ -31,7 +32,7 @@ import {
     View,
 } from 'react-native';
 
-import { useFinanceScope } from '../../hooks/useFinanceScope';
+import { useSetBudgetForMonth } from '../../hooks/useSetBudgetForMonth';
 import { formatCellAmount } from '../../utils';
 import { PILLAR_COLORS, type Pillar } from './pillarColors';
 
@@ -73,8 +74,6 @@ export function EditableBudgetCell({
   width = 86,
 }: EditableBudgetCellProps) {
   const { colors } = useTheme();
-  const { scope, getScopeQueryParams } = useFinanceScope();
-  const scopeParams = getScopeQueryParams();
 
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState<string>('');
@@ -86,78 +85,7 @@ export function EditableBudgetCell({
   // `formatCellAmount`.
   const displayAmount = inFlightAmount ?? liveAmount;
 
-  const setBudget = useOptimisticConvexMutation(
-    api['finance/budgetRules'].setBudgetForMonth,
-    (localStore, args) => {
-      // Convex's `optimisticUpdate` mutates the local
-      // reactive store so the rules list query (consumed
-      // by the bubble view's pencil icon and by the
-      // year-grid view's "Delete for this month" handler)
-      // re-renders immediately. If the server rejects,
-      // Convex automatically rolls back. First use of
-      // `optimisticUpdate` in this codebase.
-      const listArgs: {
-        scope: typeof scope;
-      } = { scope };
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const current = (localStore as any).getQuery(
-        api['finance/budgetRules'].listBudgetRules,
-        listArgs,
-      );
-      if (!current) return;
-      const existing = current.find(
-        (r: { kind: string; monthKey?: string; categoryId: string; pillar: string; ruleId: string }) =>
-          r.kind === 'one_month' &&
-          r.monthKey === args.monthKey &&
-          r.categoryId === args.categoryId &&
-          r.pillar === args.pillar,
-      );
-      if (existing) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (localStore as any).setQuery(
-          api['finance/budgetRules'].listBudgetRules,
-          listArgs,
-          current.map((r: { ruleId: string }) =>
-            r.ruleId === existing.ruleId
-              ? { ...r, amount: args.amount }
-              : r,
-          ),
-        );
-      } else {
-        // Insert a synthetic one_month rule. The real
-        // _id arrives on server confirmation. The
-        // synthetic's `ruleId` is a deterministic sentinel
-        // so a subsequent optimistic update for the same
-        // (category, month, pillar) finds it instead of
-        // inserting a duplicate.
-        const sentinelRuleId = `__optimistic__${categoryId}_${monthKey}`;
-        const synthetic = {
-          ruleId: sentinelRuleId,
-          userId: 'optimistic' as never,
-          groupId: undefined,
-          categoryId: args.categoryId,
-          pillar: args.pillar,
-          kind: 'one_month' as const,
-          amount: args.amount,
-          frequency: undefined,
-          goalId: undefined,
-          monthKey: args.monthKey,
-          monthOfYear: undefined,
-          isActive: true,
-          isShared: false as const,
-          ownerId: 'optimistic' as never,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (localStore as any).setQuery(
-          api['finance/budgetRules'].listBudgetRules,
-          listArgs,
-          [...current, synthetic],
-        );
-      }
-    },
-  );
+  const setBudget = useSetBudgetForMonth();
 
   // Parse the user's input into a non-negative number. Mirrors
   // the convention from `SplitTransactionSheet`'s
@@ -193,22 +121,27 @@ export function EditableBudgetCell({
       const amount = parseAmount(value);
       setIsEditing(false);
       if (amount === liveAmount) {
-        // No change — no need to round-trip the server.
+        // No change — no need to write.
         return;
       }
       setInFlightAmount(amount);
       try {
+        // Local write: inserts/patches the `one_month` override in
+        // SQLite and enqueues it to `sync_queue`. The enqueue bumps
+        // the global write counter, so `useBudgetYearGrid` re-reads
+        // the tree from SQLite and this cell's `liveAmount` converges
+        // to the committed amount.
         await setBudget({
-          categoryId: categoryId as never,
+          categoryId,
           monthKey,
           pillar,
           amount,
         });
       } catch (err) {
-        // Convex already rolled back the rules list
-        // optimistic update. We just need to clear our
-        // local in-flight marker so the cell reverts to
-        // the live amount.
+        // The repository threw before any local write (e.g. no active
+        // budget, invalid pillar/amount) or the enqueue failed — nothing
+        // changed on disk, so clearing the in-flight marker reverts the
+        // cell to the live amount. There is no Convex cache to roll back.
         // eslint-disable-next-line no-console
         console.warn('[year-grid] setBudgetForMonth failed:', err);
       } finally {

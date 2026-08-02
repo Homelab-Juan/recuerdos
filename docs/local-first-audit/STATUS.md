@@ -324,3 +324,31 @@ explicitly and narrowly incomplete in exactly the areas above.
   stable (1514 passed, 11 failed — same 11 pre-existing), tsc 44 pre-existing
   errors (none new), lint/check-domains/check-sync clean. See
   `19-ui-migration-component-3-cycle-boundaries.md`.
+
+## UI migration — Component 4 (EditableBudgetCell budget-rule write)
+
+- [x] **Priority 1 component step 4 migrated (step 4 of the 6-step order,
+  closed)** — the year-grid cell edit in `EditableBudgetCell.tsx` stopped calling
+  `useOptimisticConvexMutation(api['finance/budgetRules'].setBudgetForMonth, …)`
+  (with its `localStore.getQuery/setQuery` rewrite of the `listBudgetRules`
+  cache) and now writes through the new `useSetBudgetForMonth()` hook →
+  `budgetRuleRepository.setBudgetForMonth(userId, { categoryId, monthKey,
+  pillar, amount })`. The repository method mirrors the server mutation's
+  validation (monthKey/amount/income-expense-only pillar), resolves the active
+  budget via `budgetRepository.getActive` (throws when none), finds/patches the
+  existing `one_month` rule scoped to that budget (adopting legacy unbudgeted
+  rules) or inserts, and enqueues via `enqueueWrite` (Phase 2e `budgetId`
+  convention). **Ownership gate deliberately not mirrored locally** (rely on
+  `applyChanges` server-side rejection) and the **`listBudgetRules` cache had no
+  other consumer** (bubble-view pencil icon + year grid already read local
+  SQLite) — both decisions documented in `20-ui-migration-component-4-budget-cell.md`.
+  `finance/budgetRules.setBudgetForMonth` and `finance/budgetRules.listBudgetRules`
+  now have **zero `api.*` callers** in app code (verified via `rg`) and are
+  reclassified **safe-to-remove** in `12-dead-functions-inventory.md` (functions
+  not deleted — dead-functions cleanup pass). Component 5 (`BudgetSwitcher`)
+  remains. Done; 17 new tests (8 repository + 3 hook contract + 6 cell contract,
+  all fail on pre-migration code, all pass after), suite stable (1531 passed, 11
+  failed — same 11 pre-existing; the documented rotating `sync.getChangesSince`
+  flake fired on the first full run and cleared on re-run), tsc 44 pre-existing
+  errors (none new), lint/check-domains/check-sync clean. See
+  `20-ui-migration-component-4-budget-cell.md`.

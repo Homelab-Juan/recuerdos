@@ -6,6 +6,7 @@ import type { FinancePillar } from '@/lib/types/finance'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { budgetRepository } from '@/lib/repositories/finance/budgetRepository'
 
 export type BudgetRuleWithId = BudgetRule & { id: string }
 
@@ -206,6 +207,133 @@ async function listGoalRulesForUser(
     pillar: r.pillar,
     goalId: r.goalId ?? undefined,
   }))
+}
+
+/**
+ * Local-first port of the Convex `setBudgetForMonth` mutation
+ * (`convex/finance/budgetRules.ts:482`) — the year-grid cell edit.
+ *
+ * Writes a `kind: "one_month"` override anchored to a single month for
+ * (user, category, pillar) inside the user's ACTIVE budget. If an active
+ * one_month rule already exists for that shape, its amount is patched
+ * (and a legacy unbudgeted rule is adopted into the active budget by
+ * setting its `budgetId`); otherwise a new rule is inserted. Validation
+ * mirrors the server: monthKey shape, non-negative finite amount, and
+ * pillar restricted to income/expense (savings/investment are goal-only
+ * per `PILLAR_KIND_COMBOS`).
+ *
+ * Ownership gate: intentionally NOT mirrored locally. The local repositories
+ * never import from `convex/`, and the full share/group grant graph is not
+ * available on-device, so this method validates shape and scoping only and
+ * relies on `applyChanges`' server-side ownership validation to reject any
+ * unauthorized write after the fact — the same policy every other migrated
+ * finance write follows. See
+ * `docs/local-first-audit/20-ui-migration-component-4-budget-cell.md` for
+ * the full decision.
+ */
+async function setBudgetForMonth(
+  userId: string,
+  args: { categoryId: string; monthKey: string; pillar: FinancePillar; amount: number },
+): Promise<{ ruleId: string; created: boolean }> {
+  validateMonthKeyShape(args.monthKey)
+  if (!(args.amount >= 0) || !Number.isFinite(args.amount)) {
+    throw new Error('Importe invalido')
+  }
+  if (args.pillar !== 'income' && args.pillar !== 'expense') {
+    throw new Error('one_month solo aplica a income/expense')
+  }
+
+  const activeBudget = await budgetRepository.getActive(userId)
+  if (!activeBudget) {
+    throw new Error('No tienes un presupuesto activo. Activa uno antes de editar.')
+  }
+  const budgetId = activeBudget.id
+
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(financeBudgetRules)
+    .where(
+      and(
+        eq(financeBudgetRules.userId, userId),
+        eq(financeBudgetRules.pillar, args.pillar),
+        eq(financeBudgetRules.isActive, true),
+        eq(financeBudgetRules.kind, 'one_month'),
+        eq(financeBudgetRules.monthKey, args.monthKey),
+      ),
+    )
+    .all()
+  // Mirrors the server's find: an existing rule scoped to the active budget
+  // OR a legacy unbudgeted rule (budgetId null locally ≈ undefined on Convex)
+  // that must be adopted into the active budget.
+  const existing = rows.find(
+    (r) =>
+      r.categoryId === args.categoryId &&
+      (r.budgetId === null || r.budgetId === budgetId),
+  )
+
+  const now = Date.now()
+
+  if (existing) {
+    const patch: Record<string, unknown> = { amount: args.amount, updatedAt: now }
+    if (existing.budgetId == null) {
+      patch.budgetId = budgetId
+    }
+    await db
+      .update(financeBudgetRules)
+      .set(patch as unknown as typeof financeBudgetRules.$inferInsert)
+      .where(eq(financeBudgetRules.convexId, existing.convexId ?? existing.id))
+
+    await enqueueWrite({
+      operation: 'update',
+      tableName: 'finance_budget_rules',
+      recordId: existing.convexId ?? existing.id,
+      payload: patch,
+    })
+
+    return { ruleId: existing.convexId ?? existing.id, created: false }
+  }
+
+  const recordId = generateId()
+  await db.insert(financeBudgetRules).values({
+    id: recordId,
+    userId,
+    categoryId: args.categoryId,
+    budgetId,
+    pillar: args.pillar,
+    kind: 'one_month',
+    amount: args.amount,
+    frequency: null,
+    goalId: null,
+    monthKey: args.monthKey,
+    monthOfYear: null,
+    isActive: true,
+    convexId: recordId,
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  const budgetRule: BudgetRule = {
+    userId: userId as BudgetRule['userId'],
+    categoryId: args.categoryId as BudgetRule['categoryId'],
+    budgetId: budgetId as BudgetRule['budgetId'],
+    pillar: args.pillar,
+    kind: 'one_month',
+    amount: args.amount,
+    monthKey: args.monthKey,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  }
+
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'finance_budget_rules',
+    recordId,
+    payload: budgetRule as unknown as Record<string, unknown>,
+  })
+
+  return { ruleId: recordId, created: true }
 }
 
 const MAX_PAST_MONTHS_TO_PRESERVE = 60
@@ -413,6 +541,7 @@ export const budgetRuleRepository = {
   create,
   update,
   deleteBudgetRule,
+  setBudgetForMonth,
   listGoalRulesForUser,
   archiveBudgetRuleFromMonth,
 }

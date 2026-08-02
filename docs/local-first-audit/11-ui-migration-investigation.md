@@ -19,7 +19,7 @@ As of this writing, the **only** runtime `api.*` consumers left in the app are:
 | --- | --- | --- |
 | `FiltersSheet.tsx` | ~~`api['finance/accounts'].listAccounts`, `api['finance/categories'].listCategories`~~ — **migrated** (`18-ui-migration-components-1-2.md`) | — |
 | `CategoryTransactionsModal.tsx` | ~~`api['finance/categories'].listCategories`, `api["finance/recurring"].listRecurring`~~ — **migrated** (`18-ui-migration-components-1-2.md`) | — |
-| `EditableBudgetCell.tsx` | `api['finance/budgetRules'].listBudgetRules` (only via the optimistic-update cache store, not a hook) | `api['finance/budgetRules'].setBudgetForMonth` |
+| `EditableBudgetCell.tsx` | ~~`api['finance/budgetRules'].listBudgetRules` (optimistic-update cache store)~~ — **migrated** (`20-ui-migration-component-4-budget-cell.md`) | ~~`api['finance/budgetRules'].setBudgetForMonth`~~ — **migrated** (`20-ui-migration-component-4-budget-cell.md`) |
 | `BudgetSwitcher.tsx` | — (reads are already local via `useBudgets`/`useActiveBudgetRow`) | `api['finance/budgets'].syncBudgetWithRecurrings` |
 | `useCycleBoundaries.ts` | already local (`billingCycleRepository.listBoundaries`) | ~~`api.finance.cycleBoundaryShift.shiftCycleEndDay`~~ — **migrated** (`19-ui-migration-component-3-cycle-boundaries.md`) |
 | `WorkoutDetailModal.tsx` | `api.workout.workouts.getWorkoutDetail` | `api.workout.workouts.updateWorkoutUserMetadata`, `api.workout.workouts.deleteWorkout` |
@@ -420,7 +420,7 @@ gated workout modal.
 | 1 | `FiltersSheet` (reads) — **done** (`18-ui-migration-components-1-2.md`) | small | `finance/accounts.listAccounts` |
 | 2 | `CategoryTransactionsModal` (reads) — **done** (`18-ui-migration-components-1-2.md`) | small | `finance/categories.listCategories` (last caller), `finance/recurring.listRecurring` (only caller) |
 | 3 | `useCycleBoundaries` (write) — **done** (`19-ui-migration-component-3-cycle-boundaries.md`) | medium | `finance/cycleBoundaryShift.shiftCycleEndDay` |
-| 4 | `EditableBudgetCell` (write) | medium | `finance/budgetRules.setBudgetForMonth`, `finance/budgetRules.listBudgetRules` (last live caller) |
+| 4 | `EditableBudgetCell` (write) — **done** (`20-ui-migration-component-4-budget-cell.md`) | medium | `finance/budgetRules.setBudgetForMonth`, `finance/budgetRules.listBudgetRules` (last live caller) |
 | 5 | `BudgetSwitcher` (write) | medium | `finance/budgets.syncBudgetWithRecurrings` |
 | 6 | `WorkoutDetailModal` (read+write) | small, **after product decision** | `workout/workouts.getWorkoutDetail` / `updateWorkoutUserMetadata` / `deleteWorkout` (if wired back) or the entire file (if deleted) |
 

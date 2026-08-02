@@ -61,8 +61,6 @@ first-party callers today** and are therefore **keep**:
 
 | Function | Live caller |
 | --- | --- |
-| `finance/budgetRules.listBudgetRules` | `EditableBudgetCell.tsx:104,118,154` (optimistic cache) |
-| `finance/budgetRules.setBudgetForMonth` | `EditableBudgetCell.tsx:90` |
 | `finance/budgets.syncBudgetWithRecurrings` | `BudgetSwitcher.tsx:21` |
 | `users.viewer` | `lib/auth/useAuthState.ts:27`, `shared/hooks/useViewer.ts:5` |
 | `users.normalizeUserId` | `useSocialHub.ts:50` |
@@ -72,12 +70,13 @@ first-party callers today** and are therefore **keep**:
 | `social/friendships.listFriends` / `listPendingIncomingRequests` / `listPendingOutgoingRequests` | `useSocialHub.ts:46-48` + 4 share modals |
 | `social/friendRequests.sendFriendRequest` / `acceptFriendRequest` / `rejectFriendRequest` / `removeFriend` | `useSocialHub.ts:54-57` |
 
-Components 1, 2, and 3 migrated (see `18-ui-migration-components-1-2.md` and
-`19-ui-migration-component-3-cycle-boundaries.md`): their four rows were
-removed from this table and reclassified **safe-to-remove** in their sections
-below. Migrating the remaining components (4-5) would move the next three rows
-out of this list and make those functions dead too. (The
-`workout/workouts.*` row was removed when plan 17 reconnected
+Components 1, 2, 3, and 4 migrated (see `18-ui-migration-components-1-2.md`,
+`19-ui-migration-component-3-cycle-boundaries.md`, and
+`20-ui-migration-component-4-budget-cell.md`): their rows were removed from this
+table and reclassified **safe-to-remove** in their sections below. Migrating the
+remaining component (5, `BudgetSwitcher`) would move the
+`syncBudgetWithRecurrings` row out of this list and make that function dead too.
+(The `workout/workouts.*` row was removed when plan 17 reconnected
 `WorkoutDetailModal` onto `workoutRepository` — see the Workout section below.)
 
 ---
@@ -149,8 +148,8 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 
 | Function | Status | Reasoning |
 | --- | --- | --- |
-| `setBudgetForMonth` | **keep** | `EditableBudgetCell.tsx:90` (until Component 3 migrates). |
-| `listBudgetRules` | **keep** | `EditableBudgetCell.tsx:104,118,154` (until Component 3 migrates). Also 1.2K dev / 319 prod calls in snapshot. |
+| `setBudgetForMonth` | **safe-to-remove** | **Moved here from `keep` by doc 20.** `EditableBudgetCell` now calls the local `budgetRuleRepository.setBudgetForMonth` (`20-ui-migration-component-4-budget-cell.md`); no `api['finance/budgetRules'].setBudgetForMonth` caller remains anywhere in app code. The next dead-functions cleanup pass should delete it. |
+| `listBudgetRules` | **safe-to-remove** | **Moved here from `keep` by doc 20.** The optimistic-update cache rewrite was the last app-code caller and is gone (`20-ui-migration-component-4-budget-cell.md`); the bubble-view pencil icon and year grid already read local `budgetRuleRepository` / `budgetEngineRepository`. No `api.finance.budgetRules.listBudgetRules` caller remains anywhere in app code. (1.2K dev / 319 prod calls in the July-3 snapshot were from old versions.) |
 | `archiveBudgetRule`, `createBudgetRule`, `getRuleById`, `listGoalRulesForUser`, `updateBudgetRule` | **safe-to-remove** | No callers; replaced by local `budgetRuleRepository` methods. `archiveBudgetRuleFromMonth` is also dead on Convex but has a same-named local method (`budgetRuleRepository.archiveBudgetRuleFromMonth`, used in `useBudgetScreenData.ts:74`) — the local one stays. |
 
 ### Finance budget engines/trees
@@ -304,11 +303,12 @@ were still reading goals, but the goals themselves number 2).
 
 ## Bottom line
 
-- **~11 functions** are genuinely **live** today (UI remnants — the budget
-  components 3-5 + `users.*` writes + social) and must stay until their UI
-  callers migrate. (Was ~14 before Components 1+2 removed the
-  `listAccounts` / `listCategories` / `listRecurring` rows — see
-  `18-ui-migration-components-1-2.md`.)
+- **~9 rows (~15 functions)** are genuinely **live** today (UI remnants —
+  `finance/budgets.syncBudgetWithRecurrings` (Component 5) + `users.*` writes +
+  social) and must stay until their UI callers migrate. (Was ~11 before
+  Components 1+2 removed the `listAccounts` / `listCategories` / `listRecurring`
+  rows and doc 20 removed the two `budgetRules` rows — see
+  `18-ui-migration-components-1-2.md` and `20-ui-migration-component-4-budget-cell.md`.)
 - **~30+ functions/groups** are **needs-decision**: verified dead in current
   first-party code but with real dev/prod call counts in the July-3 telemetry
   (finance dashboard, transactions list/paginated/shared, loans, budget engines,
