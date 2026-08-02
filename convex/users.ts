@@ -60,21 +60,6 @@ async function issueUniqueSecret(ctx: MutationCtx): Promise<string> {
   throw new Error("No se pudo generar un secreto único");
 }
 
-export const getExternalIngestionSecret = query({
-  args: {},
-  handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return null;
-
-    const secretDoc = await ctx.db
-      .query("ingestion_secrets")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .first();
-
-    return secretDoc?.secret ?? null;
-  },
-});
-
 export const ensureExternalIngestionSecret = mutation({
   args: {},
   handler: async (ctx) => {

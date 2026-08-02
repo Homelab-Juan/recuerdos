@@ -16,14 +16,11 @@
 //     duplicated metadata per line.
 //
 // All writes go through the local `splitRepository` (local-first); this
-// file keeps only the read query + helpers re-exported for compat.
+// file keeps only the helper + ETag re-exports for compat. The former
+// `listSplitItemsForTransaction` query was removed in the needs-decision
+// cleanup (doc 22) — the frontend reads splits via `splitRepository`.
 
-import { v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
-import { query } from "../_generated/server";
-import { requireAuth } from "../authHelpers";
-import { MAX_SCOPED_QUERY_ROWS, requireAccessibleAccount } from "./transactionHelpers";
+import type { Id } from "../_generated/dataModel";
 import { batchLoadSplitItems, MAX_SPLIT_ITEMS_PER_PARENT } from "./splitExpansion";
 
 const SPLIT_CONFLICT_CODE = "split_conflict" as const;
@@ -41,43 +38,6 @@ type SplitConflictData = {
     note?: string;
   }>;
 };
-
-async function loadParentOrThrow(
-  ctx: QueryCtx,
-  transactionId: Id<"finance_transactions">,
-): Promise<Doc<"finance_transactions">> {
-  const parent = await ctx.db.get(transactionId);
-  if (!parent) {
-    throw new Error("Movimiento no encontrado");
-  }
-  return parent;
-}
-
-export const listSplitItemsForTransaction = query({
-  args: { transactionId: v.id("finance_transactions") },
-  handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
-
-    const parent = await loadParentOrThrow(ctx, args.transactionId);
-    const accountAccess = parent.accountId
-      ? await requireAccessibleAccount(ctx, userId, parent.accountId)
-      : null;
-    if (
-      !accountAccess &&
-      parent.userId !== userId
-    ) {
-      throw new Error("Movimiento no encontrado");
-    }
-
-    const items = await ctx.db
-      .query("finance_split_items")
-      .withIndex("by_transaction_order", (q) =>
-        q.eq("transactionId", args.transactionId),
-      )
-      .take(MAX_SCOPED_QUERY_ROWS);
-    return items.sort((a, b) => a.order - b.order);
-  },
-});
 
 // Re-export the helper + ETag code for tests and the index file.
 export { batchLoadSplitItems, MAX_SPLIT_ITEMS_PER_PARENT, SPLIT_CONFLICT_CODE };

@@ -43,6 +43,7 @@ the cleanup pass; only documentation here.
 | UI component 4 | [`fixes/19-ui-migration-component-4-budget-cell.md`](fixes/19-ui-migration-component-4-budget-cell.md) | `EditableBudgetCell` budget-rule write ported. |
 | UI component 5 | [`fixes/20-ui-migration-component-5-budget-switcher.md`](fixes/20-ui-migration-component-5-budget-switcher.md) | `BudgetSwitcher` sync with recurrings — closes the last Priority-1 component. |
 | Dead-functions cleanup | [`fixes/21-dead-functions-cleanup.md`](fixes/21-dead-functions-cleanup.md) | Doc 12's safe-to-remove category executed (Priority 4). |
+| Needs-decision cleanup | [`fixes/22-needs-decision-cleanup.md`](fixes/22-needs-decision-cleanup.md) | Doc 12's needs-decision category executed (Priority 4, second pass): finance dashboard/transactions/loans/budget/stores reads, health + workout read surfaces, `getExternalIngestionSecret`. |
 | Shared-snapshot pagination | [`fixes/23-shared-snapshot-pagination.md`](fixes/23-shared-snapshot-pagination.md) | Real cursor-based pagination for every Finding #9 capped read (`sharedAccess`, sync owner cascade, `grants`); truncation impossible, not just logged. |
 
 ## Bottom line on remaining work
@@ -57,11 +58,15 @@ the cleanup pass; only documentation here.
   are all migrated. Every Convex function they used has **zero `api.*`
   callers** and is reclassified **safe-to-remove** in
   [`findings/12-dead-functions-inventory.md`](findings/12-dead-functions-inventory.md).
-- **Priority 4 (dead functions): only the needs-decision category remains.**
-  The safe-to-remove bulk (~120+ functions) was deleted in
-  [`fixes/21-dead-functions-cleanup.md`](fixes/21-dead-functions-cleanup.md).
-  The finance dashboard/transactions/loans/health/workout read families stay,
-  gated on the human decision that old app versions have left the field.
+- **Priority 4 (dead functions): complete.** The safe-to-remove bulk
+  (~120+ functions) was deleted in
+  [`fixes/21-dead-functions-cleanup.md`](fixes/21-dead-functions-cleanup.md),
+  and the needs-decision category (finance dashboard/transactions/loans/budget/
+  stores reads, health reads, workout reads, `getExternalIngestionSecret`) was
+  deleted in
+  [`fixes/22-needs-decision-cleanup.md`](fixes/22-needs-decision-cleanup.md),
+  gated on the confirmed 2-user / current-app-version household. Doc 12's
+  needs-decision category is now empty.
 - **Deferred debt** (three threads, see
   [`findings/13-consolidated-debt-status.md`](findings/13-consolidated-debt-status.md)):
   1. **Server derived-data parity** — sync update/delete cycle accumulation,
@@ -71,7 +76,10 @@ the cleanup pass; only documentation here.
   3. **Cross-batch FK map + server upper-bound cursor** — latent
      same-batch-only limitation and the deliberately-deferred cursor strategy.
 - **Two items need a human decision** before they can close: old-app-version
-  support, and the deferred cursor strategy (server upper-bound cursor). A
+  support (now moot — the 2-user household confirmed both are on the current
+  version, and the needs-decision cleanup executed accordingly in
+  [`fixes/22-needs-decision-cleanup.md`](fixes/22-needs-decision-cleanup.md)),
+  and the deferred cursor strategy (server upper-bound cursor). A
   third — shared-snapshot truncation limits (300/500) — is **closed**: the
   limits no longer exist, replaced by real pagination in
   [`fixes/23-shared-snapshot-pagination.md`](fixes/23-shared-snapshot-pagination.md).

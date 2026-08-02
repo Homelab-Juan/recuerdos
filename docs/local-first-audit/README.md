@@ -26,7 +26,7 @@ first, then dive into the documents below.
 | [`findings/01-sync-engine-findings.md`](findings/01-sync-engine-findings.md) | The 12 confirmed sync-engine findings (timestamps, FK remapping, tombstones, cursor race, sharing, watermark fan-out…). | Closed |
 | [`findings/07-timing-multiuser-investigation.md`](findings/07-timing-multiuser-investigation.md) | Deep investigation of findings #7 (cursor race), #10 (fan-out), #12 case 2 (cycle accumulation). | Closed by fixes 08/09/10 |
 | [`findings/11-ui-migration-investigation.md`](findings/11-ui-migration-investigation.md) | Priority 1 investigation: the six direct-Convex UI components, migration order. | 100% migrated |
-| [`findings/12-dead-functions-inventory.md`](findings/12-dead-functions-inventory.md) | Priority 4 inventory: every dead Convex function, three-way classification. | Executed in `fixes/21-dead-functions-cleanup.md` |
+| [`findings/12-dead-functions-inventory.md`](findings/12-dead-functions-inventory.md) | Priority 4 inventory: every dead Convex function, three-way classification. | Executed in `fixes/21` (safe-to-remove) + `fixes/22` (needs-decision) |
 | [`findings/13-consolidated-debt-status.md`](findings/13-consolidated-debt-status.md) | 31 de-duplicated deferred items, re-verified; what is moot vs still open. | Reference |
 
 ## Fixes (implementation logs)
@@ -65,7 +65,8 @@ first, then dive into the documents below.
 
 | Doc | Scope |
 | --- | --- |
-| [`fixes/21-dead-functions-cleanup.md`](fixes/21-dead-functions-cleanup.md) | Priority 4 execution: doc 12's safe-to-remove category deleted (needs-decision category gated on a human decision). |
+| [`fixes/21-dead-functions-cleanup.md`](fixes/21-dead-functions-cleanup.md) | Priority 4 execution: doc 12's safe-to-remove category deleted. |
+| [`fixes/22-needs-decision-cleanup.md`](fixes/22-needs-decision-cleanup.md) | Priority 4 execution: doc 12's needs-decision category deleted (finance dashboard/transactions/loans/budget/stores reads, health + workout reads, `getExternalIngestionSecret`). |
 
 ## Plans
 

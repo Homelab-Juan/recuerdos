@@ -366,9 +366,9 @@ describe("feature", () => {
     const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
     const result = await t
       .withIdentity({ subject: userId })
-      .query(api.finance.budgetEngine.getPillarBubbleView, { monthKey: "2026-06", scope: "personal" });
+      .query(api.users.viewer, {});
 
-    expect(result.rows).toEqual([]);
+    expect(result).toMatchObject({ _id: userId });
   });
 });
 ```

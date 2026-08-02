@@ -311,11 +311,17 @@ were still reading goals, but the goals themselves number 2).
   Components 1+2 removed the `listAccounts` / `listCategories` / `listRecurring`
   rows and doc 20 removed the two `budgetRules` rows — see
   `../fixes/17-ui-migration-components-1-2.md` and `../fixes/19-ui-migration-component-4-budget-cell.md`.)
-- **~30+ functions/groups** are **needs-decision**: verified dead in current
+- **~30+ functions/groups** were **needs-decision**: verified dead in current
   first-party code but with real dev/prod call counts in the July-3 telemetry
   (finance dashboard, transactions list/paginated/shared, loans, budget engines,
-  health reads, workout reads). Removal is gated on confirming old app versions
+  health reads, workout reads). Removal was gated on confirming old app versions
   are no longer in the field (Convex dashboard logs / app-store inventory).
+  **The gate is now cleared and the category is executed** — the user confirmed
+  a 2-user household, both on the current app version, so the July-3 counts were
+  their own pre-migration usage. Every needs-decision function was re-verified
+  caller-free and deleted in
+  [`22-needs-decision-cleanup.md`](../fixes/22-needs-decision-cleanup.md).
+  **This category is now empty.**
 - **The safe-to-remove category is now (effectively) empty — executed in
   [`21-dead-functions-cleanup.md`](../fixes/21-dead-functions-cleanup.md).** Every
   function listed as **safe-to-remove** in this document was re-verified for
@@ -328,10 +334,10 @@ were still reading goals, but the goals themselves number 2).
   (`budgetMath.*`, `goalMath.*`, `monthKeys.*`, `validators.*`,
   `computePlannedForRule`) marked safe-to-remove in this document were re-checked
   and found to have **live callers** in kept Convex functions (and the frontend
-  `lib/repositories/finance/budgetEngine.ts`) — they were kept. The only
-  remaining safe-to-remove-adjacent items are the two dev-signal rechecks
-  (`listSplitItemsForTransaction`,
-  `getPreviousNotesForExercises`/`getPreviousLogsForExercises`), which were
-  intentionally skipped in the cleanup pass. **What remains is the
-  needs-decision category, gated on the human field-presence decision.**
+  `lib/repositories/finance/budgetEngine.ts`) — they were kept. The two
+  dev-signal rechecks (`listSplitItemsForTransaction`,
+  `getPreviousNotesForExercises`/`getPreviousLogsForExercises`) were re-verified
+  zero-caller and deleted in the needs-decision pass
+  ([`22-needs-decision-cleanup.md`](../fixes/22-needs-decision-cleanup.md)).
+  **What remains is the confirmed-keep surface only.**
 

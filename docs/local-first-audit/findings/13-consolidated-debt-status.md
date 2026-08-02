@@ -91,6 +91,10 @@ table rows above). Items 14/15 were reclassified **Moot** by
 
 The migration is therefore **explicitly and narrowly incomplete**: the sync
 engine's 12 findings are closed, but these three threads (plus the untouched
-Priority 1 and Priority 4 items documented in `11-ui-migration-investigation.md`
-and `12-dead-functions-inventory.md`) remain as the honest statement of what's
-left.
+Priority 1 items documented in `11-ui-migration-investigation.md`) remain as
+the honest statement of what's left. **Priority 4 (dead functions) is fully
+executed**: doc 12's safe-to-remove and needs-decision categories were both
+cleared (`../fixes/21-dead-functions-cleanup.md`,
+`../fixes/22-needs-decision-cleanup.md`), which also closed item 24's
+old-app-version gate for the dead-function cleanup — the 2-user household
+confirmed both are on the current version.

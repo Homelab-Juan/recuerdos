@@ -40,6 +40,12 @@ type PullRow = {
   payload: Record<string, unknown>;
 };
 
+type Page = {
+  results: PullRow[];
+  cursor: string | null;
+  hasMore: boolean;
+};
+
 async function drainAllPages(
   t: Ctx,
   userId: Id<"users">,
@@ -50,7 +56,7 @@ async function drainAllPages(
   let hasMore = true;
   let guard = 0;
   while (hasMore && guard++ < 100) {
-    const page = await t.withIdentity({ subject: userId }).query(
+    const page: Page = await t.withIdentity({ subject: userId }).query(
       internal.sync.index.getChangesSinceImpl,
       { since: 0, cursor, batchSize },
     );

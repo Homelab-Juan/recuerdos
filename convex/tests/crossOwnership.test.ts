@@ -285,6 +285,49 @@ async function createFixture(): Promise<Fixture> {
 
 type FixtureT = Fixture["t"];
 
+// Seeds a `finance_loans` row directly (the `createLoan` mutation was
+// removed in the needs-decision cleanup; tests only need the doc to
+// exist for FK-ownership assertions).
+async function seedLoan(
+  t: FixtureT,
+  userId: Id<"users">,
+  accountId: Id<"finance_accounts">,
+  categoryId: Id<"finance_categories">,
+): Promise<Id<"finance_loans">> {
+  const loanId = await t.run(async (ctx) => {
+    const now = Date.now();
+    const id = await ctx.db.insert("finance_loans", {
+      userId,
+      accountId,
+      name: "B's loan",
+      startDate: "2026-01-01",
+      termMonths: 12,
+      paymentDay: 15,
+      rateType: "fixed",
+      initialRate: 5,
+      currentInstallment: 100,
+      firstInstallment: 50,
+      firstInstallmentDayKey: "2026-01-15",
+      remainingPrincipal: 1000,
+      originalPrincipal: 1000,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await ctx.db.insert("finance_loan_rate_periods", {
+      userId,
+      loanId: id,
+      startDate: "2026-01-01",
+      rate: 5,
+      origin: "agreed",
+      createdAt: now,
+      updatedAt: now,
+    });
+    void categoryId;
+    return id;
+  });
+  return loanId;
+}
+
 // ─────────────────────────────────────────────────────────────
 // Matrix builders (Phase 2)
 // ─────────────────────────────────────────────────────────────
@@ -501,20 +544,7 @@ describe("Transaction", () => {
       const caller = asUser(f.t, userIdFor(f, actor));
 
       // Create a loan owned by B
-      const { id: loanId } = await asUser(f.t, f.userB).mutation(
-        api.finance.loans.createLoan,
-        {
-          name: "B's loan",
-          principal: 1000,
-          accountId: f.accountB,
-          categoryId: f.categoryB,
-          startDate: "2026-01-01",
-          termMonths: 12,
-          paymentDay: 15,
-          rateType: "fixed",
-          initialRate: 5,
-        },
-      );
+      const loanId = await seedLoan(f.t, f.userB, f.accountB, f.categoryB);
 
       const call = async () =>
         caller.mutation(api.finance.createTransaction.createTransaction, {
@@ -548,21 +578,8 @@ describe("Transaction", () => {
       const f = await createFixture();
       const caller = asUser(f.t, userIdFor(f, actor));
 
-      // Create a loan owned by B via createLoan so all schema fields are set
-      const { id: loanId } = await asUser(f.t, f.userB).mutation(
-        api.finance.loans.createLoan,
-        {
-          name: "B's loan",
-          principal: 1000,
-          accountId: f.accountB,
-          categoryId: f.categoryB,
-          startDate: "2026-01-01",
-          termMonths: 12,
-          paymentDay: 15,
-          rateType: "fixed",
-          initialRate: 5,
-        },
-      );
+      // Create a loan owned by B via seedLoan so all schema fields are set
+      const loanId = await seedLoan(f.t, f.userB, f.accountB, f.categoryB);
 
       // Insert a transaction on A's account with userId=B and loanId=B's loan
       const txId = await f.t.run(async (ctx) =>
