@@ -1,6 +1,5 @@
 import { t } from '@/i18n';
-import { api, type Id } from '@/lib/convex/queries';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
+import type { Id } from '@/lib/convex/queries';
 import { Body, EmptyState, Micro } from '@/shared/ui/components';
 import { DataCard } from '@/shared/ui/components/DataCard';
 import { useCallback, useMemo, useState } from 'react';
@@ -8,9 +7,19 @@ import { SectionList, View } from 'react-native';
 
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
-import { useFinanceScope, useStores, useTransactions, useVisibleAccounts } from '../../hooks';
+import {
+  useFinanceCategories,
+  useRecurringStatus,
+  useStores,
+  useTransactions,
+  useVisibleAccounts,
+} from '../../hooks';
 import { useTransactionForm } from '../../hooks/useTransactionForm';
-import type { FinanceTransactionDayGroup, FinanceTransactionRowItem } from '../../types/finance.types';
+import type {
+  FinanceCategory,
+  FinanceTransactionDayGroup,
+  FinanceTransactionRowItem,
+} from '../../types/finance.types';
 import { flattenCategoryTree, formatFinanceAmount, formatFinanceDayHeaderLabel } from '../../utils';
 import { FinanceTransactionEditorModal } from './FinanceTransactionEditorModal';
 import { FinanceTransactionRow } from './FinanceTransactionRow';
@@ -26,23 +35,17 @@ type CategoryTransactionsModalProps = {
 };
 
 export function CategoryTransactionsModal({ visible, onClose, categoryId, categoryName, monthKey, kind, accountType }: CategoryTransactionsModalProps) {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-
   const { transactions, isLoading: txLoading } = useTransactions({ monthKey });
   const { accounts } = useVisibleAccounts();
-  const categories: any[] = useCachedQuery((api as any)['finance/categories'].listCategories, scopeQueryParams);
-  const recurringStatus: any = useCachedQuery(api["finance/recurring"].listRecurring, {
-    ...scopeQueryParams,
-    monthKey,
-  });
-  const isLoading = txLoading || categories === undefined || recurringStatus === undefined;
+  const { categories } = useFinanceCategories();
+  const { recurring } = useRecurringStatus(monthKey);
+  const isLoading = txLoading || categories === undefined || recurring === undefined;
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const accountList = useMemo(() => accounts.map((a) => ({ id: a.id, name: a.name, userId: a.userId })), [accounts]);
 
   const parentCategoriesForSelector = useMemo(
-    () => flattenCategoryTree((categories ?? []) as any[]),
+    () => flattenCategoryTree((categories ?? []) as unknown as FinanceCategory[]),
     [categories],
   );
 
@@ -63,15 +66,15 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
-    for (const cat of (categories as any[] ?? [])) {
+    for (const cat of (categories ?? []) as unknown as FinanceCategory[]) {
       map.set(cat.id, cat.name);
     }
     return map;
   }, [categories]);
 
   const categoryMapFull = useMemo(() => {
-    const map = new Map<string, any>();
-    for (const cat of (categories as any[] ?? [])) {
+    const map = new Map<string, FinanceCategory>();
+    for (const cat of (categories ?? []) as unknown as FinanceCategory[]) {
       map.set(cat.id, cat);
     }
     return map;
@@ -90,9 +93,9 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
   }, [categoryMapFull]);
 
   const pendingRecurring = useMemo(() => {
-    if (!recurringStatus?.recurring) return [];
-    const rows = recurringStatus.recurring as any[];
-    return rows.filter((r: any) => {
+    if (!recurring) return [];
+    const rows = recurring;
+    return rows.filter((r) => {
       if (r.loanId) return false;
       if (kind && r.kind !== kind) return false;
       if (accountType && accountTypeMap) {
@@ -110,7 +113,7 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
       const actual = r.actualAmount ?? 0;
       const expected = r.amount;
       return expected > actual;
-    }).map((r: any) => ({
+    }).map((r) => ({
       recurringId: r.recurringId,
       name: r.name,
       amount: r.amount,
@@ -123,13 +126,13 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
       monthOfYear: r.monthOfYear,
       kind: r.kind,
     }));
-  }, [categoryId, recurringStatus, kind, accountType, accountTypeMap, isDescendantOf]);
+  }, [categoryId, recurring, kind, accountType, accountTypeMap, isDescendantOf]);
 
   const descendantIds = useMemo(() => {
     const ids = new Set<string>();
     if (!categoryId) return ids;
     ids.add(categoryId);
-    const cats: any[] = categories ?? [];
+    const cats = (categories ?? []) as unknown as FinanceCategory[];
     const stack = [categoryId];
     while (stack.length > 0) {
       const parentId = stack.pop()!;

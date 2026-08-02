@@ -17,8 +17,8 @@ As of this writing, the **only** runtime `api.*` consumers left in the app are:
 
 | Component | Convex reads | Convex writes |
 | --- | --- | --- |
-| `FiltersSheet.tsx` | `api['finance/accounts'].listAccounts`, `api['finance/categories'].listCategories` | — |
-| `CategoryTransactionsModal.tsx` | `api['finance/categories'].listCategories`, `api["finance/recurring"].listRecurring` | — |
+| `FiltersSheet.tsx` | ~~`api['finance/accounts'].listAccounts`, `api['finance/categories'].listCategories`~~ — **migrated** (`18-ui-migration-components-1-2.md`) | — |
+| `CategoryTransactionsModal.tsx` | ~~`api['finance/categories'].listCategories`, `api["finance/recurring"].listRecurring`~~ — **migrated** (`18-ui-migration-components-1-2.md`) | — |
 | `EditableBudgetCell.tsx` | `api['finance/budgetRules'].listBudgetRules` (only via the optimistic-update cache store, not a hook) | `api['finance/budgetRules'].setBudgetForMonth` |
 | `BudgetSwitcher.tsx` | — (reads are already local via `useBudgets`/`useActiveBudgetRow`) | `api['finance/budgets'].syncBudgetWithRecurrings` |
 | `useCycleBoundaries.ts` | already local (`billingCycleRepository.listBoundaries`) | `api.finance.cycleBoundaryShift.shiftCycleEndDay` |
@@ -417,15 +417,15 @@ gated workout modal.
 
 | Order | Component | Effort | Frees (makes dead on Convex) |
 | --- | --- | --- | --- |
-| 1 | `FiltersSheet` (reads) | small | `finance/accounts.listAccounts` |
-| 2 | `CategoryTransactionsModal` (reads) | small | `finance/categories.listCategories` (last caller), `finance/recurring.listRecurring` (only caller) |
+| 1 | `FiltersSheet` (reads) — **done** (`18-ui-migration-components-1-2.md`) | small | `finance/accounts.listAccounts` |
+| 2 | `CategoryTransactionsModal` (reads) — **done** (`18-ui-migration-components-1-2.md`) | small | `finance/categories.listCategories` (last caller), `finance/recurring.listRecurring` (only caller) |
 | 3 | `useCycleBoundaries` (write) | medium | `finance/cycleBoundaryShift.shiftCycleEndDay` |
 | 4 | `EditableBudgetCell` (write) | medium | `finance/budgetRules.setBudgetForMonth`, `finance/budgetRules.listBudgetRules` (last live caller) |
 | 5 | `BudgetSwitcher` (write) | medium | `finance/budgets.syncBudgetWithRecurrings` |
 | 6 | `WorkoutDetailModal` (read+write) | small, **after product decision** | `workout/workouts.getWorkoutDetail` / `updateWorkoutUserMetadata` / `deleteWorkout` (if wired back) or the entire file (if deleted) |
 
-Dependency notes: steps 1 and 2 both touch `listCategories` and should land
-together to free it; steps 4 and 5 both touch `finance_budget_rules` but are
-otherwise independent and could be swapped; step 3 is independent of the budget
-steps. None of the six depends on another component's data-shape decision except
-the shared categories read (1+2).
+Dependency notes: steps 1 and 2 both touch `listCategories` and landed
+together (`18-ui-migration-components-1-2.md`), freeing it; steps 4 and 5 both
+touch `finance_budget_rules` but are otherwise independent and could be swapped;
+step 3 is independent of the budget steps. None of the six depends on another
+component's data-shape decision except the shared categories read (1+2).

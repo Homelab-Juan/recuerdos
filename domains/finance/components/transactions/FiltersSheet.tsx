@@ -1,6 +1,5 @@
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
-import { api, type Id } from '@/lib/convex/queries';
+import type { Id } from '@/lib/convex/queries';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
 import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
@@ -13,7 +12,8 @@ import { View } from 'react-native';
 import React from 'react';
 
 import { useAccountForm } from '../../hooks/useAccountForm';
-import { useFinanceScope } from '../../hooks/useFinanceScope';
+import { useFinanceCategories } from '../../hooks/useFinanceCategories';
+import { useVisibleAccounts } from '../../hooks/useFinanceSharing';
 import { useStores } from '../../hooks/useStores';
 import type { FinanceCategory } from '../../types/finance.types';
 import { flattenCategoryTree } from '../../utils';
@@ -48,11 +48,8 @@ export type FiltersSheetProps = {
 };
 
 export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resultCount }: FiltersSheetProps) {
-  const { getScopeQueryParams } = useFinanceScope();
-  const scopeQueryParams = React.useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
-
-  const accounts = useCachedQuery(api['finance/accounts'].listAccounts, scopeQueryParams);
-  const categories = useCachedQuery(api['finance/categories'].listCategories, scopeQueryParams);
+  const { accounts } = useVisibleAccounts();
+  const { categories } = useFinanceCategories();
   const { stores } = useStores();
 
   // Local state mirrors the parent filter state; flushed on Apply.
@@ -120,7 +117,7 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
 
   const categoryOptions = React.useMemo(
     () =>
-      flattenCategoryTree((categories ?? []) as FinanceCategory[]).map((c) => ({
+      flattenCategoryTree((categories ?? []) as unknown as FinanceCategory[]).map((c) => ({
         value: c.id,
         label: c.name,
         depth: c.depth,
@@ -163,7 +160,7 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
     (selectedIds: Id<'finance_categories'>[]): Id<'finance_categories'>[] => {
       if (!categories || selectedIds.length === 0) return selectedIds;
       const childByParent = new Map<Id<'finance_categories'>, Id<'finance_categories'>[]>();
-      for (const c of categories as FinanceCategory[]) {
+      for (const c of categories as unknown as FinanceCategory[]) {
         for (const parentId of c.parentIds ?? []) {
           const list = childByParent.get(parentId) ?? [];
           list.push(c.id);

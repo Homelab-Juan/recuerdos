@@ -281,3 +281,24 @@ explicitly and narrowly incomplete in exactly the areas above.
   pre-existing errors (none new), lint/check-domains/check-sync clean. See
   `17-workoutdetailmodal-reconnect.md`. The three Convex functions are now
   **safe-to-remove** (updated in `12-dead-functions-inventory.md`).
+
+## UI migration — Components 1+2 (read-only Convex consumers)
+
+- [x] **Priority 1 components #1 and #2 migrated (steps 1-2 of the 6-step order,
+  closed)** — `FiltersSheet` and `CategoryTransactionsModal` were the app's last
+  read-only `useCachedQuery` finance consumers. `FiltersSheet` swapped
+  `api['finance/accounts'].listAccounts` →
+  `useVisibleAccounts()` and `api['finance/categories'].listCategories` →
+  `useFinanceCategories()`; `CategoryTransactionsModal` swapped the same
+  categories read → `useFinanceCategories()` and
+  `api["finance/recurring"].listRecurring` →
+  `useRecurringStatus(monthKey)`. `useFinanceScope`/`scopeQueryParams` and the
+  `any` casts were dropped. All three Convex functions
+  (`listAccounts`, `listCategories`, `listRecurring`) now have **zero `api.*`
+  callers** in app code (verified via `rg`) and are reclassified
+  **safe-to-remove** in `12-dead-functions-inventory.md`. Done; 17 new
+  source-contract tests (14 fail on pre-migration code, all pass after), suite
+  stable (1495 passed, 11 failed — same 11 pre-existing), tsc 44 pre-existing
+  errors (none new), lint/check-domains/check-sync clean. See
+  `18-ui-migration-components-1-2.md`. Steps 3-5 (`useCycleBoundaries`,
+  `EditableBudgetCell`, `BudgetSwitcher`) remain; step 6 was closed by plan 17.

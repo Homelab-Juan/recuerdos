@@ -61,9 +61,6 @@ first-party callers today** and are therefore **keep**:
 
 | Function | Live caller |
 | --- | --- |
-| `finance/accounts.listAccounts` | `FiltersSheet.tsx:54` |
-| `finance/categories.listCategories` | `FiltersSheet.tsx:55`, `CategoryTransactionsModal.tsx:34` |
-| `finance/recurring.listRecurring` | `CategoryTransactionsModal.tsx:35` |
 | `finance/budgetRules.listBudgetRules` | `EditableBudgetCell.tsx:104,118,154` (optimistic cache) |
 | `finance/budgetRules.setBudgetForMonth` | `EditableBudgetCell.tsx:90` |
 | `finance/budgets.syncBudgetWithRecurrings` | `BudgetSwitcher.tsx:21` |
@@ -76,9 +73,11 @@ first-party callers today** and are therefore **keep**:
 | `social/friendships.listFriends` / `listPendingIncomingRequests` / `listPendingOutgoingRequests` | `useSocialHub.ts:46-48` + 4 share modals |
 | `social/friendRequests.sendFriendRequest` / `acceptFriendRequest` / `rejectFriendRequest` / `removeFriend` | `useSocialHub.ts:54-57` |
 
-Migrating the six UI components (see `11-ui-migration-investigation.md`) would
-move the first eight rows out of this list and make those functions dead too.
-(The `workout/workouts.*` row was removed when plan 17 reconnected
+Components 1 and 2 migrated (see `18-ui-migration-components-1-2.md`): their
+three rows were removed from this table and reclassified **safe-to-remove** in
+their sections below. Migrating the remaining components (3-5) would move the
+next five rows out of this list and make those functions dead too. (The
+`workout/workouts.*` row was removed when plan 17 reconnected
 `WorkoutDetailModal` onto `workoutRepository` — see the Workout section below.)
 
 ---
@@ -98,7 +97,7 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 | `createAccount` | **safe-to-remove** | No caller; local `accountRepository.create` used instead. `deleteAccount` is not even in the barrel. |
 | `updateAccount` | **safe-to-remove** | No caller; local `accountRepository.update`. |
 | `deleteAccount` | **safe-to-remove** | No caller; not re-exported in `convex/finance/index.ts:2`. |
-| `listAccounts` | **keep** | `FiltersSheet.tsx:54` (until Component 1 migrates). |
+| `listAccounts` | **safe-to-remove** | No `api.*` caller remains after Component 1 migrated (`18-ui-migration-components-1-2.md`); `FiltersSheet` now reads `useVisibleAccounts()`. |
 
 ### Finance categories — `convex/finance/categories.ts`
 
@@ -107,7 +106,7 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 | `createCategory` | **safe-to-remove** | No caller; local `categoryRepository.create`. |
 | `updateCategory` | **safe-to-remove** | No caller; local `categoryRepository.update`. |
 | `deleteCategory` | **safe-to-remove** | No caller; local `categoryRepository.deleteCategory`. |
-| `listCategories` | **keep** | `FiltersSheet.tsx:55`, `CategoryTransactionsModal.tsx:34` (until Components 1+2 migrate). Also 1.3K prod calls in the July-3 snapshot (old versions) — after migration, reclassify vs. field presence. |
+| `listCategories` | **safe-to-remove** | No `api.*` caller remains after Components 1+2 migrated (`18-ui-migration-components-1-2.md`); both now read `useFinanceCategories()`. (1.3K prod calls in the July-3 snapshot were from old versions.) |
 
 ### Finance stores — `convex/finance/stores.ts`
 
@@ -125,7 +124,7 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 | `createRecurring` | **safe-to-remove** | No caller; local `recurringRepository.create`. |
 | `updateRecurring` | **safe-to-remove** | No caller; local `recurringRepository.update`. |
 | `deleteRecurring` | **safe-to-remove** | No caller; local `recurringRepository.deleteRecurring`. |
-| `listRecurring` | **keep** | `CategoryTransactionsModal.tsx:35` (until Component 2 migrates). Also 1.1K prod calls in snapshot. |
+| `listRecurring` | **safe-to-remove** | No `api.*` caller remains after Component 2 migrated (`18-ui-migration-components-1-2.md`); `CategoryTransactionsModal` now reads `useRecurringStatus(monthKey)`. (1.1K prod calls in the July-3 snapshot were from old versions.) |
 | `getRecurringYearProjection` | **needs-decision** | No first-party caller (local `recurringRepository.getYearProjection`), but 572 dev / 150 prod calls in snapshot. |
 | `getUpcomingRecurring` | **needs-decision** | No first-party caller, but 318 dev / 145 prod calls in snapshot. |
 
@@ -305,8 +304,11 @@ were still reading goals, but the goals themselves number 2).
 
 ## Bottom line
 
-- **~14 functions** are genuinely **live** today (UI remnants + `users.*` writes
-  + social) and must stay until their UI callers migrate.
+- **~11 functions** are genuinely **live** today (UI remnants — the budget
+  components 3-5 + `users.*` writes + social) and must stay until their UI
+  callers migrate. (Was ~14 before Components 1+2 removed the
+  `listAccounts` / `listCategories` / `listRecurring` rows — see
+  `18-ui-migration-components-1-2.md`.)
 - **~30+ functions/groups** are **needs-decision**: verified dead in current
   first-party code but with real dev/prod call counts in the July-3 telemetry
   (finance dashboard, transactions list/paginated/shared, loans, budget engines,
