@@ -74,12 +74,13 @@ export async function initializeDatabase(): Promise<void> {
 	"current_installment" real NOT NULL,
 	"first_installment" real NOT NULL,
 	"first_installment_day_key" text NOT NULL,
-	"remaining_principal" real NOT NULL,
-	"is_deleted" integer NOT NULL,
-	"created_at" integer NOT NULL,
-	"updated_at" integer NOT NULL,
-	"synced_at" integer,
-	"convex_id" text
+  "remaining_principal" real NOT NULL,
+  "is_deleted" integer NOT NULL,
+  "first_installment_consumed_at" integer,
+  "created_at" integer NOT NULL,
+  "updated_at" integer NOT NULL,
+  "synced_at" integer,
+  "convex_id" text
 )`)
 
   sqlite.execSync(`CREATE TABLE IF NOT EXISTS "finance_monthly_summaries" (

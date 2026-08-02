@@ -9,11 +9,15 @@ import {
 } from '@/lib/db/schema'
 import { getVisibleAccountIds } from './grantRepository'
 import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification } from '@/lib/types/finance'
-import type { LoanId, LoanRatePeriodId, LoanAmortizationEventId } from '@/lib/types/branded'
+import type { LoanId, LoanRatePeriodId, LoanAmortizationEventId, AccountId, CategoryId, BudgetRuleId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { getSyncEngine } from '@/lib/sync/SyncEngine'
 import { resolveFkField } from '@/lib/sync/syncIdMap'
+import { recurringRepository } from '@/lib/repositories/finance/recurringRepository'
+import { transactionRepository } from '@/lib/repositories/finance/transactionRepository'
+import { resolveOrCreateBudgetRule } from '@/lib/repositories/finance/budgetRuleLinking'
 import {
   resolveFirstInstallment,
   ceilToCents,
@@ -51,6 +55,7 @@ function drizzleRowToLoan(row: typeof financeLoans.$inferSelect): Loan {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...(row.accountId ? { accountId: row.accountId as Loan['accountId'] } : {}),
+    ...(row.categoryId ? { categoryId: row.categoryId as Loan['categoryId'] } : {}),
     ...(row.originalPrincipal != null ? { originalPrincipal: row.originalPrincipal } : {}),
     ...(row.completedAt != null ? { completedAt: row.completedAt } : {}),
     ...(row.totalPaid != null ? { totalPaid: row.totalPaid } : {}),
@@ -59,6 +64,7 @@ function drizzleRowToLoan(row: typeof financeLoans.$inferSelect): Loan {
     ...(row.installmentsAlreadyPaid != null ? { installmentsAlreadyPaid: row.installmentsAlreadyPaid } : {}),
     ...(row.firstInstallmentOverride != null ? { firstInstallmentOverride: row.firstInstallmentOverride } : {}),
     ...(row.hasProrating != null ? { hasProrating: row.hasProrating } : {}),
+    ...(row.firstInstallmentConsumedAt != null ? { firstInstallmentConsumedAt: row.firstInstallmentConsumedAt } : {}),
     ...(row.recurringId ? { recurringId: row.recurringId as Loan['recurringId'] } : {}),
     ...(row.counterpartyId ? { counterpartyId: row.counterpartyId as Loan['counterpartyId'] } : {}),
     ...(row.mixedFixedMonths != null ? { mixedFixedMonths: row.mixedFixedMonths } : {}),
@@ -99,6 +105,7 @@ export type CreateLoanData = {
   userId: string
   name: string
   accountId: string
+  categoryId: string
   principal: number
   startDate: string
   termMonths: number
@@ -112,6 +119,8 @@ export type CreateLoanData = {
   isImport?: boolean
   remainingPrincipalImport?: number
   installmentsAlreadyPaid?: number
+  /** When true, the first cron-fired payment is deferred to the next month. */
+  startsNextMonth?: boolean
 }
 
 async function list(userId: string): Promise<Loan[]> {
@@ -178,6 +187,28 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
   // `_id` (the local row + payload agree on the same value).
   const accountId = (await resolveFkField('finance_accounts', data.accountId)) as string;
 
+  // Legacy parity (git `9586728~1`): the prorated first-installment transaction
+  // is written for NON-import prorated loans only, at the moment of creation.
+  // Import-mode loans set `firstInstallmentConsumedAt` at insert so the server
+  // cron never re-writes a first installment that already happened in reality.
+  const isImport = data.isImport === true;
+  const isProratedFirstPayment = !isImport && data.hasProrating === true;
+  const importConsumedAt = isImport ? now : undefined;
+
+  // ── Phase 1 — local inserts + one deferred push batch ─────────────────────
+  // Ordering is load-bearing (Strategy 16-A same-batch FK resolution): the
+  // loan INSERT is enqueued first so the rate period's loanId and the
+  // recurring's loanId resolve server-side via insertIdMap; the budget-rule
+  // INSERT (when a new rule is created) is enqueued before the recurring so the
+  // recurring's budgetRuleId resolves; the recurring INSERT is enqueued before
+  // the phase-2 transaction. The loan's own recurringId is deliberately NOT in
+  // the loan INSERT payload: it points at a recurring created in the same call,
+  // and the server's `finance_loans` INSERT remap can only resolve it when the
+  // recurring has already been processed — so it is patched in phase 2, once
+  // the recurring has round-tripped and `resolveFkField` can map it.
+
+  // 1. Insert the loan locally (recurringId patched in a later step once the
+  //    linked recurring exists).
   await db.insert(financeLoans).values({
     convexId: recordId,
     userId: data.userId,
@@ -194,7 +225,7 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
     currentInstallment: regularInstallment,
     firstInstallment,
     firstInstallmentDayKey,
-    remainingPrincipal: data.isImport ? data.remainingPrincipalImport! : data.principal,
+    remainingPrincipal: isImport ? data.remainingPrincipalImport! : data.principal,
     originalPrincipal: data.principal,
     ...(data.firstInstallmentOverride !== undefined
       ? { firstInstallmentOverride: data.firstInstallmentOverride }
@@ -202,10 +233,12 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
     ...(data.hasProrating !== undefined
       ? { hasProrating: data.hasProrating }
       : {}),
+    ...(data.categoryId ? { categoryId: data.categoryId } : {}),
     accountId,
+    ...(importConsumedAt ? { firstInstallmentConsumedAt: importConsumedAt } : {}),
     createdAt: now,
     updatedAt: now,
-    ...(data.isImport
+    ...(isImport
       ? {
           isImport: true,
           importedAsOfDayKey: new Date(now).toISOString().slice(0, 10),
@@ -214,6 +247,9 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
       : {}),
   })
 
+  // 2. Seed the initial rate period (origin = "agreed"). Now enqueued in the
+  //    same deferred batch — previously it was inserted locally but never
+  //    pushed, so Convex never received the loan's initial rate period.
   const ratePeriodId = generateId()
   await db.insert(financeLoanRatePeriods).values({
     id: ratePeriodId,
@@ -226,9 +262,28 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
     createdAt: now,
   })
 
+  // 3. Link/create a budget rule for the loan's category (legacy step 7).
+  //    Silent no-op when the user has no active budget (legacy "if set" guard).
+  let budgetRuleId: string | undefined
+  if (data.categoryId) {
+    const link = await resolveOrCreateBudgetRule(
+      data.userId,
+      {
+        categoryId: data.categoryId,
+        pillar: 'expense',
+        amount: regularInstallment,
+        frequency: 'monthly',
+      },
+      { deferPush: true },
+    )
+    budgetRuleId = link?.ruleId
+  }
+
+  // 4. Enqueue the loan INSERT (deferred). No recurringId yet.
   const loan: Loan = {
     userId: data.userId as Loan['userId'],
     accountId: accountId as Loan['accountId'],
+    ...(data.categoryId ? { categoryId: data.categoryId as Loan['categoryId'] } : {}),
     name: data.name,
     startDate: data.startDate,
     termMonths: data.termMonths,
@@ -238,7 +293,7 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
     currentInstallment: regularInstallment,
     firstInstallment,
     firstInstallmentDayKey,
-    remainingPrincipal: data.isImport ? data.remainingPrincipalImport! : data.principal,
+    remainingPrincipal: isImport ? data.remainingPrincipalImport! : data.principal,
     originalPrincipal: data.principal,
     createdAt: now,
     updatedAt: now,
@@ -246,13 +301,14 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
     ...(nextReviewDate ? { nextReviewDate } : {}),
     ...(data.firstInstallmentOverride !== undefined ? { firstInstallmentOverride: data.firstInstallmentOverride } : {}),
     ...(data.hasProrating !== undefined ? { hasProrating: data.hasProrating } : {}),
-    ...(data.isImport
+    ...(isImport
       ? {
           isImport: true,
           importedAsOfDayKey: new Date(now).toISOString().slice(0, 10),
           installmentsAlreadyPaid: data.installmentsAlreadyPaid,
         }
       : {}),
+    ...(importConsumedAt ? { firstInstallmentConsumedAt: importConsumedAt } : {}),
   }
 
   await enqueueWrite({
@@ -260,9 +316,150 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
     tableName: 'finance_loans',
     recordId,
     payload: loan as unknown as Record<string, unknown>,
+    deferPush: true,
   })
 
-  return { data: loan, queued: true }
+  // 5. Enqueue the rate period INSERT (deferred) — loan processed first.
+  const ratePeriod: LoanRatePeriod = {
+    userId: data.userId as LoanRatePeriod['userId'],
+    loanId: recordId as LoanRatePeriod['loanId'],
+    startDate: data.startDate,
+    rate: data.initialRate,
+    origin: "agreed",
+    createdAt: now,
+  }
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'finance_loan_rate_periods',
+    recordId: ratePeriodId,
+    payload: ratePeriod as unknown as Record<string, unknown>,
+    deferPush: true,
+  })
+
+  // 6. Create the loan's linked recurring — monthly, on paymentDay, amount =
+  //    the REGULAR installment (the cron writes the prorated first payment via
+  //    `firstInstallmentConsumedAt`, then this amount for every later tick).
+  //    `activateFromDayKey` defers the first cron tick when startsNextMonth.
+  const activateFromDayKey = data.startsNextMonth === true
+    ? addMonthsToDayKey(firstInstallmentDayKey, 1)
+    : undefined
+  const recurringResult = await recurringRepository.create(
+    {
+      userId: data.userId as Loan['userId'],
+      accountId: data.accountId as AccountId,
+      categoryId: data.categoryId as CategoryId,
+      loanId: recordId as LoanId,
+      ...(budgetRuleId ? { budgetRuleId: budgetRuleId as BudgetRuleId } : {}),
+      name: data.name,
+      amount: regularInstallment,
+      kind: 'expense',
+      frequency: 'monthly',
+      dayOfMonth: data.paymentDay,
+      hour: 0,
+      ...(activateFromDayKey ? { activateFromDayKey } : {}),
+      isActive: true,
+    },
+    { deferPush: true },
+  )
+  const recurringRecordId = recurringResult.id
+
+  // 7. Point the loan's local recurringId at the new recurring.
+  await db
+    .update(financeLoans)
+    .set({ recurringId: recurringRecordId, updatedAt: now })
+    .where(eq(financeLoans.convexId, recordId))
+
+  // 8. Push phase 1 as one batch: [budget rule?, loan, rate period, recurring].
+  await getSyncEngine()?.push()
+
+  // ── Phase 2 — cross-batch resolution (Strategy 16-A) + follow-up writes ───
+  // The loan + recurring have now round-tripped (their durable Convex `_id`s
+  // are in sync_id_map). Resolve them so the follow-up writes carry real ids:
+  //   • the loan recurringId patch (the server's `finance_loans` UPDATE does
+  //     not remap, so the payload must already carry the real id),
+  //   • the prorated first-installment transaction (the server's
+  //     `finance_transactions` INSERT only remaps accountId/categoryId, so its
+  //     loanId/recurringId must be the real ids at push time).
+  const resolvedLoanId = ((await resolveFkField('finance_loans', recordId)) ?? recordId) as string
+  const resolvedRecurringId = ((await resolveFkField('finance_recurring', recurringRecordId)) ?? recurringRecordId) as string
+
+  // After push #1 the local loan row's convex_id has been rewritten to the real
+  // Convex `_id` (SyncEngine write-back), so the follow-up UPDATE must target
+  // the row by its resolved id, not the original client UUID.
+  const loanRow = await db
+    .select()
+    .from(financeLoans)
+    .where(eq(financeLoans.convexId, resolvedLoanId))
+    .get()
+  const loanConvexId = loanRow?.convexId ?? resolvedLoanId
+
+  let firstInstallmentConsumedAt: number | undefined
+  if (isProratedFirstPayment) {
+    // Go through the transaction write path so local triggers fire
+    // (balance, monthly summary, and credit-cycle accumulation).
+    await transactionRepository.create(
+      {
+        userId: data.userId as Loan['userId'],
+        accountId: accountId as AccountId,
+        ...(data.categoryId ? { categoryId: data.categoryId as CategoryId } : {}),
+        recurringId: resolvedRecurringId as Loan['recurringId'],
+        loanId: resolvedLoanId as LoanId,
+        name: data.name,
+        amount: firstInstallment,
+        kind: 'expense',
+        dayKey: firstInstallmentDayKey,
+        occurredAt: now,
+        source: 'auto',
+      },
+      { deferPush: true },
+    )
+    firstInstallmentConsumedAt = now
+  }
+
+  await enqueueWrite({
+    operation: 'update',
+    tableName: 'finance_loans',
+    recordId: loanConvexId,
+    payload: {
+      recurringId: resolvedRecurringId,
+      ...(firstInstallmentConsumedAt !== undefined ? { firstInstallmentConsumedAt } : {}),
+      updatedAt: now,
+    },
+    deferPush: true,
+  })
+
+  // Keep the local graph self-consistent with the now-resolved ids.
+  await db
+    .update(financeLoans)
+    .set({
+      recurringId: resolvedRecurringId,
+      ...(firstInstallmentConsumedAt !== undefined ? { firstInstallmentConsumedAt } : {}),
+      updatedAt: now,
+    })
+    .where(eq(financeLoans.convexId, resolvedLoanId))
+  await db
+    .update(financeRecurring)
+    .set({ loanId: resolvedLoanId, updatedAt: now })
+    .where(eq(financeRecurring.convexId, resolvedRecurringId))
+  if (budgetRuleId) {
+    const resolvedBudgetRuleId =
+      ((await resolveFkField('finance_budget_rules', budgetRuleId)) ?? budgetRuleId) as string
+    await db
+      .update(financeRecurring)
+      .set({ budgetRuleId: resolvedBudgetRuleId, updatedAt: now })
+      .where(eq(financeRecurring.convexId, resolvedRecurringId))
+  }
+
+  // 9. Push phase 2 (first-installment transaction + loan recurringId patch).
+  await getSyncEngine()?.push()
+
+  const finalLoan: Loan = {
+    ...loan,
+    recurringId: resolvedRecurringId as Loan['recurringId'],
+    ...(firstInstallmentConsumedAt !== undefined ? { firstInstallmentConsumedAt } : {}),
+  }
+
+  return { data: finalLoan, queued: true }
 }
 
 async function update(

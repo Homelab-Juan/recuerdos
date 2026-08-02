@@ -325,6 +325,7 @@ export function useLoanForm(): UseLoanFormReturn {
           userId: currentUserId!,
           name: name.trim(),
           accountId,
+          categoryId,
           principal: parsedPrincipal,
           startDate,
           termMonths: parsedTerm,
@@ -334,6 +335,7 @@ export function useLoanForm(): UseLoanFormReturn {
           ...(rateType === 'mixed' && parsedMixed !== undefined ? { mixedFixedMonths: parsedMixed } : {}),
           ...(parsedOverride !== undefined && parsedOverride !== null ? { firstInstallmentOverride: parsedOverride } : {}),
           ...(hasProrating ? { hasProrating: true } : {}),
+          ...(startsNextMonth ? { startsNextMonth: true } : {}),
           ...(isImport
             ? {
                 isImport: true,

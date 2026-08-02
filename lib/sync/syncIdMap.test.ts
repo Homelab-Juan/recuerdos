@@ -174,6 +174,12 @@ vi.mock('@/lib/repositories/writeCounter', () => ({
   bumpWriteCount: vi.fn(),
 }))
 
+vi.mock('@/lib/mmkv', () => ({
+  setStringItem: vi.fn(),
+  getStringItem: vi.fn(() => null),
+  removeItem: vi.fn(),
+}))
+
 vi.mock('drizzle-orm', async (importOriginal) => {
   const actual = await importOriginal<typeof import('drizzle-orm')>()
   const colName = (col: any) =>

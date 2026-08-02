@@ -171,7 +171,10 @@ async function getById(id: string): Promise<TransactionRow | null> {
   return row ? toTransactionRow(row, categoryMap) : null
 }
 
-async function create(data: Omit<Transaction, 'createdAt' | 'updatedAt'>): Promise<WriteResult<Transaction> & { id: string }> {
+async function create(
+  data: Omit<Transaction, 'createdAt' | 'updatedAt'>,
+  opts?: { deferPush?: boolean },
+): Promise<WriteResult<Transaction> & { id: string }> {
   const db = await getDb()
   const now = Date.now()
   const recordId = generateId()
@@ -221,6 +224,7 @@ async function create(data: Omit<Transaction, 'createdAt' | 'updatedAt'>): Promi
     tableName: 'finance_transactions',
     recordId,
     payload: transaction as unknown as Record<string, unknown>,
+    ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
   return { data: transaction, id: recordId, queued: true }

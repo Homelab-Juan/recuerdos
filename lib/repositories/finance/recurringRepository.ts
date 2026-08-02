@@ -9,6 +9,7 @@ import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 import { resolveFkField } from '@/lib/sync/syncIdMap'
+import { resolveOrCreateBudgetRule } from '@/lib/repositories/finance/budgetRuleLinking'
 import { expectedOccurrencesInMonth, enumerateMonths, monthDayKeyRange } from './budgetEngine'
 
 function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recurring & { id: string } {
@@ -71,10 +72,35 @@ async function getById(id: RecurringId): Promise<Recurring | null> {
   return row ? drizzleRowToRecurring(row) : null
 }
 
-async function create(data: Omit<Recurring, 'createdAt' | 'updatedAt'>): Promise<WriteResult<Recurring>> {
+async function create(
+  data: Omit<Recurring, 'createdAt' | 'updatedAt'>,
+  opts?: { deferPush?: boolean },
+): Promise<WriteResult<Recurring> & { id: string }> {
   const db = await getDb()
   const now = Date.now()
   const recordId = generateId()
+
+  // Strategy 15-B — restore the legacy auto-budget-rule link lost in migration.
+  // Legacy `createRecurring` (`824182a~1:335-370`) resolved `user.activeBudgetId`,
+  // derived the pillar from kind, and linked/created a fixed rule for the
+  // category, then inserted the recurring with `budgetRuleId` set. When the
+  // caller already supplies a `budgetRuleId` (e.g. a loan's linked recurring or
+  // a pre-linked rule) it is used as-is and no budget lookup happens.
+  let budgetRuleId = data.budgetRuleId
+  if (!budgetRuleId) {
+    const link = await resolveOrCreateBudgetRule(
+      data.userId,
+      {
+        categoryId: data.categoryId,
+        pillar: data.kind === 'income' ? 'income' : 'expense',
+        amount: data.amount,
+        frequency: data.frequency,
+        ...(data.monthOfYear !== undefined ? { monthOfYear: data.monthOfYear } : {}),
+      },
+      { deferPush: opts?.deferPush },
+    )
+    budgetRuleId = link?.ruleId as Recurring['budgetRuleId']
+  }
 
   // Strategy 16-A: resolve parent FKs (account/category/loan/budget rule /
   // credit account) through sync_id_map at enqueue time. When a parent has
@@ -82,11 +108,11 @@ async function create(data: Omit<Recurring, 'createdAt' | 'updatedAt'>): Promise
   // row and the enqueued payload, so a cross-batch recurring links correctly.
   // While a parent is still unsynced (same session), the client UUID is kept
   // and the per-batch insertIdMap resolves it server-side.
-  const [accountId, categoryId, loanId, budgetRuleId, creditAccountId] = await Promise.all([
+  const [accountId, categoryId, loanId, resolvedBudgetRuleId, creditAccountId] = await Promise.all([
     resolveFkField('finance_accounts', data.accountId),
     resolveFkField('finance_categories', data.categoryId),
     resolveFkField('finance_loans', data.loanId),
-    resolveFkField('finance_budget_rules', data.budgetRuleId),
+    resolveFkField('finance_budget_rules', budgetRuleId),
     resolveFkField('finance_accounts', data.creditAccountId),
   ])
 
@@ -114,7 +140,7 @@ async function create(data: Omit<Recurring, 'createdAt' | 'updatedAt'>): Promise
     cycleLocale: data.cycleLocale ?? null,
     creditAccountId: (creditAccountId ?? null) as string | null,
     loanId: (loanId ?? null) as string | null,
-    budgetRuleId: (budgetRuleId ?? null) as string | null,
+    budgetRuleId: (resolvedBudgetRuleId ?? null) as string | null,
     convexId: recordId,
     createdAt: now,
     updatedAt: now,
@@ -125,7 +151,7 @@ async function create(data: Omit<Recurring, 'createdAt' | 'updatedAt'>): Promise
     accountId: accountId as Recurring['accountId'],
     categoryId: categoryId as Recurring['categoryId'],
     loanId: (loanId ?? undefined) as Recurring['loanId'],
-    budgetRuleId: (budgetRuleId ?? undefined) as Recurring['budgetRuleId'],
+    budgetRuleId: (resolvedBudgetRuleId ?? undefined) as Recurring['budgetRuleId'],
     creditAccountId: (creditAccountId ?? undefined) as Recurring['creditAccountId'],
     createdAt: now,
     updatedAt: now,
@@ -136,9 +162,10 @@ async function create(data: Omit<Recurring, 'createdAt' | 'updatedAt'>): Promise
     tableName: 'finance_recurring',
     recordId,
     payload: recurring as unknown as Record<string, unknown>,
+    ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
-  return { data: recurring, queued: true }
+  return { data: recurring, id: recordId, queued: true }
 }
 
 async function update(

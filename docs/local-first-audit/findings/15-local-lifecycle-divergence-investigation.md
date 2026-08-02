@@ -210,6 +210,12 @@ Self-healing / masked cases:
 
 ## 7. Candidate fix strategies
 
+> **Implementation status (updated after Fix 25):** Strategies **15-A and 15-B
+> are IMPLEMENTED** in [`../fixes/25-lifecycle-loan-recurring-autolink.md`](../fixes/25-lifecycle-loan-recurring-autolink.md).
+> Strategies **15-C and 15-D are NOT started** (future phases); 15-E's contract
+> guard landed for the creation path as the
+> `lib/repositories/finance/loanLifecycle.test.ts` suite (8 tests).
+
 ### Strategy 15-A — Rebuild createLoan's full lifecycle in `loanRepository.create`
 
 Port steps 5-8 of the legacy `createLoan` into the local repository:
@@ -230,6 +236,10 @@ currently not pushed.
 - Medium complexity, high value, no server change. Strongly testable as a
   repository-contract test asserting the created rows, their FK linkage, and
   the enqueue order.
+- ✅ **Implemented** (Fix 25): linked recurring + `recurringId` patch (two-phase
+  push), budget rule link, prorated first-installment tx via the transaction
+  write path, `startsNextMonth` → `activateFromDayKey`, and the seed rate
+  period now enqueued.
 
 ### Strategy 15-B — Restore auto-budget-rule linking in `recurringRepository.create`
 
@@ -242,6 +252,8 @@ helper with 15-A so loan and recurring paths use the same rule-selection logic.
   (`syncWithRecurrings`).
 - Low-medium complexity; interacts with the same `activeBudgetId` lookup 15-A
   needs.
+- ✅ **Implemented** (Fix 25) via the shared `resolveOrCreateBudgetRule` helper
+  in `lib/repositories/finance/budgetRuleLinking.ts`.
 
 ### Strategy 15-C — Port updateLoan/applyRateReview lifecycle to the local repos
 
@@ -257,6 +269,7 @@ locally.
 - Restores payment-correctness for edits and reviews.
 - Larger; depends on 15-A being in place (the recurring must exist to patch).
 - Testable against the legacy math vectors (`loanMath` tests already exist).
+- ⏳ **Not started** — deferred to a future phase (15-A prerequisite now in place).
 
 ### Strategy 15-D — Port deleteLoan cascade
 
@@ -264,6 +277,8 @@ locally.
 the linked recurring (and its own links), rate periods, amortization events, and
 notifications locally, enqueueing each delete — before the loan delete, so
 Thread 16 ordering holds (deletes of children first, parent last).
+
+- ⏳ **Not started** — deferred to a future phase.
 
 ### Strategy 15-E — Guard with a contract test
 
@@ -275,6 +290,10 @@ strategies independently verifiable.
 **Recommendation:** do 15-A and 15-B together first (they share the
 budget-rule-link helper and both fix "entity created but nothing else
 happens"), then 15-C (payments), then 15-D (cleanup). 15-E as the guard.
+
+**Current status:** 15-A + 15-B **done** (Fix 25); 15-E's creation-path guard
+done as `loanLifecycle.test.ts`. 15-C and 15-D remain as the next deferred
+phase.
 
 ## 8. Risk if left unfixed
 

@@ -126,6 +126,7 @@ export const financeLoans = sqliteTable("finance_loans", {
   installmentsAlreadyPaid: integer("installments_already_paid"),
   firstInstallmentOverride: real("first_installment_override"),
   hasProrating: integer("has_prorating", { mode: "boolean" }),
+  firstInstallmentConsumedAt: integer("first_installment_consumed_at"),
   recurringId: text("recurring_id"),
   counterpartyId: text("counterparty_id"),
   lastReviewedAt: text("last_reviewed_at"),

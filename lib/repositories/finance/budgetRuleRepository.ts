@@ -81,6 +81,7 @@ async function getById(id: string): Promise<BudgetRuleWithId | null> {
 
 async function create(
   data: Omit<BudgetRule, 'createdAt' | 'updatedAt'>,
+  opts?: { deferPush?: boolean },
 ): Promise<WriteResult<BudgetRule> & { id: string }> {
   const db = await getDb()
   const now = Date.now()
@@ -126,6 +127,7 @@ async function create(
     tableName: 'finance_budget_rules',
     recordId,
     payload: budgetRule as unknown as Record<string, unknown>,
+    ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
   return { data: budgetRule, id: recordId, queued: true }
@@ -134,6 +136,7 @@ async function create(
 async function update(
   id: string,
   data: Partial<Omit<BudgetRule, 'createdAt' | 'updatedAt'>>,
+  opts?: { deferPush?: boolean },
 ): Promise<WriteResult<BudgetRule>> {
   const db = await getDb()
   const now = Date.now()
@@ -162,6 +165,7 @@ async function update(
     tableName: 'finance_budget_rules',
     recordId: existing.convexId ?? existing.id,
     payload: updated as unknown as Record<string, unknown>,
+    ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
   return { data: updated, queued: true }
