@@ -6,6 +6,7 @@ import type { TransactionId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 import { applyTransactionTriggers } from './triggers'
 import { getVisibleAccountIds } from './grantRepository'
 
@@ -175,14 +176,45 @@ async function create(data: Omit<Transaction, 'createdAt' | 'updatedAt'>): Promi
   const now = Date.now()
   const recordId = generateId()
 
-  await db.insert(financeTransactions).values({
-    ...data as unknown as typeof financeTransactions.$inferInsert,
-    convexId: recordId,
+  // Strategy 16-A: resolve every parent FK (account/category/toAccount/loan/
+  // saving/recurring/store/credit account) through sync_id_map. When a parent
+  // has already round-tripped, the local row + payload carry the real Convex
+  // `_id`; otherwise the client UUID is kept and the same-batch insertIdMap
+  // resolves it server-side. The resolved values also feed the local triggers
+  // so balance bookkeeping stays keyed on the same id as the account row.
+  const [accountId, categoryId, toAccountId, loanId, savingId, recurringId, storeId, creditCardPaymentCreditAccountId] =
+    await Promise.all([
+      resolveFkField('finance_accounts', data.accountId),
+      resolveFkField('finance_categories', data.categoryId),
+      resolveFkField('finance_accounts', data.toAccountId),
+      resolveFkField('finance_loans', data.loanId),
+      resolveFkField('finance_savings', data.savingId),
+      resolveFkField('finance_recurring', data.recurringId),
+      resolveFkField('finance_stores', data.storeId),
+      resolveFkField('finance_accounts', data.creditCardPaymentCreditAccountId),
+    ])
+
+  const transaction: Transaction = {
+    ...data,
+    accountId: accountId as Transaction['accountId'],
+    ...(categoryId ? { categoryId: categoryId as Transaction['categoryId'] } : {}),
+    ...(toAccountId ? { toAccountId: toAccountId as Transaction['toAccountId'] } : {}),
+    ...(loanId ? { loanId: loanId as Transaction['loanId'] } : {}),
+    ...(savingId ? { savingId: savingId as Transaction['savingId'] } : {}),
+    ...(recurringId ? { recurringId: recurringId as Transaction['recurringId'] } : {}),
+    ...(storeId ? { storeId: storeId as Transaction['storeId'] } : {}),
+    ...(creditCardPaymentCreditAccountId
+      ? { creditCardPaymentCreditAccountId: creditCardPaymentCreditAccountId as Transaction['creditCardPaymentCreditAccountId'] }
+      : {}),
     createdAt: now,
     updatedAt: now,
+  }
+
+  await db.insert(financeTransactions).values({
+    ...transaction as unknown as typeof financeTransactions.$inferInsert,
+    convexId: recordId,
   })
 
-  const transaction: Transaction = { ...data, createdAt: now, updatedAt: now }
   await applyTransactionTriggers(db, 'insert', transaction, undefined, recordId)
   await enqueueWrite({
     operation: 'insert',

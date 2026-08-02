@@ -6,6 +6,7 @@ import type { SplitItemId, TransactionId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 
 function drizzleRowToSplitItem(
   row: typeof financeSplitItems.$inferSelect,
@@ -43,21 +44,38 @@ async function create(
   const now = Date.now()
   const id = recordId ?? generateId()
 
+  // Strategy 16-A: resolve the parent transaction/category/saving FKs so split
+  // items created after their parents round-tripped link to real Convex ids in
+  // both the local row and the payload.
+  const [transactionId, categoryId, savingId] = await Promise.all([
+    resolveFkField('finance_transactions', data.transactionId),
+    resolveFkField('finance_categories', data.categoryId),
+    resolveFkField('finance_savings', data.savingId),
+  ])
+
   await db.insert(financeSplitItems).values({
     id,
     convexId: id,
     userId: data.userId,
-    transactionId: data.transactionId,
+    transactionId: transactionId as string,
     order: data.order,
     amount: data.amount,
-    categoryId: data.categoryId,
-    savingId: data.savingId ?? null,
+    categoryId: (categoryId ?? null) as string | null,
+    savingId: (savingId ?? null) as string | null,
     note: data.note ?? null,
     createdAt: now,
     updatedAt: now,
   })
 
-  const item: SplitItem = { id: id as SplitItemId, ...data, createdAt: now, updatedAt: now }
+  const item: SplitItem = {
+    id: id as SplitItemId,
+    ...data,
+    transactionId: transactionId as TransactionId,
+    ...(categoryId ? { categoryId: categoryId as SplitItem['categoryId'] } : {}),
+    ...(savingId ? { savingId: savingId as SplitItem['savingId'] } : {}),
+    createdAt: now,
+    updatedAt: now,
+  }
 
   await enqueueWrite({
     operation: 'insert',

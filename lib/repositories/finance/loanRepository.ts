@@ -13,6 +13,7 @@ import type { LoanId, LoanRatePeriodId, LoanAmortizationEventId } from '@/lib/ty
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 import {
   resolveFirstInstallment,
   ceilToCents,
@@ -172,6 +173,11 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
     nextReviewDate = data.nextReviewDate;
   }
 
+  // Strategy 16-A: resolve the parent account FK through sync_id_map so a loan
+  // created after its account already round-tripped links to the real Convex
+  // `_id` (the local row + payload agree on the same value).
+  const accountId = (await resolveFkField('finance_accounts', data.accountId)) as string;
+
   await db.insert(financeLoans).values({
     convexId: recordId,
     userId: data.userId,
@@ -196,7 +202,7 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
     ...(data.hasProrating !== undefined
       ? { hasProrating: data.hasProrating }
       : {}),
-    accountId: data.accountId,
+    accountId,
     createdAt: now,
     updatedAt: now,
     ...(data.isImport
@@ -222,7 +228,7 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
 
   const loan: Loan = {
     userId: data.userId as Loan['userId'],
-    accountId: data.accountId as Loan['accountId'],
+    accountId: accountId as Loan['accountId'],
     name: data.name,
     startDate: data.startDate,
     termMonths: data.termMonths,
@@ -345,11 +351,16 @@ async function addRatePeriod(
   const now = Date.now()
   const recordId = generateId()
 
+  // Strategy 16-A: resolve the parent loan FK so a rate period added after the
+  // loan round-tripped links to the real Convex `_id` in both the local row
+  // and the payload.
+  const resolvedLoanId = (await resolveFkField('finance_loans', loanId)) as string;
+
   await db.insert(financeLoanRatePeriods).values({
     id: recordId,
     convexId: recordId,
     userId: data.userId,
-    loanId,
+    loanId: resolvedLoanId,
     startDate: data.startDate,
     rate: data.rate,
     origin: data.origin,
@@ -358,7 +369,7 @@ async function addRatePeriod(
 
   const ratePeriod: LoanRatePeriod = {
     userId: data.userId as LoanRatePeriod['userId'],
-    loanId: loanId as LoanRatePeriod['loanId'],
+    loanId: resolvedLoanId as LoanRatePeriod['loanId'],
     startDate: data.startDate,
     rate: data.rate,
     origin: data.origin,
@@ -395,23 +406,34 @@ async function createAmortizationEvent(
   const now = Date.now()
   const recordId = generateId()
 
+  // Strategy 16-A: resolve the parent loan + transaction FKs so amortization
+  // events created after their parents round-tripped link to real Convex ids.
+  const [loanId, principalTransactionId, feeTransactionId] = await Promise.all([
+    resolveFkField('finance_loans', data.loanId),
+    resolveFkField('finance_transactions', data.principalTransactionId),
+    resolveFkField('finance_transactions', data.feeTransactionId),
+  ])
+
   await db.insert(financeLoanAmortizationEvents).values({
     id: recordId,
     convexId: recordId,
     userId: data.userId,
-    loanId: data.loanId,
+    loanId: loanId as string,
     dayKey: data.dayKey,
     amount: data.amount,
     type: data.type,
     strategy: data.strategy,
     fee: data.fee,
-    ...(data.principalTransactionId ? { principalTransactionId: data.principalTransactionId } : {}),
-    ...(data.feeTransactionId ? { feeTransactionId: data.feeTransactionId } : {}),
+    ...(principalTransactionId ? { principalTransactionId } : {}),
+    ...(feeTransactionId ? { feeTransactionId } : {}),
     createdAt: now,
   })
 
   const event: LoanAmortizationEvent = {
     ...data,
+    loanId: loanId as LoanAmortizationEvent['loanId'],
+    ...(principalTransactionId ? { principalTransactionId } : {}),
+    ...(feeTransactionId ? { feeTransactionId } : {}),
     createdAt: now,
   }
 

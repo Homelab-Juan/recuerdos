@@ -4,6 +4,21 @@ import { shareGrants } from '@/lib/db/schema'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
+
+// The local table that holds the resource the grant's resourceId points at,
+// used to resolve a client UUID → Convex `_id` through sync_id_map at enqueue
+// time (Strategy 16-A). Falls back to raw for any resource type without a
+// synced local table (ownerId/granteeId are never remapped).
+function resourceTableName(resourceType: string): string | null {
+  switch (resourceType) {
+    case 'account': return 'finance_accounts'
+    case 'category': return 'finance_categories'
+    case 'store': return 'finance_stores'
+    case 'budget': return 'finance_budgets'
+    default: return null
+  }
+}
 
 export type FinanceGrantListItem = {
   grantId: string
@@ -86,13 +101,24 @@ async function createGrant(params: {
   const now = Date.now()
   const recordId = generateId()
 
+  // Strategy 16-A: the worst silent-corruption case — a grant pushed in a later
+  // batch than its resource stores the client UUID as resourceId and
+  // `hasResourceGrant`/`getVisibleAccountIds` never match it. Resolve the
+  // resourceId to its durable Convex `_id` when the resource has already
+  // round-tripped, in both the local row and the payload. ownerId/granteeId are
+  // auth user IDs and are never remapped.
+  const resourceTable = resourceTableName(params.resourceType)
+  const resourceId = resourceTable
+    ? ((await resolveFkField(resourceTable, params.resourceId)) ?? params.resourceId)
+    : params.resourceId
+
   await db.insert(shareGrants).values({
     convexId: recordId,
     ownerId: params.ownerId,
     granteeId: params.granteeId,
     domain: params.domain,
     resourceType: params.resourceType,
-    resourceId: params.resourceId,
+    resourceId,
     createdAt: now,
     updatedAt: now,
   })
@@ -103,7 +129,7 @@ async function createGrant(params: {
     granteeId: params.granteeId,
     domain: params.domain,
     resourceType: params.resourceType,
-    resourceId: params.resourceId,
+    resourceId,
     createdAt: now,
   }
 
@@ -116,7 +142,7 @@ async function createGrant(params: {
       granteeId: params.granteeId,
       domain: params.domain,
       resourceType: params.resourceType,
-      resourceId: params.resourceId,
+      resourceId,
       createdAt: now,
     },
   })

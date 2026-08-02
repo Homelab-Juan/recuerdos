@@ -11,6 +11,7 @@ import type { RoutineId, ExerciseId } from '@/lib/types/branded'
 import type { WriteResult, ListOptions } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 
 function drizzleRowToAssignment(row: typeof fitnessCalendarAssignments.$inferSelect): CalendarAssignment {
   return {
@@ -142,11 +143,15 @@ async function assignRoutine(userId: string, dayKey: string, routineId: RoutineI
       updatedAt: now,
     }
 
+    // Strategy 16-A: the local row keeps the client routineId (text-PK parents
+    // keep their client-UUID `id` forever), but the payload resolves it to the
+    // real Convex `_id` when the routine has already round-tripped.
+    const resolvedRoutineId = await resolveFkField('fitness_routines', routineId)
     await enqueueWrite({
       operation: 'update',
       tableName: 'fitness_calendar_assignments',
       recordId: existing.convexId ?? existing.id,
-      payload: updated as unknown as Record<string, unknown>,
+      payload: { ...updated, routineId: resolvedRoutineId } as unknown as Record<string, unknown>,
     })
 
     return { data: updated, queued: true }
@@ -173,11 +178,12 @@ async function assignRoutine(userId: string, dayKey: string, routineId: RoutineI
     updatedAt: now,
   }
 
+  const resolvedRoutineId = await resolveFkField('fitness_routines', routineId)
   await enqueueWrite({
     operation: 'insert',
     tableName: 'fitness_calendar_assignments',
     recordId,
-    payload: created as unknown as Record<string, unknown>,
+    payload: { ...created, routineId: resolvedRoutineId } as unknown as Record<string, unknown>,
   })
 
   return { data: created, queued: true }
@@ -258,11 +264,14 @@ async function logSet(
       updatedAt: now,
     }
 
+    // Strategy 16-A: local row keeps the client exerciseId; the payload
+    // resolves it to the real Convex `_id` once the exercise round-tripped.
+    const resolvedExerciseId = await resolveFkField('fitness_exercises', data.exerciseId)
     await enqueueWrite({
       operation: 'update',
       tableName: 'fitness_workout_logs',
       recordId: existing.convexId ?? existing.id,
-      payload: updated as unknown as Record<string, unknown>,
+      payload: { ...updated, exerciseId: resolvedExerciseId } as unknown as Record<string, unknown>,
     })
 
     return { data: updated, queued: true }
@@ -297,11 +306,12 @@ async function logSet(
     updatedAt: now,
   }
 
+  const resolvedExerciseId = await resolveFkField('fitness_exercises', data.exerciseId)
   await enqueueWrite({
     operation: 'insert',
     tableName: 'fitness_workout_logs',
     recordId,
-    payload: created as unknown as Record<string, unknown>,
+    payload: { ...created, exerciseId: resolvedExerciseId } as unknown as Record<string, unknown>,
   })
 
   return { data: created, queued: true }
@@ -352,11 +362,14 @@ async function upsertNote(
       updatedAt: now,
     }
 
+    // Strategy 16-A: local row keeps the client exerciseId; the payload
+    // resolves it to the real Convex `_id` once the exercise round-tripped.
+    const resolvedExerciseId = await resolveFkField('fitness_exercises', data.exerciseId)
     await enqueueWrite({
       operation: 'update',
       tableName: 'fitness_exercise_notes',
       recordId: existing.convexId ?? existing.id,
-      payload: updated as unknown as Record<string, unknown>,
+      payload: { ...updated, exerciseId: resolvedExerciseId } as unknown as Record<string, unknown>,
     })
 
     return { data: updated, queued: true }
@@ -385,11 +398,12 @@ async function upsertNote(
     updatedAt: now,
   }
 
+  const resolvedExerciseId = await resolveFkField('fitness_exercises', data.exerciseId)
   await enqueueWrite({
     operation: 'insert',
     tableName: 'fitness_exercise_notes',
     recordId,
-    payload: created as unknown as Record<string, unknown>,
+    payload: { ...created, exerciseId: resolvedExerciseId } as unknown as Record<string, unknown>,
   })
 
   return { data: created, queued: true }

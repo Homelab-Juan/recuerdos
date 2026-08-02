@@ -1,4 +1,4 @@
-import { sqliteTable, integer, text } from "drizzle-orm/sqlite-core";
+import { sqliteTable, integer, text, index } from "drizzle-orm/sqlite-core";
 
 export const syncQueue = sqliteTable("sync_queue", {
   id: text("id").primaryKey(),
@@ -19,3 +19,24 @@ export const syncMeta = sqliteTable("sync_meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
+
+// Persistent client-UUID → Convex `_id` mapping (Strategy 16-A). Written by
+// the SyncEngine push write-back for every accepted insert — all tables,
+// text-PK and convexId-keyed alike — so a child row enqueued in a later push
+// batch can resolve its parent FK to the real Convex `_id` even when the
+// parent's local `id`/`convex_id` no longer carries the client UUID.
+export const syncIdMap = sqliteTable(
+  "sync_id_map",
+  {
+    clientUuid: text("client_uuid").primaryKey(),
+    convexId: text("convex_id").notNull(),
+    tableName: text("table_name").notNull(),
+    syncedAt: integer("synced_at").notNull(),
+  },
+  (table) => ({
+    byTableClient: index("sync_id_map_table_client_idx").on(
+      table.tableName,
+      table.clientUuid,
+    ),
+  }),
+);

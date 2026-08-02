@@ -51,6 +51,7 @@ first, then dive into the documents below.
 | [`fixes/14-finding-17-exercise-sync-fix.md`](fixes/14-finding-17-exercise-sync-fix.md) | `routineRepository.create()` enqueues its exercises. |
 | [`fixes/15-trackerGoals-deletion.md`](fixes/15-trackerGoals-deletion.md) | Legacy `trackerGoals` table + code removed (backfill skipped by user decision). |
 | [`fixes/16-workoutdetailmodal-reconnect.md`](fixes/16-workoutdetailmodal-reconnect.md) | Priority 1 component #6: `WorkoutDetailModal` reconnected on local reads. |
+| [`fixes/24-cross-batch-fk-map.md`](fixes/24-cross-batch-fk-map.md) | Finding #16 Strategy 16-A: persistent `sync_id_map` + enqueue-time FK resolution (prerequisite for docs 15/14). |
 
 ### UI migration (Priority 1 components)
 

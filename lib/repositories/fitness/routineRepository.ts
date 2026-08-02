@@ -6,6 +6,7 @@ import type { RoutineId, ExerciseId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 
 function drizzleRowToRoutine(row: typeof fitnessRoutines.$inferSelect): Routine {
   return {
@@ -136,13 +137,18 @@ async function create(data: Pick<Routine, 'userId' | 'name'> & { exercises?: Exe
   for (let i = 0; i < exerciseRows.length; i++) {
     const row = exerciseRows[i]
     const ex = exercises[i]
+    // Strategy 16-A: resolve the parent routine's FK through sync_id_map at
+    // enqueue time. No-op while the routine is still unsynced (same-batch
+    // insertIdMap resolves it); once it has round-tripped, the payload carries
+    // the real Convex _id so a later exercise push is accepted.
+    const resolvedRoutineId = await resolveFkField('fitness_routines', recordId)
     await enqueueWrite({
       operation: 'insert',
       tableName: 'fitness_exercises',
       recordId: row.id,
       payload: {
         id: row.id,
-        routineId: recordId,
+        routineId: resolvedRoutineId,
         name: ex.name,
         sets: ex.sets,
         reps: ex.reps,
@@ -307,13 +313,19 @@ async function addExercise(
 
   const updated = drizzleRowToRoutine(routine!)
 
+  // Strategy 16-A: the local exercise row keeps the client routineId (the
+  // routine's local `id` is the client UUID for text-PK tables and never
+  // changes), but the enqueued payload resolves the FK to the real Convex
+  // `_id` when the routine has already round-tripped — otherwise this insert
+  // would be rejected in a later push batch.
+  const resolvedRoutineId = await resolveFkField('fitness_routines', routineId)
   await enqueueWrite({
     operation: 'insert',
     tableName: 'fitness_exercises',
     recordId: exId,
     payload: {
       id: exId,
-      routineId,
+      routineId: resolvedRoutineId,
       name: data.name,
       sets: data.sets,
       reps: data.reps,

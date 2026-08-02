@@ -6,6 +6,7 @@ import type { CategoryId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 import { getVisibleAccountIds, getVisibleCategoryIds } from './grantRepository'
 
 function drizzleRowToCategory(row: typeof financeCategories.$inferSelect): Category {
@@ -138,8 +139,18 @@ async function create(
   const now = Date.now()
   const recordId = generateId()
 
+  // Strategy 16-A: resolve the parent-category self-reference(s) so a child
+  // created after its parent round-tripped links to the real Convex `_id`.
+  const parentId = await resolveFkField('finance_categories', data.parentId)
+  const rawParentIds = data.parentIds
+  const parentIds = Array.isArray(rawParentIds)
+    ? await Promise.all(rawParentIds.map((pid) => resolveFkField('finance_categories', pid)))
+    : rawParentIds
+
   await db.insert(financeCategories).values({
     ...(data as unknown as typeof financeCategories.$inferInsert),
+    ...(parentId ? { parentId: parentId as CategoryId } : {}),
+    ...(parentIds ? { parentIds: parentIds as CategoryId[] } : {}),
     convexId: recordId,
     createdAt: now,
     updatedAt: now,
@@ -148,6 +159,8 @@ async function create(
   const category: Category = {
     ...data,
     id: recordId as Category['id'],
+    ...(parentId ? { parentId: parentId as CategoryId } : {}),
+    ...(parentIds ? { parentIds: parentIds as CategoryId[] } : {}),
     createdAt: now,
     updatedAt: now,
   }

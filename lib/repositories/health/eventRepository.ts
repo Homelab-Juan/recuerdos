@@ -5,6 +5,7 @@ import type { HealthEvent, TrackerType } from '@/lib/types/health'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 
 function drizzleRowToEvent(row: typeof healthEvents.$inferSelect): HealthEvent {
   return {
@@ -97,6 +98,16 @@ async function create(data: Omit<HealthEvent, 'createdAt' | 'updatedAt' | 'id'>)
   const now = Date.now()
   const recordId = generateId()
 
+  // Strategy 16-A: health_trackers/health_events are text-PK tables — the
+  // parent's local `id` stays the client UUID forever. The local event row
+  // keeps the raw trackerId (so local joins against the tracker's UUID id
+  // work), but the enqueued payload resolves trackerId/parentEventId to the
+  // real Convex `_id` once the parents have round-tripped.
+  const [trackerId, parentEventId] = await Promise.all([
+    resolveFkField('health_trackers', data.trackerId),
+    resolveFkField('health_events', data.parentEventId),
+  ])
+
   await db.insert(healthEvents).values({
     id: recordId,
     userId: data.userId,
@@ -125,7 +136,11 @@ async function create(data: Omit<HealthEvent, 'createdAt' | 'updatedAt' | 'id'>)
     operation: 'insert',
     tableName: 'health_events',
     recordId,
-    payload: event as unknown as Record<string, unknown>,
+    payload: {
+      ...event,
+      trackerId: (trackerId ?? data.trackerId) as string,
+      ...(parentEventId ? { parentEventId } : {}),
+    } as unknown as Record<string, unknown>,
   })
 
   return { data: event, queued: true }

@@ -45,6 +45,7 @@ the cleanup pass; only documentation here.
 | Dead-functions cleanup | [`fixes/21-dead-functions-cleanup.md`](fixes/21-dead-functions-cleanup.md) | Doc 12's safe-to-remove category executed (Priority 4). |
 | Needs-decision cleanup | [`fixes/22-needs-decision-cleanup.md`](fixes/22-needs-decision-cleanup.md) | Doc 12's needs-decision category executed (Priority 4, second pass): finance dashboard/transactions/loans/budget/stores reads, health + workout read surfaces, `getExternalIngestionSecret`. |
 | Shared-snapshot pagination | [`fixes/23-shared-snapshot-pagination.md`](fixes/23-shared-snapshot-pagination.md) | Real cursor-based pagination for every Finding #9 capped read (`sharedAccess`, sync owner cascade, `grants`); truncation impossible, not just logged. |
+| Cross-batch FK map (16-A) | [`fixes/24-cross-batch-fk-map.md`](fixes/24-cross-batch-fk-map.md) | Persistent local `sync_id_map` written for every accepted insert + enqueue-time FK resolution in every child repository (fitness/health text-PK and finance). Closes the loud-rejection, silent-corruption, and never-resolvable-UUID cross-batch failure modes from Finding #16. |
 
 ## Bottom line on remaining work
 
@@ -73,8 +74,11 @@ the cleanup pass; only documentation here.
      server balance/summary triggers, historical cycle repair.
   2. **Local lifecycle divergence** — the loan/recurring side-effect graph
      (rate-period enqueue, linked recurring/budget-rule creation).
-  3. **Cross-batch FK map + server upper-bound cursor** — latent
-     same-batch-only limitation and the deliberately-deferred cursor strategy.
+  3. **Cross-batch FK map + server upper-bound cursor** — **item 1 partially
+     closed**: the persistent client-UUID→`_id` map (Strategy 16-A) landed in
+     [`fixes/24-cross-batch-fk-map.md`](fixes/24-cross-batch-fk-map.md), which is
+     prerequisite work for threads 1 and 2 (docs 15 and 14 are NOT started);
+     the deliberately-deferred server upper-bound cursor remains open.
 - **Two items need a human decision** before they can close: old-app-version
   support (now moot — the 2-user household confirmed both are on the current
   version, and the needs-decision cleanup executed accordingly in

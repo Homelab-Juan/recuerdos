@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { syncQueue, syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { TABLE_MAP } from './tableMap'
+import { recordIdMapping } from './syncIdMap'
 import { rebuildFinanceAccountBalances, rebuildFinanceMonthlySummaries } from '@/lib/repositories/finance/triggers'
 import { bumpWriteCount } from '@/lib/repositories/writeCounter'
 import type { SyncProvider, SyncChange, SyncResult, PullResult } from './SyncProvider'
@@ -373,6 +374,13 @@ export class SyncEngine {
         }
         const mapping = TABLE_MAP[row.tableName]
         if (!mapping || mapping.idColumn === 'id') continue
+        // Persist client UUID → Convex _id durably for EVERY accepted insert
+        // (Strategy 16-A), including text-PK tables where the local `id`
+        // column keeps the client UUID forever. Child rows enqueued in later
+        // push batches resolve their parent FK through this map instead of
+        // reusing the parent's local `id`. Best-effort: a map-write failure
+        // must not block the convex_id patch below.
+        await recordIdMapping(row.tableName, clientUuid, convexId)
         // Use raw SQLite client to bypass Drizzle's strict column types for dynamic tables
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const client = (db as any).$client

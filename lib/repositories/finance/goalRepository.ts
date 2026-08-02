@@ -6,6 +6,7 @@ import type { GoalId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 
 export interface GoalWithProgress {
   goalId: string
@@ -73,12 +74,16 @@ async function create(
   const now = Date.now()
   const recordId = generateId()
 
+  // Strategy 16-A: resolve the parent category FK so a goal created after its
+  // category round-tripped links to the real Convex `_id`.
+  const categoryId = await resolveFkField('finance_categories', data.categoryId)
+
   await db.insert(financeGoals).values({
     id: recordId,
     userId: data.userId,
     name: data.name,
     pillar: data.pillar,
-    categoryId: data.categoryId ?? null,
+    categoryId: (categoryId ?? null) as string | null,
     targetAmount: data.targetAmount,
     startDayKey: data.startDayKey,
     estimatedGoalDayKey: data.estimatedGoalDayKey ?? null,
@@ -91,6 +96,7 @@ async function create(
 
   const goal: FinanceGoal = {
     ...data,
+    ...(categoryId ? { categoryId: categoryId as FinanceGoal['categoryId'] } : {}),
     createdAt: now,
     updatedAt: now,
   }

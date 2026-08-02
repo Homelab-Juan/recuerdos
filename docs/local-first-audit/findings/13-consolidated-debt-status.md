@@ -16,7 +16,7 @@ Classification legend:
 
 | # | Deferred item (source) | Re-verified current status | Classification |
 | --- | --- | --- | --- |
-| 1 | Cross-batch client-UUID→server-ID FK mapping (Finding #4; Phase 2a item 1, Phase 2e item 1, echoed in A/B/C). Every remap is same-batch only; a parent pushed in an earlier `push()` with a child referencing its client UUID later is rejected (or, for `share_grants.resourceId`, silently stored with the UUID). | **Still open.** No persistent UUID→Convex `_id` map exists anywhere; `SyncEngine` (`lib/sync/SyncEngine.ts:367-388`) applies `insertIdMap` only to the row represented by the accepted insert in the current batch. No later phase created one. Latent for loans (children only added to synced parents); reachable for fitness when a routine/exercise is created offline and exercises are added before the first push. | Still deferred, low-risk (latent for most relationships; no new producer in B/C made it load-bearing) |
+| 1 | Cross-batch client-UUID→server-ID FK mapping (Finding #4; Phase 2a item 1, Phase 2e item 1, echoed in A/B/C). Every remap is same-batch only; a parent pushed in an earlier `push()` with a child referencing its client UUID later is rejected (or, for `share_grants.resourceId`, silently stored with the UUID). | **Partially closed — Strategy 16-A implemented.** No persistent UUID→Convex `_id` map existed anywhere; `SyncEngine` (`lib/sync/SyncEngine.ts:367-388`) applied `insertIdMap` only to the row represented by the accepted insert in the current batch. Fix 24 (`../fixes/24-cross-batch-fk-map.md`) added the persistent local `sync_id_map`, wrote it for every accepted insert (text-PK and convexId-keyed alike), and made every child-FK repository method resolve through it at enqueue time — closing the loud-rejection (fitness exercises, finance transactions), silent-corruption (share_grants, splits, rate periods, amortization events, recurring, loans), and never-resolvable-UUID (fitness/health text-PK) failure modes for the enumerated methods. **16-B/C/D remain future options, not required** (16-D's `deferPush` ordering is noted as cheap complementary hardening). | Partially closed (16-A done; 16-B/C/D remain future options) |
 | 2 | Batch ordering within `applyChanges` still matters (Phase 2a edge case, Phase 2e item 6). Parent must precede child in the `changes` array for `insertIdMap` to populate in time. | **Still open.** The queue enqueues parents first in every flow examined, but nothing enforces it; a child-first batch fails loudly (rejected) rather than silently corrupting. Same-batch FK remaps (2a/2e) all depend on this ordering. | Still deferred, low-risk (fail-loud behavior, no corruption) |
 | 3 | Initial rate period created in `loanRepository.create()` is never enqueued (Phase 2a item 3; part of divergent loan lifecycle #35). | **Still open.** `lib/repositories/finance/loanRepository.ts:211-221` inserts the rate period locally with `convexId = ratePeriodId` but produces no `sync_queue` row, so other devices never receive it. | Still deferred, higher-priority (it is part of the open #35 lifecycle gap below; closing #35 decides this) |
 | 4 | `recordDeletion` still targets a single user per call; other delete fan-out paths only tombstone the authenticated caller (Phase 2a item 4, Phase B item 3). | **Still open.** Phase 2a fixed the grant-revoke two-sided tombstone (by `(table, record, user)`); Phase B added watermark fan-out for `finance_transactions`, but generic `applyChanges` deletes still `recordDeletion(ctx, userId, …)` for the caller only. Tombstone **delivery** for shared rows remains separate from watermark **notification**. | Still deferred, low-risk (sharing deletions of shared resources are uncommon; watermark now notifies grantees to pull) |
@@ -55,13 +55,16 @@ Classification legend:
 | Classification | Count |
 | --- | --- |
 | **Moot / safely closeable** | **14** (items 5, 6-inserts, 12, 14, 15, 16, 17, 18, 19, 22, 26, 27, 29, 31) |
-| **Still deferred, low-risk** | **11** (items 1, 2, 4, 9, 10, 11, 13, 23, 25, 28, 30) |
+| **Still deferred, low-risk** | **10** (items 2, 4, 9, 10, 11, 13, 23, 25, 28, 30) |
 | **Still deferred, higher-priority** | **5** (items 3, 7, 8, 20, 21) |
+| **Partially closed** | **1** (item 1 — Strategy 16-A implemented; 16-B/C/D remain future options) |
 | **Needs product decision** | **1** (item 24) |
 
 Total items: **31** de-duplicated (some entries carry sub-items; counts reflect the
 table rows above). Items 14/15 were reclassified **Moot** by
-`../fixes/23-shared-snapshot-pagination.md` (Finding #9 fully resolved).
+`../fixes/23-shared-snapshot-pagination.md` (Finding #9 fully resolved). Item 1
+was reclassified **Partially closed** by `../fixes/24-cross-batch-fk-map.md`
+(Strategy 16-A landed; 16-B/C/D remain documented future options).
 
 ### What this means for closing the migration
 
@@ -82,9 +85,12 @@ table rows above). Items 14/15 were reclassified **Moot** by
   2. **Local lifecycle divergence** (items 3, 20, 21): the loan/recurring
      side-effect graph (which also keeps item 3's rate period unsynced).
      `routineRepository.create` is now fixed (item 17 closed).
-  3. **Cross-batch FK mapping + cursor depth** (items 1, 2, 23): latent
-     same-batch-only limitations and the deliberately-deferred server
-     upper-bound cursor. Low-risk but the "known architectural limits."
+  3. **Cross-batch FK mapping + cursor depth** (items 1, 2, 23): the
+     same-batch-only limitation is **partially closed** — item 1's Strategy 16-A
+     (persistent local `sync_id_map` + enqueue-time resolution) landed in
+     `../fixes/24-cross-batch-fk-map.md`; 16-B/C/D remain future options. Items 2
+     (batch ordering) and 23 (server upper-bound cursor) stay as the deliberately
+     deferred "known architectural limits."
 - **One item needs a human decision** (24 old-app
   versions) before it can be closed. The truncation-limits decision
   (items 14/15) is now moot — resolved by Fix 23.

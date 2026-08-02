@@ -8,6 +8,7 @@ import type { RecurringId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 import { expectedOccurrencesInMonth, enumerateMonths, monthDayKeyRange } from './budgetEngine'
 
 function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recurring & { id: string } {
@@ -75,10 +76,24 @@ async function create(data: Omit<Recurring, 'createdAt' | 'updatedAt'>): Promise
   const now = Date.now()
   const recordId = generateId()
 
+  // Strategy 16-A: resolve parent FKs (account/category/loan/budget rule /
+  // credit account) through sync_id_map at enqueue time. When a parent has
+  // already round-tripped, the durable Convex `_id` is used in both the local
+  // row and the enqueued payload, so a cross-batch recurring links correctly.
+  // While a parent is still unsynced (same session), the client UUID is kept
+  // and the per-batch insertIdMap resolves it server-side.
+  const [accountId, categoryId, loanId, budgetRuleId, creditAccountId] = await Promise.all([
+    resolveFkField('finance_accounts', data.accountId),
+    resolveFkField('finance_categories', data.categoryId),
+    resolveFkField('finance_loans', data.loanId),
+    resolveFkField('finance_budget_rules', data.budgetRuleId),
+    resolveFkField('finance_accounts', data.creditAccountId),
+  ])
+
   await db.insert(financeRecurring).values({
     userId: data.userId,
-    accountId: data.accountId,
-    categoryId: data.categoryId,
+    accountId: accountId as string,
+    categoryId: categoryId as string,
     name: data.name,
     amount: data.amount,
     kind: data.kind,
@@ -97,9 +112,9 @@ async function create(data: Omit<Recurring, 'createdAt' | 'updatedAt'>): Promise
     closingTime: data.closingTime ?? null,
     timezone: data.timezone ?? null,
     cycleLocale: data.cycleLocale ?? null,
-    creditAccountId: data.creditAccountId ?? null,
-    loanId: data.loanId ?? null,
-    budgetRuleId: data.budgetRuleId ?? null,
+    creditAccountId: (creditAccountId ?? null) as string | null,
+    loanId: (loanId ?? null) as string | null,
+    budgetRuleId: (budgetRuleId ?? null) as string | null,
     convexId: recordId,
     createdAt: now,
     updatedAt: now,
@@ -107,6 +122,11 @@ async function create(data: Omit<Recurring, 'createdAt' | 'updatedAt'>): Promise
 
   const recurring: Recurring = {
     ...data,
+    accountId: accountId as Recurring['accountId'],
+    categoryId: categoryId as Recurring['categoryId'],
+    loanId: (loanId ?? undefined) as Recurring['loanId'],
+    budgetRuleId: (budgetRuleId ?? undefined) as Recurring['budgetRuleId'],
+    creditAccountId: (creditAccountId ?? undefined) as Recurring['creditAccountId'],
     createdAt: now,
     updatedAt: now,
   }
@@ -174,11 +194,30 @@ async function update(
 
   const updated: Recurring = { ...previous, ...patch, updatedAt: now }
 
+  // Strategy 16-A: resolve the FK-bearing payload fields so an update enqueued
+  // in a separate batch from its freshly-created parent (e.g. the BudgetSwitcher
+  // create-and-link flow, where `budgetRuleId` is a just-created rule UUID)
+  // carries the real Convex `_id` instead of corrupting the server row.
+  const [accountId, categoryId, loanId, budgetRuleId, creditAccountId] = await Promise.all([
+    resolveFkField('finance_accounts', updated.accountId),
+    resolveFkField('finance_categories', updated.categoryId),
+    resolveFkField('finance_loans', updated.loanId),
+    resolveFkField('finance_budget_rules', updated.budgetRuleId),
+    resolveFkField('finance_accounts', updated.creditAccountId),
+  ])
+
   await enqueueWrite({
     operation: 'update',
     tableName: 'finance_recurring',
     recordId: existing.convexId ?? String(existing.id),
-    payload: updated as unknown as Record<string, unknown>,
+    payload: {
+      ...updated,
+      accountId,
+      categoryId,
+      ...(loanId ? { loanId } : {}),
+      ...(budgetRuleId ? { budgetRuleId } : {}),
+      ...(creditAccountId ? { creditAccountId } : {}),
+    } as unknown as Record<string, unknown>,
   })
 
   return { data: updated, queued: true }

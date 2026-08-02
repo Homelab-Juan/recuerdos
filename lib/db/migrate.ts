@@ -180,6 +180,14 @@ export async function initializeDatabase(): Promise<void> {
 	"value" text NOT NULL
 )`)
 
+  sqlite.execSync(`CREATE TABLE IF NOT EXISTS "sync_id_map" (
+	"client_uuid" text PRIMARY KEY NOT NULL,
+	"convex_id" text NOT NULL,
+	"table_name" text NOT NULL,
+	"synced_at" integer NOT NULL
+)`)
+  sqlite.execSync(`CREATE INDEX IF NOT EXISTS "sync_id_map_table_client_idx" ON "sync_id_map" ("table_name","client_uuid")`)
+
   sqlite.execSync(`CREATE TABLE IF NOT EXISTS "sync_queue" (
 	"id" text PRIMARY KEY NOT NULL,
 	"client_id" text NOT NULL,

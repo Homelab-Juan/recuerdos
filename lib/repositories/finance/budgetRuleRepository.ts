@@ -6,6 +6,7 @@ import type { FinancePillar } from '@/lib/types/finance'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 import { budgetRepository } from '@/lib/repositories/finance/budgetRepository'
 
 export type BudgetRuleWithId = BudgetRule & { id: string }
@@ -85,16 +86,24 @@ async function create(
   const now = Date.now()
   const recordId = generateId()
 
+  // Strategy 16-A: resolve the parent budget/category/goal FKs so a rule
+  // created after its parents round-tripped links to real Convex ids.
+  const [budgetId, categoryId, goalId] = await Promise.all([
+    resolveFkField('finance_budgets', data.budgetId),
+    resolveFkField('finance_categories', data.categoryId),
+    resolveFkField('finance_goals', data.goalId),
+  ])
+
   await db.insert(financeBudgetRules).values({
     id: recordId,
     userId: data.userId,
-    categoryId: data.categoryId,
-    budgetId: data.budgetId ?? null,
+    categoryId: categoryId as string,
+    budgetId: (budgetId ?? null) as string | null,
     pillar: data.pillar,
     kind: data.kind,
     amount: data.amount ?? null,
     frequency: data.frequency ?? null,
-    goalId: data.goalId ?? null,
+    goalId: (goalId ?? null) as string | null,
     monthKey: data.monthKey ?? null,
     monthOfYear: data.monthOfYear ?? null,
     isActive: data.isActive,
@@ -105,6 +114,9 @@ async function create(
 
   const budgetRule: BudgetRule = {
     ...data,
+    ...(budgetId ? { budgetId: budgetId as BudgetRule['budgetId'] } : {}),
+    ...(categoryId ? { categoryId: categoryId as BudgetRule['categoryId'] } : {}),
+    ...(goalId ? { goalId: goalId as BudgetRule['goalId'] } : {}),
     createdAt: now,
     updatedAt: now,
   }
