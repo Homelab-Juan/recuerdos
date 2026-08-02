@@ -62,7 +62,7 @@ async function setupAccount(
 
 async function runBackfillPass(
   t: ReturnType<typeof convexTest>,
-  pass: "savings" | "recurring" | "trackerGoals" | "transactions",
+  pass: "savings" | "recurring" | "transactions",
 ) {
   await t.mutation(internal.finance.migrateToGoals.runBackfill, { pass });
   // The backfill chains itself via ctx.scheduler.runAfter. Drain

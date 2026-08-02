@@ -12,33 +12,6 @@ export type FinanceScopeState = {
   scope: FinanceScope;
 };
 
-export type FinanceGoal = {
-  id: Id<'trackerGoals'>;
-  userId: Id<'users'>;
-  trackerId?: Id<'health_trackers'>;
-  title: string;
-  metricKey: string;
-  startValue?: number;
-  targetValue: number;
-  desiredRate?: number;
-  unit?: string;
-  startDayKey: string;
-  estimatedGoalDayKey?: string;
-  active: boolean;
-  config?: Record<string, unknown>;
-  createdAt: number;
-  updatedAt: number;
-};
-
-export type FinanceGoalProgress = {
-  goal?: FinanceGoal;
-  currentValue: number;
-  targetValue: number;
-  remainingValue: number;
-  percentComplete: number;
-  daysRemaining: number;
-};
-
 export type FinanceAccountType = 'checking' | 'savings' | 'investment' | 'credit';
 
 export type FinanceAccount = {

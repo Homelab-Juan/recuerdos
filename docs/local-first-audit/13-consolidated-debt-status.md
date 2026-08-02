@@ -12,7 +12,7 @@ Classification legend:
 - **Still deferred, higher-priority** — still open and now more relevant given
   later-phase changes.
 - **Needs product decision** — cannot be closed without a human decision
-  (trackerGoals, truncation limits, old-app-version field presence).
+  (truncation limits, old-app-version field presence).
 
 | # | Deferred item (source) | Re-verified current status | Classification |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ Classification legend:
 | 26 | Update-move resource coverage for fan-out (Phase B item 2). | **Still open.** The update branch fans out to `doc.accountId` + a distinct payload `accountId`; a move where the payload can't identify old/new reliably would need revisiting. No evidence the representation changed. | Moot (documented as a "if this ever can't be identified" guard; current payload shape reliably distinguishes) |
 | 27 | No all-table affected-user framework; `granteeWatermarkIds` not generalized (Phase B item 4). | **Still open.** Each branch calls `bumpWatermarksForResource` directly. | Moot (a general framework is a refactor preference, not a correctness gap; the transaction case that matters is covered) |
 | 28 | `weight.ts:294` patches `health_trackers.lastEventAt` without `updatedAt` (Phase 2b item 3) — the one legacy write still missing the timestamp. | **Still open.** Confirmed at `convex/health/weight.ts:294`. The patched row still carries `updatedAt` from its `ensureTracker` insert, so pull visibility is only at risk if the patch is the *only* change. `saveSetup` (the caller) is dead UI (doc 12, health). | Still deferred, low-risk (dead code path; fix it when the health legacy functions are removed or resurrected) |
-| 29 | trackerGoals writes in `weight.ts` (Phase 2b item 5; original audit #43). | **Still open; data measured.** Prod 2 rows, dev 1 row, all weight goals, last written 2026-05-28. No live writer/reader. See `12-dead-functions-inventory.md` trackerGoals section. | Needs product decision (migrate via `migrateToGoals.ts` Pass C then drop, or deprecate outright) |
+| 29 | trackerGoals writes in `weight.ts` (Phase 2b item 5; original audit #43). | **Closed.** Table, legacy `convex/finance/goals.ts` CRUD, the `saveSetup` goal-write block, the dead `getSetupState`/`getDashboard` readers, the vestigial `FinanceGoal` type, and `migrateToGoals.ts` Pass C all removed. No backfill — user explicitly accepted loss of the 2 prod weight-goal rows (backfill plan `plans/16-trackerGoals-backfill-plan.md` superseded). See `16-trackerGoals-deletion.md`. | Moot (closed in `16-trackerGoals-deletion.md`) |
 | 30 | Truncation / shared-snapshot behavior can combine with #7 and #10 (07 cross-finding interactions). A missed shared child can be caused by #7, #9, or the shared loader; logs can't distinguish without cursor telemetry. | **Still open** as an observability gap. No cursor telemetry added; Phase A reduced #7 exposure; #9 pagination still open (item 15). | Still deferred, low-risk (documented interaction; not a new defect) |
 | 31 | `health_tracker_items`, `finance_notifications`, and the defensive FK remaps remain unreachable (Phase 2e items 2-3, 5). | **Still open** but confirmed no producer was created by Phase B/C/2e. | Moot (defensive code correct and inert) |
 
@@ -54,21 +54,22 @@ Classification legend:
 
 | Classification | Count |
 | --- | --- |
-| **Moot / safely closeable** | **10** (items 5, 6-inserts, 12, 16, 17, 18, 19, 22, 26, 27, 31) |
-| **Still deferred, low-risk** | **13** (items 1, 2, 4, 9, 10, 11, 13, 15, 23, 25, 28, 30) |
+| **Moot / safely closeable** | **12** (items 5, 6-inserts, 12, 16, 17, 18, 19, 22, 26, 27, 29, 31) |
+| **Still deferred, low-risk** | **12** (items 1, 2, 4, 9, 10, 11, 13, 15, 23, 25, 28, 30) |
 | **Still deferred, higher-priority** | **5** (items 3, 7, 8, 20, 21) |
-| **Needs product decision** | **3** (items 14/15-limit, 24, 29) |
+| **Needs product decision** | **2** (items 14/15-limit, 24) |
 
 Total items: **31** de-duplicated (some entries carry sub-items; counts reflect the
 table rows above).
 
 ### What this means for closing the migration
 
-- **11 of 31 items can be closed as moot** with no work beyond updating this
+- **12 of 31 items can be closed as moot** with no work beyond updating this
   doc — they were superseded by later phases or never had a reachable producer.
   Items 12, 16, 18, 19, 26, 27, 31 are "close the defensive-code note"; 22 is
   done; 5 and 6-inserts are done/incidental; **17 was fixed** (Finding #17 fix —
-  `routineRepository.create()` now enqueues its exercises).
+  `routineRepository.create()` now enqueues its exercises); **29 was closed**
+  (trackerGoals deletion — `16-trackerGoals-deletion.md`).
 - **The genuinely open work clusters into three threads:**
   1. **Server-side derived-data parity** (items 7, 8, 9): sync update/delete
      cycle accumulation, server balance/monthly-summary triggers, historical
@@ -80,8 +81,8 @@ table rows above).
   3. **Cross-batch FK mapping + cursor depth** (items 1, 2, 23): latent
      same-batch-only limitations and the deliberately-deferred server
      upper-bound cursor. Low-risk but the "known architectural limits."
-- **Three items need a human decision** (14/15 truncation limits, 24 old-app
-  versions, 29 trackerGoals) before they can be closed.
+- **Two items need a human decision** (14/15 truncation limits, 24 old-app
+  versions) before they can be closed.
 
 The migration is therefore **explicitly and narrowly incomplete**: the sync
 engine's 12 findings are closed, but these three threads (plus the untouched

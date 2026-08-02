@@ -808,30 +808,6 @@ const schema = defineSchema({
     .index("by_goal", ["savingId"])
     .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
-  trackerGoals: defineTable({
-    userId: v.id("users"),
-    trackerId: v.optional(v.id("health_trackers")),
-    title: v.string(),
-    metricKey: v.string(),
-    startValue: v.optional(v.number()),
-    targetValue: v.number(),
-    desiredRate: v.optional(v.number()),
-    unit: v.optional(v.string()),
-    startDayKey: v.string(),
-    estimatedGoalDayKey: v.optional(v.string()),
-    active: v.boolean(),
-    config: v.optional(v.object({
-      note: v.optional(v.string()),
-      color: v.optional(v.string()),
-      icon: v.optional(v.string()),
-    })),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-  })
-    .index("by_user", ["userId"])
-    .index("by_user_tracker", ["userId", "trackerId"])
-    .index("by_user_active", ["userId", "active"]),
-
   health_events: defineTable({
     userId: v.id("users"),
     trackerId: v.id("health_trackers"),

@@ -8,7 +8,6 @@ import {
   eventIsWeight,
   getLatestWeightForTracker,
   getUserHealthTrackers,
-  estimateGoalDayKey,
 } from "./eventUtils";
 import {
   MEASUREMENT_FIELDS,
@@ -205,69 +204,7 @@ export const saveSetup = mutation({
     );
 
     const startDayKey = args.dayKey ?? toDayKey(new Date());
-    const estimatedGoalDayKey = estimateGoalDayKey(
-      args.currentWeight,
-      args.goalWeight,
-      args.desiredLossRate,
-      startDayKey,
-    );
-
-    const currentGoal = await ctx.db
-      .query("trackerGoals")
-      .withIndex("by_user_tracker", (q) =>
-        q.eq("userId", userId).eq("trackerId", weightTrackerId),
-      )
-      .filter((q) => q.eq(q.field("active"), true))
-      .first();
-
     const now = Date.now();
-
-    if (currentGoal) {
-      const shouldResetStartBaseline =
-        typeof currentGoal.startValue !== "number"
-        || !Number.isFinite(currentGoal.startValue)
-        || Math.abs(currentGoal.targetValue - args.goalWeight) > 0.0001;
-      const stableCurrentStartValue =
-        typeof currentGoal.startValue === "number" && Number.isFinite(currentGoal.startValue)
-          ? currentGoal.startValue
-          : args.currentWeight;
-      const nextStartValue = shouldResetStartBaseline ? args.currentWeight : stableCurrentStartValue;
-      const nextStartDayKey = shouldResetStartBaseline ? startDayKey : currentGoal.startDayKey;
-      const nextEstimatedGoalDayKey = estimateGoalDayKey(
-        nextStartValue,
-        args.goalWeight,
-        args.desiredLossRate,
-        nextStartDayKey,
-      );
-
-      await ctx.db.patch(currentGoal._id, {
-        title: "Weight Goal",
-        metricKey: "weight",
-        startValue: nextStartValue,
-        targetValue: args.goalWeight,
-        desiredRate: args.desiredLossRate,
-        unit: "kg",
-        startDayKey: nextStartDayKey,
-        estimatedGoalDayKey: nextEstimatedGoalDayKey,
-        updatedAt: now,
-      });
-    } else {
-      await ctx.db.insert("trackerGoals", {
-        userId,
-        trackerId: weightTrackerId,
-        title: "Weight Goal",
-        metricKey: "weight",
-        startValue: args.currentWeight,
-        targetValue: args.goalWeight,
-        desiredRate: args.desiredLossRate,
-        unit: "kg",
-        startDayKey,
-        estimatedGoalDayKey,
-        active: true,
-        createdAt: now,
-        updatedAt: now,
-      });
-    }
 
     const latestWeightEvent = await getLatestWeightForTracker(ctx, userId, weightTrackerId);
     const latestWeightData = (latestWeightEvent?.data ?? {}) as Record<string, unknown>;

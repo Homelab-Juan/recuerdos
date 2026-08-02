@@ -200,6 +200,22 @@
   failed — same 11 pre-existing; targeted repository+sync suites 181/181). See
   `14-finding-17-exercise-sync-fix.md`.
 
+## trackerGoals deletion
+
+- [x] **`trackerGoals` table and all dead code removed (debt item #29)** — the
+  legacy Convex-only goals table (`convex/schema.ts`), the whole
+  `convex/finance/goals.ts` CRUD file (+ its `convex/finance/index.ts`
+  re-export), the `saveSetup` goal-write block in `convex/health/weight.ts`, the
+  dead `getSetupState`/`getDashboard` `trackerGoals` readers in
+  `convex/health/dashboard.ts`, the vestigial `FinanceGoal`/`FinanceGoalProgress`
+  types in `domains/finance/types/finance.types.ts`, and `migrateToGoals.ts`
+  Pass C were deleted. Per explicit user decision the planned backfill
+  (`plans/16-trackerGoals-backfill-plan.md`) was **not** run — the 2 prod
+  weight-goal rows' data is intentionally lost; `health_trackers.config` was not
+  touched. Full suite: 1463 passed / 11 failed (same 11 pre-existing), tsc 44
+  pre-existing errors (none new), lint/check-domains/check-sync clean. See
+  `16-trackerGoals-deletion.md`.
+
 ## Final migration closure investigation
 
 A read-only closing investigation of the two untouched original-audit
@@ -238,8 +254,9 @@ Bottom line on remaining work:
   triggers, historical cycle repair), local lifecycle divergence (the
   loan/recurring side-effect graph — `routineRepository.create` exercise sync
   is now fixed, see the Finding #17 fix section), and the deliberately-deferred
-  cross-batch FK map / server upper-bound cursor. Three items need a human
-  decision (truncation limits, old-app-version support, trackerGoals).
+  cross-batch FK map / server upper-bound cursor. Two items need a human
+  decision (truncation limits, old-app-version support) — the third,
+  trackerGoals, is closed (see the trackerGoals deletion section).
 
 The sync engine's 12 audit findings remain fully closed; the migration is now
 explicitly and narrowly incomplete in exactly the areas above.

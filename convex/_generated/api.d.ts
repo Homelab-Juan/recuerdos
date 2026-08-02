@@ -35,7 +35,6 @@ import type * as finance_financeGoals from "../finance/financeGoals.js";
 import type * as finance_fixLoanFirstInstallmentBug from "../finance/fixLoanFirstInstallmentBug.js";
 import type * as finance_functions from "../finance/functions.js";
 import type * as finance_goalMath from "../finance/goalMath.js";
-import type * as finance_goals from "../finance/goals.js";
 import type * as finance_grants from "../finance/grants.js";
 import type * as finance_index from "../finance/index.js";
 import type * as finance_listCycleBoundaries from "../finance/listCycleBoundaries.js";
@@ -135,7 +134,6 @@ declare const fullApi: ApiFromModules<{
   "finance/fixLoanFirstInstallmentBug": typeof finance_fixLoanFirstInstallmentBug;
   "finance/functions": typeof finance_functions;
   "finance/goalMath": typeof finance_goalMath;
-  "finance/goals": typeof finance_goals;
   "finance/grants": typeof finance_grants;
   "finance/index": typeof finance_index;
   "finance/listCycleBoundaries": typeof finance_listCycleBoundaries;

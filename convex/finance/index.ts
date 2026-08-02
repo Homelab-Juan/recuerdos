@@ -4,10 +4,6 @@ export { listOpenBillingCycles } from "./billingCyclesQueries";
 export type { OpenBillingCycleRow } from "./billingCyclesQueries";
 export { createCategory, deleteCategory, listCategories, updateCategory } from "./categories";
 export { getAccountBalances, getCategoryBreakdown, getFinanceDashboard, getMonthlySummary } from "./dashboard";
-// Legacy trackerGoals-based goals (kept for backward compat with the
-// older health-tracker-based finance goal UI). The new canonical API
-// lives in financeGoals and is re-exported below as createGoal etc.
-export { deleteGoal, getGoalProgress, hardDeleteGoal, listActiveGoals } from "./goals";
 export { createLoan, deleteLoan, getLoanDetail, getLoanStatus, getYearlyLoansProjection, updateLoan } from "./loans";
 export { createRecurring, deleteRecurring, getRecurringYearProjection, listRecurring, updateRecurring } from "./recurring";
 export { createSavingGoal, listSavingsStatus } from "./savings";

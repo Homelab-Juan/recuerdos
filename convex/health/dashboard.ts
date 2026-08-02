@@ -8,7 +8,6 @@ import {
   coerceMedication,
   readAnyInjectionPayload,
   readAnySideEffects,
-  estimateGoalDayKey,
   type MedicationOption,
 } from "./eventUtils";
 import {
@@ -50,8 +49,6 @@ export const getSetupState = query({
         goalForMonth: undefined,
         defaultDailyGoalSteps: undefined,
         dailyGoalCalories: undefined,
-        goalWeight: undefined,
-        desiredLossRate: 0.5,
         medication: "none" as MedicationOption,
         measurementFields: [] as string[],
       };
@@ -64,16 +61,6 @@ export const getSetupState = query({
     const medicationTracker = trackers.medication;
     const measurementTracker = trackers.measurement;
 
-    const activeWeightGoal = weightTracker
-      ? await ctx.db
-          .query("trackerGoals")
-          .withIndex("by_user_tracker", (q) =>
-            q.eq("userId", userId).eq("trackerId", weightTracker._id),
-          )
-          .filter((q) => q.eq(q.field("active"), true))
-          .first()
-      : null;
-
     const latestWeightEvent =
       weightTracker !== null
         ? await getLatestWeightForTracker(ctx, userId, weightTracker._id)
@@ -81,9 +68,7 @@ export const getSetupState = query({
 
     const latestWeightData = (latestWeightEvent?.data ?? {}) as Record<string, unknown>;
     const currentWeight =
-      typeof latestWeightData.weight === "number"
-        ? latestWeightData.weight
-        : activeWeightGoal?.startValue;
+      typeof latestWeightData.weight === "number" ? latestWeightData.weight : undefined;
 
     const medicationConfig = (medicationTracker?.config ?? {}) as Record<string, unknown>;
     const selectedMedication =
@@ -124,14 +109,12 @@ export const getSetupState = query({
         : undefined;
 
     return {
-      isConfigured: Boolean(weightTracker && activeWeightGoal),
+      isConfigured: Boolean(weightTracker),
       currentWeight,
       currentSteps,
       goalForMonth,
       defaultDailyGoalSteps: stepsConfig.defaultDailyGoalSteps,
       dailyGoalCalories,
-      goalWeight: activeWeightGoal?.targetValue,
-      desiredLossRate: activeWeightGoal?.desiredRate ?? 0.5,
       medication: selectedMedication,
       measurementFields,
     };
@@ -166,11 +149,6 @@ export const getDashboard = query({
         requiredDailySteps: undefined,
         daysInMonth: undefined,
         daysPassed: undefined,
-        goalWeight: undefined,
-        progressPct: undefined,
-        differenceFromGoal: undefined,
-        estimatedGoalDayKey: undefined,
-        desiredLossRate: undefined,
         medication: "none",
         nextInjectionInDays: undefined,
         latestInjection: null,
@@ -186,17 +164,6 @@ export const getDashboard = query({
     const stepsTracker = trackers.steps;
     const caloriesTracker = trackers.calories;
     const medicationTracker = trackers.medication;
-
-    const activeGoal =
-      weightTracker !== null
-        ? await ctx.db
-            .query("trackerGoals")
-            .withIndex("by_user_tracker", (q) =>
-              q.eq("userId", userId).eq("trackerId", weightTracker._id),
-            )
-            .filter((q) => q.eq(q.field("active"), true))
-            .first()
-        : null;
 
     const daysWindow = Math.max(7, historyDays ?? 30);
     const startDayKey = addDays(dayKey, -daysWindow + 1);
@@ -271,39 +238,7 @@ export const getDashboard = query({
     const currentWeight =
       weightHistory.length > 0
         ? weightHistory[weightHistory.length - 1].weight
-        : activeGoal?.startValue;
-
-    const goalWeight = activeGoal?.targetValue;
-    const earliestHistoryWeight = weightHistory.length > 0 ? weightHistory[0].weight : undefined;
-    const startWeightCandidates = [activeGoal?.startValue, earliestHistoryWeight].filter(
-      (value): value is number => typeof value === "number" && Number.isFinite(value),
-    );
-    const startWeight =
-      startWeightCandidates.length > 0
-        ? startWeightCandidates.reduce((max, value) => (value > max ? value : max))
         : undefined;
-    const desiredLossRate = activeGoal?.desiredRate;
-
-    const differenceFromGoal =
-      currentWeight !== undefined && goalWeight !== undefined
-        ? currentWeight - goalWeight
-        : undefined;
-
-    const progressPct =
-      currentWeight !== undefined &&
-      goalWeight !== undefined &&
-      startWeight !== undefined &&
-      startWeight > goalWeight
-        ? Math.max(
-            0,
-            Math.min(100, ((startWeight - currentWeight) / (startWeight - goalWeight)) * 100),
-          )
-        : undefined;
-
-    const estimatedGoalDayKey =
-      currentWeight !== undefined && goalWeight !== undefined && desiredLossRate !== undefined
-        ? estimateGoalDayKey(currentWeight, goalWeight, desiredLossRate, dayKey)
-        : activeGoal?.estimatedGoalDayKey;
 
     const medicationConfig = (medicationTracker?.config ?? {}) as Record<string, unknown>;
     const medication =
@@ -491,7 +426,7 @@ export const getDashboard = query({
       });
 
     return {
-      setupReady: Boolean(weightTracker && activeGoal),
+      setupReady: Boolean(weightTracker),
       currentWeight,
       currentSteps,
       dailyGoalCalories,
@@ -510,11 +445,6 @@ export const getDashboard = query({
       requiredDailySteps,
       daysInMonth,
       daysPassed,
-      goalWeight,
-      progressPct,
-      differenceFromGoal,
-      estimatedGoalDayKey,
-      desiredLossRate,
       medication,
       nextInjectionInDays,
       latestInjection,

@@ -63,7 +63,6 @@ Important notes:
 userTrackers
 trackerEvents
 trackerItems
-trackerGoals
 ```
 
 Health currently uses these tracker types:

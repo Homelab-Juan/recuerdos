@@ -3,14 +3,13 @@
 // PR 2 of the goal-oriented engine migration. One-shot backfill that
 // translates legacy rows into the new tables/fields introduced in PR 1.
 //
-// Four sub-passes, all idempotent and runnable independently:
+// Three sub-passes, all idempotent and runnable independently:
 //   A. finance_savings          → finance_goals + finance_budget_rules (kind: goal)
 //   B. finance_recurring        → finance_budget_rules (kind: fixed)
-//   C. trackerGoals (finance)   → finance_goals + finance_budget_rules (kind: goal)
-//   D. finance_transactions.savingId → finance_transactions.goalAllocations
+//   C. finance_transactions.savingId → finance_transactions.goalAllocations
 //
 // The orchestrator (`runBackfill`) is the only exported mutation a
-// developer should call. It inspects counts, schedules the four passes
+// developer should call. It inspects counts, schedules the three passes
 // in order via ctx.scheduler.runAfter, and reports progress.
 //
 // Each pass uses Convex's recommended `_creationTime`-based cursor:
@@ -29,7 +28,6 @@ const MAX_PASS_BATCH = 200;
 export type BackfillPassId =
   | "savings"
   | "recurring"
-  | "trackerGoals"
   | "transactions";
 
 export const runBackfill: ReturnType<typeof internalMutation> = internalMutation({
@@ -38,7 +36,6 @@ export const runBackfill: ReturnType<typeof internalMutation> = internalMutation
       v.union(
         v.literal("savings"),
         v.literal("recurring"),
-        v.literal("trackerGoals"),
         v.literal("transactions"),
       ),
     ),
@@ -63,7 +60,6 @@ export const runBackfillPass: ReturnType<typeof internalMutation> =
       pass: v.union(
         v.literal("savings"),
         v.literal("recurring"),
-        v.literal("trackerGoals"),
         v.literal("transactions"),
       ),
       cursorTime: v.number(),
@@ -136,9 +132,6 @@ async function loadBatch(
   const filtered = all.filter((r: any) => r._creationTime > cursorTime);
   const sliced = filtered.slice(0, MAX_PASS_BATCH);
 
-  if (pass === "trackerGoals") {
-    return sliced.filter((r: any) => r.metricKey?.startsWith("finance."));
-  }
   if (pass === "transactions") {
     return sliced.filter(
       (r: any) => r.savingId && !r.goalAllocations,
@@ -153,8 +146,6 @@ function tableFor(pass: BackfillPassId): string {
       return "finance_savings";
     case "recurring":
       return "finance_recurring";
-    case "trackerGoals":
-      return "trackerGoals";
     case "transactions":
       return "finance_transactions";
   }
@@ -194,8 +185,6 @@ async function processOne(
       return await backfillSaving(ctx, row);
     case "recurring":
       return await backfillRecurring(ctx, row);
-    case "trackerGoals":
-      return await backfillTrackerGoal(ctx, row);
     case "transactions":
       return await backfillTransactionAllocation(ctx, row);
   }
@@ -299,58 +288,7 @@ async function backfillRecurring(
   return "created";
 }
 
-// ── Pass C: trackerGoals (finance metricKey) → finance_goals + rule ────────
-
-async function backfillTrackerGoal(
-  ctx: any,
-  goal: any,
-): Promise<"created" | "skipped"> {
-  if (!goal.active) return "skipped";
-  const pillar = goal.metricKey.startsWith("finance.investment")
-    ? "investment"
-    : "savings";
-
-  const existing = await ctx.db
-    .query("finance_goals")
-    .withIndex("by_user_pillar", (q: any) =>
-      q.eq("userId", goal.userId).eq("pillar", pillar),
-    )
-    .take(MAX_PASS_BATCH);
-  const dup = existing.find(
-    (g: any) => g.name === goal.title ,
-  );
-  if (dup) return "skipped";
-
-  const now = Date.now();
-  const goalId = await ctx.db.insert("finance_goals", {
-    userId: goal.userId,
-    name: goal.title,
-    pillar,
-    targetAmount: goal.targetValue,
-    startDayKey: goal.startDayKey,
-    ...(goal.estimatedGoalDayKey
-      ? { estimatedGoalDayKey: goal.estimatedGoalDayKey }
-      : {}),
-    isActive: true,
-    createdAt: now,
-    updatedAt: now,
-  });
-
-  const categoryId = await ensureDefaultCategory(ctx, goal.userId);
-  await ctx.db.insert("finance_budget_rules", {
-    userId: goal.userId,
-    categoryId,
-    pillar,
-    kind: "goal",
-    goalId,
-    isActive: true,
-    createdAt: now,
-    updatedAt: now,
-  });
-  return "created";
-}
-
-// ── Pass D: finance_transactions.savingId → goalAllocations ────────────────
+// ── Pass C: finance_transactions.savingId → goalAllocations ────────────────
 
 async function backfillTransactionAllocation(
   ctx: any,
@@ -450,28 +388,22 @@ export const getBackfillStatus: ReturnType<typeof internalQuery> =
   internalQuery({
     args: {},
     handler: async (ctx) => {
-      const [savings, recurring, trackerGoals, transactions] =
+      const [savings, recurring, transactions] =
         await Promise.all([
           ctx.db.query("finance_savings").take(MAX_PASS_BATCH),
           ctx.db.query("finance_recurring").take(MAX_PASS_BATCH),
-          ctx.db.query("trackerGoals").take(MAX_PASS_BATCH),
           ctx.db.query("finance_transactions").take(MAX_PASS_BATCH),
         ]);
-      const financeTrackerGoals = trackerGoals.filter((g) =>
-        g.metricKey?.startsWith("finance."),
-      );
       const transactionsNeedingAllocations = transactions.filter(
         (t) => t.savingId && !t.goalAllocations,
       );
       return {
         savings: savings.length,
         recurring: recurring.length,
-        trackerGoalsFinance: financeTrackerGoals.length,
         transactionsNeedingAllocations: transactionsNeedingAllocations.length,
         truncated:
           savings.length === MAX_PASS_BATCH ||
           recurring.length === MAX_PASS_BATCH ||
-          trackerGoals.length === MAX_PASS_BATCH ||
           transactions.length === MAX_PASS_BATCH,
       };
     },
