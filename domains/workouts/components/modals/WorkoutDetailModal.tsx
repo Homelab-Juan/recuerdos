@@ -1,8 +1,4 @@
-import type { Id } from '@/convex/_generated/dataModel';
-import { useCachedQuery } from '@/shared/hooks/useCachedQuery';
 import { t } from '@/i18n';
-import { useConvexMutation } from '@/lib/convex/mutations';
-import { api } from '@/lib/convex/queries';
 import { convertKJToKcal, formatDuration } from '@/shared/utils/numberUtils';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, useWindowDimensions, View } from 'react-native';
@@ -11,6 +7,7 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { useTheme } from '@/shared/ui/theme';
+import { useWorkoutDetail } from '@/domains/workouts/hooks';
 
 interface WorkoutDetailModalProps {
   visible: boolean;
@@ -71,16 +68,7 @@ export function WorkoutDetailModal({
   const sheetWidth = Math.min(560, Math.max(280, windowWidth - horizontalPadding * 2));
   const maxAvailableHeight = Math.max(240, windowHeight - 24);
 
-  // Cast the workoutId to the proper type or 'skip'
-  const queryArg = workoutId && workoutId !== '' ? { workoutId: workoutId as Id<'fitness_workouts'> } : 'skip';
-
-  const workout = useCachedQuery(
-     api.workout.workouts.getWorkoutDetail,
-    queryArg,
-  );
-
-    const updateUserMeta = useConvexMutation(api.workout.workouts.updateWorkoutUserMetadata);
-   const deleteWorkout = useConvexMutation(api.workout.workouts.deleteWorkout);
+  const { workout, saveUserMetadata, removeWorkout } = useWorkoutDetail(workoutId);
 
   useEffect(() => {
     if (workout && visible) {
@@ -141,8 +129,7 @@ export function WorkoutDetailModal({
     if (!workout) return;
     setIsSaving(true);
     try {
-      await updateUserMeta({
-        workoutId: workout.id,
+      await saveUserMetadata({
         url: editingUrl || undefined,
         lugar: editingLugar || undefined,
       });
@@ -160,7 +147,7 @@ export function WorkoutDetailModal({
       confirmLabel: t('healthWorkouts.delete_workout'),
       destructive: true,
       onConfirm: async () => {
-        await deleteWorkout({ workoutId: workout.id });
+        await removeWorkout();
         onClose();
       },
     });

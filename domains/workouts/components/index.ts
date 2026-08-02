@@ -5,3 +5,4 @@ export * from './ExerciseCard';
 export * from './ExerciseForm';
 export * from './SetRow';
 export * from './WorkoutsCard';
+export * from './modals';

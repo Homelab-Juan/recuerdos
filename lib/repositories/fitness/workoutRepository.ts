@@ -6,7 +6,7 @@ import {
   fitnessExerciseNotes,
   fitnessWorkouts,
 } from '@/lib/db/schema'
-import type { CalendarAssignment, WorkoutLog, ExerciseNote, Workout } from '@/lib/types/fitness'
+import type { CalendarAssignment, WorkoutLog, ExerciseNote, Workout, WorkoutDetail } from '@/lib/types/fitness'
 import type { RoutineId, ExerciseId } from '@/lib/types/branded'
 import type { WriteResult, ListOptions } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
@@ -65,6 +65,28 @@ function drizzleRowToWorkout(row: typeof fitnessWorkouts.$inferSelect): Workout 
     source: row.source ?? undefined,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  }
+}
+
+function drizzleRowToWorkoutDetail(row: typeof fitnessWorkouts.$inferSelect): WorkoutDetail {
+  const healthKit = (row.healthKitData ?? {}) as Record<string, unknown>
+  const userMeta = (row.userMeta ?? {}) as Record<string, unknown>
+
+  return {
+    id: row.convexId ?? row.id,
+    userId: row.userId as WorkoutDetail['userId'],
+    externalId: row.externalId,
+    dayKey: row.dayKey,
+    startedAt: row.startedAt,
+    endedAt: row.endedAt,
+    durationSeconds: row.durationSeconds,
+    name: row.name,
+    activeEnergyKJ: typeof healthKit.activeEnergyBurnedKJ === 'number' ? healthKit.activeEnergyBurnedKJ : undefined,
+    avgHeartRate: typeof healthKit.avgHeartRate === 'number' ? healthKit.avgHeartRate : undefined,
+    maxHeartRate: typeof healthKit.maxHeartRate === 'number' ? healthKit.maxHeartRate : undefined,
+    minHeartRate: typeof healthKit.minHeartRate === 'number' ? healthKit.minHeartRate : undefined,
+    userMetaUrl: typeof userMeta.url === 'string' ? userMeta.url : undefined,
+    userMetaLugar: typeof userMeta.lugar === 'string' ? userMeta.lugar : undefined,
   }
 }
 
@@ -496,6 +518,103 @@ async function listWorkouts(userId: string, opts?: ListOptions): Promise<Workout
   return rows.map(drizzleRowToWorkout)
 }
 
+async function getById(userId: string, workoutId: string): Promise<WorkoutDetail | null> {
+  const db = await getDb()
+  const row = await db
+    .select()
+    .from(fitnessWorkouts)
+    .where(and(eq(fitnessWorkouts.id, workoutId), eq(fitnessWorkouts.userId, userId)))
+    .get()
+
+  return row ? drizzleRowToWorkoutDetail(row) : null
+}
+
+async function updateUserMetadata(
+  userId: string,
+  workoutId: string,
+  data: { url?: string; lugar?: string },
+): Promise<WriteResult<Workout>> {
+  const db = await getDb()
+  const now = Date.now()
+
+  const existing = await db
+    .select()
+    .from(fitnessWorkouts)
+    .where(and(eq(fitnessWorkouts.id, workoutId), eq(fitnessWorkouts.userId, userId)))
+    .get()
+
+  if (!existing) {
+    throw new Error(`Workout not found: ${workoutId}`)
+  }
+
+  // Mirrors the server-side overwrite semantics of
+  // `convex/workout/workouts.updateWorkoutUserMetadata`: `userMeta` is built
+  // solely from the provided fields, so an omitted value clears it locally.
+  const userMeta: Record<string, string> = {}
+  if (data.url !== undefined) userMeta.url = data.url
+  if (data.lugar !== undefined) userMeta.lugar = data.lugar
+
+  await db
+    .update(fitnessWorkouts)
+    .set({ userMeta, updatedAt: now })
+    .where(eq(fitnessWorkouts.id, existing.id))
+
+  const updated: Workout = {
+    id: existing.convexId ?? existing.id,
+    userId: userId as Workout['userId'],
+    externalId: existing.externalId,
+    dayKey: existing.dayKey,
+    startedAt: existing.startedAt,
+    endedAt: existing.endedAt,
+    durationSeconds: existing.durationSeconds,
+    name: existing.name,
+    healthKitData: existing.healthKitData as Workout['healthKitData'] ?? undefined,
+    userMeta,
+    source: existing.source ?? undefined,
+    createdAt: existing.createdAt,
+    updatedAt: now,
+  }
+
+  await enqueueWrite({
+    operation: 'update',
+    tableName: 'fitness_workouts',
+    recordId: updated.id,
+    payload: updated as unknown as Record<string, unknown>,
+  })
+
+  return { data: updated, queued: true }
+}
+
+async function deleteWorkout(userId: string, workoutId: string): Promise<WriteResult<void>> {
+  const db = await getDb()
+
+  const existing = await db
+    .select()
+    .from(fitnessWorkouts)
+    .where(and(eq(fitnessWorkouts.id, workoutId), eq(fitnessWorkouts.userId, userId)))
+    .get()
+
+  if (!existing) {
+    throw new Error(`Workout not found: ${workoutId}`)
+  }
+
+  // Local hard delete (the local `fitness_workouts` table has no `deletedAt`
+  // column). `applyChanges` already handles a hard `delete` for this table via
+  // `ctx.db.delete`, so the enqueued delete resolves server-side cleanly.
+  await db
+    .delete(fitnessWorkouts)
+    .where(eq(fitnessWorkouts.id, existing.id))
+
+  await enqueueWrite({
+    operation: 'delete',
+    tableName: 'fitness_workouts',
+    recordId: existing.convexId ?? existing.id,
+    payload: { id: existing.convexId ?? existing.id },
+  })
+
+  return { data: undefined as void, queued: true }
+}
+
 export const workoutRepository = {
   getAssignmentForDay,
   getAssignmentsForRange,
@@ -509,4 +628,7 @@ export const workoutRepository = {
   listWorkouts,
   getPreviousLogsForExercises,
   getPreviousNotesForExercises,
+  getById,
+  updateUserMetadata,
+  deleteWorkout,
 }

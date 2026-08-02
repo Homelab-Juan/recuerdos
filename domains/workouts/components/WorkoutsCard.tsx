@@ -1,5 +1,6 @@
 import { useCurrentUserId } from '@/lib/auth';
 import { workoutRepository } from '@/lib/repositories';
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 import type { Workout } from '@/lib/types/fitness';
 import { t } from '@/i18n';
 import { formatDuration } from '@/shared/utils/numberUtils';
@@ -18,6 +19,7 @@ type WorkoutsCardProps = {
 export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: WorkoutsCardProps) {
   const { colors } = useTheme();
   const userId = useCurrentUserId();
+  const writeCount = useWriteCount();
   const [workouts, setWorkouts] = useState<Workout[] | undefined>(undefined);
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: 
       setWorkouts(filtered);
     });
     return () => { cancelled = true; };
-  }, [userId, dayKey]);
+  }, [userId, dayKey, writeCount]);
 
   if (workouts === undefined) {
     return (

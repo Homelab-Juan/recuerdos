@@ -66,3 +66,24 @@ export interface Workout {
   createdAt: number;
   updatedAt: number;
 }
+
+// Flat detail shape the WorkoutDetailModal renders. The local `fitness_workouts`
+// row stores `healthKitData` / `userMeta` as JSON columns; this type flattens
+// the nested fields into the same names the modal reads (mirroring the old
+// `convex/workout/workouts.getWorkoutDetail` return shape).
+export interface WorkoutDetail {
+  id: string;
+  userId: UserId;
+  externalId: string;
+  dayKey: string;
+  startedAt: number;
+  endedAt: number;
+  durationSeconds: number;
+  name: string;
+  activeEnergyKJ?: number;
+  avgHeartRate?: number;
+  maxHeartRate?: number;
+  minHeartRate?: number;
+  userMetaUrl?: string;
+  userMetaLugar?: string;
+}

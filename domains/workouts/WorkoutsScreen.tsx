@@ -2,6 +2,7 @@ import { DayPlannerModal } from '@/domains/workouts/components/DayPlannerModal';
 import { DayStripDatePicker } from '@/domains/workouts/components/DayStripDatePicker';
 import { ExerciseCard } from '@/domains/workouts/components/ExerciseCard';
 import { WorkoutsCard } from '@/domains/workouts/components/WorkoutsCard';
+import { WorkoutDetailModal } from '@/domains/workouts/components/modals/WorkoutDetailModal';
 import { useWorkoutDay } from '@/domains/workouts/hooks/useWorkoutDay';
 import { t } from '@/i18n';
 import { Badge, Body, Button, Caption, Card, IconButton, Input, ThemedCard, TitleM } from '@/shared/ui/components';
@@ -32,6 +33,7 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
   const { colors } = useTheme();
   const [selectedDayKey, setSelectedDayKey] = useState(() => getTodayKey());
   const [plannerVisible, setPlannerVisible] = useState(false);
+  const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [todayKey, setTodayKey] = useState(() => getTodayKey());
   const [stepsGoalEditValue, setStepsGoalEditValue] = useState('');
   const [pastDays, setPastDays] = useState(14);
@@ -240,7 +242,7 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
             </ThemedCard>
           ) : null}
 
-          <WorkoutsCard dayKey={selectedDayKey} hideWhenEmpty />
+          <WorkoutsCard dayKey={selectedDayKey} hideWhenEmpty onWorkoutPress={setSelectedWorkoutId} />
 
           {isLoading ? <Body color="subtext">{t('workouts.loading_day')}</Body> : null}
 
@@ -308,6 +310,12 @@ export function WorkoutsScreen({ gestureHandlerRef }: { gestureHandlerRef?: Reac
         onSelectRoutine={handleAssignRoutine}
         onSelectRestDay={handleUnassignDay}
         onClose={() => setPlannerVisible(false)}
+      />
+
+      <WorkoutDetailModal
+        visible={selectedWorkoutId !== null}
+        workoutId={selectedWorkoutId ?? ''}
+        onClose={() => setSelectedWorkoutId(null)}
       />
     </>
   );

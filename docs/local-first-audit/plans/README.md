@@ -23,7 +23,7 @@ These are implementation plans. Phases A, B, and C are implemented.
 | B | [`phase-B-watermark-fanout-plan.md`](phase-B-watermark-fanout-plan.md) | Finding #10: `finance_transactions` insert/update/delete fan-out only | **implemented — see [`09-phase-B-fixes.md`](../09-phase-B-fixes.md)** |
 | C | [`phase-C-cycle-accumulation-plan.md`](phase-C-cycle-accumulation-plan.md) | Finding #12 case 2: sync-applied transaction inserts call Convex cycle helper | **implemented — see [`10-phase-C-fixes.md`](../10-phase-C-fixes.md)** |
 | 16 | [`16-trackerGoals-backfill-plan.md`](16-trackerGoals-backfill-plan.md) | Backfill 2 prod `trackerGoals` weight rows into `health_trackers.config`; deletion of the legacy table/code is a separate gated step | **superseded** — user chose data loss; see [`../16-trackerGoals-deletion.md`](../16-trackerGoals-deletion.md) |
-| 17 | [`17-workoutdetailmodal-reconnect-plan.md`](17-workoutdetailmodal-reconnect-plan.md) | Reconnect `WorkoutDetailModal` via `onWorkoutPress`, move it into `domains/workouts/`, port the 3 orphaned Convex reads to local repository methods | **planned** |
+| 17 | [`17-workoutdetailmodal-reconnect-plan.md`](17-workoutdetailmodal-reconnect-plan.md) | Reconnect `WorkoutDetailModal` via `onWorkoutPress`, move it into `domains/workouts/`, port the 3 orphaned Convex reads to local repository methods | **implemented — see [`../17-workoutdetailmodal-reconnect.md`](../17-workoutdetailmodal-reconnect.md)** |
 
 When a phase is implemented, update its **Status** cell here and update the
 phase plan's status line. Do not mark a phase implemented until its required

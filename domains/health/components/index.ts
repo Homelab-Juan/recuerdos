@@ -4,7 +4,6 @@ export * from './dashboard/HealthQuickActionsCard';
 export * from './history/HealthHistoryTabs';
 export * from './history/HistoryList';
 export * from './history/InjectionCycleCard';
-export * from './modals/WorkoutDetailModal';
 export * from './setup/HealthSetupCard';
 export * from './editors/EntryEditModal';
 export * from './editors/InjectionDayEditor';

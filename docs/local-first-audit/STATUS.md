@@ -242,8 +242,10 @@ Bottom line on remaining work:
   (`FiltersSheet`, `CategoryTransactionsModal`), two need one new repository
   method each (`EditableBudgetCell` → `setBudgetForMonth`,
   `BudgetSwitcher` → `syncWithRecurrings`), one needs a medium local port
-  (`useCycleBoundaries` → `shiftCycleEndDay`), and `WorkoutDetailModal` is
-  orphaned UI (zero render sites) so it needs a product decision first.
+  (`useCycleBoundaries` → `shiftCycleEndDay`). `WorkoutDetailModal` was the
+  sixth — **closed by plan 17** (reconnected via `onWorkoutPress`, moved into
+  `domains/workouts/`, ported to local reads; see
+  [`17-workoutdetailmodal-reconnect.md`](17-workoutdetailmodal-reconnect.md)).
 - **Priority 4 (dead functions):** only ~14 of the "dead" list are actually
   live today (all tied to the six components + `users.*` writes + social). The
   bulk (~120+) is safe-to-remove once the UI callers migrate; the finance
@@ -260,3 +262,22 @@ Bottom line on remaining work:
 
 The sync engine's 12 audit findings remain fully closed; the migration is now
 explicitly and narrowly incomplete in exactly the areas above.
+
+## Plan 17 — WorkoutDetailModal reconnect
+
+- [x] **`WorkoutDetailModal` reconnected (Priority 1 component #6, closed)** —
+  the orphaned modal was wired back via `WorkoutsCard`'s `onWorkoutPress` and
+  moved from `domains/health/` into `domains/workouts/` so the dependency points
+  the natural way. Its three Convex reads (`convex/workout/workouts.ts:
+  getWorkoutDetail`, `updateWorkoutUserMetadata`, `deleteWorkout`) were ported to
+  local methods on `workoutRepository` (`getById`, `updateUserMetadata`,
+  `deleteWorkout`) behind a new flat `WorkoutDetail` type in `lib/types/fitness.ts`
+  and a new `useWorkoutDetail(workoutId)` hook. Delete is a local hard delete
+  enqueued as `fitness_workouts`/`delete` — `applyChanges` already had the
+  hard-delete branch, so no sync code changed. `WorkoutsCard` gained a
+  `useWriteCount` effect dependency so the list re-reads after an edit/delete.
+  Done; 15 new tests (repository + screen + modal contracts), all pass,
+  suite stable (1478 passed, 11 failed — same 11 pre-existing), tsc 44
+  pre-existing errors (none new), lint/check-domains/check-sync clean. See
+  `17-workoutdetailmodal-reconnect.md`. The three Convex functions are now
+  **safe-to-remove** (updated in `12-dead-functions-inventory.md`).

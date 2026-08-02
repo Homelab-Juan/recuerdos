@@ -68,7 +68,6 @@ first-party callers today** and are therefore **keep**:
 | `finance/budgetRules.setBudgetForMonth` | `EditableBudgetCell.tsx:90` |
 | `finance/budgets.syncBudgetWithRecurrings` | `BudgetSwitcher.tsx:21` |
 | `finance/cycleBoundaryShift.shiftCycleEndDay` | `useCycleBoundaries.ts:38` → `TransactionsScreen.tsx:357` |
-| `workout/workouts.getWorkoutDetail` / `updateWorkoutUserMetadata` / `deleteWorkout` | `WorkoutDetailModal.tsx:77-83` (orphaned UI — see `11-ui-migration-investigation.md` Component 6) |
 | `users.viewer` | `lib/auth/useAuthState.ts:27`, `shared/hooks/useViewer.ts:5` |
 | `users.normalizeUserId` | `useSocialHub.ts:50` |
 | `users.getUsersPublicProfiles` | `useSocialHub.ts:65`, 4 share modals |
@@ -78,7 +77,9 @@ first-party callers today** and are therefore **keep**:
 | `social/friendRequests.sendFriendRequest` / `acceptFriendRequest` / `rejectFriendRequest` / `removeFriend` | `useSocialHub.ts:54-57` |
 
 Migrating the six UI components (see `11-ui-migration-investigation.md`) would
-move the first nine rows out of this list and make those functions dead too.
+move the first eight rows out of this list and make those functions dead too.
+(The `workout/workouts.*` row was removed when plan 17 reconnected
+`WorkoutDetailModal` onto `workoutRepository` — see the Workout section below.)
 
 ---
 
@@ -219,7 +220,7 @@ cache-TTL lookup only, not a function reference.
 
 | Status | Functions | Reasoning |
 | --- | --- | --- |
-| **keep** | `workouts.getWorkoutDetail`, `updateWorkoutUserMetadata`, `deleteWorkout` | `WorkoutDetailModal.tsx:77-83` — but note the modal is orphaned UI; see Component 6 in `11-ui-migration-investigation.md`. If the modal is deleted rather than wired back, all three become dead. |
+| **safe-to-remove** | `workouts.getWorkoutDetail`, `updateWorkoutUserMetadata`, `deleteWorkout` | **Moved here from `keep` by plan 17.** `WorkoutDetailModal` (formerly orphaned UI — see Component 6 in `11-ui-migration-investigation.md`) was reconnected and ported to local `workoutRepository.getById` / `updateUserMetadata` / `deleteWorkout`; no `api.workout.workouts.*` caller remains anywhere. The next dead-functions cleanup pass should delete all three. |
 | **needs-decision** | `workouts.getWorkoutsForUser`, `calendar.getTodayContext`, `workoutLogs.getSessionData`, `workoutLogs.getVolumeForRange`, `routines.getExercises` | No first-party callers (local `workoutRepository`/`routineRepository` used), but snapshot prod calls: `getWorkoutsForUser` 398, `getTodayContext` 372, `getSessionData` 372, `getVolumeForRange` 357, plus dev calls for `getPreviousLogsForExercises`/`getPreviousNotesForExercises`. |
 | **safe-to-remove** | `routines.listAll`, `createRoutine`, `renameRoutine`, `deleteRoutine`, `addExercise`, `updateExercise`, `deleteExercise`, `reorderExercises`, `calendar.getAssignmentForDay`, `getAssignmentsForRange`, `assignRoutine`, `unassignDay`, `workoutLogs.logSet`, `getLogsForDay`, `upsertExerciseNote`, `getNotesForDay`, `getPreviousNotesForExercises`, `getPreviousLogsForExercises` | No callers; replaced by local repositories. (`getPreviousNotesForExercises`/`getPreviousLogsForExercises` show 191-192 dev calls in snapshot — dev-only, likely stale client; recheck before removing.) |
 
