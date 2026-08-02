@@ -143,5 +143,23 @@
   regression tests added in `lib/sync/SyncEngine.cursor.test.ts` (4 fail on
   pre-fix code; the ciphertext-rewind guard passes both ways), suite stable
   (final flake-free run: 1453 passed, 11 failed — same 11 pre-existing). See
-  `08-phase-A-fixes.md`. Phase B (watermark fan-out) and Phase C (cycle
-  accumulation) remain not yet implemented.
+  `08-phase-A-fixes.md`.
+
+## Phase B fixes
+
+- [x] **Finding #10 — `finance_transactions` watermark fan-out (server-side)** —
+  `applyChanges` in `convex/sync/index.ts` now fans out for the
+  `finance_transactions` insert/update/delete branches: it reuses the existing
+  `bumpWatermarksForResource` helper unchanged (bumps every active grantee of
+  the transaction's account) plus an explicit owner bump (skipped when the owner
+  is the caller, since the existing final caller bump covers it). Update handles
+  both old (`doc.accountId`) and, when present as a distinct string, the
+  payload's target `accountId`; delete saves `doc.accountId` before the hard
+  delete. This is a deliberate correction to the plan's Steps 2-4 (the helper
+  bumps grantees only, never the owner), needed to satisfy the plan's own
+  Summary goal and Step 6 test 1. No schema/migration/index change; the final
+  caller bump and `share_grants` grantee loop are untouched. Done; 5 regression
+  tests added in `convex/tests/sync.transactionWatermarkFanout.test.ts` (all 5
+  fail on pre-fix code), suite stable (final flake-free run: 1458 passed, 11
+  failed — same 11 pre-existing). See `09-phase-B-fixes.md`. Phase C (cycle
+  accumulation) remains not yet implemented.

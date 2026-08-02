@@ -5,6 +5,7 @@ import { internal } from "../_generated/api";
 import { action, internalQuery, mutation, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "./watermark";
+import { bumpWatermarksForResource } from "../finance/grants";
 import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
 import { expandCategoryAncestors, loadSharedFinanceSnapshots } from "../finance/sharedAccess";
 import { warnIfTruncated } from "../shared/log";
@@ -277,6 +278,10 @@ export const applyChanges = mutation({
                 payloadKeys: Object.keys(payload as object),
               });
               insertIdMap[recordId] = await ctx.db.insert("finance_transactions", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
+              await bumpWatermarksForResource(ctx, "account", account._id);
+              if (account.userId !== userId) {
+                await bumpWatermark(ctx, account.userId);
+              }
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "finance_transactions",
@@ -286,11 +291,28 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
+              const affectedAccountIds = new Set<string>([doc.accountId]);
+              if (
+                typeof payload.accountId === "string" &&
+                payload.accountId !== doc.accountId
+              ) {
+                affectedAccountIds.add(payload.accountId);
+              }
               await ctx.db.patch(
                 "finance_transactions",
                 recordId as Id<"finance_transactions">,
                 cleanPayload(payload as Record<string, unknown>, Date.now()),
               );
+              for (const accountId of affectedAccountIds) {
+                await bumpWatermarksForResource(ctx, "account", accountId);
+                const affectedAccount = await ctx.db.get(
+                  "finance_accounts",
+                  accountId as Id<"finance_accounts">,
+                );
+                if (affectedAccount && affectedAccount.userId !== userId) {
+                  await bumpWatermark(ctx, affectedAccount.userId);
+                }
+              }
             } else if (operation === "delete") {
               const doc = await ctx.db.get(
                 "finance_transactions",
@@ -300,10 +322,19 @@ export const applyChanges = mutation({
                 rejected.push(recordId);
                 continue;
               }
+              const deletedTransactionAccountId = doc.accountId;
               await ctx.db.delete(
                 "finance_transactions",
                 recordId as Id<"finance_transactions">,
               );
+              await bumpWatermarksForResource(ctx, "account", deletedTransactionAccountId);
+              const deletedTransactionAccount = await ctx.db.get(
+                "finance_accounts",
+                deletedTransactionAccountId as Id<"finance_accounts">,
+              );
+              if (deletedTransactionAccount && deletedTransactionAccount.userId !== userId) {
+                await bumpWatermark(ctx, deletedTransactionAccount.userId);
+              }
             }
             break;
           }

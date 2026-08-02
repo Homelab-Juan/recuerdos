@@ -1,6 +1,6 @@
 # Phase B — Transaction Watermark Fan-Out
 
-**Status: not yet implemented**
+**Status: implemented — see [`09-phase-B-fixes.md`](../09-phase-B-fixes.md)**
 
 ## Summary
 
