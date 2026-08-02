@@ -181,3 +181,46 @@
   and 3 fail on pre-fix code for the intended reasons; guard 2 passes both
   ways), suite stable (final flake-free run: 1461 passed, 11 failed — same 11
   pre-existing). See `10-phase-C-fixes.md`.
+
+## Final migration closure investigation
+
+A read-only closing investigation of the two untouched original-audit
+priorities (Priority 1: six direct-Convex UI components; Priority 4: ~174 dead
+server functions) plus a fresh re-audit of every deferred "Noticed but not
+fixed" item. Three new documents, no code changes:
+
+- [`11-ui-migration-investigation.md`](11-ui-migration-investigation.md) — Part 1:
+  per-component current behavior, local-equivalent status, effort estimate,
+  risk notes (with the 2e/B/C phase coupling that changed each risk profile),
+  and a proposed 6-step migration order.
+- [`12-dead-functions-inventory.md`](12-dead-functions-inventory.md) — Part 2:
+  verified three-way inventory (safe-to-remove / needs-decision / keep) using
+  the July-3 `usage/` telemetry, plus the trackerGoals section with measured
+  row counts (prod 2, dev 1, last written 2026-05-28) and both product options.
+- [`13-consolidated-debt-status.md`](13-consolidated-debt-status.md) — Part 3:
+  31 de-duplicated deferred items re-verified; 9-10 closeable as moot, 13 still
+  deferred low-risk, 6 still deferred higher-priority, 3 needing a product
+  decision.
+
+Bottom line on remaining work:
+
+- **Priority 1 (6 UI components):** two are small read-only swaps
+  (`FiltersSheet`, `CategoryTransactionsModal`), two need one new repository
+  method each (`EditableBudgetCell` → `setBudgetForMonth`,
+  `BudgetSwitcher` → `syncWithRecurrings`), one needs a medium local port
+  (`useCycleBoundaries` → `shiftCycleEndDay`), and `WorkoutDetailModal` is
+  orphaned UI (zero render sites) so it needs a product decision first.
+- **Priority 4 (dead functions):** only ~14 of the "dead" list are actually
+  live today (all tied to the six components + `users.*` writes + social). The
+  bulk (~120+) is safe-to-remove once the UI callers migrate; the finance
+  dashboard/transactions/loans/health/workout read families are
+  needs-decision gated on confirming old app versions left the field.
+- **Deferred debt:** the genuinely open work clusters into server derived-data
+  parity (sync update/delete cycle accumulation, server balance/summary
+  triggers, historical cycle repair), local lifecycle divergence + routine
+  exercise sync, and the deliberately-deferred cross-batch FK map / server
+  upper-bound cursor. Three items need a human decision (truncation limits,
+  old-app-version support, trackerGoals).
+
+The sync engine's 12 audit findings remain fully closed; the migration is now
+explicitly and narrowly incomplete in exactly the areas above.
