@@ -1,7 +1,7 @@
 # Phase A Fixes — Cursor Overlap and Empty-Pull Retry
 
 Phase A implements the two client-side defenses for **Finding #7** (pull cursor
-advancement race) chosen in `plans/phase-A-cursor-overlap-plan.md`:
+advancement race) chosen in `../plans/phase-A-cursor-overlap-plan.md`:
 
 1. Query each pull from a **fixed five-minute overlap** before the persisted
    `lastPulledAt` cursor.

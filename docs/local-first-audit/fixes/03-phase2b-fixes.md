@@ -1,7 +1,7 @@
 # Phase 2b Fixes — Sync Engine
 
 Phase 2b implemented exactly two of the confirmed bugs from
-`01-sync-engine-findings.md`: **Finding #1** (legacy Convex writes missing the
+`../findings/01-sync-engine-findings.md`: **Finding #1** (legacy Convex writes missing the
 server-side `updatedAt` timestamp, plus the loan-notification watermark gap) and
 **Finding #12 case 1** (local SQLite transaction writes not updating the
 credit-card billing-cycle accumulation). No other code was touched. Each fix is
@@ -104,7 +104,7 @@ Verified all 11 tests **fail on pre-fix code** (10× `expected 'undefined' to be
   `migrations:runBackfillUpdatedAtAll` migration, out of scope here.
 - `seedRateReviewNotifications` flip patch and `dismissLoanNotification` were
   found while auditing the file beyond the exact line ranges in the finding
-  (`01-sync-engine-findings.md:39` listed `1942-1968`; the flip patch sits just
+  (`../findings/01-sync-engine-findings.md:39` listed `1942-1968`; the flip patch sits just
   after that). Both target the synced `finance_notifications` table, so both
   were fixed — a stale `dismissedAt` flip without `updatedAt` would have been
   invisible to pulls exactly like the seeded rows.

@@ -3,7 +3,7 @@
 **Status: implemented (2026-08-02)**
 
 Implements step 3 of the proposed 6-step migration order in
-`11-ui-migration-investigation.md`: the `useShiftCycleBoundary` write in
+`../findings/11-ui-migration-investigation.md`: the `useShiftCycleBoundary` write in
 `domains/finance/hooks/useCycleBoundaries.ts` now goes through
 `billingCycleRepository.shiftCycleEndDay` instead of
 `useConvexMutation(api.finance.cycleBoundaryShift.shiftCycleEndDay)`. After
@@ -142,7 +142,7 @@ Remaining hits after the migration:
 
 **No `api.finance.cycleBoundaryShift` caller remains anywhere in app code.**
 The Convex function is reclassified from **keep** to **safe-to-remove** in
-`12-dead-functions-inventory.md`.
+`../findings/12-dead-functions-inventory.md`.
 
 ## Validation results
 

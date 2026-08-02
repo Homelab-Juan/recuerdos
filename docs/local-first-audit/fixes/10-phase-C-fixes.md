@@ -8,10 +8,10 @@ ledger row was accepted while the cycle's denormalized running total remained
 stale. This phase reuses the existing helper
 `applyTransactionToCreditCardCycle` with sign `+1` immediately after an
 accepted `finance_transactions` insert, per strategy 12-A (insert-only) in
-`plans/phase-C-cycle-accumulation-plan.md`.
+`../plans/phase-C-cycle-accumulation-plan.md`.
 
 **Phase B status note (per the task):** Phase B is marked **implemented**
-in `plans/README.md` (status cell: "implemented — see 09-phase-B-fixes.md"),
+in `../plans/README.md` (status cell: "implemented — see 09-phase-B-fixes.md"),
 so no silent assumption was made. Phase C is independent at the code level as
 the plan states, so it proceeded normally.
 

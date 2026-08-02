@@ -3,7 +3,7 @@
 **Status: implemented (2026-08-02)**
 
 Implements steps 1 and 2 of the proposed 6-step migration order in
-`11-ui-migration-investigation.md`: `FiltersSheet` (Component 1) and
+`../findings/11-ui-migration-investigation.md`: `FiltersSheet` (Component 1) and
 `CategoryTransactionsModal` (Component 2). Both were the app's last read-only
 `useCachedQuery` consumers for the finance domain; after this change the three
 Convex queries they read (`finance/accounts.listAccounts`,
@@ -93,7 +93,7 @@ and the only caller of `listRecurring`; `FiltersSheet` was the only caller of
 `listAccounts`. All three Convex functions are **not deleted** here — the
 dead-functions cleanup pass (doc 12) is a separate follow-up. They are
 reclassified from **keep** to **safe-to-remove** in
-`12-dead-functions-inventory.md` (see below).
+`../findings/12-dead-functions-inventory.md` (see below).
 
 ## Test evidence (fail-before / pass-after)
 

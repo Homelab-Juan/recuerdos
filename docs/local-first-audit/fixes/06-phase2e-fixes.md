@@ -3,7 +3,7 @@
 Phase 2e implements the **remaining slice of Finding #4** (foreign-key
 remapping in `applyChanges`): every table listed in the "Noticed but not fixed"
 inventory of `02-phase2a-fixes.md` item 2 (which was copied verbatim from
-`01-sync-engine-findings.md` Finding #4), **except the loans child tables
+`../findings/01-sync-engine-findings.md` Finding #4), **except the loans child tables
 already fixed in Phase 2a**. No other code was touched. The mechanism is
 identical to Phase 2a's Fix 3: before inserting a child row, check whether its
 foreign-key value is a key in `insertIdMap` (a parent inserted **earlier in the
@@ -223,7 +223,7 @@ fired on this run → 1441/11 flake-free). No regression.
   finding #35). The remap is **defensive** (safe pass-through) and covered by a
   regression test.
 - **`finance_budget_rules.budgetId`** — the original findings
-  (`01-sync-engine-findings.md:161`) noted the insert case resolved `budgetId`
+  (`../findings/01-sync-engine-findings.md:161`) noted the insert case resolved `budgetId`
   through `insertIdMap` for the **authorization lookup** but wrote the
   **original, unresolved** payload. This is now fixed: the patched payload
   carries `budgetId = realBudgetId`, so the persisted doc points at the real

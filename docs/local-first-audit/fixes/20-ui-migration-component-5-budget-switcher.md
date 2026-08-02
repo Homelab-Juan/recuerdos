@@ -3,7 +3,7 @@
 **Status: implemented (2026-08-02)**
 
 Implements step 5 of the proposed 6-step migration order in
-`11-ui-migration-investigation.md`: the manual sync/refresh button in
+`../findings/11-ui-migration-investigation.md`: the manual sync/refresh button in
 `domains/finance/components/budget/BudgetSwitcher.tsx` no longer calls
 `useConvexMutation(api['finance/budgets'].syncBudgetWithRecurrings)`. It now
 calls the new local hook `useSyncBudgetWithRecurrings()` →
@@ -15,10 +15,10 @@ anywhere in app code. The Convex function is **not deleted** — that is the
 dead-functions cleanup pass (doc 12) and is out of scope here.
 
 With this component done, **all six Priority-1 UI components are migrated**:
-steps 1-2 (`18-ui-migration-components-1-2.md`), step 3
-(`19-ui-migration-component-3-cycle-boundaries.md`), step 4
-(`20-ui-migration-component-4-budget-cell.md`), step 5 (this doc), and step 6
-(closed by plan 17, `17-workoutdetailmodal-reconnect.md`).
+steps 1-2 (`17-ui-migration-components-1-2.md`), step 3
+(`18-ui-migration-component-3-cycle-boundaries.md`), step 4
+(`19-ui-migration-component-4-budget-cell.md`), step 5 (this doc), and step 6
+(closed by plan 17, `16-workoutdetailmodal-reconnect.md`).
 
 ## What changed
 
@@ -26,7 +26,7 @@ steps 1-2 (`18-ui-migration-components-1-2.md`), step 3
   `budgetRepository.syncWithRecurrings(userId, budgetId)` (line 237) porting
   the server mutation (`convex/finance/budgets.ts:550`), exported on the
   repository object (line 295). Signature note: doc 11's sketch and the older
-  `task-12-budget-screen.md` suggested `(userId, monthKey)`, but the actual
+  `docs/local-first-migration/fixes-local-first/task-12-budget-screen.md` suggested `(userId, monthKey)`, but the actual
   mutation takes an explicit `budgetId` argument and never uses `monthKey`, so
   the faithful signature is `(userId, budgetId)` — matching the component's
   `active._id` (see the ID verification below).
@@ -194,6 +194,6 @@ caller remains anywhere in app code.**
   (doc 12) owns deletion. This doc reclassifies it **safe-to-remove** there.
 - The local recurring-create lifecycle gap (consolidated-debt items #3/#20) —
   `recurringRepository.create` still does not link a budget rule; the partial
-  closure of item #21 is noted in `13-consolidated-debt-status.md`. This
+  closure of item #21 is noted in `../findings/13-consolidated-debt-status.md`. This
   migration only closes the **sync** direction (`syncWithRecurrings`), not the
   create direction.

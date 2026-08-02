@@ -1,7 +1,7 @@
 # Phase 2c Fixes — Sync Engine
 
 Phase 2c implemented exactly three of the confirmed bugs from
-`01-sync-engine-findings.md`: **Finding #2** (`finance_monthly_summaries` delete
+`../findings/01-sync-engine-findings.md`: **Finding #2** (`finance_monthly_summaries` delete
 branch building an invalid delete query on an undefined `convexId`),
 **Finding #8** (shared-child omission for loan rate periods / amortization
 events and split items), and **Finding #6** (pulled payloads carrying a

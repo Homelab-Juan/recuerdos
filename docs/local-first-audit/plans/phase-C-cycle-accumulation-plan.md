@@ -1,6 +1,6 @@
 # Phase C — Sync Insert Cycle Accumulation
 
-**Status: implemented — see [`../10-phase-C-fixes.md`](../10-phase-C-fixes.md)**
+**Status: implemented — see [`10-phase-C-fixes.md`](../fixes/10-phase-C-fixes.md)**
 
 ## Summary
 

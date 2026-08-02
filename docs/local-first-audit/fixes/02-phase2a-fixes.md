@@ -1,7 +1,7 @@
 # Phase 2a Fixes — Sync Engine
 
 Phase 2a implemented exactly three of the confirmed bugs from
-`01-sync-engine-findings.md`: **Finding #5** (missing local `convexId` on loan
+`../findings/01-sync-engine-findings.md`: **Finding #5** (missing local `convexId` on loan
 children), **Finding #11** (tombstone collision on grant revocation), and a
 **loans-only slice of Finding #4** (foreign-key remapping for loan children).
 No other code was touched. Each fix is a small, independently revertable
@@ -290,7 +290,7 @@ Items found during this task that are **out of scope** and left for future work:
    already-synced loans.
 
 2. **The full Finding #4 remapping table.** The same gap applies to many other
-   relationships (copied verbatim from `01-sync-engine-findings.md` so nothing
+   relationships (copied verbatim from `../findings/01-sync-engine-findings.md` so nothing
    is lost):
 
    | Synced table | Foreign-key or ID-bearing fields |

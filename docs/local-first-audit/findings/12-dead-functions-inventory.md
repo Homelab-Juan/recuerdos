@@ -69,10 +69,10 @@ first-party callers today** and are therefore **keep**:
 | `social/friendships.listFriends` / `listPendingIncomingRequests` / `listPendingOutgoingRequests` | `useSocialHub.ts:46-48` + 4 share modals |
 | `social/friendRequests.sendFriendRequest` / `acceptFriendRequest` / `rejectFriendRequest` / `removeFriend` | `useSocialHub.ts:54-57` |
 
-Components 1, 2, 3, 4, and 5 migrated (see `18-ui-migration-components-1-2.md`,
-`19-ui-migration-component-3-cycle-boundaries.md`,
-`20-ui-migration-component-4-budget-cell.md`, and
-`21-ui-migration-component-5-budget-switcher.md`): their rows were removed from
+Components 1, 2, 3, 4, and 5 migrated (see `../fixes/17-ui-migration-components-1-2.md`,
+`../fixes/18-ui-migration-component-3-cycle-boundaries.md`,
+`../fixes/19-ui-migration-component-4-budget-cell.md`, and
+`../fixes/20-ui-migration-component-5-budget-switcher.md`): their rows were removed from
 this table and reclassified **safe-to-remove** in their sections below.
 `syncBudgetWithRecurrings` was the last of the six — doc 21 moved it out of
 this list and made it dead. (The `workout/workouts.*` row was removed when plan
@@ -96,7 +96,7 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 | `createAccount` | **safe-to-remove** | No caller; local `accountRepository.create` used instead. `deleteAccount` is not even in the barrel. |
 | `updateAccount` | **safe-to-remove** | No caller; local `accountRepository.update`. |
 | `deleteAccount` | **safe-to-remove** | No caller; not re-exported in `convex/finance/index.ts:2`. |
-| `listAccounts` | **safe-to-remove** | No `api.*` caller remains after Component 1 migrated (`18-ui-migration-components-1-2.md`); `FiltersSheet` now reads `useVisibleAccounts()`. |
+| `listAccounts` | **safe-to-remove** | No `api.*` caller remains after Component 1 migrated (`../fixes/17-ui-migration-components-1-2.md`); `FiltersSheet` now reads `useVisibleAccounts()`. |
 
 ### Finance categories — `convex/finance/categories.ts`
 
@@ -105,7 +105,7 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 | `createCategory` | **safe-to-remove** | No caller; local `categoryRepository.create`. |
 | `updateCategory` | **safe-to-remove** | No caller; local `categoryRepository.update`. |
 | `deleteCategory` | **safe-to-remove** | No caller; local `categoryRepository.deleteCategory`. |
-| `listCategories` | **safe-to-remove** | No `api.*` caller remains after Components 1+2 migrated (`18-ui-migration-components-1-2.md`); both now read `useFinanceCategories()`. (1.3K prod calls in the July-3 snapshot were from old versions.) |
+| `listCategories` | **safe-to-remove** | No `api.*` caller remains after Components 1+2 migrated (`../fixes/17-ui-migration-components-1-2.md`); both now read `useFinanceCategories()`. (1.3K prod calls in the July-3 snapshot were from old versions.) |
 
 ### Finance stores — `convex/finance/stores.ts`
 
@@ -123,7 +123,7 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 | `createRecurring` | **safe-to-remove** | No caller; local `recurringRepository.create`. |
 | `updateRecurring` | **safe-to-remove** | No caller; local `recurringRepository.update`. |
 | `deleteRecurring` | **safe-to-remove** | No caller; local `recurringRepository.deleteRecurring`. |
-| `listRecurring` | **safe-to-remove** | No `api.*` caller remains after Component 2 migrated (`18-ui-migration-components-1-2.md`); `CategoryTransactionsModal` now reads `useRecurringStatus(monthKey)`. (1.1K prod calls in the July-3 snapshot were from old versions.) |
+| `listRecurring` | **safe-to-remove** | No `api.*` caller remains after Component 2 migrated (`../fixes/17-ui-migration-components-1-2.md`); `CategoryTransactionsModal` now reads `useRecurringStatus(monthKey)`. (1.1K prod calls in the July-3 snapshot were from old versions.) |
 | `getRecurringYearProjection` | **needs-decision** | No first-party caller (local `recurringRepository.getYearProjection`), but 572 dev / 150 prod calls in snapshot. |
 | `getUpcomingRecurring` | **needs-decision** | No first-party caller, but 318 dev / 145 prod calls in snapshot. |
 
@@ -139,7 +139,7 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 
 | Function | Status | Reasoning |
 | --- | --- | --- |
-| `syncBudgetWithRecurrings` | **safe-to-remove** | **Moved here from `keep` by doc 21.** `BudgetSwitcher` now calls the local `budgetRepository.syncWithRecurrings` via `useSyncBudgetWithRecurrings` (`21-ui-migration-component-5-budget-switcher.md`); no `api.finance.budgets.syncBudgetWithRecurrings` caller remains anywhere in app code. The next dead-functions cleanup pass should delete it. |
+| `syncBudgetWithRecurrings` | **safe-to-remove** | **Moved here from `keep` by doc 21.** `BudgetSwitcher` now calls the local `budgetRepository.syncWithRecurrings` via `useSyncBudgetWithRecurrings` (`../fixes/20-ui-migration-component-5-budget-switcher.md`); no `api.finance.budgets.syncBudgetWithRecurrings` caller remains anywhere in app code. The next dead-functions cleanup pass should delete it. |
 | `archiveBudget`, `createBudget`, `getActiveBudget`, `getActiveBudgetId`, `getBudget`, `setActiveBudget`, `updateBudget`, `duplicateBudget` | **safe-to-remove** | No callers; all replaced by local `budgetRepository` methods. |
 | `listBudgets` | **needs-decision** | No first-party caller (local `budgetRepository.list`), but 484 dev / 315 prod calls in snapshot. |
 | `devWipeAllFinanceData` | **safe-to-remove** | No caller; dev-only destructive helper, not referenced anywhere. |
@@ -148,8 +148,8 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 
 | Function | Status | Reasoning |
 | --- | --- | --- |
-| `setBudgetForMonth` | **safe-to-remove** | **Moved here from `keep` by doc 20.** `EditableBudgetCell` now calls the local `budgetRuleRepository.setBudgetForMonth` (`20-ui-migration-component-4-budget-cell.md`); no `api['finance/budgetRules'].setBudgetForMonth` caller remains anywhere in app code. The next dead-functions cleanup pass should delete it. |
-| `listBudgetRules` | **safe-to-remove** | **Moved here from `keep` by doc 20.** The optimistic-update cache rewrite was the last app-code caller and is gone (`20-ui-migration-component-4-budget-cell.md`); the bubble-view pencil icon and year grid already read local `budgetRuleRepository` / `budgetEngineRepository`. No `api.finance.budgetRules.listBudgetRules` caller remains anywhere in app code. (1.2K dev / 319 prod calls in the July-3 snapshot were from old versions.) |
+| `setBudgetForMonth` | **safe-to-remove** | **Moved here from `keep` by doc 20.** `EditableBudgetCell` now calls the local `budgetRuleRepository.setBudgetForMonth` (`../fixes/19-ui-migration-component-4-budget-cell.md`); no `api['finance/budgetRules'].setBudgetForMonth` caller remains anywhere in app code. The next dead-functions cleanup pass should delete it. |
+| `listBudgetRules` | **safe-to-remove** | **Moved here from `keep` by doc 20.** The optimistic-update cache rewrite was the last app-code caller and is gone (`../fixes/19-ui-migration-component-4-budget-cell.md`); the bubble-view pencil icon and year grid already read local `budgetRuleRepository` / `budgetEngineRepository`. No `api.finance.budgetRules.listBudgetRules` caller remains anywhere in app code. (1.2K dev / 319 prod calls in the July-3 snapshot were from old versions.) |
 | `archiveBudgetRule`, `createBudgetRule`, `getRuleById`, `listGoalRulesForUser`, `updateBudgetRule` | **safe-to-remove** | No callers; replaced by local `budgetRuleRepository` methods. `archiveBudgetRuleFromMonth` is also dead on Convex but has a same-named local method (`budgetRuleRepository.archiveBudgetRuleFromMonth`, used in `useBudgetScreenData.ts:74`) — the local one stays. |
 
 ### Finance budget engines/trees
@@ -192,7 +192,7 @@ cron/HTTP/migration-referenced, no external-API name pattern.
 
 | Function | Status | Reasoning |
 | --- | --- | --- |
-| `cycleBoundaryShift.shiftCycleEndDay` | **safe-to-remove** | **Moved here from `keep` by doc 19.** `useShiftCycleBoundary` now calls local `billingCycleRepository.shiftCycleEndDay` (`19-ui-migration-component-3-cycle-boundaries.md`); no `api.finance.cycleBoundaryShift` caller remains anywhere. The next dead-functions cleanup pass should delete the file. |
+| `cycleBoundaryShift.shiftCycleEndDay` | **safe-to-remove** | **Moved here from `keep` by doc 19.** `useShiftCycleBoundary` now calls local `billingCycleRepository.shiftCycleEndDay` (`../fixes/18-ui-migration-component-3-cycle-boundaries.md`); no `api.finance.cycleBoundaryShift` caller remains anywhere. The next dead-functions cleanup pass should delete the file. |
 | `listCycleBoundaries.listCycleBoundaries`, `billingCyclesQueries.listOpenBillingCycles` | **needs-decision** | No first-party callers (local `billingCycleRepository.listBoundaries`/`listOpen` used), but `listOpenBillingCycles` has 293 dev / prod calls in snapshot (path was `finance/billingCyclesQueries.listOpenBillingCycles`). |
 | `cycleClose.*`, `cycleOpen.*`, `autoRecurring.processRecurringDueDates` | **keep** | Cron + internal scheduler chain (`crons.ts:9,29`, `cycleOpen.ts:160`). |
 | `_deleteDuplicateRule.run` | **safe-to-remove** | Zero references anywhere; not in any barrel. |
@@ -307,17 +307,17 @@ were still reading goals, but the goals themselves number 2).
   `users.*` writes + social) and must stay until their UI callers migrate.
   `finance/budgets.syncBudgetWithRecurrings` was the last of the six Component
   rows and moved to **safe-to-remove** in doc 21
-  (`21-ui-migration-component-5-budget-switcher.md`). (Was ~11 before
+  (`../fixes/20-ui-migration-component-5-budget-switcher.md`). (Was ~11 before
   Components 1+2 removed the `listAccounts` / `listCategories` / `listRecurring`
   rows and doc 20 removed the two `budgetRules` rows — see
-  `18-ui-migration-components-1-2.md` and `20-ui-migration-component-4-budget-cell.md`.)
+  `../fixes/17-ui-migration-components-1-2.md` and `../fixes/19-ui-migration-component-4-budget-cell.md`.)
 - **~30+ functions/groups** are **needs-decision**: verified dead in current
   first-party code but with real dev/prod call counts in the July-3 telemetry
   (finance dashboard, transactions list/paginated/shared, loans, budget engines,
   health reads, workout reads). Removal is gated on confirming old app versions
   are no longer in the field (Convex dashboard logs / app-store inventory).
 - **The safe-to-remove category is now (effectively) empty — executed in
-  [`22-dead-functions-cleanup.md`](22-dead-functions-cleanup.md).** Every
+  [`21-dead-functions-cleanup.md`](../fixes/21-dead-functions-cleanup.md).** Every
   function listed as **safe-to-remove** in this document was re-verified for
   zero callers and deleted (finance accounts/categories/stores/recurring CRUD +
   list queries, budgets CRUD, budget rules CRUD, financeGoals, savings, grants,

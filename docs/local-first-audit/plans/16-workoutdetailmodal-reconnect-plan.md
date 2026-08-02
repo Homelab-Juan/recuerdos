@@ -1,6 +1,6 @@
 # Plan 17 — WorkoutDetailModal Reconnect
 
-**Status: implemented (2026-08-02) — see [`../17-workoutdetailmodal-reconnect.md`](../17-workoutdetailmodal-reconnect.md)**
+**Status: implemented (2026-08-02) — see [`16-workoutdetailmodal-reconnect.md`](../fixes/16-workoutdetailmodal-reconnect.md)**
 
 ## Summary
 
@@ -107,7 +107,7 @@ Notes:
   `workout.activeEnergyKJ`, `workout.avgHeartRate`, etc. (`WorkoutDetailModal.tsx`
   lines 87-88, 233-259, 293-351). This is the "read shape maps to local
   `userMeta`/`healthKitData`" port called out in
-  `11-ui-migration-investigation.md` Component 6.
+  `../findings/11-ui-migration-investigation.md` Component 6.
 
 ### Step 3 — soft-delete → hard-delete semantic (handle + surface)
 

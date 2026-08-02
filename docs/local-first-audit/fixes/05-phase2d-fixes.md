@@ -1,7 +1,7 @@
 # Phase 2d Fixes — Sync Engine
 
 Phase 2d implemented exactly two of the confirmed bugs from
-`01-sync-engine-findings.md`: **Finding #3** (no-op `applyChanges` cases for
+`../findings/01-sync-engine-findings.md`: **Finding #3** (no-op `applyChanges` cases for
 `finance_monthly_summaries` and `sync_deletions` — a client push was reported
 as accepted and bumped the watermark while persisting nothing) and **Finding #9**
 (shared-data truncation via unbounded `.take(300)` / `.take(500)` with no

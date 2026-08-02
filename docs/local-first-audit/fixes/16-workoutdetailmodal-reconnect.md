@@ -2,7 +2,7 @@
 
 **Status: implemented (2026-08-02)**
 
-Implements [`plans/17-workoutdetailmodal-reconnect-plan.md`](plans/17-workoutdetailmodal-reconnect-plan.md).
+Implements [`16-workoutdetailmodal-reconnect-plan.md`](../plans/16-workoutdetailmodal-reconnect-plan.md).
 Reconnects the orphaned `WorkoutDetailModal` via `WorkoutsCard`'s `onWorkoutPress`,
 moves it into `domains/workouts/`, and ports its three Convex reads
 (`getWorkoutDetail`, `updateWorkoutUserMetadata`, `deleteWorkout`) to local
@@ -74,7 +74,7 @@ All three are exported from the `workoutRepository` object and reachable through
   promise, so no copy change was required.
 - The three Convex functions become fully dead once the modal is ported; they
   were **not** deleted here (out of scope) but were moved to **safe-to-remove**
-  in `12-dead-functions-inventory.md` for the next cleanup pass.
+  in `../findings/12-dead-functions-inventory.md` for the next cleanup pass.
 
 ### Step 4 — wire `onWorkoutPress` in `WorkoutsScreen.tsx`
 

@@ -3,7 +3,7 @@
 **Status: implemented (2026-08-02)**
 
 Implements step 4 of the proposed 6-step migration order in
-`11-ui-migration-investigation.md`: the year-grid cell edit in
+`../findings/11-ui-migration-investigation.md`: the year-grid cell edit in
 `domains/finance/components/budget/EditableBudgetCell.tsx` no longer calls
 `useOptimisticConvexMutation(api['finance/budgetRules'].setBudgetForMonth, …)`
 (with its `localStore.getQuery/setQuery` rewrite of the `listBudgetRules` cache).
@@ -244,7 +244,7 @@ cleanup pass owns deletion).
 
 **No `api['finance/budgetRules'].setBudgetForMonth` or `api.finance.budgetRules.listBudgetRules`
 caller remains anywhere in app code.** Both are reclassified from **keep** to
-**safe-to-remove** in `12-dead-functions-inventory.md`.
+**safe-to-remove** in `../findings/12-dead-functions-inventory.md`.
 
 ## Validation results
 

@@ -1,6 +1,6 @@
 # Finding #17 Fix — `routineRepository.create()` Exercise Sync
 
-Finding #17 in `13-consolidated-debt-status.md` (original audit **Finding #34**;
+Finding #17 in `../findings/13-consolidated-debt-status.md` (original audit **Finding #34**;
 Phase 2e item 7) — **closed.** `lib/repositories/fitness/routineRepository.ts`
 `create()` locally inserted the exercises attached to a new routine but enqueued
 only the routine's own insert, so the exercises never reached Convex and were

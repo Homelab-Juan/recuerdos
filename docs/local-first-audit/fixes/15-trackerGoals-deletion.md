@@ -3,7 +3,7 @@
 **Status: implemented (2026-08-02)**
 
 > **Supersedes** the backfill approach in
-> [`plans/16-trackerGoals-backfill-plan.md`](plans/16-trackerGoals-backfill-plan.md).
+> [`15-trackerGoals-backfill-plan.md`](../plans/15-trackerGoals-backfill-plan.md).
 > The user explicitly chose **not** to backfill the 2 prod `trackerGoals` weight
 > rows into `health_trackers.config` and accepted the loss of that goal data
 > rather than run a data migration. This document records the deletion step that
@@ -25,7 +25,7 @@ untouched, and the removed rows had no live writer or reader since 2026-05-28.
 (`saveSetup` in `convex/health/weight.ts`, `convex/finance/goals.ts`) and
 readers (`getSetupState`/`getDashboard` in `convex/health/dashboard.ts`) are all
 dead in current first-party code (no `api.health.*` / `api.finance.*` caller;
-see `12-dead-functions-inventory.md`).
+see `../findings/12-dead-functions-inventory.md`).
 
 | File | Change |
 | --- | --- |

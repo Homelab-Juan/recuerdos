@@ -1,7 +1,7 @@
 # Phase B Fixes — Transaction Watermark Fan-Out
 
 Phase B implements **Finding #10** (watermark fan-out gap) for
-`finance_transactions` only, as chosen in `plans/phase-B-watermark-fanout-plan.md`
+`finance_transactions` only, as chosen in `../plans/phase-B-watermark-fanout-plan.md`
 (strategy 10-A). When a grantee pushes a transaction for an owner's shared
 finance account through `applyChanges`, the owner and the other grantees now
 receive an immediate watermark bump, so their `sync.watermark.watch` query
@@ -15,7 +15,7 @@ file changed.
 
 ## The bug being fixed
 
-Finding #10 trace (from `07-timing-multiuser-investigation.md`, lines 254-305):
+Finding #10 trace (from `../findings/07-timing-multiuser-investigation.md`, lines 254-305):
 Ana owns `acct-A`, shared with Bruno and Carla. Bruno records a 75-unit expense
 on `acct-A` offline and pushes it through `applyChanges` as authenticated user
 `u-bruno` with `payload.userId = u-ana`. The mutation verifies Bruno's grant,
