@@ -371,9 +371,8 @@ export async function applyTransactionToCreditCardCycle(
 
 /**
  * Reverse the old cycle contribution and apply the new one, in a
- * single pair of calls. Used by `updateTransaction` and
- * `updateTransactionWithAllocations` to handle the diff between the
- * pre-patch and post-patch states.
+ * single pair of calls. Used by `updateTransaction` to handle the
+ * diff between the pre-patch and post-patch states.
  *
  * The two calls share the same `_id`; the helper is a no-op for
  * non-credit accounts, closed-or-future cycles (Branch c just sets

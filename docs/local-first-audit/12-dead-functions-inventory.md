@@ -316,7 +316,22 @@ were still reading goals, but the goals themselves number 2).
   (finance dashboard, transactions list/paginated/shared, loans, budget engines,
   health reads, workout reads). Removal is gated on confirming old app versions
   are no longer in the field (Convex dashboard logs / app-store inventory).
-- **The remainder (~120+)** are **safe-to-remove** as a follow-up task, ideally
-  table-by-table / file-by-file with regression tests, mirroring how Phase 2e
-  went through FK remapping. Precedent exists: several functions in the July-3
-  snapshot have already been deleted from the codebase.
+- **The safe-to-remove category is now (effectively) empty — executed in
+  [`22-dead-functions-cleanup.md`](22-dead-functions-cleanup.md).** Every
+  function listed as **safe-to-remove** in this document was re-verified for
+  zero callers and deleted (finance accounts/categories/stores/recurring CRUD +
+  list queries, budgets CRUD, budget rules CRUD, financeGoals, savings, grants,
+  splits writes, transactionEnhancements, cycleBoundaryShift, one-off scripts,
+  `getFriendshipStatus`, `expireFriendRequest`, `getSyncSalt`,
+  workout/routine/calendar/log writes + reads, and the health write/utility
+  surface). **One discrepancy found:** the group-g helper modules
+  (`budgetMath.*`, `goalMath.*`, `monthKeys.*`, `validators.*`,
+  `computePlannedForRule`) marked safe-to-remove in this document were re-checked
+  and found to have **live callers** in kept Convex functions (and the frontend
+  `lib/repositories/finance/budgetEngine.ts`) — they were kept. The only
+  remaining safe-to-remove-adjacent items are the two dev-signal rechecks
+  (`listSplitItemsForTransaction`,
+  `getPreviousNotesForExercises`/`getPreviousLogsForExercises`), which were
+  intentionally skipped in the cleanup pass. **What remains is the
+  needs-decision category, gated on the human field-presence decision.**
+

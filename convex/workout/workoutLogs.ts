@@ -1,70 +1,6 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
-import { mutation, query } from "../_generated/server";
-import { requireAuth } from "../authHelpers";
-import { requireExerciseOwner } from "./helpers";
-import { bumpWatermark } from "../sync/watermark";
-
-// ─── Workout log mutations ────────────────────────────────────────────────────
-
-/**
- * Log (or update) a single set.
- *
- * Upsert strategy:
- *   1. Read via by_exercise_day (exerciseId + dayKey) + filter on setNumber.
- *      This is an O(sets-per-exercise) scan of an already-narrow index slice —
- *      worst case ~20 documents, not unbounded.
- *   2. Patch if exists, insert if not.
- *
- * Alternative: a 3-field compound index [exerciseId, dayKey, setNumber] gives
- * O(1) upsert, at the cost of a third index on every write.  Switch to that
- * if sets-per-exercise routinely exceeds ~50.
- */
-export const logSet = mutation({
-  args: {
-    exerciseId: v.id("fitness_exercises"),
-    dayKey: v.string(),
-    setNumber: v.number(),
-    reps: v.number(),
-    weight: v.number(),
-    // Present only when the exercise has trackSides=true.
-    side: v.optional(v.union(v.literal("left"), v.literal("right"))),
-  },
-  handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
-    await requireExerciseOwner(ctx, args.exerciseId, userId);
-
-    // Use the compound set-level index for O(1) lookup; only filter on the
-    // optional `side` field (at most 2 candidates: left / right).
-    const existing = await ctx.db
-      .query("fitness_workout_logs")
-      .withIndex("by_exercise_day_set", (q) =>
-        q
-          .eq("exerciseId", args.exerciseId)
-          .eq("dayKey", args.dayKey)
-          .eq("setNumber", args.setNumber),
-      )
-      .filter((q) => q.eq(q.field("side"), args.side))
-      .first();
-
-    if (existing) {
-      await ctx.db.patch(existing._id, {
-        reps: args.reps,
-        weight: args.weight,
-        updatedAt: Date.now(),
-      });
-      await bumpWatermark(ctx, userId);
-      return existing._id;
-    }
-    const logId = await ctx.db.insert("fitness_workout_logs", {
-      userId,
-      ...args,
-      updatedAt: Date.now(),
-    });
-    await bumpWatermark(ctx, userId);
-    return logId;
-  },
-});
+import { query } from "../_generated/server";
 
 // ─── Workout log queries ──────────────────────────────────────────────────────
 
@@ -103,25 +39,6 @@ export const getSessionData = query({
 });
 
 /**
- * Get ALL logs for a user on a given day.
- * Kept for backwards compatibility and analytics use.
- * Prefer getSessionData for the active workout screen.
- */
-export const getLogsForDay = query({
-  args: { dayKey: v.string() },
-  handler: async (ctx, { dayKey }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return [];
-    return await ctx.db
-      .query("fitness_workout_logs")
-      .withIndex("by_user_day", (q) =>
-        q.eq("userId", userId).eq("dayKey", dayKey),
-      )
-      .take(500);
-  },
-});
-
-/**
  * Aggregate total volume (reps × weight) per day for a date range.
  * Used for progress charts and analytics.
  *
@@ -147,70 +64,6 @@ export const getVolumeForRange = query({
     return Array.from(byDay.entries())
       .map(([dayKey, volume]) => ({ dayKey, volume }))
       .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
-  },
-});
-
-// ─── Exercise notes mutations ─────────────────────────────────────────────────
-
-/**
- * Upsert a free-text note for an exercise on a given day.
- * Passing an empty string deletes the note.
- */
-export const upsertExerciseNote = mutation({
-  args: {
-    exerciseId: v.id("fitness_exercises"),
-    dayKey: v.string(),
-    notes: v.string(),
-  },
-  handler: async (ctx, { exerciseId, dayKey, notes }) => {
-    const userId = await requireAuth(ctx);
-    await requireExerciseOwner(ctx, exerciseId, userId);
-
-    // Use the three-field compound index for an O(1) deterministic lookup.
-    const existing = await ctx.db
-      .query("fitness_exercise_notes")
-      .withIndex("by_exercise_day", (q) =>
-        q.eq("userId", userId).eq("exerciseId", exerciseId).eq("dayKey", dayKey),
-      )
-      .first();
-
-    if (notes.trim() === "") {
-      if (existing) await ctx.db.delete(existing._id);
-      await bumpWatermark(ctx, userId);
-      return;
-    }
-    if (existing) {
-      await ctx.db.patch(existing._id, { notes, updatedAt: Date.now() });
-    } else {
-      await ctx.db.insert("fitness_exercise_notes", {
-        userId,
-        exerciseId,
-        dayKey,
-        notes,
-        updatedAt: Date.now(),
-      });
-    }
-    await bumpWatermark(ctx, userId);
-  },
-});
-
-// ─── Exercise notes queries ───────────────────────────────────────────────────
-
-/**
- * Get all exercise notes for a user on a given day (batch, 1 read).
- * Distributed client-side to each ExerciseCard.
- */
-export const getNotesForDay = query({
-  args: { dayKey: v.string() },
-  handler: async (ctx, { dayKey }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return [];
-    return await ctx.db
-      .query("fitness_exercise_notes")
-      .withIndex("by_user_day", (q) =>
-        q.eq("userId", userId).eq("dayKey", dayKey),
-      )
-      .take(100);
   },
 });
 

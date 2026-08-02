@@ -7,8 +7,6 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
-const financeGrantsApi = api as any;
-
 const modules = import.meta.glob([
   "../**/*.ts",
   "!../**/*.test.ts",
@@ -68,13 +66,17 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
     );
 
     // Share the account to grantee.
-    await t
-      .withIdentity({ subject: owner })
-      .mutation(financeGrantsApi["finance/grants"].createShareGrant, {
+    await t.run((ctx) =>
+      ctx.db.insert("share_grants", {
+        ownerId: owner,
         granteeId: grantee,
+        domain: "finance",
         resourceType: "account",
         resourceId: accountId,
-});
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     // As grantee, query month transactions up to June 15.
     const cutoffMs = Date.parse("2026-06-16T00:00:00Z");
@@ -129,13 +131,17 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
       }),
     );
 
-    await t
-      .withIdentity({ subject: owner })
-      .mutation(financeGrantsApi["finance/grants"].createShareGrant, {
+    await t.run((ctx) =>
+      ctx.db.insert("share_grants", {
+        ownerId: owner,
         granteeId: grantee,
+        domain: "finance",
         resourceType: "account",
         resourceId: accountId,
-});
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     const cutoffMs = Date.parse("2026-06-16T00:00:00Z");
     const rows = await t.run(async (ctx) => {
@@ -187,13 +193,17 @@ describe("listFinanceTransactionsInMonthUpTo — shared transaction time cutoff"
       }),
     );
 
-    await t
-      .withIdentity({ subject: owner })
-      .mutation(financeGrantsApi["finance/grants"].createShareGrant, {
+    await t.run((ctx) =>
+      ctx.db.insert("share_grants", {
+        ownerId: owner,
         granteeId: grantee,
+        domain: "finance",
         resourceType: "account",
         resourceId: accountId,
-});
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     const cutoffMs = Date.parse("2026-06-10T00:00:00Z");
     const rows = await t.run(async (ctx) => {
@@ -261,13 +271,17 @@ describe("listAllFinanceTransactionsUpTo — shared transaction time window", ()
       }),
     );
 
-    await t
-      .withIdentity({ subject: owner })
-      .mutation(financeGrantsApi["finance/grants"].createShareGrant, {
+    await t.run((ctx) =>
+      ctx.db.insert("share_grants", {
+        ownerId: owner,
         granteeId: grantee,
+        domain: "finance",
         resourceType: "account",
         resourceId: accountId,
-});
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     const endMsExclusive = Date.parse("2026-06-16T00:00:00Z");
     const rows = await t.run(async (ctx) => {
@@ -321,13 +335,17 @@ describe("listAllFinanceTransactionsUpTo — shared transaction time window", ()
       }),
     );
 
-    await t
-      .withIdentity({ subject: owner })
-      .mutation(financeGrantsApi["finance/grants"].createShareGrant, {
+    await t.run((ctx) =>
+      ctx.db.insert("share_grants", {
+        ownerId: owner,
         granteeId: grantee,
+        domain: "finance",
         resourceType: "account",
         resourceId: accountId,
-});
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     const endMs = Date.parse("2026-06-16T00:00:00Z");
     const rows = await t.run(async (ctx) => {

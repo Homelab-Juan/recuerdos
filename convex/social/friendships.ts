@@ -1,10 +1,9 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { ConvexError, v } from "convex/values";
+import { ConvexError } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { query } from "../_generated/server";
-import { loadFriendship, loadPendingRequestByPair } from "../shared/social";
 
 const LOOKUP_LIMIT = 2;
 const FRIEND_LIST_LIMIT = 100;
@@ -136,50 +135,5 @@ export const listPendingOutgoingRequests = query({
       createdAt: request.createdAt,
       expiresAt: request.expiresAt,
     }));
-  },
-});
-
-export const getFriendshipStatus = query({
-  args: {
-    otherUserId: v.id("users"),
-  },
-  handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) {
-      throw new ConvexError({ code: "unauthenticated" });
-    }
-
-    const friendship = await loadFriendship(ctx, userId, args.otherUserId);
-    if (friendship) {
-      return {
-        status: "friends" as const,
-        friendSince: friendship.friendSince,
-      };
-    }
-
-    const request = await loadPendingRequestByPair(ctx, userId, args.otherUserId);
-    if (!request) {
-      return {
-        status: "none" as const,
-      };
-    }
-
-    if (request.fromUserId === userId) {
-      return {
-        status: "pending-outgoing" as const,
-        requestId: request._id,
-        toUserId: request.toUserId,
-        createdAt: request.createdAt,
-        expiresAt: request.expiresAt,
-      };
-    }
-
-    return {
-      status: "pending-incoming" as const,
-      requestId: request._id,
-      fromUserId: request.fromUserId,
-      createdAt: request.createdAt,
-      expiresAt: request.expiresAt,
-    };
   },
 });

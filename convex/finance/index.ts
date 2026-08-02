@@ -1,13 +1,10 @@
 // Re-export all public finance APIs
-export { createAccount, listAccounts, updateAccount } from "./accounts";
 export { listOpenBillingCycles } from "./billingCyclesQueries";
 export type { OpenBillingCycleRow } from "./billingCyclesQueries";
-export { createCategory, deleteCategory, listCategories, updateCategory } from "./categories";
 export { getAccountBalances, getCategoryBreakdown, getFinanceDashboard, getMonthlySummary } from "./dashboard";
 export { createLoan, deleteLoan, getLoanDetail, getLoanStatus, getYearlyLoansProjection, updateLoan } from "./loans";
-export { createRecurring, deleteRecurring, getRecurringYearProjection, listRecurring, updateRecurring } from "./recurring";
-export { createSavingGoal, listSavingsStatus } from "./savings";
-export { createStore, deleteStore, listStores, updateStore } from "./stores";
+export { getRecurringYearProjection } from "./recurring";
+export { listStores } from "./stores";
 export { createTransaction, listTransactions, deleteTransaction, updateTransaction } from "./transactions";
 
 // Goal-oriented engine (PR 1-3): pillar bubble view, goal math helpers.
@@ -42,27 +39,11 @@ export {
 } from "./validators";
 export type { FinancePillar, RecurringFrequency } from "./validators";
 
-// PR 5: CRUD for budget rules and finance_goals.
-export {
-    archiveBudgetRule,
-    archiveBudgetRuleFromMonth, createBudgetRule, getRuleById, listBudgetRules,
-    listGoalRulesForUser, setBudgetForMonth, updateBudgetRule
-} from "./budgetRules";
-export {
-    archiveGoal, createGoal, getGoal, listGoals,
-    listGoalsWithProgress, updateGoal
-} from "./financeGoals";
+// PR 5: budget-rule helpers. Only `archiveBudgetRuleFromMonth` remains
+// (the year-grid detonation path); the rest moved to the local
+// `budgetRuleRepository`.
+export { archiveBudgetRuleFromMonth } from "./budgetRules";
 
-// PR 9: CRUD for first-class budgets.
-export {
-    archiveBudget, createBudget, devWipeAllFinanceData, getActiveBudget,
-    getActiveBudgetId,
-    getBudget, listBudgets, setActiveBudget, updateBudget
-} from "./budgets";
-
-// PR 6: goalAllocations write path on transactions.
-export {
-    createTransactionWithAllocations,
-    updateTransactionWithAllocations
-} from "./transactionEnhancements";
-
+// PR 9: budgets. Only `listBudgets` remains (needs-decision); the rest
+// moved to the local `budgetRepository`.
+export { listBudgets } from "./budgets";

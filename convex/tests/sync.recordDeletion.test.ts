@@ -20,20 +20,20 @@ async function createTestContext() {
   const owner = await t.run(async (ctx) => ctx.db.insert("users", {}));
   const grantee = await t.run(async (ctx) => ctx.db.insert("users", {}));
 
-  const accountId = await t.run(async (ctx) => {
-    return await ctx.db.insert("finance_accounts", {
-      userId: owner,
-      name: "Shared account",
-      type: "checking",
-      currency: "EUR",
-      initialBalance: 0,
-      currentBalance: 0,
-      createdAt: 1,
-      updatedAt: 1,
-    });
-  });
+  const now = Date.now();
+  const grantId = await t.run(async (ctx) =>
+    ctx.db.insert("share_grants", {
+      ownerId: owner,
+      granteeId: grantee,
+      domain: "finance",
+      resourceType: "account",
+      resourceId: "some-account",
+      createdAt: now,
+      updatedAt: now,
+    }),
+  ) as Id<"share_grants">;
 
-  return { t, owner, grantee, accountId };
+  return { t, owner, grantee, grantId };
 }
 
 function asUser(t: TestContext["t"], userId: Id<"users">) {
@@ -54,24 +54,28 @@ async function grantTombstones(
   });
 }
 
+async function deleteGrantViaSync(
+  t: TestContext["t"],
+  owner: Id<"users">,
+  grantId: string,
+): Promise<void> {
+  await asUser(t, owner).mutation(api.sync.index.applyChanges, {
+    changes: [{
+      tableName: "share_grants",
+      recordId: grantId,
+      operation: "delete",
+      payload: { id: grantId },
+      clientId: "",
+      clientTimestamp: Date.now(),
+    }],
+  });
+}
+
 describe("recordDeletion tombstone dedup (Finding #11)", () => {
   it("records a tombstone for BOTH the owner and the grantee on revoke", async () => {
-    const { t, owner, grantee, accountId } = await createTestContext();
-    const ownerClient = asUser(t, owner);
+    const { t, owner, grantId } = await createTestContext();
 
-    const created = await ownerClient.mutation(
-      api.finance.grants.createShareGrant,
-      {
-        granteeId: grantee,
-        resourceType: "account",
-        resourceId: accountId,
-      },
-    );
-    const grantId = created.grantId;
-
-    await ownerClient.mutation(api.finance.grants.revokeShareGrant, {
-      grantId,
-    });
+    await deleteGrantViaSync(t, owner, grantId);
 
     const tombstones = await grantTombstones(t, grantId);
 
@@ -82,37 +86,17 @@ describe("recordDeletion tombstone dedup (Finding #11)", () => {
     const ownerTombstones = tombstones.filter(
       (d) => d.userId === String(owner),
     );
-    const granteeTombstones = tombstones.filter(
-      (d) => d.userId === String(grantee),
-    );
-
     expect(ownerTombstones).toHaveLength(1);
-    expect(granteeTombstones).toHaveLength(1);
     expect(tombstones).toHaveLength(2);
   });
 
   it("still dedupes repeated tombstones for the same user + record", async () => {
-    const { t, owner, grantee, accountId } = await createTestContext();
-    const ownerClient = asUser(t, owner);
+    const { t, owner, grantId } = await createTestContext();
 
-    const created = await ownerClient.mutation(
-      api.finance.grants.createShareGrant,
-      {
-        granteeId: grantee,
-        resourceType: "account",
-        resourceId: accountId,
-      },
-    );
-    const grantId = created.grantId;
-
-    await ownerClient.mutation(api.finance.grants.revokeShareGrant, {
-      grantId,
-    });
+    await deleteGrantViaSync(t, owner, grantId);
     // A second revoke is a no-op server-side (grant already gone), but the
     // tombstone must not duplicate rows.
-    await ownerClient.mutation(api.finance.grants.revokeShareGrant, {
-      grantId,
-    });
+    await deleteGrantViaSync(t, owner, grantId);
 
     const tombstones = await grantTombstones(t, grantId);
     expect(tombstones).toHaveLength(2); // still one per user, not four

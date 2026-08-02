@@ -234,46 +234,6 @@ describe("finance.loans: createLoan", () => {
     expect(rule!.frequency).toBe("monthly");
   });
 
-  it("the created recurring surfaces through listRecurring with every required field set (UI end-to-end contract)", async () => {
-    // The planificacion tab's "Recurrentes" section consumes
-    // `listRecurring` (personal scope). A user-reported bug was
-    // "creating a loan didn't create the recurring payment
-    // automatically like before". The contract this pins:
-    // after `createLoan` returns, the loan's recurring MUST
-    // appear in `listRecurring` with the same account / category
-    // / amount / dayOfMonth / kind / frequency as the loan
-    // itself, so the UI's Recurrentes list surfaces it without
-    // any extra round-trip.
-    const t = convexTest({ schema, modules });
-    const { userId, accountId, categoryId } = await setupFull(t);
-
-    const { id: loanId, recurringId } = await createFixedLoan(
-      t,
-      userId,
-      accountId,
-      categoryId,
-    );
-
-    const { recurring } = await t
-      .withIdentity({ subject: userId })
-      .query(api.finance.recurring.listRecurring, { scope: "personal" });
-    const row = recurring.find((r) => r.recurringId === recurringId);
-    expect(row).toBeDefined();
-    // The row carries every field the UI needs to render the
-    // card without a second round-trip.
-    expect(row!.name).toBe("Test Loan");
-    expect(row!.amount).toBeCloseTo(
-      frenchInstallment(100_000, 3, 60),
-      2,
-    );
-    expect(row!.kind).toBe("expense");
-    expect(row!.frequency).toBe("monthly");
-    expect(row!.dayOfMonth).toBe(15);
-    expect(row!.accountId).toBe(accountId);
-    expect(row!.categoryId).toBe(categoryId);
-    expect(row!.loanId).toBe(loanId);
-  });
-
   it("computes a prorated firstInstallment when startDate doesn't align with paymentDay (interest-only grace period)", async () => {
     const t = convexTest({ schema, modules });
     const { userId, accountId, categoryId } = await setupFull(t);
@@ -844,13 +804,6 @@ describe("finance.loans: createLoan", () => {
       .query(api.finance.loans.getLoanDetail, { loanId });
     expect(ownerDetail).not.toBeNull();
     expect(ownerDetail!.loan._id).toBe(loanId);
-
-    const { recurring: ownerRecurring } = await t
-      .withIdentity({ subject: ownerId })
-      .query(api.finance.recurring.listRecurring, { scope: "personal" });
-    const ownerRow = ownerRecurring.find((r) => r.recurringId === recurringId);
-    expect(ownerRow).toBeDefined();
-    expect(ownerRow!.loanId).toBe(loanId);
 
     // The owner can also EDIT the loan (shared = write-enabled).
     // Category edit is metadata-only; the engine fields are not

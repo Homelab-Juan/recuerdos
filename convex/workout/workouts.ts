@@ -1,7 +1,6 @@
-import { ConvexError, v } from "convex/values";
-import { mutation, query } from "../_generated/server";
+import { v } from "convex/values";
+import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { bumpWatermark } from "../sync/watermark";
 
 export const getWorkoutsForUser = query({
   args: {
@@ -45,91 +44,5 @@ export const getWorkoutsForUser = query({
       userMetaUrl: w.userMeta.url,
       userMetaLugar: w.userMeta.lugar,
     }));
-  },
-});
-
-export const getWorkoutDetail = query({
-  args: {
-    workoutId: v.id("fitness_workouts"),
-  },
-  handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
-    if (!userId) return null;
-
-    const workout = await ctx.db.get(args.workoutId);
-    if (!workout || workout.userId !== userId || workout.deletedAt) {
-      return null;
-    }
-
-    return {
-      id: workout._id,
-      externalId: workout.externalId,
-      name: workout.name,
-      dayKey: workout.dayKey,
-      startedAt: workout.startedAt,
-      endedAt: workout.endedAt,
-      durationSeconds: workout.durationSeconds,
-      activeEnergyKJ: workout.healthKitData.activeEnergyBurnedKJ,
-      avgHeartRate: workout.healthKitData.avgHeartRate,
-      maxHeartRate: workout.healthKitData.maxHeartRate,
-      minHeartRate: workout.healthKitData.minHeartRate,
-      intensity: workout.healthKitData.intensity,
-      temperature: workout.healthKitData.temperature,
-      humidity: workout.healthKitData.humidity,
-      userMetaUrl: workout.userMeta.url,
-      userMetaLugar: workout.userMeta.lugar,
-    };
-  },
-});
-
-export const updateWorkoutUserMetadata = mutation({
-  args: {
-    workoutId: v.id("fitness_workouts"),
-    url: v.optional(v.string()),
-    lugar: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
-    if (!userId) throw new ConvexError({ code: "no_access" });
-
-    const workout = await ctx.db.get(args.workoutId);
-    if (!workout || workout.userId !== userId || workout.deletedAt) {
-      throw new ConvexError({ code: "not_found" });
-    }
-
-    await ctx.db.patch(args.workoutId, {
-      userMeta: {
-        url: args.url,
-        lugar: args.lugar,
-      },
-      updatedAt: Date.now(),
-    });
-
-    await bumpWatermark(ctx, userId);
-    return { ok: true };
-  },
-});
-
-export const deleteWorkout = mutation({
-  args: {
-    workoutId: v.id("fitness_workouts"),
-  },
-  handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
-    if (!userId) throw new ConvexError({ code: "no_access" });
-
-    const workout = await ctx.db.get(args.workoutId);
-    if (!workout || workout.userId !== userId) {
-      throw new ConvexError({ code: "not_found" });
-    }
-
-    // Soft delete
-    await ctx.db.patch(args.workoutId, {
-      deletedAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-
-    await bumpWatermark(ctx, userId);
-    return { ok: true };
   },
 });

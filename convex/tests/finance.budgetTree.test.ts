@@ -223,23 +223,42 @@ describe("getBudgetTree (bubble redesign)", () => {
     // count for the materialized). The wave fill's level should not
     // jump on the materialization event.
     const t = convexTest({ schema, modules });
-    const { userId, accountId } = await setup(t);
+    const { userId, accountId, budgetId } = await setup(t);
     const nominaId = await insertCategory(t, { userId, name: "Nomina" });
 
-    // Use the createRecurring mutation which auto-creates a linked budget rule.
-    const result = await t
-      .withIdentity({ subject: userId })
-      .mutation(api.finance.recurring.createRecurring, {
-        name: "Nómina",
+    // Replicate createRecurring's side effects: insert the recurring
+    // AND the linked fixed budget rule it auto-created (the linked
+    // rule feeds P).
+    const recurringId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId,
         accountId,
         categoryId: nominaId,
+        name: "Nómina",
         amount: 3200,
         kind: "income",
         frequency: "monthly",
         dayOfMonth: 30,
         hour: 9,
-      });
-    const recurringId = result.id;
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: nominaId,
+        budgetId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3200,
+        frequency: "monthly",
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     // Before materialization: the linked budget rule contributes +3200 to P,
     // and the pending-recurring contributes +3200 to R ("as if already realized").
@@ -593,22 +612,42 @@ describe("getBudgetTree (bubble redesign)", () => {
   // every active recurring as the user's plan for its category.
   it("a non-loan income recurring contributes to P via linked budget rule (Ingresos regression)", async () => {
     const t = convexTest({ schema, modules });
-    const { userId, accountId } = await setup(t);
+    const { userId, accountId, budgetId } = await setup(t);
     const nominaId = await insertCategory(t, { userId, name: "Nomina J" });
 
-    // Use the createRecurring mutation which auto-creates a linked budget rule.
-    await t
-      .withIdentity({ subject: userId })
-      .mutation(api.finance.recurring.createRecurring, {
-        name: "Nomina J",
+    // Replicate createRecurring's side effects: insert the recurring
+    // AND the linked fixed budget rule it auto-created (the linked
+    // rule feeds P).
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId,
         accountId,
         categoryId: nominaId,
+        name: "Nomina J",
         amount: 3175.34,
         kind: "income",
         frequency: "monthly",
         dayOfMonth: 28,
         hour: 9,
-      });
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: nominaId,
+        budgetId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 3175.34,
+        frequency: "monthly",
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     const result = await t
       .withIdentity({ subject: userId })
@@ -628,22 +667,42 @@ describe("getBudgetTree (bubble redesign)", () => {
 
   it("a non-loan expense recurring contributes to P via linked budget rule", async () => {
     const t = convexTest({ schema, modules });
-    const { userId, accountId } = await setup(t);
+    const { userId, accountId, budgetId } = await setup(t);
     const hipotecaId = await insertCategory(t, { userId, name: "Hipoteca Cuenca" });
 
-    // Use the createRecurring mutation which auto-creates a linked budget rule.
-    await t
-      .withIdentity({ subject: userId })
-      .mutation(api.finance.recurring.createRecurring, {
-        name: "Hipoteca Cuenca",
+    // Replicate createRecurring's side effects: insert the recurring
+    // AND the linked fixed budget rule it auto-created (the linked
+    // rule feeds P).
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId,
         accountId,
         categoryId: hipotecaId,
+        name: "Hipoteca Cuenca",
         amount: 210.92,
         kind: "expense",
         frequency: "monthly",
         dayOfMonth: 31,
         hour: 9,
-      });
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: hipotecaId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 210.92,
+        frequency: "monthly",
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     const result = await t
       .withIdentity({ subject: userId })
@@ -999,19 +1058,25 @@ describe("getBudgetTree (bubble redesign)", () => {
   // the view-layer filter dropped it.
   it("includes a rule-only category in expenseCategoryIds", async () => {
     const t = convexTest({ schema, modules });
-    const { userId } = await setup(t);
+    const { userId, budgetId } = await setup(t);
     const gymId = await insertCategory(t, { userId, name: "Gimnasio" });
 
-    // Create the rule via the mutation (not a direct insert)
-    // to exercise the same path the global + flow uses.
-    const asUser = t.withIdentity({ subject: userId });
-    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: gymId,
-      pillar: "expense",
-      kind: "fixed",
-      amount: 30,
-      frequency: "monthly",
-    });
+    // Insert the rule directly into the active budget (the engine
+    // only loads rules whose budgetId matches the active budget).
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: gymId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 30,
+        frequency: "monthly",
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     const result = await t
       .withIdentity({ subject: userId })
@@ -1035,17 +1100,23 @@ describe("getBudgetTree (bubble redesign)", () => {
 
   it("includes a rule-only income category in incomeCategoryIds", async () => {
     const t = convexTest({ schema, modules });
-    const { userId } = await setup(t);
+    const { userId, budgetId } = await setup(t);
     const freelanceId = await insertCategory(t, { userId, name: "Freelance" });
 
-    const asUser = t.withIdentity({ subject: userId });
-    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: freelanceId,
-      pillar: "income",
-      kind: "fixed",
-      amount: 500,
-      frequency: "monthly",
-    });
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: freelanceId,
+        budgetId,
+        pillar: "income",
+        kind: "fixed",
+        amount: 500,
+        frequency: "monthly",
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     const result = await t
       .withIdentity({ subject: userId })
@@ -1062,17 +1133,23 @@ describe("getBudgetTree (bubble redesign)", () => {
 
   it("only includes one_month rule categories in the anchored month", async () => {
     const t = convexTest({ schema, modules });
-    const { userId } = await setup(t);
+    const { userId, budgetId } = await setup(t);
     const christmasId = await insertCategory(t, { userId, name: "Regalos Navidad" });
 
-    const asUser = t.withIdentity({ subject: userId });
-    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: christmasId,
-      pillar: "expense",
-      kind: "one_month",
-      amount: 100,
-      monthKey: "2026-12",
-    });
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: christmasId,
+        budgetId,
+        pillar: "expense",
+        kind: "one_month",
+        amount: 100,
+        monthKey: "2026-12",
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     // In December (the anchored month): the category must be
     // in expenseCategoryIds so the user sees the budget.
@@ -1163,23 +1240,26 @@ describe("getBudgetTree (bubble redesign)", () => {
 
   it("re-targets a yearly rule when monthOfYear is updated", async () => {
     const t = convexTest({ schema, modules });
-    const { userId } = await setup(t);
+    const { userId, budgetId } = await setup(t);
     const catId = await insertCategory(t, { userId, name: "Seguro" });
     const asUser = t.withIdentity({ subject: userId });
 
     // Create a yearly rule anchored to March.
-    const createResult = await asUser.mutation(
-      api.finance.budgetRules.createBudgetRule,
-      {
+    const ruleId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
         categoryId: catId,
+        budgetId,
         pillar: "expense",
         kind: "fixed",
         amount: 100,
         frequency: "yearly",
         monthOfYear: 3,
-      },
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
     );
-    const ruleId = createResult.id;
 
     // March applies the full amount; June doesn't.
     const march = await asUser.query(api.finance.budgetTree.getBudgetTree, {
@@ -1194,9 +1274,8 @@ describe("getBudgetTree (bubble redesign)", () => {
     expect(june.byCategoryId[catId]!.planned).toBe(0);
 
     // Re-target to June.
-    await asUser.mutation(api.finance.budgetRules.updateBudgetRule, {
-      ruleId,
-      monthOfYear: 6,
+    await t.run(async (ctx) => {
+      await ctx.db.patch(ruleId, { monthOfYear: 6, updatedAt: Date.now() });
     });
 
     const juneAfter = await asUser.query(api.finance.budgetTree.getBudgetTree, {
@@ -1222,25 +1301,29 @@ describe("getBudgetTree (bubble redesign)", () => {
   // returning 0 for the from-month and beyond.
   it("preserves past budgets after archiveBudgetRuleFromMonth detonation", async () => {
     const t = convexTest({ schema, modules });
-    const { userId } = await setup(t);
+    const { userId, budgetId } = await setup(t);
     const catId = await insertCategory(t, { userId, name: "Gasolina" });
     const asUser = t.withIdentity({ subject: userId });
 
     // Create a monthly 100 EUR rule in March 2026.
-    const created = await asUser.mutation(
-      api.finance.budgetRules.createBudgetRule,
-      {
+    const createdId = await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
         categoryId: catId,
+        budgetId,
         pillar: "expense",
         kind: "fixed",
         amount: 100,
         frequency: "monthly",
-      },
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
     );
     // Backdate the createdAt so the rule's start is March 2026
     // (the create mutation uses Date.now()).
     await t.run(async (ctx) => {
-      await ctx.db.patch(created.id, {
+      await ctx.db.patch(createdId, {
         createdAt: Date.UTC(2026, 2, 15),
       });
     });
@@ -1248,7 +1331,7 @@ describe("getBudgetTree (bubble redesign)", () => {
     // Detonate from August 2026.
     await asUser.mutation(
       api.finance.budgetRules.archiveBudgetRuleFromMonth,
-      { ruleId: created.id, fromMonthKey: "2026-08" },
+      { ruleId: createdId, fromMonthKey: "2026-08" },
     );
 
     // Past months: still 100 (frozen via the one_month rules).

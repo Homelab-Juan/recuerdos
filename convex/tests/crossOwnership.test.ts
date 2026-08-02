@@ -7,8 +7,6 @@ import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 
-const financeGrantsApi = api as any;
-
 const modules = import.meta.glob([
   "../**/*.ts",
   "!../**/*.test.ts",
@@ -172,53 +170,101 @@ async function createFixture(): Promise<Fixture> {
   );
 
   // Reciprocal share grants on accounts
-  await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
-    granteeId: userB,
-    resourceType: "account",
-    resourceId: accountA,
-});
+  await t.run(async (ctx) =>
+    ctx.db.insert("share_grants", {
+      ownerId: userA,
+      granteeId: userB,
+      domain: "finance",
+      resourceType: "account",
+      resourceId: accountA,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
 
-  await asUser(t, userB).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
-    granteeId: userA,
-    resourceType: "account",
-    resourceId: accountB,
-});
+  await t.run(async (ctx) =>
+    ctx.db.insert("share_grants", {
+      ownerId: userB,
+      granteeId: userA,
+      domain: "finance",
+      resourceType: "account",
+      resourceId: accountB,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
 
   // Category-root grants (for FK-access tests)
-  await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
-    granteeId: userB,
-    resourceType: "category",
-    resourceId: categoryA,
-});
-  await asUser(t, userB).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
-    granteeId: userA,
-    resourceType: "category",
-    resourceId: categoryB,
-});
+  await t.run(async (ctx) =>
+    ctx.db.insert("share_grants", {
+      ownerId: userA,
+      granteeId: userB,
+      domain: "finance",
+      resourceType: "category",
+      resourceId: categoryA,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
+  await t.run(async (ctx) =>
+    ctx.db.insert("share_grants", {
+      ownerId: userB,
+      granteeId: userA,
+      domain: "finance",
+      resourceType: "category",
+      resourceId: categoryB,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
 
   // Store-root grants (for FK-access tests)
-  await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
-    granteeId: userB,
-    resourceType: "store",
-    resourceId: storeA,
-});
-  await asUser(t, userB).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
-    granteeId: userA,
-    resourceType: "store",
-    resourceId: storeB,
-});
+  await t.run(async (ctx) =>
+    ctx.db.insert("share_grants", {
+      ownerId: userA,
+      granteeId: userB,
+      domain: "finance",
+      resourceType: "store",
+      resourceId: storeA,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
+  await t.run(async (ctx) =>
+    ctx.db.insert("share_grants", {
+      ownerId: userB,
+      granteeId: userA,
+      domain: "finance",
+      resourceType: "store",
+      resourceId: storeB,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
 
   // Budget-root grants (for FK-access tests)
-  await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
-    granteeId: userB,
-    resourceType: "budget",
-    resourceId: budgetA,
-});
-  await asUser(t, userB).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
-    granteeId: userA,
-    resourceType: "budget",
-    resourceId: budgetB,
-});
+  await t.run(async (ctx) =>
+    ctx.db.insert("share_grants", {
+      ownerId: userA,
+      granteeId: userB,
+      domain: "finance",
+      resourceType: "budget",
+      resourceId: budgetA,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
+  await t.run(async (ctx) =>
+    ctx.db.insert("share_grants", {
+      ownerId: userB,
+      granteeId: userA,
+      domain: "finance",
+      resourceType: "budget",
+      resourceId: budgetB,
+      createdAt: 1,
+      updatedAt: 1,
+    }),
+  );
 
   return {
     t,
@@ -342,151 +388,10 @@ function categoryFor(f: Fixture, actor: Actor): Id<"finance_categories"> {
 function storeFor(f: Fixture, actor: Actor): Id<"finance_stores"> {
   return actor === "A" ? f.storeA : f.storeB;
 }
-function budgetFor(f: Fixture, actor: Actor): Id<"finance_budgets"> {
-  return actor === "A" ? f.budgetA : f.budgetB;
-}
 
 function userIdFor(f: Fixture, actor: Actor): Id<"users"> {
   return actor === "A" ? f.userA : actor === "B" ? f.userB : f.userC;
 }
-
-// ─────────────────────────────────────────────────────────────
-// Tests: Account
-// ─────────────────────────────────────────────────────────────
-
-describe("Account", () => {
-  describe("updateAccount", () => {
-    const rows = zeroFkMatrix("Account", "updateAccount");
-    it.each(rows)("$name", async (row) => {
-      const f = await createFixture();
-      const caller = asUser(f.t, userIdFor(f, row.actor));
-
-      const accId = accountFor(f, row.entityCreator);
-
-      const call = async () => {
-        await caller.mutation(api.finance.accounts.updateAccount, {
-          accountId: accId,
-          name: "Updated",
-        });
-      };
-
-      if (row.expectSuccess) {
-        await expect(call()).resolves.not.toThrow();
-      } else {
-        await expect(call()).rejects.toThrow();
-      }
-    });
-  });
-
-  describe("deleteAccount", () => {
-    // Only the owner can delete an account. Build a matrix where
-    // expectSuccess = true only when actor === entityCreator.
-    const rows: TestRow[] = [];
-    for (const ec of ["A", "B"] as Actor[]) {
-      for (const a of ["A", "B", "C"] as Actor[]) {
-        const expected = a === ec;
-        rows.push({
-          name: `Account.deleteAccount: created by ${ec}, acted by ${a} → ${
-            expected ? "succeeds (owner)" : "denied"
-          }`,
-          entityCreator: ec,
-          actor: a,
-          expectSuccess: expected,
-        });
-      }
-    }
-
-    it.each(rows)("$name", async (row) => {
-      const f = await createFixture();
-      const caller = asUser(f.t, userIdFor(f, row.actor));
-      const accId = accountFor(f, row.entityCreator);
-
-      const call = async () => {
-        await caller.mutation(api.finance.accounts.deleteAccount, {
-          accountId: accId,
-        });
-      };
-
-      if (row.expectSuccess) {
-        await expect(call()).resolves.not.toThrow();
-      } else {
-        await expect(call()).rejects.toThrow();
-      }
-    });
-  });
-});
-
-// ─────────────────────────────────────────────────────────────
-// Tests: Category
-// ─────────────────────────────────────────────────────────────
-
-describe("Category", () => {
-  const ops = ["updateCategory", "deleteCategory"] as const;
-  for (const op of ops) {
-    const rows = zeroFkMatrix("Category", op);
-    it.each(rows)("$name", async (row) => {
-      const f = await createFixture();
-      const caller = asUser(f.t, userIdFor(f, row.actor));
-
-      const catId = categoryFor(f, row.entityCreator);
-
-      const call = async () => {
-        if (op === "updateCategory") {
-          await caller.mutation(api.finance.categories.updateCategory, {
-            categoryId: catId,
-            name: "Updated",
-          });
-        } else {
-          await caller.mutation(api.finance.categories.deleteCategory, {
-            categoryId: catId,
-          });
-        }
-      };
-
-      if (row.expectSuccess) {
-        await expect(call()).resolves.not.toThrow();
-      } else {
-        await expect(call()).rejects.toThrow();
-      }
-    });
-  }
-});
-
-// ─────────────────────────────────────────────────────────────
-// Tests: Store
-// ─────────────────────────────────────────────────────────────
-
-describe("Store", () => {
-  const ops = ["updateStore", "deleteStore"] as const;
-  for (const op of ops) {
-    const rows = zeroFkMatrix("Store", op);
-    it.each(rows)("$name", async (row) => {
-      const f = await createFixture();
-      const caller = asUser(f.t, userIdFor(f, row.actor));
-
-      const storeId = storeFor(f, row.entityCreator);
-
-      const call = async () => {
-        if (op === "updateStore") {
-          await caller.mutation(api.finance.stores.updateStore, {
-            storeId: storeId,
-            name: "Updated",
-          });
-        } else {
-          await caller.mutation(api.finance.stores.deleteStore, {
-            storeId: storeId,
-          });
-        }
-      };
-
-      if (row.expectSuccess) {
-        await expect(call()).resolves.not.toThrow();
-      } else {
-        await expect(call()).rejects.toThrow();
-      }
-    });
-  }
-});
 
 // ─────────────────────────────────────────────────────────────
 // Tests: Transaction
@@ -695,543 +600,6 @@ describe("Transaction", () => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// Tests: Budget
-// ─────────────────────────────────────────────────────────────
-
-describe("Budget", () => {
-  for (const op of ["updateBudget", "archiveBudget"] as const) {
-    const rows = zeroFkMatrix("Budget", op);
-    it.each(rows)("$name", async (row) => {
-      const f = await createFixture();
-      const caller = asUser(f.t, userIdFor(f, row.actor));
-
-      const budgetId = budgetFor(f, row.entityCreator);
-
-      const call = async () => {
-        if (op === "updateBudget") {
-          await caller.mutation(api.finance.budgets.updateBudget, {
-            budgetId,
-            name: "Updated",
-          });
-        } else {
-          await caller.mutation(api.finance.budgets.archiveBudget, {
-            budgetId,
-          });
-        }
-      };
-
-      if (row.expectSuccess) {
-        await expect(call()).resolves.not.toThrow();
-      } else {
-        await expect(call()).rejects.toThrow();
-      }
-    });
-  }
-
-  // getBudget query (bugged for cross-ownership)
-  const queryRows = zeroFkMatrix("Budget", "getBudget");
-  it.each(queryRows)("$name", async (row) => {
-    const f = await createFixture();
-    const caller = asUser(f.t, userIdFor(f, row.actor));
-
-    const budgetId = budgetFor(f, row.entityCreator);
-
-    const call = async () => {
-      return await caller.query(api.finance.budgets.getBudget, {
-        budgetId,
-      });
-    };
-
-    if (row.expectSuccess) {
-      const result = await call();
-      expect(result).not.toBeNull();
-    } else {
-      const result = await call();
-      expect(result).toBeNull();
-    }
-  });
-});
-
-// ─────────────────────────────────────────────────────────────
-// Edge case: budget rules visibility — grantee sees only rules
-// referencing categories they have access to
-// ─────────────────────────────────────────────────────────────
-
-describe("Budget rules visibility — shared budget", () => {
-  it("B sees only rules referencing accessible categories in A's shared budget", async () => {
-    // Minimal fixture: B has budget-root + category-root grants on
-    // A's entities, but NOT an account-root grant that would
-    // cascade ALL of A's rules.
-    const t = convexTest({ schema, modules });
-    const userA = await t.run(async (ctx) => ctx.db.insert("users", {}));
-    const userB = await t.run(async (ctx) => ctx.db.insert("users", {}));
-
-    const budgetA = await t.run(async (ctx) =>
-      ctx.db.insert("finance_budgets", {
-        userId: userA, name: "A's budget",
-        createdAt: 1, updatedAt: 1,
-      }),
-    );
-
-    const catA = await t.run(async (ctx) =>
-      ctx.db.insert("finance_categories", {
-        userId: userA, name: "A's shared cat",
-        createdAt: 1, updatedAt: 1,
-      }),
-    );
-
-    const catC = await t.run(async (ctx) =>
-      ctx.db.insert("finance_categories", {
-        userId: userA, name: "A's private cat",
-        createdAt: 1, updatedAt: 1,
-      }),
-    );
-
-    // Budget-root grant: A shares budgetA with B
-    await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
-      granteeId: userB,
-      resourceType: "budget",
-      resourceId: budgetA,
-});
-
-    // Category-root grant: A shares catA with B (but NOT catC)
-    await asUser(t, userA).mutation(financeGrantsApi["finance/grants"].createShareGrant, {
-      granteeId: userB,
-      resourceType: "category",
-      resourceId: catA,
-});
-
-    const aClient = asUser(t, userA);
-    const bClient = asUser(t, userB);
-
-    // A creates 2 rules on budgetA:
-    // Rule 1: catA (shared with B via category-root grant)
-    // Rule 2: catC (A's private, NOT shared with B)
-    await aClient.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: catA, budgetId: budgetA,
-      pillar: "expense", kind: "fixed", amount: 100, frequency: "monthly",
-    });
-    await aClient.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: catC, budgetId: budgetA,
-      pillar: "expense", kind: "fixed", amount: 200, frequency: "monthly",
-    });
-
-    // A sees both rules as own
-    const aRules = await aClient.query(
-      api.finance.budgetRules.listBudgetRules,
-      { scope: "personal", budgetId: budgetA },
-    );
-    expect(aRules).toHaveLength(2);
-    expect(aRules.every((r: any) => r.isShared === false)).toBe(true);
-
-    // B sees only the rule referencing catA (accessible via
-    // category-root grant). The rule for catC (A's private
-    // category) is filtered out — B has no grant to it.
-    const bRules = await bClient.query(
-      api.finance.budgetRules.listBudgetRules,
-      { scope: "shared", budgetId: budgetA },
-    );
-    expect(bRules).toHaveLength(1);
-    expect((bRules[0] as any).categoryId).toBe(catA);
-    expect((bRules[0] as any).isShared).toBe(true);
-    expect((bRules[0] as any).ownerId).toBe(userA);
-  });
-});
-
-// ─────────────────────────────────────────────────────────────
-// Tests: Recurring
-// ─────────────────────────────────────────────────────────────
-
-describe("Recurring", () => {
-  const createRows = multiFkMatrix("Recurring", "createRecurring", [
-    "categoryId",
-  ]);
-  it.each(createRows)("$name", async (row) => {
-    const f = await createFixture();
-    const caller = asUser(f.t, userIdFor(f, row.actor));
-
-    const account = accountFor(f, row.entityCreator);
-    const cat = row.fkCreators?.categoryId
-      ? categoryFor(f, row.fkCreators.categoryId)
-      : f.categoryA;
-
-    const call = async () => {
-      await caller.mutation(api.finance.recurring.createRecurring, {
-        accountId: account,
-        categoryId: cat,
-        name: "Test recurring",
-        amount: 50,
-        kind: "expense",
-        frequency: "monthly",
-        dayOfMonth: 15,
-        hour: 0,
-      });
-    };
-
-    if (row.expectSuccess) {
-      await expect(call()).resolves.not.toThrow();
-    } else {
-      await expect(call()).rejects.toThrow();
-    }
-  });
-
-  for (const op of ["updateRecurring", "deleteRecurring"] as const) {
-    const rows = zeroFkMatrix("Recurring", op);
-    it.each(rows)("$name", async (row) => {
-      const f = await createFixture();
-      const creatorId = userIdFor(f, row.entityCreator);
-      const caller = asUser(f.t, userIdFor(f, row.actor));
-
-      const account = accountFor(f, row.entityCreator);
-
-      const recId = await f.t.run(async (ctx) =>
-        ctx.db.insert("finance_recurring", {
-          userId: creatorId,
-          accountId: account,
-          categoryId: f.categoryA,
-          name: "Test rec",
-          amount: 50,
-          kind: "expense",
-          frequency: "monthly",
-          dayOfMonth: 15,
-          hour: 0,
-          isActive: true,
-          createdAt: 1,
-          updatedAt: 1,
-        }),
-      );
-
-      const call = async () => {
-        if (op === "updateRecurring") {
-          await caller.mutation(api.finance.recurring.updateRecurring, {
-            recurringId: recId,
-            name: "Updated",
-          });
-        } else {
-          await caller.mutation(api.finance.recurring.deleteRecurring, {
-            recurringId: recId,
-          });
-        }
-      };
-
-      if (row.expectSuccess) {
-        await expect(call()).resolves.not.toThrow();
-      } else {
-        await expect(call()).rejects.toThrow();
-      }
-    });
-  }
-});
-
-// ─────────────────────────────────────────────────────────────
-// Tests: Goal (financeGoals)
-// ─────────────────────────────────────────────────────────────
-
-describe("Goal", () => {
-  const createRows = multiFkMatrix("Goal", "createGoal", ["categoryId"]);
-  it.each(createRows)("$name", async (row) => {
-    const f = await createFixture();
-    const caller = asUser(f.t, userIdFor(f, row.actor));
-
-    const cat = row.fkCreators?.categoryId
-      ? categoryFor(f, row.fkCreators.categoryId)
-      : f.categoryA;
-
-    const call = async () => {
-      await caller.mutation(api.finance.financeGoals.createGoal, {
-        name: "Test goal",
-        pillar: "savings",
-        targetAmount: 1000,
-        startDayKey: "2026-01-01",
-        categoryId: cat,
-      });
-    };
-
-    if (row.expectSuccess) {
-      await expect(call()).resolves.not.toThrow();
-    } else {
-      await expect(call()).rejects.toThrow();
-    }
-  });
-
-  for (const op of ["updateGoal", "archiveGoal"] as const) {
-    const rows = zeroFkMatrix("Goal", op);
-    it.each(rows)("$name", async (row) => {
-      const f = await createFixture();
-      const creatorId = userIdFor(f, row.entityCreator);
-      const caller = asUser(f.t, userIdFor(f, row.actor));
-
-      const cat = row.entityCreator === "A" ? f.categoryA : f.categoryB;
-
-      const goalId = await f.t.run(async (ctx) =>
-        ctx.db.insert("finance_goals", {
-          userId: creatorId,
-          name: "Test goal",
-          pillar: "savings",
-          targetAmount: 1000,
-          startDayKey: "2026-01-01",
-          categoryId: cat,
-          isActive: true,
-          createdAt: 1,
-          updatedAt: 1,
-        }),
-      );
-
-      const call = async () => {
-        if (op === "updateGoal") {
-          await caller.mutation(api.finance.financeGoals.updateGoal, {
-            goalId,
-            name: "Updated",
-          });
-        } else {
-          await caller.mutation(api.finance.financeGoals.archiveGoal, {
-            goalId,
-          });
-        }
-      };
-
-      if (row.expectSuccess) {
-        await expect(call()).resolves.not.toThrow();
-      } else {
-        await expect(call()).rejects.toThrow();
-      }
-    });
-  }
-
-  // getGoal query (bugged — owner-only)
-  const queryRows = zeroFkMatrix("Goal", "getGoal");
-  it.each(queryRows)("$name", async (row) => {
-    const f = await createFixture();
-    const creatorId = userIdFor(f, row.entityCreator);
-    const caller = asUser(f.t, userIdFor(f, row.actor));
-
-    const cat = row.entityCreator === "A" ? f.categoryA : f.categoryB;
-
-    const goalId = await f.t.run(async (ctx) =>
-      ctx.db.insert("finance_goals", {
-        userId: creatorId,
-        name: "Test goal",
-        pillar: "savings",
-        targetAmount: 1000,
-        startDayKey: "2026-01-01",
-        categoryId: cat,
-        isActive: true,
-        createdAt: 1,
-        updatedAt: 1,
-      }),
-    );
-
-    const result = await caller.query(api.finance.financeGoals.getGoal, {
-      goalId,
-    });
-
-    if (row.expectSuccess) {
-      expect(result).not.toBeNull();
-    } else {
-      expect(result).toBeNull();
-    }
-  });
-});
-
-// ─────────────────────────────────────────────────────────────
-// Tests: Saving (legacy savings.ts)
-// ─────────────────────────────────────────────────────────────
-
-describe("Saving", () => {
-  const rows = zeroFkMatrix("Saving", "createSavingGoal").map((r) => ({
-    ...r,
-    expectSuccess: true, // create has no FK constraint; any auth'd user can create
-  }));
-  it.each(rows)("$name", async (row) => {
-    const f = await createFixture();
-    const caller = asUser(f.t, userIdFor(f, row.actor));
-
-    await expect(
-      caller.mutation(api.finance.savings.createSavingGoal, {
-        name: "Test saving",
-        targetAmount: 5000,
-      }),
-    ).resolves.not.toThrow();
-  });
-});
-
-// ─────────────────────────────────────────────────────────────
-// Tests: BudgetRule
-// ─────────────────────────────────────────────────────────────
-
-describe("BudgetRule", () => {
-  const createRows = multiFkMatrix("BudgetRule", "createBudgetRule", [
-    "categoryId",
-  ]);
-  it.each(createRows)("$name", async (row) => {
-    const f = await createFixture();
-    const caller = asUser(f.t, userIdFor(f, row.actor));
-    const actorId = userIdFor(f, row.actor);
-
-    const budget = budgetFor(f, row.entityCreator);
-    const cat = row.fkCreators?.categoryId
-      ? categoryFor(f, row.fkCreators.categoryId)
-      : f.categoryA;
-
-    const call = async () => {
-      await caller.mutation(api.finance.budgetRules.createBudgetRule, {
-        categoryId: cat,
-        budgetId: budget,
-        pillar: "expense",
-        kind: "fixed",
-        amount: 100,
-        frequency: "monthly",
-      });
-    };
-
-    if (row.expectSuccess) {
-      await expect(call()).resolves.not.toThrow();
-    } else {
-      await expect(call()).rejects.toThrow();
-    }
-  });
-
-  for (const op of ["updateBudgetRule", "archiveBudgetRule"] as const) {
-    const rows = zeroFkMatrix("BudgetRule", op);
-    it.each(rows)("$name", async (row) => {
-      const f = await createFixture();
-      const creatorId = userIdFor(f, row.entityCreator);
-      const caller = asUser(f.t, userIdFor(f, row.actor));
-
-      const cat = f.categoryA;
-      const budget = budgetFor(f, row.entityCreator);
-
-      const ruleId = await f.t.run(async (ctx) =>
-        ctx.db.insert("finance_budget_rules", {
-          userId: creatorId,
-          categoryId: cat,
-          budgetId: budget,
-          pillar: "expense",
-          kind: "fixed",
-          amount: 100,
-          frequency: "monthly",
-          isActive: true,
-          createdAt: 1,
-          updatedAt: 1,
-        }),
-      );
-
-      const call = async () => {
-        if (op === "updateBudgetRule") {
-          await caller.mutation(api.finance.budgetRules.updateBudgetRule, {
-            ruleId,
-            amount: 200,
-          });
-        } else {
-          await caller.mutation(api.finance.budgetRules.archiveBudgetRule, {
-            ruleId,
-          });
-        }
-      };
-
-      if (row.expectSuccess) {
-        await expect(call()).resolves.not.toThrow();
-      } else {
-        await expect(call()).rejects.toThrow();
-      }
-    });
-  }
-});
-
-// ─────────────────────────────────────────────────────────────
-// Tests: Split
-// ─────────────────────────────────────────────────────────────
-
-describe("Split", () => {
-  const splitRows = multiFkMatrix("Split", "splitTransaction", [
-    "categoryId",
-  ]);
-  it.each(splitRows)("$name", async (row) => {
-    const f = await createFixture();
-    const caller = asUser(f.t, userIdFor(f, row.actor));
-    const actorId = userIdFor(f, row.actor);
-
-    // Create a parent transaction on the shared account
-    const account = accountFor(f, row.entityCreator);
-    const parentTxId = await f.t.run(async (ctx) =>
-      ctx.db.insert("finance_transactions", {
-        userId: userIdFor(f, row.entityCreator),
-        accountId: account,
-        categoryId: f.categoryA,
-        amount: 200,
-        kind: "expense",
-        dayKey: "2026-06-15",
-        occurredAt: Date.UTC(2026, 5, 15),
-        source: "manual",
-        createdAt: 1,
-        updatedAt: 1,
-      }),
-    );
-
-    const cat = row.fkCreators?.categoryId
-      ? categoryFor(f, row.fkCreators.categoryId)
-      : f.categoryA;
-
-    const call = async () => {
-      await caller.mutation(api.finance.splits.splitTransaction, {
-        transactionId: parentTxId,
-        items: [
-          { amount: 100, categoryId: cat },
-          { amount: 100, categoryId: f.categoryB },
-        ],
-      });
-    };
-
-    if (row.expectSuccess) {
-      await expect(call()).resolves.not.toThrow();
-    } else {
-      await expect(call()).rejects.toThrow();
-    }
-  });
-});
-
-// ─────────────────────────────────────────────────────────────
-// Edge case: Split with mixed-creator category lines
-// ─────────────────────────────────────────────────────────────
-
-describe("Split — mixed-creator category lines", () => {
-  it("B splits a transaction on A's account using A's category + B's category", async () => {
-    const f = await createFixture();
-    const bClient = asUser(f.t, f.userB);
-
-    const parentTxId = await f.t.run(async (ctx) =>
-      ctx.db.insert("finance_transactions", {
-        userId: f.userA,
-        accountId: f.accountA,
-        categoryId: f.categoryA,
-        amount: 300,
-        kind: "expense",
-        dayKey: "2026-06-15",
-        occurredAt: Date.UTC(2026, 5, 15),
-        source: "manual",
-        createdAt: 1,
-        updatedAt: 1,
-      }),
-    );
-
-    // B splits using one category from A and one from B
-    // Both categories are accessible via share grant on the account
-    const result = await bClient.mutation(
-      api.finance.splits.splitTransaction,
-      {
-        transactionId: parentTxId,
-        items: [
-          { amount: 150, categoryId: f.categoryA },
-          { amount: 150, categoryId: f.categoryB },
-        ],
-      },
-    );
-
-    expect(result).toBeDefined();
-  });
-});
-
-// ─────────────────────────────────────────────────────────────
 // Edge case: non-member C denied on shared-aware operations
 // (regression: these should work for grantees but NOT for C)
 // ─────────────────────────────────────────────────────────────
@@ -1252,206 +620,4 @@ describe("Non-member denied on shared-aware ops", () => {
       }),
     ).rejects.toThrow();
   });
-
-  it("C cannot split transaction on A's shared account", async () => {
-    const f = await createFixture();
-    const cClient = asUser(f.t, f.userC);
-
-    const parentTxId = await f.t.run(async (ctx) =>
-      ctx.db.insert("finance_transactions", {
-        userId: f.userA,
-        accountId: f.accountA,
-        categoryId: f.categoryA,
-        amount: 100,
-        kind: "expense",
-        dayKey: "2026-06-15",
-        occurredAt: Date.UTC(2026, 5, 15),
-        source: "manual",
-        createdAt: 1,
-        updatedAt: 1,
-      }),
-    );
-
-    await expect(
-      cClient.mutation(api.finance.splits.splitTransaction, {
-        transactionId: parentTxId,
-        items: [{ amount: 100, categoryId: f.categoryA }],
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("C cannot update recurring on A's account", async () => {
-    const f = await createFixture();
-    const cClient = asUser(f.t, f.userC);
-
-    const recId = await f.t.run(async (ctx) =>
-      ctx.db.insert("finance_recurring", {
-        userId: f.userA,
-        accountId: f.accountA,
-        categoryId: f.categoryA,
-        name: "Test rec",
-        amount: 50,
-        kind: "expense",
-        frequency: "monthly",
-        dayOfMonth: 15,
-        hour: 0,
-        isActive: true,
-        createdAt: 1,
-        updatedAt: 1,
-      }),
-    );
-
-    await expect(
-      cClient.mutation(api.finance.recurring.updateRecurring, {
-        recurringId: recId,
-        name: "Hacked",
-      }),
-    ).rejects.toThrow();
-  });
-});
-
-// ─────────────────────────────────────────────────────────────
-// Edge case: Unsharing — after revoke, B is denied
-// ─────────────────────────────────────────────────────────────
-
-describe("Unsharing transition", () => {
-  async function revokeAGrant(
-    f: Fixture,
-  ): Promise<void> {
-    // Re-create the grant directly so we have the grantId
-    const grantResult = await asUser(f.t, f.userA).mutation(
-      financeGrantsApi["finance/grants"].createShareGrant,
-      {
-        granteeId: f.userB,
-        resourceType: "account",
-        resourceId: f.accountA,
-      },
-    );
-
-    await asUser(f.t, f.userA).mutation(
-      financeGrantsApi["finance/grants"].revokeShareGrant,
-      {
-        grantId: grantResult.grantId,
-},
-    );
-  }
-
-  const revokedOps: Array<{
-    entity: string;
-    op: string;
-    run: (f: Fixture, caller: ReturnType<typeof asUser>) => Promise<any>;
-  }> = [
-    {
-      entity: "Account",
-      op: "updateAccount",
-      run: async (f, caller) => {
-        await caller.mutation(api.finance.accounts.updateAccount, {
-          accountId: f.accountA,
-          name: "Hacked",
-        });
-      },
-    },
-    {
-      entity: "Transaction",
-      op: "createTransaction",
-      run: async (f, caller) => {
-        await caller.mutation(
-          api.finance.createTransaction.createTransaction,
-          {
-            accountId: f.accountA,
-            categoryId: f.categoryA,
-            amount: 50,
-            kind: "expense",
-            dayKey: "2026-06-15",
-            occurredAt: Date.UTC(2026, 5, 15),
-          },
-        );
-      },
-    },
-    {
-      entity: "Transaction",
-      op: "updateTransaction",
-      run: async (f, caller) => {
-        const txId = await f.t.run(async (ctx) =>
-          ctx.db.insert("finance_transactions", {
-            userId: f.userA,
-            accountId: f.accountA,
-            categoryId: f.categoryA,
-            amount: 50,
-            kind: "expense",
-            dayKey: "2026-06-15",
-            occurredAt: Date.UTC(2026, 5, 15),
-            source: "manual",
-            createdAt: 1,
-            updatedAt: 1,
-          }),
-        );
-        await caller.mutation(
-          api.finance.updateTransaction.updateTransaction,
-          { transactionId: txId, amount: 99 },
-        );
-      },
-    },
-    {
-      entity: "Recurring",
-      op: "updateRecurring",
-      run: async (f, caller) => {
-        const recId = await f.t.run(async (ctx) =>
-          ctx.db.insert("finance_recurring", {
-            userId: f.userA,
-            accountId: f.accountA,
-            categoryId: f.categoryA,
-            name: "Test rec",
-            amount: 50,
-            kind: "expense",
-            frequency: "monthly",
-            dayOfMonth: 15,
-            hour: 0,
-            isActive: true,
-            createdAt: 1,
-            updatedAt: 1,
-          }),
-        );
-        await caller.mutation(api.finance.recurring.updateRecurring, {
-          recurringId: recId,
-          name: "Hacked",
-        });
-      },
-    },
-    {
-      entity: "Split",
-      op: "splitTransaction",
-      run: async (f, caller) => {
-        const parentTxId = await f.t.run(async (ctx) =>
-          ctx.db.insert("finance_transactions", {
-            userId: f.userA,
-            accountId: f.accountA,
-            categoryId: f.categoryA,
-            amount: 100,
-            kind: "expense",
-            dayKey: "2026-06-15",
-            occurredAt: Date.UTC(2026, 5, 15),
-            source: "manual",
-            createdAt: 1,
-            updatedAt: 1,
-          }),
-        );
-        await caller.mutation(api.finance.splits.splitTransaction, {
-          transactionId: parentTxId,
-          items: [{ amount: 100, categoryId: f.categoryA }],
-        });
-      },
-    },
-  ];
-
-  it.each(revokedOps)(
-    "after revoke: $entity.$op by B (ex-grantee) → denied",
-    async ({ run }) => {
-      const f = await createFixture();
-      await revokeAGrant(f);
-      const bClient = asUser(f.t, f.userB);
-
-      await expect(run(f, bClient)).rejects.toThrow();
-    },
-  );
 });

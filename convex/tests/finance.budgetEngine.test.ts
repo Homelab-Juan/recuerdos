@@ -297,16 +297,22 @@ describe("presupuesto engine (PR 3)", () => {
 
   it("only counts a one_month rule in its anchored monthKey", async () => {
     const t = convexTest({ schema, modules });
-    const { userId, categoryId } = await setup(t);
-    const asUser = t.withIdentity({ subject: userId });
+    const { userId, categoryId, budgetId } = await setup(t);
 
-    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId,
-      pillar: "expense",
-      kind: "one_month",
-      amount: 80,
-      monthKey: "2026-06",
-    });
+    await t.run((ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "one_month",
+        amount: 80,
+        monthKey: "2026-06",
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     const june = await t
       .withIdentity({ subject: userId })
@@ -333,7 +339,7 @@ describe("presupuesto engine (PR 3)", () => {
 
   it("emits a synthetic parent row aggregating child rules", async () => {
     const t = convexTest({ schema, modules });
-    const { userId, categoryId: _unused, accountId } = await setup(t);
+    const { userId, categoryId: _unused, accountId, budgetId } = await setup(t);
 
     const parentId = await t.run(async (ctx) =>
       ctx.db.insert("finance_categories", {
@@ -363,22 +369,35 @@ describe("presupuesto engine (PR 3)", () => {
     );
     void _unused;
 
-    const asUser = t.withIdentity({ subject: userId });
-    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: gasolinaId,
-      pillar: "expense",
-      kind: "fixed",
-      amount: 100,
-      frequency: "monthly",
-    });
-    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: itvId,
-      pillar: "expense",
-      kind: "fixed",
-      amount: 50,
-      frequency: "yearly",
-      monthOfYear: 6,
-    });
+    await t.run((ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: gasolinaId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
+    await t.run((ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId: itvId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 50,
+        frequency: "yearly",
+        monthOfYear: 6,
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
     // Add a transaction on Gasolina so realized is non-zero.
     await t.run(async (ctx) =>
       ctx.db.insert("finance_transactions", {

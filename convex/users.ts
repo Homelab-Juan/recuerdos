@@ -100,17 +100,6 @@ export const ensureExternalIngestionSecret = mutation({
   },
 });
 
-export const getSyncSalt = query({
-  args: {},
-  handler: async (ctx) => {
-    const userId = await getAuthUserId(ctx);
-    if (userId === null) return null;
-    const user = await ctx.db.get(userId);
-    if (!user) return null;
-    return (user as { syncEncryptionSalt?: string }).syncEncryptionSalt ?? null;
-  },
-});
-
 export const ensureSyncSalt = mutation({
   args: {},
   handler: async (ctx) => {

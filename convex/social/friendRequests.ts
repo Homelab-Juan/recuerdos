@@ -3,7 +3,7 @@ import { ConvexError, v } from "convex/values";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { internalMutation, mutation } from "../_generated/server";
+import { mutation } from "../_generated/server";
 import { canonicalFriendPair, friendPairToken, loadFriendRequestLockByPair, loadFriendship } from "../shared/social";
 
 const FRIEND_REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -188,31 +188,6 @@ export const rejectFriendRequest = mutation({
       return {
         requestId: request._id,
         status: "rejected" as const,
-      };
-    }
-
-    return {
-      requestId: request._id,
-      status: request.status,
-    };
-  },
-});
-
-export const expireFriendRequest = internalMutation({
-  args: {
-    requestId: v.id("social_friend_requests"),
-  },
-  handler: async (ctx, args) => {
-    const request = await ctx.db.get(args.requestId);
-    if (!request) {
-      return { requestId: args.requestId, status: "missing" as const };
-    }
-
-    if (request.status === "pending") {
-      await markResolvedRequest(ctx, request, "expired", Date.now());
-      return {
-        requestId: request._id,
-        status: "expired" as const,
       };
     }
 

@@ -381,8 +381,35 @@ explicitly and narrowly incomplete in exactly the areas above.
   Priority-1 UI components.** Done; 15 new tests (7 repository + 3 hook contract
   + 5 component contract, all fail on pre-migration code, all pass after), suite
   stable (1546 passed, 11 failed — same 11 pre-existing; two known scheduling-
-  race flakes — `sync.getChangesSince` and
+  race flakes —   `sync.getChangesSince` and
   `finance.loans.seedRateReviewNotifications` — fired on separate middle runs
   and cleared on the final full-suite re-run), tsc 44 pre-existing errors (none
   new), lint/check-domains/check-sync clean. See
   `21-ui-migration-component-5-budget-switcher.md`.
+
+## Dead-functions cleanup (Priority 4 execution)
+
+- [x] **Doc 12's full safe-to-remove category executed** — every function doc 12
+  marked **safe-to-remove** was re-verified for zero callers (fresh `rg` per
+  function, doc 12's method) and then deleted table-by-table / file-by-file
+  (finance accounts/categories/stores/recurring CRUD + list queries, budgets
+  CRUD incl. `syncBudgetWithRecurrings`, budget-rules CRUD incl.
+  `setBudgetForMonth`/`listBudgetRules`, `financeGoals.ts` whole file, savings
+  writes, grants CRUD, splits writes, `transactionEnhancements.ts` whole file,
+  `cycleBoundaryShift.ts` whole file, the three one-off scripts,
+  `getFriendshipStatus`, `expireFriendRequest`, `getSyncSalt`,
+  workout/routine/calendar/log writes + reads, and the health write/utility
+  surface incl. `saveSetup`). **One discrepancy flagged:** the group-g helper
+  modules (`budgetMath.*`, `goalMath.*`, `monthKeys.*`, `validators.*`,
+  `computePlannedForRule`) doc 12 listed as safe-to-remove turned out to have
+  **live callers** in kept Convex functions and the frontend
+  `lib/repositories/finance/budgetEngine.ts` — they were kept. 9 whole test
+  files deleted; 18 surgically trimmed / re-seeded (raw `t.run` inserts replace
+  deleted seeding mutations; `sync.recordDeletion.test.ts` now drives tombstone
+  dedup via `applyChanges`). Done; suite stable (1253 tests — down from ~1546
+  because ~28 cases testing dead functions were removed — with the same 11
+  pre-existing stable failures and the two documented scheduling-race flakes
+  rotating; no new stable failures), tsc 44 pre-existing errors (none new, zero
+  in edited files), lint/check-domains/check-sync clean. **Only the
+  needs-decision category remains, gated on the human field-presence decision.**
+  See `22-dead-functions-cleanup.md`.

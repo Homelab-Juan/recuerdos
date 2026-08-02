@@ -456,47 +456,6 @@ export const getDashboard = query({
   },
 });
 
-export const getActivityFeed = query({
-  args: {
-    dayKey: v.string(),
-    days: v.optional(v.number()),
-    limit: v.optional(v.number()),
-  },
-  handler: async (ctx, { dayKey, days, limit }) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) return [];
-
-    const safeDays = Math.max(7, Math.min(days ?? 120, 365));
-    const safeLimit = Math.max(10, Math.min(limit ?? 60, 200));
-    const startDayKey = addDays(dayKey, -safeDays + 1);
-
-    const events = await ctx.db
-      .query("health_events")
-      .withIndex("by_user_day", (q) =>
-        q.eq("userId", userId).gte("dayKey", startDayKey).lte("dayKey", dayKey),
-      )
-      .take(Math.max(safeLimit * 10, safeDays * 10));
-
-    return events
-      .filter((event) => !event.deletedAt && event.source === "manual")
-      .sort((a, b) => b.occurredAt - a.occurredAt)
-      .slice(0, safeLimit)
-      .map((event) => {
-        const data = (event.data ?? {}) as Record<string, unknown>;
-        const subType = typeof data.subType === "string" ? data.subType : undefined;
-        return {
-          eventId: event._id,
-          dayKey: event.dayKey,
-          occurredAt: event.occurredAt,
-          trackerType: event.trackerType,
-          entryType: typeof data.entryType === "string" ? data.entryType : "unknown",
-          subType,
-          data,
-        };
-      });
-  },
-});
-
 export const getStepsGoalsForRange = query({
   args: {
     monthKeys: v.array(v.string()),

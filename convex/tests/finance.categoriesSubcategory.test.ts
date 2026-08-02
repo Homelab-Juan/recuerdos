@@ -3,7 +3,6 @@
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
-import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { getFinanceCategories } from "../finance/categories";
 import schema from "../schema";
@@ -40,91 +39,6 @@ async function createTestContext() {
 function asUser(t: TestContext["t"], userId: Id<"users">) {
   return t.withIdentity({ subject: userId });
 }
-
-describe("createCategory: grantee can create subcategory under shared parent", () => {
-  it("grantee can create a subcategory when they have a category-root grant on the parent", async () => {
-    const { t, ownerA, userB, parentCategory } = await createTestContext();
-    const userBClient = asUser(t, userB);
-
-    // Owner shares the parent category with user B
-    await t.run(async (ctx) => {
-      return await ctx.db.insert("share_grants", {
-        ownerId: ownerA,
-        granteeId: userB,
-        domain: "finance",
-        resourceType: "category",
-        resourceId: parentCategory,
-        createdAt: 0,
-});
-    });
-
-    // User B creates a subcategory under the shared parent
-    const result = await userBClient.mutation(api.finance.categories.createCategory, {
-      name: "Subcategory by grantee",
-      parentIds: [parentCategory],
-    });
-
-    expect(result.id).toBeDefined();
-
-    // Verify the subcategory was created with the correct parent
-    const subcategory = await t.run(async (ctx) => ctx.db.get(result.id)) as Doc<"finance_categories"> | null;
-    expect(subcategory).not.toBeNull();
-    expect(subcategory?.name).toBe("Subcategory by grantee");
-    expect(subcategory?.parentIds).toEqual([parentCategory]);
-    expect(subcategory?.userId).toBe(userB);
-  });
-
-  it("user without grant cannot create a subcategory under another user's category", async () => {
-    const { t, ownerA, noAccess, parentCategory } = await createTestContext();
-    const noAccessClient = asUser(t, noAccess);
-
-    // No grant exists — user has no access to the parent category
-
-    await expect(
-      noAccessClient.mutation(api.finance.categories.createCategory, {
-        name: "Unauthorized subcategory",
-        parentIds: [parentCategory],
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("grantee can create multiple levels of subcategories", async () => {
-    const { t, ownerA, userB, parentCategory } = await createTestContext();
-    const userBClient = asUser(t, userB);
-
-    await t.run(async (ctx) => {
-      return await ctx.db.insert("share_grants", {
-        ownerId: ownerA,
-        granteeId: userB,
-        domain: "finance",
-        resourceType: "category",
-        resourceId: parentCategory,
-        createdAt: 0,
-});
-    });
-
-    // First level: user B creates a subcategory
-    const level1 = await userBClient.mutation(api.finance.categories.createCategory, {
-      name: "Level 1",
-      parentIds: [parentCategory],
-    });
-
-    // Second level: user B creates a sub-subcategory under level 1
-    const level2 = await userBClient.mutation(api.finance.categories.createCategory, {
-      name: "Level 2",
-      parentIds: [level1.id],
-    });
-
-    expect(level1.id).toBeDefined();
-    expect(level2.id).toBeDefined();
-
-    const cat1 = await t.run(async (ctx) => ctx.db.get(level1.id)) as Doc<"finance_categories"> | null;
-    const cat2 = await t.run(async (ctx) => ctx.db.get(level2.id)) as Doc<"finance_categories"> | null;
-
-    expect(cat1?.parentIds).toEqual([parentCategory]);
-    expect(cat2?.parentIds).toEqual([level1.id]);
-  });
-});
 
 describe("getFinanceCategories: owner sees grantee's subcategories (descendant expansion)", () => {
   it("parent category owner sees subcategories created by the grantee", async () => {

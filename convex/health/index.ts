@@ -1,41 +1,21 @@
 // Re-export all public APIs from the health module
 
 // Steps
-export { logSteps, setMonthlyStepsGoal, listStepsHistory, updateStepsEntry } from "./steps";
-
-// Calories
-export { listCaloriesHistory } from "./calories";
+export { listStepsHistory } from "./steps";
 
 // Weight
-export { listWeightHistory, updateWeightEntry, saveSetup } from "./weight";
+export { listWeightHistory } from "./weight";
 
 // Measurements
 export {
-  logMeasurements,
-  createHealthMeasurement,
-  updateMeasurementEntry,
-  updateHealthMeasurement,
-  deleteHealthMeasurement,
   listMeasurementHistory,
   listHealthMeasurements,
 } from "./measurements";
 
 // Medication
 export {
-  logInjection,
-  logInjectionDayEffects,
-  logSideEffects,
-  getActiveInjectionCycleDay,
-  getInjectionCycle,
   listInjectionCycles,
-  updateInjectionEntry,
-  deleteInjectionDayEffects,
 } from "./medication";
 
-// Side Effects
-export { listSideEffectsHistory, updateSideEffectsEntry } from "./sideEffects";
-
 // Dashboard
-export { getSetupState, getDashboard, getActivityFeed, getReferenceData, getStepsGoalsForRange } from "./dashboard";
-
-export { updateEntryDayKey, deleteHistoryEntry } from "./utils";
+export { getSetupState, getDashboard, getReferenceData, getStepsGoalsForRange } from "./dashboard";

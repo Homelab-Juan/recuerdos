@@ -1,24 +1,13 @@
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { mutation, query } from "../_generated/server";
+import { query } from "../_generated/server";
 import { requireAuth } from "../authHelpers";
-import { bumpWatermark } from "../sync/watermark";
-import { bumpWatermarksForResource } from "./grants";
 import { normalizeScopeArgs, type ScopeArgs } from "./scope";
 import { collectSharedDocs, loadSharedFinanceSnapshots, loadSharedStoreSnapshots } from "./sharedAccess";
-import { requireAccessibleStore } from "./transactionHelpers";
 import { loadUserVisibleStoreIds } from "./visibilityLoader";
 import { listGrantsForGrantee } from "../shared/sharing/grants";
 import { FINANCE_DOMAIN } from "./access";
-
-function normalizeName(value: string): string {
-  const name = value.trim();
-  if (!name) {
-    throw new ConvexError({ code: "finance_name_required" });
-  }
-  return name;
-}
 
 export type FinanceStoreData = {
   name: string;
@@ -93,64 +82,6 @@ function dedupeById<T extends { _id: string }>(rows: T[]): T[] {
   }
   return result;
 }
-
-export const createStore = mutation({
-  args: {
-    name: v.string(),
-  },
-  handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
-
-    const now = Date.now();
-
-    const id = await ctx.db.insert("finance_stores", {
-      userId,
-      name: normalizeName(args.name),
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    await bumpWatermark(ctx, userId);
-    await bumpWatermarksForResource(ctx, "store", id);
-    return { id };
-  },
-});
-
-export const updateStore = mutation({
-  args: {
-    storeId: v.id("finance_stores"),
-    name: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
-    const store = await requireAccessibleStore(ctx, userId, args.storeId);
-
-    await ctx.db.patch(store._id, {
-      name: args.name !== undefined ? normalizeName(args.name) : store.name,
-      updatedAt: Date.now(),
-    });
-
-    await bumpWatermark(ctx, store.userId);
-    await bumpWatermarksForResource(ctx, "store", store._id);
-    return { ok: true };
-  },
-});
-
-export const deleteStore = mutation({
-  args: {
-    storeId: v.id("finance_stores"),
-  },
-  handler: async (ctx, args) => {
-    const userId = await requireAuth(ctx);
-    const store = await requireAccessibleStore(ctx, userId, args.storeId);
-
-    await ctx.db.delete(store._id);
-    await bumpWatermark(ctx, store.userId);
-    await bumpWatermarksForResource(ctx, "store", store._id);
-
-    return { ok: true };
-  },
-});
 
 export const listStores = query({
   args: {

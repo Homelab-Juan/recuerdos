@@ -62,14 +62,21 @@ describe("getPillarBubbleView — yearly rule active-months guard", () => {
     const asUser = t.withIdentity({ subject: userId });
 
     // Insert a yearly budget rule: amount 1200, monthOfYear 1 (January)
-    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId,
-      pillar: "expense",
-      kind: "fixed",
-      amount: 1200,
-      frequency: "yearly",
-      monthOfYear: 1,
-    });
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 1200,
+        frequency: "yearly",
+        monthOfYear: 1,
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     // January: active month → planned = 1200
     const jan = await asUser.query(api.finance.budgetEngine.getPillarBubbleView, {
@@ -115,17 +122,24 @@ describe("getPillarBubbleView — yearly rule active-months guard", () => {
 
   it("shows full amount in active month even with realized transactions", async () => {
     const t = convexTest({ schema, modules });
-    const { userId, categoryId, accountId } = await setup(t);
+    const { userId, categoryId, accountId, budgetId } = await setup(t);
     const asUser = t.withIdentity({ subject: userId });
 
-    await asUser.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId,
-      pillar: "expense",
-      kind: "fixed",
-      amount: 1200,
-      frequency: "yearly",
-      monthOfYear: 1,
-    });
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_budget_rules", {
+        userId,
+        categoryId,
+        budgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 1200,
+        frequency: "yearly",
+        monthOfYear: 1,
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     // Add a transaction in January
     await t.run(async (ctx) =>

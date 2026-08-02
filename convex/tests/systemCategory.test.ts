@@ -16,7 +16,6 @@
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
-import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { openBillingCycle } from "../finance/cycleOpen";
 import schema from "../schema";
@@ -26,20 +25,6 @@ const modules = import.meta.glob([
   "!../**/*.test.ts",
   "!../tests/**/*.ts",
 ]);
-
-// The runtime `api` is a Proxy that accepts any property access,
-// but the generated TS type is `FilterApi<...>` which narrows
-// index access in a way that fights with convex-test's
-// `.query()` / `.mutation()` parameter type. Same `as any`
-// workaround as in cycleAccumulation.test.ts and
-// transactionTime.test.ts. The cast only suppresses type
-// narrowing; the Proxy is unchanged.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const anyApi = internal as any;
-// Same workaround for `api` (the public-API surface used for the
-// user-facing listCategories query in the filter tests below).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const anyPublicApi = api as any;
 
 async function setupUserWithAccount(t: ReturnType<typeof convexTest>): Promise<{
   userId: Id<"users">;
@@ -205,70 +190,5 @@ describe("system categories — billing-cycle placeholder", () => {
     );
     expect(categories.length).toBe(1);
     expect(categories[0]?.isSystem).toBe(true);
-  });
-
-  it("listCategories (the user-facing query) filters out system categories", async () => {
-    const t = convexTest({ schema, modules });
-    const { userId, creditId } = await setupUserWithAccount(t);
-
-    // Force the placeholder to exist by opening a cycle.
-    await t.run(async (ctx) => {
-      const account = await ctx.db.get("finance_accounts", creditId);
-      if (!account) throw new Error("account missing");
-      await openBillingCycle(ctx, account, { locale: "es" });
-    });
-
-    // The user-facing listCategories must NOT return the system
-    // placeholder, even though it exists in the database.
-    const visible = await t
-      .withIdentity({ subject: userId })
-      .query(anyPublicApi["finance/categories"].listCategories, {
-        scope: "personal",
-      });
-    expect(visible.length).toBe(0);
-
-    // The placeholder is still in the database (filtered at the
-    // read path, not deleted from the table).
-    const allInDb = await t.run(async (ctx) =>
-      ctx.db
-        .query("finance_categories")
-        .withIndex("by_userId", (q) =>
-          q.eq("userId", userId))
-        .collect(),
-    );
-    expect(allInDb.length).toBe(1);
-    expect(allInDb[0]?.isSystem).toBe(true);
-  });
-
-  it("user-created categories are still surfaced by listCategories", async () => {
-    const t = convexTest({ schema, modules });
-    const { userId, creditId } = await setupUserWithAccount(t);
-
-    // Open a cycle so the system placeholder exists.
-    await t.run(async (ctx) => {
-      const account = await ctx.db.get("finance_accounts", creditId);
-      if (!account) throw new Error("account missing");
-      await openBillingCycle(ctx, account, { locale: "es" });
-    });
-
-    // Add a real user category.
-    await t.run(async (ctx) =>
-      ctx.db.insert("finance_categories", {
-        userId,
-        name: "Coffee",
-        createdAt: 0,
-        updatedAt: 0,
-      }),
-    );
-
-    const visible = await t
-      .withIdentity({ subject: userId })
-      .query(anyPublicApi["finance/categories"].listCategories, {
-        scope: "personal",
-      });
-    // Only the user-created category is returned; the system
-    // placeholder is filtered out.
-    expect(visible.length).toBe(1);
-    expect(visible[0]?.name).toBe("Coffee");
   });
 });

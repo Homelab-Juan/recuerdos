@@ -165,25 +165,41 @@ describe("budgetEngine loaders: owner-side visibility (PR 5)", () => {
     });
 
     const asOwner = t.withIdentity({ subject: ownerId });
-    await asOwner.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: sharedCategoryId,
-      pillar: "expense",
-      kind: "fixed",
-      amount: 100,
-      frequency: "monthly",
+    // The owner's rule lives in the owner's active budget
+    // (activateBudgetsForBoth set users.activeBudgetId).
+    await t.run(async (ctx) => {
+      const owner = await ctx.db.get(ownerId);
+      await ctx.db.insert("finance_budget_rules", {
+        userId: ownerId,
+        categoryId: sharedCategoryId,
+        budgetId: owner?.activeBudgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 100,
+        frequency: "monthly",
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      });
     });
 
     const asGrantee = t.withIdentity({ subject: granteeId });
-    await asGrantee.mutation(api.finance.recurring.createRecurring, {
-      name: "Grantee's recurring",
-      accountId: sharedAccountId,
-      categoryId: sharedCategoryId,
-      amount: 200,
-      kind: "expense",
-      frequency: "monthly",
-      dayOfMonth: 15,
-      hour: 9,
-    });
+    await t.run(async (ctx) =>
+      ctx.db.insert("finance_recurring", {
+        userId: granteeId,
+        accountId: sharedAccountId,
+        categoryId: sharedCategoryId,
+        name: "Grantee's recurring",
+        amount: 200,
+        kind: "expense",
+        frequency: "monthly",
+        dayOfMonth: 15,
+        hour: 9,
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      }),
+    );
 
     const view = await asOwner.query(
       api.finance.budgetEngine.getPillarBubbleView,
@@ -236,12 +252,21 @@ describe("budgetEngine loaders: owner-side visibility (PR 5)", () => {
       categoryId: granteesCategoryId,
     });
     const asGrantee = t.withIdentity({ subject: granteeId });
-    await asGrantee.mutation(api.finance.budgetRules.createBudgetRule, {
-      categoryId: granteesCategoryId,
-      pillar: "expense",
-      kind: "fixed",
-      amount: 350,
-      frequency: "monthly",
+    // The grantee's rule lives in the grantee's active budget.
+    await t.run(async (ctx) => {
+      const grantee = await ctx.db.get(granteeId);
+      await ctx.db.insert("finance_budget_rules", {
+        userId: granteeId,
+        categoryId: granteesCategoryId,
+        budgetId: grantee?.activeBudgetId,
+        pillar: "expense",
+        kind: "fixed",
+        amount: 350,
+        frequency: "monthly",
+        isActive: true,
+        createdAt: 0,
+        updatedAt: 0,
+      });
     });
 
     const asOwner = t.withIdentity({ subject: ownerId });

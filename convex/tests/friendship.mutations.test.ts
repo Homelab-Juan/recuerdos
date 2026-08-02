@@ -3,7 +3,7 @@
 import { convexTest } from "convex-test";
 import { describe, expect, it } from "vitest";
 
-import { api, internal } from "../_generated/api";
+import { api } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import schema from "../schema";
 
@@ -239,28 +239,4 @@ describe("friendship mutations", () => {
     expect(friendships).toHaveLength(0);
   });
 
-  it("expires pending requests without creating friendships", async () => {
-    const { t, userA, userC } = await createTestContext();
-    const sender = asUser(t, userA);
-
-    const request = await sender.mutation(api.social.friendRequests.sendFriendRequest, {
-      toUserId: userC,
-    });
-
-    const expired = await sender.mutation(internal.social.friendRequests.expireFriendRequest, {
-      requestId: request.requestId,
-    });
-
-    expect(expired.status).toBe("expired");
-
-    const requests = await listFriendRequests(t);
-    expect(requests[0]).toMatchObject({
-      status: "expired",
-      fromUserId: userA,
-      toUserId: userC,
-    });
-
-    const friendships = await listFriendships(t);
-    expect(friendships).toHaveLength(0);
-  });
 });
