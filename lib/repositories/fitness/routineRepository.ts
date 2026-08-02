@@ -90,23 +90,26 @@ async function create(data: Pick<Routine, 'userId' | 'name'> & { exercises?: Exe
     convexId: recordId,
   })
 
-  if (exercises.length > 0) {
-    await db.insert(fitnessExercises).values(
-      exercises.map((ex, i) => ({
-        id: generateId(),
-        userId: data.userId,
-        routineId: recordId,
-        name: ex.name,
-        sets: ex.sets,
-        reps: ex.reps,
-        order: ex.order ?? i,
-        trackSides: ex.trackSides ?? null,
-        notes: ex.notes ?? null,
-        createdAt: now,
-        updatedAt: now,
-        convexId: generateId(),
-      })),
-    )
+  const exerciseRows = exercises.map((ex, i) => {
+    const exId = generateId()
+    return {
+      id: exId,
+      userId: data.userId,
+      routineId: recordId,
+      name: ex.name,
+      sets: ex.sets,
+      reps: ex.reps,
+      order: ex.order ?? i,
+      trackSides: ex.trackSides ?? null,
+      notes: ex.notes ?? null,
+      createdAt: now,
+      updatedAt: now,
+      convexId: exId,
+    }
+  })
+
+  if (exerciseRows.length > 0) {
+    await db.insert(fitnessExercises).values(exerciseRows)
   }
 
   const routine: Routine = {
@@ -124,6 +127,33 @@ async function create(data: Pick<Routine, 'userId' | 'name'> & { exercises?: Exe
     recordId,
     payload: routine as unknown as Record<string, unknown>,
   })
+
+  // Each exercise inserted as part of routine creation is a child row that
+  // must also reach Convex, otherwise it is invisible to every other device
+  // (Finding #17). Enqueue one insert per exercise, parent-first, with the
+  // same record shape `addExercise` produces so `applyChanges` resolves
+  // `routineId` through `insertIdMap` in the same push batch.
+  for (let i = 0; i < exerciseRows.length; i++) {
+    const row = exerciseRows[i]
+    const ex = exercises[i]
+    await enqueueWrite({
+      operation: 'insert',
+      tableName: 'fitness_exercises',
+      recordId: row.id,
+      payload: {
+        id: row.id,
+        routineId: recordId,
+        name: ex.name,
+        sets: ex.sets,
+        reps: ex.reps,
+        order: ex.order ?? i,
+        trackSides: ex.trackSides,
+        notes: ex.notes,
+        createdAt: now,
+        updatedAt: now,
+      } as unknown as Record<string, unknown>,
+    })
+  }
 
   return { data: routine, queued: true }
 }

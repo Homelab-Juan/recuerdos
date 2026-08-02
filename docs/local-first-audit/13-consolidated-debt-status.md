@@ -32,7 +32,7 @@ Classification legend:
 | 14 | Truncation limits (300 / 500) deliberately not raised (Phase 2d item 1). Product decision on limits. | **Still open.** Limits unchanged; the Phase 2d `*_truncated` warnings are the evidence source. **Log check (best-effort):** queried the last ~360 prod log lines and ~200 dev log lines via `npx convex logs` — **zero** `*_truncated` / `over_cap` warnings. Caveats: small window, logging only ~1 day old (Phase 2d landed 2026-08-01), and prod may not be running Phase 2d yet. Not conclusive. | Needs product decision (whether to raise limits; full pagination is item 15) |
 | 15 | Full pagination for shared snapshots — Finding #9's real fix (Phase 2d item 2). Logging-only mitigation; a grantee still receives at most 300 of a larger dataset. | **Still open.** `convex/finance/sharedAccess.ts` and the sync owner cascade still `.take(300)` / `.take(500)` with no continuation. | Still deferred, low-risk (no evidence of real truncation in accessible logs — item 14) |
 | 16 | `findGrant` logs a potential truncation on a hot-ish path (Phase 2d item 4). | **Still open** but only fires when a single owner+resource has ≥ 500 grants (effectively never). | Moot (defensive logging; no data-modelling problem observed) |
-| 17 | `routineRepository.create()` never enqueues its locally-inserted exercises (Finding #34; Phase 2e item 7). | **Still open.** `lib/repositories/fitness/routineRepository.ts:93-110` inserts exercises locally (each with a fresh `convexId`) but enqueues only the routine insert (`:121-126`); exercises are invisible to other devices. Group A (2e) fixed `addExercise`/`logSet`/`upsertNote`/`assignRoutine`, not the `create()` payload. | Still deferred, higher-priority (a user creating a routine offline with exercises never syncs those exercises — a real cross-device data-loss path for that flow) |
+| 17 | `routineRepository.create()` never enqueues its locally-inserted exercises (Finding #34; Phase 2e item 7). | **Closed.** `lib/repositories/fitness/routineRepository.ts` `create()` now enqueues one `fitness_exercises` insert per attached exercise (with `convexId` = local `id`, matching `addExercise`), parent-first, reusing the exact Phase 2e `addExercise` record shape `applyChanges` already handles. 2 regression tests added (`lib/repositories/fitness/routineRepository.test.ts`), both fail on pre-fix code; suite stable. See `14-finding-17-exercise-sync-fix.md`. | Moot (fixed in Finding #17 fix) |
 | 18 | `health_tracker_items` has no local producer (Phase 2e item 2); the FK remap is defensive. | **Still open.** Confirmed: only read in `lib/repositories/health/trackerRepository.ts:240`; no `enqueueWrite` targets it. No phase created a producer. | Moot (defensive remap correct; no producer reachable) |
 | 19 | `finance_notifications.loanId` — no local insert producer (Phase 2e item 3); remap is defensive. | **Still open.** `loanNotificationRepository` only reads/dismisses; notifications are seeded server-side and pulled. No producer added by B/C. | Moot (defensive remap; no producer reachable) |
 | 20 | `finance_loans.recurringId` / `finance_recurring.loanId` / `finance_recurring.budgetRuleId` — no current same-batch producer (Phase 2e item 4); the local loan lifecycle omits linked recurring (#35). | **Still open.** `loanRepository.create` (`lib/repositories/finance/loanRepository.ts:144-260`) creates no linked recurring, budget rule, or first-installment transaction; `recurringRepository.create` (`:73-122`) creates no budget rule. Remaps are defensive. | Still deferred, higher-priority (this is the open #35/#36 lifecycle divergence — see item 21) |
@@ -54,9 +54,9 @@ Classification legend:
 
 | Classification | Count |
 | --- | --- |
-| **Moot / safely closeable** | **9** (items 5, 6-inserts, 12, 16, 18, 19, 22, 26, 27, 31) |
+| **Moot / safely closeable** | **10** (items 5, 6-inserts, 12, 16, 17, 18, 19, 22, 26, 27, 31) |
 | **Still deferred, low-risk** | **13** (items 1, 2, 4, 9, 10, 11, 13, 15, 23, 25, 28, 30) |
-| **Still deferred, higher-priority** | **6** (items 3, 7, 8, 17, 20, 21) |
+| **Still deferred, higher-priority** | **5** (items 3, 7, 8, 20, 21) |
 | **Needs product decision** | **3** (items 14/15-limit, 24, 29) |
 
 Total items: **31** de-duplicated (some entries carry sub-items; counts reflect the
@@ -64,18 +64,19 @@ table rows above).
 
 ### What this means for closing the migration
 
-- **10 of 31 items can be closed as moot** with no work beyond updating this
+- **11 of 31 items can be closed as moot** with no work beyond updating this
   doc — they were superseded by later phases or never had a reachable producer.
   Items 12, 16, 18, 19, 26, 27, 31 are "close the defensive-code note"; 22 is
-  done; 5 and 6-inserts are done/incidental.
+  done; 5 and 6-inserts are done/incidental; **17 was fixed** (Finding #17 fix —
+  `routineRepository.create()` now enqueues its exercises).
 - **The genuinely open work clusters into three threads:**
   1. **Server-side derived-data parity** (items 7, 8, 9): sync update/delete
      cycle accumulation, server balance/monthly-summary triggers, historical
      cycle repair. These are the only remaining ledger→derived-data holes after
      Phase C.
-  2. **Local lifecycle divergence + routine sync** (items 3, 17, 20, 21): the
-     loan/recurring side-effect graph and `routineRepository.create` not pushing
-     exercises. These are data-loss/divergence paths reachable from live UI.
+  2. **Local lifecycle divergence** (items 3, 20, 21): the loan/recurring
+     side-effect graph (which also keeps item 3's rate period unsynced).
+     `routineRepository.create` is now fixed (item 17 closed).
   3. **Cross-batch FK mapping + cursor depth** (items 1, 2, 23): latent
      same-batch-only limitations and the deliberately-deferred server
      upper-bound cursor. Low-risk but the "known architectural limits."

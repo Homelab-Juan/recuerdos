@@ -182,6 +182,24 @@
   ways), suite stable (final flake-free run: 1461 passed, 11 failed — same 11
   pre-existing). See `10-phase-C-fixes.md`.
 
+## Finding #17 fix
+
+- [x] **`routineRepository.create()` now enqueues its exercises (original audit
+  Finding #34; consolidated-debt item #17, classified "still deferred,
+  higher-priority")** — `create()` locally inserted the exercises attached to a
+  new routine but only enqueued the routine insert, so the exercises were
+  invisible to Convex and every other device. It now builds each exercise row
+  with `convexId` = local `id` (matching `addExercise`) and enqueues one
+  `fitness_exercises` insert per exercise, parent-first, reusing the exact
+  Phase 2e `addExercise` record shape that `applyChanges` already handles
+  (resolving `routineId` via `insertIdMap` in the same batch). Purely a
+  repository change — no Convex file, schema, migration, or provider touched.
+  Done; 2 regression tests added in
+  `lib/repositories/fitness/routineRepository.test.ts` (both fail on pre-fix
+  code for the intended reasons), suite stable (full run: 1463 passed, 11
+  failed — same 11 pre-existing; targeted repository+sync suites 181/181). See
+  `14-finding-17-exercise-sync-fix.md`.
+
 ## Final migration closure investigation
 
 A read-only closing investigation of the two untouched original-audit
@@ -217,10 +235,11 @@ Bottom line on remaining work:
   needs-decision gated on confirming old app versions left the field.
 - **Deferred debt:** the genuinely open work clusters into server derived-data
   parity (sync update/delete cycle accumulation, server balance/summary
-  triggers, historical cycle repair), local lifecycle divergence + routine
-  exercise sync, and the deliberately-deferred cross-batch FK map / server
-  upper-bound cursor. Three items need a human decision (truncation limits,
-  old-app-version support, trackerGoals).
+  triggers, historical cycle repair), local lifecycle divergence (the
+  loan/recurring side-effect graph — `routineRepository.create` exercise sync
+  is now fixed, see the Finding #17 fix section), and the deliberately-deferred
+  cross-batch FK map / server upper-bound cursor. Three items need a human
+  decision (truncation limits, old-app-version support, trackerGoals).
 
 The sync engine's 12 audit findings remain fully closed; the migration is now
 explicitly and narrowly incomplete in exactly the areas above.
