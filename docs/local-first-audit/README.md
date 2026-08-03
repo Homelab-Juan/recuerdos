@@ -52,6 +52,8 @@ first, then dive into the documents below.
 | [`fixes/15-trackerGoals-deletion.md`](fixes/15-trackerGoals-deletion.md) | Legacy `trackerGoals` table + code removed (backfill skipped by user decision). |
 | [`fixes/16-workoutdetailmodal-reconnect.md`](fixes/16-workoutdetailmodal-reconnect.md) | Priority 1 component #6: `WorkoutDetailModal` reconnected on local reads. |
 | [`fixes/24-cross-batch-fk-map.md`](fixes/24-cross-batch-fk-map.md) | Finding #16 Strategy 16-A: persistent `sync_id_map` + enqueue-time FK resolution (prerequisite for docs 15/14). |
+| [`fixes/25-lifecycle-loan-recurring-autolink.md`](fixes/25-lifecycle-loan-recurring-autolink.md) | Finding #15 Strategies 15-A/15-B: creation-time loan/recurring auto-linking lifecycle (linked recurring, budget rule, seeded rate period, first-installment tx). |
+| [`fixes/26-lifecycle-loan-update-ratereview.md`](fixes/26-lifecycle-loan-update-ratereview.md) | Finding #15 Strategy 15-C: `updateLoan`/`applyRateReview` lifecycle ported to the local repositories (engine recompute, linked-recurring sync, first-installment reconciliation, rate-review propagation). |
 
 ### UI migration (Priority 1 components)
 

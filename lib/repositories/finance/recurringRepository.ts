@@ -171,6 +171,7 @@ async function create(
 async function update(
   id: RecurringId,
   patch: Partial<Omit<Recurring, 'createdAt' | 'updatedAt'>>,
+  opts?: { deferPush?: boolean },
 ): Promise<WriteResult<Recurring>> {
   const db = await getDb()
   const now = Date.now()
@@ -245,6 +246,7 @@ async function update(
       ...(budgetRuleId ? { budgetRuleId } : {}),
       ...(creditAccountId ? { creditAccountId } : {}),
     } as unknown as Record<string, unknown>,
+    ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
   return { data: updated, queued: true }

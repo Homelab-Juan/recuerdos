@@ -47,6 +47,7 @@ the cleanup pass; only documentation here.
 | Shared-snapshot pagination | [`fixes/23-shared-snapshot-pagination.md`](fixes/23-shared-snapshot-pagination.md) | Real cursor-based pagination for every Finding #9 capped read (`sharedAccess`, sync owner cascade, `grants`); truncation impossible, not just logged. |
 | Cross-batch FK map (16-A) | [`fixes/24-cross-batch-fk-map.md`](fixes/24-cross-batch-fk-map.md) | Persistent local `sync_id_map` written for every accepted insert + enqueue-time FK resolution in every child repository (fitness/health text-PK and finance). Closes the loud-rejection, silent-corruption, and never-resolvable-UUID cross-batch failure modes from Finding #16. |
 | Loan/recurring auto-link (15-A/15-B) | [`fixes/25-lifecycle-loan-recurring-autolink.md`](fixes/25-lifecycle-loan-recurring-autolink.md) | `loanRepository.create` rebuilds the full legacy creation side-effect graph (linked recurring, budget rule, seeded rate period, prorated first-installment tx, `startsNextMonth` deferral) via a two-phase push; `recurringRepository.create` auto-links budget rules; shared `resolveOrCreateBudgetRule` helper. Closes doc 15 creation-time divergence. |
+| Loan update/rate-review lifecycle (15-C) | [`fixes/26-lifecycle-loan-update-ratereview.md`](fixes/26-lifecycle-loan-update-ratereview.md) | `loanRepository.update` ports the legacy `updateLoan` engine recompute + `nextReviewDate` recompute + first-installment tx reconciliation + linked-recurring sync; new `loanRepository.applyRateReview` ports the legacy rate-review lifecycle (installment recompute, loan patch, recurring `amount`, notification dismissal); `useRateReviewForm` wires the dead `nextReviewDate` field. Closes doc 15's update/review divergence. 15-D (deleteLoan cascade) remains open. |
 
 ## Bottom line on remaining work
 
@@ -76,9 +77,12 @@ the cleanup pass; only documentation here.
   2. **Local lifecycle divergence** — **creation-time auto-linking closed** in
      [`fixes/25-lifecycle-loan-recurring-autolink.md`](fixes/25-lifecycle-loan-recurring-autolink.md)
      (loan → recurring → budget-rule → rate-period → first-installment-tx
-     graph, `startsNextMonth`, `firstInstallmentConsumedAt`). The
-     **update/delete lifecycle remains open**: 15-C (updateLoan/applyRateReview
-     sync) and 15-D (deleteLoan cascade) are NOT started.
+     graph, `startsNextMonth`, `firstInstallmentConsumedAt`) and the
+     **update/rate-review lifecycle closed** in
+     [`fixes/26-lifecycle-loan-update-ratereview.md`](fixes/26-lifecycle-loan-update-ratereview.md)
+     (engine recompute + linked-recurring sync + first-installment
+     reconciliation + rate-review propagation). The **delete lifecycle remains
+     open**: 15-D (deleteLoan cascade) is NOT started.
   3. **Cross-batch FK map + server upper-bound cursor** — **item 1 partially
      closed**: the persistent client-UUID→`_id` map (Strategy 16-A) landed in
      [`fixes/24-cross-batch-fk-map.md`](fixes/24-cross-batch-fk-map.md), which is

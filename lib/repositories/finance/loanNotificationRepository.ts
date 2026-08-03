@@ -46,7 +46,10 @@ async function listByLoan(loanId: string, userId: string): Promise<LoanNotificat
   return rows.map(drizzleRowToNotification)
 }
 
-async function dismiss(notificationId: string): Promise<WriteResult<LoanNotification>> {
+async function dismiss(
+  notificationId: string,
+  opts?: { deferPush?: boolean },
+): Promise<WriteResult<LoanNotification>> {
   const db = await getDb()
   const now = Date.now()
 
@@ -70,6 +73,7 @@ async function dismiss(notificationId: string): Promise<WriteResult<LoanNotifica
     tableName: 'finance_notifications',
     recordId: existing.convexId ?? existing.id,
     payload: { dismissedAt: now },
+    ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
   return {

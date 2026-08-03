@@ -233,6 +233,7 @@ async function create(
 async function update(
   id: string,
   data: Partial<Omit<Transaction, 'createdAt' | 'updatedAt'>>,
+  opts?: { deferPush?: boolean },
 ): Promise<WriteResult<Transaction>> {
   const db = await getDb()
   const now = Date.now()
@@ -261,6 +262,7 @@ async function update(
     tableName: 'finance_transactions',
     recordId: existing.convexId ?? String(existing.id),
     payload: newTransaction as unknown as Record<string, unknown>,
+    ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
   return { data: newTransaction, queued: true }

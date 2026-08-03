@@ -51,11 +51,11 @@ export function useRateReviewForm(loanId: Id<'finance_loans'>): UseRateReviewFor
     setError(null)
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await loanRepository.addRatePeriod(loanId as string, {
+      await loanRepository.applyRateReview(loanId as string, {
         userId: userId as string,
-        startDate: reviewDayKey,
-        rate: parsedRate,
-        origin: 'review',
+        reviewDayKey,
+        newRate: parsedRate,
+        ...(nextReviewDate.trim() !== '' ? { newNextReviewDate: nextReviewDate } : {}),
       } as any)
       resetForm()
       return true
@@ -65,7 +65,7 @@ export function useRateReviewForm(loanId: Id<'finance_loans'>): UseRateReviewFor
     } finally {
       setIsSubmitting(false)
     }
-  }, [userId, loanId, newRate, reviewDayKey, resetForm])
+  }, [userId, loanId, newRate, reviewDayKey, nextReviewDate, resetForm])
 
   return {
     reviewDayKey,

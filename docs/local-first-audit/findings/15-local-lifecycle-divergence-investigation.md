@@ -210,11 +210,14 @@ Self-healing / masked cases:
 
 ## 7. Candidate fix strategies
 
-> **Implementation status (updated after Fix 25):** Strategies **15-A and 15-B
+> **Implementation status (updated after Fix 26):** Strategies **15-A and 15-B
 > are IMPLEMENTED** in [`../fixes/25-lifecycle-loan-recurring-autolink.md`](../fixes/25-lifecycle-loan-recurring-autolink.md).
-> Strategies **15-C and 15-D are NOT started** (future phases); 15-E's contract
+> Strategy **15-C is IMPLEMENTED** in [`../fixes/26-lifecycle-loan-update-ratereview.md`](../fixes/26-lifecycle-loan-update-ratereview.md).
+> Strategy **15-D is NOT started** (future phase); 15-E's contract
 > guard landed for the creation path as the
-> `lib/repositories/finance/loanLifecycle.test.ts` suite (8 tests).
+> `lib/repositories/finance/loanLifecycle.test.ts` suite (8 tests), and the
+> update/review path is guarded by the new `loanLifecycleUpdate.test.ts`
+> suite (11 tests, Fix 26).
 
 ### Strategy 15-A — Rebuild createLoan's full lifecycle in `loanRepository.create`
 
@@ -269,7 +272,20 @@ locally.
 - Restores payment-correctness for edits and reviews.
 - Larger; depends on 15-A being in place (the recurring must exist to patch).
 - Testable against the legacy math vectors (`loanMath` tests already exist).
-- ⏳ **Not started** — deferred to a future phase (15-A prerequisite now in place).
+- ✅ **Implemented** (Fix 26): `loanRepository.update` recomputes engine fields
+  with the exact legacy guard, recomputes `nextReviewDate` for mixed loans,
+  reconciles the prorated first-installment transaction (patch amount, move
+  dayKey, or insert a replacement via the transaction write path), propagates
+  `accountId`/`categoryId` to the linked recurring, and patches the recurring's
+  `amount` + `dayOfMonth`. New `loanRepository.applyRateReview` inserts the
+  `origin: "review"` rate period, recomputes the installment via
+  `frenchInstallment`, patches `currentInstallment`/`lastReviewedAt`/
+  `nextReviewDate`, patches the linked recurring's `amount`, and dismisses open
+  `loan_rate_review` notifications. `useRateReviewForm` now wires the
+  previously-dead `nextReviewDate` field through as `newNextReviewDate`.
+  Contract suite: `lib/repositories/finance/loanLifecycleUpdate.test.ts` (11
+  tests, 11/11 fail before / pass after). Pre-existing loans without a linked
+  recurring skip the recurring-sync steps gracefully (documented residual).
 
 ### Strategy 15-D — Port deleteLoan cascade
 
@@ -291,9 +307,10 @@ strategies independently verifiable.
 budget-rule-link helper and both fix "entity created but nothing else
 happens"), then 15-C (payments), then 15-D (cleanup). 15-E as the guard.
 
-**Current status:** 15-A + 15-B **done** (Fix 25); 15-E's creation-path guard
-done as `loanLifecycle.test.ts`. 15-C and 15-D remain as the next deferred
-phase.
+**Current status:** 15-A + 15-B **done** (Fix 25); 15-C **done** (Fix 26);
+15-E's creation-path guard done as `loanLifecycle.test.ts` and the update/
+review-path guard as `loanLifecycleUpdate.test.ts`. 15-D remains as the next
+deferred phase.
 
 ## 8. Risk if left unfixed
 

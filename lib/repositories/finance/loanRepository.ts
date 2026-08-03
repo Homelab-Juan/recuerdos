@@ -6,9 +6,10 @@ import {
   financeLoanAmortizationEvents,
   financeNotifications,
   financeRecurring,
+  financeTransactions,
 } from '@/lib/db/schema'
 import { getVisibleAccountIds } from './grantRepository'
-import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification } from '@/lib/types/finance'
+import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification, Transaction } from '@/lib/types/finance'
 import type { LoanId, LoanRatePeriodId, LoanAmortizationEventId, AccountId, CategoryId, BudgetRuleId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
@@ -17,6 +18,7 @@ import { getSyncEngine } from '@/lib/sync/SyncEngine'
 import { resolveFkField } from '@/lib/sync/syncIdMap'
 import { recurringRepository } from '@/lib/repositories/finance/recurringRepository'
 import { transactionRepository } from '@/lib/repositories/finance/transactionRepository'
+import { loanNotificationRepository } from '@/lib/repositories/finance/loanNotificationRepository'
 import { resolveOrCreateBudgetRule } from '@/lib/repositories/finance/budgetRuleLinking'
 import {
   resolveFirstInstallment,
@@ -27,6 +29,7 @@ import {
   expectedPaymentsUpToNow,
   computeInterestBreakdown,
   nthInstallmentDayKey,
+  toDayKey,
 } from './loanMath'
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -480,20 +483,249 @@ async function update(
   }
 
   const previous = drizzleRowToLoan(existing)
+  const loanConvexId = existing.convexId ?? String(existing.id)
+
+  // ── Engine-affecting guard (legacy `updateLoan`, git 9586728~1:812-819) ──
+  // Exactly the legacy condition: only `principal` (locally `originalPrincipal`,
+  // the form's "Cantidad prestada" refinance field), `startDate`, `termMonths`,
+  // `initialRate`, `paymentDay`, `firstInstallmentOverride`, and `hasProrating`
+  // trigger the engine recompute. `rateType` / `mixedFixedMonths` are
+  // deliberately NOT in the guard: a metadata-only edit (name / account /
+  // category) must never silently recompute the installment (Bug 4 contract).
+  const engineAffectingChanged =
+    data.originalPrincipal !== undefined ||
+    data.startDate !== undefined ||
+    data.termMonths !== undefined ||
+    data.initialRate !== undefined ||
+    data.paymentDay !== undefined ||
+    data.firstInstallmentOverride !== undefined ||
+    data.hasProrating !== undefined
+
+  const nextStartDate = data.startDate ?? previous.startDate
+  const nextTermMonths = data.termMonths ?? previous.termMonths
+  const nextPaymentDay = data.paymentDay ?? previous.paymentDay
+  const nextInitialRate = data.initialRate ?? previous.initialRate
+  const nextRateType = data.rateType ?? previous.rateType
+  const nextMixedFixedMonths =
+    data.mixedFixedMonths !== undefined ? data.mixedFixedMonths : previous.mixedFixedMonths
+
+  // Tri-state override (legacy): undefined → no change; null → clear the
+  // stored override (fall back to the TIN/365 calculation); number → set it.
+  const overrideValue = data.firstInstallmentOverride as number | null | undefined
+  const overrideTouched = overrideValue !== undefined
+  const nextFirstInstallmentOverride =
+    overrideValue === null ? undefined : (overrideValue ?? previous.firstInstallmentOverride)
+
+  const nextRemainingPrincipal =
+    data.originalPrincipal !== undefined ? data.originalPrincipal : previous.remainingPrincipal
+
+  // ── Engine recompute (only when an engine-affecting field changed) ───────
+  // The stored engine outputs are left untouched otherwise, exactly like the
+  // legacy guard (9586728~1:865-902).
+  let regularInstallment = previous.currentInstallment
+  let firstInstallment = previous.firstInstallment
+  let firstInstallmentDayKey = previous.firstInstallmentDayKey
+  if (engineAffectingChanged) {
+    const resolved = resolveFirstInstallment({
+      principal: nextRemainingPrincipal,
+      annualRate: nextInitialRate,
+      termMonths: nextTermMonths,
+      startDate: nextStartDate,
+      paymentDay: nextPaymentDay,
+      ...(nextFirstInstallmentOverride !== undefined
+        ? { override: nextFirstInstallmentOverride }
+        : {}),
+      forceProrating:
+        data.hasProrating !== undefined
+          ? data.hasProrating
+          : previous.hasProrating === true,
+    })
+    regularInstallment = ceilToCents(resolved.regularInstallment)
+    firstInstallmentDayKey = resolved.firstInstallmentDayKey
+    // Same rule as createLoan / legacy updateLoan: an explicit override is
+    // stored as-is, the engine's TIN/365 value is ceiled to 2 decimals.
+    firstInstallment =
+      nextFirstInstallmentOverride !== undefined
+        ? resolved.amount
+        : ceilToCents(resolved.amount)
+  }
+
+  // ── nextReviewDate recompute for mixed loans (legacy 904-911) ────────────
+  let nextReviewDate =
+    data.nextReviewDate !== undefined ? data.nextReviewDate : previous.nextReviewDate
+  if (engineAffectingChanged) {
+    if (nextRateType === 'mixed' && nextMixedFixedMonths !== undefined) {
+      nextReviewDate = addMonthsToDayKey(firstInstallmentDayKey, nextMixedFixedMonths)
+    } else if (nextRateType !== 'mixed') {
+      nextReviewDate = undefined
+    }
+  }
+
+  const updated: Loan = {
+    ...previous,
+    ...data,
+    ...(data.originalPrincipal !== undefined ? { originalPrincipal: data.originalPrincipal } : {}),
+    remainingPrincipal: nextRemainingPrincipal,
+    ...(engineAffectingChanged
+      ? {
+          currentInstallment: regularInstallment,
+          firstInstallment,
+          firstInstallmentDayKey,
+        }
+      : {}),
+    ...(nextReviewDate ? { nextReviewDate } : { nextReviewDate: undefined }),
+    ...(overrideTouched
+      ? nextFirstInstallmentOverride !== undefined
+        ? { firstInstallmentOverride: nextFirstInstallmentOverride }
+        : { firstInstallmentOverride: undefined }
+      : {}),
+    updatedAt: now,
+  }
 
   await db
     .update(financeLoans)
-    .set({ ...data, updatedAt: now } as unknown as typeof financeLoans.$inferInsert)
+    .set({
+      ...updated,
+      ...(nextReviewDate ? { nextReviewDate } : { nextReviewDate: null }),
+    } as unknown as typeof financeLoans.$inferInsert)
     .where(eq(financeLoans.convexId, id))
-
-  const updated: Loan = { ...previous, ...data, updatedAt: now }
 
   await enqueueWrite({
     operation: 'update',
     tableName: 'finance_loans',
-    recordId: existing.convexId ?? String(existing.id),
+    recordId: loanConvexId,
     payload: updated as unknown as Record<string, unknown>,
+    deferPush: true,
   })
+
+  // ── Reconcile the eagerly-created prorated first-installment transaction ──
+  // (legacy 953-1024). Mirrors the `by_recurringId_dayKey` lookup, patching the
+  // amount, moving the dayKey, or inserting a replacement via the transaction
+  // write path (so local triggers + credit-cycle accumulation fire). Only runs
+  // when the engine recomputed AND the loan has a linked recurring — for loans
+  // without one (pre-Fix-25 rows) this is skipped gracefully.
+  if (engineAffectingChanged && previous.recurringId) {
+    const oldDayKey = previous.firstInstallmentDayKey
+    const newDayKey = firstInstallmentDayKey
+    const newAmount = firstInstallment
+    const today = toDayKey(new Date(now))
+
+    const newHasProrating =
+      data.hasProrating !== undefined
+        ? data.hasProrating
+        : previous.hasProrating === true
+    const oldHasProrated =
+      oldDayKey !== previous.startDate || previous.hasProrating === true
+    const newHasProrated =
+      newDayKey !== previous.startDate || newHasProrating
+    const hasProrated = oldHasProrated || newHasProrated
+
+    const recurringId = previous.recurringId
+
+    if (!hasProrated) {
+      // Neither the old nor the new loan has prorating — nothing to reconcile.
+    } else if (oldDayKey === newDayKey) {
+      const existingTx = await db
+        .select()
+        .from(financeTransactions)
+        .where(and(
+          eq(financeTransactions.recurringId, recurringId),
+          eq(financeTransactions.dayKey, newDayKey),
+        ))
+        .get()
+      if (existingTx && existingTx.amount !== newAmount) {
+        await transactionRepository.update(
+          existingTx.convexId ?? String(existingTx.id),
+          { amount: newAmount },
+          { deferPush: true },
+        )
+      }
+    } else {
+      const existingTx = await db
+        .select()
+        .from(financeTransactions)
+        .where(and(
+          eq(financeTransactions.recurringId, recurringId),
+          eq(financeTransactions.dayKey, oldDayKey),
+        ))
+        .get()
+      if (existingTx) {
+        if (oldDayKey >= today) {
+          await transactionRepository.update(
+            existingTx.convexId ?? String(existingTx.id),
+            { dayKey: newDayKey, amount: newAmount },
+            { deferPush: true },
+          )
+        }
+      } else if (newDayKey >= today) {
+        const recurring = await db
+          .select()
+          .from(financeRecurring)
+          .where(eq(financeRecurring.convexId, recurringId))
+          .get()
+        if (recurring) {
+          await transactionRepository.create(
+            {
+              userId: previous.userId as Transaction['userId'],
+              accountId: recurring.accountId as AccountId,
+              ...(recurring.categoryId
+                ? { categoryId: recurring.categoryId as CategoryId }
+                : {}),
+              recurringId: recurringId as Transaction['recurringId'],
+              loanId: loanConvexId as LoanId,
+              name: previous.name,
+              amount: newAmount,
+              kind: 'expense',
+              dayKey: newDayKey,
+              occurredAt: now,
+              source: 'auto',
+            },
+            { deferPush: true },
+          )
+        }
+      }
+    }
+  }
+
+  // ── Propagate account/category changes to the linked recurring ───────────
+  // (legacy 1026-1060). The recurring is the canonical owner of the category.
+  if (previous.recurringId) {
+    if (data.accountId !== undefined && data.accountId !== previous.accountId) {
+      await recurringRepository.update(
+        previous.recurringId,
+        { accountId: data.accountId },
+        { deferPush: true },
+      )
+    }
+    if (data.categoryId !== undefined) {
+      const recurring = await db
+        .select()
+        .from(financeRecurring)
+        .where(eq(financeRecurring.convexId, previous.recurringId))
+        .get()
+      if (recurring && recurring.categoryId !== data.categoryId) {
+        await recurringRepository.update(
+          previous.recurringId,
+          { categoryId: data.categoryId },
+          { deferPush: true },
+        )
+      }
+    }
+
+    // ── Patch the recurring's amount + dayOfMonth when the engine recomputed ──
+    // (legacy 1066-1073). Metadata-only edits leave the recurring untouched.
+    if (engineAffectingChanged) {
+      await recurringRepository.update(
+        previous.recurringId,
+        { amount: regularInstallment, dayOfMonth: nextPaymentDay },
+        { deferPush: true },
+      )
+    }
+  }
+
+  // Flush every deferred enqueue from this call in a single push batch
+  // (Fix 24/25 batching pattern).
+  await getSyncEngine()?.push()
 
   return { data: updated, queued: true }
 }
@@ -579,6 +811,158 @@ async function addRatePeriod(
     recordId,
     payload: ratePeriod as unknown as Record<string, unknown>,
   })
+
+  return { data: ratePeriod, queued: true }
+}
+
+// ── Rate Review ─────────────────────────────────────────────────────────
+
+// Full lifecycle port of the deleted legacy `applyRateReview`
+// (git 9586728~1:1473-1556): inserts the `origin: "review"` rate period,
+// recomputes the installment via the same `frenchInstallment` engine
+// function, patches the loan's `currentInstallment` / `lastReviewedAt` /
+// `nextReviewDate`, patches the linked recurring's `amount` so future cron
+// payments use the new installment, and dismisses open `loan_rate_review`
+// notifications. Everything lands in one deferred push batch.
+async function applyRateReview(
+  loanId: string,
+  data: {
+    userId: string
+    reviewDayKey: string
+    newRate: number
+    newNextReviewDate?: string
+  },
+): Promise<WriteResult<LoanRatePeriod>> {
+  const db = await getDb()
+  const now = Date.now()
+
+  const loanRow = await db
+    .select()
+    .from(financeLoans)
+    .where(eq(financeLoans.convexId, loanId))
+    .get()
+
+  if (!loanRow) {
+    throw new Error(`Loan not found: ${loanId}`)
+  }
+
+  const loan = drizzleRowToLoan(loanRow)
+
+  // Legacy validations.
+  if (data.reviewDayKey < loan.startDate) {
+    throw new Error("La fecha de revisión no puede ser anterior al inicio del préstamo")
+  }
+  if (!Number.isFinite(data.newRate) || data.newRate < 0) {
+    throw new Error("Tipo de interés inválido")
+  }
+  if (loan.rateType === 'mixed') {
+    if (loan.mixedFixedMonths === undefined) {
+      throw new Error("Préstamo mixto sin mixedFixedMonths configurado")
+    }
+    const switchDayKey = addMonthsToDayKey(loan.firstInstallmentDayKey, loan.mixedFixedMonths)
+    if (data.reviewDayKey < switchDayKey) {
+      throw new Error("Las revisiones solo se aplican a la fase variable del préstamo mixto")
+    }
+  }
+
+  const newInstallment = ceilToCents(
+    frenchInstallment(loan.remainingPrincipal, data.newRate, loan.termMonths),
+  )
+
+  // Strategy 16-A: resolve the parent loan FK so the rate period links to the
+  // real Convex `_id` in both the local row and the payload.
+  const resolvedLoanId = ((await resolveFkField('finance_loans', loanId)) ?? loanId) as string
+  const ratePeriodId = generateId()
+
+  await db.insert(financeLoanRatePeriods).values({
+    id: ratePeriodId,
+    convexId: ratePeriodId,
+    userId: data.userId,
+    loanId: resolvedLoanId,
+    startDate: data.reviewDayKey,
+    rate: data.newRate,
+    origin: 'review',
+    createdAt: now,
+  })
+
+  const ratePeriod: LoanRatePeriod = {
+    userId: data.userId as LoanRatePeriod['userId'],
+    loanId: resolvedLoanId as LoanRatePeriod['loanId'],
+    startDate: data.reviewDayKey,
+    rate: data.newRate,
+    origin: 'review',
+    createdAt: now,
+  }
+
+  await enqueueWrite({
+    operation: 'insert',
+    tableName: 'finance_loan_rate_periods',
+    recordId: ratePeriodId,
+    payload: ratePeriod as unknown as Record<string, unknown>,
+    deferPush: true,
+  })
+
+  // Patch the loan's installment + review bookkeeping.
+  const updatedLoan: Loan = {
+    ...loan,
+    currentInstallment: newInstallment,
+    lastReviewedAt: data.reviewDayKey,
+    ...(data.newNextReviewDate !== undefined
+      ? { nextReviewDate: data.newNextReviewDate }
+      : {}),
+    updatedAt: now,
+  }
+  await db
+    .update(financeLoans)
+    .set({
+      currentInstallment: newInstallment,
+      lastReviewedAt: data.reviewDayKey,
+      ...(data.newNextReviewDate !== undefined
+        ? { nextReviewDate: data.newNextReviewDate }
+        : {}),
+      updatedAt: now,
+    } as unknown as typeof financeLoans.$inferInsert)
+    .where(eq(financeLoans.convexId, resolvedLoanId))
+
+  await enqueueWrite({
+    operation: 'update',
+    tableName: 'finance_loans',
+    recordId: resolvedLoanId,
+    payload: updatedLoan as unknown as Record<string, unknown>,
+    deferPush: true,
+  })
+
+  // Patch the linked recurring's amount so future cron ticks use the new
+  // installment. Graceful skip for loans without a linked recurring
+  // (pre-Fix-25 rows) — the loan + rate period still update.
+  if (loan.recurringId) {
+    await recurringRepository.update(
+      loan.recurringId,
+      { amount: newInstallment },
+      { deferPush: true },
+    )
+  }
+
+  // Dismiss open `loan_rate_review` notifications for this loan.
+  const openNotifications = await db
+    .select()
+    .from(financeNotifications)
+    .where(and(
+      eq(financeNotifications.loanId, resolvedLoanId),
+      eq(financeNotifications.userId, data.userId),
+    ))
+    .all()
+  for (const n of openNotifications) {
+    if (n.kind === 'loan_rate_review' && !n.dismissedAt) {
+      await loanNotificationRepository.dismiss(
+        n.convexId ?? n.id,
+        { deferPush: true },
+      )
+    }
+  }
+
+  // Flush the whole review in one deferred push batch.
+  await getSyncEngine()?.push()
 
   return { data: ratePeriod, queued: true }
 }
@@ -1056,6 +1440,7 @@ export const loanRepository = {
   deleteLoan,
   listRatePeriods,
   addRatePeriod,
+  applyRateReview,
   listAmortizationEvents,
   createAmortizationEvent,
   getDetail,
