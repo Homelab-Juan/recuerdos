@@ -66,6 +66,7 @@ import type * as shared_workoutData from "../shared/workoutData.js";
 import type * as social_friendRequests from "../social/friendRequests.js";
 import type * as social_friendships from "../social/friendships.js";
 import type * as sync_index from "../sync/index.js";
+import type * as sync_transactionMaintenance from "../sync/transactionMaintenance.js";
 import type * as sync_watermark from "../sync/watermark.js";
 import type * as tests_testBudgetHelpers from "../tests/testBudgetHelpers.js";
 import type * as users from "../users.js";
@@ -135,6 +136,7 @@ declare const fullApi: ApiFromModules<{
   "social/friendRequests": typeof social_friendRequests;
   "social/friendships": typeof social_friendships;
   "sync/index": typeof sync_index;
+  "sync/transactionMaintenance": typeof sync_transactionMaintenance;
   "sync/watermark": typeof sync_watermark;
   "tests/testBudgetHelpers": typeof tests_testBudgetHelpers;
   users: typeof users;

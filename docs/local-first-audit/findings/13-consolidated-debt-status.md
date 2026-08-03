@@ -22,8 +22,8 @@ Classification legend:
 | 4 | `recordDeletion` still targets a single user per call; other delete fan-out paths only tombstone the authenticated caller (Phase 2a item 4, Phase B item 3). | **Still open.** Phase 2a fixed the grant-revoke two-sided tombstone (by `(table, record, user)`); Phase B added watermark fan-out for `finance_transactions`, but generic `applyChanges` deletes still `recordDeletion(ctx, userId, …)` for the caller only. Tombstone **delivery** for shared rows remains separate from watermark **notification**. | Still deferred, low-risk (sharing deletions of shared resources are uncommon; watermark now notifies grantees to pull) |
 | 5 | SyncEngine post-push `convex_id` update only runs when `$client.runAsync` is available (Phase 2a item 5). | **Still open.** `SyncEngine.ts:380-387` guards on driver capability; on drivers without it the local `convexId` stays a UUID. No phase changed the driver contract. | Moot in practice — every production driver used (expo-sqlite, wa-sqlite) provides `runAsync`; the guard is defensive. Noted as drift risk if a future driver lacks it. |
 | 6 | Finding #12 case 2 — sync-applied writes don't update Convex cycle accumulation (Phase 2b item 1). | **Closed for inserts; update/delete parity still open.** Phase C added the `applyTransactionToCreditCardCycle(ctx, tx, +1)` call on the `finance_transactions` **insert** branch only. Update/delete branches remain raw (see item 7). | Moot for inserts; residual is item 7 |
-| 7 | **Update/delete parity** for Finding #12 cycle accumulation (Phase C item 1, Phase 2b item 1, 07 interactions). Sync `update`/`delete` on a credit account still leaves the server cycle stale; a later legacy diff assumes the original contribution was applied. | **Still open.** The update/delete branches of `applyChanges` are byte-identical to before Phase C (no old-document capture, no `applyTransactionDiffToCycles`). | Still deferred, higher-priority (Phase C made inserts correct, so the update/delete gap is now the *only* remaining hole in the ledger→cycle consistency on the server side; a synced update after a synced insert now produces a wrong diff) |
-| 8 | Server balance and monthly-summary triggers for sync-applied writes (Phase C item 2; Finding #12). Raw sync path does not call `applyTransactionToSummaries` / maintain `finance_account_balances`. | **Still open.** Phase C added only the cycle helper call; account balances and monthly summaries on the Convex side are still not maintained by `applyChanges`. Pulling devices rebuild local balances/summaries (`SyncEngine.ts:454-458`), so the local UI is correct; the Convex replica can drift for server readers. | Still deferred, higher-priority (same reasoning as item 7 — the remaining server-derived-data hole) |
+| 7 | **Update/delete parity** for Finding #12 cycle accumulation (Phase C item 1, Phase 2b item 1, 07 interactions). Sync `update`/`delete` on a credit account still leaves the server cycle stale; a later legacy diff assumes the original contribution was applied. | **Closed (Fix 28).** The `applyChanges` update branch now calls `applyTransactionDiffToCycles(oldTx, newTx)` (reverse-old / apply-new) and the delete branch calls `applyTransactionToCreditCardCycle(oldTx, -1)`, exactly like `updateTransaction`/`deleteTransaction`. Old-doc capture is the pre-patch/pre-delete doc already fetched for ownership; the update's post-patch state is `{...doc, ...cleanPayload(payload)}`. `../fixes/28-server-trigger-parity.md`. | Moot (closed by Fix 28) |
+| 8 | Server balance and monthly-summary triggers for sync-applied writes (Phase C item 2; Finding #12). Raw sync path does not call `applyTransactionToSummaries` / maintain `finance_account_balances`. | **Closed (Fix 28).** `maintainTransactionDerivedData` (a faithful port of the direct-mutation trigger in `convex/finance/functions.ts`) now runs on the sync insert **and** update **and** delete branches: `finance_account_balances` via `movementForAccount` diffs and `finance_monthly_summaries` (+ `loan.totalPaid`/`saving.totalSaved`) via `applyTransactionToSummaries`. Insert now does all three (Phase C was cycle-only). `../fixes/28-server-trigger-parity.md`. | Moot (closed by Fix 28) |
 | 9 | Historical cycle repair for already-stale `finance_recurring` amounts (Phase C item 3). Pre-existing stale cycles are not rebuilt. | **Still open.** Phase C fixes future accepted inserts only; no migration/repair strategy exists. | Still deferred, low-risk (unknown how many stale cycles exist in prod; only affects credit accounts, and local Phase 2b math keeps the originating device correct until a pull overwrites) |
 | 10 | Legacy hard deletes leave no tombstones (Phase 2b item 2, Phase 2c item 3): `deleteRoutine`'s cascade, `unassignDay`, empty-note delete, `applySplit` re-split, workout-log deletes — raw `ctx.db.delete` without `recordDeletion`. | **Still open.** Confirmed unchanged in `convex/workout/routines.ts`, `calendar.ts`, `workoutLogs.ts`, `convex/finance/splits.ts`. Other devices keep stale local child rows. | Still deferred, low-risk (no new producer; only affects legacy direct writes, which are dead UI paths) |
 | 11 | Server-side soft-deletes are not translated into local deletes (Finding #6 blast radius; Phase 2c item 2, Phase 2b item 2). A pulled row with `deletedAt` is silently dropped by Drizzle, never removed. | **Still open.** `fitness_exercises`, `fitness_workouts`, `health_events`, `health_tracker_items` still carry server `deletedAt`; local schema has none. `WorkoutDetailModal`'s `deleteWorkout` is the only reachable soft-delete, and it is orphaned UI (see doc 11). | Still deferred, low-risk (only reachable through legacy/orphaned paths) |
@@ -54,9 +54,9 @@ Classification legend:
 
 | Classification | Count |
 | --- | --- |
-| **Moot / safely closeable** | **17** (items 3, 5, 6-inserts, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 26, 27, 29, 31) |
+| **Moot / safely closeable** | **19** (items 3, 5, 6-inserts, 7, 8, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 26, 27, 29, 31) |
 | **Still deferred, low-risk** | **10** (items 2, 4, 9, 10, 11, 13, 23, 25, 28, 30) |
-| **Still deferred, higher-priority** | **2** (items 7, 8) |
+| **Still deferred, higher-priority** | **0** |
 | **Partially closed** | **1** (item 1 — Strategy 16-A implemented; 16-B/C/D remain future options) |
 | **Needs product decision** | **1** (item 24) |
 
@@ -72,11 +72,16 @@ loan/recurring auto-linking implemented; the update/delete lifecycle — 15-C/
 closed item 21's **update/review** side (15-C). Fix 27
 (`../fixes/27-lifecycle-loan-delete-cascade.md`) closed item 21's **delete**
 side (15-D), reclassifying item 21 **Moot** — **Thread 2 (local lifecycle
-divergence) is fully closed.**
+divergence) is fully closed.** Fix 28
+(`../fixes/28-server-trigger-parity.md`) closed items **7** and **8**
+(server update/delete cycle parity + balance/monthly-summary maintenance for
+sync-applied writes) — **Thread 1 (server derived-data parity) is fully
+closed for go-forward correctness**, leaving only the deliberately-deferred
+item 9 (historical cycle repair).
 
 ### What this means for closing the migration
 
-- **12 of 31 items can be closed as moot** with no work beyond updating this
+- **19 of 31 items can be closed as moot** with no work beyond updating this
   doc — they were superseded by later phases or never had a reachable producer.
   Items 12, 16, 18, 19, 26, 27, 31 are "close the defensive-code note"; 22 is
   done; 5 and 6-inserts are done/incidental; **17 was fixed** (Finding #17 fix —
@@ -84,13 +89,18 @@ divergence) is fully closed.**
   (trackerGoals deletion — `../fixes/15-trackerGoals-deletion.md`). Fix 23 added
   **14 and 15** (Finding #9's truncation limits and full shared-snapshot
   pagination — see `../fixes/23-shared-snapshot-pagination.md`). Fix 27 closed
-  **21** (the loan/recurring **delete** lifecycle — `../fixes/27-lifecycle-loan-delete-cascade.md`),
-  bringing the moot/closeable total to **17 of 31**.
-- **The genuinely open work clusters into two threads plus one item:**
-  1. **Server-side derived-data parity** (items 7, 8, 9): sync update/delete
-     cycle accumulation, server balance/monthly-summary triggers, historical
-     cycle repair. These are the only remaining ledger→derived-data holes after
-     Phase C.
+  **21** (the loan/recurring **delete** lifecycle — `../fixes/27-lifecycle-loan-delete-cascade.md`).
+  **Fix 28 closed 7 and 8** (server trigger parity for sync-applied transaction
+  writes — `../fixes/28-server-trigger-parity.md`), bringing the
+  moot/closeable total to **19 of 31** and **emptying the higher-priority
+  category entirely.**
+- **The genuinely open work is now one thread plus the deferred residuals:**
+  1. ~~**Server-side derived-data parity** (items 7, 8, 9) — **fully closed for
+     go-forward correctness.**~~ Items 7 and 8 landed in
+     `../fixes/28-server-trigger-parity.md` (sync update/delete cycle
+     accumulation, server balance/monthly-summary triggers for sync-applied
+     writes). Item 9 (historical cycle repair for already-stale cycles) is a
+     separate, deliberately-deferred migration/repair task.
   2. **Cross-batch FK mapping + cursor depth** (items 1, 2, 23): the
      same-batch-only limitation is **partially closed** — item 1's Strategy 16-A
      (persistent local `sync_id_map` + enqueue-time resolution) landed in
@@ -110,12 +120,14 @@ divergence) is fully closed.**
 
 The migration is therefore **explicitly and narrowly incomplete**: the sync
 engine's 12 findings are closed, and of the original three deferred threads,
-**Thread 2 (local lifecycle divergence) is now fully closed** by Fixes 25/26/27.
-What remains is Thread 1 (server derived-data parity — doc 14, the final phase),
-Thread 3's residuals (items 2/23 + the optional 16-B/C/D), and the single human
-decision (item 24 old-app versions). **Priority 4 (dead functions) is fully
-executed**: doc 12's safe-to-remove and needs-decision categories were both
-cleared (`../fixes/21-dead-functions-cleanup.md`,
+**Thread 2 (local lifecycle divergence) is fully closed** by Fixes 25/26/27 and
+**Thread 1 (server derived-data parity) is fully closed** by Fix 28 — completing
+the 16 → 15 → 14 sequence. What remains is Thread 3's residuals (items 2/23 +
+the optional 16-B/C/D), the deliberately-deferred historical cycle repair
+(item 9), and the single human decision (item 24 old-app versions). **Priority
+4 (dead functions) is fully executed**: doc 12's safe-to-remove and
+needs-decision categories were both cleared
+(`../fixes/21-dead-functions-cleanup.md`,
 `../fixes/22-needs-decision-cleanup.md`), which also closed item 24's
 old-app-version gate for the dead-function cleanup — the 2-user household
 confirmed both are on the current version.

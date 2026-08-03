@@ -6,7 +6,7 @@ import { action, internalQuery, mutation, type MutationCtx, type QueryCtx } from
 import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "./watermark";
 import { bumpWatermarksForResource } from "../finance/grants";
-import { applyTransactionToCreditCardCycle } from "../finance/cycleAccumulation";
+import { maintainTransactionWrite } from "./transactionMaintenance";
 import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
 import { expandCategoryAncestors, loadSharedFinanceSnapshots } from "../finance/sharedAccess";
 import { collectAllPaginated } from "../shared/paginate";
@@ -279,25 +279,20 @@ export const applyChanges = mutation({
                 payloadKeys: Object.keys(payload as object),
               });
               insertIdMap[recordId] = await ctx.db.insert("finance_transactions", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
-              // Keep the server-side credit-card billing cycle accumulation in
-              // sync for accepted sync inserts (Finding #12 case 2). Reuses the
-              // existing Convex helper with sign +1, passing the actual Convex
-              // transaction ID from insertIdMap and the resolved account ID.
-              // Insert-only: update/delete diff parity is out of scope.
-              await applyTransactionToCreditCardCycle(
-                ctx,
-                {
-                  _id: insertIdMap[recordId] as Id<"finance_transactions">,
-                  accountId: realAccountId as Id<"finance_accounts">,
-                  amount: payload.amount as number,
-                  kind: payload.kind as "income" | "expense" | "transfer" | "initial_balance",
-                  dayKey: payload.dayKey as string,
-                  occurredAt: payload.occurredAt as number,
-                  userId: payload.userId as Id<"users">,
-                  cycleAttributionStatus: payload.cycleAttributionStatus as "unattributed" | undefined,
-                },
-                +1,
+              // Server trigger parity (doc 14): a sync-applied insert must
+              // maintain the same three derived stores the direct
+              // createTransaction does — credit-cycle accumulation (Phase C,
+              // Finding #12 case 2), finance_account_balances, and
+              // finance_monthly_summaries. Re-read the inserted row so the
+              // maintenance runs against the canonical stored doc (resolved
+              // accountId, cleaned payload).
+              const insertedTx = await ctx.db.get(
+                "finance_transactions",
+                insertIdMap[recordId] as Id<"finance_transactions">,
               );
+              if (insertedTx) {
+                await maintainTransactionWrite(ctx, "insert", undefined, insertedTx);
+              }
               await bumpWatermarksForResource(ctx, "account", account._id);
               if (account.userId !== userId) {
                 await bumpWatermark(ctx, account.userId);
@@ -318,11 +313,20 @@ export const applyChanges = mutation({
               ) {
                 affectedAccountIds.add(payload.accountId);
               }
+              const cleaned = cleanPayload(payload as Record<string, unknown>, Date.now());
+              // The post-patch doc is the old doc merged with the (null-stripped)
+              // payload. Server trigger parity (doc 14) needs both old and new
+              // state to compute the reverse-old/apply-new diffs.
+              const newDoc = { ...doc, ...cleaned } as unknown as Doc<"finance_transactions">;
               await ctx.db.patch(
                 "finance_transactions",
                 recordId as Id<"finance_transactions">,
-                cleanPayload(payload as Record<string, unknown>, Date.now()),
+                cleaned,
               );
+              // Server trigger parity (doc 14): reverse the old transaction's
+              // cycle/balance/summary contribution and apply the new one,
+              // matching what updateTransaction + the direct-mutation trigger do.
+              await maintainTransactionWrite(ctx, "update", doc, newDoc);
               for (const accountId of affectedAccountIds) {
                 await bumpWatermarksForResource(ctx, "account", accountId);
                 const affectedAccount = await ctx.db.get(
@@ -347,6 +351,10 @@ export const applyChanges = mutation({
                 "finance_transactions",
                 recordId as Id<"finance_transactions">,
               );
+              // Server trigger parity (doc 14): reverse the deleted
+              // transaction's cycle/balance/summary contribution, matching
+              // what deleteTransaction + the direct-mutation trigger do.
+              await maintainTransactionWrite(ctx, "delete", doc, undefined);
               await bumpWatermarksForResource(ctx, "account", deletedTransactionAccountId);
               const deletedTransactionAccount = await ctx.db.get(
                 "finance_accounts",

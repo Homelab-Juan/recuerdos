@@ -49,6 +49,7 @@ the cleanup pass; only documentation here.
 | Loan/recurring auto-link (15-A/15-B) | [`fixes/25-lifecycle-loan-recurring-autolink.md`](fixes/25-lifecycle-loan-recurring-autolink.md) | `loanRepository.create` rebuilds the full legacy creation side-effect graph (linked recurring, budget rule, seeded rate period, prorated first-installment tx, `startsNextMonth` deferral) via a two-phase push; `recurringRepository.create` auto-links budget rules; shared `resolveOrCreateBudgetRule` helper. Closes doc 15 creation-time divergence. |
 | Loan update/rate-review lifecycle (15-C) | [`fixes/26-lifecycle-loan-update-ratereview.md`](fixes/26-lifecycle-loan-update-ratereview.md) | `loanRepository.update` ports the legacy `updateLoan` engine recompute + `nextReviewDate` recompute + first-installment tx reconciliation + linked-recurring sync; new `loanRepository.applyRateReview` ports the legacy rate-review lifecycle (installment recompute, loan patch, recurring `amount`, notification dismissal); `useRateReviewForm` wires the dead `nextReviewDate` field. Closes doc 15's update/review divergence. 15-D (deleteLoan cascade) remains open. |
 | Loan delete cascade (15-D) | [`fixes/27-lifecycle-loan-delete-cascade.md`](fixes/27-lifecycle-loan-delete-cascade.md) | `loanRepository.deleteLoan` reproduces the full legacy cascade: rate periods, amortization events, and notifications hard-deleted; `finance_transactions.loanId` nullified via the transaction write path (update triggers, never a delete); linked recurring deleted; loan last — all in one deferred push batch, children before parent, with graceful no-ops for every optional piece. New `loanNotificationRepository.delete` + `deferPush` on `recurringRepository.deleteRecurring`. **Closes Thread 15 in full (15-A/15-B/15-C/15-D).** |
+| Server trigger parity (doc 14) | [`fixes/28-server-trigger-parity.md`](fixes/28-server-trigger-parity.md) | `applyChanges`'s `finance_transactions` insert/update/delete branches now maintain the three server-side derived stores exactly like the direct Convex mutations: credit-cycle accumulation (`applyTransactionDiffToCycles` reverse-old/apply-new on update, `-1` on delete), `finance_account_balances` (`movementForAccount` diffs), and `finance_monthly_summaries` (`applyTransactionToSummaries`), via the new `convex/sync/transactionMaintenance.ts`. Insert gains balance/summary (Phase C was cycle-only); update/delete gain all three. Fix 27 `loanId: null` regression guard added. **Closes doc 13 items 7 and 8 — Thread 1 (server derived-data parity) is fully closed, completing the 16 → 15 → 14 sequence.** |
 
 ## Bottom line on remaining work
 
@@ -71,10 +72,14 @@ the cleanup pass; only documentation here.
   [`fixes/22-needs-decision-cleanup.md`](fixes/22-needs-decision-cleanup.md),
   gated on the confirmed 2-user / current-app-version household. Doc 12's
   needs-decision category is now empty.
-- **Deferred debt** (three threads, see
+- **Deferred debt** (see
   [`findings/13-consolidated-debt-status.md`](findings/13-consolidated-debt-status.md)):
   1. **Server derived-data parity** — sync update/delete cycle accumulation,
-     server balance/summary triggers, historical cycle repair.
+     server balance/summary triggers, historical cycle repair. **Fully
+     closed** for go-forward correctness by
+     [`fixes/28-server-trigger-parity.md`](fixes/28-server-trigger-parity.md)
+     (items 7 and 8); historical cycle repair (item 9) remains deliberately
+     deferred as a separate migration/repair task.
   2. **Local lifecycle divergence** — **fully closed.** The **creation-time
      auto-linking** closed in
      [`fixes/25-lifecycle-loan-recurring-autolink.md`](fixes/25-lifecycle-loan-recurring-autolink.md)
@@ -107,4 +112,9 @@ the cleanup pass; only documentation here.
   [`fixes/15-trackerGoals-deletion.md`](fixes/15-trackerGoals-deletion.md)).
 
 The sync engine's 12 audit findings remain fully closed; the migration is now
-explicitly and narrowly incomplete in exactly the areas above.
+explicitly and narrowly incomplete in exactly the areas above. With Fix 28,
+**Thread 1 (server derived-data parity) is fully closed** — the 16 → 15 → 14
+sequence is complete. What remains is Thread 3's residuals (batch ordering and
+the deliberately-deferred server upper-bound cursor), the single human decision
+(old-app-version support), and the deliberately-deferred historical cycle
+repair (doc 13 item 9).

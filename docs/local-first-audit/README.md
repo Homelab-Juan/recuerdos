@@ -16,7 +16,8 @@ first, then dive into the documents below.
 
 - **[`STATUS.md`](STATUS.md)** — the single status document: the 12 audit
   findings, every fix landed with validation counts, and the honest summary of
-  what remains open (three threads + two human decisions).
+  what remains open (Thread 3 residuals + the historical-cycle-repair deferral
+  + one human decision).
 
 ## Findings & investigations
 
@@ -54,6 +55,8 @@ first, then dive into the documents below.
 | [`fixes/24-cross-batch-fk-map.md`](fixes/24-cross-batch-fk-map.md) | Finding #16 Strategy 16-A: persistent `sync_id_map` + enqueue-time FK resolution (prerequisite for docs 15/14). |
 | [`fixes/25-lifecycle-loan-recurring-autolink.md`](fixes/25-lifecycle-loan-recurring-autolink.md) | Finding #15 Strategies 15-A/15-B: creation-time loan/recurring auto-linking lifecycle (linked recurring, budget rule, seeded rate period, first-installment tx). |
 | [`fixes/26-lifecycle-loan-update-ratereview.md`](fixes/26-lifecycle-loan-update-ratereview.md) | Finding #15 Strategy 15-C: `updateLoan`/`applyRateReview` lifecycle ported to the local repositories (engine recompute, linked-recurring sync, first-installment reconciliation, rate-review propagation). |
+| [`fixes/27-lifecycle-loan-delete-cascade.md`](fixes/27-lifecycle-loan-delete-cascade.md) | Finding #15 Strategy 15-D: `deleteLoan` cascade ported to the local repositories (rate periods, amortization events, notifications deleted; transaction `loanId` nullified; recurring deleted; loan last — one push batch). **Closes Thread 2 in full.** |
+| [`fixes/28-server-trigger-parity.md`](fixes/28-server-trigger-parity.md) | Doc 14: `applyChanges`'s `finance_transactions` insert/update/delete branches now maintain credit-cycle accumulation, `finance_account_balances`, and `finance_monthly_summaries` exactly like the direct Convex mutations. **Closes doc 13 items 7 and 8 — Thread 1 (server derived-data parity), the final phase of the 16 → 15 → 14 sequence.** |
 
 ### UI migration (Priority 1 components)
 

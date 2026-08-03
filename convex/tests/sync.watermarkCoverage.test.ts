@@ -389,6 +389,20 @@ describe("watermark coverage", () => {
       expect(payload).toBeDefined();
       const recordId = `coverage-${tableName}-${now}`;
 
+      // Doc 14: an earlier finance_transactions iteration in this loop now
+      // legitimately writes finance_account_balances / finance_monthly_summaries
+      // via the sync-applied insert trigger, so a server-write-only table is no
+      // longer guaranteed globally empty. Capture the pre-push count and assert
+      // THIS rejected push adds nothing to it.
+      const persistedBefore = SERVER_WRITE_ONLY_TABLES.has(tableName)
+        ? await t.run(async (ctx) => {
+            if (tableName === "sync_deletions") {
+              return ctx.db.query("sync_deletions").collect();
+            }
+            return ctx.db.query("finance_monthly_summaries").collect();
+          })
+        : null;
+
       const result = await t
         .withIdentity({ subject: userId })
         .mutation(api.sync.index.applyChanges, {
@@ -409,14 +423,14 @@ describe("watermark coverage", () => {
         // so a client push must be REJECTED — not accepted and never persisted.
         expect(result.rejected).toEqual([recordId]);
         expect(result.accepted).toEqual([]);
-        // Nothing may have been written to the target table.
-        const persisted = await t.run(async (ctx) => {
+        // Nothing may have been written to the target table BY THIS PUSH.
+        const persistedAfter = await t.run(async (ctx) => {
           if (tableName === "sync_deletions") {
             return ctx.db.query("sync_deletions").collect();
           }
           return ctx.db.query("finance_monthly_summaries").collect();
         });
-        expect(persisted).toHaveLength(0);
+        expect(persistedAfter).toHaveLength(persistedBefore!.length);
         // And the watermark must NOT advance for this specific change.
         const after = await getWatermark(t, userId);
         expect(after).toBe(before);
