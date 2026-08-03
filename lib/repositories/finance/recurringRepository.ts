@@ -1,4 +1,4 @@
-import { eq, and, desc, gte, lte, lt, isNotNull, inArray, or } from 'drizzle-orm'
+import { eq, and, desc, gte, lte, lt, ne, isNotNull, inArray, or } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeRecurring, financeTransactions, financeAccounts } from '@/lib/db/schema'
 import { getVisibleAccountIds } from './grantRepository'
@@ -55,7 +55,7 @@ async function list(userId: string): Promise<Array<Recurring & { id: string }>> 
   const rows = await db
     .select()
     .from(financeRecurring)
-    .where(condition)
+    .where(and(condition, ne(financeRecurring.kind, 'billing_cycle')))
     .orderBy(desc(financeRecurring.createdAt))
 
   return rows.map(drizzleRowToRecurring)
