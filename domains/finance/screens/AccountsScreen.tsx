@@ -6,13 +6,14 @@ import { DataCard } from '@/shared/ui/components/DataCard';
 import { SortableList } from '@/shared/ui/components/SortableList';
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
-import { ArrowDownWideNarrow, ArrowUpWideNarrow, GripVertical, Pencil, Share2 } from 'lucide-react-native';
+import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage';
+import { ArrowDownWideNarrow, ArrowUpWideNarrow, GripVertical, Pencil, RefreshCw, Share2 } from 'lucide-react-native';
 import React, { useCallback, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { AccountFormModal, AccountScreenFab, ShareAccountModal } from '../components';
-import { useAccountForm, useFinanceAccountsData } from '../hooks';
+import { useAccountForm, useBillingCycleRepair, useFinanceAccountsData } from '../hooks';
 import type { FinanceAccountType } from '../types/finance.types';
 import { useMmkvOrder } from '../hooks/useMmkvOrder';
 import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
@@ -41,6 +42,8 @@ function AccountRow({
   isDragging,
   onPress,
   onShare,
+  showRepair = false,
+  onRepair,
 }: {
   account: DashboardAccountRow;
   allAccounts: DashboardAccountRow[];
@@ -48,6 +51,8 @@ function AccountRow({
   isDragging?: boolean;
   onPress?: () => void;
   onShare: () => void;
+  showRepair?: boolean;
+  onRepair?: () => void;
 }) {
   const { colors } = useTheme();
   const scale = useSharedValue(1);
@@ -94,8 +99,11 @@ function AccountRow({
         leading={<GripVertical size={18} color={colors.subtext} />}
         onPress={onPress}
         actions={[
-          { icon: <Pencil size={16} />, tone: 'edit', onPress: onPress ?? (() => {}), accessibilityLabel: t('finance.edit_account') },
-          { icon: <Share2 size={16} />, tone: 'neutral', onPress: onShare, accessibilityLabel: t('finance.share_account') },
+          { icon: <Pencil size={16} />, tone: 'edit' as const, onPress: onPress ?? (() => {}), accessibilityLabel: t('finance.edit_account') },
+          ...(showRepair && onRepair
+            ? [{ icon: <RefreshCw size={16} />, tone: 'edit' as const, onPress: onRepair, accessibilityLabel: t('finance.repair_cycle') }]
+            : []),
+          { icon: <Share2 size={16} />, tone: 'neutral' as const, onPress: onShare, accessibilityLabel: t('finance.share_account') },
         ]}
         actionsDirection="row"
         accessibilityLabel={account.name}
@@ -166,6 +174,48 @@ export function AccountsScreen() {
   const closeShareModal = useCallback(() => {
     setShareTarget(null);
   }, []);
+
+  const { needsRepair, repair: repairBillingCycle } = useBillingCycleRepair();
+
+  const runRepair = useCallback(
+    async (account: DashboardAccountRow) => {
+      try {
+        const result = await repairBillingCycle(account.accountId);
+        const resultKey =
+          result.status === 'reconstructed'
+            ? 'finance.repair_cycle_result_reconstructed'
+            : result.status === 'opened'
+              ? 'finance.repair_cycle_result_opened'
+              : result.status === 'reset'
+                ? 'finance.repair_cycle_result_reset'
+                : result.status === 'closed'
+                  ? 'finance.repair_cycle_result_closed'
+                  : result.status === 'pending_payment'
+                    ? 'finance.repair_cycle_result_pending_payment'
+                    : result.status === 'missing_config'
+                      ? 'finance.repair_cycle_result_missing_config'
+                      : 'finance.repair_cycle_result_current';
+        Alert.alert(t('finance.repair_cycle_success_title'), t(resultKey));
+      } catch (err) {
+        Alert.alert(t('finance.repair_cycle_error_title'), resolveErrorMessage(err));
+      }
+    },
+    [repairBillingCycle],
+  );
+
+  const handleRepair = useCallback(
+    (account: DashboardAccountRow) => {
+      Alert.alert(
+        t('finance.repair_cycle_confirm_title'),
+        t('finance.repair_cycle_confirm_body'),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('finance.repair_cycle'), onPress: () => void runRepair(account) },
+        ],
+      );
+    },
+    [runRepair],
+  );
 
   const openEditAccountModal = useCallback((account: DashboardAccountRow) => {
     accountForm.loadForEditing({
@@ -250,6 +300,7 @@ export function AccountsScreen() {
             renderItem={(account, isDragging, index, count) => {
               const isOwned = currentUserId === (account as any).userId;
               const isShared = !isOwned;
+              const showRepair = isOwned && account.type === 'credit' && needsRepair(account.accountId);
               return (
                 <View style={{ paddingVertical: 6 }}>
                   <AccountRow
@@ -262,6 +313,8 @@ export function AccountsScreen() {
                       openEditAccountModal(account);
                     } : undefined}
                     onShare={() => openShareModal(account)}
+                    showRepair={showRepair}
+                    onRepair={showRepair ? () => handleRepair(account) : undefined}
                   />
                 </View>
               );

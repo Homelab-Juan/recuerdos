@@ -435,6 +435,21 @@ const en = {
     // produces a user-facing transaction). The user can rename or
     // delete it like any other category.
     cycle_placeholder_category_name: "Other",
+    // Manual repair action for a credit card's billing cycle. Shown on the
+    // accounts screen when a card has no open cycle (e.g. accounts created
+    // before cycle auto-initialization existed).
+    repair_cycle: "Repair billing cycle",
+    repair_cycle_confirm_title: "Repair this card's billing cycle?",
+    repair_cycle_confirm_body: "This will create the missing billing cycle and record the card's automatic payment in the parent account.",
+    repair_cycle_success_title: "Billing cycle repaired",
+    repair_cycle_result_reconstructed: "The previous cycle was rebuilt and the automatic payment was recorded.",
+    repair_cycle_result_opened: "The current billing cycle has been opened.",
+    repair_cycle_result_current: "The billing cycle is already up to date.",
+    repair_cycle_result_reset: "The overdue cycle cutoff was completed.",
+    repair_cycle_result_closed: "The overdue cycle was closed and the payment was created.",
+    repair_cycle_result_pending_payment: "The previous cycle is still awaiting payment.",
+    repair_cycle_result_missing_config: "This card doesn't have a payment day or reset day configured.",
+    repair_cycle_error_title: "Couldn't repair the billing cycle",
     loans_total_label: "Loans",
     loans_total: "Total",
     loans_total_help: "Sum of the remaining balance of all your active loans.",

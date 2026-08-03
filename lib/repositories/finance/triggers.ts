@@ -54,6 +54,7 @@ export function computeRebuildBalanceDeltas(
     toAccountId?: string
     amount: number
     kind: TransactionKind
+    creditCardPaymentCreditAccountId?: string
   },
   accountType?: string,
 ): BalanceDelta[] {
@@ -61,6 +62,17 @@ export function computeRebuildBalanceDeltas(
   const result: BalanceDelta[] = [{ accountId: transaction.accountId, delta }]
   if (transaction.kind === 'transfer' && transaction.toAccountId) {
     result.push({ accountId: transaction.toAccountId, delta: transaction.amount })
+  }
+  // An auto-generated credit-card payment debits the checking account (the
+  // tx's own delta above) AND credits the card account, reducing its debt.
+  // Mirrors the server-side `adjustCreditAccountBalance` in closePendingCycle,
+  // which finance_account_balances never syncs down — so the rebuild must
+  // derive the credit-side effect from the payment tx itself.
+  if (transaction.creditCardPaymentCreditAccountId) {
+    result.push({
+      accountId: transaction.creditCardPaymentCreditAccountId,
+      delta: transaction.amount,
+    })
   }
   return result
 }
@@ -76,6 +88,12 @@ export function computeBalanceDeltas(
     const result: BalanceDelta[] = [{ accountId: transaction.accountId, delta }]
     if (transaction.toAccountId) {
       result.push({ accountId: transaction.toAccountId, delta: -delta })
+    }
+    if (transaction.creditCardPaymentCreditAccountId) {
+      result.push({
+        accountId: transaction.creditCardPaymentCreditAccountId,
+        delta: transaction.amount,
+      })
     }
     return result
   }
@@ -108,6 +126,18 @@ export function computeBalanceDeltas(
         delta: -newDelta,
       })
     }
+    if (previousTransaction.creditCardPaymentCreditAccountId) {
+      result.push({
+        accountId: previousTransaction.creditCardPaymentCreditAccountId,
+        delta: -previousTransaction.amount,
+      })
+    }
+    if (transaction.creditCardPaymentCreditAccountId) {
+      result.push({
+        accountId: transaction.creditCardPaymentCreditAccountId,
+        delta: transaction.amount,
+      })
+    }
     return result
   }
 
@@ -122,6 +152,12 @@ export function computeBalanceDeltas(
     ]
     if (previousTransaction.toAccountId) {
       result.push({ accountId: previousTransaction.toAccountId, delta })
+    }
+    if (previousTransaction.creditCardPaymentCreditAccountId) {
+      result.push({
+        accountId: previousTransaction.creditCardPaymentCreditAccountId,
+        delta: -previousTransaction.amount,
+      })
     }
     return result
   }
@@ -502,6 +538,7 @@ export async function rebuildFinanceAccountBalances(db: DrizzleDb): Promise<void
       toAccountId: tx.toAccountId ?? undefined,
       amount: tx.amount,
       kind: tx.kind as TransactionKind,
+      creditCardPaymentCreditAccountId: tx.creditCardPaymentCreditAccountId ?? undefined,
     }, acctType)
     for (const { accountId, delta } of deltas) {
       const current = movements.get(accountId) ?? 0

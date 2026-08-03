@@ -7,6 +7,7 @@ import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "./watermark";
 import { bumpWatermarksForResource } from "../finance/grants";
 import { maintainTransactionWrite } from "./transactionMaintenance";
+import { ensureCreditCardCycle } from "../finance/cycleRepair";
 import { listGrantsByOwner, listGrantsForGrantee, type GrantListCache } from "../shared/sharing/grants";
 import {
   expandCategoryAncestors,
@@ -391,6 +392,17 @@ export const applyChanges = mutation({
                 patchedPayload.parentAccountId = realParentAccountId;
               }
               insertIdMap[recordId] = await ctx.db.insert("finance_accounts", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
+              // Root-cause fix for the credit-card reset never firing: account
+              // creation must open the card's first billing cycle so the reset
+              // transition has a row to act on. Idempotent — an existing open
+              // cycle short-circuits inside ensureCreditCardCycle.
+              const insertedAccount = await ctx.db.get(
+                "finance_accounts",
+                insertIdMap[recordId] as Id<"finance_accounts">,
+              );
+              if (insertedAccount && insertedAccount.type === "credit") {
+                await ensureCreditCardCycle(ctx, insertedAccount, "es");
+              }
             } else if (operation === "update") {
               const doc = await ctx.db.get(
                 "finance_accounts",

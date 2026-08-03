@@ -436,6 +436,22 @@ const es = {
     // movimiento visible para el usuario). El usuario puede
     // renombrarla o eliminarla como cualquier otra categoría.
     cycle_placeholder_category_name: "Otros",
+    // Acción manual de reparación del ciclo de facturación de una tarjeta.
+    // Se muestra en la pantalla de cuentas cuando una tarjeta no tiene un
+    // ciclo abierto (por ejemplo, cuentas creadas antes de que el ciclo se
+    // inicializara automáticamente).
+    repair_cycle: "Reparar ciclo",
+    repair_cycle_confirm_title: "¿Reparar ciclo de la tarjeta?",
+    repair_cycle_confirm_body: "Se creará el ciclo de pago que falta y se registrará el pago automático de la tarjeta en la cuenta principal.",
+    repair_cycle_success_title: "Ciclo reparado",
+    repair_cycle_result_reconstructed: "Se ha reconstruido el ciclo anterior y se ha registrado el pago automático.",
+    repair_cycle_result_opened: "Se ha abierto el ciclo de facturación actual.",
+    repair_cycle_result_current: "El ciclo de facturación ya está al día.",
+    repair_cycle_result_reset: "Se ha completado el corte del ciclo vencido.",
+    repair_cycle_result_closed: "Se ha cerrado el ciclo vencido y se ha creado el pago.",
+    repair_cycle_result_pending_payment: "El ciclo anterior sigue pendiente de pago.",
+    repair_cycle_result_missing_config: "La tarjeta no tiene configurados el día de pago o el día de reset.",
+    repair_cycle_error_title: "No se pudo reparar el ciclo",
     loans_total_label: "Préstamos",
     loans_total: "Total",
     loans_total_help: "Suma del saldo pendiente de todos tus préstamos activos.",

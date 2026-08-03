@@ -105,6 +105,50 @@ describe('computeRebuildBalanceDeltas', () => {
   });
 });
 
+describe('credit-card payment balance rule', () => {
+  it('inserting an auto payment debits checking and credits the card', () => {
+    const tx = makeTx({
+      accountId: 'checking' as Transaction['accountId'],
+      creditCardPaymentCreditAccountId: 'card' as Transaction['accountId'],
+      amount: 1514.7,
+    });
+    const deltas = computeBalanceDeltas('insert', tx);
+
+    expect(deltas).toEqual([
+      { accountId: 'checking', delta: -1514.7 },
+      { accountId: 'card', delta: 1514.7 },
+    ]);
+  });
+
+  it('deleting an auto payment reverses both sides', () => {
+    const tx = makeTx({
+      accountId: 'checking' as Transaction['accountId'],
+      creditCardPaymentCreditAccountId: 'card' as Transaction['accountId'],
+      amount: 500,
+    });
+    const deltas = computeBalanceDeltas('delete', tx, tx);
+
+    expect(deltas).toEqual([
+      { accountId: 'checking', delta: 500 },
+      { accountId: 'card', delta: -500 },
+    ]);
+  });
+
+  it('rebuild derives the credit-side effect from the payment tx', () => {
+    const deltas = computeRebuildBalanceDeltas({
+      accountId: 'checking',
+      amount: 1514.7,
+      kind: 'expense',
+      creditCardPaymentCreditAccountId: 'card',
+    }, 'checking');
+
+    expect(deltas).toEqual([
+      { accountId: 'checking', delta: -1514.7 },
+      { accountId: 'card', delta: 1514.7 },
+    ]);
+  });
+});
+
 describe('accumulateDelta', () => {
   it('records transfer inflows and outflows for account movements', () => {
     const target = emptyMonthDelta('user1', '2024-07');

@@ -25,6 +25,7 @@ import type * as finance_cycleAccumulation from "../finance/cycleAccumulation.js
 import type * as finance_cycleClose from "../finance/cycleClose.js";
 import type * as finance_cycleOpen from "../finance/cycleOpen.js";
 import type * as finance_cyclePlaceholderCategory from "../finance/cyclePlaceholderCategory.js";
+import type * as finance_cycleRepair from "../finance/cycleRepair.js";
 import type * as finance_functions from "../finance/functions.js";
 import type * as finance_goalMath from "../finance/goalMath.js";
 import type * as finance_grants from "../finance/grants.js";
@@ -96,6 +97,7 @@ declare const fullApi: ApiFromModules<{
   "finance/cycleClose": typeof finance_cycleClose;
   "finance/cycleOpen": typeof finance_cycleOpen;
   "finance/cyclePlaceholderCategory": typeof finance_cyclePlaceholderCategory;
+  "finance/cycleRepair": typeof finance_cycleRepair;
   "finance/functions": typeof finance_functions;
   "finance/goalMath": typeof finance_goalMath;
   "finance/grants": typeof finance_grants;

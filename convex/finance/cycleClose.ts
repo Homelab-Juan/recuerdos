@@ -138,8 +138,12 @@ import { bumpWatermark } from "../sync/watermark";
  * Returns the new payment tx's _id. The caller is responsible
  * for patching the cycle to "closed" — this helper does not
  * touch the cycle row.
+ *
+ * Exported for the billing-cycle repair path
+ * (convex/finance/cycleRepair.ts) so a reconstructed missed cycle
+ * creates its payment through the exact same contract.
  */
-async function createAutoPaymentTransaction(
+export async function createAutoPaymentTransaction(
   ctx: MutationCtx,
   cycle: Doc<"finance_recurring">,
   creditAccount: Doc<"finance_accounts">,
