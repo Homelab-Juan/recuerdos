@@ -50,6 +50,7 @@ async function drainAllPages(
   t: Ctx,
   userId: Id<"users">,
   batchSize = 100,
+  since = 0,
 ): Promise<PullRow[]> {
   const rows: PullRow[] = [];
   let cursor: string | null = null;
@@ -58,7 +59,7 @@ async function drainAllPages(
   while (hasMore && guard++ < 100) {
     const page: Page = await t.withIdentity({ subject: userId }).query(
       internal.sync.index.getChangesSinceImpl,
-      { since: 0, cursor, batchSize },
+      { since, cursor, batchSize },
     );
     rows.push(...page.results);
     cursor = page.cursor;
@@ -278,5 +279,85 @@ describe("Finding #9 — shared snapshots deliver the FULL dataset (pagination)"
       listGrantsForGrantee(ctx as any, granteeId, "finance"),
     );
     expect(grants.length).toBe(10);
+  });
+
+  it("filters unchanged shared categories while retaining ancestors of changed children", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const since = 10;
+
+    const ids = await t.run(async (ctx) => {
+      const accountId = await ctx.db.insert("finance_accounts", {
+        userId: ownerId,
+        name: "Shared",
+        type: "checking",
+        currency: "EUR",
+        initialBalance: 0,
+        currentBalance: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      const parentId = await ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Parent",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      const changedChildId = await ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Changed child",
+        parentIds: [parentId],
+        createdAt: 1,
+        updatedAt: 20,
+      });
+      const unchangedId = await ctx.db.insert("finance_categories", {
+        userId: ownerId,
+        name: "Unchanged",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.insert("finance_transactions", {
+        userId: ownerId,
+        accountId,
+        amount: 10,
+        kind: "expense",
+        categoryId: changedChildId,
+        occurredAt: 20,
+        dayKey: "2026-01-20",
+        createdAt: 20,
+        updatedAt: 20,
+      });
+      await ctx.db.insert("finance_transactions", {
+        userId: ownerId,
+        accountId,
+        amount: 5,
+        kind: "expense",
+        categoryId: unchangedId,
+        occurredAt: 1,
+        dayKey: "2026-01-01",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.insert("share_grants", {
+        ownerId,
+        granteeId,
+        domain: "finance",
+        resourceType: "account",
+        resourceId: accountId,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      return { parentId, changedChildId, unchangedId };
+    });
+
+    const rows = await drainAllPages(t, granteeId, 100, since);
+    const categoryIds = rows
+      .filter((row) => row.tableName === "finance_categories")
+      .map((row) => row.convexId);
+
+    expect(categoryIds).toContain(ids.changedChildId);
+    expect(categoryIds).toContain(ids.parentId);
+    expect(categoryIds).not.toContain(ids.unchangedId);
   });
 });

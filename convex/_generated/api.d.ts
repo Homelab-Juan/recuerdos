@@ -39,6 +39,7 @@ import type * as finance_recurring from "../finance/recurring.js";
 import type * as finance_savings from "../finance/savings.js";
 import type * as finance_scope from "../finance/scope.js";
 import type * as finance_sharedAccess from "../finance/sharedAccess.js";
+import type * as finance_sharedSnapshotRoot from "../finance/sharedSnapshotRoot.js";
 import type * as finance_splitExpansion from "../finance/splitExpansion.js";
 import type * as finance_splits from "../finance/splits.js";
 import type * as finance_summaryTrigger from "../finance/summaryTrigger.js";
@@ -109,6 +110,7 @@ declare const fullApi: ApiFromModules<{
   "finance/savings": typeof finance_savings;
   "finance/scope": typeof finance_scope;
   "finance/sharedAccess": typeof finance_sharedAccess;
+  "finance/sharedSnapshotRoot": typeof finance_sharedSnapshotRoot;
   "finance/splitExpansion": typeof finance_splitExpansion;
   "finance/splits": typeof finance_splits;
   "finance/summaryTrigger": typeof finance_summaryTrigger;

@@ -7,8 +7,13 @@ import { requireAuth } from "../authHelpers";
 import { bumpWatermark } from "./watermark";
 import { bumpWatermarksForResource } from "../finance/grants";
 import { maintainTransactionWrite } from "./transactionMaintenance";
-import { listGrantsByOwner, listGrantsForGrantee } from "../shared/sharing/grants";
-import { expandCategoryAncestors, loadSharedFinanceSnapshots } from "../finance/sharedAccess";
+import { listGrantsByOwner, listGrantsForGrantee, type GrantListCache } from "../shared/sharing/grants";
+import {
+  expandCategoryAncestors,
+  loadSharedFinanceSnapshots,
+  type SharedFinanceSnapshot,
+  type SharedSnapshotCache,
+} from "../finance/sharedAccess";
 import { collectAllPaginated } from "../shared/paginate";
 import { FINANCE_DOMAIN } from "../finance/access";
 import type { ScopeArgs } from "../finance/scope";
@@ -1714,6 +1719,44 @@ type PullCursor = {
   offset: number;
 };
 
+/**
+ * Invocation-scoped caches shared by every table branch of a single
+ * getChangesSinceImpl call. Created fresh in the handler so nothing leaks
+ * between query invocations or between the owner and grantee sides of a call:
+ * grant lists are cached per (granteeId, domain) / ownerId key, and shared
+ * root snapshots are cached per (ownerId, resourceType, resourceId).
+ */
+type SharedPullCache = {
+  grantCache: GrantListCache;
+  snapshotCache: SharedSnapshotCache;
+  /** Full shared snapshot array for this invocation (null until first load). */
+  snapshots: SharedFinanceSnapshot[] | null;
+};
+
+/**
+ * Load the grantee's complete shared finance snapshots once per invocation
+ * and reuse them for every table branch (via_grants snapshot tables, the
+ * via_loans shared-loan discovery). The per-root `snapshotCache` guarantees
+ * each distinct root is built at most once even on a cache miss.
+ */
+async function loadSharedSnapshotsCached(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  pullCache: SharedPullCache,
+): Promise<SharedFinanceSnapshot[]> {
+  if (!pullCache.snapshots) {
+    pullCache.snapshots = await loadSharedFinanceSnapshots(
+      ctx,
+      userId,
+      { scope: "all" } satisfies ScopeArgs,
+      undefined,
+      pullCache.snapshotCache,
+      pullCache.grantCache,
+    );
+  }
+  return pullCache.snapshots;
+}
+
 function toSyncRow(
   tableName: TableName,
   doc: { _id: string } & Record<string, unknown>,
@@ -1748,6 +1791,7 @@ async function loadUserTableChanges(
   tableName: TableName,
   userId: Id<"users">,
   since: number,
+  pullCache: SharedPullCache,
 ): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
   const strategy = TABLE_SYNC_STRATEGY[tableName];
   const table = TABLE_MAP[tableName];
@@ -1761,7 +1805,7 @@ async function loadUserTableChanges(
   }
 
   if (strategy.kind === "via_grants") {
-    return await loadViaGrantsTableChanges(ctx as QueryCtx, userId, tableName, since);
+    return await loadViaGrantsTableChanges(ctx as QueryCtx, userId, tableName, since, pullCache);
   }
 
   if (strategy.kind === "owner_or_grantee") {
@@ -1796,11 +1840,10 @@ async function loadUserTableChanges(
   // (the same snapshot source sharedAccess.ts uses for the via_grants root
   // tables) — enumerate those loans too so their rate periods / amortization
   // events are pulled. Dedupe by loan _id so each parent is queried once.
-  const scopeArgs: ScopeArgs = { scope: "all" };
-  const sharedSnapshots = await loadSharedFinanceSnapshots(
+  const sharedSnapshots = await loadSharedSnapshotsCached(
     ctx as QueryCtx,
     userId,
-    scopeArgs,
+    pullCache,
   );
   const seenLoanIds = new Set<string>();
   for (const loan of loans) seenLoanIds.add(loan._id);
@@ -1854,9 +1897,10 @@ async function loadViaGrantsTableChanges(
   userId: Id<"users">,
   tableName: TableName,
   since: number,
+  pullCache: SharedPullCache,
 ): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
   const owned = await loadOwnedFinanceRows(ctx, userId, tableName, since);
-  const shared = await loadSharedFinanceEntities(ctx, userId, tableName, since);
+  const shared = await loadSharedFinanceEntities(ctx, userId, tableName, since, pullCache);
   const seen = new Set<string>();
   const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
   for (const row of [...owned, ...shared]) {
@@ -1887,9 +1931,10 @@ async function loadSharedFinanceEntities(
   userId: Id<"users">,
   tableName: TableName,
   since: number,
+  pullCache: SharedPullCache,
 ): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
   if (tableName === "finance_accounts") {
-    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN, pullCache.grantCache);
     const out: Doc<"finance_accounts">[] = [];
     for (const grant of grants) {
       if (grant.resourceType !== "account") continue;
@@ -1904,7 +1949,7 @@ async function loadSharedFinanceEntities(
   const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
 
   if (tableName === "finance_transactions") {
-    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN, pullCache.grantCache);
     const accountIds: Id<"finance_accounts">[] = [];
     for (const grant of grants) {
       if (grant.resourceType !== "account") continue;
@@ -1931,7 +1976,7 @@ async function loadSharedFinanceEntities(
     // by each item's own updatedAt. Parents are gated by updatedAt too: every
     // split-item write also bumps the parent (splits.ts applySplit patches the
     // parent with updatedAt), so no changed item is missed.
-    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN);
+    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN, pullCache.grantCache);
     const accountIds: Id<"finance_accounts">[] = [];
     for (const grant of grants) {
       if (grant.resourceType !== "account") continue;
@@ -1971,13 +2016,38 @@ async function loadSharedFinanceEntities(
     return out;
   }
 
-  const scopeArgs: ScopeArgs = { scope: "all" };
-  const snapshots = await loadSharedFinanceSnapshots(ctx, userId, scopeArgs);
+  const snapshots = await loadSharedSnapshotsCached(ctx, userId, pullCache);
+
+  const filterSharedCategoriesSince = (
+    categories: Doc<"finance_categories">[],
+  ): Doc<"finance_categories">[] => {
+    const changedIds = new Set(
+      categories
+        .filter((category) => category.updatedAt >= since)
+        .map((category) => category._id),
+    );
+    const requiredAncestors = new Set<Id<"finance_categories">>();
+
+    // Keep the parent chain for changed categories. `parentIds` stores the
+    // complete ancestor path, so this also preserves older ancestors needed by
+    // the local category tree.
+    for (const category of categories) {
+      if (!changedIds.has(category._id)) continue;
+      for (const parentId of category.parentIds ?? []) {
+        requiredAncestors.add(parentId);
+      }
+    }
+
+    return categories.filter(
+      (category) =>
+        category.updatedAt >= since || requiredAncestors.has(category._id),
+    );
+  };
 
   switch (tableName) {
     case "finance_categories":
       for (const snapshot of snapshots) {
-        for (const doc of snapshot.categories) {
+        for (const doc of filterSharedCategoriesSince(snapshot.categories)) {
           out.push(doc);
         }
       }
@@ -2034,7 +2104,7 @@ async function loadSharedFinanceEntities(
   //    created by a grantee on the owner's shared account (e.g. a category
   //    used in a transaction) belong to the grantee, not the owner, so they
   //    are missed by both paths. This cascade fills that gap.
-  const ownerGrants = await listGrantsByOwner(ctx, userId);
+  const ownerGrants = await listGrantsByOwner(ctx, userId, pullCache.grantCache);
   const accountGrants = ownerGrants.filter(
     (g) => g.domain === FINANCE_DOMAIN && g.resourceType === "account",
   );
@@ -2140,6 +2210,17 @@ export const getChangesSinceImpl = internalQuery({
 
     if (!userId) return { results, cursor: null, hasMore: false };
 
+    // Invocation-scoped caches for shared data. One instance per query call:
+    // grants and shared-root snapshots are loaded at most once per invocation
+    // and shared by every table branch this call walks. A fresh instance per
+    // call guarantees grant revocations and new grants are always picked up
+    // on the next pull — nothing survives between invocations.
+    const pullCache: SharedPullCache = {
+      grantCache: new Map(),
+      snapshotCache: new Map(),
+      snapshots: null,
+    };
+
     // Cursor v2: { tableIndex, offset } into the user-scoped filtered set.
     // Legacy v1 cursors used { tableIndex, continueCursor: { t, id } }; treat
     // those as a restart of that table (offset 0) so old clients recover.
@@ -2173,6 +2254,7 @@ export const getChangesSinceImpl = internalQuery({
         tableName,
         userId,
         args.since,
+        pullCache,
       );
 
       // Stable order for offset pagination across calls.

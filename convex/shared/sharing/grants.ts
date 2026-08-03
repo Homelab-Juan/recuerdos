@@ -23,31 +23,55 @@ export type ShareResource = {
   resourceId: string;
 };
 
+/**
+ * Invocation-scoped memoization store for grant lists, keyed by
+ * `grantee:<granteeId>:<domain>` or `owner:<ownerId>`. Created fresh inside a
+ * single getChangesSinceImpl call so a grant list is read at most once per
+ * pull invocation and revocations are never served stale across calls.
+ */
+export type GrantListCache = Map<string, Doc<"share_grants">[]>;
+
 /** All grants where `granteeId` receives access within `domain`. */
 export async function listGrantsForGrantee(
   ctx: QueryCtx | MutationCtx,
   granteeId: Id<"users">,
   domain: string,
+  cache?: GrantListCache,
 ): Promise<Doc<"share_grants">[]> {
-  return collectAllPaginated<Doc<"share_grants">>(
+  const key = `grantee:${granteeId}:${domain}`;
+  if (cache) {
+    const hit = cache.get(key);
+    if (hit) return hit;
+  }
+  const grants = await collectAllPaginated<Doc<"share_grants">>(
     ctx,
     "share_grants",
     "by_grantee_domain",
     (q) => q.eq("granteeId", granteeId).eq("domain", domain),
   );
+  if (cache) cache.set(key, grants);
+  return grants;
 }
 
 /** All grants issued by `ownerId` (any grantee, any domain). */
 export async function listGrantsByOwner(
   ctx: QueryCtx | MutationCtx,
   ownerId: Id<"users">,
+  cache?: GrantListCache,
 ): Promise<Doc<"share_grants">[]> {
-  return collectAllPaginated<Doc<"share_grants">>(
+  const key = `owner:${ownerId}`;
+  if (cache) {
+    const hit = cache.get(key);
+    if (hit) return hit;
+  }
+  const grants = await collectAllPaginated<Doc<"share_grants">>(
     ctx,
     "share_grants",
     "by_owner_grantee",
     (q) => q.eq("ownerId", ownerId),
   );
+  if (cache) cache.set(key, grants);
+  return grants;
 }
 
 /** All grants on a specific resource (i.e. every grantee it is shared with). */
