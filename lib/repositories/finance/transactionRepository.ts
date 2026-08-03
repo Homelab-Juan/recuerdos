@@ -148,7 +148,11 @@ async function list(
         .select()
         .from(financeTransactions)
         .where(and(...andConditions.filter(Boolean)))
-        .orderBy(desc(financeTransactions.occurredAt))
+        .orderBy(
+          desc(financeTransactions.dayKey),
+          desc(financeTransactions.transactionTime),
+          desc(financeTransactions.id),
+        )
         .limit(limit)
     })(),
     loadCategoryIdMap(db),
@@ -315,7 +319,11 @@ async function listPage(
     .select()
     .from(financeTransactions)
     .where(txCondition)
-    .orderBy(desc(financeTransactions.occurredAt))
+    .orderBy(
+      desc(financeTransactions.dayKey),
+      desc(financeTransactions.transactionTime),
+      desc(financeTransactions.id),
+    )
     .limit(limit + 1)
     .offset(offset)
 
@@ -372,8 +380,10 @@ async function attachRunningBalances(
     if (account) accountTypeMap.set(acctId, account.type)
   }
 
-  const newestOccurredAt = pageRows[0].occurredAt
-  const newestId = pageRows[0].convexId ?? String(pageRows[0].id)
+  const top = pageRows[0]
+  const topDayKey = top.dayKey
+  const topTime = top.transactionTime ?? ''
+  const topId = top.id
 
   const newerTxCondition = sharedIds && sharedIds.length > 0
     ? or(eq(financeTransactions.userId, userId), inArray(financeTransactions.accountId, sharedIds))
@@ -384,9 +394,33 @@ async function attachRunningBalances(
     .from(financeTransactions)
     .where(and(
       newerTxCondition,
-      sql`occurred_at > ${newestOccurredAt} OR (occurred_at = ${newestOccurredAt} AND (convex_id > ${newestId} OR (convex_id IS NULL AND id > ${pageRows[0].id})))`,
+      // Rows strictly newer than the top of the page in the same
+      // canonical order the UI displays them: dayKey (the user's
+      // transaction date), then transactionTime, then local row id.
+      // occurredAt is the creation instant for manual transactions
+      // (set to Date.now() in the form), so it must NOT drive this
+      // comparison — a transfer dated July 31 but created on Aug 3
+      // would otherwise be treated as newer than the Aug 1/3
+      // expenses it predates, corrupting the running balance.
+      sql`(
+        ${financeTransactions.dayKey} > ${topDayKey}
+        OR (
+          ${financeTransactions.dayKey} = ${topDayKey}
+          AND (
+            COALESCE(${financeTransactions.transactionTime}, '') > ${topTime}
+            OR (
+              COALESCE(${financeTransactions.transactionTime}, '') = ${topTime}
+              AND ${financeTransactions.id} > ${topId}
+            )
+          )
+        )
+      )`,
     ))
-    .orderBy(desc(financeTransactions.occurredAt))
+    .orderBy(
+      desc(financeTransactions.dayKey),
+      desc(financeTransactions.transactionTime),
+      desc(financeTransactions.id),
+    )
 
   for (const row of newerRows) {
     for (const acctId of accountIds) {

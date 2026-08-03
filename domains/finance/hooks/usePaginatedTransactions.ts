@@ -93,8 +93,8 @@ export function usePaginatedTransactions() {
         return true;
       })
       .sort((a, b) => {
-        const byTime = b.occurredAt - a.occurredAt;
-        if (byTime !== 0) return byTime;
+        const byDay = b.dayKey.localeCompare(a.dayKey);
+        if (byDay !== 0) return byDay;
         const ta = a.transactionTime ?? '';
         const tb = b.transactionTime ?? '';
         return tb.localeCompare(ta);
