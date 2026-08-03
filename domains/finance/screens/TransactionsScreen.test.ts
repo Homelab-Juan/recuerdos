@@ -24,4 +24,10 @@ describe('TransactionsScreen: shift cycle boundary write (doc 19, Component 3)',
     expect(source).toContain('shiftCycleBoundary,');
     expect(source).toContain('} = useFinanceTransactions();');
   });
+
+  it('renders boundary dates as standalone timeline sections without transactions', () => {
+    expect(source).toContain('const boundarySections = [...cycleEndDayMap.keys()]');
+    expect(source).toContain("!visibleDayKeys.has(dayKey)");
+    expect(source).toContain('section.data.length > 0');
+  });
 });

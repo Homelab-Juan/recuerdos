@@ -25,6 +25,7 @@ type FilterType = FinanceTransactionFilter;
 type FlatTransaction = FinanceTransactionRowItem & { dayKey: string; label: string };
 type FinanceTransactionSection = {
   title: string;
+  dayKey: string;
   data: FlatTransaction[];
 };
 const SCOPES: readonly ('personal' | 'all')[] = ['personal', 'all'];
@@ -249,12 +250,33 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
         }))
         .filter((group) => group.items.length > 0);
 
-      return filteredGroups.map((group) => ({
+      const transactionSections = filteredGroups.map((group) => ({
         title: group.label,
+        dayKey: group.dayKey,
         data: group.items.map((item) => ({ ...item, dayKey: group.dayKey, label: group.label })),
       }));
+
+      if (transactionSections.length === 0) return [];
+
+      const visibleDayKeys = new Set(transactionSections.map((section) => section.dayKey));
+      const newestDayKey = transactionSections[0]?.dayKey ?? '';
+      const oldestDayKey = transactionSections[transactionSections.length - 1]?.dayKey ?? '';
+      const boundarySections = [...cycleEndDayMap.keys()]
+        .filter((dayKey) =>
+          dayKey >= oldestDayKey &&
+          dayKey <= newestDayKey &&
+          !visibleDayKeys.has(dayKey),
+        )
+        .map((dayKey) => ({ title: '', dayKey, data: [] }));
+
+      // Boundaries are timeline markers, not transaction sections. Keep
+      // them visible even when the cutoff date has no transaction, such as
+      // when a payment is dated on the later payment-execution day.
+      return [...transactionSections, ...boundarySections].sort((a, b) =>
+        b.dayKey.localeCompare(a.dayKey),
+      );
     },
-    [groupedTransactions, filtersState],
+    [cycleEndDayMap, groupedTransactions, filtersState],
   );
 
   useEffect(() => {
@@ -364,8 +386,7 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
 
   const renderSectionHeader = useCallback(
     ({ section }: { section: FinanceTransactionSection }) => {
-      const dayKey = section.data[0]?.dayKey;
-      const boundariesAtDay = dayKey ? cycleEndDayMap.get(dayKey) : undefined;
+      const boundariesAtDay = cycleEndDayMap.get(section.dayKey);
       return (
         <View>
           {boundariesAtDay?.map((b) => (
@@ -376,9 +397,11 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
               isShifting={isShiftingBoundary}
             />
           ))}
-          <Caption color="subtext" style={styles.dayHeader}>
-            {section.title}
-          </Caption>
+          {section.data.length > 0 ? (
+            <Caption color="subtext" style={styles.dayHeader}>
+              {section.title}
+            </Caption>
+          ) : null}
         </View>
       );
     },
