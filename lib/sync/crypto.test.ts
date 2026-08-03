@@ -33,4 +33,22 @@ describe('payloadCrypto', () => {
     const b = await payloadCrypto.encrypt(key, 'same plaintext')
     expect(a).not.toBe(b) // different IVs (and ciphertexts)
   })
+
+  it('roundtrips JSON containing explicit nulls (client-layer null preservation)', async () => {
+    // Fix 27 §3.1 / Fix 28 §4.1: JSON.stringify → encrypt → decrypt → JSON.parse
+    // must preserve `{ field: null }` exactly. The documented residual lives at
+    // the server's cleanPayload, NOT in the client crypto layer.
+    const salt = await generateSaltB64()
+    const key = await payloadCrypto.deriveKey('hunter2', salt)
+    const payload = {
+      id: 'tx-9',
+      loanId: null,
+      name: 'Coffee',
+      nextReviewDate: null,
+      nested: { note: null },
+    }
+    const ct = await payloadCrypto.encrypt(key, JSON.stringify(payload))
+    const pt = await payloadCrypto.decrypt(key, ct)
+    expect(JSON.parse(pt)).toEqual(payload)
+  })
 })

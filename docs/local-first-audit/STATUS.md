@@ -50,6 +50,7 @@ the cleanup pass; only documentation here.
 | Loan update/rate-review lifecycle (15-C) | [`fixes/26-lifecycle-loan-update-ratereview.md`](fixes/26-lifecycle-loan-update-ratereview.md) | `loanRepository.update` ports the legacy `updateLoan` engine recompute + `nextReviewDate` recompute + first-installment tx reconciliation + linked-recurring sync; new `loanRepository.applyRateReview` ports the legacy rate-review lifecycle (installment recompute, loan patch, recurring `amount`, notification dismissal); `useRateReviewForm` wires the dead `nextReviewDate` field. Closes doc 15's update/review divergence. 15-D (deleteLoan cascade) remains open. |
 | Loan delete cascade (15-D) | [`fixes/27-lifecycle-loan-delete-cascade.md`](fixes/27-lifecycle-loan-delete-cascade.md) | `loanRepository.deleteLoan` reproduces the full legacy cascade: rate periods, amortization events, and notifications hard-deleted; `finance_transactions.loanId` nullified via the transaction write path (update triggers, never a delete); linked recurring deleted; loan last — all in one deferred push batch, children before parent, with graceful no-ops for every optional piece. New `loanNotificationRepository.delete` + `deferPush` on `recurringRepository.deleteRecurring`. **Closes Thread 15 in full (15-A/15-B/15-C/15-D).** |
 | Server trigger parity (doc 14) | [`fixes/28-server-trigger-parity.md`](fixes/28-server-trigger-parity.md) | `applyChanges`'s `finance_transactions` insert/update/delete branches now maintain the three server-side derived stores exactly like the direct Convex mutations: credit-cycle accumulation (`applyTransactionDiffToCycles` reverse-old/apply-new on update, `-1` on delete), `finance_account_balances` (`movementForAccount` diffs), and `finance_monthly_summaries` (`applyTransactionToSummaries`), via the new `convex/sync/transactionMaintenance.ts`. Insert gains balance/summary (Phase C was cycle-only); update/delete gain all three. Fix 27 `loanId: null` regression guard added. **Closes doc 13 items 7 and 8 — Thread 1 (server derived-data parity) is fully closed, completing the 16 → 15 → 14 sequence.** |
+| Encryption + pruning verification | [`fixes/29-encryption-pruning-verification.md`](fixes/29-encryption-pruning-verification.md) | **Verification-only closing entry** (not a fix in the 16 → 15 → 14 sequence): confirms the Phase 3 encryption-at-rest + 30-day `sync_queue` pruning layer holds under the post-Fix-24–28 write patterns — deferred multi-row batches (every row encrypted at insert; one `push()` decrypts/sends the whole Fix 27 cascade shape), `{ field: null }` clearing updates (null round-trips the client layer; the loss is precisely server-side `cleanPayload`, as documented), interrupted-batch retry (rows stay encrypted at rest while `pending`, retry reuses identical envelopes), and pruning never touching `sync_id_map`. All checks CONFIRMED-FINE; no bug found. Logs one new low-priority residual: `sync_id_map` is append-only and unbounded (no pruning story) — deferred, out of scope. |
 
 ## Bottom line on remaining work
 
@@ -118,3 +119,20 @@ sequence is complete. What remains is Thread 3's residuals (batch ordering and
 the deliberately-deferred server upper-bound cursor), the single human decision
 (old-app-version support), and the deliberately-deferred historical cycle
 repair (doc 13 item 9).
+
+## Closing verification (Fix 29)
+
+[`fixes/29-encryption-pruning-verification.md`](fixes/29-encryption-pruning-verification.md)
+is the **final, verification-only entry** — deliberately not an opener for more
+work. It re-verified the Phase 3 encryption-at-rest + queue-pruning layer
+against the deferred-batch and null-clearing write patterns introduced by
+Fixes 24–28 and found every check CONFIRMED-FINE: encryption is
+payload-shape-agnostic, `deferPush` defers only the flush (never the
+encryption), a single `push()` handles the 7-row cascade batch, `{ field: null }`
+survives the client round-trip (the loss is precisely the server-side
+`cleanPayload`), interrupted batches stay encrypted at rest and retry the same
+envelopes, and pruning never touches `sync_id_map`. No bug was found. The only
+new item surfaced is a low-priority residual — `sync_id_map` grows
+append-only and unbounded with no pruning story — which is out of scope here and
+needs no follow-up phase. The 16 → 15 → 14 sequence's interaction with the
+encryption/pruning layer is closed.
