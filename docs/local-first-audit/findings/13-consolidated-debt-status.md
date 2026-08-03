@@ -36,7 +36,7 @@ Classification legend:
 | 18 | `health_tracker_items` has no local producer (Phase 2e item 2); the FK remap is defensive. | **Still open.** Confirmed: only read in `lib/repositories/health/trackerRepository.ts:240`; no `enqueueWrite` targets it. No phase created a producer. | Moot (defensive remap correct; no producer reachable) |
 | 19 | `finance_notifications.loanId` — no local insert producer (Phase 2e item 3); remap is defensive. | **Still open.** `loanNotificationRepository` only reads/dismisses; notifications are seeded server-side and pulled. No producer added by B/C. | Moot (defensive remap; no producer reachable) |
 | 20 | `finance_loans.recurringId` / `finance_recurring.loanId` / `finance_recurring.budgetRuleId` — no current same-batch producer (Phase 2e item 4); the local loan lifecycle omits linked recurring (#35). | **Closed for creation (Fix 25).** `loanRepository.create` now produces the linked recurring (enqueued, `loanId` set), patches `loan.recurringId` in a second push once the recurring round-trips, and auto-links/creates the budget rule (`budgetRuleId` set); `recurringRepository.create` auto-links/creates a budget rule when none is supplied. Same-batch ordering holds via the 16-D `deferPush` pattern. Residual: the **update/delete** lifecycle (15-C/15-D) is still open. | Moot for creation-time auto-linking (Fix 25); update/delete FK maintenance remains future work |
-| 21 | Divergent loan / recurring lifecycle logic — local vs Convex duplicate business logic (original audit #35/#36; reconfirmed in 2a/2e). | **Creation + update/review closed; only delete remains.** `loanRepository.create` matches the deleted `createLoan` (linked recurring, `recurringId` patch, budget-rule auto-link, seeded rate period enqueued, prorated first-installment transaction, `startsNextMonth` deferral, `firstInstallmentConsumedAt` semantics — `../fixes/25-lifecycle-loan-recurring-autolink.md`). `loanRepository.update` now matches the deleted `updateLoan` (exact engine-affecting guard, engine recompute, `nextReviewDate` recompute, first-installment tx reconciliation, `accountId`/`categoryId` propagation to the linked recurring, recurring `amount`/`dayOfMonth` sync); new `loanRepository.applyRateReview` matches the deleted `applyRateReview` (installment recompute, loan patch, recurring `amount`, `loan_rate_review` notification dismissal); `useRateReviewForm` wires the dead `nextReviewDate` field (`../fixes/26-lifecycle-loan-update-ratereview.md`). `recurringRepository.create` auto-links budget rules. **Doc 21's** `BudgetSwitcher`/`syncWithRecurrings` port (fixes/20) remains. **Open residual:** 15-D (`deleteLoan` cascade) is NOT started. | Still deferred, higher-priority (the **create** and **update/review** sides of #35/#36 are closed by Fixes 25/26; only the loan/recurring **delete** side — 15-D — remains) |
+| 21 | Divergent loan / recurring lifecycle logic — local vs Convex duplicate business logic (original audit #35/#36; reconfirmed in 2a/2e). | **Fully closed (Fix 27).** `loanRepository.create` matches the deleted `createLoan` (linked recurring, `recurringId` patch, budget-rule auto-link, seeded rate period enqueued, prorated first-installment transaction, `startsNextMonth` deferral, `firstInstallmentConsumedAt` semantics — `../fixes/25-lifecycle-loan-recurring-autolink.md`). `loanRepository.update` matches the deleted `updateLoan` (exact engine-affecting guard, engine recompute, `nextReviewDate` recompute, first-installment tx reconciliation, `accountId`/`categoryId` propagation to the linked recurring, recurring `amount`/`dayOfMonth` sync); `loanRepository.applyRateReview` matches the deleted `applyRateReview` (installment recompute, loan patch, recurring `amount`, `loan_rate_review` notification dismissal); `useRateReviewForm` wires the dead `nextReviewDate` field (`../fixes/26-lifecycle-loan-update-ratereview.md`). `recurringRepository.create` auto-links budget rules. **`loanRepository.deleteLoan` now matches the deleted `deleteLoan`** (rate periods, amortization events, and notifications deleted; `finance_transactions.loanId` nullified via the transaction write path — never a delete; linked recurring deleted; loan last — one deferred push batch, children before parent, graceful no-ops for every optional piece — `../fixes/27-lifecycle-loan-delete-cascade.md`). **Thread 2 (local lifecycle divergence) is fully closed: create + update/review + delete all done.** Doc 21's `BudgetSwitcher`/`syncWithRecurrings` port (fixes/20) remains. | Moot (fully closed by Fixes 25/26/27 — the create, update/review, and delete sides of #35/#36 are all ported) |
 | 22 | Divergent transaction lifecycle — credit-cycle accumulation (original audit #37). | **Closed for the local path.** Phase 2b wired `applyTransactionToCreditCardCycle` into local `applyTransactionTriggers` (insert/update/delete, verified at `transactionRepository.ts:186,222,252`); Phase C closed the sync-insert server path. Residual = item 7 (sync update/delete) and item 8 (server balance/summary), not the local write path. | Moot (local side done; residuals tracked as 7/8) |
 | 23 | Strategy 7-A / server upper-bound cursor (Phase A item 1; 07 investigation). Deliberately deferred; `300_000` client overlap + empty-page retry is the only mitigation. | **Still open and still deliberately deferred.** No server sequence, no upper-bound field, no snapshot timestamp. `PULL_OVERLAP_MS = 300_000` (`SyncEngine.ts:70`) plus the same-cursor empty-page retry remain the only defenses. No phase added 7-A. | Still deferred, low-risk (documented residual: multi-page pulls have no single snapshot bound; a >5-min clock-jump/outage can still skip a row) |
 | 24 | Old app versions still use the unsafe pre-Phase-A cursor behavior (Phase A item 4). | **Still open.** Server cannot force overlap/retry on old clients; a mixed-version deployment is safe only because the protocol is unchanged. Field presence cannot be determined from this repo (same evidence gap as doc 12). | Needs product decision (whether to keep supporting old clients; gated on field inventory) |
@@ -54,10 +54,10 @@ Classification legend:
 
 | Classification | Count |
 | --- | --- |
-| **Moot / safely closeable** | **16** (items 3, 5, 6-inserts, 12, 14, 15, 16, 17, 18, 19, 20, 22, 26, 27, 29, 31) |
+| **Moot / safely closeable** | **17** (items 3, 5, 6-inserts, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 26, 27, 29, 31) |
 | **Still deferred, low-risk** | **10** (items 2, 4, 9, 10, 11, 13, 23, 25, 28, 30) |
 | **Still deferred, higher-priority** | **2** (items 7, 8) |
-| **Partially closed** | **2** (item 1 — Strategy 16-A implemented; 16-B/C/D remain future options; item 21 — create + update/review lifecycle implemented, only delete 15-D remains) |
+| **Partially closed** | **1** (item 1 — Strategy 16-A implemented; 16-B/C/D remain future options) |
 | **Needs product decision** | **1** (item 24) |
 
 Total items: **31** de-duplicated (some entries carry sub-items; counts reflect the
@@ -69,8 +69,10 @@ was reclassified **Partially closed** by `../fixes/24-cross-batch-fk-map.md`
 closed** by `../fixes/25-lifecycle-loan-recurring-autolink.md` (creation-time
 loan/recurring auto-linking implemented; the update/delete lifecycle — 15-C/
 15-D — remained). Fix 26 (`../fixes/26-lifecycle-loan-update-ratereview.md`)
-closed item 21's **update/review** side (15-C) — only the **delete** side
-(15-D) remains.
+closed item 21's **update/review** side (15-C). Fix 27
+(`../fixes/27-lifecycle-loan-delete-cascade.md`) closed item 21's **delete**
+side (15-D), reclassifying item 21 **Moot** — **Thread 2 (local lifecycle
+divergence) is fully closed.**
 
 ### What this means for closing the migration
 
@@ -81,36 +83,37 @@ closed item 21's **update/review** side (15-C) — only the **delete** side
   `routineRepository.create()` now enqueues its exercises); **29 was closed**
   (trackerGoals deletion — `../fixes/15-trackerGoals-deletion.md`). Fix 23 added
   **14 and 15** (Finding #9's truncation limits and full shared-snapshot
-  pagination — see `../fixes/23-shared-snapshot-pagination.md`), bringing the
-  moot/closeable total to **14 of 31**.
-- **The genuinely open work clusters into three threads:**
+  pagination — see `../fixes/23-shared-snapshot-pagination.md`). Fix 27 closed
+  **21** (the loan/recurring **delete** lifecycle — `../fixes/27-lifecycle-loan-delete-cascade.md`),
+  bringing the moot/closeable total to **17 of 31**.
+- **The genuinely open work clusters into two threads plus one item:**
   1. **Server-side derived-data parity** (items 7, 8, 9): sync update/delete
      cycle accumulation, server balance/monthly-summary triggers, historical
      cycle repair. These are the only remaining ledger→derived-data holes after
      Phase C.
-  2. **Local lifecycle divergence** (items 3, 20, 21): the **creation-time**
-     side is **closed** — items 3, 20 and the create half of 21 landed in
-     `../fixes/25-lifecycle-loan-recurring-autolink.md` (linked recurring,
-     budget rule, seeded rate period, prorated first-installment tx,
-     `startsNextMonth`). The **update/review side (15-C)** is **closed** in
-     `../fixes/26-lifecycle-loan-update-ratereview.md` (engine recompute,
-     linked-recurring sync, first-installment reconciliation, rate-review
-     propagation). Only the **delete lifecycle (15-D)** remains open.
-     `routineRepository.create` is already fixed (item 17 closed).
-  3. **Cross-batch FK mapping + cursor depth** (items 1, 2, 23): the
+  2. **Cross-batch FK mapping + cursor depth** (items 1, 2, 23): the
      same-batch-only limitation is **partially closed** — item 1's Strategy 16-A
      (persistent local `sync_id_map` + enqueue-time resolution) landed in
      `../fixes/24-cross-batch-fk-map.md`; 16-B/C/D remain future options. Items 2
      (batch ordering) and 23 (server upper-bound cursor) stay as the deliberately
      deferred "known architectural limits."
+  3. ~~**Local lifecycle divergence** (items 3, 20, 21) — **fully closed.**~~
+     The creation-time side (items 3, 20, and the create half of 21) landed in
+     `../fixes/25-lifecycle-loan-recurring-autolink.md`, the update/review side
+     (15-C) in `../fixes/26-lifecycle-loan-update-ratereview.md`, and the
+     **delete side (15-D)** in
+     `../fixes/27-lifecycle-loan-delete-cascade.md`. **Thread 2 is closed in
+     full — 15-A through 15-D are all implemented.**
 - **One item needs a human decision** (24 old-app
   versions) before it can be closed. The truncation-limits decision
   (items 14/15) is now moot — resolved by Fix 23.
 
 The migration is therefore **explicitly and narrowly incomplete**: the sync
-engine's 12 findings are closed, but these three threads (plus the untouched
-Priority 1 items documented in `11-ui-migration-investigation.md`) remain as
-the honest statement of what's left. **Priority 4 (dead functions) is fully
+engine's 12 findings are closed, and of the original three deferred threads,
+**Thread 2 (local lifecycle divergence) is now fully closed** by Fixes 25/26/27.
+What remains is Thread 1 (server derived-data parity — doc 14, the final phase),
+Thread 3's residuals (items 2/23 + the optional 16-B/C/D), and the single human
+decision (item 24 old-app versions). **Priority 4 (dead functions) is fully
 executed**: doc 12's safe-to-remove and needs-decision categories were both
 cleared (`../fixes/21-dead-functions-cleanup.md`,
 `../fixes/22-needs-decision-cleanup.md`), which also closed item 24's

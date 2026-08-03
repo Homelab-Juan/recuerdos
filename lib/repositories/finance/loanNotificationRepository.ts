@@ -82,8 +82,42 @@ async function dismiss(
   }
 }
 
+async function deleteNotification(
+  notificationId: string,
+  opts?: { deferPush?: boolean },
+): Promise<WriteResult<LoanNotification>> {
+  const db = await getDb()
+
+  const existing = await db
+    .select()
+    .from(financeNotifications)
+    .where(eq(financeNotifications.convexId, notificationId))
+    .get()
+
+  if (!existing) {
+    throw new Error(`Notification not found: ${notificationId}`)
+  }
+
+  const previous = drizzleRowToNotification(existing)
+
+  await db
+    .delete(financeNotifications)
+    .where(eq(financeNotifications.convexId, notificationId))
+
+  await enqueueWrite({
+    operation: 'delete',
+    tableName: 'finance_notifications',
+    recordId: existing.convexId ?? existing.id,
+    payload: { id: existing.convexId ?? existing.id },
+    ...(opts?.deferPush ? { deferPush: true } : {}),
+  })
+
+  return { data: previous, queued: true }
+}
+
 export const loanNotificationRepository = {
   listNotifications,
   listByLoan,
   dismiss,
+  delete: deleteNotification,
 }

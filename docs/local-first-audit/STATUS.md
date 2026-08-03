@@ -48,6 +48,7 @@ the cleanup pass; only documentation here.
 | Cross-batch FK map (16-A) | [`fixes/24-cross-batch-fk-map.md`](fixes/24-cross-batch-fk-map.md) | Persistent local `sync_id_map` written for every accepted insert + enqueue-time FK resolution in every child repository (fitness/health text-PK and finance). Closes the loud-rejection, silent-corruption, and never-resolvable-UUID cross-batch failure modes from Finding #16. |
 | Loan/recurring auto-link (15-A/15-B) | [`fixes/25-lifecycle-loan-recurring-autolink.md`](fixes/25-lifecycle-loan-recurring-autolink.md) | `loanRepository.create` rebuilds the full legacy creation side-effect graph (linked recurring, budget rule, seeded rate period, prorated first-installment tx, `startsNextMonth` deferral) via a two-phase push; `recurringRepository.create` auto-links budget rules; shared `resolveOrCreateBudgetRule` helper. Closes doc 15 creation-time divergence. |
 | Loan update/rate-review lifecycle (15-C) | [`fixes/26-lifecycle-loan-update-ratereview.md`](fixes/26-lifecycle-loan-update-ratereview.md) | `loanRepository.update` ports the legacy `updateLoan` engine recompute + `nextReviewDate` recompute + first-installment tx reconciliation + linked-recurring sync; new `loanRepository.applyRateReview` ports the legacy rate-review lifecycle (installment recompute, loan patch, recurring `amount`, notification dismissal); `useRateReviewForm` wires the dead `nextReviewDate` field. Closes doc 15's update/review divergence. 15-D (deleteLoan cascade) remains open. |
+| Loan delete cascade (15-D) | [`fixes/27-lifecycle-loan-delete-cascade.md`](fixes/27-lifecycle-loan-delete-cascade.md) | `loanRepository.deleteLoan` reproduces the full legacy cascade: rate periods, amortization events, and notifications hard-deleted; `finance_transactions.loanId` nullified via the transaction write path (update triggers, never a delete); linked recurring deleted; loan last — all in one deferred push batch, children before parent, with graceful no-ops for every optional piece. New `loanNotificationRepository.delete` + `deferPush` on `recurringRepository.deleteRecurring`. **Closes Thread 15 in full (15-A/15-B/15-C/15-D).** |
 
 ## Bottom line on remaining work
 
@@ -74,15 +75,20 @@ the cleanup pass; only documentation here.
   [`findings/13-consolidated-debt-status.md`](findings/13-consolidated-debt-status.md)):
   1. **Server derived-data parity** — sync update/delete cycle accumulation,
      server balance/summary triggers, historical cycle repair.
-  2. **Local lifecycle divergence** — **creation-time auto-linking closed** in
+  2. **Local lifecycle divergence** — **fully closed.** The **creation-time
+     auto-linking** closed in
      [`fixes/25-lifecycle-loan-recurring-autolink.md`](fixes/25-lifecycle-loan-recurring-autolink.md)
      (loan → recurring → budget-rule → rate-period → first-installment-tx
-     graph, `startsNextMonth`, `firstInstallmentConsumedAt`) and the
-     **update/rate-review lifecycle closed** in
+     graph, `startsNextMonth`, `firstInstallmentConsumedAt`), the
+     **update/rate-review lifecycle** closed in
      [`fixes/26-lifecycle-loan-update-ratereview.md`](fixes/26-lifecycle-loan-update-ratereview.md)
      (engine recompute + linked-recurring sync + first-installment
-     reconciliation + rate-review propagation). The **delete lifecycle remains
-     open**: 15-D (deleteLoan cascade) is NOT started.
+     reconciliation + rate-review propagation), and the **delete lifecycle**
+     closed in
+     [`fixes/27-lifecycle-loan-delete-cascade.md`](fixes/27-lifecycle-loan-delete-cascade.md)
+     (rate periods/amortization events/notifications deleted, transaction
+     `loanId` nullified, linked recurring deleted, loan last — one push batch).
+     Thread 15 (15-A through 15-D) is fully implemented.
   3. **Cross-batch FK map + server upper-bound cursor** — **item 1 partially
      closed**: the persistent client-UUID→`_id` map (Strategy 16-A) landed in
      [`fixes/24-cross-batch-fk-map.md`](fixes/24-cross-batch-fk-map.md), which is

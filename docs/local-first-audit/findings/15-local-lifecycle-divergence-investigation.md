@@ -149,6 +149,15 @@ Deletes only the `finance_loans` row and enqueues the delete. The linked
 recurring, rate periods, amortization events, notifications, and
 `finance_transactions.loanId` references are left dangling locally.
 
+> **Resolved (Strategy 15-D, [Fix 27](../fixes/27-lifecycle-loan-delete-cascade.md)).**
+> `loanRepository.deleteLoan` now reproduces the full legacy cascade: rate
+> periods, amortization events, and notifications are hard-deleted; related
+> `finance_transactions.loanId` is nullified via the transaction write path
+> (an update — triggers fire, the transactions are never deleted); the linked
+> recurring is deleted when `loan.recurringId` is set; then the loan — all in
+> one deferred push batch, children before parent, with graceful no-ops for
+> every optional piece.
+
 ## 5. Legacy vs local — applyRateReview / addRatePeriod
 
 ### 5.1 Legacy `applyRateReview` (9586728~1:1473-1556)
@@ -210,14 +219,17 @@ Self-healing / masked cases:
 
 ## 7. Candidate fix strategies
 
-> **Implementation status (updated after Fix 26):** Strategies **15-A and 15-B
-> are IMPLEMENTED** in [`../fixes/25-lifecycle-loan-recurring-autolink.md`](../fixes/25-lifecycle-loan-recurring-autolink.md).
-> Strategy **15-C is IMPLEMENTED** in [`../fixes/26-lifecycle-loan-update-ratereview.md`](../fixes/26-lifecycle-loan-update-ratereview.md).
-> Strategy **15-D is NOT started** (future phase); 15-E's contract
-> guard landed for the creation path as the
-> `lib/repositories/finance/loanLifecycle.test.ts` suite (8 tests), and the
-> update/review path is guarded by the new `loanLifecycleUpdate.test.ts`
-> suite (11 tests, Fix 26).
+> **Implementation status (updated after Fix 27):** Strategies **15-A, 15-B,
+> 15-C, and 15-D are all IMPLEMENTED** — 15-A/15-B in
+> [`../fixes/25-lifecycle-loan-recurring-autolink.md`](../fixes/25-lifecycle-loan-recurring-autolink.md),
+> 15-C in
+> [`../fixes/26-lifecycle-loan-update-ratereview.md`](../fixes/26-lifecycle-loan-update-ratereview.md),
+> and 15-D in
+> [`../fixes/27-lifecycle-loan-delete-cascade.md`](../fixes/27-lifecycle-loan-delete-cascade.md).
+> **Thread 15 is fully closed.** 15-E's contract guard landed for the creation
+> path as the `lib/repositories/finance/loanLifecycle.test.ts` suite (8 tests),
+> the update/review path as `loanLifecycleUpdate.test.ts` (11 tests, Fix 26),
+> and the delete path as `loanLifecycleDelete.test.ts` (4 tests, Fix 27).
 
 ### Strategy 15-A — Rebuild createLoan's full lifecycle in `loanRepository.create`
 
@@ -294,7 +306,18 @@ the linked recurring (and its own links), rate periods, amortization events, and
 notifications locally, enqueueing each delete — before the loan delete, so
 Thread 16 ordering holds (deletes of children first, parent last).
 
-- ⏳ **Not started** — deferred to a future phase.
+- ✅ **Implemented** (Fix 27): `loanRepository.deleteLoan` now reproduces the
+  full legacy cascade (rate periods, amortization events, and notifications
+  hard-deleted; `finance_transactions.loanId` nullified via the transaction
+  write path so triggers fire for an update, never a delete; the linked
+  recurring deleted when `recurringId` is set; the loan deleted last). All
+  writes land in **one deferred push batch** (Fix 24/25/26 pattern), children
+  before parent so a truncated push never leaves orphaned children server-side.
+  Every optional piece (no recurring / no rate periods / no amortization events
+  / no notifications / no linked transactions) no-ops gracefully. Contract
+  suite: `lib/repositories/finance/loanLifecycleDelete.test.ts` (4 tests, 4/4
+  fail before / pass after). The child lookup also matches the seed rate
+  period's original client UUID via `sync_id_map` (see Fix 27 §2.1).
 
 ### Strategy 15-E — Guard with a contract test
 
@@ -308,9 +331,11 @@ budget-rule-link helper and both fix "entity created but nothing else
 happens"), then 15-C (payments), then 15-D (cleanup). 15-E as the guard.
 
 **Current status:** 15-A + 15-B **done** (Fix 25); 15-C **done** (Fix 26);
-15-E's creation-path guard done as `loanLifecycle.test.ts` and the update/
-review-path guard as `loanLifecycleUpdate.test.ts`. 15-D remains as the next
-deferred phase.
+15-D **done** (Fix 27); 15-E's contract guard done for all three paths
+(`loanLifecycle.test.ts` = creation, `loanLifecycleUpdate.test.ts` =
+update/review, `loanLifecycleDelete.test.ts` = delete). **Thread 15 is fully
+closed** — only doc 14 (server derived-data parity) remains as the final,
+separate phase.
 
 ## 8. Risk if left unfixed
 
@@ -322,7 +347,8 @@ deferred phase.
 - Deleting a loan leaves orphaned finance rows and dangling
   `finance_transactions.loanId` that sync as-is, corrupting cross-device state
   and feeding Thread 16's FK issues (an amortization event referencing a deleted
-  loan, etc.).
+  loan, etc.). *(Resolved by Fix 27 — the delete cascade now cleans all of these
+  locally and pushes them in one batch.)*
 
 ## 9. Interactions
 

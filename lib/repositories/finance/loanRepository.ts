@@ -7,10 +7,11 @@ import {
   financeNotifications,
   financeRecurring,
   financeTransactions,
+  syncIdMap,
 } from '@/lib/db/schema'
 import { getVisibleAccountIds } from './grantRepository'
 import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification, Transaction } from '@/lib/types/finance'
-import type { LoanId, LoanRatePeriodId, LoanAmortizationEventId, AccountId, CategoryId, BudgetRuleId } from '@/lib/types/branded'
+import type { LoanId, LoanRatePeriodId, LoanAmortizationEventId, AccountId, CategoryId, BudgetRuleId, RecurringId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
@@ -730,6 +731,48 @@ async function update(
   return { data: updated, queued: true }
 }
 
+// Collect every id a child row may use to reference this loan. After the loan
+// round-trips, its local convex_id is rewritten to the real Convex `_id`, but
+// rows created before that round-trip (notably the seed `origin="agreed"`
+// rate period in `create`) still hold the loan's original client UUID in
+// their `loanId` column until the first pull corrects them. The durable
+// client-UUID → `_id` mapping in `sync_id_map` (Strategy 16-A) lets us recover
+// that original UUID, so the cascade matches children regardless of the FK's
+// current value (real id, client UUID, or not-yet-pushed local row).
+async function resolveLoanIdCandidates(db: any, loanId: string): Promise<string[]> {
+  const candidates = [loanId]
+  try {
+    const mapRow = await db
+      .select()
+      .from(syncIdMap)
+      .where(
+        and(
+          eq(syncIdMap.tableName, 'finance_loans'),
+          eq(syncIdMap.convexId, loanId),
+        ),
+      )
+      .get()
+    if (mapRow?.clientUuid && mapRow.clientUuid !== loanId) {
+      candidates.push(mapRow.clientUuid)
+    }
+  } catch {
+    // Non-fatal: fall back to the current loan id only (the `by_loanId`
+    // equivalent the legacy mutation used).
+  }
+  return candidates
+}
+
+// Full cascade port of the deleted legacy `deleteLoan`
+// (git 9586728~1:1086-1140): rate periods, amortization events, and
+// notifications are hard-deleted; `finance_transactions.loanId` is nullified
+// (the transactions themselves survive as ordinary transactions); the linked
+// recurring is deleted; then the loan. Every step goes through the local write
+// paths so triggers fire, and every enqueue is deferred so the WHOLE cascade
+// lands in one push batch (Fix 24/25/26 pattern) — children deleted before the
+// parent so Thread 16's cross-batch FK ordering holds if the batch is
+// interrupted. Each optional step (no recurring, no rate periods, no
+// amortization events, no notifications, no linked transactions) no-ops
+// gracefully.
 async function deleteLoan(id: string): Promise<WriteResult<Loan>> {
   const db = await getDb()
 
@@ -744,17 +787,113 @@ async function deleteLoan(id: string): Promise<WriteResult<Loan>> {
   }
 
   const previous = drizzleRowToLoan(existing)
+  const loanId = existing.convexId ?? String(existing.id)
+  const loanIdCandidates = await resolveLoanIdCandidates(db, loanId)
 
+  // 1. Delete every rate period for the loan (legacy `by_loanId`).
+  const ratePeriods = await db
+    .select()
+    .from(financeLoanRatePeriods)
+    .where(inArray(financeLoanRatePeriods.loanId, loanIdCandidates))
+    .all()
+  for (const rp of ratePeriods) {
+    await db
+      .delete(financeLoanRatePeriods)
+      .where(eq(financeLoanRatePeriods.convexId, rp.convexId ?? rp.id))
+    await enqueueWrite({
+      operation: 'delete',
+      tableName: 'finance_loan_rate_periods',
+      recordId: rp.convexId ?? rp.id,
+      payload: { id: rp.convexId ?? rp.id },
+      deferPush: true,
+    })
+  }
+
+  // 2. Delete every amortization event for the loan (legacy `by_loanId`).
+  const amortizationEvents = await db
+    .select()
+    .from(financeLoanAmortizationEvents)
+    .where(inArray(financeLoanAmortizationEvents.loanId, loanIdCandidates))
+    .all()
+  for (const ae of amortizationEvents) {
+    await db
+      .delete(financeLoanAmortizationEvents)
+      .where(eq(financeLoanAmortizationEvents.convexId, ae.convexId ?? ae.id))
+    await enqueueWrite({
+      operation: 'delete',
+      tableName: 'finance_loan_amortization_events',
+      recordId: ae.convexId ?? ae.id,
+      payload: { id: ae.convexId ?? ae.id },
+      deferPush: true,
+    })
+  }
+
+  // 3. Delete every notification referencing the loan (legacy
+  //    `by_userId_loanId_dayKey`), scoped to the loan's owner.
+  const notifications = await db
+    .select()
+    .from(financeNotifications)
+    .where(
+      and(
+        eq(financeNotifications.userId, previous.userId),
+        inArray(financeNotifications.loanId, loanIdCandidates),
+      ),
+    )
+    .all()
+  for (const n of notifications) {
+    await loanNotificationRepository.delete(n.convexId ?? n.id, { deferPush: true })
+  }
+
+  // 4. Nullify `loanId` on related transactions — the transactions themselves
+  //    survive as ordinary transactions (legacy nullified, never deleted).
+  //    Goes through the transaction write path so local triggers still fire for
+  //    an UPDATE (amount/kind/account unchanged → balance and credit-cycle
+  //    deltas are zero), never a delete.
+  const loanTransactions = await db
+    .select()
+    .from(financeTransactions)
+    .where(inArray(financeTransactions.loanId, loanIdCandidates))
+    .all()
+  for (const tx of loanTransactions) {
+    await transactionRepository.update(
+      tx.convexId ?? String(tx.id),
+      { loanId: null } as unknown as Partial<Omit<Transaction, 'createdAt' | 'updatedAt'>>,
+      { deferPush: true },
+    )
+  }
+
+  // 5. Delete the linked recurring when the loan has one (legacy
+  //    `if (loan.recurringId)`). Graceful no-op when the row is missing
+  //    (pre-Fix-25 data whose recurringId points at an unsynced/absent row).
+  if (previous.recurringId) {
+    const recurring = await db
+      .select()
+      .from(financeRecurring)
+      .where(eq(financeRecurring.convexId, previous.recurringId))
+      .get()
+    if (recurring) {
+      await recurringRepository.deleteRecurring(
+        previous.recurringId as RecurringId,
+        { deferPush: true },
+      )
+    }
+  }
+
+  // 6. Delete the loan itself (existing behavior), deferred into the same batch.
   await db
     .delete(financeLoans)
-    .where(eq(financeLoans.convexId, id))
+    .where(eq(financeLoans.convexId, loanId))
 
   await enqueueWrite({
     operation: 'delete',
     tableName: 'finance_loans',
-    recordId: existing.convexId ?? String(existing.id),
-    payload: { id: existing.convexId ?? String(existing.id) },
+    recordId: loanId,
+    payload: { id: loanId },
+    deferPush: true,
   })
+
+  // 7. Flush the whole cascade in one push batch.
+  await getSyncEngine()?.push()
 
   return { data: previous, queued: true }
 }

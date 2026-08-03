@@ -252,7 +252,10 @@ async function update(
   return { data: updated, queued: true }
 }
 
-async function deleteRecurring(id: RecurringId): Promise<WriteResult<Recurring>> {
+async function deleteRecurring(
+  id: RecurringId,
+  opts?: { deferPush?: boolean },
+): Promise<WriteResult<Recurring>> {
   const db = await getDb()
 
   const existing = await db
@@ -276,6 +279,7 @@ async function deleteRecurring(id: RecurringId): Promise<WriteResult<Recurring>>
     tableName: 'finance_recurring',
     recordId: existing.convexId ?? String(existing.id),
     payload: { id: existing.convexId ?? String(existing.id) },
+    ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
   return { data: previous, queued: true }
