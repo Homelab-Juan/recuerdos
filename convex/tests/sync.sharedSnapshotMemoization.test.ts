@@ -451,6 +451,24 @@ describe("Strategy A — shared snapshot memoization (doc 17 §7 Part 3)", () =>
     expect(categoryIds.filter((id) => id === parentId)).toHaveLength(1);
   });
 
+  it("loads a direct category grant without opening multiple pagination cursors", async () => {
+    const t = convexTest({ schema, modules });
+    const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const granteeId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const now = Date.now();
+
+    const parentId = await seedCategory(t, ownerId, "Parent", now);
+    const childId = await seedCategory(t, ownerId, "Child", now, [parentId]);
+    await seedGrant(t, ownerId, granteeId, "category", String(childId), now);
+
+    const rows = await drainPages(t, granteeId);
+    const categoryIds = rows
+      .filter((r) => r.tableName === "finance_categories")
+      .map((r) => r.convexId);
+    expect(categoryIds).toContain(parentId);
+    expect(categoryIds).toContain(childId);
+  });
+
   it("4e: shared loan children reach the grantee without double-building roots", async () => {
     const t = convexTest({ schema, modules });
     const ownerId = await t.run(async (ctx) => ctx.db.insert("users", {}));

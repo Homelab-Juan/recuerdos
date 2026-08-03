@@ -30,6 +30,7 @@ export type ShareResource = {
  * pull invocation and revocations are never served stale across calls.
  */
 export type GrantListCache = Map<string, Doc<"share_grants">[]>;
+export type GrantListOptions = { paginate?: boolean };
 
 /** All grants where `granteeId` receives access within `domain`. */
 export async function listGrantsForGrantee(
@@ -37,18 +38,24 @@ export async function listGrantsForGrantee(
   granteeId: Id<"users">,
   domain: string,
   cache?: GrantListCache,
+  options?: GrantListOptions,
 ): Promise<Doc<"share_grants">[]> {
   const key = `grantee:${granteeId}:${domain}`;
   if (cache) {
     const hit = cache.get(key);
     if (hit) return hit;
   }
-  const grants = await collectAllPaginated<Doc<"share_grants">>(
-    ctx,
-    "share_grants",
-    "by_grantee_domain",
-    (q) => q.eq("granteeId", granteeId).eq("domain", domain),
-  );
+  const grants = options?.paginate === false
+    ? await ctx.db
+      .query("share_grants")
+      .withIndex("by_grantee_domain", (q: any) => q.eq("granteeId", granteeId).eq("domain", domain))
+      .collect()
+    : await collectAllPaginated<Doc<"share_grants">>(
+      ctx,
+      "share_grants",
+      "by_grantee_domain",
+      (q) => q.eq("granteeId", granteeId).eq("domain", domain),
+    );
   if (cache) cache.set(key, grants);
   return grants;
 }
@@ -58,18 +65,24 @@ export async function listGrantsByOwner(
   ctx: QueryCtx | MutationCtx,
   ownerId: Id<"users">,
   cache?: GrantListCache,
+  options?: GrantListOptions,
 ): Promise<Doc<"share_grants">[]> {
   const key = `owner:${ownerId}`;
   if (cache) {
     const hit = cache.get(key);
     if (hit) return hit;
   }
-  const grants = await collectAllPaginated<Doc<"share_grants">>(
-    ctx,
-    "share_grants",
-    "by_owner_grantee",
-    (q) => q.eq("ownerId", ownerId),
-  );
+  const grants = options?.paginate === false
+    ? await ctx.db
+      .query("share_grants")
+      .withIndex("by_owner_grantee", (q: any) => q.eq("ownerId", ownerId))
+      .collect()
+    : await collectAllPaginated<Doc<"share_grants">>(
+      ctx,
+      "share_grants",
+      "by_owner_grantee",
+      (q) => q.eq("ownerId", ownerId),
+    );
   if (cache) cache.set(key, grants);
   return grants;
 }

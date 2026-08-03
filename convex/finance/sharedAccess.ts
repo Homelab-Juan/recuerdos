@@ -1,6 +1,10 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { listGrantsForGrantee, type GrantListCache } from "../shared/sharing/grants";
+import {
+  listGrantsForGrantee,
+  type GrantListCache,
+  type GrantListOptions,
+} from "../shared/sharing/grants";
 import { FINANCE_DOMAIN, type FinanceResourceType } from "./access";
 import type { ScopeArgs } from "./scope";
 import {
@@ -8,6 +12,7 @@ import {
   loadCategoryWithDescendants,
   type SharedCategorySnapshot,
   type SharedFinanceSnapshot,
+  type SharedSnapshotLoadOptions,
   type SharedSnapshotCache,
   type SharedStoreSnapshot,
 } from "./sharedSnapshotRoot";
@@ -15,6 +20,7 @@ import {
 export type {
   SharedCategorySnapshot,
   SharedFinanceSnapshot,
+  SharedSnapshotLoadOptions,
   SharedSnapshotCache,
   SharedStoreSnapshot,
 } from "./sharedSnapshotRoot";
@@ -64,10 +70,17 @@ export async function loadSharedFinanceSnapshots(
   existingGrants?: Doc<"share_grants">[],
   cache?: SharedSnapshotCache,
   grantCache?: GrantListCache,
+  options?: SharedSnapshotLoadOptions,
 ): Promise<SharedFinanceSnapshot[]> {
   if (!isSharedMode(scopeArgs)) return [];
 
-  const grants = existingGrants ?? await listGrantsForGrantee(ctx, requesterId, FINANCE_DOMAIN, grantCache);
+  const grants = existingGrants ?? await listGrantsForGrantee(
+    ctx,
+    requesterId,
+    FINANCE_DOMAIN,
+    grantCache,
+    options as GrantListOptions | undefined,
+  );
   const snapshots: SharedFinanceSnapshot[] = [];
   const seenRoots = new Set<string>();
 
@@ -82,7 +95,13 @@ export async function loadSharedFinanceSnapshots(
     // remaining branches. Only successful builds are cached.
     let snapshot: SharedFinanceSnapshot | null | undefined = cache?.get(rootKey);
     if (!snapshot) {
-      snapshot = await buildSharedSnapshotRoot(ctx, grant.ownerId, resourceType, grant.resourceId);
+      snapshot = await buildSharedSnapshotRoot(
+        ctx,
+        grant.ownerId,
+        resourceType,
+        grant.resourceId,
+        options,
+      );
       if (snapshot) cache?.set(rootKey, snapshot);
     }
     if (snapshot) snapshots.push(snapshot);

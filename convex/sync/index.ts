@@ -13,6 +13,7 @@ import {
   loadSharedFinanceSnapshots,
   type SharedFinanceSnapshot,
   type SharedSnapshotCache,
+  type SharedSnapshotLoadOptions,
 } from "../finance/sharedAccess";
 import { collectAllPaginated } from "../shared/paginate";
 import { FINANCE_DOMAIN } from "../finance/access";
@@ -1729,6 +1730,7 @@ type PullCursor = {
 type SharedPullCache = {
   grantCache: GrantListCache;
   snapshotCache: SharedSnapshotCache;
+  snapshotLoadOptions: SharedSnapshotLoadOptions;
   /** Full shared snapshot array for this invocation (null until first load). */
   snapshots: SharedFinanceSnapshot[] | null;
 };
@@ -1752,6 +1754,7 @@ async function loadSharedSnapshotsCached(
       undefined,
       pullCache.snapshotCache,
       pullCache.grantCache,
+      pullCache.snapshotLoadOptions,
     );
   }
   return pullCache.snapshots;
@@ -1934,7 +1937,13 @@ async function loadSharedFinanceEntities(
   pullCache: SharedPullCache,
 ): Promise<Array<{ _id: string; _creationTime: number } & Record<string, unknown>>> {
   if (tableName === "finance_accounts") {
-    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN, pullCache.grantCache);
+    const grants = await listGrantsForGrantee(
+      ctx,
+      userId,
+      FINANCE_DOMAIN,
+      pullCache.grantCache,
+      pullCache.snapshotLoadOptions,
+    );
     const out: Doc<"finance_accounts">[] = [];
     for (const grant of grants) {
       if (grant.resourceType !== "account") continue;
@@ -1949,7 +1958,13 @@ async function loadSharedFinanceEntities(
   const out: Array<{ _id: string; _creationTime: number } & Record<string, unknown>> = [];
 
   if (tableName === "finance_transactions") {
-    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN, pullCache.grantCache);
+    const grants = await listGrantsForGrantee(
+      ctx,
+      userId,
+      FINANCE_DOMAIN,
+      pullCache.grantCache,
+      pullCache.snapshotLoadOptions,
+    );
     const accountIds: Id<"finance_accounts">[] = [];
     for (const grant of grants) {
       if (grant.resourceType !== "account") continue;
@@ -1976,7 +1991,13 @@ async function loadSharedFinanceEntities(
     // by each item's own updatedAt. Parents are gated by updatedAt too: every
     // split-item write also bumps the parent (splits.ts applySplit patches the
     // parent with updatedAt), so no changed item is missed.
-    const grants = await listGrantsForGrantee(ctx, userId, FINANCE_DOMAIN, pullCache.grantCache);
+    const grants = await listGrantsForGrantee(
+      ctx,
+      userId,
+      FINANCE_DOMAIN,
+      pullCache.grantCache,
+      pullCache.snapshotLoadOptions,
+    );
     const accountIds: Id<"finance_accounts">[] = [];
     for (const grant of grants) {
       if (grant.resourceType !== "account") continue;
@@ -2104,7 +2125,12 @@ async function loadSharedFinanceEntities(
   //    created by a grantee on the owner's shared account (e.g. a category
   //    used in a transaction) belong to the grantee, not the owner, so they
   //    are missed by both paths. This cascade fills that gap.
-  const ownerGrants = await listGrantsByOwner(ctx, userId, pullCache.grantCache);
+  const ownerGrants = await listGrantsByOwner(
+    ctx,
+    userId,
+    pullCache.grantCache,
+    pullCache.snapshotLoadOptions,
+  );
   const accountGrants = ownerGrants.filter(
     (g) => g.domain === FINANCE_DOMAIN && g.resourceType === "account",
   );
@@ -2113,12 +2139,10 @@ async function loadSharedFinanceEntities(
       const account = await ctx.db.get(grant.resourceId as Id<"finance_accounts">);
       if (!account || account.userId !== userId) continue;
 
-      const txs = await collectAllPaginated<Doc<"finance_transactions">>(
-        ctx,
-        "finance_transactions",
-        "by_account_day",
-        (q) => q.eq("accountId", account._id),
-      );
+      const txs = await ctx.db
+        .query("finance_transactions")
+        .withIndex("by_account_day", (q) => q.eq("accountId", account._id))
+        .collect();
 
       if (tableName === "finance_categories") {
         const catIds = new Set<Id<"finance_categories">>();
@@ -2218,6 +2242,7 @@ export const getChangesSinceImpl = internalQuery({
     const pullCache: SharedPullCache = {
       grantCache: new Map(),
       snapshotCache: new Map(),
+      snapshotLoadOptions: { paginate: false },
       snapshots: null,
     };
 

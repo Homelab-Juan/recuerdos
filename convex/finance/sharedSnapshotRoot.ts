@@ -49,6 +49,26 @@ export type SharedStoreSnapshot = {
  */
 export type SharedSnapshotCache = Map<string, SharedFinanceSnapshot>;
 
+export type SharedSnapshotLoadOptions = {
+  /** Sync pulls must avoid opening multiple Convex pagination cursors. */
+  paginate?: boolean;
+};
+
+async function loadAllRows<T extends { _id: string }>(
+  ctx: QueryCtx,
+  tableName: string,
+  index: string,
+  indexRange: (q: any) => any,
+  options?: SharedSnapshotLoadOptions,
+): Promise<T[]> {
+  if (options?.paginate === false) {
+    return await (ctx.db.query(tableName as any) as any)
+      .withIndex(index, indexRange)
+      .collect() as T[];
+  }
+  return collectAllPaginated<T>(ctx, tableName as any, index, indexRange);
+}
+
 function emptySnapshot(ownerId: Id<"users">): SharedFinanceSnapshot {
   return {
     ownerId,
@@ -98,15 +118,17 @@ async function loadRulesAndGoalsForCategories(
   ctx: QueryCtx,
   ownerId: Id<"users">,
   categoryIds: Iterable<Id<"finance_categories">>,
+  options?: SharedSnapshotLoadOptions,
 ): Promise<{ budgetRules: Doc<"finance_budget_rules">[]; goals: Doc<"finance_goals">[] }> {
   const rules: Doc<"finance_budget_rules">[] = [];
   const seenRule = new Set<string>();
   for (const categoryId of new Set(categoryIds)) {
-    const rows = await collectAllPaginated<Doc<"finance_budget_rules">>(
+    const rows = await loadAllRows<Doc<"finance_budget_rules">>(
       ctx,
       "finance_budget_rules",
       "by_user_category",
       (q) => q.eq("userId", ownerId).eq("categoryId", categoryId),
+      options,
     );
     for (const rule of rows) {
       if (seenRule.has(rule._id)) continue;
@@ -138,15 +160,17 @@ async function loadGoalsForRules(
 async function loadAllRulesAndGoalsForOwner(
   ctx: QueryCtx,
   ownerId: Id<"users">,
+  options?: SharedSnapshotLoadOptions,
 ): Promise<{ budgetRules: Doc<"finance_budget_rules">[]; goals: Doc<"finance_goals">[] }> {
-  const allCategories = await collectAllPaginated<Doc<"finance_categories">>(
+  const allCategories = await loadAllRows<Doc<"finance_categories">>(
     ctx,
     "finance_categories",
     "by_userId",
     (q) => q.eq("userId", ownerId),
+    options,
   );
   const categoryIds = new Set(allCategories.map((c) => c._id));
-  return loadRulesAndGoalsForCategories(ctx, ownerId, categoryIds);
+  return loadRulesAndGoalsForCategories(ctx, ownerId, categoryIds, options);
 }
 
 /**
@@ -159,30 +183,34 @@ export async function buildAccountSnapshot(
   ctx: QueryCtx,
   ownerId: Id<"users">,
   account: Doc<"finance_accounts">,
+  options?: SharedSnapshotLoadOptions,
 ): Promise<SharedFinanceSnapshot> {
   const snapshot = emptySnapshot(ownerId);
   snapshot.account = account;
 
   const [txns, loans, recurring, { budgetRules, goals }] = await Promise.all([
-    collectAllPaginated<Doc<"finance_transactions">>(
+    loadAllRows<Doc<"finance_transactions">>(
       ctx,
       "finance_transactions",
       "by_account_day",
       (q) => q.eq("accountId", account._id),
+      options,
     ),
-    collectAllPaginated<Doc<"finance_loans">>(
+    loadAllRows<Doc<"finance_loans">>(
       ctx,
       "finance_loans",
       "by_accountId",
       (q) => q.eq("accountId", account._id),
+      options,
     ),
-    collectAllPaginated<Doc<"finance_recurring">>(
+    loadAllRows<Doc<"finance_recurring">>(
       ctx,
       "finance_recurring",
       "by_userId_accountId",
       (q) => q.eq("userId", account.userId).eq("accountId", account._id),
+      options,
     ),
-    loadAllRulesAndGoalsForOwner(ctx, account.userId),
+    loadAllRulesAndGoalsForOwner(ctx, account.userId, options),
   ]);
 
   const categoryIds = new Set<Id<"finance_categories">>();
@@ -229,12 +257,14 @@ export async function buildAccountSnapshot(
 export async function loadCategoryWithDescendants(
   ctx: QueryCtx,
   category: Doc<"finance_categories">,
+  options?: SharedSnapshotLoadOptions,
 ): Promise<Doc<"finance_categories">[]> {
-  const all = await collectAllPaginated<Doc<"finance_categories">>(
+  const all = await loadAllRows<Doc<"finance_categories">>(
     ctx,
     "finance_categories",
     "by_userId",
     (q) => q.eq("userId", category.userId),
+    options,
   );
 
   const byId = new Map<Id<"finance_categories">, Doc<"finance_categories">>();
@@ -280,21 +310,23 @@ export async function buildSharedSnapshotRoot(
   ownerId: Id<"users">,
   resourceType: FinanceResourceType,
   resourceId: string,
+  options?: SharedSnapshotLoadOptions,
 ): Promise<SharedFinanceSnapshot | null> {
   if (resourceType === "account") {
     const account = await ctx.db.get(resourceId as Id<"finance_accounts">);
     if (!account || account.userId !== ownerId) return null;
-    return buildAccountSnapshot(ctx, ownerId, account);
+    return buildAccountSnapshot(ctx, ownerId, account, options);
   }
 
   if (resourceType === "category") {
     const category = await ctx.db.get(resourceId as Id<"finance_categories">);
     if (!category || category.userId !== ownerId) return null;
-    const categories = await loadCategoryWithDescendants(ctx, category);
+    const categories = await loadCategoryWithDescendants(ctx, category, options);
     const { budgetRules, goals } = await loadRulesAndGoalsForCategories(
       ctx,
       ownerId,
       categories.map((c) => c._id),
+      options,
     );
     const snapshot = emptySnapshot(ownerId);
     snapshot.categories = categories;
@@ -314,11 +346,12 @@ export async function buildSharedSnapshotRoot(
   if (resourceType === "budget") {
     const budget = await ctx.db.get(resourceId as Id<"finance_budgets">);
     if (!budget || budget.userId !== ownerId) return null;
-    const rules = await collectAllPaginated<Doc<"finance_budget_rules">>(
+    const rules = await loadAllRows<Doc<"finance_budget_rules">>(
       ctx,
       "finance_budget_rules",
       "by_budget",
       (q) => q.eq("budgetId", budget._id),
+      options,
     );
     const goals = await loadGoalsForRules(ctx, rules);
     const snapshot = emptySnapshot(ownerId);

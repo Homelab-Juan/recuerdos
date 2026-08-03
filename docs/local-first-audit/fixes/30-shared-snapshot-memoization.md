@@ -72,6 +72,22 @@ Key refactors:
   `loadSharedSnapshotsCached` (which also memoizes the flat snapshot array so
   all branches + via_loans share one build).
 
+### Convex pagination constraint
+
+The first implementation exposed a Convex runtime restriction in production:
+a query or mutation may run only one paginated query. The sync path combines a
+grant-list read with root snapshot reads, and account/category snapshots can
+themselves contain several complete-set reads. Calling `collectAllPaginated`
+for those reads in one `getChangesSinceImpl` invocation therefore failed with
+`This query or mutation function ran multiple paginated queries`.
+
+The sync-specific cache path now passes `{ paginate: false }` through grant
+loading, root snapshot loading, and the owner-side cascade. Those reads use
+the same indexed predicates with `.collect()`; ordinary shared-access callers
+continue using `collectAllPaginated`. This preserves complete snapshot loading
+without opening multiple pagination cursors in one pull invocation. The
+direct-category-grant regression test covers the previously failing path.
+
 ## Before/after call counts
 
 Test grant shape mirrors production: **4 account roots + 1 budget root = 5
@@ -180,6 +196,11 @@ in the 21-test run above).
 | `npm run lint` | expo lint + domain-boundary check pass. |
 | `npm run check-sync` | Pass (no `timeField: _creationTime` tables — the existing `sync_meta` strategy validation holds). |
 | `npx convex codegen` | Regenerated `convex/_generated/api.d.ts` to register the new `finance/sharedSnapshotRoot` module. No exported Convex function signature changed, so the client `api.*` surface is stable. |
+
+The production pagination error reported after the initial commit was fixed
+by this follow-up correction. The targeted suite now passes **22/22**,
+including the direct category-grant path that previously raised the runtime
+error.
 
 ## Production confirmation (pending)
 
