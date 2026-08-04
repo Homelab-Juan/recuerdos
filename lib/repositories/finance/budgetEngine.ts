@@ -1126,7 +1126,7 @@ export function buildTreeForMonth(
     if (materializedByRecurring.has((r.convexId as string) ?? (r._id as string) ?? (r.id as string))) continue
     if (r.kind === 'income') {
       incomeCategoryIds.add(r.categoryId as string)
-    } else {
+    } else if (r.kind === 'expense') {
       expenseCategoryIds.add(r.categoryId as string)
     }
   }

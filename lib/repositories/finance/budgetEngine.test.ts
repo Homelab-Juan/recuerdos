@@ -205,3 +205,64 @@ describe('buildPillarBubbleView — loan recurring regression', () => {
     expect(view.rows.find((row) => row.categoryId === categoryId)?.pending).toBe(-210.92);
   });
 });
+
+describe('buildTreeForMonth — billing cycle pillar regression', () => {
+  it('does not classify an income category as expense because of billing cycles', () => {
+    const categoryId = 'category-payroll';
+    const accountId = 'account-credit';
+    const tree = buildTreeForMonth(
+      {
+        rules: [
+          {
+            id: 'rule-payroll',
+            categoryId,
+            pillar: 'income',
+            kind: 'fixed',
+            amount: 3176.26,
+            frequency: 'monthly',
+            createdAt: 1,
+            isActive: true,
+          },
+        ],
+        goals: [],
+        allTransactions: [],
+        accounts: [{ id: accountId, type: 'credit' }],
+        categories: [{ id: categoryId, name: 'Nómina' }],
+        recurrings: [
+          {
+            id: 'recurring-payroll',
+            categoryId,
+            accountId,
+            kind: 'income',
+            amount: 3176.26,
+            frequency: 'monthly',
+            dayOfMonth: 28,
+            createdAt: 1,
+            isActive: true,
+          },
+          {
+            id: 'billing-cycle-payroll',
+            categoryId,
+            accountId,
+            kind: 'billing_cycle',
+            amount: 0,
+            frequency: 'monthly',
+            dayOfMonth: 0,
+            createdAt: 1,
+            isActive: true,
+          },
+        ],
+        sharedRules: [],
+        sharedGoals: [],
+        sharedCategories: [],
+        sharedRecurring: [],
+      },
+      '2026-08',
+      new Date('2026-08-04T12:00:00.000Z'),
+      '2026-08-04',
+    );
+
+    expect(tree.incomeCategoryIds).toContain(categoryId);
+    expect(tree.expenseCategoryIds).not.toContain(categoryId);
+  });
+});
