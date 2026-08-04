@@ -40,4 +40,8 @@ describe('CategoryTransactionsModal: local-first data sources (doc 18, Component
   it('feeds pendingRecurring from the local recurring rows', () => {
     expect(source).toContain('if (!recurring) return [];');
   });
+
+  it('includes loan-linked recurring rows in pending cards', () => {
+    expect(source).not.toContain('if (r.loanId) return false;');
+  });
 });

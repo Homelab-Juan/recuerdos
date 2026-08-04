@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTreeForMonth, type ExpandedLine } from './budgetEngine';
+import { buildPillarBubbleView, buildTreeForMonth, type ExpandedLine } from './budgetEngine';
 
 /**
  * Regression: a root category with no budget rule but with an
@@ -152,5 +152,56 @@ describe('buildTreeForMonth — local/Convex id matching regression', () => {
     expect(comidaNode!.realized).toBe(-5);
     expect(comidaNode!.actualRealized).toBe(-5);
     expect(tree.expenseCategoryIds).toContain(categoryId);
+  });
+});
+
+describe('buildPillarBubbleView — loan recurring regression', () => {
+  it('includes an unpaid loan installment in the expense pending total', () => {
+    const categoryId = 'category-mortgage';
+    const accountId = 'account-checking';
+    const monthKey = '2026-07';
+
+    const view = buildPillarBubbleView({
+      monthKey,
+      today: new Date('2026-07-10T12:00:00.000Z'),
+      todayKey: '2026-07-10',
+      rules: [
+        {
+          id: 'rule-mortgage',
+          categoryId,
+          pillar: 'expense',
+          kind: 'fixed',
+          amount: 210.92,
+          frequency: 'monthly',
+          createdAt: 1,
+          isActive: true,
+        },
+      ],
+      goals: [],
+      transactions: [],
+      accounts: [{ id: accountId, type: 'checking' }],
+      categories: [{ id: categoryId, name: 'Hipoteca' }],
+      recurrings: [
+        {
+          id: 'recurring-mortgage',
+          categoryId,
+          accountId,
+          name: 'Hipoteca',
+          amount: 210.92,
+          kind: 'expense',
+          frequency: 'monthly',
+          dayOfMonth: 20,
+          isActive: true,
+          loanId: 'loan-mortgage',
+        },
+      ],
+      sharedRules: [],
+      sharedGoals: [],
+      sharedCategories: [],
+      sharedTransactions: [],
+    });
+
+    expect(view.totalsByPillar.expense.pending).toBe(-210.92);
+    expect(view.rows.find((row) => row.categoryId === categoryId)?.pending).toBe(-210.92);
   });
 });

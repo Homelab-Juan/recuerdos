@@ -96,7 +96,6 @@ export function CategoryTransactionsModal({ visible, onClose, categoryId, catego
     if (!recurring) return [];
     const rows = recurring;
     return rows.filter((r) => {
-      if (r.loanId) return false;
       if (kind && r.kind !== kind) return false;
       if (accountType && accountTypeMap) {
         const rAccountType = accountTypeMap.get(r.accountId);

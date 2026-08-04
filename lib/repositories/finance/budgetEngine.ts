@@ -396,6 +396,15 @@ export function buildPillarBubbleView(
   const { monthKey, today, todayKey, rules, goals, transactions, accounts, categories, recurrings } = args
   const { sharedRules, sharedGoals, sharedCategories, sharedTransactions } = args
 
+  const sharedMonthTxs = sharedTransactions.filter(
+    (t) => t.dayKey.slice(0, 7) === monthKey && t.kind !== 'transfer' && t.kind !== 'initial_balance',
+  )
+
+  const monthTxs: ExpandedLine[] = [
+    ...transactions,
+    ...sharedMonthTxs,
+  ]
+
   const ownRuleIds = new Set<string>()
   for (const rule of rules) ownRuleIds.add(rule.id as string ?? rule._id as string)
   const seenSharedRuleIds = new Set<string>()
@@ -469,15 +478,6 @@ export function buildPillarBubbleView(
     accountTypeMap.set(aid, a.type as string)
   }
 
-  const sharedMonthTxs = sharedTransactions.filter(
-    (t) => t.dayKey.slice(0, 7) === monthKey && t.kind !== 'transfer' && t.kind !== 'initial_balance',
-  )
-
-  const monthTxs: ExpandedLine[] = [
-    ...transactions,
-    ...sharedMonthTxs,
-  ]
-
   const realizedByRule = new Map<string, number>()
   for (const rule of rules) {
     if (rule.kind !== 'goal') continue
@@ -512,7 +512,6 @@ export function buildPillarBubbleView(
   for (const r of recurrings) {
     if (!r.isActive) continue
     if (r.kind !== 'income' && r.kind !== 'expense') continue
-    if (r.loanId) continue
     if (!accountTypeMap.has(r.accountId as string)) continue
     const monthExpected = expectedOccurrencesInMonth(
       r as { frequency: string; dayOfMonth: number; daysOfMonth?: number[]; dayOfWeek?: number },
