@@ -1,4 +1,5 @@
 export { Bubble } from './Bubble';
+export { CategoriesStoresBar } from './CategoriesStoresBar';
 export { CategoryList } from './CategoryList';
 export type { CategoryListRow } from './CategoryList';
 export { FinanceDatePicker } from './dashboard/FinanceDatePicker';

@@ -5,18 +5,16 @@ import { Body, EmptyState, SwipeableTabs } from '@/shared/ui/components';
 import { Screen } from '@/shared/ui/layout';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/shared/ui/theme';
-import { Eye, EyeOff, FolderTree, LayoutGrid, List, Store, Table } from 'lucide-react-native';
+import { Eye, EyeOff, LayoutGrid, List, Table } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { useRouter } from 'expo-router';
 
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { type Id } from '@/lib/convex/queries';
-import { GlobalCreateFab, PillarListView } from '../components';
+import { CategoriesStoresBar, GlobalCreateFab, PillarListView } from '../components';
 import { BubbleCanvas } from '../components/bubble/BubbleCanvas';
 import { BudgetRuleFormModal } from '../components/create/BudgetRuleFormModal';
 import { BudgetTabContent } from '../components/budget/BudgetTabContent';
-import { PlanningTabContent } from '../components/budget/PlanningTabContent';
 import { BudgetSwitcher } from '../components/budget/BudgetSwitcher';
 import { YearGrid } from '../components/budget/YearGrid';
 import {
@@ -86,55 +84,6 @@ function ViewToggleGroup({
           </TouchableOpacity>
         );
       })}
-    </View>
-  );
-}
-
-function CategoriesStoresBar() {
-  const { colors, tokens } = useTheme();
-  const router = useRouter();
-  return (
-    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10, paddingHorizontal: 4 }}>
-      <Pressable
-        onPress={() => router.navigate('/finance/categories')}
-        style={({ pressed }) => ({
-          flex: 1,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 6,
-          paddingVertical: 8,
-          paddingHorizontal: 12,
-          borderRadius: tokens.radius.md,
-          borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: pressed ? colors.card : colors.inputBg,
-          opacity: pressed ? 0.7 : 1,
-        })}
-      >
-        <FolderTree size={20} color={colors.text} />
-        <Body color="text" style={{ fontSize: 15, fontWeight: '600' }}>{t('configuration.categorias')}</Body>
-      </Pressable>
-      <Pressable
-        onPress={() => router.navigate('/finance/stores')}
-        style={({ pressed }) => ({
-          flex: 1,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 6,
-          paddingVertical: 8,
-          paddingHorizontal: 12,
-          borderRadius: tokens.radius.md,
-          borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: pressed ? colors.card : colors.inputBg,
-          opacity: pressed ? 0.7 : 1,
-        })}
-      >
-        <Store size={20} color={colors.text} />
-        <Body color="text" style={{ fontSize: 15, fontWeight: '600' }}>{t('configuration.tiendas')}</Body>
-      </Pressable>
     </View>
   );
 }
@@ -328,15 +277,17 @@ export function BudgetScreen() {
     </>
   );
 
-  const recurrentesContent = <PlanningTabContent />;
   const plantillasContent = <BudgetTabContent />;
 
-  const TAB_INDEX: Record<PresupuestoActiveTab, number> = { bubbles: 0, recurrentes: 1, plantillas: 2 };
-  const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'recurrentes', 2: 'plantillas' };
+  const TAB_INDEX: Record<PresupuestoActiveTab, number> = { bubbles: 0, plantillas: 1 };
+  const INDEX_TAB: Record<number, PresupuestoActiveTab> = { 0: 'bubbles', 1: 'plantillas' };
 
   return (
     <>
       <View style={{ flex: 1 }}>
+        <View style={{ paddingHorizontal: 8 }}>
+          <CategoriesStoresBar />
+        </View>
         <SwipeableTabs
           initialIndex={TAB_INDEX[tab]}
           onChangeTab={(index) => setTab(INDEX_TAB[index])}
@@ -347,19 +298,11 @@ export function BudgetScreen() {
               scrollable
               contentClassName="px-2"
             >
-              <CategoriesStoresBar />
               {bubblesContent}
-            </Screen>
-          </SwipeableTabs.Screen>
-          <SwipeableTabs.Screen title={t('finance.tab_recurrentes')}>
-            <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
-              <CategoriesStoresBar />
-              {recurrentesContent}
             </Screen>
           </SwipeableTabs.Screen>
           <SwipeableTabs.Screen title={t('finance.tab_plantillas')}>
             <Screen scrollable safeAreaEdges={['left', 'right']} contentClassName="px-2">
-              <CategoriesStoresBar />
               {plantillasContent}
             </Screen>
           </SwipeableTabs.Screen>

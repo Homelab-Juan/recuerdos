@@ -12,7 +12,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { LoanFormModal, RecurringFormModal, RecurringsScreenFab } from '../components';
+import { CategoriesStoresBar, LoanFormModal, RecurringFormModal, RecurringsScreenFab } from '../components';
 import { useFinancePlanningData, useRecurringForm } from '../hooks';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { useMmkvOrder } from '../hooks/useMmkvOrder';
@@ -496,6 +496,9 @@ export function RecurrentesScreen() {
   return (
     <Screen scrollable={false} padded={false} safeAreaEdges={['left', 'right']}>
       <View style={{ flex: 1, position: 'relative' }}>
+        <View style={{ paddingHorizontal: 16 }}>
+          <CategoriesStoresBar />
+        </View>
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, paddingTop: 16 }}

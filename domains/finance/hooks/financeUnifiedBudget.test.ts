@@ -70,13 +70,13 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).not.toContain('applyPillarListR');
   });
 
-  it('BudgetScreen wires the 3-way SwipeableTabs (no accounts/prestamos subtab)', () => {
+  it('BudgetScreen wires the 2-way SwipeableTabs (no recurrentes/accounts/prestamos subtab)', () => {
     const src = read('domains/finance/screens/BudgetScreen.tsx');
     expect(src).toContain('SwipeableTabs');
     expect(src).toContain('SwipeableTabs.Screen');
     expect(src).toContain("t('finance.tab_bubbles')");
-    expect(src).toContain("t('finance.tab_recurrentes')");
     expect(src).toContain("t('finance.tab_plantillas')");
+    expect(src).not.toContain("t('finance.tab_recurrentes')");
     expect(src).not.toContain("t('finance.tab_prestamos')");
     expect(src).not.toContain("t('finance.tab_planning')");
     expect(src).not.toContain("t('finance.tab_budgets')");
@@ -92,8 +92,9 @@ describe('financeUnifiedPresupuesto: file-content contracts', () => {
     expect(src).not.toContain('prestamosContent');
     expect(src).not.toContain("tab === 'prestamos'");
     expect(src).toContain('bubblesContent');
-    expect(src).toContain('recurrentesContent');
     expect(src).toContain('plantillasContent');
+    expect(src).not.toContain('recurrentesContent');
+    expect(src).not.toContain('PlanningTabContent');
   });
 
   it('finance nav items dropped /finance/planificacion and /finance/accounts', () => {

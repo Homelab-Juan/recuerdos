@@ -1,12 +1,15 @@
 import { useCallback, useState } from 'react';
 
-export type PresupuestoActiveTab = 'bubbles' | 'recurrentes' | 'plantillas';
+export type PresupuestoActiveTab = 'bubbles' | 'plantillas';
 
 /**
  * Sub-tab state for BudgetScreen.
  *
  *   - Burbujas (the budget engine)
- *   - Planificación (recurring rows, loan rows)
+ *   - Plantillas (budget rules)
+ *
+ * Recurring plans / loans live on their own `/finance/recurrentes`
+ * route (navbar), not as a budget sub-tab.
  *
  * Intentionally NOT persisted via MMKV: the swipe-based design always
  * starts from the default tab so that navigation feels predictable.
