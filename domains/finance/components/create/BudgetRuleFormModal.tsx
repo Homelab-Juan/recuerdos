@@ -88,7 +88,7 @@ export function BudgetRuleFormModal({
     return [...categoryOptions, ...extras];
   }, [categoryOptions, categoryExtraOptions]);
   const catParentOptions = React.useMemo(
-    () => categories.map((c) => ({ id: c.id as Id<'finance_categories'>, name: c.name })),
+    () => categories.map((c) => ({ id: c.id as Id<'finance_categories'>, name: c.name, depth: c.depth, color: c.color })),
     [categories],
   );
 

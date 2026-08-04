@@ -125,7 +125,7 @@ export function SplitTransactionSheet({
     return [...categoryBaseOptions, ...extras];
   }, [categoryBaseOptions, categoryExtraOptions]);
   const catParentOptions = React.useMemo(
-    () => parentCategories.map((c) => ({ id: c.id, name: c.name })),
+    () => parentCategories.map((c) => ({ id: c.id, name: c.name, depth: c.depth, color: c.color })),
     [parentCategories],
   );
 

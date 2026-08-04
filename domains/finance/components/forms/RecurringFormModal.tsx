@@ -96,7 +96,7 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
     return [...categoryOptions, ...extras];
   }, [categoryOptions, categoryExtraOptions]);
   const catParentOptions = useMemo(
-    () => (categories ?? []).map((c) => ({ id: c.id, name: c.name })),
+    () => (categories ?? []).map((c) => ({ id: c.id, name: c.name, depth: c.depth, color: c.color })),
     [categories],
   );
   const selectedCategoryLabel = useMemo(() => {

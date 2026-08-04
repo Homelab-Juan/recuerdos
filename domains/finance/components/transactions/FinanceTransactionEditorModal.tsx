@@ -292,7 +292,7 @@ export function FinanceTransactionEditorModal({
 
   // ── Inline creation handlers ──────────────────────────────────────
   const catParentOptions = React.useMemo(
-    () => form.parentCategories.map((c) => ({ id: c.id, name: c.name })),
+    () => form.parentCategories.map((c) => ({ id: c.id, name: c.name, depth: c.depth, color: c.color })),
     [form.parentCategories],
   );
 
