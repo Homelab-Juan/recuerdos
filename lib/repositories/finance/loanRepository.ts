@@ -1237,7 +1237,7 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
 
   const loan = drizzleRowToLoan(loanRow)
 
-  const [trancheRows, amortRows, notifRows] = await Promise.all([
+  const [trancheRows, amortRows, notifRows, recurringRow] = await Promise.all([
     db
       .select()
       .from(financeLoanRatePeriods)
@@ -1258,6 +1258,22 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
         ),
       )
       .all(),
+    loan.recurringId
+      ? db
+          .select()
+          .from(financeRecurring)
+          .where(
+            or(
+              eq(financeRecurring.convexId, loan.recurringId),
+              eq(financeRecurring.loanId, loanId),
+            ),
+          )
+          .get()
+      : db
+          .select()
+          .from(financeRecurring)
+          .where(eq(financeRecurring.loanId, loanId))
+          .get(),
   ])
 
   const tranches = trancheRows
@@ -1349,7 +1365,10 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
 
   return {
     loan,
-    categoryId: undefined,
+    // Categories are owned by the linked recurring row on the server. Keep
+    // the local loan field as a fallback for rows created before that link
+    // existed, but prefer the recurring relationship on reload.
+    categoryId: recurringRow?.categoryId ?? loan.categoryId,
     tranches,
     amortizationEvents,
     interestBreakdown: {

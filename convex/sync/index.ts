@@ -31,6 +31,14 @@ function cleanPayload(payload: Record<string, unknown>, serverTs?: number): Reco
   return serverTs ? { ...clean, updatedAt: serverTs } : clean;
 }
 
+// `categoryId` is a local-only loan field. The linked recurring row is the
+// canonical server-side owner of a loan's category, so never send this field
+// to Convex where the finance_loans validator intentionally does not allow it.
+function cleanLoanPayload(payload: Record<string, unknown>, serverTs?: number): Record<string, unknown> {
+  const { categoryId: _categoryId, ...serverPayload } = payload;
+  return cleanPayload(serverPayload, serverTs);
+}
+
 /**
  * True if `userId` holds an active budget-root grant on `budgetId`.
  * Mirrors the legacy `assertUserCanWrite` budget branch: a grantee who
@@ -1089,7 +1097,7 @@ export const applyChanges = mutation({
             if (realRecurringId !== payload.recurringId) {
               patchedPayload.recurringId = realRecurringId;
             }
-            insertIdMap[recordId] = await ctx.db.insert("finance_loans", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
+            insertIdMap[recordId] = await ctx.db.insert("finance_loans", cleanLoanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(
               "finance_loans",
@@ -1102,7 +1110,7 @@ export const applyChanges = mutation({
             await ctx.db.patch(
                 "finance_loans",
                 recordId as Id<"finance_loans">,
-                cleanPayload(payload as Record<string, unknown>, Date.now()),
+                cleanLoanPayload(payload as Record<string, unknown>, Date.now()),
               );
           } else if (operation === "delete") {
             const doc = await ctx.db.get(

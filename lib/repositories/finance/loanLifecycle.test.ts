@@ -370,6 +370,7 @@ describe('Strategy 15-A/15-B: loan + recurring creation auto-linking lifecycle',
     expect(recurringRow.dayOfMonth).toBe(15)
     expect(recurringRow.frequency).toBe('monthly')
     expect(recurringRow.kind).toBe('expense')
+    expect(recurringRow.categoryId).toBe(CATEGORY)
     expect(recurringRow.loanId).toBe('convex-2')
     expect(recurringRow.budgetRuleId).toBe('convex-1')
     expect(recurringRow.isActive).toBe(true)

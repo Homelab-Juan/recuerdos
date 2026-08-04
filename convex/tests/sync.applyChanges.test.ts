@@ -409,6 +409,75 @@ describe("applyChanges", () => {
     expect(result.rejected).toEqual([]);
   });
 
+  it("accepts inserts for the remaining client-writable sync tables", async () => {
+    const t = convexTest({ schema, modules });
+    const userId = await t.run(async (ctx) => ctx.db.insert("users", {}));
+    const now = Date.now();
+
+    const result = await t
+      .withIdentity({ subject: userId })
+      .mutation(api.sync.index.applyChanges, {
+        changes: [
+          {
+            tableName: "finance_savings",
+            recordId: "saving-1",
+            operation: "insert" as const,
+            payload: {
+              userId,
+              name: "Emergency fund",
+              targetAmount: 5000,
+              targetDate: "2027-01-01",
+              createdAt: now,
+              updatedAt: now,
+            },
+            clientId: "c",
+            clientTimestamp: now,
+          },
+          {
+            tableName: "fitness_workouts",
+            recordId: "workout-1",
+            operation: "insert" as const,
+            payload: {
+              userId,
+              externalId: "healthkit-1",
+              dayKey: "2026-08-04",
+              startedAt: now - 3600000,
+              endedAt: now,
+              durationSeconds: 3600,
+              name: "Strength",
+              healthKitData: {
+                activeEnergyBurnedKJ: 900,
+                avgHeartRate: 140,
+              },
+              userMeta: {
+                url: "https://example.test/workout/1",
+                lugar: "Gym",
+              },
+              source: "healthkit",
+              createdAt: now,
+              updatedAt: now,
+            },
+            clientId: "c",
+            clientTimestamp: now,
+          },
+        ],
+      });
+
+    expect(result.rejected).toEqual([]);
+    expect(result.accepted).toEqual(["saving-1", "workout-1"]);
+
+    const saving = await t.run(async (ctx) =>
+      ctx.db.get("finance_savings", result.insertIdMap["saving-1"] as Id<"finance_savings">),
+    );
+    expect(saving?.name).toBe("Emergency fund");
+
+    const workout = await t.run(async (ctx) =>
+      ctx.db.get("fitness_workouts", result.insertIdMap["workout-1"] as Id<"fitness_workouts">),
+    );
+    expect(workout?.healthKitData.avgHeartRate).toBe(140);
+    expect(workout?.userMeta.lugar).toBe("Gym");
+  });
+
   it("rejects share_grants insert when ownerId != caller", async () => {
     const t = convexTest({ schema, modules });
     const userA = await t.run(async (ctx) => ctx.db.insert("users", {}));

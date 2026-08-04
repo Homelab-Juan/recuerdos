@@ -45,6 +45,9 @@ describe("applyChanges foreign-key remapping for loans (Finding #4, loans only)"
     const loanPayload = {
       userId,
       accountId,
+      // Local SQLite keeps the loan's category for the form/lifecycle, but
+      // Convex stores that relationship on the linked recurring row.
+      categoryId: uuid(),
       name: "Car loan",
       startDate: "2026-01-01",
       termMonths: 12,
@@ -124,6 +127,9 @@ describe("applyChanges foreign-key remapping for loans (Finding #4, loans only)"
     // Every child must now reference the parent's REAL Convex _id.
     const rp = await t.run(async (ctx) => ctx.db.get("finance_loan_rate_periods", result.insertIdMap[rpUuid] as Id<"finance_loan_rate_periods">));
     expect(rp?.loanId).toBe(realLoanId);
+
+    const loan = await t.run(async (ctx) => ctx.db.get("finance_loans", realLoanId as Id<"finance_loans">));
+    expect(loan).not.toHaveProperty("categoryId");
 
     const ae = await t.run(async (ctx) => ctx.db.get("finance_loan_amortization_events", result.insertIdMap[aeUuid] as Id<"finance_loan_amortization_events">));
     expect(ae?.loanId).toBe(realLoanId);

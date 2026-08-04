@@ -198,6 +198,49 @@ describe('loanRepository: local convexId on loan children (Finding #5)', () => {
     for (const name of Object.keys(state.stores)) state.stores[name].clear()
   })
 
+  it('returns the category from the linked recurring row in loan detail', async () => {
+    state.stores['finance_loans'].set('loan-1', {
+      id: 1,
+      convexId: 'loan-1',
+      userId: 'user-1',
+      name: 'Mortgage',
+      startDate: '2026-01-01',
+      termMonths: 12,
+      paymentDay: 1,
+      rateType: 'fixed',
+      initialRate: 5,
+      currentInstallment: 900,
+      firstInstallment: 900,
+      firstInstallmentDayKey: '2026-02-01',
+      remainingPrincipal: 10000,
+      originalPrincipal: 10000,
+      recurringId: 'recurring-1',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    state.stores['finance_recurring'].set('recurring-1', {
+      id: 1,
+      convexId: 'recurring-1',
+      userId: 'user-1',
+      loanId: 'loan-1',
+      accountId: 'account-1',
+      categoryId: 'category-1',
+      name: 'Mortgage',
+      amount: 900,
+      kind: 'expense',
+      frequency: 'monthly',
+      dayOfMonth: 1,
+      hour: 0,
+      isActive: true,
+      createdAt: 1,
+      updatedAt: 1,
+    })
+
+    const detail = await loanRepository.getDetail('loan-1')
+
+    expect(detail.categoryId).toBe('category-1')
+  })
+
   it('sets convexId = client UUID on loan, rate period, and amortization event insert sites', async () => {
     await loanRepository.create({
       userId: 'user-1',
