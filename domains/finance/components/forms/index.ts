@@ -1,5 +1,6 @@
 export { AccountFormModal } from './AccountFormModal';
 export { AmortizationFormModal } from './AmortizationFormModal';
+export { LoanBalanceAdjustmentModal } from './LoanBalanceAdjustmentModal';
 export { CategoryFormModal } from './CategoryFormModal';
 export { FinanceScopeField } from './FinanceScopeField';
 export { LoanFormModal } from './LoanFormModal';
@@ -10,4 +11,3 @@ export { ShareCategoryModal } from './ShareCategoryModal';
 export { ShareEntitySheet } from './ShareEntitySheet';
 export { ShareStoreModal } from './ShareStoreModal';
 export { StoreFormModal } from './StoreFormModal';
-

@@ -306,6 +306,15 @@ describe("watermark coverage", () => {
         createdAt: now,
         updatedAt: now,
       },
+      finance_loan_balance_adjustments: {
+        userId,
+        loanId,
+        dayKey: "2026-08-04",
+        bankBalance: 1080,
+        reason: "Bank statement",
+        createdAt: now,
+        updatedAt: now,
+      },
       finance_budget_rules: {
         userId,
         categoryId,

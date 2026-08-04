@@ -12,6 +12,7 @@ import {
   financeSavings,
   financeLoanRatePeriods,
   financeLoanAmortizationEvents,
+  financeLoanBalanceAdjustments,
   financeSplitItems,
   financeNotifications,
   shareGrants,
@@ -57,6 +58,10 @@ export const TABLE_MAP: Record<string, TableMapping> = {
   },
   finance_loan_amortization_events: {
     table: financeLoanAmortizationEvents,
+    idColumn: "convexId",
+  },
+  finance_loan_balance_adjustments: {
+    table: financeLoanBalanceAdjustments,
     idColumn: "convexId",
   },
   fitness_routines: { table: fitnessRoutines, idColumn: "convexId" },

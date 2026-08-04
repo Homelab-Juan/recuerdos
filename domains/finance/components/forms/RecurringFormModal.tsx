@@ -1,20 +1,18 @@
 import { t } from '@/i18n';
-import { Body, Button, Chip, Input } from '@/shared/ui/components';
-import { Body as Text } from '@/shared/ui/components/Typography';
+import { Input } from '@/shared/ui/components';
 import { useTheme } from '@/shared/ui/theme';
 import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
 import type { Id } from '@/convex/_generated/dataModel';
 import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
 
 import type { RecurringFrequency, UseRecurringFormReturn } from '../../hooks/useRecurringForm';
 import type { CategoryPickerCategory } from '../../types/finance.types';
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
+import { DayOfMonthPicker } from '@/shared/ui/components/sheets/DayOfMonthPicker';
 import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
-import { PickerField } from '@/shared/ui/components/sheets/PickerField';
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
@@ -310,36 +308,18 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
 
       {needsDayOfMonth ? (
         <SheetSection label={t('finance.day_of_month')}>
-          <FieldRow>
-            <Input
-              value={form.isLastDay ? '' : form.dayOfMonth === '0' ? '' : form.dayOfMonth}
-              onChangeText={(v) => {
-                form.setIsLastDay(false);
-                form.setDayOfMonth(v);
-              }}
-              placeholder="1-31"
-              keyboardType="number-pad"
-              editable={!isReadOnly && !form.isLastDay}
-            />
-            <View style={{ justifyContent: 'center' }}>
-              <Chip
-                selected={form.isLastDay}
-                selectedBackgroundColor={accentColor}
-                onPress={() => {
-                  if (isReadOnly) return;
-                  if (form.isLastDay) {
-                    form.setIsLastDay(false);
-                    form.setDayOfMonth('1');
-                  } else {
-                    form.setIsLastDay(true);
-                    form.setDayOfMonth('0');
-                  }
-                }}
-              >
-                <Text style={{ color: colors.text, fontWeight: '600' }}>{t('finance.last_day')}</Text>
-              </Chip>
-            </View>
-          </FieldRow>
+          <DayOfMonthPicker
+            value={form.isLastDay ? 0 : Number.parseInt(form.dayOfMonth, 10) || 1}
+            onChange={(value) => {
+              form.setIsLastDay(value === 0);
+              form.setDayOfMonth(String(value));
+            }}
+            title={t('finance.day_of_month')}
+            lastDayLabel={t('finance.last_day')}
+            placeholder={t('finance.day_of_month')}
+            cancelLabel={t('common.cancel')}
+            disabled={isReadOnly}
+          />
         </SheetSection>
       ) : null}
 

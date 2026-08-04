@@ -3,7 +3,7 @@ import { Body, Caption, DataCard, DataCardSection, StatCard, StatIcon } from '@/
 import { Screen } from '@/shared/ui/layout';
 import { useTheme } from '@/shared/ui/theme';
 import { useRouter } from 'expo-router';
-import { Pencil } from 'lucide-react-native';
+import { Pencil, RefreshCw } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -11,6 +11,7 @@ import { toDayKey } from '@/shared/utils/dateUtils';
 
 import { LoanFormModal } from '../components/forms/LoanFormModal';
 import { AmortizationFormModal } from '../components/forms/AmortizationFormModal';
+import { LoanBalanceAdjustmentModal } from '../components/forms/LoanBalanceAdjustmentModal';
 import { RateReviewSheet } from '../components/forms/RateReviewSheet';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { useAmortizationForm } from '../hooks/useAmortizationForm';
@@ -98,6 +99,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
   const [editOpen, setEditOpen] = useState(false);
   const [amortizationOpen, setAmortizationOpen] = useState(false);
   const [rateReviewOpen, setRateReviewOpen] = useState(false);
+  const [balanceAdjustmentOpen, setBalanceAdjustmentOpen] = useState(false);
 
   if (detail.isLoading || !detail.loan) {
     return (
@@ -200,6 +202,12 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
                     onPress: openEdit,
                     accessibilityLabel: t('finance.edit_loan'),
                   },
+                  {
+                    icon: <RefreshCw size={18} />,
+                    tone: 'neutral',
+                    onPress: () => setBalanceAdjustmentOpen(true),
+                    accessibilityLabel: t('finance.loan_balance_adjustment_title'),
+                  },
                 ]
           }
           progress={{
@@ -252,6 +260,32 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
           notifications={detail.notifications}
           onSetNextReview={(dayKey) => setNextReviewDate(loanId, dayKey)}
         />
+
+        {detail.balanceAdjustments[0] ? (
+          <View
+            style={{
+              marginTop: 16,
+              padding: 12,
+              borderRadius: 12,
+              backgroundColor: colors.cardAlt,
+              gap: 4,
+            }}
+          >
+            <Caption color="subtext">{t('finance.loan_balance_adjustment_title')}</Caption>
+            <Body style={{ fontWeight: '600' }}>
+              {formatCurrency(detail.balanceAdjustments[0].bankBalance)} · {detail.balanceAdjustments[0].dayKey}
+            </Body>
+            {detail.interestBreakdown ? (
+              <Caption color="subtext">
+                {t('finance.loan_balance_adjustment_difference', {
+                  amount: formatCurrency(
+                    detail.balanceAdjustments[0].bankBalance - detail.interestBreakdown.remainingPrincipal,
+                  ),
+                })}
+              </Caption>
+            ) : null}
+          </View>
+        ) : null}
 
         {/* Rate periods: only meaningful for variable or mixed
             loans. For a `fixed` loan the rate never changes, so
@@ -366,6 +400,16 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
         onClose={() => setRateReviewOpen(false)}
         form={rateReviewForm}
         currentRate={loan.initialRate}
+      />
+
+      <LoanBalanceAdjustmentModal
+        visible={balanceAdjustmentOpen}
+        onClose={() => setBalanceAdjustmentOpen(false)}
+        loanId={loan._id as any}
+        userId={loan.userId as any}
+        loanStartDate={loan.startDate}
+        calculatedBalance={effectiveRemaining}
+        onSaved={() => undefined}
       />
     </>
   );

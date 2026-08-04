@@ -28,7 +28,7 @@ export { SplitTransactionConflictModal } from './transactions/SplitTransactionCo
 export { SplitTransactionSheet, type SplitTransactionSheetProps } from './transactions/SplitTransactionSheet';
 export { TransferAllocator } from './transactions/TransferAllocator';
 // Loan redesign (Stage 4)
-export { AmortizationFormModal, RateReviewSheet } from './forms';
+export { AmortizationFormModal, LoanBalanceAdjustmentModal, RateReviewSheet } from './forms';
 export { LoanAmortizationEventsList } from './loan/LoanAmortizationEventsList';
 export { LoanInterestByYearChart } from './loan/LoanInterestByYearChart';
 export { LoanRatePeriodsList } from './loan/LoanRatePeriodsList';
@@ -53,4 +53,3 @@ export { RecurringsScreenFab } from './create/RecurringsScreenFab';
 export { RuleTypePickerModal } from './create/RuleTypePickerModal';
 export { TransactionsUpcomingSection } from './TransactionsUpcomingSection';
 export type { UpcomingRecurringEntry } from './TransactionsUpcomingSection';
-

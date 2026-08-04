@@ -71,13 +71,6 @@ export type UseLoanFormReturn = {
   // when startDate aligns with paymentDay.
   hasProrating: boolean;
   setHasProrating: (v: boolean) => void;
-  // Import-mode toggles (only relevant on create).
-  isImport: boolean;
-  setIsImport: (v: boolean) => void;
-  remainingPrincipalImport: string;
-  setRemainingPrincipalImport: (v: string) => void;
-  installmentsAlreadyPaid: string;
-  setInstallmentsAlreadyPaid: (v: string) => void;
   startsNextMonth: boolean;
   setStartsNextMonth: (v: boolean) => void;
   // shared
@@ -108,9 +101,6 @@ const INITIAL = {
   mixedFixedMonths: '',
   firstInstallmentOverride: '',
   hasProrating: false,
-  isImport: false,
-  remainingPrincipalImport: '',
-  installmentsAlreadyPaid: '',
   startsNextMonth: false,
   accountId: undefined as AccountId | undefined,
   categoryId: undefined as CategoryId | undefined,
@@ -131,9 +121,6 @@ export function useLoanForm(): UseLoanFormReturn {
     INITIAL.firstInstallmentOverride,
   );
   const [hasProrating, setHasProrating] = useState(INITIAL.hasProrating);
-  const [isImport, setIsImport] = useState(INITIAL.isImport);
-  const [remainingPrincipalImport, setRemainingPrincipalImport] = useState(INITIAL.remainingPrincipalImport);
-  const [installmentsAlreadyPaid, setInstallmentsAlreadyPaid] = useState(INITIAL.installmentsAlreadyPaid);
   const [accountId, setAccountId] = useState<AccountId | undefined>(INITIAL.accountId);
   const [categoryId, setCategoryId] = useState<CategoryId | undefined>(INITIAL.categoryId);
   const [error, setError] = useState<string | null>(null);
@@ -173,9 +160,6 @@ export function useLoanForm(): UseLoanFormReturn {
     setMixedFixedMonths(INITIAL.mixedFixedMonths);
     setFirstInstallmentOverride(INITIAL.firstInstallmentOverride);
     setHasProrating(INITIAL.hasProrating);
-    setIsImport(INITIAL.isImport);
-    setRemainingPrincipalImport(INITIAL.remainingPrincipalImport);
-    setInstallmentsAlreadyPaid(INITIAL.installmentsAlreadyPaid);
     hasTouchedStartsNextMonth.current = false;
     setStartsNextMonthRaw(INITIAL.startsNextMonth);
     setAccountId(INITIAL.accountId);
@@ -270,29 +254,6 @@ export function useLoanForm(): UseLoanFormReturn {
       }
       parsedOverride = n;
     }
-    if (isImport) {
-      const parsedRemaining = Number.parseFloat(remainingPrincipalImport.replace(',', '.'));
-      if (!Number.isFinite(parsedRemaining) || parsedRemaining <= 0) {
-        setError('El saldo pendiente actual debe ser un número positivo');
-        return false;
-      }
-      if (parsedRemaining > parsedPrincipal) {
-        setError('El saldo pendiente no puede superar el capital original');
-        return false;
-      }
-      if (installmentsAlreadyPaid.trim() !== '') {
-        const parsedPaid = Number.parseInt(installmentsAlreadyPaid, 10);
-        if (!Number.isFinite(parsedPaid) || parsedPaid < 0) {
-          setError('El número de cuotas ya pagadas debe ser un número no negativo');
-          return false;
-        }
-        if (parsedPaid >= parsedTerm) {
-          setError('Las cuotas ya pagadas no pueden igualar o superar el plazo total');
-          return false;
-        }
-      }
-    }
-
     if (!accountId) {
       setError('Selecciona una cuenta');
       return false;
@@ -336,22 +297,6 @@ export function useLoanForm(): UseLoanFormReturn {
           ...(parsedOverride !== undefined && parsedOverride !== null ? { firstInstallmentOverride: parsedOverride } : {}),
           ...(hasProrating ? { hasProrating: true } : {}),
           ...(startsNextMonth ? { startsNextMonth: true } : {}),
-          ...(isImport
-            ? {
-                isImport: true,
-                remainingPrincipalImport: Number.parseFloat(
-                  remainingPrincipalImport.replace(',', '.'),
-                ),
-                ...(installmentsAlreadyPaid.trim() !== ''
-                  ? {
-                      installmentsAlreadyPaid: Number.parseInt(
-                        installmentsAlreadyPaid,
-                        10,
-                      ),
-                    }
-                  : {}),
-              }
-            : {}),
         });
       }
       resetForm();
@@ -374,9 +319,6 @@ export function useLoanForm(): UseLoanFormReturn {
     mixedFixedMonths,
     firstInstallmentOverride,
     hasProrating,
-    isImport,
-    remainingPrincipalImport,
-    installmentsAlreadyPaid,
     startsNextMonth,
     accountId,
     categoryId,
@@ -405,12 +347,6 @@ export function useLoanForm(): UseLoanFormReturn {
     setFirstInstallmentOverride,
     hasProrating,
     setHasProrating,
-    isImport,
-    setIsImport,
-    remainingPrincipalImport,
-    setRemainingPrincipalImport,
-    installmentsAlreadyPaid,
-    setInstallmentsAlreadyPaid,
     startsNextMonth,
     setStartsNextMonth,
     accountId,

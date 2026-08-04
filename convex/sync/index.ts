@@ -105,6 +105,7 @@ export const TABLE_MAP = {
   finance_loans: "finance_loans",
   finance_loan_rate_periods: "finance_loan_rate_periods",
   finance_loan_amortization_events: "finance_loan_amortization_events",
+  finance_loan_balance_adjustments: "finance_loan_balance_adjustments",
   finance_budgets: "finance_budgets",
   finance_budget_rules: "finance_budget_rules",
   user_preferences: "user_preferences",
@@ -137,6 +138,7 @@ export const TABLES: TableName[] = [
   "finance_loans",
   "finance_loan_rate_periods",
   "finance_loan_amortization_events",
+  "finance_loan_balance_adjustments",
   "finance_budgets",
   "finance_budget_rules",
   "user_preferences",
@@ -1238,6 +1240,51 @@ export const applyChanges = mutation({
           }
           break;
         }
+        case "finance_loan_balance_adjustments": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            const realLoanId =
+              payload.loanId && insertIdMap[payload.loanId as string]
+                ? insertIdMap[payload.loanId as string]
+                : payload.loanId;
+            const patchedPayload = { ...payload, loanId: realLoanId } as Record<string, unknown>;
+            insertIdMap[recordId] = await ctx.db.insert(
+              "finance_loan_balance_adjustments",
+              cleanPayload(patchedPayload, Date.now()) as any,
+            );
+          } else if (operation === "update") {
+            const doc = await ctx.db.get(
+              "finance_loan_balance_adjustments",
+              recordId as Id<"finance_loan_balance_adjustments">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.patch(
+              "finance_loan_balance_adjustments",
+              recordId as Id<"finance_loan_balance_adjustments">,
+              cleanPayload(payload as Record<string, unknown>, Date.now()),
+            );
+          } else if (operation === "delete") {
+            const doc = await ctx.db.get(
+              "finance_loan_balance_adjustments",
+              recordId as Id<"finance_loan_balance_adjustments">,
+            );
+            if (!doc || doc.userId !== userId) {
+              rejected.push(recordId);
+              continue;
+            }
+            await ctx.db.delete(
+              "finance_loan_balance_adjustments",
+              recordId as Id<"finance_loan_balance_adjustments">,
+            );
+          }
+          break;
+        }
         case "finance_budgets": {
           if (operation === "insert") {
             if (payload.userId !== userId) {
@@ -1723,6 +1770,7 @@ const TABLE_SYNC_STRATEGY: Record<TableName, SyncTableStrategy> = {
   fitness_exercises:           { kind: "via_routines", timeField: "updatedAt" },
   finance_loan_rate_periods:   { kind: "via_loans", childIndex: "by_loanId_updatedAt", timeField: "updatedAt" },
   finance_loan_amortization_events: { kind: "via_loans", childIndex: "by_loanId_updatedAt", timeField: "updatedAt" },
+  finance_loan_balance_adjustments: { kind: "via_loans", childIndex: "by_loanId_updatedAt", timeField: "updatedAt" },
 };
 
 type SyncChangeRow = {

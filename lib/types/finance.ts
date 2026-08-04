@@ -5,6 +5,7 @@ import type {
   CategoryId,
   GoalId,
   LoanAmortizationEventId,
+  LoanBalanceAdjustmentId,
   LoanId,
   LoanRatePeriodId,
   NotificationId,
@@ -220,6 +221,17 @@ export type LoanAmortizationEvent = {
   principalTransactionId?: string;
   feeTransactionId?: string;
   createdAt: number;
+};
+
+export type LoanBalanceAdjustment = {
+  id: LoanBalanceAdjustmentId;
+  userId: UserId;
+  loanId: LoanId;
+  dayKey: string;
+  bankBalance: number;
+  reason?: string;
+  createdAt: number;
+  updatedAt: number;
 };
 
 export type Recurring = {

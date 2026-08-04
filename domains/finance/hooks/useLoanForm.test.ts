@@ -157,3 +157,25 @@ describe("LoanFormModal initialInstallment wiring (previewTouched)", () => {
     expect(modal).toMatch(/setPreviewTouched\(true\)/);
   });
 });
+
+describe("LoanFormModal payment-day and import UX", () => {
+  it("does not render the legacy import flow", () => {
+    const modal = fs.readFileSync(
+      path.resolve(__dirname, "../components/forms/LoanFormModal.tsx"),
+      "utf-8",
+    );
+    expect(modal).not.toContain("loan_import_toggle");
+    expect(modal).not.toContain("remainingPrincipalImport");
+    expect(modal).not.toContain("installmentsAlreadyPaid");
+  });
+
+  it("uses the payment-day picker with the last-day sentinel", () => {
+    const modal = fs.readFileSync(
+      path.resolve(__dirname, "../components/forms/LoanFormModal.tsx"),
+      "utf-8",
+    );
+    expect(modal).toContain("<DayOfMonthPicker");
+    expect(modal).toContain("String(value)");
+    expect(modal).toContain("payment_day_last");
+  });
+});

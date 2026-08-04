@@ -151,7 +151,7 @@ export function PickerField<T>(props: PickerFieldProps<T>) {
           flexDirection: 'row',
           alignItems: 'center',
           borderWidth: isModern ? 1 : 1.5,
-          borderColor: colors.border,
+          borderColor: open ? colors.primary : colors.border,
           borderRadius: tokens.radius.md,
           backgroundColor: colors.inputBg,
           paddingHorizontal: 12,

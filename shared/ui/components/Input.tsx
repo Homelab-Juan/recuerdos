@@ -1,6 +1,6 @@
 import { Body, Caption } from '@/shared/ui/components/Typography';
 import { useTheme } from '@/shared/ui/theme';
-import React from 'react';
+import React, { useState } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
 
 type InputProps = TextInputProps & {
@@ -10,9 +10,10 @@ type InputProps = TextInputProps & {
   rightAddon?: React.ReactNode;
 };
 
-export function Input({ label, hint, error, rightAddon, className, style, ...props }: InputProps) {
+export function Input({ label, hint, error, rightAddon, className, style, onFocus, onBlur, ...props }: InputProps) {
   const { colors, tokens, themeName } = useTheme();
   const isModern = themeName === 'modern';
+  const [focused, setFocused] = useState(false);
 
   return (
     <View className="gap-1">
@@ -22,7 +23,7 @@ export function Input({ label, hint, error, rightAddon, className, style, ...pro
           flexDirection: 'row',
           alignItems: 'center',
           borderWidth: isModern ? 1 : 2,
-          borderColor: error ? colors.danger : isModern ? colors.primary : colors.border,
+          borderColor: error ? colors.danger : focused ? colors.primary : colors.border,
           borderRadius: tokens.radius.md,
           backgroundColor: colors.inputBg,
           overflow: 'hidden',
@@ -39,6 +40,14 @@ export function Input({ label, hint, error, rightAddon, className, style, ...pro
             style,
           ]}
           placeholderTextColor={colors.subtext}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
           {...props}
         />
         {rightAddon ? (

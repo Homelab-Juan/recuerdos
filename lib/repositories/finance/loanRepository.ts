@@ -20,6 +20,7 @@ import { resolveFkField } from '@/lib/sync/syncIdMap'
 import { recurringRepository } from '@/lib/repositories/finance/recurringRepository'
 import { transactionRepository } from '@/lib/repositories/finance/transactionRepository'
 import { loanNotificationRepository } from '@/lib/repositories/finance/loanNotificationRepository'
+import { loanBalanceAdjustmentRepository } from '@/lib/repositories/finance/loanBalanceAdjustmentRepository'
 import { resolveOrCreateBudgetRule } from '@/lib/repositories/finance/budgetRuleLinking'
 import {
   resolveFirstInstallment,
@@ -1206,6 +1207,7 @@ type LoanDetailResult = {
   installmentsRemaining: number;
   reconciliationWarnings: { dayKey: string; expected: number; actual: number }[];
   notifications: LoanNotification[];
+  balanceAdjustments: import('@/lib/types/finance').LoanBalanceAdjustment[];
 };
 
 async function getDetail(loanId: string): Promise<LoanDetailResult> {
@@ -1232,12 +1234,13 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
       installmentsRemaining: 0,
       reconciliationWarnings: [],
       notifications: [],
+      balanceAdjustments: [],
     }
   }
 
   const loan = drizzleRowToLoan(loanRow)
 
-  const [trancheRows, amortRows, notifRows, recurringRow] = await Promise.all([
+  const [trancheRows, amortRows, notifRows, recurringRow, balanceAdjustments] = await Promise.all([
     db
       .select()
       .from(financeLoanRatePeriods)
@@ -1274,6 +1277,7 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
           .from(financeRecurring)
           .where(eq(financeRecurring.loanId, loanId))
           .get(),
+    loanBalanceAdjustmentRepository.listForLoan(loanId as LoanId),
   ])
 
   const tranches = trancheRows
@@ -1336,6 +1340,29 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
     executedPayments: filteredExpected,
   })
 
+  const latestBalanceAdjustment = balanceAdjustments[0]
+  const adjustedInterestBreakdown = latestBalanceAdjustment
+    ? computeInterestBreakdown({
+        loan: {
+          id: loanId,
+          principal: latestBalanceAdjustment.bankBalance,
+          startDate: latestBalanceAdjustment.dayKey,
+          paymentDay: loan.paymentDay,
+          termMonths: loan.termMonths,
+          // Treat the adjustment as the new opening balance. This prevents
+          // the first payment after reconciliation from being treated as a
+          // second prorated installment.
+          firstInstallmentDayKey: latestBalanceAdjustment.dayKey,
+        },
+        startingPrincipal: latestBalanceAdjustment.bankBalance,
+        tranches,
+        amortizationEvents: [],
+        executedPayments: filteredExpected.filter(
+          (payment) => payment.dayKey > latestBalanceAdjustment.dayKey,
+        ),
+      })
+    : null
+
   const feeTotal = amortizationEvents.reduce((sum, a) => {
     if (a.fee && typeof a.fee === 'object' && 'value' in a.fee) {
       return sum + (typeof a.fee.value === 'number' ? a.fee.value : 0)
@@ -1381,7 +1408,8 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
     feeTotal,
     totalPaid,
     originalPrincipal,
-    effectiveRemainingPrincipal: interestBreakdown.remainingPrincipal,
+     effectiveRemainingPrincipal:
+       adjustedInterestBreakdown?.remainingPrincipal ?? interestBreakdown.remainingPrincipal,
     installmentsRemaining,
     reconciliationWarnings: [],
     notifications: notifRows.map((r) => ({
@@ -1394,6 +1422,7 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
       ...(r.readAt != null ? { readAt: r.readAt } : {}),
       ...(r.dismissedAt != null ? { dismissedAt: r.dismissedAt } : {}),
     })),
+    balanceAdjustments,
   }
 }
 

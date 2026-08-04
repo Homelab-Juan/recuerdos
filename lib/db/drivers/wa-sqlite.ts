@@ -138,6 +138,22 @@ async function runMigrations(sqlite: ExpoSQLite.SQLiteDatabase) {
       console.log(`[db] ${entry.tag}: ${skipped} statement(s) skipped (already applied)`)
     }
   }
+
+  // Keep the web bootstrap safe when the generated migration bundle predates
+  // a newly added local-first table. This is idempotent and also covers the
+  // in-memory web database, which is rebuilt on every page load.
+  await sqlite.execAsync(`CREATE TABLE IF NOT EXISTS "finance_loan_balance_adjustments" (
+    "id" text PRIMARY KEY NOT NULL,
+    "user_id" text NOT NULL,
+    "loan_id" text NOT NULL,
+    "day_key" text NOT NULL,
+    "bank_balance" real NOT NULL,
+    "reason" text,
+    "created_at" integer NOT NULL,
+    "updated_at" integer NOT NULL,
+    "synced_at" integer,
+    "convex_id" text
+  )`)
 }
 
 async function resetDbConnection() {

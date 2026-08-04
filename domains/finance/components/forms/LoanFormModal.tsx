@@ -2,7 +2,7 @@ import { getLocale, t } from '@/i18n';
 import { Body, Input, Caption } from '@/shared/ui/components';
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
-import { PickerField } from '@/shared/ui/components/sheets/PickerField';
+import { DayOfMonthPicker } from '@/shared/ui/components/sheets/DayOfMonthPicker';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
@@ -360,31 +360,6 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
             : {}),
         }}
       >
-        {/* Import-mode toggle: only available on create, never on edit. */}
-        {!form.isEditing ? (
-          <SheetSection>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ flex: 1 }}>
-                <Body style={{ fontWeight: '600' }}>
-                  {t('finance.loan_import_toggle')}
-                </Body>
-              </View>
-              <Switch
-                value={form.isImport}
-                onValueChange={(v) => form.setIsImport(v)}
-                disabled={isReadOnly}
-                trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor={form.isImport ? colors.primary : colors.text}
-              />
-            </View>
-            {form.isImport ? (
-              <Caption color="subtext">
-                {t('finance.loan_import_helper')}
-              </Caption>
-            ) : null}
-          </SheetSection>
-        ) : null}
-
         {/* Starts-next-month toggle: only on create, hidden when
             hasProrating is on (mutually exclusive). */}
         {!form.isEditing && !form.hasProrating ? (
@@ -413,27 +388,25 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           </SheetSection>
         ) : null}
 
-        {!form.isImport ? (
-          <SheetSection>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ flex: 1 }}>
-                <Body style={{ fontWeight: '600' }}>
-                  {t('finance.loan_has_prorrating')}
-                </Body>
-              </View>
-              <Switch
-                value={form.hasProrating}
-                onValueChange={(v) => {
-                  form.setHasProrating(v);
-                  setPreviewTouched(true);
-                }}
-                disabled={isReadOnly}
-                trackColor={{ false: colors.border, true: colors.primary }}
-                thumbColor={form.hasProrating ? colors.primary : colors.text}
-              />
+        <SheetSection>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
+              <Body style={{ fontWeight: '600' }}>
+                {t('finance.loan_has_prorrating')}
+              </Body>
             </View>
-          </SheetSection>
-        ) : null}
+            <Switch
+              value={form.hasProrating}
+              onValueChange={(v) => {
+                form.setHasProrating(v);
+                setPreviewTouched(true);
+              }}
+              disabled={isReadOnly}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={form.hasProrating ? colors.primary : colors.text}
+            />
+          </View>
+        </SheetSection>
 
         <SheetSection label={t('finance.loan_type')}>
           <ChipGroup<UseLoanFormReturn['rateType']>
@@ -465,9 +438,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           />
         </SheetSection>
 
-        <SheetSection
-          label={form.isImport ? t('finance.loan_original_principal') : t('finance.principal')}
-        >
+        <SheetSection label={t('finance.principal')}>
           <Input
             value={formatNumberInput(form.principal)}
             onChangeText={(text) => {
@@ -486,43 +457,6 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
             rightAddon="€"
           />
         </SheetSection>
-
-        {/* Import-mode: current outstanding balance + installments paid */}
-        {form.isImport ? (
-          <>
-            <SheetSection label={t('finance.loan_import_remaining_principal')}>
-              <Input
-                value={formatNumberInput(form.remainingPrincipalImport)}
-                onChangeText={(text) => {
-                  const locale = getLocale();
-                  const cleaned = text.replace(/[^0-9.,]/g, '');
-                  const normalized =
-                    locale === 'es'
-                      ? cleaned.replace(/\./g, '').replace(',', '.')
-                      : cleaned.replace(/,/g, '');
-                  form.setRemainingPrincipalImport(normalized);
-                }}
-                placeholder="8000"
-                keyboardType="decimal-pad"
-                editable={!isReadOnly}
-                rightAddon="€"
-              />
-            </SheetSection>
-
-            <SheetSection label={t('finance.loan_installments_paid')}>
-              <Input
-                value={form.installmentsAlreadyPaid}
-                onChangeText={form.setInstallmentsAlreadyPaid}
-                placeholder="24"
-                keyboardType="number-pad"
-                editable={!isReadOnly}
-              />
-              <Caption color="subtext">
-                {t('finance.loan_installments_paid_helper')}
-              </Caption>
-            </SheetSection>
-          </>
-        ) : null}
 
         <SheetSection label={t('finance.loan_interest_rate')}>
           <Input
@@ -563,15 +497,17 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
         </SheetSection>
 
         <SheetSection label={t('finance.loan_payment_day')}>
-          <Input
-            value={form.paymentDay}
-            onChangeText={(text) => {
-              form.setPaymentDay(text);
+          <DayOfMonthPicker
+            value={Number.parseInt(form.paymentDay, 10) || 0}
+            onChange={(value) => {
+              form.setPaymentDay(String(value));
               setPreviewTouched(true);
             }}
-            placeholder="1-31"
-            keyboardType="number-pad"
-            editable={!isReadOnly}
+            title={t('finance.loan_payment_day')}
+            lastDayLabel={t('finance.payment_day_last')}
+            placeholder={t('finance.loan_payment_day_select')}
+            cancelLabel={t('common.cancel')}
+            disabled={isReadOnly}
           />
         </SheetSection>
 
@@ -595,11 +531,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           />
         </SheetSection>
 
-      {/* Live preview of the engine output. Hidden entirely for
-          import mode — the installment preview is misleading since
-          the loan has existed in the real world and the computed
-          value may not match the actual current payment. */}
-      {!form.isImport ? (
+      {/* Live preview of the engine output. */}
         <>
           {preview && (previewTouched || !form.isEditing) ? (
             <View style={cuotaStyle}>
@@ -622,7 +554,6 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
             </View>
           ) : null}
         </>
-      ) : null}
 
       {/* Read-only "Resumen" — only when editing a loan that has
           payment history. The block surfaces how much has been
@@ -664,7 +595,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
         </SheetSection>
       ) : null}
 
-      {!form.isImport && showProratedPreview && preview ? (
+      {showProratedPreview && preview ? (
         <View
           style={{
             marginTop: -4,
@@ -725,13 +656,6 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           </Caption>
         </View>
       ) : null}
-
-        {/* Import-mode disclaimer about missing past interest data. */}
-        {form.isImport ? (
-          <Caption color="subtext">
-            {t('finance.loan_import_past_interest_disclaimer')}
-          </Caption>
-        ) : null}
 
         <PickerSheet<Id<'finance_categories'>>
           visible={showCategoryPicker}

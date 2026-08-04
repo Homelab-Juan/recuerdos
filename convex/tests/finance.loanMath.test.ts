@@ -89,6 +89,85 @@ describe("frenchInstallment", () => {
   });
 });
 
+// ── Real mortgage contract ───────────────────────────────────────────────────
+
+describe("real mortgage: 52,000 € started on 2024-11-21", () => {
+  it("matches the bank installment and balance after the July 2026 payment", () => {
+    const principal = 52_000;
+    const annualRate = 2.7;
+    const termMonths = 360;
+    const startDate = "2024-11-21";
+    const paymentDay = 30;
+    const today = "2026-08-04";
+
+    const first = proratedFirstInstallment({
+      principal,
+      annualRate,
+      termMonths,
+      startDate,
+      paymentDay,
+      forceProrating: true,
+    });
+    const regular = ceilToCents(first.regularInstallment);
+
+    expect(first.firstInstallmentDayKey).toBe("2024-11-30");
+    expectClose(first.amount, 30.78, 0.01);
+    expect(regular).toBe(210.92);
+
+    const payments = expectedPaymentsUpToNow({
+      firstInstallmentDayKey: first.firstInstallmentDayKey,
+      startDate,
+      paymentDay,
+      termMonths,
+      firstInstallment: ceilToCents(first.amount),
+      currentInstallment: regular,
+      today,
+    });
+
+    expect(payments).toHaveLength(21);
+    expect(payments[payments.length - 1]).toEqual({ dayKey: "2026-07-30", amount: 210.92 });
+
+    const breakdown = computeInterestBreakdown({
+      loan: {
+        id: "real-mortgage",
+        principal,
+        startDate,
+        paymentDay,
+        termMonths,
+        firstInstallmentDayKey: first.firstInstallmentDayKey,
+      },
+      tranches: [{ startDate, rate: annualRate }],
+      amortizationEvents: [],
+      executedPayments: payments,
+    });
+
+    // Bank balance after the 2026-07-30 payment. The engine's per-period
+    // cent ceiling differs slightly from the bank's internal precision, so
+    // reconciliation accepts a small drift rather than changing the global
+    // rounding convention used by existing loans.
+    expectClose(breakdown.remainingPrincipal, 50_080.90, 0.5);
+  });
+
+  it("uses a reconciled balance as the opening point without changing the installment", () => {
+    const adjusted = computeInterestBreakdown({
+      loan: {
+        id: "real-mortgage-adjusted",
+        principal: 50_080.90,
+        startDate: "2026-08-04",
+        paymentDay: 30,
+        termMonths: 340,
+        firstInstallmentDayKey: "2026-08-04",
+      },
+      startingPrincipal: 50_080.90,
+      tranches: [{ startDate: "2024-11-21", rate: 2.7 }],
+      amortizationEvents: [],
+      executedPayments: [{ dayKey: "2026-08-30", amount: 210.92 }],
+    });
+
+    expect(adjusted.remainingPrincipal).toBeCloseTo(49_982.67, 2);
+  });
+});
+
 // ── resolvePaymentDay / isSamePaymentDay ────────────────────────────────────
 
 describe("resolvePaymentDay", () => {
@@ -1140,7 +1219,7 @@ describe("v2.5 walker contract", () => {
     const fs = require("fs");
     const path = require("path");
     const source = fs.readFileSync(
-      path.resolve(__dirname, "../finance/loanMath.ts"),
+      path.resolve(__dirname, "../../lib/repositories/finance/loanMath.ts"),
       "utf-8",
     );
     // Extract the body of `computeInterestBreakdown` (the

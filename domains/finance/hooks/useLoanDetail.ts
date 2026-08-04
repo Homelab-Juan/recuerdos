@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
 import { loanRepository, loanNotificationRepository, categoryRepository } from '@/lib/repositories';
-import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification, Category } from '@/lib/types/finance';
+import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification, LoanBalanceAdjustment, Category } from '@/lib/types/finance';
 
 export type LoanRateType = 'fixed' | 'variable' | 'mixed';
 export type AmortizationType = 'partial' | 'full';
@@ -61,6 +61,7 @@ export type UseLoanDetailResult = {
   installmentsRemaining: number;
   reconciliationWarnings: ReconciliationWarningLite[];
   notifications: LoanNotificationLite[];
+  balanceAdjustments: LoanBalanceAdjustment[];
   categories: Category[];
 };
 
@@ -86,6 +87,7 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
         installmentsRemaining: 0,
         reconciliationWarnings: [],
         notifications: [],
+        balanceAdjustments: [],
         categories: [],
       });
       return;
@@ -114,6 +116,7 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
         installmentsRemaining: 0,
         reconciliationWarnings: [],
         notifications: [],
+        balanceAdjustments: [],
         categories: categories ?? [],
       });
       return;
@@ -150,6 +153,7 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
         ...(n.readAt != null ? { readAt: n.readAt } : {}),
         ...(n.dismissedAt != null ? { dismissedAt: n.dismissedAt } : {}),
       })),
+      balanceAdjustments: detail.balanceAdjustments,
       categories: categories ?? [],
     });
 
@@ -176,6 +180,7 @@ export function useLoanDetail(loanId: string | undefined): UseLoanDetailResult {
     installmentsRemaining: 0,
     reconciliationWarnings: [],
     notifications: [],
+    balanceAdjustments: [],
     categories: [],
   };
 }

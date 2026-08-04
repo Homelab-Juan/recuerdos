@@ -680,6 +680,19 @@ const schema = defineSchema({
     .index("by_loanId_dayKey", ["loanId", "dayKey"])
     .index("by_loanId_updatedAt", ["loanId", "updatedAt"]),
 
+  finance_loan_balance_adjustments: defineTable({
+    userId: v.id("users"),
+    loanId: v.id("finance_loans"),
+    dayKey: v.string(),
+    bankBalance: v.number(),
+    reason: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_loanId", ["loanId"])
+    .index("by_loanId_dayKey", ["loanId", "dayKey"])
+    .index("by_loanId_updatedAt", ["loanId", "updatedAt"]),
+
   finance_notifications: defineTable({
     userId: v.id("users"),
     kind: v.union(v.literal("loan_rate_review"), v.literal("loan_rate_overdue")),

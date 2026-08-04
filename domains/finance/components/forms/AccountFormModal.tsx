@@ -5,13 +5,13 @@ import { useTheme } from '@/shared/ui/theme';
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { FieldRow } from '@/shared/ui/components/sheets/FieldRow';
 import { PickerField } from '@/shared/ui/components/sheets/PickerField';
+import { DayOfMonthPicker } from '@/shared/ui/components/sheets/DayOfMonthPicker';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { TimePickerField } from '@/shared/ui/components/sheets/TimePickerField';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
-import { Trash2 } from 'lucide-react-native';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import type { UseAccountFormReturn } from '../../hooks/useAccountForm';
 import { FinanceAmountField } from './FinanceAmountField';
@@ -181,30 +181,15 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
           </SheetSection>
 
           <SheetSection label={t('finance.payment_day')}>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  value={form.paymentDay}
-                  onChangeText={form.setPaymentDay}
-                  placeholder="1-31"
-                  keyboardType="number-pad"
-                  editable={!isReadOnly}
-                />
-              </View>
-              <Pressable
-                onPress={() => form.setPaymentDay(form.paymentDay === '0' ? '' : '0')}
-                style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                  borderRadius: 20,
-                  borderWidth: 1.5,
-                  borderColor: form.paymentDay === '0' ? colors.primary : colors.border,
-                  backgroundColor: form.paymentDay === '0' ? colors.primarySoft : colors.card,
-                }}
-              >
-                <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.payment_day_last')}</Body>
-              </Pressable>
-            </View>
+            <DayOfMonthPicker
+              value={form.paymentDay === '' ? 1 : Number.parseInt(form.paymentDay, 10)}
+              onChange={(value) => form.setPaymentDay(String(value))}
+              title={t('finance.payment_day')}
+              lastDayLabel={t('finance.payment_day_last')}
+              placeholder={t('finance.payment_day')}
+              cancelLabel={t('common.cancel')}
+              disabled={isReadOnly}
+            />
             {/*
              * Phase E: inline validation for the credit-account
              * form. The hook computes paymentDayError from the
@@ -228,30 +213,15 @@ export function AccountFormModal({ visible, onClose, form, availableAccounts = [
           </SheetSection>
 
           <SheetSection label={t('finance.reset_day')}>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <View style={{ flex: 1 }}>
-                <Input
-                  value={form.resetDay}
-                  onChangeText={form.setResetDay}
-                  placeholder="1-31"
-                  keyboardType="number-pad"
-                  editable={!isReadOnly}
-                />
-              </View>
-              <Pressable
-                onPress={() => form.setResetDay(form.resetDay === '0' ? '' : '0')}
-                style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                  borderRadius: 20,
-                  borderWidth: 1.5,
-                  borderColor: form.resetDay === '0' ? colors.primary : colors.border,
-                  backgroundColor: form.resetDay === '0' ? colors.primarySoft : colors.card,
-                }}
-              >
-                <Body style={{ color: colors.text, fontWeight: '600' }}>{t('finance.reset_day_last')}</Body>
-              </Pressable>
-            </View>
+            <DayOfMonthPicker
+              value={form.resetDay === '' ? 1 : Number.parseInt(form.resetDay, 10)}
+              onChange={(value) => form.setResetDay(String(value))}
+              title={t('finance.reset_day')}
+              lastDayLabel={t('finance.reset_day_last')}
+              placeholder={t('finance.reset_day')}
+              cancelLabel={t('common.cancel')}
+              disabled={isReadOnly}
+            />
           </SheetSection>
 
           <SheetSection label={t('finance.closing_time')}>
