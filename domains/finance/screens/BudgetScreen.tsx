@@ -7,7 +7,7 @@ import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { useTheme } from '@/shared/ui/theme';
 import { Eye, EyeOff, LayoutGrid, List, Table } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import { type Id } from '@/lib/convex/queries';
@@ -90,6 +90,7 @@ function ViewToggleGroup({
 
 export function BudgetScreen() {
   const { colors } = useTheme();
+  const { showConfirm } = useConfirm();
   const [selectedMonthKey, setSelectedMonthKey] = useState(toMonthKey(new Date()));
   const [tableYear, setTableYear] = useState<number>(new Date().getFullYear());
   const { tree } = useBudgetTree(selectedMonthKey);
@@ -130,7 +131,6 @@ export function BudgetScreen() {
   // the impact before confirming.
   const handleDeleteForThisMonth = useCallback(
     (categoryId: string) => {
-      const { showConfirm } = useConfirm();
       const rule = (allRules ?? []).find((r) => r.categoryId === categoryId);
       if (!rule) return;
       // Count past months between the rule's createdAt and
@@ -158,7 +158,7 @@ export function BudgetScreen() {
         },
       });
     },
-    [allRules, archiveFromMonth, selectedMonthKey],
+    [allRules, archiveFromMonth, selectedMonthKey, showConfirm],
   );
 
   const goToPrevMonth = useCallback(() => {
