@@ -244,6 +244,33 @@ describe('budgetRepository.syncWithRecurrings (doc 21, Component 5)', () => {
     });
   });
 
+  it('reuses a linked rule when recurring stores its local rule id', async () => {
+    state.tables.set(financeBudgets, [baseBudgetRow()]);
+    state.tables.set(financeRecurring, [
+      baseRecurringRow({
+        budgetRuleId: 'rule-row-1',
+        amount: 20,
+      }),
+    ]);
+    state.tables.set(financeBudgetRules, [
+      baseRuleRow({
+        id: 'rule-row-1',
+        convexId: 'rule-convex-1',
+        amount: 15,
+      }),
+    ]);
+
+    await budgetRepository.syncWithRecurrings(USER, BUDGET);
+
+    expect(state.enqueued).toHaveLength(1);
+    expect(state.enqueued[0]).toMatchObject({
+      operation: 'update',
+      tableName: 'finance_budget_rules',
+      recordId: 'rule-convex-1',
+    });
+    expect(state.enqueued[0].payload).toMatchObject({ amount: 20 });
+  });
+
   it('move-and-sync: patches budgetId first, then syncs amount/frequency/monthOfYear', async () => {
     state.tables.set(financeBudgets, [baseBudgetRow()]);
     state.tables.set(financeRecurring, [

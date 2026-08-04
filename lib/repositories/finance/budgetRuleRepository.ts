@@ -1,4 +1,4 @@
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, or } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeBudgetRules } from '@/lib/db/schema'
 import type { BudgetRule } from '@/lib/types/finance'
@@ -73,7 +73,12 @@ async function getById(id: string): Promise<BudgetRuleWithId | null> {
   const row = await db
     .select()
     .from(financeBudgetRules)
-    .where(eq(financeBudgetRules.convexId, id))
+    .where(
+      or(
+        eq(financeBudgetRules.convexId, id),
+        eq(financeBudgetRules.id, id),
+      ),
+    )
     .get()
 
   return row ? drizzleRowToBudgetRule(row) : null

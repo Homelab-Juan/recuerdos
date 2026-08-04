@@ -249,9 +249,14 @@ async function syncWithRecurrings(userId: string, budgetId: string): Promise<voi
       const rule = await budgetRuleRepository.getById(ruleId)
       if (!rule || !rule.isActive) {
         ruleId = undefined
-      } else if (rule.budgetId !== budgetId) {
-        // Move the existing rule onto this budget (server's first patch).
-        await budgetRuleRepository.update(ruleId, { budgetId: budgetId as BudgetId })
+      } else {
+        // The recurring may store the local rule id while the rule repository
+        // exposes the durable Convex id. Use the canonical id for all writes.
+        ruleId = rule.id
+        if (rule.budgetId !== budgetId) {
+          // Move the existing rule onto this budget (server's first patch).
+          await budgetRuleRepository.update(ruleId, { budgetId: budgetId as BudgetId })
+        }
       }
     }
 
