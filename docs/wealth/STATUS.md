@@ -1,0 +1,84 @@
+# Wealth Status
+
+Authoritative status for the Wealth view initiative. Update this file when a
+product decision changes or a phase is completed. Detailed design lives in
+[`DESIGN.md`](DESIGN.md); implementation progress lives in
+[`PROGRESS.md`](PROGRESS.md).
+
+## Overall Status
+
+**Phase:** Design complete, implementation not started.
+
+**Last updated:** 2026-08-17
+
+**Current production behavior:** Savings and investment budget rules still use
+the existing category-based finance model. Transfers still use the existing
+transaction editor and persistence paths.
+
+## Decisions Locked In
+
+- Savings and investments are wealth pillars, not user categories.
+- The transfer category field is hidden and stale category IDs are cleared.
+- Transfer effects are derived from both source and destination account types.
+- A transfer can contain multiple allocation lines.
+- Savings allocation defaults to fixed monthly remainder, then an active goal,
+  then free savings.
+- Users review and may edit the suggested allocation before saving.
+- Fixed, goal, asset, and free allocations remain distinct.
+- Savings-to-savings transfers have no net savings effect.
+- Investment-to-investment transfers have no net investment effect.
+- Savings-to-investment transfers decrease savings and increase investments by
+  the same amount.
+- Savings goals are first-class objects with progress details.
+- Investments support a generic, recursively groupable asset hierarchy.
+- Initial investment tracking records contributions, not market valuation.
+- A dedicated Wealth view owns detailed goal and asset management.
+- The budget screen keeps the monthly R/P summary and drill-down integration.
+- Free contributions are shown separately and do not inflate planned fixed
+  amounts.
+
+## Scope Boundaries
+
+### Included
+
+- Transfer normalization and source/destination wealth impacts.
+- Editable fixed/goal/free/asset allocation flow.
+- Savings goal management and progress.
+- Generic investment asset and group management.
+- Wealth navigation and drill-down.
+- Budget integration with R/P values.
+- Local-first persistence, synchronization, migration, and tests.
+
+### Not Included in V1
+
+- Live prices or portfolio valuation.
+- Profit/loss calculations.
+- Broker synchronization.
+- Tax-lot accounting.
+- Investment recommendations or financial advice.
+
+## Current Blockers / Risks
+
+- The current transaction model has one optional `pillar`; cross-bucket
+  transfers need two-sided effects.
+- Savings/investment budget rules currently require `categoryId`.
+- Existing goal allocation data is tied to budget-rule IDs and must be mapped
+  to the new wealth allocation model.
+- Legacy Convex mutations remain in the repository and must be kept compatible
+  during the local-first migration.
+- Historical transfers may contain category IDs or destination-only pillar
+  classifications.
+
+## Phase Gates
+
+1. **Design gate:** complete. Decisions are recorded in `DESIGN.md`.
+2. **Accounting gate:** source/destination impact rules and allocation math
+   must have pure tests before UI work.
+3. **Persistence gate:** SQLite, repository, sync, and Convex schema changes
+   must round-trip before migration is enabled.
+4. **UX gate:** transfer allocation, goal management, and asset management must
+   work on mobile and web with all user-facing text i18n'd.
+5. **Migration gate:** historical data migration must be reversible or safely
+   rerunnable and validated before narrowing old fields.
+6. **Release gate:** typecheck, tests, lint, domain checks, sync checks, and
+   Convex codegen must pass for the completed scope.
