@@ -241,6 +241,7 @@ async function syncWithRecurrings(userId: string, budgetId: string): Promise<voi
   }
 
   const recurrings = (await recurringRepository.list(userId)).filter((r) => r.isActive)
+  const budgetRules = await budgetRuleRepository.listByBudget(budgetId)
 
   for (const recurring of recurrings) {
     let ruleId: string | undefined = recurring.budgetRuleId as string | undefined
@@ -258,6 +259,20 @@ async function syncWithRecurrings(userId: string, budgetId: string): Promise<voi
           await budgetRuleRepository.update(ruleId, { budgetId: budgetId as BudgetId })
         }
       }
+    }
+
+    // Older data can contain a stale recurring->rule link while an equivalent
+    // active rule already exists in the selected budget. Adopt that rule
+    // instead of creating another planned amount on every refresh.
+    if (!ruleId) {
+      const matchingRule = budgetRules.find(
+        (candidate) =>
+          candidate.isActive &&
+          candidate.kind === 'fixed' &&
+          candidate.categoryId === recurring.categoryId &&
+          candidate.pillar === (recurring.kind === 'income' ? 'income' : 'expense'),
+      )
+      if (matchingRule) ruleId = matchingRule.id
     }
 
     if (!ruleId) {

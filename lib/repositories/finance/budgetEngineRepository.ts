@@ -153,11 +153,38 @@ async function loadRules(userId: string, budgetId: string | null) {
   // tree still render categories with transactions (realized) even when
   // the user hasn't set up a budget yet.
   if (!budgetId) return []
-  return rows.filter(
+  const visibleRows = rows.filter(
     (r) =>
       r.budgetId === budgetId ||
       (r.budgetId === null && r.kind !== 'one_month'),
   )
+
+  // A legacy sync path could create the same fixed rule repeatedly. Prefer
+  // budget-scoped rules over legacy unbudgeted rules, then collapse exact
+  // duplicates so they cannot inflate planned totals.
+  const scopedKeys = new Set(
+    visibleRows
+      .filter((r) => r.budgetId === budgetId)
+      .map((r) => `${r.categoryId}|${r.pillar}|${r.kind}|${r.monthKey ?? ''}`),
+  )
+  const deduped = new Map<string, (typeof visibleRows)[number]>()
+  for (const row of visibleRows) {
+    const semanticKey = `${row.categoryId}|${row.pillar}|${row.kind}|${row.monthKey ?? ''}`
+    if (row.budgetId === null && scopedKeys.has(semanticKey)) continue
+    const exactKey = [
+      semanticKey,
+      row.budgetId ?? '',
+      row.amount ?? '',
+      row.frequency ?? '',
+      row.goalId ?? '',
+      row.monthOfYear ?? '',
+    ].join('|')
+    const current = deduped.get(exactKey)
+    if (!current || (row.updatedAt ?? 0) > (current.updatedAt ?? 0)) {
+      deduped.set(exactKey, row)
+    }
+  }
+  return [...deduped.values()]
 }
 
 async function loadGoals(userId: string) {
