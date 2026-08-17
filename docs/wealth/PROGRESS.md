@@ -49,10 +49,10 @@
 | --- | --- | --- | --- | --- |
 | 2026-08-17 | 0 | Wealth decisions documented; dedicated workstream created | - | W-01 |
 | 2026-08-17 | 1 | W-01 through W-08 and W-11/W-13 completed; W-09 partial; W-10/W-12/W-14 blocked by allocation integration | `d54d741`, `673a5f5`, `9cabd72`, `120d013`, `f015ebc`, `e5d8dec` | Add transaction allocation state and migrate budget rows |
-| 2026-08-17 | 2 | W-09 completed: nested investment groups, asset CRUD, localized asset types, and group/asset management controls | Pending | Wire allocation review into transaction editor |
-| 2026-08-17 | 3 | W-10 completed: account-bucket-aware allocation review/edit step, goal/asset selection, validation, and local persistence for create/edit | Pending | Replace savings/investment budget category rows |
-| 2026-08-17 | 4 | W-12 completed: wealth allocation rows now drive savings/investment list data, fixed planned values, goal/asset/free separation, and shared realized totals | Pending | Run full validation and document release gate |
-| 2026-08-18 | 5 | W-14 validation run; dev normalization migration returned "Migration already done" on two consecutive runs; release gate remains blocked by baseline typecheck/test failures | `Pending` | Resolve baseline failures before release |
+| 2026-08-17 | 2 | W-09 completed: nested investment groups, asset CRUD, localized asset types, and group/asset management controls | `1cbd5ad` | Wire allocation review into transaction editor |
+| 2026-08-17 | 3 | W-10 completed: account-bucket-aware allocation review/edit step, goal/asset selection, validation, and local persistence for create/edit | `8fd41a4` | Replace savings/investment budget category rows |
+| 2026-08-17 | 4 | W-12 completed: wealth allocation rows now drive savings/investment list data, fixed planned values, goal/asset/free separation, and shared realized totals | `f96489a` | Run full validation and document release gate |
+| 2026-08-18 | 5 | W-14 validation run; dev normalization migration returned "Migration already done" on two consecutive runs; release gate remains blocked by baseline typecheck/test failures | `6f926ee` | Resolve baseline failures before release |
 
 ## Verification Checklist
 
