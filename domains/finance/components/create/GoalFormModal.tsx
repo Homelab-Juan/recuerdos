@@ -2,7 +2,7 @@ import { t } from "@/i18n";
 import { Input } from "@/shared/ui/components";
 import { useTheme } from "@/shared/ui/theme";
 import { ChipGroup } from "@/shared/ui/components/sheets/ChipGroup";
-import { FieldRow } from "@/shared/ui/components/sheets/FieldRow";
+import { DatePickerField } from "@/shared/ui/components/sheets/DatePickerField";
 import { Sheet } from "@/shared/ui/components/sheets/Sheet";
 import { SheetSection } from "@/shared/ui/components/sheets/SheetSection";
 import React from "react";
@@ -72,18 +72,16 @@ export function GoalFormModal({
         <Input
           value={form.targetAmount}
           onChangeText={form.setTargetAmount}
-          placeholder="1500"
+          placeholder={t("finance.goals_target_amount_placeholder")}
           keyboardType="decimal-pad"
         />
       </SheetSection>
 
       <SheetSection label={t("finance.goals_deadline")}>
-        <Input
-          value={form.deadline}
-          onChangeText={form.setDeadline}
-          placeholder="2026-12-01"
-          keyboardType="numbers-and-punctuation"
-          hint={t("finance.start_date")}
+        <DatePickerField
+          value={form.deadline || undefined}
+          onChange={form.setDeadline}
+          placeholder={t("finance.goals_deadline_placeholder")}
         />
       </SheetSection>
 
@@ -91,7 +89,7 @@ export function GoalFormModal({
         <Input
           value={form.pace}
           onChangeText={form.setPace}
-          placeholder="100"
+          placeholder={t("finance.goals_pace_placeholder")}
           keyboardType="decimal-pad"
           hint={t("finance.goals_pace_hint")}
         />

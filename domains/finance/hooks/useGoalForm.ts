@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 
+import { t } from "@/i18n";
 import { useCurrentUserId } from "@/lib/auth";
 import { goalRepository } from "@/lib/repositories";
 import { resolveErrorMessage } from "@/shared/utils/resolveErrorMessage";
@@ -30,6 +31,12 @@ const INITIAL_STATE = {
   pillar: "savings" as const,
 };
 
+function isValidDayKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T12:00:00`);
+  return !Number.isNaN(date.getTime()) && toDayKey(date) === value;
+}
+
 export function useGoalForm(
   initialPillar: "savings" | "investment" = "savings",
 ): UseGoalFormReturn {
@@ -55,19 +62,23 @@ export function useGoalForm(
   const handleSubmit = useCallback(async () => {
     const target = Number.parseFloat(targetAmount.replace(",", "."));
     if (!name.trim()) {
-      setError("El nombre es obligatorio");
+      setError(t("errors.finance_name_required"));
       return false;
     }
     if (!Number.isFinite(target) || target <= 0) {
-      setError("Importe objetivo inválido");
+      setError(t("errors.finance_goal_target_invalid"));
       return false;
     }
     if (pace) {
       const parsedPace = Number.parseFloat(pace.replace(",", "."));
       if (!Number.isFinite(parsedPace) || parsedPace <= 0) {
-        setError("Ritmo mensual inválido");
+        setError(t("errors.finance_goal_pace_invalid"));
         return false;
       }
+    }
+    if (deadline.trim() && !isValidDayKey(deadline.trim())) {
+      setError(t("errors.finance_goal_deadline_invalid"));
+      return false;
     }
     setIsSubmitting(true);
     setError(null);
