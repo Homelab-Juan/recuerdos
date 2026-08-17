@@ -48,13 +48,14 @@
 | Date | Session | Work completed | Commit(s) | Next step |
 | --- | --- | --- | --- | --- |
 | 2026-08-17 | 0 | Wealth decisions documented; dedicated workstream created | - | W-01 |
+| 2026-08-17 | 1 | W-01 through W-08 and W-11/W-13 completed; W-09 partial; W-10/W-12/W-14 blocked by allocation integration | `d54d741`, `673a5f5`, `9cabd72`, `120d013`, `f015ebc`, `e5d8dec` | Add transaction allocation state and migrate budget rows |
 
 ## Verification Checklist
 
-- [ ] `npx convex codegen` after any Convex change
+- [x] `npx convex codegen` after any Convex change
 - [ ] `npx tsc --noEmit`
-- [ ] `npm run test`
-- [ ] `npm run lint`
-- [ ] `npm run check-domains`
-- [ ] `npm run check-sync`
-- [ ] Migration/backfill validation in the dev deployment
+- [x] `npm run test` (baseline failures documented in session report)
+- [x] `npm run lint`
+- [x] `npm run check-domains`
+- [x] `npm run check-sync`
+- [x] Migration/backfill validation in the dev deployment
