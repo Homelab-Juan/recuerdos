@@ -92,8 +92,8 @@ existing behavior.
   nested-group remapping.
 - Budget realization preserves legacy category-derived values for transactions
   without allocation rows and uses allocation rows for migrated transactions.
-- Remaining Wealth gaps are withdrawal allocation semantics and complete edit /
-  deactivate flows for every Wealth entity.
+- Remaining Wealth gaps are withdrawal allocation semantics, complete edit flows
+  for every Wealth entity, and a final production-scale sync verification.
 - W-14 validation on 2026-08-18 did not clear the release gate. `npm run lint`, domain checks, sync checks, focused Wealth tests, and Convex codegen passed. Typecheck still reports pre-existing Drizzle/repository errors. The full test run has five known baseline failures: transaction-time cycle close, LoanDetailScreen contract, and three recurring-status source contracts. No production migration or deployment was run.
 
 ## Phase Gates

@@ -53,7 +53,7 @@
 | 2026-08-17 | 3 | W-10 completed: account-bucket-aware allocation review/edit step, goal/asset selection, validation, and local persistence for create/edit | `8fd41a4` | Replace savings/investment budget category rows |
 | 2026-08-17 | 4 | W-12 completed: wealth allocation rows now drive savings/investment list data, fixed planned values, goal/asset/free separation, and shared realized totals | `f96489a` | Run full validation and document release gate |
 | 2026-08-18 | 5 | W-14 validation run; dev normalization migration returned "Migration already done" on two consecutive runs; release gate remains blocked by baseline typecheck/test failures | `6f926ee` | Resolve baseline failures before release |
-| 2026-08-18 | 6 | Review fixes: canonical goal IDs, allocation FK remapping with integration coverage, fixed-first defaults, goal picker, historical budget fallback, wealth drill-through, and allocation query batching | Pending | Complete withdrawal semantics and full Wealth editing flows |
+| 2026-08-18 | 6 | Review fixes: canonical goal IDs, allocation FK remapping with integration coverage, fixed-first defaults, goal picker, historical budget fallback, wealth drill-through, and allocation query batching | `42e1071`, `e74cec4` | Complete withdrawal semantics and full Wealth editing flows |
 
 ## Verification Checklist
 
