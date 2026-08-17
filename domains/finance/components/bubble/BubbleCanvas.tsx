@@ -112,7 +112,8 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
     getIncomeAnchorNode,
     getDrillInChildNodes,
     getListPillar,
-    getLeafPopupState,
+     getLeafPopupState,
+     wealthRows,
   } = useBudgetPillarViewData(monthKey);
   const [path, setPath] = useState<BudgetTreeNode[]>([]);
   const [overflowExpanded, setOverflowExpanded] = useState<
@@ -136,7 +137,8 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
         realized: number;
         planned: number;
         aggregate: boolean;
-        targetCategoryIds?: string[];
+         targetCategoryIds?: string[];
+         targetTransactionIds?: string[];
         pillar?: PillarKind;
         hasMonthOverride?: boolean;
       }
@@ -492,7 +494,12 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
         setOverflowExpanded(placed.node.overflowItems ?? null);
         return;
       }
-      if (!placed.node.hasChildren) {
+       if (!placed.node.hasChildren) {
+         if (placed.node.pinnedSlot === 'savings' || placed.node.pinnedSlot === 'investment') {
+           const rows = wealthRows[placed.node.pinnedSlot];
+           setPopup({ categoryId: placed.node.id, categoryName: placed.node.name, color: placed.node.color, realized: placed.node.R, planned: placed.node.P, aggregate: true, pillar: placed.node.pinnedSlot, targetTransactionIds: [...new Set(rows.flatMap((row) => row.transactionIds))] });
+           return;
+         }
         // Leaf: open the popup for this single category. The
         // popup filters by the LIST's pillar (the level's
         // context) — not the peer's classified pillar. At the
@@ -652,7 +659,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
       }
       // Leaf case: M5 wires the popup.
     },
-    [layout, tree, transition, path, ingresosAnchorNode, incomeLevelPeers, getDrillInChildNodes, getListPillar, allRules, monthKey],
+     [layout, tree, transition, path, ingresosAnchorNode, incomeLevelPeers, getDrillInChildNodes, getListPillar, allRules, monthKey, wealthRows],
   );
 
   const handleBack = useCallback(() => {
@@ -728,9 +735,10 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
           realized={popup.realized}
           planned={popup.planned}
           aggregate={popup.aggregate}
-          {...(popup.targetCategoryIds
-            ? { targetCategoryIds: popup.targetCategoryIds }
-            : {})}
+           {...(popup.targetCategoryIds
+             ? { targetCategoryIds: popup.targetCategoryIds }
+             : {})}
+           {...(popup.targetTransactionIds ? { targetTransactionIds: popup.targetTransactionIds } : {})}
           {...(popup.pillar ? { pillar: popup.pillar } : {})}
           {...(!popup.aggregate && canEditBudget && onEditBudget
             ? { onEditBudget: () => onEditBudget(popup.categoryId) }

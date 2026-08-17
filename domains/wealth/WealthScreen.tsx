@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactElement } from 'react'
 import { useRouter } from 'expo-router'
 import { t } from '@/i18n'
 import { Button, Body, Card, Input, TitleL, TitleM } from '@/shared/ui/components'
@@ -16,7 +16,7 @@ import type { InvestmentGroupId } from '@/lib/types/branded'
 export function WealthScreen() {
   const { colors } = useTheme()
   const router = useRouter()
-  const { goals, assets, groups, isLoading, reload, createGroup, createAsset } = useWealthManagement()
+  const { goals, assets, groups, assetContributions, isLoading, reload, createGroup, createAsset, updateAsset } = useWealthManagement()
   const [goalModalVisible, setGoalModalVisible] = useState(false)
   const [assetModalVisible, setAssetModalVisible] = useState(false)
   const [assetName, setAssetName] = useState('')
@@ -34,6 +34,11 @@ export function WealthScreen() {
   ]
   const assetTypes: { value: InvestmentAssetType; label: string }[] = assetTypeValues.map((value) => ({ value, label: t(`wealth.investment_asset_type_${value}` as never) }))
   const goalForm = useGoalForm('savings')
+  const assetTypeLabel = (value: InvestmentAssetType) => t(`wealth.investment_asset_type_${value}` as never)
+  const childGroups = (parentGroupId?: InvestmentGroupId, depth = 0): ReactElement[] => groups.filter((group) => group.parentGroupId === parentGroupId).flatMap((group) => [
+    <Body key={String(group.id)} style={{ marginLeft: depth * 12 }}>• {group.name}</Body>,
+    ...childGroups(group.id, depth + 1),
+  ])
 
   if (isLoading) return <Screen><Body>{t('common.loading')}</Body></Screen>
 
@@ -49,8 +54,8 @@ export function WealthScreen() {
     <Card>
       <TitleM>{t('wealth.investments')}</TitleM>
       <Body>{t('wealth.assets_count', { count: assets.length })}</Body>
-      {groups.length === 0 ? <Body>{t('wealth.no_groups')}</Body> : groups.map((group) => <Body key={String(group.id)}>• {group.name}</Body>)}
-      {assets.map((asset) => <Body key={String(asset.id)}>{asset.name} · {asset.assetType}{asset.symbol ? ` · ${asset.symbol}` : ''}</Body>)}
+      {groups.length === 0 ? <Body>{t('wealth.no_groups')}</Body> : childGroups()}
+      {assets.map((asset) => <Body key={String(asset.id)}>{asset.name} · {assetTypeLabel(asset.assetType)}{asset.symbol ? ` · ${asset.symbol}` : ''} · {assetContributions[String(asset.id)]?.toFixed(2) ?? '0.00'} <Button label={t('common.archived')} variant="secondary" onPress={() => void updateAsset(asset.id, { isActive: false })} /></Body>)}
       <Button label={t('wealth.add_group')} onPress={() => setGroupModalVisible(true)} />
       <Button label={t('wealth.add_asset')} onPress={() => setAssetModalVisible(true)} />
     </Card>

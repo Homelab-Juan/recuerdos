@@ -6,8 +6,8 @@
 
 | ID | Task | Area | Status | Depends on |
 | --- | --- | --- | --- | --- |
-| W-01 | Accounting model and transfer impacts | `lib/types`, pure finance utils | In progress | - |
-| W-02 | Allocation domain model and default splitter | `lib/types`, finance utils | Pending | W-01 |
+| W-01 | Accounting model and transfer impacts | `lib/types`, pure finance utils | Done | - |
+| W-02 | Allocation domain model and default splitter | `lib/types`, finance utils | Done | W-01 |
 | W-03 | Transfer form normalization | transaction editor and hook | Done | W-01 |
 | W-04 | Local persistence and repository writes | SQLite, repositories, triggers | Done | W-01, W-02 |
 | W-05 | Convex schema and legacy mutation parity | `convex/` | Done | W-04 |
@@ -15,9 +15,9 @@
 | W-07 | Historical data migration | migration/backfill | Done | W-05, W-06 |
 | W-08 | Savings goal management | Wealth domain UI/hooks | Done | W-04 |
 | W-09 | Investment groups and assets | Wealth domain UI/hooks | Done | W-04 |
-| W-10 | Transfer allocation UI | finance transaction UI | Done | W-02, W-04, W-08, W-09 |
-| W-11 | Wealth view | new Wealth screen/domain | Done | W-08, W-09, W-10 |
-| W-12 | Budget integration | finance budget UI/engine | Done | W-01, W-02, W-07, W-11 |
+| W-10 | Transfer allocation UI | finance transaction UI | In progress | W-02, W-04, W-08, W-09 |
+| W-11 | Wealth view | new Wealth screen/domain | In progress | W-08, W-09, W-10 |
+| W-12 | Budget integration | finance budget UI/engine | In progress | W-01, W-02, W-07, W-11 |
 | W-13 | i18n and accessibility pass | `i18n/`, UI | Done | W-03, W-08, W-09, W-10, W-11 |
 | W-14 | Full validation and rollout | tests, migration, release | Blocked | W-07, W-12, W-13 |
 
@@ -53,6 +53,7 @@
 | 2026-08-17 | 3 | W-10 completed: account-bucket-aware allocation review/edit step, goal/asset selection, validation, and local persistence for create/edit | `8fd41a4` | Replace savings/investment budget category rows |
 | 2026-08-17 | 4 | W-12 completed: wealth allocation rows now drive savings/investment list data, fixed planned values, goal/asset/free separation, and shared realized totals | `f96489a` | Run full validation and document release gate |
 | 2026-08-18 | 5 | W-14 validation run; dev normalization migration returned "Migration already done" on two consecutive runs; release gate remains blocked by baseline typecheck/test failures | `6f926ee` | Resolve baseline failures before release |
+| 2026-08-18 | 6 | Review fixes: canonical goal IDs, allocation FK remapping with integration coverage, fixed-first defaults, goal picker, historical budget fallback, wealth drill-through, and allocation query batching | Pending | Complete withdrawal semantics and full Wealth editing flows |
 
 ## Verification Checklist
 

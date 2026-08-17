@@ -61,6 +61,7 @@ export type RowPopupState = {
   planned: number;
   aggregate: boolean;
   pillar: PillarKind;
+  targetTransactionIds?: string[];
 };
 
 export type RowAction =

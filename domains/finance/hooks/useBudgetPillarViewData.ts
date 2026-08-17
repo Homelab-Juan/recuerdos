@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { t } from '@/i18n';
 
 import { splitRepository } from '@/lib/repositories/finance/splitRepository';
 import { wealthRepository, goalRepository, budgetRuleRepository } from '@/lib/repositories';
@@ -75,6 +76,7 @@ export type UseBudgetPillarViewDataResult = {
     planned: number;
     aggregate: false;
     pillar: PillarKind;
+    targetTransactionIds?: string[];
   };
   getRowAction: (
     node: BudgetTreeNode,
@@ -137,8 +139,8 @@ export function useBudgetPillarViewData(
   // Expand split parents into their child lines so that per-category
   // realized amounts correctly include each split line's category.
   const [expandedTransactions, setExpandedTransactions] = useState<RawTransaction[]>([]);
-  const [wealthEntries, setWealthEntries] = useState<Array<{ monthKey: string; lines: import('@/lib/types/wealth').WealthAllocationLine[] }>>([]);
-  const [wealthLabels, setWealthLabels] = useState<{ goals: Record<string, string>; assets: Record<string, string> }>({ goals: {}, assets: {} });
+  const [wealthEntries, setWealthEntries] = useState<Array<{ transactionId: string; monthKey: string; lines: import('@/lib/types/wealth').WealthAllocationLine[] }>>([]);
+  const [wealthLabels, setWealthLabels] = useState<{ goals: Record<string, string>; assets: Record<string, string>; fixed: string; free: string }>({ goals: {}, assets: {}, fixed: t('finance.transaction.allocation_fixed'), free: t('finance.transaction.allocation_free') });
   const [wealthPlanned, setWealthPlanned] = useState({ savings: 0, investment: 0 });
 
   useEffect(() => {
@@ -150,12 +152,12 @@ export function useBudgetPillarViewData(
       wealthRepository.listAssets(userId),
       budgetRuleRepository.listByPillar(userId, 'savings'),
       budgetRuleRepository.listByPillar(userId, 'investment'),
-      Promise.all(((transactions as any[]) ?? []).map(async (transaction: any) => ({ monthKey: transaction.dayKey?.slice(0, 7) ?? monthKey, lines: await wealthRepository.listAllocations(userId, String(transaction.id)) }))),
-    ]).then(([goals, goalProgress, assets, savingsRules, investmentRules, entries]) => {
+      wealthRepository.listAllocationsForTransactions(userId, ((transactions as any[]) ?? []).map((transaction: any) => String(transaction.id))),
+    ]).then(([goals, goalProgress, assets, savingsRules, investmentRules, allocationMap]) => {
       if (cancelled) return;
-      setWealthLabels({ goals: Object.fromEntries(goalProgress.map((goal) => [goal.goalId, goal.name])), assets: Object.fromEntries(assets.map((asset) => [String(asset.id), asset.name])) });
+      setWealthLabels({ goals: Object.fromEntries(goalProgress.map((goal) => [goal.goalId, goal.name])), assets: Object.fromEntries(assets.map((asset) => [String(asset.id), asset.name])), fixed: t('finance.transaction.allocation_fixed'), free: t('finance.transaction.allocation_free') });
       setWealthPlanned({ savings: savingsRules.filter((rule) => rule.kind === 'fixed').reduce((sum, rule) => sum + (rule.amount ?? 0), 0), investment: investmentRules.filter((rule) => rule.kind === 'fixed').reduce((sum, rule) => sum + (rule.amount ?? 0), 0) });
-      setWealthEntries(entries);
+      setWealthEntries((((transactions as any[]) ?? []).map((transaction: any) => ({ transactionId: String(transaction.id), monthKey: transaction.dayKey?.slice(0, 7) ?? monthKey, lines: allocationMap.get(String(transaction.id)) ?? [] }))));
     });
     return () => { cancelled = true };
   }, [monthKey, transactions, userId]);
@@ -236,15 +238,31 @@ export function useBudgetPillarViewData(
         recurringData,
       );
     }
-    result.savings = wealthRows.savings.reduce((sum, row) => sum + row.realized, 0)
-    result.investment = wealthRows.investment.reduce((sum, row) => sum + row.realized, 0)
+    for (const pillar of ['savings', 'investment'] as const) {
+      const allocatedIds = new Set(wealthEntries.filter((entry) => entry.lines.some((line) => line.pillar === pillar)).map((entry) => entry.transactionId))
+      const allocatedRealized = wealthRows[pillar].reduce((sum, row) => sum + row.realized, 0)
+      // Keep legacy category-derived realization for historical transfers that
+      // predate allocation rows; rows with allocations use the new source.
+      const legacyTransactions = rawTransactions.filter((transaction) => {
+        return !allocatedIds.has(String((transaction as any).id).split('::')[0])
+      })
+      result[pillar] = allocatedRealized + computeRealizedForPillar(pillar, legacyTransactions, recurringData)
+    }
     return result;
   }, [tree, rawTransactions, recurringData, wealthRows]);
 
   const bubbleRootPeers = useMemo(() => {
     if (!tree) return null;
-    return getRootLevelPeers(tree, leafROverridesByPillar);
-  }, [tree, leafROverridesByPillar]);
+    const base = getRootLevelPeers(tree, leafROverridesByPillar);
+    const pinned = (['savings', 'investment'] as const).map((pillar) => {
+      const rows = wealthRows[pillar]
+      if (rows.length === 0) return null
+      const planned = rows.reduce((sum, row) => sum + row.planned, 0)
+      const realized = rows.reduce((sum, row) => sum + row.realized, 0)
+      return { id: `__pinned_${pillar}__`, name: pillar === 'savings' ? 'finance.budget_savings' : 'finance.budget_investments', P: planned, R: realized, sizeAmount: Math.max(planned, Math.abs(realized), 1), color: pillar === 'savings' ? '#9b8bc4' : '#d9a441', hasChildren: false, isPinned: true, pinnedSlot: pillar }
+    }).filter((node): node is NonNullable<typeof node> => node !== null)
+    return { pinned: pinned.length > 0 ? pinned : base.pinned, rest: base.rest };
+  }, [tree, leafROverridesByPillar, wealthRows]);
 
   const incomeLevelPeers = useMemo(() => {
     if (!tree) return null;
@@ -318,13 +336,17 @@ export function useBudgetPillarViewData(
       role: "base" | "child",
       listPillar: PillarKind,
     ): RowAction => {
+      if ((listPillar === 'savings' || listPillar === 'investment') && node.categoryId.startsWith(`${listPillar}:`)) {
+        const row = wealthRows[listPillar].find((candidate) => candidate.id === node.categoryId)
+        return { kind: 'leaf-popup', state: { categoryId: node.categoryId, categoryName: node.name, color: '#9b8bc4', realized: node.realized, planned: node.planned, aggregate: false, pillar: listPillar, targetTransactionIds: row?.transactionIds } }
+      }
       const overrides = leafROverridesByPillar[listPillar] ?? {};
       // Scope P/R to the list's pillar so the popup header shows the
       // matching side (a mixed-pillar parent's base row popup shows
       // only the browsed pillar's aggregate).
       return getRowAction(scopedNode(node, listPillar), role, listPillar, overrides);
     },
-    [leafROverridesByPillar],
+    [leafROverridesByPillar, wealthRows],
   );
 
   return {

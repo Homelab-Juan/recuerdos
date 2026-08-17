@@ -11,9 +11,10 @@ product decision changes or a phase is completed. Detailed design lives in
 
 **Last updated:** 2026-08-18
 
-**Current production behavior:** Savings and investment budget rules still use
-the existing category-based finance model. Transfers still use the existing
-transaction editor and persistence paths.
+**Current production behavior:** Savings and investment allocation persistence
+and editor integration exist, but sync, withdrawal semantics, and budget
+drill-through remain under repair. Income and expense categories retain their
+existing behavior.
 
 ## Decisions Locked In
 
@@ -85,6 +86,14 @@ transaction editor and persistence paths.
   progress and contribution-only asset management. W-09 now includes nested
   group creation, full local CRUD, localized asset types, and provider metadata.
 - W-10 now supplies account-bucket-aware allocation state, editable goal/asset/free lines, validation, and local replacement persistence for create and edit. Same-bucket transfers skip the allocation step. W-12 now derives savings/investment budget rows from persisted wealth allocations while leaving income/expense category behavior intact.
+- Review follow-up: W-10/W-11/W-12 remain in progress until allocation FK sync, goal identity, fixed-first defaults, historical fallback, and drill-through are verified end to end.
+- Allocation sync now resolves local UUID foreign keys in repositories and
+  `applyChanges`; an integration test covers transaction, goal, asset, and
+  nested-group remapping.
+- Budget realization preserves legacy category-derived values for transactions
+  without allocation rows and uses allocation rows for migrated transactions.
+- Remaining Wealth gaps are withdrawal allocation semantics and complete edit /
+  deactivate flows for every Wealth entity.
 - W-14 validation on 2026-08-18 did not clear the release gate. `npm run lint`, domain checks, sync checks, focused Wealth tests, and Convex codegen passed. Typecheck still reports pre-existing Drizzle/repository errors. The full test run has five known baseline failures: transaction-time cycle close, LoanDetailScreen contract, and three recurring-status source contracts. No production migration or deployment was run.
 
 ## Phase Gates

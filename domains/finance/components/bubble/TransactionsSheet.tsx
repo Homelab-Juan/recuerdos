@@ -89,6 +89,8 @@ export type TransactionsSheetProps = {
    * widened to this set.
    */
   targetCategoryIds?: string[];
+  /** Explicit transaction IDs for wealth allocation drill-through. */
+  targetTransactionIds?: string[];
   /**
    * Called when the user taps the pencil icon in the header.
    * The parent is responsible for finding the budget rule for
@@ -126,6 +128,7 @@ export function TransactionsSheet({
   aggregate,
   pillar,
   targetCategoryIds: effectiveTargetCategoryIds,
+  targetTransactionIds,
   onEditBudget,
   onDeleteForThisMonth,
   onRestoreForThisMonth,
@@ -358,6 +361,7 @@ export function TransactionsSheet({
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of (expandedTransactions as any[] ?? [])) {
       if (!tx.categoryId) continue;
+      if (targetTransactionIds && !targetTransactionIds.includes(String(tx.parentId ?? tx.id).split('::')[0])) continue;
       if (!targetCategoryIds.has(tx.categoryId)) continue;
       // Pillar filter: when set, only list transactions whose
       // `kind` matches the requested pillar.
@@ -382,7 +386,7 @@ export function TransactionsSheet({
         label: formatFinanceDayHeaderLabel(dayKey),
         items,
       }));
-  }, [categoryMap, expandedTransactions, targetCategoryIds, accountList, pillar]);
+  }, [categoryMap, expandedTransactions, targetCategoryIds, targetTransactionIds, accountList, pillar]);
 
   // Header R must match the LIST contents. The engine's node R
   // is the SIGNED sum across ALL pillars for that node — fine

@@ -374,7 +374,19 @@ export function useTransactionForm(
         result = { id: createResult.id as Id<'finance_transactions'> }
       }
       if (formState.kind === 'transfer' && result?.id && userId) {
-        await wealthRepository.replaceAllocations(userId, String(result.id), needsAllocation ? formState.allocations : [])
+        const sourceType = accounts.find((account) => account.id === formState.accountId)?.type
+        const destinationType = accounts.find((account) => account.id === formState.toAccountId)?.type
+        const sourceWealth = sourceType === 'savings' || sourceType === 'investment' ? sourceType : undefined
+        const destinationWealth = destinationType === 'savings' || destinationType === 'investment' ? destinationType : undefined
+        const persistedAllocations = needsAllocation
+          ? [
+              ...formState.allocations,
+              ...(sourceWealth && destinationWealth && sourceWealth !== destinationWealth
+                ? [{ pillar: sourceWealth, purpose: 'free' as const, amount: -amount, order: formState.allocations.length }]
+                : []),
+            ]
+          : []
+        await wealthRepository.replaceAllocations(userId, String(result.id), persistedAllocations)
       }
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

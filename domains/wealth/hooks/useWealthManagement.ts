@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useCurrentUserId } from '@/lib/auth'
-import { goalRepository, wealthRepository } from '@/lib/repositories'
+import { goalRepository, wealthRepository, transactionRepository } from '@/lib/repositories'
 import { useWriteCount } from '@/lib/repositories/writeCounter'
 import type { FinanceGoal } from '@/lib/types/finance'
 import type { InvestmentAsset, InvestmentAssetType, InvestmentGroup } from '@/lib/types/wealth'
@@ -14,23 +14,29 @@ export function useWealthManagement() {
   const [goals, setGoals] = useState<GoalProgress[]>([])
   const [assets, setAssets] = useState<InvestmentAsset[]>([])
   const [groups, setGroups] = useState<InvestmentGroup[]>([])
+  const [assetContributions, setAssetContributions] = useState<Record<string, number>>({})
   const [isLoading, setIsLoading] = useState(true)
 
   const load = useCallback(async () => {
     if (!userId) { setGoals([]); setAssets([]); setGroups([]); setIsLoading(false); return }
     setIsLoading(true)
-    const [goalRows, progressRows, assetRows, groupRows] = await Promise.all([
+    const [goalRows, progressRows, assetRows, groupRows, transactions] = await Promise.all([
       goalRepository.list(userId),
       goalRepository.listWithProgress(userId),
       wealthRepository.listAssets(userId),
       wealthRepository.listGroups(userId),
+      transactionRepository.list(userId, undefined, 1000),
     ])
+    const contributionRows = await Promise.all(transactions.map((transaction) => wealthRepository.listAllocations(userId, String(transaction.id))))
+    const contributions: Record<string, number> = {}
+    for (const lines of contributionRows) for (const line of lines) if (line.assetId) contributions[line.assetId] = (contributions[line.assetId] ?? 0) + line.amount
     const progress = new Map(progressRows.map((row) => [row.name, row.currentValue]))
     setGoals(goalRows.map((goal) => {
       const current = progress.get(goal.name) ?? 0
       return { goal, current, remaining: Math.max(0, goal.targetAmount - current), percent: goal.targetAmount > 0 ? current / goal.targetAmount * 100 : 0 }
     }))
     setAssets(assetRows); setGroups(groupRows); setIsLoading(false)
+    setAssetContributions(contributions)
   }, [userId])
 
   useEffect(() => { void load() }, [load, writeCount])
@@ -67,5 +73,5 @@ export function useWealthManagement() {
     await load()
   }, [load])
 
-  return { goals, assets, groups, isLoading, reload: load, createGroup, updateGroup, deleteGroup, createAsset, updateAsset, deleteAsset }
+  return { goals, assets, groups, assetContributions, isLoading, reload: load, createGroup, updateGroup, deleteGroup, createAsset, updateAsset, deleteAsset }
 }

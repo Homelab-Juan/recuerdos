@@ -149,7 +149,8 @@ export function PillarListView({ monthKey, onEditBudget, onDeleteForThisMonth, a
       realized={popup.realized}
       planned={popup.planned}
       aggregate={popup.aggregate}
-      {...(popup.pillar ? { pillar: popup.pillar } : {})}
+       {...(popup.pillar ? { pillar: popup.pillar } : {})}
+       {...(popup.targetTransactionIds ? { targetTransactionIds: popup.targetTransactionIds } : {})}
       {...(!popup.aggregate && canEditBudget && onEditBudget
         ? { onEditBudget: () => onEditBudget(popup.categoryId) }
         : {})}
