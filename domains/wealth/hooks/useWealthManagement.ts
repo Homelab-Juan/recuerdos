@@ -4,7 +4,7 @@ import { goalRepository, wealthRepository } from '@/lib/repositories'
 import { useWriteCount } from '@/lib/repositories/writeCounter'
 import type { FinanceGoal } from '@/lib/types/finance'
 import type { InvestmentAsset, InvestmentAssetType, InvestmentGroup } from '@/lib/types/wealth'
-import type { InvestmentGroupId } from '@/lib/types/branded'
+import type { InvestmentAssetId, InvestmentGroupId } from '@/lib/types/branded'
 
 export type GoalProgress = { goal: FinanceGoal; current: number; remaining: number; percent: number }
 
@@ -35,10 +35,37 @@ export function useWealthManagement() {
 
   useEffect(() => { void load() }, [load, writeCount])
 
+  const createGroup = useCallback(async (name: string, parentGroupId?: InvestmentGroupId) => {
+    if (!userId || !name.trim()) return
+    await wealthRepository.createGroup({ userId, name: name.trim(), parentGroupId, isActive: true })
+    await load()
+  }, [load, userId])
+
+  const updateGroup = useCallback(async (id: InvestmentGroupId, patch: { name?: string; parentGroupId?: InvestmentGroupId; isActive?: boolean }) => {
+    await wealthRepository.updateGroup(id, patch)
+    await load()
+  }, [load])
+
+  const deleteGroup = useCallback(async (id: InvestmentGroupId) => {
+    await wealthRepository.deleteGroup(id)
+    await load()
+  }, [load])
+
   const createAsset = useCallback(async (data: { name: string; assetType: InvestmentAssetType; symbol?: string; provider?: string; parentGroupId?: string }) => {
     if (!userId) return
     await wealthRepository.createAsset({ userId, ...data, parentGroupId: data.parentGroupId as InvestmentGroupId | undefined, isActive: true })
-  }, [userId])
+    await load()
+  }, [load, userId])
 
-  return { goals, assets, groups, isLoading, reload: load, createAsset }
+  const updateAsset = useCallback(async (id: InvestmentAssetId, patch: Partial<{ name: string; assetType: InvestmentAssetType; symbol?: string; provider?: string; parentGroupId?: InvestmentGroupId; isActive: boolean }>) => {
+    await wealthRepository.updateAsset(id, patch)
+    await load()
+  }, [load])
+
+  const deleteAsset = useCallback(async (id: InvestmentAssetId) => {
+    await wealthRepository.deleteAsset(id)
+    await load()
+  }, [load])
+
+  return { goals, assets, groups, isLoading, reload: load, createGroup, updateGroup, deleteGroup, createAsset, updateAsset, deleteAsset }
 }

@@ -10,9 +10,27 @@ import type { WriteResult } from '@/lib/repositories/types'
 type AssetInput = Omit<InvestmentAsset, 'id' | 'createdAt' | 'updatedAt'>
 type GroupInput = Omit<InvestmentGroup, 'id' | 'createdAt' | 'updatedAt'>
 
+async function getGroup(id: string): Promise<InvestmentGroup | null> {
+  const db = await getDb()
+  const row = await db.select().from(financeInvestmentGroups).where(eq(financeInvestmentGroups.convexId, id)).get()
+  return row ? { ...row, id: row.id as InvestmentGroupId, parentGroupId: row.parentGroupId as InvestmentGroup['parentGroupId'] ?? undefined } : null
+}
+
+async function assertValidParent(id: string | undefined, movingId?: string): Promise<void> {
+  if (!id) return
+  const seen = new Set<string>()
+  let current: string | undefined = id
+  while (current) {
+    if (current === movingId || seen.has(current)) throw new Error('Investment group hierarchy contains a cycle')
+    seen.add(current)
+    current = (await getGroup(current))?.parentGroupId as string | undefined
+  }
+}
+
 export const wealthRepository = {
   async createGroup(data: GroupInput): Promise<WriteResult<InvestmentGroup>> {
     const db = await getDb(); const id = generateId(); const now = Date.now()
+    await assertValidParent(data.parentGroupId)
     const group: InvestmentGroup = { ...data, id: id as InvestmentGroupId, createdAt: now, updatedAt: now }
     await db.insert(financeInvestmentGroups).values({ ...group, convexId: id })
     await enqueueWrite({ operation: 'insert', tableName: 'finance_investment_groups', recordId: id, payload: group })
@@ -22,6 +40,25 @@ export const wealthRepository = {
     const db: any = await getDb()
     const rows = await db.select().from(financeInvestmentGroups).where(eq(financeInvestmentGroups.userId, userId))
     return rows.map((row) => ({ ...row, id: row.id as InvestmentGroupId, parentGroupId: row.parentGroupId as InvestmentGroup['parentGroupId'] ?? undefined }))
+  },
+  async updateGroup(id: InvestmentGroupId, patch: Partial<Omit<InvestmentGroup, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>): Promise<WriteResult<InvestmentGroup>> {
+    const db = await getDb(); const existing = await getGroup(id)
+    if (!existing) throw new Error(`Investment group not found: ${id}`)
+    if (patch.parentGroupId !== undefined) await assertValidParent(patch.parentGroupId, id)
+    const updated: InvestmentGroup = { ...existing, ...patch, updatedAt: Date.now() }
+    await db.update(financeInvestmentGroups).set({ name: updated.name, parentGroupId: updated.parentGroupId ?? null, isActive: updated.isActive, updatedAt: updated.updatedAt }).where(eq(financeInvestmentGroups.convexId, id))
+    await enqueueWrite({ operation: 'update', tableName: 'finance_investment_groups', recordId: id, payload: updated })
+    return { data: updated, queued: true }
+  },
+  async deleteGroup(id: InvestmentGroupId): Promise<WriteResult<InvestmentGroup>> {
+    const db = await getDb(); const existing = await getGroup(id)
+    if (!existing) throw new Error(`Investment group not found: ${id}`)
+    const children = await db.select({ id: financeInvestmentGroups.id }).from(financeInvestmentGroups).where(eq(financeInvestmentGroups.parentGroupId, id))
+    const assets = await db.select({ id: financeInvestmentAssets.id }).from(financeInvestmentAssets).where(eq(financeInvestmentAssets.parentGroupId, id))
+    if (children.length > 0 || assets.length > 0) throw new Error('Investment group is not empty')
+    await db.delete(financeInvestmentGroups).where(eq(financeInvestmentGroups.convexId, id))
+    await enqueueWrite({ operation: 'delete', tableName: 'finance_investment_groups', recordId: id, payload: { id } })
+    return { data: existing, queued: true }
   },
   async createAsset(data: AssetInput): Promise<WriteResult<InvestmentAsset>> {
     const db = await getDb(); const id = generateId(); const now = Date.now()
@@ -34,6 +71,25 @@ export const wealthRepository = {
     const db = await getDb()
     const rows = await db.select().from(financeInvestmentAssets).where(eq(financeInvestmentAssets.userId, userId))
     return rows.map((row) => ({ ...row, id: row.id as InvestmentAssetId, symbol: row.symbol ?? undefined, provider: row.provider ?? undefined, parentGroupId: row.parentGroupId as InvestmentAsset['parentGroupId'] ?? undefined, assetType: row.assetType as InvestmentAsset['assetType'] }))
+  },
+  async updateAsset(id: InvestmentAssetId, patch: Partial<Omit<InvestmentAsset, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>): Promise<WriteResult<InvestmentAsset>> {
+    const db = await getDb()
+    const row = await db.select().from(financeInvestmentAssets).where(eq(financeInvestmentAssets.convexId, id)).get()
+    if (!row) throw new Error(`Investment asset not found: ${id}`)
+    if (patch.parentGroupId !== undefined) await assertValidParent(patch.parentGroupId)
+    const existing: InvestmentAsset = { ...row, id: row.id as InvestmentAssetId, assetType: row.assetType as InvestmentAsset['assetType'], symbol: row.symbol ?? undefined, provider: row.provider ?? undefined, parentGroupId: row.parentGroupId as InvestmentAsset['parentGroupId'] ?? undefined }
+    const updated = { ...existing, ...patch, updatedAt: Date.now() }
+    await db.update(financeInvestmentAssets).set({ name: updated.name, assetType: updated.assetType, symbol: updated.symbol ?? null, provider: updated.provider ?? null, parentGroupId: updated.parentGroupId ?? null, isActive: updated.isActive, updatedAt: updated.updatedAt }).where(eq(financeInvestmentAssets.convexId, id))
+    await enqueueWrite({ operation: 'update', tableName: 'finance_investment_assets', recordId: id, payload: updated })
+    return { data: updated, queued: true }
+  },
+  async deleteAsset(id: InvestmentAssetId): Promise<WriteResult<InvestmentAsset>> {
+    const db = await getDb(); const row = await db.select().from(financeInvestmentAssets).where(eq(financeInvestmentAssets.convexId, id)).get()
+    if (!row) throw new Error(`Investment asset not found: ${id}`)
+    const existing: InvestmentAsset = { ...row, id: row.id as InvestmentAssetId, assetType: row.assetType as InvestmentAsset['assetType'], symbol: row.symbol ?? undefined, provider: row.provider ?? undefined, parentGroupId: row.parentGroupId as InvestmentAsset['parentGroupId'] ?? undefined }
+    await db.delete(financeInvestmentAssets).where(eq(financeInvestmentAssets.convexId, id))
+    await enqueueWrite({ operation: 'delete', tableName: 'finance_investment_assets', recordId: id, payload: { id } })
+    return { data: existing, queued: true }
   },
   async replaceAllocations(userId: string, transactionId: string, lines: WealthAllocationLine[]): Promise<void> {
     const db: any = await getDb()

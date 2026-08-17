@@ -7,7 +7,7 @@ product decision changes or a phase is completed. Detailed design lives in
 
 ## Overall Status
 
-**Phase:** Accounting and allocation primitives complete; persistence migration next.
+**Phase:** Investment hierarchy complete; transfer allocation integration in progress.
 
 **Last updated:** 2026-08-17
 
@@ -82,8 +82,8 @@ transaction editor and persistence paths.
   been run; historical allocation reconstruction remains deferred until the
   source data is validated.
 - W-08 and W-11 provide the first dedicated local-first Wealth screen with goal
-  progress and contribution-only asset management. W-09 remains incomplete:
-  nested-group editing and strict asset-picker UX are still needed.
+  progress and contribution-only asset management. W-09 now includes nested
+  group creation, full local CRUD, localized asset types, and provider metadata.
 - W-10 is blocked because the existing transaction editor has no allocation
   state or account-type data in its hook contract. W-12 depends on that intent
   being persisted before replacing category-based budget rows.
