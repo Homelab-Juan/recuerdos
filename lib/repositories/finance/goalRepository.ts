@@ -22,6 +22,7 @@ export interface GoalListOptions {
 
 function drizzleRowToGoal(row: typeof financeGoals.$inferSelect): FinanceGoal {
   return {
+    id: (row.convexId ?? row.id) as GoalId,
     userId: row.userId as FinanceGoal['userId'],
     name: row.name,
     pillar: row.pillar as FinanceGoal['pillar'],
@@ -68,7 +69,7 @@ async function getById(id: GoalId): Promise<FinanceGoal | null> {
 }
 
 async function create(
-  data: Omit<FinanceGoal, 'createdAt' | 'updatedAt'>,
+  data: Omit<FinanceGoal, 'id' | 'createdAt' | 'updatedAt'>,
 ): Promise<WriteResult<FinanceGoal>> {
   const db = await getDb()
   const now = Date.now()
@@ -95,6 +96,7 @@ async function create(
   })
 
   const goal: FinanceGoal = {
+    id: recordId as GoalId,
     ...data,
     ...(categoryId ? { categoryId: categoryId as FinanceGoal['categoryId'] } : {}),
     createdAt: now,
@@ -113,7 +115,7 @@ async function create(
 
 async function update(
   id: GoalId,
-  patch: Partial<Omit<FinanceGoal, 'createdAt' | 'updatedAt'>>,
+  patch: Partial<Omit<FinanceGoal, 'id' | 'createdAt' | 'updatedAt'>>,
 ): Promise<WriteResult<FinanceGoal>> {
   const db = await getDb()
   const now = Date.now()
@@ -223,7 +225,7 @@ async function listWithProgress(
   if (ruleIdToGoalId.size === 0) {
     // No goal rules exist — all goals have zero progress
     return goalRows.map((g) => ({
-      goalId: g.id,
+      goalId: g.convexId ?? g.id,
       name: g.name,
       targetAmount: g.targetAmount,
       currentValue: 0,
@@ -256,7 +258,7 @@ async function listWithProgress(
   }
 
   return goalRows.map((g) => ({
-    goalId: g.id,
+    goalId: g.convexId ?? g.id,
     name: g.name,
     targetAmount: g.targetAmount,
     currentValue: realizedByGoal.get(g.id) ?? 0,

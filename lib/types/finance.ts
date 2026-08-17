@@ -288,6 +288,7 @@ export type BudgetRule = {
 };
 
 export type FinanceGoal = {
+  id: GoalId;
   userId: UserId;
   name: string;
   pillar: "savings" | "investment";

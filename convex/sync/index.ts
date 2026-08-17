@@ -1525,20 +1525,55 @@ export const applyChanges = mutation({
           }
           break;
         }
-        case "finance_investment_groups":
-        case "finance_investment_assets":
+        case "finance_investment_groups": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) { rejected.push(recordId); continue; }
+            const parentGroupId = payload.parentGroupId && insertIdMap[payload.parentGroupId as string]
+              ? insertIdMap[payload.parentGroupId as string]
+              : payload.parentGroupId;
+            const patchedPayload = { ...payload, ...(parentGroupId !== payload.parentGroupId ? { parentGroupId } : {}) } as Record<string, unknown>;
+            insertIdMap[recordId] = await ctx.db.insert("finance_investment_groups", cleanPayload(patchedPayload, Date.now()) as any);
+          } else {
+            const doc = await ctx.db.get("finance_investment_groups", recordId as Id<"finance_investment_groups">);
+            if (!doc || doc.userId !== userId) { rejected.push(recordId); continue; }
+            if (operation === "update") {
+              await ctx.db.patch("finance_investment_groups", recordId as Id<"finance_investment_groups">, cleanPayload(payload as Record<string, unknown>, Date.now()));
+            } else if (operation === "delete") {
+              await ctx.db.delete("finance_investment_groups", recordId as Id<"finance_investment_groups">);
+            }
+          }
+          break;
+        }
+        case "finance_investment_assets": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) { rejected.push(recordId); continue; }
+            const parentGroupId = payload.parentGroupId && insertIdMap[payload.parentGroupId as string]
+              ? insertIdMap[payload.parentGroupId as string]
+              : payload.parentGroupId;
+            const patchedPayload = { ...payload, ...(parentGroupId !== payload.parentGroupId ? { parentGroupId } : {}) } as Record<string, unknown>;
+            insertIdMap[recordId] = await ctx.db.insert("finance_investment_assets", cleanPayload(patchedPayload, Date.now()) as any);
+          } else {
+            const doc = await ctx.db.get("finance_investment_assets", recordId as Id<"finance_investment_assets">);
+            if (!doc || doc.userId !== userId) { rejected.push(recordId); continue; }
+            if (operation === "update") await ctx.db.patch("finance_investment_assets", recordId as Id<"finance_investment_assets">, cleanPayload(payload as Record<string, unknown>, Date.now()));
+            else if (operation === "delete") await ctx.db.delete("finance_investment_assets", recordId as Id<"finance_investment_assets">);
+          }
+          break;
+        }
         case "finance_wealth_allocations": {
           if (operation === "insert") {
             if (payload.userId !== userId) { rejected.push(recordId); continue; }
-            insertIdMap[recordId] = await ctx.db.insert(tableName as any, cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
-          } else {
-            const doc = await ctx.db.get(tableName as any, recordId as any);
-            if (!doc || doc.userId !== userId) { rejected.push(recordId); continue; }
-            if (operation === "update") {
-              await ctx.db.patch(tableName as any, recordId as any, cleanPayload(payload as Record<string, unknown>, Date.now()));
-            } else if (operation === "delete") {
-              await ctx.db.delete(tableName as any, recordId as any);
+            const patchedPayload = { ...payload } as Record<string, unknown>;
+            for (const field of ["transactionId", "goalId", "assetId"] as const) {
+              const value = payload[field];
+              if (value && insertIdMap[value as string]) patchedPayload[field] = insertIdMap[value as string];
             }
+            insertIdMap[recordId] = await ctx.db.insert("finance_wealth_allocations", cleanPayload(patchedPayload, Date.now()) as any);
+          } else {
+            const doc = await ctx.db.get("finance_wealth_allocations", recordId as Id<"finance_wealth_allocations">);
+            if (!doc || doc.userId !== userId) { rejected.push(recordId); continue; }
+            if (operation === "update") await ctx.db.patch("finance_wealth_allocations", recordId as Id<"finance_wealth_allocations">, cleanPayload(payload as Record<string, unknown>, Date.now()));
+            else if (operation === "delete") await ctx.db.delete("finance_wealth_allocations", recordId as Id<"finance_wealth_allocations">);
           }
           break;
         }

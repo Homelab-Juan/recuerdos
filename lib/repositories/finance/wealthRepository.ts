@@ -1,10 +1,11 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
 import { financeInvestmentAssets, financeInvestmentGroups, financeWealthAllocations } from '@/lib/db/schema'
 import type { InvestmentAsset, InvestmentGroup, WealthAllocationLine } from '@/lib/types/wealth'
 import type { InvestmentAssetId, InvestmentGroupId } from '@/lib/types/branded'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
+import { resolveFkField } from '@/lib/sync/syncIdMap'
 import type { WriteResult } from '@/lib/repositories/types'
 
 type AssetInput = Omit<InvestmentAsset, 'id' | 'createdAt' | 'updatedAt'>
@@ -31,7 +32,8 @@ export const wealthRepository = {
   async createGroup(data: GroupInput): Promise<WriteResult<InvestmentGroup>> {
     const db = await getDb(); const id = generateId(); const now = Date.now()
     await assertValidParent(data.parentGroupId)
-    const group: InvestmentGroup = { ...data, id: id as InvestmentGroupId, createdAt: now, updatedAt: now }
+    const parentGroupId = await resolveFkField('finance_investment_groups', data.parentGroupId)
+    const group: InvestmentGroup = { ...data, parentGroupId: parentGroupId as InvestmentGroup['parentGroupId'] ?? undefined, id: id as InvestmentGroupId, createdAt: now, updatedAt: now }
     await db.insert(financeInvestmentGroups).values({ ...group, convexId: id })
     await enqueueWrite({ operation: 'insert', tableName: 'finance_investment_groups', recordId: id, payload: group })
     return { data: group, queued: true }
@@ -45,7 +47,8 @@ export const wealthRepository = {
     const db: any = await getDb(); const existing = await getGroup(id)
     if (!existing) throw new Error(`Investment group not found: ${id}`)
     if (patch.parentGroupId !== undefined) await assertValidParent(patch.parentGroupId, id)
-    const updated: InvestmentGroup = { ...existing, ...patch, updatedAt: Date.now() }
+    const parentGroupId = patch.parentGroupId !== undefined ? await resolveFkField('finance_investment_groups', patch.parentGroupId) : existing.parentGroupId
+    const updated: InvestmentGroup = { ...existing, ...patch, parentGroupId: parentGroupId as InvestmentGroup['parentGroupId'] ?? undefined, updatedAt: Date.now() }
     await db.update(financeInvestmentGroups).set({ name: updated.name, parentGroupId: updated.parentGroupId ?? null, isActive: updated.isActive, updatedAt: updated.updatedAt }).where(eq(financeInvestmentGroups.convexId, id))
     await enqueueWrite({ operation: 'update', tableName: 'finance_investment_groups', recordId: id, payload: updated })
     return { data: updated, queued: true }
@@ -62,7 +65,8 @@ export const wealthRepository = {
   },
   async createAsset(data: AssetInput): Promise<WriteResult<InvestmentAsset>> {
     const db = await getDb(); const id = generateId(); const now = Date.now()
-    const asset: InvestmentAsset = { ...data, id: id as InvestmentAssetId, createdAt: now, updatedAt: now }
+    const parentGroupId = await resolveFkField('finance_investment_groups', data.parentGroupId)
+    const asset: InvestmentAsset = { ...data, parentGroupId: parentGroupId as InvestmentAsset['parentGroupId'] ?? undefined, id: id as InvestmentAssetId, createdAt: now, updatedAt: now }
     await db.insert(financeInvestmentAssets).values({ ...asset, convexId: id })
     await enqueueWrite({ operation: 'insert', tableName: 'finance_investment_assets', recordId: id, payload: asset })
     return { data: asset, queued: true }
@@ -78,7 +82,8 @@ export const wealthRepository = {
     if (!row) throw new Error(`Investment asset not found: ${id}`)
     if (patch.parentGroupId !== undefined) await assertValidParent(patch.parentGroupId)
     const existing: InvestmentAsset = { ...row, id: row.id as InvestmentAssetId, assetType: row.assetType as InvestmentAsset['assetType'], symbol: row.symbol ?? undefined, provider: row.provider ?? undefined, parentGroupId: row.parentGroupId as InvestmentAsset['parentGroupId'] ?? undefined }
-    const updated = { ...existing, ...patch, updatedAt: Date.now() }
+    const parentGroupId = patch.parentGroupId !== undefined ? await resolveFkField('finance_investment_groups', patch.parentGroupId) : existing.parentGroupId
+    const updated = { ...existing, ...patch, parentGroupId: parentGroupId as InvestmentAsset['parentGroupId'] ?? undefined, updatedAt: Date.now() }
     await db.update(financeInvestmentAssets).set({ name: updated.name, assetType: updated.assetType, symbol: updated.symbol ?? null, provider: updated.provider ?? null, parentGroupId: updated.parentGroupId ?? null, isActive: updated.isActive, updatedAt: updated.updatedAt }).where(eq(financeInvestmentAssets.convexId, id))
     await enqueueWrite({ operation: 'update', tableName: 'finance_investment_assets', recordId: id, payload: updated })
     return { data: updated, queued: true }
@@ -93,12 +98,18 @@ export const wealthRepository = {
   },
   async replaceAllocations(userId: string, transactionId: string, lines: WealthAllocationLine[]): Promise<void> {
     const db: any = await getDb()
-    const oldRows = await db.select({ id: financeWealthAllocations.id }).from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.transactionId, transactionId)))
-    await db.delete(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.transactionId, transactionId)))
+    const resolvedTransactionId = (await resolveFkField('finance_transactions', transactionId)) ?? transactionId
+    const oldRows = await db.select({ id: financeWealthAllocations.id }).from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.transactionId, resolvedTransactionId)))
+    const existingLines = await this.listAllocations(userId, resolvedTransactionId)
+    const normalizedLines = lines.map((line) => ({ pillar: line.pillar, purpose: line.purpose, amount: line.amount, goalId: line.goalId, assetId: line.assetId, order: line.order }))
+    const normalizedExisting = existingLines.map((line) => ({ pillar: line.pillar, purpose: line.purpose, amount: line.amount, goalId: line.goalId, assetId: line.assetId, order: line.order }))
+    if (JSON.stringify(normalizedLines) === JSON.stringify(normalizedExisting)) return
+    await db.delete(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.transactionId, resolvedTransactionId)))
     for (const oldRow of oldRows) await enqueueWrite({ operation: 'delete', tableName: 'finance_wealth_allocations', recordId: oldRow.id, payload: { id: oldRow.id } })
     for (const line of lines) {
       const id = generateId(); const now = Date.now()
-      const row = { id, userId, transactionId, pillar: line.pillar, purpose: line.purpose, amount: line.amount, goalId: line.goalId ?? null, assetId: line.assetId ?? null, order: line.order, createdAt: now, updatedAt: now }
+      const [goalId, assetId] = await Promise.all([resolveFkField('finance_goals', line.goalId), resolveFkField('finance_investment_assets', line.assetId)])
+      const row = { id, userId, transactionId: resolvedTransactionId, pillar: line.pillar, purpose: line.purpose, amount: line.amount, goalId: goalId ?? null, assetId: assetId ?? null, order: line.order, createdAt: now, updatedAt: now }
       await db.insert(financeWealthAllocations).values({ ...row, convexId: id })
       await enqueueWrite({ operation: 'insert', tableName: 'finance_wealth_allocations', recordId: id, payload: row })
     }
@@ -107,5 +118,17 @@ export const wealthRepository = {
     const db = await getDb()
     const rows = await db.select().from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.transactionId, transactionId)))
     return rows.map((row) => ({ id: row.id, pillar: row.pillar as WealthAllocationLine['pillar'], purpose: row.purpose as WealthAllocationLine['purpose'], amount: row.amount, ...(row.goalId ? { goalId: row.goalId } : {}), ...(row.assetId ? { assetId: row.assetId } : {}), order: row.order }))
+  },
+  async listAllocationsForTransactions(userId: string, transactionIds: string[]): Promise<Map<string, WealthAllocationLine[]>> {
+    const result = new Map<string, WealthAllocationLine[]>()
+    if (transactionIds.length === 0) return result
+    const db = await getDb()
+    const rows = await db.select().from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), inArray(financeWealthAllocations.transactionId, transactionIds)))
+    for (const row of rows) {
+      const lines = result.get(row.transactionId) ?? []
+      lines.push({ id: row.id, pillar: row.pillar as WealthAllocationLine['pillar'], purpose: row.purpose as WealthAllocationLine['purpose'], amount: row.amount, ...(row.goalId ? { goalId: row.goalId } : {}), ...(row.assetId ? { assetId: row.assetId } : {}), order: row.order })
+      result.set(row.transactionId, lines)
+    }
+    return result
   },
 }
