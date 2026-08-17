@@ -156,7 +156,9 @@ export function useTransactionForm(
   }, [])
 
   const setKind = useCallback((kind: FinanceKindFull) => {
-    setFormState((prev) => ({ ...prev, kind }))
+    setFormState((prev) => kind === 'transfer'
+      ? { ...prev, kind, categoryId: undefined, categoryText: '' }
+      : { ...prev, kind })
   }, [])
 
   const setAccountId = useCallback((id: Id<'finance_accounts'> | undefined) => {
@@ -316,7 +318,7 @@ export function useTransactionForm(
           accountId: formState.accountId,
           name: formState.name || undefined,
           amount,
-          ...(formState.kind !== 'initial_balance' && formState.categoryId ? { categoryId: formState.categoryId } : {}),
+           ...(formState.kind !== 'initial_balance' && formState.kind !== 'transfer' && formState.categoryId ? { categoryId: formState.categoryId } : {}),
           kind: formState.kind,
           ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
           ...(formState.storeId ? { storeId: formState.storeId } : {}),
@@ -333,7 +335,7 @@ export function useTransactionForm(
           accountId: formState.accountId,
           name: formState.name || undefined,
           amount,
-          ...(formState.kind !== 'initial_balance' && formState.categoryId ? { categoryId: formState.categoryId } : {}),
+           ...(formState.kind !== 'initial_balance' && formState.kind !== 'transfer' && formState.categoryId ? { categoryId: formState.categoryId } : {}),
           kind: formState.kind,
           ...(formState.kind === 'transfer' && formState.toAccountId ? { toAccountId: formState.toAccountId } : {}),
           ...(formState.storeId ? { storeId: formState.storeId } : {}),

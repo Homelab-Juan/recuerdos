@@ -8,8 +8,8 @@
 | --- | --- | --- | --- | --- |
 | W-01 | Accounting model and transfer impacts | `lib/types`, pure finance utils | In progress | - |
 | W-02 | Allocation domain model and default splitter | `lib/types`, finance utils | Pending | W-01 |
-| W-03 | Transfer form normalization | transaction editor and hook | In progress | W-01 |
-| W-04 | Local persistence and repository writes | SQLite, repositories, triggers | Pending | W-01, W-02 |
+| W-03 | Transfer form normalization | transaction editor and hook | Done | W-01 |
+| W-04 | Local persistence and repository writes | SQLite, repositories, triggers | In progress | W-01, W-02 |
 | W-05 | Convex schema and legacy mutation parity | `convex/` | Pending | W-04 |
 | W-06 | Sync table mapping and pull/push support | `lib/sync/` | Pending | W-04, W-05 |
 | W-07 | Historical data migration | migration/backfill | Pending | W-05, W-06 |

@@ -82,4 +82,9 @@ describe('useTransactionForm — transactionTime contract', () => {
     expect(FORM_SOURCE).toMatch(/occurredAt:\s*Date\.now\(\)/);
     expect(FORM_SOURCE).not.toMatch(/occurredAt.*dayKey/);
   });
+
+  it('clears category state and omits categoryId for transfers', () => {
+    expect(FORM_SOURCE).toMatch(/kind === 'transfer'\s*\n?\s*\? \{ \.\.\.prev, kind, categoryId: undefined, categoryText: '' \}/);
+    expect(FORM_SOURCE).toMatch(/formState\.kind !== 'transfer' && formState\.categoryId/);
+  });
 });

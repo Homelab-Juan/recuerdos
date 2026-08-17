@@ -70,6 +70,8 @@ transaction editor and persistence paths.
   classifications.
 - W-01 and W-02 use category-free branded-independent domain values. The legacy
   goal-rule allocator remains unchanged until persistence migration is ready.
+- W-03 hides and clears transfer categories in the editor and omits stale
+  category IDs from both local create and update payloads.
 
 ## Phase Gates
 

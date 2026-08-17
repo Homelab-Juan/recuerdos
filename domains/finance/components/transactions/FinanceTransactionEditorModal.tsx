@@ -285,7 +285,7 @@ export function FinanceTransactionEditorModal({
   }, [mergedStoreOptions, form.storeId]);
 
   const showAccount = form.accounts.length > 0;
-  const showCategory = form.kind !== 'initial_balance';
+  const showCategory = form.kind !== 'initial_balance' && form.kind !== 'transfer';
   const showStore = form.kind !== 'initial_balance' && form.kind !== 'transfer';
   const showToAccount = form.kind === 'transfer' && form.accounts.filter((a) => a.id !== form.accountId).length > 0;
   const showDelete = !!form.editingId;
