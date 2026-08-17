@@ -36,9 +36,8 @@ export type UseYearGridCreateReturn = {
   /**
    * Open the create flow pre-scoped to `pillar`. Skips
    * the pillar-picker step entirely (the section header
-   * is the choice). Income/expense land in the fixed
-   * form directly; savings/investment land in the type
-   * picker first.
+   * is the choice). Income, expense, and investment land
+   * in the fixed form directly; savings lands in the type picker.
    */
   openPillarScoped: (pillar: Pillar) => void;
   chooseType: (kind: YearGridCreateKind) => void;
@@ -53,8 +52,8 @@ export type UseYearGridCreateReturn = {
  * function.
  *
  *   idle
- *     └openPillarScoped(income|expense)──▶ fixed-form
- *     └openPillarScoped(savings|investment)──▶ type
+ *     └openPillarScoped(income|expense|investment)──▶ fixed-form
+ *     └openPillarScoped(savings)──▶ type
  *                                                       │
  *                                            ┌──────────┴──────────┐
  *                                            ▼                     ▼
@@ -66,16 +65,16 @@ export function reduceYearGridCreate(
 ): YearGridCreateStep {
   switch (action.type) {
     case 'openPillarScoped': {
-      // Income and expense skip the type step (only "fixed"
-      // is valid for them). Savings and investment allow
-      // both, so they go to the type picker.
-      if (action.pillar === 'income' || action.pillar === 'expense') {
+      // Income, expense, and investment use the fixed monthly
+      // form directly. Savings supports both kinds.
+      if (action.pillar !== 'savings') {
         return { kind: 'fixed-form', pillar: action.pillar };
       }
       return { kind: 'type', pillar: action.pillar };
     }
     case 'chooseType': {
       if (step.kind !== 'type') return step;
+      if (step.pillar !== 'savings') return step;
       if (action.kind === 'fixed') {
         return { kind: 'fixed-form', pillar: step.pillar };
       }
@@ -89,7 +88,7 @@ export function reduceYearGridCreate(
         case 'goal-form':
           // After entering a form, back goes to the type
           // step only if the pillar supports both kinds.
-          if (step.pillar === 'income' || step.pillar === 'expense') {
+          if (step.pillar !== 'savings') {
             return { kind: 'idle' };
           }
           return { kind: 'type', pillar: step.pillar };

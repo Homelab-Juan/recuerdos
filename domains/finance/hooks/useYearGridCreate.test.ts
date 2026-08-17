@@ -37,12 +37,12 @@ describe('reduceYearGridCreate (year-grid + entry point)', () => {
     expect(result).toEqual({ kind: 'type', pillar: 'savings' });
   });
 
-  it('openPillarScoped(investment) lands in type', () => {
+  it('openPillarScoped(investment) lands directly in fixed-form', () => {
     const result = apply(IDLE, [{ type: 'openPillarScoped', pillar: 'investment' }]);
-    expect(result).toEqual({ kind: 'type', pillar: 'investment' });
+    expect(result).toEqual({ kind: 'fixed-form', pillar: 'investment' });
   });
 
-  it('chooseType(fixed) advances savings/investment type step to fixed-form', () => {
+  it('chooseType(fixed) advances savings type step to fixed-form', () => {
     const result = apply(IDLE, [
       { type: 'openPillarScoped', pillar: 'savings' },
       { type: 'chooseType', kind: 'fixed' },
@@ -50,12 +50,20 @@ describe('reduceYearGridCreate (year-grid + entry point)', () => {
     expect(result).toEqual({ kind: 'fixed-form', pillar: 'savings' });
   });
 
-  it('chooseType(goal) advances savings/investment type step to goal-form', () => {
+  it('chooseType(goal) advances savings type step to goal-form', () => {
     const result = apply(IDLE, [
-      { type: 'openPillarScoped', pillar: 'investment' },
+      { type: 'openPillarScoped', pillar: 'savings' },
       { type: 'chooseType', kind: 'goal' },
     ]);
-    expect(result).toEqual({ kind: 'goal-form', pillar: 'investment' });
+    expect(result).toEqual({ kind: 'goal-form', pillar: 'savings' });
+  });
+
+  it('investment cannot transition to a goal form', () => {
+    const result = reduceYearGridCreate(
+      { kind: 'fixed-form', pillar: 'investment' },
+      { type: 'chooseType', kind: 'goal' },
+    );
+    expect(result).toEqual({ kind: 'fixed-form', pillar: 'investment' });
   });
 
   it('chooseType is a no-op when not on the type step', () => {

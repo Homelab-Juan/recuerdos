@@ -8,8 +8,8 @@ import type { Id } from "@/lib/convex/queries";
 export type CreatePillar = "income" | "expense" | "savings" | "investment";
 
 /**
- * The two rule kinds the user can pick at the second step. Income
- * and expense are fixed-only, savings and investment allow both.
+ * The two rule kinds the user can pick at the second step. Income,
+ * expense, and investment are fixed-only; savings also supports a goal.
  */
 export type CreateKind = "fixed" | "goal";
 
@@ -55,8 +55,8 @@ export function useGlobalCreate(
   }, []);
 
   const choosePillar = useCallback((pillar: CreatePillar) => {
-    // Income and expense skip the type step (only "fixed" is valid).
-    if (pillar === "income" || pillar === "expense") {
+    // Income, expense, and investment use the fixed monthly form directly.
+    if (pillar !== "savings") {
       setStep({ kind: "fixed-form", pillar });
       return;
     }
@@ -66,6 +66,7 @@ export function useGlobalCreate(
   const chooseType = useCallback((kind: CreateKind) => {
     setStep((prev) => {
       if (prev.kind !== "type") return prev;
+      if (prev.pillar !== "savings") return prev;
       if (kind === "fixed") return { kind: "fixed-form", pillar: prev.pillar };
       return { kind: "goal-form", pillar: prev.pillar };
     });
@@ -80,7 +81,7 @@ export function useGlobalCreate(
         case "goal-form":
           // After entering a form, back goes to the type step only
           // if the pillar supports both kinds.
-          if (prev.pillar === "income" || prev.pillar === "expense") {
+          if (prev.pillar !== "savings") {
             return { kind: "pillar" };
           }
           return { kind: "type", pillar: prev.pillar };

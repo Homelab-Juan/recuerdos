@@ -167,7 +167,6 @@ export function YearGrid({
   const savingsForm = useBudgetRuleForm('savings', firstLeafId);
   const investmentForm = useBudgetRuleForm('investment', firstLeafId);
   const goalSavingsForm = useGoalForm('savings');
-  const goalInvestmentForm = useGoalForm('investment');
 
   const activeBudgetForm =
     create.step.kind === 'fixed-form'
@@ -183,7 +182,7 @@ export function YearGrid({
     create.step.kind === 'goal-form'
       ? create.step.pillar === 'savings'
         ? goalSavingsForm
-        : goalInvestmentForm
+        : null
       : null;
 
   // Shape month: the month with the most visible categories.

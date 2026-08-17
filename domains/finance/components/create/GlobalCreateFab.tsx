@@ -73,7 +73,6 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
   const savingsForm = useBudgetRuleForm("savings", firstLeafId);
   const investmentForm = useBudgetRuleForm("investment", firstLeafId);
   const goalSavingsForm = useGoalForm("savings");
-  const goalInvestmentForm = useGoalForm("investment");
 
   const handleCreated = useCallback(
     (kind: "fixed" | "goal") => {
@@ -95,7 +94,6 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
     savingsForm.resetForm();
     investmentForm.resetForm();
     goalSavingsForm.resetForm();
-    goalInvestmentForm.resetForm();
     create.open();
   }, [
     create,
@@ -104,7 +102,6 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
     savingsForm,
     investmentForm,
     goalSavingsForm,
-    goalInvestmentForm,
   ]);
 
   const activeForm =
@@ -120,11 +117,7 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
   const goalFormStep =
     create.step.kind === "goal-form" ? create.step : null;
   const activeGoalForm =
-    goalFormStep && goalFormStep.pillar === "savings"
-      ? goalSavingsForm
-      : goalFormStep
-      ? goalInvestmentForm
-      : null;
+    goalFormStep?.pillar === "savings" ? goalSavingsForm : null;
   const goalPillar = goalFormStep ? goalFormStep.pillar : undefined;
 
   return (
@@ -168,5 +161,4 @@ export function GlobalCreateFab({ onCreated }: GlobalCreateFabProps) {
     </>
   );
 }
-
 
