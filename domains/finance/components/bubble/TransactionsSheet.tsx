@@ -196,7 +196,7 @@ export function TransactionsSheet({
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const accountList = useMemo(
-    () => accounts.map((a) => ({ id: a.id, name: a.name, userId: a.userId })),
+     () => accounts.map((a) => ({ id: a.id, name: a.name, userId: a.userId, type: a.type })),
     [accounts],
   )
 

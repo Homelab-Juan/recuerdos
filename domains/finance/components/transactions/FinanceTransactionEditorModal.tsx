@@ -31,6 +31,7 @@ import { FinanceAmountField } from '../forms/FinanceAmountField';
 import { AccountFormModal } from '../forms/AccountFormModal';
 import { CategoryFormModal } from '../forms/CategoryFormModal';
 import { StoreFormModal } from '../forms/StoreFormModal';
+import { TransferAllocator } from './TransferAllocator';
 
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
 
@@ -289,6 +290,9 @@ export function FinanceTransactionEditorModal({
   const showStore = form.kind !== 'initial_balance' && form.kind !== 'transfer';
   const showToAccount = form.kind === 'transfer' && form.accounts.filter((a) => a.id !== form.accountId).length > 0;
   const showDelete = !!form.editingId;
+  const sourceType = form.accounts.find((account) => account.id === form.accountId)?.type;
+  const destinationType = form.accounts.find((account) => account.id === form.toAccountId)?.type;
+  const allocationPillar = destinationType === 'savings' || destinationType === 'investment' ? destinationType : sourceType === 'savings' || sourceType === 'investment' ? sourceType : undefined;
 
   // ── Inline creation handlers ──────────────────────────────────────
   const catParentOptions = React.useMemo(
@@ -658,6 +662,17 @@ export function FinanceTransactionEditorModal({
               placeholder={t('finance.select_account')}
               onPress={() => setShowToAccountPicker(true)}
               onClear={() => form.setToAccountId(undefined)}
+            />
+          </SheetSection>
+        ) : null}
+
+        {form.showAllocation && allocationPillar ? (
+          <SheetSection label={t('finance.transaction.allocation_title').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+            <TransferAllocator
+              pillar={allocationPillar}
+              transactionAmount={Number.parseFloat(form.amountText.replace(',', '.')) || 0}
+              initialLines={form.allocations}
+              onChange={(lines) => form.setAllocations(lines)}
             />
           </SheetSection>
         ) : null}

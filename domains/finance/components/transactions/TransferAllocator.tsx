@@ -1,370 +1,41 @@
-import { t } from "@/i18n";
-import type { Id } from "@/lib/convex/queries";
-import { Body, Caption } from "@/shared/ui/components";
-import { DataCard } from "@/shared/ui/components/DataCard";
-import { useTheme } from "@/shared/ui/theme";
-import { useCallback, useMemo } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
-
-import { formatFinanceAmount } from "../../utils";
-import { useTransferAllocation, type AllocationLine } from "../../hooks/useTransferAllocation";
+import { useEffect, useState } from 'react'
+import { Pressable, StyleSheet, TextInput, View } from 'react-native'
+import { t } from '@/i18n'
+import type { WealthAllocationLine, WealthPillar } from '@/lib/types/wealth'
+import type { InvestmentAssetId } from '@/lib/types/branded'
+import { Body, Button, Caption } from '@/shared/ui/components'
+import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet'
+import { useTheme } from '@/shared/ui/theme'
+import { formatFinanceAmount } from '../../utils'
+import { useTransferAllocation } from '../../hooks/useTransferAllocation'
 
 export type TransferAllocatorProps = {
-  pillar: "savings" | "investment" | undefined;
-  transactionAmount: number;
-  onChange: (
-    allocations: { ruleId: Id<"finance_budget_rules">; amount: number; order?: number }[],
-    summary: { net: number; isValid: boolean },
-  ) => void;
-};
-
-export function TransferAllocator({
-  pillar,
-  transactionAmount,
-  onChange,
-}: TransferAllocatorProps) {
-  const { colors } = useTheme();
-  const alloc = useTransferAllocation(pillar, transactionAmount);
-
-  // Bubble the allocations up to the parent whenever they change.
-  // We only emit when valid; the parent can decide what to do with
-  // invalid intermediates (e.g. disable submit).
-  const emit = useCallback(() => {
-    onChange(alloc.toAllocations(transactionAmount), {
-      net: alloc.net,
-      isValid: alloc.isValid,
-    });
-  }, [alloc, onChange, transactionAmount]);
-
-  // Recompute and emit on every line change.
-  const lastEmitted = useMemo(() => {
-    emit();
-    return alloc;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [alloc.lines, alloc.net, alloc.isValid]);
-
-  void lastEmitted;
-
-  if (alloc.availableGoals.length === 0) {
-    return (
-      <View style={styles.emptyContainer}>
-        <Caption color="subtext">
-          {t("finance.budget_rules_no_categories")}
-        </Caption>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <Body style={[styles.title, { color: colors.text }]}>
-          {t("finance.transaction.allocate_to_goals")}
-        </Body>
-        <Pressable
-          onPress={alloc.distributeEvenly}
-          style={({ pressed }) => [
-            styles.distributeButton,
-            {
-              borderColor: colors.border,
-              opacity: pressed ? 0.7 : 1,
-            },
-          ]}
-        >
-          <Caption style={styles.distributeLabel}>
-            {t("finance.transaction.distribute_evenly")}
-          </Caption>
-        </Pressable>
-      </View>
-
-      {alloc.lines.map((line) => (
-        <AllocatorRow
-          key={line.ruleId}
-          line={line}
-          transactionAmount={transactionAmount}
-          onSetPercentage={(pct) => alloc.setPercentage(line.ruleId, pct)}
-          onToggleSign={() =>
-            alloc.setSign(line.ruleId, line.sign === "+" ? "−" : "+")
-          }
-        />
-      ))}
-
-      <RunningTotals
-        sumPositive={alloc.sumPositive}
-        sumNegative={alloc.sumNegative}
-        net={alloc.net}
-        transactionAmount={transactionAmount}
-        isValid={alloc.isValid}
-      />
-    </View>
-  );
+  pillar: WealthPillar | undefined
+  transactionAmount: number
+  initialLines?: WealthAllocationLine[]
+  onChange: (allocations: WealthAllocationLine[], summary: { total: number; remaining: number; isValid: boolean }) => void
 }
 
-type AllocatorRowProps = {
-  line: AllocationLine;
-  transactionAmount: number;
-  onSetPercentage: (pct: number) => void;
-  onToggleSign: () => void;
-};
-
-function AllocatorRow({
-  line,
-  transactionAmount,
-  onSetPercentage,
-  onToggleSign,
-}: AllocatorRowProps) {
-  const { colors } = useTheme();
-  const isWithdraw = line.sign === "−";
-  const value = (line.percentage / 100) * Math.abs(transactionAmount);
-  const cappedValue = isWithdraw
-    ? Math.min(value, line.currentValue)
-    : value;
-
-  return (
-    <DataCard
-      density="compact"
-      title={line.name}
-      subtitle={`${formatFinanceAmount(line.currentValue)} / ${formatFinanceAmount(line.targetAmount)}`}
-      amount={{
-        label: isWithdraw ? t('finance.transaction_withdraw').toUpperCase() : t('finance.transaction_contribute').toUpperCase(),
-        value: `${isWithdraw ? "−" : "+"}${formatFinanceAmount(cappedValue)}`,
-        valueColor: isWithdraw ? 'danger' : value > 0 ? 'success' : 'text',
-      }}
-      accessibilityLabel={line.name}
-    >
-      <View style={styles.signAndPercentRow}>
-        <Pressable
-          onPress={onToggleSign}
-          style={({ pressed }) => [
-            styles.signToggle,
-            {
-              borderColor: isWithdraw ? colors.danger : colors.success,
-              backgroundColor: isWithdraw
-                ? colors.danger + "20"
-                : colors.success + "20",
-              opacity: pressed ? 0.7 : 1,
-            },
-          ]}
-        >
-          <Caption
-            style={[
-              styles.signLabel,
-              { color: isWithdraw ? colors.danger : colors.success },
-            ]}
-          >
-            {isWithdraw ? t('finance.transaction_withdraw') : t('finance.transaction_contribute')}
-          </Caption>
-        </Pressable>
-        <View style={styles.percentRow}>
-          <View style={styles.sliderTrack}>
-            <View
-              style={[
-                styles.sliderFill,
-                {
-                  width: `${line.percentage}%`,
-                  backgroundColor: isWithdraw ? colors.danger : colors.success,
-                },
-              ]}
-            />
-          </View>
-          <View
-            style={[
-              styles.percentInputWrapper,
-              { borderColor: colors.border, backgroundColor: colors.background },
-            ]}
-          >
-            <TextInput
-              value={String(line.percentage)}
-              onChangeText={(text) => {
-                const parsed = Number.parseFloat(text.replace(",", "."));
-                onSetPercentage(Number.isFinite(parsed) ? parsed : 0);
-              }}
-              keyboardType="decimal-pad"
-              style={[styles.percentInput, { color: colors.text }]}
-            />
-            <Caption color="subtext" style={styles.percentSign}>
-              %
-            </Caption>
-          </View>
-        </View>
-      </View>
-    </DataCard>
-  );
+export function TransferAllocator({ pillar, transactionAmount, initialLines, onChange }: TransferAllocatorProps) {
+  const { colors } = useTheme()
+  const [assetPickerVisible, setAssetPickerVisible] = useState(false)
+  const alloc = useTransferAllocation(pillar, transactionAmount, initialLines)
+  const emit = (lines: WealthAllocationLine[], total: number, remaining: number, isValid: boolean) => onChange(lines, { total, remaining, isValid })
+  useEffect(() => {
+    if (alloc.lines.length > 0) emit(alloc.lines, alloc.total, alloc.remaining, alloc.isValid)
+  }, [alloc.lines, alloc.isValid, alloc.remaining, alloc.total])
+  return <View style={styles.container}>
+    <View style={styles.header}><Body style={{ color: colors.text, fontWeight: '700' }}>{t('finance.transaction.allocation_title')}</Body><Caption color="subtext">{t('finance.transaction.allocation_total', { amount: formatFinanceAmount(Math.abs(transactionAmount)) })}</Caption></View>
+    {alloc.lines.map((line, index) => <View key={`${line.order}-${line.goalId ?? line.assetId ?? line.purpose}`} style={[styles.line, { borderColor: colors.border }]}>
+      <View style={styles.lineHeader}><Body style={{ flex: 1 }}>{line.label}</Body><Pressable onPress={() => { alloc.removeLine(index); emit(alloc.lines, alloc.total, alloc.remaining, alloc.isValid) }}><Caption color="danger">{t('common.delete')}</Caption></Pressable></View>
+      <TextInput value={String(line.amount)} keyboardType="decimal-pad" onChangeText={(value) => { const amount = Number(value.replace(',', '.')) || 0; alloc.setAmount(index, amount); const next = alloc.lines.map((item, i) => i === index ? { ...item, amount } : item); const total = next.reduce((sum, item) => sum + item.amount, 0); emit(next, total, Math.abs(transactionAmount) - total, Math.abs(total - Math.abs(transactionAmount)) < 0.000001) }} style={[styles.input, { color: colors.text, borderColor: colors.border }]} />
+    </View>)}
+    <View style={styles.actions}><Button label={t('finance.transaction.add_free_allocation')} variant="secondary" onPress={alloc.addFreeLine} /><Button label={t('finance.transaction.add_asset_allocation')} variant="secondary" onPress={() => setAssetPickerVisible(true)} /></View>
+    <View style={[styles.total, { borderColor: alloc.isValid ? colors.border : colors.danger }]}><Caption color="subtext">{t('finance.transaction.allocation_total_label')}</Caption><Body>{formatFinanceAmount(alloc.total)} / {formatFinanceAmount(Math.abs(transactionAmount))}</Body><Caption color={alloc.remaining < -0.000001 ? 'danger' : 'subtext'}>{t('finance.transaction.allocation_remaining', { amount: formatFinanceAmount(alloc.remaining) })}</Caption></View>
+    <PickerSheet<InvestmentAssetId> visible={assetPickerVisible} onClose={() => setAssetPickerVisible(false)} title={t('finance.transaction.add_asset_allocation')} options={alloc.assets.map((asset) => ({ value: asset.id, label: asset.name }))} onChange={(assetId) => { if (assetId) { const line: WealthAllocationLine = { pillar: pillar ?? 'investment', purpose: 'asset', assetId, amount: 0, order: alloc.lines.length }; alloc.addLine(line); onChange([...alloc.lines, line], { total: alloc.total, remaining: alloc.remaining, isValid: alloc.isValid }) } setAssetPickerVisible(false) }} />
+  </View>
 }
 
-function RunningTotals({
-  sumPositive,
-  sumNegative,
-  net,
-  transactionAmount,
-  isValid,
-}: {
-  sumPositive: number;
-  sumNegative: number;
-  net: number;
-  transactionAmount: number;
-  isValid: boolean;
-}) {
-  const { colors } = useTheme();
-  return (
-    <View
-      style={[
-        styles.totalsRow,
-        {
-          backgroundColor: colors.card,
-          borderColor: isValid ? colors.border : colors.danger,
-        },
-      ]}
-    >
-      <View style={styles.totalsItem}>
-        <Caption color="subtext">Σ +</Caption>
-        <Body style={[styles.totalsValue, { color: colors.success }]}>
-          {formatFinanceAmount(sumPositive)}
-        </Body>
-      </View>
-      <View style={styles.totalsItem}>
-        <Caption color="subtext">Σ −</Caption>
-        <Body style={[styles.totalsValue, { color: colors.danger }]}>
-          {formatFinanceAmount(sumNegative)}
-        </Body>
-      </View>
-      <View style={styles.totalsItem}>
-        <Caption color="subtext">{t('finance.transaction_net')}</Caption>
-        <Body
-          style={[
-            styles.totalsValue,
-            {
-              color: isValid ? colors.text : colors.danger,
-              fontWeight: "700",
-            },
-          ]}
-        >
-          {formatFinanceAmount(net)} / {formatFinanceAmount(Math.abs(transactionAmount))}
-        </Body>
-      </View>
-    </View>
-  );
-}
+// `toAllocations` is intentionally replaced by direct WealthAllocationLine output.
 
-const styles = StyleSheet.create({
-  container: {
-    gap: 8,
-  },
-  emptyContainer: {
-    paddingVertical: 8,
-  },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  title: {
-    fontWeight: "700",
-    fontSize: 13,
-    letterSpacing: 1,
-  },
-  distributeButton: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  distributeLabel: {
-    fontWeight: "600",
-    fontSize: 11,
-  },
-  row: {
-    marginVertical: 2,
-  },
-  rowContent: {
-    padding: 10,
-    gap: 8,
-  },
-  rowTop: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-  },
-  rowTextBlock: {
-    flex: 1,
-  },
-  rowName: {
-    fontWeight: "600",
-  },
-  rowSubtitle: {
-    marginTop: 2,
-  },
-  rowAmounts: {
-    alignItems: "flex-end",
-    gap: 4,
-  },
-  rowValue: {
-    fontWeight: "700",
-  },
-  signToggle: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  signLabel: {
-    fontWeight: "700",
-    fontSize: 10,
-  },
-  signAndPercentRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  percentRow: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  sliderTrack: {
-    flex: 1,
-    height: 6,
-    backgroundColor: "rgba(0,0,0,0.1)",
-    borderRadius: 3,
-    overflow: "hidden",
-  },
-  sliderFill: {
-    height: "100%",
-    borderRadius: 3,
-  },
-  percentInputWrapper: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    minWidth: 70,
-  },
-  percentInput: {
-    flex: 1,
-    fontWeight: "700",
-    textAlign: "right",
-    fontSize: 14,
-    paddingVertical: 0,
-  },
-  percentSign: {
-    marginLeft: 4,
-  },
-  totalsRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginTop: 4,
-  },
-  totalsItem: {
-    alignItems: "center",
-    flex: 1,
-  },
-  totalsValue: {
-    fontWeight: "700",
-  },
-});
+const styles = StyleSheet.create({ container: { gap: 8 }, header: { gap: 3 }, line: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 8 }, lineHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 }, input: { borderWidth: 1, borderRadius: 8, padding: 8, textAlign: 'right' }, actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' }, total: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 3 } })

@@ -1,9 +1,11 @@
 import { t } from '@/i18n'
 import { resolveErrorMessage } from '@/shared/utils/resolveErrorMessage'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { useCurrentUserId } from '@/lib/auth'
 import { transactionRepository } from '@/lib/repositories/finance/transactionRepository'
+import { wealthRepository } from '@/lib/repositories/finance/wealthRepository'
+import type { WealthAllocationLine } from '@/lib/types/wealth'
 import { toDayKey } from '@/shared/utils/dateUtils'
 import type { Id } from '@/lib/convex/queries'
 
@@ -51,6 +53,7 @@ type TransactionFormState = {
   // clear the existing value.
   transactionTime: string
   receiptPath: string
+  allocations: WealthAllocationLine[]
 }
 
 export type UseTransactionFormReturn = {
@@ -71,6 +74,8 @@ export type UseTransactionFormReturn = {
   receiptPath: string
   recurringId: Id<'finance_recurring'> | undefined
   loanId: Id<'finance_loans'> | undefined
+  allocations: WealthAllocationLine[]
+  showAllocation: boolean
 
   // Derived values
   selectedAccount: { id: Id<'finance_accounts'>; name: string } | undefined
@@ -83,7 +88,7 @@ export type UseTransactionFormReturn = {
   parentCategories: ({ id: Id<'finance_categories'>; name: string; color?: string } & {
     depth: number
   })[]
-  accounts: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'> }[]
+  accounts: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'>; type: 'checking' | 'savings' | 'investment' | 'credit' }[]
   stores: { id: Id<'finance_stores'>; name: string }[]
 
   // Setters
@@ -101,6 +106,7 @@ export type UseTransactionFormReturn = {
   setReceiptPath: (value: string) => void
   setRecurringId: (id: Id<'finance_recurring'> | undefined) => void
   setLoanId: (id: Id<'finance_loans'> | undefined) => void
+  setAllocations: (lines: WealthAllocationLine[]) => void
 
   // Actions
   setEditingTransaction: (tx: FinanceTransactionRowItem) => void
@@ -114,7 +120,7 @@ export type UseTransactionFormReturn = {
 }
 
 export function useTransactionForm(
-  accounts: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'> }[],
+  accounts: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'>; type: 'checking' | 'savings' | 'investment' | 'credit' }[],
   parentCategories: ({ id: Id<'finance_categories'>; name: string; color?: string } & {
     depth: number
   })[],
@@ -143,9 +149,11 @@ export function useTransactionForm(
     loanId: undefined,
     transactionTime: getCurrentDeviceHHMM(),
     receiptPath: '',
+    allocations: [],
   }))
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const setAllocations = useCallback((lines: WealthAllocationLine[]) => setFormState((prev) => ({ ...prev, allocations: lines })), [])
 
   const setEditingId = useCallback((id: Id<'finance_transactions'> | null) => {
     setFormState((prev) => ({ ...prev, editingId: id }))
@@ -201,6 +209,11 @@ export function useTransactionForm(
     setFormState((prev) => ({ ...prev, loanId: id }))
   }, [])
 
+  useEffect(() => {
+    if (!userId || !formState.editingId || formState.kind !== 'transfer') return
+    void wealthRepository.listAllocations(userId, String(formState.editingId)).then((allocations) => setFormState((prev) => ({ ...prev, allocations })))
+  }, [formState.editingId, formState.kind, userId])
+
   const resetForm = useCallback(() => {
     setFormState({
       editingId: null,
@@ -217,6 +230,7 @@ export function useTransactionForm(
       loanId: undefined,
       transactionTime: '',
       receiptPath: '',
+      allocations: [],
     })
     setError(null)
   }, [])
@@ -269,6 +283,7 @@ export function useTransactionForm(
       loanId: tx.tx.loanId,
       transactionTime: tx.tx.transactionTime ?? '',
       receiptPath: tx.tx.receiptPath ?? '',
+      allocations: [],
     })
   }, [])
 
@@ -280,6 +295,15 @@ export function useTransactionForm(
     }
     if (formState.kind === 'transfer' && (!formState.toAccountId || formState.accountId === formState.toAccountId)) {
       setError(t('finance.validation_different_account'))
+      return null
+    }
+    const sourceType = accounts.find((account) => account.id === formState.accountId)?.type
+    const destinationType = accounts.find((account) => account.id === formState.toAccountId)?.type
+    const sourceWealth = sourceType === 'savings' || sourceType === 'investment' ? sourceType : undefined
+    const destinationWealth = destinationType === 'savings' || destinationType === 'investment' ? destinationType : undefined
+    const needsAllocation = formState.kind === 'transfer' && sourceWealth !== destinationWealth && !!(sourceWealth || destinationWealth)
+    if (needsAllocation && Math.abs(formState.allocations.reduce((sum, line) => sum + line.amount, 0) - amount) > 0.000001) {
+      setError(t('finance.validation_allocation_total'))
       return null
     }
     // Validate the time-of-day field if the user typed something. An
@@ -349,6 +373,9 @@ export function useTransactionForm(
         devFinanceLog('form_create_ok', { ms: Date.now() - t0, result: createResult })
         result = { id: createResult.id as Id<'finance_transactions'> }
       }
+      if (formState.kind === 'transfer' && result?.id && userId) {
+        await wealthRepository.replaceAllocations(userId, String(result.id), needsAllocation ? formState.allocations : [])
+      }
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setFormState((prev: any) => ({ ...prev,
@@ -366,6 +393,7 @@ export function useTransactionForm(
         loanId: undefined,
         transactionTime: '',
         receiptPath: '',
+        allocations: [],
       }))
       devFinanceLog('form_submit_done', { ms: Date.now() - t0 })
       return result?.id ?? null
@@ -407,6 +435,7 @@ export function useTransactionForm(
         loanId: undefined,
         transactionTime: '',
         receiptPath: '',
+        allocations: [],
       }))
       return formState.editingId
     } catch (e) {
@@ -435,6 +464,12 @@ export function useTransactionForm(
     receiptPath: formState.receiptPath,
     recurringId: formState.recurringId,
     loanId: formState.loanId,
+    allocations: formState.allocations,
+    showAllocation: formState.kind === 'transfer' && (() => {
+      const source = accounts.find((account) => account.id === formState.accountId)?.type
+      const destination = accounts.find((account) => account.id === formState.toAccountId)?.type
+      return source !== destination && (source === 'savings' || source === 'investment' || destination === 'savings' || destination === 'investment')
+    })(),
     selectedAccount,
     selectedCategory,
     parentCategories,
@@ -454,6 +489,7 @@ export function useTransactionForm(
     setReceiptPath,
     setRecurringId,
     setLoanId,
+    setAllocations,
     setEditingTransaction,
     resetForm,
     onSubmit,

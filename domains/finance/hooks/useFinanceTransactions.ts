@@ -20,7 +20,7 @@ export function useFinanceTransactions() {
   const { stores } = useStores();
   const { boundaries: cycleBoundaries } = useCycleBoundaries();
   const shiftCycleBoundary = useShiftCycleBoundary();
-  const accountList = data.accounts.map((a) => ({ id: a.id, name: a.name, userId: a.userId }));
+  const accountList = data.accounts.map((a) => ({ id: a.id, name: a.name, userId: a.userId, type: a.type }));
   const storeList = stores.map((s) => ({ id: s.id as unknown as Id<'finance_stores'>, name: s.name }));
   const handleDelete = useCallback(
     async (id: Id<'finance_transactions'>) => { await txOps.deleteTransaction(id as unknown as TransactionId); },
