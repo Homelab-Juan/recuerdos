@@ -17,6 +17,9 @@ import {
   financeNotifications,
   shareGrants,
   userPreferences,
+  financeWealthAllocations,
+  financeInvestmentGroups,
+  financeInvestmentAssets,
 } from "@/lib/db/schema";
 import {
   fitnessRoutines,
@@ -80,4 +83,7 @@ export const TABLE_MAP: Record<string, TableMapping> = {
   finance_split_items: { table: financeSplitItems, idColumn: "convexId" },
   finance_notifications: { table: financeNotifications, idColumn: "convexId" },
   share_grants: { table: shareGrants, idColumn: "convexId" },
+  finance_wealth_allocations: { table: financeWealthAllocations, idColumn: "convexId" },
+  finance_investment_groups: { table: financeInvestmentGroups, idColumn: "convexId" },
+  finance_investment_assets: { table: financeInvestmentAssets, idColumn: "convexId" },
 };

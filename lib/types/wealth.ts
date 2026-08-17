@@ -1,4 +1,5 @@
 import type { AccountType } from './finance'
+import type { InvestmentAssetId, InvestmentGroupId } from './branded'
 
 export type WealthPillar = 'savings' | 'investment'
 export type WealthImpact = { savings: number; investment: number }
@@ -30,3 +31,28 @@ export type AllocationDefaults = {
 }
 
 export type AccountBucketPair = { source: AccountType; destination: AccountType }
+
+export type InvestmentAssetType = 'etf' | 'index_fund' | 'stock' | 'bond' | 'cryptocurrency' | 'cash_like' | 'other'
+
+export type InvestmentGroup = {
+  id: InvestmentGroupId
+  userId: string
+  name: string
+  parentGroupId?: InvestmentGroupId
+  isActive: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+export type InvestmentAsset = {
+  id: InvestmentAssetId
+  userId: string
+  name: string
+  assetType: InvestmentAssetType
+  symbol?: string
+  provider?: string
+  parentGroupId?: InvestmentGroupId
+  isActive: boolean
+  createdAt: number
+  updatedAt: number
+}

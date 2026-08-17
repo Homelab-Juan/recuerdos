@@ -72,6 +72,8 @@ transaction editor and persistence paths.
   goal-rule allocator remains unchanged until persistence migration is ready.
 - W-03 hides and clears transfer categories in the editor and omits stale
   category IDs from both local create and update payloads.
+- W-04 adds local allocation, investment-group, and investment-asset tables;
+  legacy goals and budget rules remain intact for migration compatibility.
 
 ## Phase Gates
 

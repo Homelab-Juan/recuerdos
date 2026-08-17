@@ -20,3 +20,6 @@ export type LoanBalanceAdjustmentId = Brand<string, 'LoanBalanceAdjustmentId'>
 export type BudgetRuleId          = Brand<string, 'BudgetRuleId'>
 export type SplitItemId               = Brand<string, 'SplitItemId'>
 export type NotificationId        = Brand<string, 'NotificationId'>
+export type InvestmentGroupId      = Brand<string, 'InvestmentGroupId'>
+export type InvestmentAssetId      = Brand<string, 'InvestmentAssetId'>
+export type WealthAllocationId     = Brand<string, 'WealthAllocationId'>

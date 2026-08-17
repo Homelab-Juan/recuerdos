@@ -219,6 +219,49 @@ export const financeGoals = sqliteTable("finance_goals", {
   convexId: text("convex_id"),
 });
 
+export const financeWealthAllocations = sqliteTable("finance_wealth_allocations", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  transactionId: text("transaction_id").notNull(),
+  pillar: text("pillar").notNull(),
+  purpose: text("purpose").notNull(),
+  amount: real("amount").notNull(),
+  goalId: text("goal_id"),
+  assetId: text("asset_id"),
+  order: integer("order").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  syncedAt: integer("synced_at"),
+  convexId: text("convex_id"),
+});
+
+export const financeInvestmentGroups = sqliteTable("finance_investment_groups", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  parentGroupId: text("parent_group_id"),
+  isActive: integer("is_active", { mode: "boolean" }).notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  syncedAt: integer("synced_at"),
+  convexId: text("convex_id"),
+});
+
+export const financeInvestmentAssets = sqliteTable("finance_investment_assets", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  assetType: text("asset_type").notNull(),
+  symbol: text("symbol"),
+  provider: text("provider"),
+  parentGroupId: text("parent_group_id"),
+  isActive: integer("is_active", { mode: "boolean" }).notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+  syncedAt: integer("synced_at"),
+  convexId: text("convex_id"),
+});
+
 export const financeSavings = sqliteTable("finance_savings", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),

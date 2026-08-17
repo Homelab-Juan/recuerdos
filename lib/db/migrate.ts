@@ -187,7 +187,50 @@ export async function initializeDatabase(): Promise<void> {
 	"created_at" integer NOT NULL,
 	"updated_at" integer NOT NULL,
 	"synced_at" integer
-)`)
+  )`)
+
+  sqlite.execSync(`CREATE TABLE IF NOT EXISTS "finance_wealth_allocations" (
+    "id" text PRIMARY KEY NOT NULL,
+    "user_id" text NOT NULL,
+    "transaction_id" text NOT NULL,
+    "pillar" text NOT NULL,
+    "purpose" text NOT NULL,
+    "amount" real NOT NULL,
+    "goal_id" text,
+    "asset_id" text,
+    "order" integer NOT NULL,
+    "created_at" integer NOT NULL,
+    "updated_at" integer NOT NULL,
+    "synced_at" integer,
+    "convex_id" text
+  )`)
+
+  sqlite.execSync(`CREATE TABLE IF NOT EXISTS "finance_investment_groups" (
+    "id" text PRIMARY KEY NOT NULL,
+    "user_id" text NOT NULL,
+    "name" text NOT NULL,
+    "parent_group_id" text,
+    "is_active" integer NOT NULL,
+    "created_at" integer NOT NULL,
+    "updated_at" integer NOT NULL,
+    "synced_at" integer,
+    "convex_id" text
+  )`)
+
+  sqlite.execSync(`CREATE TABLE IF NOT EXISTS "finance_investment_assets" (
+    "id" text PRIMARY KEY NOT NULL,
+    "user_id" text NOT NULL,
+    "name" text NOT NULL,
+    "asset_type" text NOT NULL,
+    "symbol" text,
+    "provider" text,
+    "parent_group_id" text,
+    "is_active" integer NOT NULL,
+    "created_at" integer NOT NULL,
+    "updated_at" integer NOT NULL,
+    "synced_at" integer,
+    "convex_id" text
+  )`)
 
   sqlite.execSync(`CREATE TABLE IF NOT EXISTS "sync_meta" (
 	"key" text PRIMARY KEY NOT NULL,

@@ -31,6 +31,9 @@ const TEXT_ID_TABLES = new Set([
   'finance_split_items',
   'finance_notifications',
   'user_preferences',
+  'finance_wealth_allocations',
+  'finance_investment_groups',
+  'finance_investment_assets',
 ])
 
 // Web SQLite can store omitted/undefined JSON-mode text columns as an empty
