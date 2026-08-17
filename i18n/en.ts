@@ -819,6 +819,9 @@ const en = {
     budget_delete_for_this_month_aria: "Delete this month's budget",
     budget_delete_for_this_month_confirm: "Delete the {month} budget? The previous {count} months keep your current budget. This month goes to 0.",
     budget_delete_for_this_month_no_history: "Delete the {month} budget? This month goes to 0.",
+    budget_restore_for_this_month: "Restore this month",
+    budget_restore_for_this_month_aria: "Restore this month's budget",
+    budget_restore_for_this_month_confirm: "Restore the {month} budget? The recurring rule will apply again.",
 
     // Year Budget Grid View (web and tablet only).
     year_grid_title: "Year budget",

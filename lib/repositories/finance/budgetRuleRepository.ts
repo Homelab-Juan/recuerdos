@@ -554,6 +554,46 @@ async function archiveBudgetRuleFromMonth(
   return { ok: true, detached: true, pastPreserved: pastMonthKeys.length }
 }
 
+/** Remove a month-specific override so the recurring rule applies again. */
+async function restoreBudgetRuleForMonth(
+  userId: string,
+  args: { categoryId: string; pillar: FinancePillar; monthKey: string },
+): Promise<boolean> {
+  validateMonthKeyShape(args.monthKey)
+  const activeBudget = await budgetRepository.getActive(userId)
+  if (!activeBudget) return false
+
+  const db = await getDb()
+  const rows = await db
+    .select()
+    .from(financeBudgetRules)
+    .where(
+      and(
+        eq(financeBudgetRules.userId, userId),
+        eq(financeBudgetRules.budgetId, activeBudget.id),
+        eq(financeBudgetRules.categoryId, args.categoryId),
+        eq(financeBudgetRules.pillar, args.pillar),
+        eq(financeBudgetRules.kind, 'one_month'),
+        eq(financeBudgetRules.monthKey, args.monthKey),
+        eq(financeBudgetRules.isActive, true),
+      ),
+    )
+    .all()
+
+  if (rows.length === 0) return false
+  for (const row of rows) {
+    const recordId = row.convexId ?? row.id
+    await db.delete(financeBudgetRules).where(eq(financeBudgetRules.convexId, recordId))
+    await enqueueWrite({
+      operation: 'delete',
+      tableName: 'finance_budget_rules',
+      recordId,
+      payload: { id: recordId },
+    })
+  }
+  return true
+}
+
 export const budgetRuleRepository = {
   listByBudget,
   listByUser,
@@ -565,4 +605,5 @@ export const budgetRuleRepository = {
   setBudgetForMonth,
   listGoalRulesForUser,
   archiveBudgetRuleFromMonth,
+  restoreBudgetRuleForMonth,
 }

@@ -821,6 +821,9 @@ const es = {
     budget_delete_for_this_month_aria: "Eliminar el presupuesto de este mes",
     budget_delete_for_this_month_confirm: "¿Eliminar el presupuesto de {month}? Los {count} meses anteriores conservan tu presupuesto actual. Este mes quedará a 0.",
     budget_delete_for_this_month_no_history: "¿Eliminar el presupuesto de {month}? Este mes quedará a 0.",
+    budget_restore_for_this_month: "Restaurar este mes",
+    budget_restore_for_this_month_aria: "Restaurar el presupuesto de este mes",
+    budget_restore_for_this_month_confirm: "¿Restaurar el presupuesto de {month}? Volverá a aplicarse la regla recurrente.",
 
     // Year Budget Grid View (web and tablet only).
     year_grid_title: "Presupuesto anual",

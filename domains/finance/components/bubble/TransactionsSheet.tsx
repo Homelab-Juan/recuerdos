@@ -27,7 +27,7 @@ import { DataCard } from '@/shared/ui/components/DataCard';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection';
 import { useTheme } from '@/shared/ui/theme';
-import { ChevronRight, Pencil, Trash2 } from 'lucide-react-native';
+import { ChevronRight, Pencil, RotateCcw, Trash2 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 
@@ -108,6 +108,10 @@ export type TransactionsSheetProps = {
    * applicable fixed rule.
    */
   onDeleteForThisMonth?: () => void;
+  /** Removes the current month's one-month override. */
+  onRestoreForThisMonth?: () => void;
+  /** Suppresses pending recurring display while an override is active. */
+  hasMonthOverride?: boolean;
 };
 
 export function TransactionsSheet({
@@ -124,6 +128,8 @@ export function TransactionsSheet({
   targetCategoryIds: effectiveTargetCategoryIds,
   onEditBudget,
   onDeleteForThisMonth,
+  onRestoreForThisMonth,
+  hasMonthOverride = false,
 }: TransactionsSheetProps) {
   const { colors } = useTheme();
 
@@ -321,6 +327,7 @@ export function TransactionsSheet({
       // on leaf-tapped categories that have both income and
       // expense items to show only the matching side.)
       if (pillar && r.kind !== pillar) return false;
+      if (hasMonthOverride) return false;
       // Match the engine's materializedByRecurring semantics: only
       // include recurrings with NO materialized transaction this
       // month. actualAmount > 0 means the cron or user already
@@ -345,7 +352,7 @@ export function TransactionsSheet({
       loanId: r.loanId,
       categoryId: r.categoryId,
     }));
-  }, [categoryId, aggregate, targetCategoryIds, recurringData, pillar]);
+  }, [categoryId, aggregate, targetCategoryIds, recurringData, pillar, hasMonthOverride]);
 
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();
@@ -462,6 +469,15 @@ export function TransactionsSheet({
                 accessibilityLabel={t('finance.budget_delete_for_this_month_aria')}
               >
                 <Trash2 size={18} color={colors.subtext} />
+              </Pressable>
+            ) : null}
+            {onRestoreForThisMonth ? (
+              <Pressable
+                onPress={onRestoreForThisMonth}
+                hitSlop={8}
+                accessibilityLabel={t('finance.budget_restore_for_this_month_aria')}
+              >
+                <RotateCcw size={18} color={colors.subtext} />
               </Pressable>
             ) : null}
             <View style={[styles.swatch, { backgroundColor: color }]} />

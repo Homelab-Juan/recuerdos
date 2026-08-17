@@ -16,6 +16,7 @@ export type UseBudgetScreenDataResult = {
   categories: Category[];
   isLoading: boolean;
   archiveFromMonth: (ruleId: string, fromMonthKey: string) => Promise<void>;
+  restoreFromMonth: (categoryId: string, pillar: 'income' | 'expense', monthKey: string) => Promise<void>;
 };
 
 export function useBudgetScreenData(): UseBudgetScreenDataResult {
@@ -76,5 +77,16 @@ export function useBudgetScreenData(): UseBudgetScreenDataResult {
     [],
   );
 
-  return { rules, categories, isLoading, archiveFromMonth };
+  const restoreFromMonth = useCallback(
+    async (categoryId: string, pillar: 'income' | 'expense', monthKey: string) => {
+      await budgetRuleRepository.restoreBudgetRuleForMonth(userId!, {
+        categoryId,
+        pillar,
+        monthKey,
+      });
+    },
+    [userId],
+  );
+
+  return { rules, categories, isLoading, archiveFromMonth, restoreFromMonth };
 }

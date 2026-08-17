@@ -110,6 +110,15 @@ function createFakeDb(): any {
         },
       }),
     }),
+    delete: (table: any) => ({
+      where: async (cond: any) => {
+        const rows = state.tables.get(table) ?? [];
+        const conditions = Array.isArray(cond) ? cond : [cond];
+        const kept = rows.filter((row) => !evaluateCondition(row, conditions));
+        state.tables.set(table, kept);
+        return { changes: rows.length - kept.length };
+      },
+    }),
   };
 }
 
@@ -326,5 +335,26 @@ describe('budgetRuleRepository.setBudgetForMonth (doc 20, Component 4)', () => {
       }),
     ).rejects.toThrow('monthKey inválido');
     expect(state.enqueued).toEqual([]);
+  });
+
+  it('restores a month by deleting its one_month override', async () => {
+    state.tables.set(financeBudgetRules, [baseRuleRow({ amount: 0 })]);
+
+    await expect(
+      budgetRuleRepository.restoreBudgetRuleForMonth(USER, {
+        categoryId: 'cat-1',
+        monthKey: '2026-08',
+        pillar: 'expense',
+      }),
+    ).resolves.toBe(true);
+
+    expect(state.tables.get(financeBudgetRules)).toEqual([]);
+    expect(state.enqueued).toHaveLength(1);
+    expect(state.enqueued[0]).toMatchObject({
+      operation: 'delete',
+      tableName: 'finance_budget_rules',
+      recordId: 'rule-1',
+      payload: { id: 'rule-1' },
+    });
   });
 });

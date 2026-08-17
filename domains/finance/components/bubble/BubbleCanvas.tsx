@@ -57,8 +57,16 @@ export type BubbleCanvasProps = {
    * `archiveBudgetRuleFromMonth` mutation.
    */
   onDeleteForThisMonth?: (categoryId: string) => void;
+  /** Called when the user restores a one-month override. */
+  onRestoreForThisMonth?: (categoryId: string, pillar: 'income' | 'expense') => void;
   /** All budget rules, used to determine if a rule exists for the popup category. */
-  allRules?: { categoryId: string; ruleId: string }[];
+  allRules?: {
+    categoryId: string;
+    ruleId: string;
+    kind?: string;
+    monthKey?: string;
+    pillar?: PillarKind;
+  }[];
 };
 
 type ActiveNode = {
@@ -93,7 +101,7 @@ type RenderedBubble = {
     | 'center-unchanged'; // the center stays put (Ingresos drill)
 };
 
-export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, allRules }: BubbleCanvasProps) {
+export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onRestoreForThisMonth, allRules }: BubbleCanvasProps) {
   const {
     isLoading,
     tree,
@@ -130,6 +138,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
         aggregate: boolean;
         targetCategoryIds?: string[];
         pillar?: PillarKind;
+        hasMonthOverride?: boolean;
       }
   >(null);
 
@@ -495,7 +504,17 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
         // for the popup pillar. The fix for the mixed-pillar
         // popup bug.
         const listPillar = getListPillar(path);
-        setPopup(getLeafPopupState(placed.node, listPillar));
+        const hasMonthOverride = allRules?.some(
+          (rule) =>
+            rule.categoryId === placed.node.id &&
+            rule.kind === 'one_month' &&
+            rule.monthKey === monthKey &&
+            rule.pillar === listPillar,
+        ) ?? false;
+        setPopup({
+          ...getLeafPopupState(placed.node, listPillar),
+          ...(hasMonthOverride ? { hasMonthOverride: true } : {}),
+        });
         return;
       }
       if (tree) {
@@ -633,7 +652,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
       }
       // Leaf case: M5 wires the popup.
     },
-    [layout, tree, transition, path, ingresosAnchorNode, incomeLevelPeers, getDrillInChildNodes, getListPillar],
+    [layout, tree, transition, path, ingresosAnchorNode, incomeLevelPeers, getDrillInChildNodes, getListPillar, allRules, monthKey],
   );
 
   const handleBack = useCallback(() => {
@@ -717,8 +736,14 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, all
             ? { onEditBudget: () => onEditBudget(popup.categoryId) }
             : {})}
           {...(!popup.aggregate && canEditBudget && onDeleteForThisMonth
+            && !popup.hasMonthOverride
             ? { onDeleteForThisMonth: () => onDeleteForThisMonth(popup.categoryId) }
             : {})}
+          {...(!popup.aggregate && popup.hasMonthOverride && onRestoreForThisMonth
+            && (popup.pillar === 'income' || popup.pillar === 'expense')
+            ? { onRestoreForThisMonth: () => onRestoreForThisMonth(popup.categoryId, popup.pillar as 'income' | 'expense') }
+            : {})}
+          {...(popup.hasMonthOverride ? { hasMonthOverride: true } : {})}
         />
       ) : null}
     </>

@@ -100,7 +100,7 @@ export function BudgetScreen() {
   const tableGrid = useBudgetYearGrid(tableYear);
   const [editingRuleId, setEditingRuleId] = useState<Id<'finance_budget_rules'> | null>(null);
 
-  const { rules: allRules, categories, archiveFromMonth } = useBudgetScreenData();
+  const { rules: allRules, categories, archiveFromMonth, restoreFromMonth } = useBudgetScreenData();
   const editForm = useEditBudgetRuleForm(editingRuleId);
 
   const { tab, setTab } = useBudgetActiveTab();
@@ -159,6 +159,23 @@ export function BudgetScreen() {
       });
     },
     [allRules, archiveFromMonth, selectedMonthKey, showConfirm],
+  );
+
+  const handleRestoreForThisMonth = useCallback(
+    (categoryId: string, pillar: 'income' | 'expense') => {
+      showConfirm({
+        title: t('finance.budget_restore_for_this_month'),
+        message: t('finance.budget_restore_for_this_month_confirm').replace(
+          '{month}',
+          formatFinanceMonthLabel(selectedMonthKey, 'long'),
+        ),
+        confirmLabel: t('finance.budget_restore_for_this_month'),
+        onConfirm: () => {
+          void restoreFromMonth(categoryId, pillar, selectedMonthKey);
+        },
+      });
+    },
+    [restoreFromMonth, selectedMonthKey, showConfirm],
   );
 
   const goToPrevMonth = useCallback(() => {
@@ -267,7 +284,7 @@ export function BudgetScreen() {
             emptyEngineState
           ) : tree ? (
             viewMode === 'bubble' ? (
-              <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} allRules={allRules as any} />
+              <BubbleCanvas monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} onRestoreForThisMonth={handleRestoreForThisMonth} allRules={allRules as any} />
             ) : (
               <PillarListView monthKey={selectedMonthKey} onEditBudget={handleEditBudget} onDeleteForThisMonth={handleDeleteForThisMonth} allRules={allRules as any} />
             )
