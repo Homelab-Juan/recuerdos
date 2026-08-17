@@ -42,7 +42,7 @@ export const wealthRepository = {
     return rows.map((row) => ({ ...row, id: row.id as InvestmentGroupId, parentGroupId: row.parentGroupId as InvestmentGroup['parentGroupId'] ?? undefined }))
   },
   async updateGroup(id: InvestmentGroupId, patch: Partial<Omit<InvestmentGroup, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>): Promise<WriteResult<InvestmentGroup>> {
-    const db = await getDb(); const existing = await getGroup(id)
+    const db: any = await getDb(); const existing = await getGroup(id)
     if (!existing) throw new Error(`Investment group not found: ${id}`)
     if (patch.parentGroupId !== undefined) await assertValidParent(patch.parentGroupId, id)
     const updated: InvestmentGroup = { ...existing, ...patch, updatedAt: Date.now() }
@@ -51,10 +51,10 @@ export const wealthRepository = {
     return { data: updated, queued: true }
   },
   async deleteGroup(id: InvestmentGroupId): Promise<WriteResult<InvestmentGroup>> {
-    const db = await getDb(); const existing = await getGroup(id)
+    const db: any = await getDb(); const existing = await getGroup(id)
     if (!existing) throw new Error(`Investment group not found: ${id}`)
-    const children = await db.select({ id: financeInvestmentGroups.id }).from(financeInvestmentGroups).where(eq(financeInvestmentGroups.parentGroupId, id))
-    const assets = await db.select({ id: financeInvestmentAssets.id }).from(financeInvestmentAssets).where(eq(financeInvestmentAssets.parentGroupId, id))
+    const children = await db.select({ id: financeInvestmentGroups.id }).from(financeInvestmentGroups).where(eq(financeInvestmentGroups.parentGroupId, String(id)))
+    const assets = await db.select({ id: financeInvestmentAssets.id }).from(financeInvestmentAssets).where(eq(financeInvestmentAssets.parentGroupId, String(id)))
     if (children.length > 0 || assets.length > 0) throw new Error('Investment group is not empty')
     await db.delete(financeInvestmentGroups).where(eq(financeInvestmentGroups.convexId, id))
     await enqueueWrite({ operation: 'delete', tableName: 'finance_investment_groups', recordId: id, payload: { id } })

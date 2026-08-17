@@ -19,7 +19,7 @@
 | W-11 | Wealth view | new Wealth screen/domain | Done | W-08, W-09, W-10 |
 | W-12 | Budget integration | finance budget UI/engine | Done | W-01, W-02, W-07, W-11 |
 | W-13 | i18n and accessibility pass | `i18n/`, UI | Done | W-03, W-08, W-09, W-10, W-11 |
-| W-14 | Full validation and rollout | tests, migration, release | In progress | W-07, W-12, W-13 |
+| W-14 | Full validation and rollout | tests, migration, release | Blocked | W-07, W-12, W-13 |
 
 ### Status Legend
 
@@ -52,12 +52,13 @@
 | 2026-08-17 | 2 | W-09 completed: nested investment groups, asset CRUD, localized asset types, and group/asset management controls | Pending | Wire allocation review into transaction editor |
 | 2026-08-17 | 3 | W-10 completed: account-bucket-aware allocation review/edit step, goal/asset selection, validation, and local persistence for create/edit | Pending | Replace savings/investment budget category rows |
 | 2026-08-17 | 4 | W-12 completed: wealth allocation rows now drive savings/investment list data, fixed planned values, goal/asset/free separation, and shared realized totals | Pending | Run full validation and document release gate |
+| 2026-08-18 | 5 | W-14 validation run; dev normalization migration returned "Migration already done" on two consecutive runs; release gate remains blocked by baseline typecheck/test failures | `Pending` | Resolve baseline failures before release |
 
 ## Verification Checklist
 
 - [x] `npx convex codegen` after any Convex change
-- [ ] `npx tsc --noEmit`
-- [x] `npm run test` (baseline failures documented in session report)
+- [ ] `npx tsc --noEmit` (baseline repository/Drizzle typing failures)
+- [ ] `npm run test` (5 baseline failures documented in session report)
 - [x] `npm run lint`
 - [x] `npm run check-domains`
 - [x] `npm run check-sync`
