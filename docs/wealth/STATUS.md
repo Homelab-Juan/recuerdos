@@ -33,7 +33,9 @@ existing behavior.
 - Savings goals are first-class objects with progress details.
 - Investments support a generic, recursively groupable asset hierarchy.
 - Initial investment tracking records contributions, not market valuation.
-- A dedicated Wealth view owns detailed goal and asset management.
+- The Wealth view is a dedicated screen inside the finance domain
+  (`/finance/wealth`), not a top-level domain, and owns detailed goal and asset
+  management.
 - The budget screen keeps the monthly R/P summary and drill-down integration.
 - Free contributions are shown separately and do not inflate planned fixed
   amounts.

@@ -26,7 +26,7 @@ function BottomNavigation() {
   const router = useRouter();
   const { isAuthenticated } = useAuthState();
 
-  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social') || pathname.startsWith('/workouts') || pathname.startsWith('/health') || pathname.startsWith('/wealth')) {
+  if (pathname === '/' || pathname.startsWith('/auth') || pathname.startsWith('/settings') || pathname.startsWith('/social') || pathname.startsWith('/workouts') || pathname.startsWith('/health')) {
     return null;
   }
 
@@ -95,7 +95,6 @@ function StackNavigator({ onOpenSidebar }: { onOpenSidebar: () => void }) {
         <Stack.Screen name="workouts" options={sharedHeaderOptions} />
         <Stack.Screen name="health" options={sharedHeaderOptions} />
         <Stack.Screen name="finance" options={sharedHeaderOptions} />
-        <Stack.Screen name="wealth" options={sharedHeaderOptions} />
         <Stack.Screen name="social" options={sharedHeaderOptions} />
         <Stack.Screen
           name="settings/user"
@@ -153,7 +152,7 @@ export function AppShell() {
         label: t('tabs.wealth'),
         onPress: () => {
           setSidebarOpen(false);
-          router.navigate('/wealth');
+          router.navigate('/finance/wealth');
         },
       },
       {

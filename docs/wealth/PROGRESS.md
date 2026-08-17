@@ -16,7 +16,7 @@
 | W-08 | Savings goal management | Wealth domain UI/hooks | Done | W-04 |
 | W-09 | Investment groups and assets | Wealth domain UI/hooks | Done | W-04 |
 | W-10 | Transfer allocation UI | finance transaction UI | In progress | W-02, W-04, W-08, W-09 |
-| W-11 | Wealth view | new Wealth screen/domain | In progress | W-08, W-09, W-10 |
+| W-11 | Wealth view | finance Wealth screen/domain | In progress | W-08, W-09, W-10 |
 | W-12 | Budget integration | finance budget UI/engine | In progress | W-01, W-02, W-07, W-11 |
 | W-13 | i18n and accessibility pass | `i18n/`, UI | Done | W-03, W-08, W-09, W-10, W-11 |
 | W-14 | Full validation and rollout | tests, migration, release | Blocked | W-07, W-12, W-13 |
@@ -54,6 +54,7 @@
 | 2026-08-17 | 4 | W-12 completed: wealth allocation rows now drive savings/investment list data, fixed planned values, goal/asset/free separation, and shared realized totals | `f96489a` | Run full validation and document release gate |
 | 2026-08-18 | 5 | W-14 validation run; dev normalization migration returned "Migration already done" on two consecutive runs; release gate remains blocked by baseline typecheck/test failures | `6f926ee` | Resolve baseline failures before release |
 | 2026-08-18 | 6 | Review fixes: canonical goal IDs, allocation FK remapping with integration coverage, fixed-first defaults, goal picker, historical budget fallback, wealth drill-through, and allocation query batching | `42e1071`, `e74cec4` | Complete withdrawal semantics and full Wealth editing flows |
+| 2026-08-18 | 7 | Folded the Wealth view into the finance domain: files moved to `domains/finance/screens|hooks`, route is now `/finance/wealth`, added a wealth bottom tab, sidebar retargeted, docs updated | - | Continue W-14 validation |
 
 ## Verification Checklist
 

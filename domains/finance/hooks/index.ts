@@ -130,4 +130,6 @@ export type { ReceiptExtractionState, UseReceiptExtractionReturn } from './useRe
 export { useOpenBillingCycles } from './useOpenBillingCycles';
 export type { OpenBillingCycleRow } from './useOpenBillingCycles';
 export { useCycleBoundaries, useShiftCycleBoundary } from './useCycleBoundaries';
+export { useWealthManagement } from './useWealthManagement';
+export type { GoalProgress } from './useWealthManagement';
 

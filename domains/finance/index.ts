@@ -14,6 +14,7 @@ export { ResumenMovimientosScreen } from './screens/ResumenMovimientosScreen';
 export { BudgetScreen } from './screens/BudgetScreen';
 export { RecurrentesScreen } from './screens/RecurrentesScreen';
 export { StoresScreen } from './screens/StoresScreen';
+export { WealthScreen } from './screens/WealthScreen';
 export * from './types/finance.types';
 export * from './types/receiptExtraction';
 

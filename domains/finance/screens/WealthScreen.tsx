@@ -1,21 +1,24 @@
 import { useState, type ReactElement } from 'react'
-import { useRouter } from 'expo-router'
+import { StyleSheet, View } from 'react-native'
 import { t } from '@/i18n'
-import { Button, Body, Card, Input, TitleL, TitleM } from '@/shared/ui/components'
+import { Body, EmptyState, Input, Micro } from '@/shared/ui/components'
+import { Button } from '@/shared/ui/components/Button'
+import { DataCard } from '@/shared/ui/components/DataCard'
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup'
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet'
 import { Screen } from '@/shared/ui/layout'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
-import { useTheme } from '@/shared/ui/theme'
-import { GoalFormModal, useGoalForm } from '@/domains/finance'
-import { useWealthManagement } from './hooks/useWealthManagement'
+import { Archive } from 'lucide-react-native'
+import { GoalFormModal } from '@/domains/finance/components'
+import { useGoalForm } from '@/domains/finance/hooks'
+import { useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
+import { formatFinanceAmount } from '@/domains/finance/utils'
+import { PILLAR_COLORS } from '@/domains/finance/components/budget/pillarColors'
 import type { InvestmentAssetType } from '@/lib/types/wealth'
 import type { InvestmentGroupId } from '@/lib/types/branded'
 
 export function WealthScreen() {
-  const { colors } = useTheme()
-  const router = useRouter()
   const { goals, assets, groups, assetContributions, isLoading, reload, createGroup, createAsset, updateAsset } = useWealthManagement()
   const [goalModalVisible, setGoalModalVisible] = useState(false)
   const [assetModalVisible, setAssetModalVisible] = useState(false)
@@ -35,31 +38,82 @@ export function WealthScreen() {
   const assetTypes: { value: InvestmentAssetType; label: string }[] = assetTypeValues.map((value) => ({ value, label: t(`wealth.investment_asset_type_${value}` as never) }))
   const goalForm = useGoalForm('savings')
   const assetTypeLabel = (value: InvestmentAssetType) => t(`wealth.investment_asset_type_${value}` as never)
+  const savingsGoals = goals.filter(({ goal }) => goal.pillar === 'savings')
   const childGroups = (parentGroupId?: InvestmentGroupId, depth = 0): ReactElement[] => groups.filter((group) => group.parentGroupId === parentGroupId).flatMap((group) => [
-    <Body key={String(group.id)} style={{ marginLeft: depth * 12 }}>• {group.name}</Body>,
+    <DataCard key={String(group.id)} title={group.name} leadingColor={PILLAR_COLORS.investment} style={{ marginLeft: depth * 16 }} />,
     ...childGroups(group.id, depth + 1),
   ])
 
-  if (isLoading) return <Screen><Body>{t('common.loading')}</Body></Screen>
+  if (isLoading) {
+    return (
+      <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Body>{t('common.loading')}</Body>
+        </View>
+      </Screen>
+    );
+  }
 
-  return <Screen scrollable>
-    <TitleL>{t('wealth.title')}</TitleL>
-    <Body style={{ color: colors.subtext }}>{t('wealth.subtitle')}</Body>
-    <Card>
-      <TitleM>{t('wealth.savings')}</TitleM>
-      <Body>{t('wealth.goals_count', { count: goals.filter(({ goal }) => goal.pillar === 'savings').length })}</Body>
-      {goals.filter(({ goal }) => goal.pillar === 'savings').map(({ goal, current, remaining, percent }) => <Body key={String(goal.name) + goal.startDayKey} accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}>{goal.name}: {current.toFixed(2)} / {goal.targetAmount.toFixed(2)} ({Math.round(percent)}%), {t('wealth.remaining')}: {remaining.toFixed(2)}</Body>)}
-      <Button label={t('wealth.add_goal')} onPress={() => setGoalModalVisible(true)} />
-    </Card>
-    <Card>
-      <TitleM>{t('wealth.investments')}</TitleM>
-      <Body>{t('wealth.assets_count', { count: assets.length })}</Body>
-      {groups.length === 0 ? <Body>{t('wealth.no_groups')}</Body> : childGroups()}
-      {assets.map((asset) => <Body key={String(asset.id)}>{asset.name} · {assetTypeLabel(asset.assetType)}{asset.symbol ? ` · ${asset.symbol}` : ''} · {assetContributions[String(asset.id)]?.toFixed(2) ?? '0.00'}{!asset.isActive ? ` · ${t('common.archived')}` : ''}{asset.isActive ? <> <Button label={t('wealth.deactivate_asset')} variant="secondary" onPress={() => void updateAsset(asset.id, { isActive: false })} /></> : null}</Body>)}
-      <Button label={t('wealth.add_group')} onPress={() => setGroupModalVisible(true)} />
-      <Button label={t('wealth.add_asset')} onPress={() => setAssetModalVisible(true)} />
-    </Card>
-    <Button label={t('wealth.open_budget')} onPress={() => router.push('/finance/budget')} />
+  return <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+    <View style={styles.sectionHeader}>
+      <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.savings').toUpperCase()}</Micro>
+      <Button label={`+ ${t('wealth.add_goal')}`} variant="secondary" fullWidth={false} onPress={() => setGoalModalVisible(true)} />
+    </View>
+
+    {savingsGoals.length === 0 ? (
+      <View style={styles.emptyContainer}>
+        <EmptyState title={t('wealth.no_goals')} actionLabel={t('wealth.add_goal')} onAction={() => setGoalModalVisible(true)} />
+      </View>
+    ) : (
+      <View style={styles.cardGrid}>
+        {savingsGoals.map(({ goal, current, remaining, percent }: GoalProgress) => (
+          <DataCard
+            key={String(goal.name) + goal.startDayKey}
+            leadingColor={PILLAR_COLORS.savings}
+            title={goal.name}
+            accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}
+            headerValue={{ value: `${Math.round(percent)}%`, valueColor: 'primary' }}
+            meta={[
+              { label: t('wealth.current'), value: formatFinanceAmount(current) },
+              { label: t('wealth.target'), value: formatFinanceAmount(goal.targetAmount) },
+              { label: t('wealth.remaining'), value: formatFinanceAmount(remaining) },
+            ]}
+            metaColumns={1}
+            progress={{ ratio: Math.min(percent / 100, 1), color: PILLAR_COLORS.savings }}
+          />
+        ))}
+      </View>
+    )}
+
+    <View style={styles.sectionHeader}>
+      <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.investments').toUpperCase()}</Micro>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button label={`+ ${t('wealth.add_group')}`} variant="secondary" fullWidth={false} onPress={() => setGroupModalVisible(true)} />
+        <Button label={`+ ${t('wealth.add_asset')}`} variant="secondary" fullWidth={false} onPress={() => setAssetModalVisible(true)} />
+      </View>
+    </View>
+
+    {groups.length === 0 && assets.length === 0 ? (
+      <View style={styles.emptyContainer}>
+        <EmptyState title={t('wealth.no_assets')} actionLabel={t('wealth.add_asset')} onAction={() => setAssetModalVisible(true)} />
+      </View>
+    ) : (
+      <View style={styles.cardGrid}>
+        {childGroups()}
+        {assets.map((asset) => (
+          <DataCard
+            key={String(asset.id)}
+            leadingColor={PILLAR_COLORS.investment}
+            title={asset.name}
+            subtitle={`${assetTypeLabel(asset.assetType)}${asset.symbol ? ` · ${asset.symbol}` : ''}${asset.provider ? ` · ${asset.provider}` : ''}`}
+            headerValue={{ value: formatFinanceAmount(assetContributions[String(asset.id)] ?? 0) }}
+            badge={!asset.isActive ? { label: t('common.archived'), tone: 'neutral' } : undefined}
+            actions={asset.isActive ? [{ icon: <Archive size={16} />, tone: 'neutral', onPress: () => void updateAsset(asset.id, { isActive: false }), accessibilityLabel: t('wealth.deactivate_asset') }] : undefined}
+          />
+        ))}
+      </View>
+    )}
+
     <GoalFormModal visible={goalModalVisible} onClose={() => setGoalModalVisible(false)} onSuccess={reload} form={goalForm} />
     <Sheet visible={assetModalVisible} onClose={() => setAssetModalVisible(false)} title={t('wealth.add_asset')} mode="edit" footerActions={{ save: { label: t('common.create'), disabled: !assetName.trim(), onPress: () => { void createAsset({ name: assetName.trim(), assetType: assetType as InvestmentAssetType, ...(assetSymbol.trim() ? { symbol: assetSymbol.trim() } : {}), ...(assetProvider.trim() ? { provider: assetProvider.trim() } : {}), ...(assetGroup ? { parentGroupId: assetGroup } : {}) }).then(() => { setAssetName(''); setAssetSymbol(''); setAssetProvider(''); setAssetGroup(undefined); setAssetModalVisible(false) }) } } }}>
        <SheetSection label={t('wealth.asset_name')}><Input value={assetName} onChangeText={setAssetName} placeholder={t('wealth.asset_name')} /></SheetSection>
@@ -76,3 +130,30 @@ export function WealthScreen() {
      <PickerSheet<InvestmentGroupId> visible={groupParentPickerVisible} onClose={() => setGroupParentPickerVisible(false)} title={t('wealth.asset_group')} options={groups.map((group) => ({ value: group.id, label: group.name }))} value={groupParent} onChange={(value) => { setGroupParent(value); setGroupParentPickerVisible(false) }} />
    </Screen>
 }
+
+const styles = StyleSheet.create({
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    marginBottom: 10,
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  sectionTitle: {
+    letterSpacing: 1,
+  },
+  emptyContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  cardGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 12,
+    gap: 8,
+    marginBottom: 8,
+  },
+})
