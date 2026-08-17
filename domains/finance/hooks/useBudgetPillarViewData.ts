@@ -140,7 +140,7 @@ export function useBudgetPillarViewData(
   // realized amounts correctly include each split line's category.
   const [expandedTransactions, setExpandedTransactions] = useState<RawTransaction[]>([]);
   const [wealthEntries, setWealthEntries] = useState<Array<{ transactionId: string; monthKey: string; lines: import('@/lib/types/wealth').WealthAllocationLine[] }>>([]);
-  const wealthLabelDefaults = { fixed: t('finance.transaction.allocation_fixed'), free: t('finance.transaction.allocation_free'), goal: t('finance.transaction.allocation_goal'), asset: t('finance.transaction.allocation_asset') };
+  const wealthLabelDefaults = { fixed: t('finance.allocation_fixed'), free: t('finance.allocation_free'), goal: t('finance.allocation_goal'), asset: t('finance.allocation_asset') };
   const [wealthLabels, setWealthLabels] = useState<{ goals: Record<string, string>; assets: Record<string, string>; fixed: string; free: string; goal: string; asset: string }>({ goals: {}, assets: {}, ...wealthLabelDefaults });
   const [wealthPlanned, setWealthPlanned] = useState({ savings: 0, investment: 0 });
 

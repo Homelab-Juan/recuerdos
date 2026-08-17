@@ -67,14 +67,14 @@ export function useTransferAllocation(pillar: WealthPillar | undefined, transact
   useEffect(() => {
     if (!pillar) { setLines([]); return }
     const source = initialLines && initialLines.length > 0 ? initialLines : defaultLines
-    setLines(source.map((line) => ({ ...line, label: line.purpose === 'goal' ? goals.find((goal) => goal.id === line.goalId)?.name ?? t('finance.transaction.allocation_goal') : line.purpose === 'asset' ? assets.find((asset) => asset.id === line.assetId)?.name ?? t('finance.transaction.allocation_asset') : line.purpose === 'fixed' ? t('finance.transaction.allocation_fixed') : t('finance.transaction.allocation_free') })))
+    setLines(source.map((line) => ({ ...line, label: line.purpose === 'goal' ? goals.find((goal) => goal.id === line.goalId)?.name ?? t('finance.allocation_goal') : line.purpose === 'asset' ? assets.find((asset) => asset.id === line.assetId)?.name ?? t('finance.allocation_asset') : line.purpose === 'fixed' ? t('finance.allocation_fixed') : t('finance.allocation_free') })))
   }, [assets, defaultLines, goals, initialLinesKey, pillar])
 
   const setAmount = useCallback((index: number, amount: number) => setLines((current) => current.map((line, i) => i === index ? { ...line, amount: Math.max(0, amount) } : line)), [])
-  const addFreeLine = useCallback(() => setLines((current) => [...current, { pillar: pillar ?? 'savings', purpose: 'free', amount: 0, order: current.length, label: t('finance.transaction.allocation_free') }]), [pillar])
-  const addLine = useCallback((line: WealthAllocationLine) => setLines((current) => [...current, { ...line, label: line.purpose === 'goal' ? t('finance.transaction.allocation_goal') : line.purpose === 'asset' ? t('finance.transaction.allocation_asset') : line.purpose === 'fixed' ? t('finance.transaction.allocation_fixed') : t('finance.transaction.allocation_free') }]), [])
+  const addFreeLine = useCallback(() => setLines((current) => [...current, { pillar: pillar ?? 'savings', purpose: 'free', amount: 0, order: current.length, label: t('finance.allocation_free') }]), [pillar])
+  const addLine = useCallback((line: WealthAllocationLine) => setLines((current) => [...current, { ...line, label: line.purpose === 'goal' ? t('finance.allocation_goal') : line.purpose === 'asset' ? t('finance.allocation_asset') : line.purpose === 'fixed' ? t('finance.allocation_fixed') : t('finance.allocation_free') }]), [])
   const removeLine = useCallback((index: number) => setLines((current) => current.length > 1 ? current.filter((_, i) => i !== index).map((line, order) => ({ ...line, order })) : current), [])
-  const reset = useCallback(() => setLines(defaultLines.map((line) => ({ ...line, label: line.purpose === 'fixed' ? t('finance.transaction.allocation_fixed') : line.purpose === 'goal' ? t('finance.transaction.allocation_goal') : line.purpose === 'asset' ? t('finance.transaction.allocation_asset') : t('finance.transaction.allocation_free') }))), [defaultLines])
+  const reset = useCallback(() => setLines(defaultLines.map((line) => ({ ...line, label: line.purpose === 'fixed' ? t('finance.allocation_fixed') : line.purpose === 'goal' ? t('finance.allocation_goal') : line.purpose === 'asset' ? t('finance.allocation_asset') : t('finance.allocation_free') }))), [defaultLines])
   const total = allocationTotal(lines)
   const remaining = Math.abs(transactionAmount) - total
   const sumPositive = total

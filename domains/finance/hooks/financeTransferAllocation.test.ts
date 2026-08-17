@@ -40,6 +40,12 @@ describe("useTransferAllocation", () => {
     );
     expect(content).toContain('l.sign === "+" ? v : -v');
   });
+
+  it("uses the finance-level allocation translation keys", () => {
+    const content = fs.readFileSync(TRANSFER_ALLOCATOR, "utf-8");
+    expect(content).toContain("t('finance.allocation_title')");
+    expect(content).not.toContain("finance.transaction.allocation_");
+  });
 });
 
 describe("TransferAllocator component", () => {

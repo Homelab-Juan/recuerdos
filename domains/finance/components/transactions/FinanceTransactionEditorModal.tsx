@@ -667,7 +667,7 @@ export function FinanceTransactionEditorModal({
         ) : null}
 
         {form.showAllocation && allocationPillar ? (
-          <SheetSection label={t('finance.transaction.allocation_title').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+          <SheetSection label={t('finance.allocation_title').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
             <TransferAllocator
               pillar={allocationPillar}
               transactionAmount={Number.parseFloat(form.amountText.replace(',', '.')) || 0}
