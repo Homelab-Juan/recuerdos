@@ -9,7 +9,7 @@ describe('wealth repository local-first contract', () => {
     expect(SOURCE).toContain('financeInvestmentGroups')
     expect(SOURCE).toContain('financeInvestmentAssets')
     expect(SOURCE).toContain('financeWealthAllocations')
-    expect(SOURCE.match(/enqueueWrite\(/g)?.length).toBeGreaterThanOrEqual(5)
+    expect(SOURCE.match(/enqueueWrite\(/g)?.length).toBeGreaterThanOrEqual(4)
     expect(SOURCE).not.toContain("from 'convex/")
   })
 

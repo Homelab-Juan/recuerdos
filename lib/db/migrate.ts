@@ -232,6 +232,10 @@ export async function initializeDatabase(): Promise<void> {
     "convex_id" text
   )`)
 
+  // Transfer categories are legacy presentation data. This is idempotent and
+  // leaves the ledger, balances, and all non-transfer categories untouched.
+  sqlite.execSync('UPDATE "finance_transactions" SET "category_id" = NULL WHERE "kind" = \'transfer\' AND "category_id" IS NOT NULL')
+
   sqlite.execSync(`CREATE TABLE IF NOT EXISTS "sync_meta" (
 	"key" text PRIMARY KEY NOT NULL,
 	"value" text NOT NULL

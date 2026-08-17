@@ -14,11 +14,11 @@
 | W-06 | Sync table mapping and pull/push support | `lib/sync/` | Done | W-04, W-05 |
 | W-07 | Historical data migration | migration/backfill | Done | W-05, W-06 |
 | W-08 | Savings goal management | Wealth domain UI/hooks | Done | W-04 |
-| W-09 | Investment groups and assets | Wealth domain UI/hooks | In progress | W-04 |
+| W-09 | Investment groups and assets | Wealth domain UI/hooks | Blocked | W-04 |
 | W-10 | Transfer allocation UI | finance transaction UI | Blocked | W-02, W-04, W-08, W-09 |
 | W-11 | Wealth view | new Wealth screen/domain | Done | W-08, W-09, W-10 |
 | W-12 | Budget integration | finance budget UI/engine | Blocked | W-01, W-02, W-07, W-11 |
-| W-13 | i18n and accessibility pass | `i18n/`, UI | In progress | W-03, W-08, W-09, W-10, W-11 |
+| W-13 | i18n and accessibility pass | `i18n/`, UI | Done | W-03, W-08, W-09, W-10, W-11 |
 | W-14 | Full validation and rollout | tests, migration, release | Blocked | W-07, W-12, W-13 |
 
 ### Status Legend

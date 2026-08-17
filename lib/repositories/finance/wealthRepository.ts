@@ -19,7 +19,7 @@ export const wealthRepository = {
     return { data: group, queued: true }
   },
   async listGroups(userId: string): Promise<InvestmentGroup[]> {
-    const db = await getDb()
+    const db: any = await getDb()
     const rows = await db.select().from(financeInvestmentGroups).where(eq(financeInvestmentGroups.userId, userId))
     return rows.map((row) => ({ ...row, id: row.id as InvestmentGroupId, parentGroupId: row.parentGroupId as InvestmentGroup['parentGroupId'] ?? undefined }))
   },
@@ -36,7 +36,7 @@ export const wealthRepository = {
     return rows.map((row) => ({ ...row, id: row.id as InvestmentAssetId, symbol: row.symbol ?? undefined, provider: row.provider ?? undefined, parentGroupId: row.parentGroupId as InvestmentAsset['parentGroupId'] ?? undefined, assetType: row.assetType as InvestmentAsset['assetType'] }))
   },
   async replaceAllocations(userId: string, transactionId: string, lines: WealthAllocationLine[]): Promise<void> {
-    const db = await getDb()
+    const db: any = await getDb()
     const oldRows = await db.select({ id: financeWealthAllocations.id }).from(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.transactionId, transactionId)))
     await db.delete(financeWealthAllocations).where(and(eq(financeWealthAllocations.userId, userId), eq(financeWealthAllocations.transactionId, transactionId)))
     for (const oldRow of oldRows) await enqueueWrite({ operation: 'delete', tableName: 'finance_wealth_allocations', recordId: oldRow.id, payload: { id: oldRow.id } })
