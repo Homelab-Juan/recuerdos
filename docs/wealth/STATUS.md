@@ -84,7 +84,7 @@ transaction editor and persistence paths.
 - W-08 and W-11 provide the first dedicated local-first Wealth screen with goal
   progress and contribution-only asset management. W-09 now includes nested
   group creation, full local CRUD, localized asset types, and provider metadata.
-- W-10 now supplies account-bucket-aware allocation state, editable goal/asset/free lines, validation, and local replacement persistence for create and edit. Same-bucket transfers skip the allocation step. W-12 can now consume the persisted wealth allocation table.
+- W-10 now supplies account-bucket-aware allocation state, editable goal/asset/free lines, validation, and local replacement persistence for create and edit. Same-bucket transfers skip the allocation step. W-12 now derives savings/investment budget rows from persisted wealth allocations while leaving income/expense category behavior intact.
 
 ## Phase Gates
 

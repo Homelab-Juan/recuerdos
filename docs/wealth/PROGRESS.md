@@ -17,9 +17,9 @@
 | W-09 | Investment groups and assets | Wealth domain UI/hooks | Done | W-04 |
 | W-10 | Transfer allocation UI | finance transaction UI | Done | W-02, W-04, W-08, W-09 |
 | W-11 | Wealth view | new Wealth screen/domain | Done | W-08, W-09, W-10 |
-| W-12 | Budget integration | finance budget UI/engine | In progress | W-01, W-02, W-07, W-11 |
+| W-12 | Budget integration | finance budget UI/engine | Done | W-01, W-02, W-07, W-11 |
 | W-13 | i18n and accessibility pass | `i18n/`, UI | Done | W-03, W-08, W-09, W-10, W-11 |
-| W-14 | Full validation and rollout | tests, migration, release | Blocked | W-07, W-12, W-13 |
+| W-14 | Full validation and rollout | tests, migration, release | In progress | W-07, W-12, W-13 |
 
 ### Status Legend
 
@@ -51,6 +51,7 @@
 | 2026-08-17 | 1 | W-01 through W-08 and W-11/W-13 completed; W-09 partial; W-10/W-12/W-14 blocked by allocation integration | `d54d741`, `673a5f5`, `9cabd72`, `120d013`, `f015ebc`, `e5d8dec` | Add transaction allocation state and migrate budget rows |
 | 2026-08-17 | 2 | W-09 completed: nested investment groups, asset CRUD, localized asset types, and group/asset management controls | Pending | Wire allocation review into transaction editor |
 | 2026-08-17 | 3 | W-10 completed: account-bucket-aware allocation review/edit step, goal/asset selection, validation, and local persistence for create/edit | Pending | Replace savings/investment budget category rows |
+| 2026-08-17 | 4 | W-12 completed: wealth allocation rows now drive savings/investment list data, fixed planned values, goal/asset/free separation, and shared realized totals | Pending | Run full validation and document release gate |
 
 ## Verification Checklist
 

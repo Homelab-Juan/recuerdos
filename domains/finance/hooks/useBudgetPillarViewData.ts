@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { splitRepository } from '@/lib/repositories/finance/splitRepository';
+import { wealthRepository, goalRepository, budgetRuleRepository } from '@/lib/repositories';
+import { useCurrentUserId } from '@/lib/auth';
+import { buildWealthBudgetRows, type WealthBudgetRow } from '../utils/wealthBudgetRows';
 import type { BudgetTree, BudgetTreeNode } from './useBudgetTree';
 import { useBudgetTree } from './useBudgetTree';
 import { useLeafROverrides } from './useLeafROverrides';
@@ -78,6 +81,7 @@ export type UseBudgetPillarViewDataResult = {
     role: "base" | "child",
     listPillar: PillarKind,
   ) => RowAction;
+  wealthRows: Record<'savings' | 'investment', WealthBudgetRow[]>;
 };
 
 const PILLARS: PillarKind[] = ["income", "expense", "savings", "investment"];
@@ -126,12 +130,42 @@ export function useBudgetPillarViewData(
   monthKey: string,
 ): UseBudgetPillarViewDataResult {
   const { isLoading, tree } = useBudgetTree(monthKey);
+  const userId = useCurrentUserId();
   const { transactions } = useTransactions({ monthKey });
   const recurringStatus = useRecurringStatus(monthKey);
 
   // Expand split parents into their child lines so that per-category
   // realized amounts correctly include each split line's category.
   const [expandedTransactions, setExpandedTransactions] = useState<RawTransaction[]>([]);
+  const [wealthEntries, setWealthEntries] = useState<Array<{ monthKey: string; lines: import('@/lib/types/wealth').WealthAllocationLine[] }>>([]);
+  const [wealthLabels, setWealthLabels] = useState<{ goals: Record<string, string>; assets: Record<string, string> }>({ goals: {}, assets: {} });
+  const [wealthPlanned, setWealthPlanned] = useState({ savings: 0, investment: 0 });
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    void Promise.all([
+      goalRepository.list(userId),
+      goalRepository.listWithProgress(userId),
+      wealthRepository.listAssets(userId),
+      budgetRuleRepository.listByPillar(userId, 'savings'),
+      budgetRuleRepository.listByPillar(userId, 'investment'),
+      Promise.all(((transactions as any[]) ?? []).map(async (transaction: any) => ({ monthKey: transaction.dayKey?.slice(0, 7) ?? monthKey, lines: await wealthRepository.listAllocations(userId, String(transaction.id)) }))),
+    ]).then(([goals, goalProgress, assets, savingsRules, investmentRules, entries]) => {
+      if (cancelled) return;
+      setWealthLabels({ goals: Object.fromEntries(goalProgress.map((goal) => [goal.goalId, goal.name])), assets: Object.fromEntries(assets.map((asset) => [String(asset.id), asset.name])) });
+      setWealthPlanned({ savings: savingsRules.filter((rule) => rule.kind === 'fixed').reduce((sum, rule) => sum + (rule.amount ?? 0), 0), investment: investmentRules.filter((rule) => rule.kind === 'fixed').reduce((sum, rule) => sum + (rule.amount ?? 0), 0) });
+      setWealthEntries(entries);
+    });
+    return () => { cancelled = true };
+  }, [monthKey, transactions, userId]);
+
+  const wealthRows = useMemo(() => ({
+    savings: buildWealthBudgetRows('savings', wealthEntries.filter((entry) => entry.monthKey === monthKey), wealthLabels, wealthPlanned.savings),
+    investment: buildWealthBudgetRows('investment', wealthEntries.filter((entry) => entry.monthKey === monthKey), wealthLabels, wealthPlanned.investment),
+  }), [monthKey, wealthEntries, wealthLabels, wealthPlanned]);
+
+  const wealthNodes = useMemo(() => Object.fromEntries((['savings', 'investment'] as const).map((pillar) => [pillar, wealthRows[pillar].map((row) => ({ categoryId: row.id, parentId: undefined, name: row.name, color: undefined, icon: undefined, isLeaf: true, pillar, planned: row.planned, realized: row.realized, childIds: [], isContainer: false }))])), [wealthRows]);
 
   useEffect(() => {
     const txs = (transactions as any[]) ?? [];
@@ -202,8 +236,10 @@ export function useBudgetPillarViewData(
         recurringData,
       );
     }
+    result.savings = wealthRows.savings.reduce((sum, row) => sum + row.realized, 0)
+    result.investment = wealthRows.investment.reduce((sum, row) => sum + row.realized, 0)
     return result;
-  }, [tree, rawTransactions, recurringData]);
+  }, [tree, rawTransactions, recurringData, wealthRows]);
 
   const bubbleRootPeers = useMemo(() => {
     if (!tree) return null;
@@ -234,6 +270,7 @@ export function useBudgetPillarViewData(
 
   const getDrillInRowsFn = useCallback(
     (pillar: PillarKind, path: string[]) => {
+      if ((pillar === 'savings' || pillar === 'investment') && path.length === 0) return { base: undefined, children: wealthNodes[pillar] } as DrillInRows;
       if (!tree) {
         return { base: undefined, children: [] } as DrillInRows;
       }
@@ -259,6 +296,7 @@ export function useBudgetPillarViewData(
 
   const getDrillInChildNodesFn = useCallback(
     (activeNode: BudgetTreeNode, listPillar: PillarKind) => {
+      if (listPillar === 'savings' || listPillar === 'investment') return [];
       if (!tree) return [];
       const children = getBubbleDrillInChildNodes(
         tree,
@@ -302,5 +340,6 @@ export function useBudgetPillarViewData(
     getListPillar,
     getLeafPopupState,
     getRowAction: getRowActionFn,
+    wealthRows,
   };
 }
