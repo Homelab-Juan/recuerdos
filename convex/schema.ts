@@ -765,6 +765,52 @@ const schema = defineSchema({
     .index("by_category", ["categoryId"])
     .index("by_user_updatedAt", ["userId", "updatedAt"]),
 
+  finance_investment_groups: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    parentGroupId: v.optional(v.id("finance_investment_groups")),
+    isActive: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_parentGroupId", ["parentGroupId"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
+
+  finance_investment_assets: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    assetType: v.union(
+      v.literal("etf"), v.literal("index_fund"), v.literal("stock"),
+      v.literal("bond"), v.literal("cryptocurrency"), v.literal("cash_like"), v.literal("other"),
+    ),
+    symbol: v.optional(v.string()),
+    provider: v.optional(v.string()),
+    parentGroupId: v.optional(v.id("finance_investment_groups")),
+    isActive: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_parentGroupId", ["parentGroupId"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
+
+  finance_wealth_allocations: defineTable({
+    userId: v.id("users"),
+    transactionId: v.id("finance_transactions"),
+    pillar: v.union(v.literal("savings"), v.literal("investment")),
+    purpose: v.union(v.literal("fixed"), v.literal("goal"), v.literal("asset"), v.literal("free")),
+    amount: v.number(),
+    goalId: v.optional(v.id("finance_goals")),
+    assetId: v.optional(v.id("finance_investment_assets")),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_transaction_order", ["transactionId", "order"])
+    .index("by_userId", ["userId"])
+    .index("by_userId_updatedAt", ["userId", "updatedAt"]),
+
   finance_budgets: defineTable({
     userId: v.id("users"),
     name: v.string(),

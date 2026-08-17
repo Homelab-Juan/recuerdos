@@ -74,6 +74,19 @@ transaction editor and persistence paths.
   category IDs from both local create and update payloads.
 - W-04 adds local allocation, investment-group, and investment-asset tables;
   legacy goals and budget rules remain intact for migration compatibility.
+- W-05/W-06 add Convex validators, sync strategies, pull indexes, and legacy
+  transaction parity. `npx convex codegen` completed successfully after the
+  Convex changes.
+- W-07 adds `runNormalizeWealthTransfers`, an idempotent dev-runnable migration
+  that clears only stale transfer category IDs. No production migration has
+  been run; historical allocation reconstruction remains deferred until the
+  source data is validated.
+- W-08 and W-11 provide the first dedicated local-first Wealth screen with goal
+  progress and contribution-only asset management. W-09 remains incomplete:
+  nested-group editing and strict asset-picker UX are still needed.
+- W-10 is blocked because the existing transaction editor has no allocation
+  state or account-type data in its hook contract. W-12 depends on that intent
+  being persisted before replacing category-based budget rows.
 
 ## Phase Gates
 

@@ -87,7 +87,7 @@ export const updateTransaction = mutation({
       accountId: args.accountId ?? tx.accountId,
       name: args.name === null ? undefined : args.name ?? tx.name,
       amount: args.amount ?? tx.amount,
-      categoryId: args.categoryId ?? tx.categoryId,
+      categoryId: (args.kind ?? tx.kind) === "transfer" ? undefined : args.categoryId ?? tx.categoryId,
       kind: args.kind ?? tx.kind,
       ...(args.toAccountId === null ? {} : { toAccountId: args.toAccountId ?? tx.toAccountId }),
       ...(args.loanId === null ? {} : { loanId: args.loanId ?? tx.loanId }),
@@ -119,7 +119,7 @@ export const updateTransaction = mutation({
 
     const accountAccess = await requireAccessibleAccount(ctx, userId, next.accountId);
     const account = accountAccess.account;
-    if (next.kind !== "initial_balance" && next.categoryId) {
+    if (next.kind !== "initial_balance" && next.kind !== "transfer" && next.categoryId) {
       const categoryAccess = await requireAccessibleCategory(ctx, userId, next.categoryId);
       const category = categoryAccess.category;
       if (accountAccess.isShared) {

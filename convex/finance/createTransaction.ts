@@ -59,7 +59,7 @@ export const createTransaction = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireAuth(ctx);
-    console.log(`LOG  [finance] createTransaction_start ${JSON.stringify({ dayKey: args.dayKey, kind: args.kind, accountId: args.accountId, amount: args.amount, categoryId: args.categoryId, userId })}`);
+    console.log(`LOG  [finance] createTransaction_start ${JSON.stringify({ dayKey: args.dayKey, kind: args.kind, accountId: args.accountId, amount: args.amount, userId })}`);
     if (!TRANSACTION_KIND_SET.has(args.kind)) throw new Error("Tipo de movimiento invalido");
     if (!(args.amount > 0)) throw new Error("El importe debe ser mayor que cero");
     if (args.transactionTime !== undefined && !isValidHHMM(args.transactionTime)) {
@@ -72,7 +72,7 @@ export const createTransaction = mutation({
     const account = accountAccess.account;
     const transactionUserId = accountAccess.isShared ? accountAccess.ownerId : userId;
 
-    if (args.kind !== "initial_balance" && args.categoryId) {
+    if (args.kind !== "initial_balance" && args.kind !== "transfer" && args.categoryId) {
       const categoryAccess = await requireAccessibleCategory(ctx, userId, args.categoryId);
       const category = categoryAccess.category;
       if (accountAccess.isShared) {
@@ -143,7 +143,7 @@ export const createTransaction = mutation({
       accountId: args.accountId,
       ...(args.name ? { name: args.name } : {}),
       amount: args.amount,
-      ...(args.kind !== "initial_balance" && args.categoryId ? { categoryId: args.categoryId } : {}),
+      ...(args.kind !== "initial_balance" && args.kind !== "transfer" && args.categoryId ? { categoryId: args.categoryId } : {}),
       kind: args.kind as FinanceTransactionKind,
       ...(args.toAccountId ? { toAccountId: args.toAccountId } : {}),
       ...(args.loanId ? { loanId: args.loanId } : {}),

@@ -113,6 +113,9 @@ export const TABLE_MAP = {
   finance_savings: "finance_savings",
   finance_monthly_summaries: "finance_monthly_summaries",
   finance_split_items: "finance_split_items",
+  finance_investment_groups: "finance_investment_groups",
+  finance_investment_assets: "finance_investment_assets",
+  finance_wealth_allocations: "finance_wealth_allocations",
   finance_notifications: "finance_notifications",
   share_grants: "share_grants",
   sync_deletions: "sync_deletions",
@@ -146,6 +149,9 @@ export const TABLES: TableName[] = [
   "finance_savings",
   "finance_monthly_summaries",
   "finance_split_items",
+  "finance_investment_groups",
+  "finance_investment_assets",
+  "finance_wealth_allocations",
   "finance_notifications",
   "share_grants",
   "sync_deletions",
@@ -1519,6 +1525,23 @@ export const applyChanges = mutation({
           }
           break;
         }
+        case "finance_investment_groups":
+        case "finance_investment_assets":
+        case "finance_wealth_allocations": {
+          if (operation === "insert") {
+            if (payload.userId !== userId) { rejected.push(recordId); continue; }
+            insertIdMap[recordId] = await ctx.db.insert(tableName as any, cleanPayload(payload as Record<string, unknown>, Date.now()) as any);
+          } else {
+            const doc = await ctx.db.get(tableName as any, recordId as any);
+            if (!doc || doc.userId !== userId) { rejected.push(recordId); continue; }
+            if (operation === "update") {
+              await ctx.db.patch(tableName as any, recordId as any, cleanPayload(payload as Record<string, unknown>, Date.now()));
+            } else if (operation === "delete") {
+              await ctx.db.delete(tableName as any, recordId as any);
+            }
+          }
+          break;
+        }
         case "finance_savings": {
           if (operation === "insert") {
             if (payload.userId !== userId) {
@@ -1760,6 +1783,9 @@ const TABLE_SYNC_STRATEGY: Record<TableName, SyncTableStrategy> = {
   fitness_exercise_notes:     { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
   health_trackers:            { kind: "user", index: "by_user_updatedAt", timeField: "updatedAt" },
   finance_split_items:        { kind: "via_grants" },
+  finance_investment_groups:  { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  finance_investment_assets:  { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
+  finance_wealth_allocations: { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
   finance_notifications:      { kind: "user", index: "by_userId_updatedAt", timeField: "updatedAt" },
   share_grants:               { kind: "owner_or_grantee", timeField: "updatedAt" },
 
@@ -1957,6 +1983,12 @@ async function loadOwnedFinanceRows(
     case "finance_split_items":
       return await (ctx.db.query(table as any) as any)
         .withIndex("by_user_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
+        .collect();
+    case "finance_investment_groups":
+    case "finance_investment_assets":
+    case "finance_wealth_allocations":
+      return await (ctx.db.query(table as any) as any)
+        .withIndex("by_userId_updatedAt", (q: any) => q.eq("userId", userId).gte("updatedAt", since))
         .collect();
     default:
       return [];

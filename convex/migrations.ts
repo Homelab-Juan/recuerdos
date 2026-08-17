@@ -46,6 +46,20 @@ export const backfillAccountBalances = migrations.define({
 
 export const runBackfill = migrations.runner(internal.migrations.backfillAccountBalances);
 
+// Wealth migration: transfer categories are presentation-only legacy data.
+// Clearing them is idempotent and preserves the transaction ledger and account
+// balances. The new allocation tables are populated only by newly confirmed
+// transfer edits; historical rows remain available for later review.
+export const normalizeWealthTransfers = migrations.define({
+  table: "finance_transactions",
+  migrateOne: async (ctx, tx) => {
+    if (tx.kind !== "transfer" || tx.categoryId === undefined) return;
+    await ctx.db.patch(tx._id, { categoryId: undefined, updatedAt: Date.now() });
+  },
+});
+
+export const runNormalizeWealthTransfers = migrations.runner(internal.migrations.normalizeWealthTransfers);
+
 // ── Backfill updatedAt for tables that gained it via sync strategy fix ───────
 //
 // Before July 2026, 11 tables used timeField: "_creationTime" in
