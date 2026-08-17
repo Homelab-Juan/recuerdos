@@ -140,7 +140,8 @@ export function useBudgetPillarViewData(
   // realized amounts correctly include each split line's category.
   const [expandedTransactions, setExpandedTransactions] = useState<RawTransaction[]>([]);
   const [wealthEntries, setWealthEntries] = useState<Array<{ transactionId: string; monthKey: string; lines: import('@/lib/types/wealth').WealthAllocationLine[] }>>([]);
-  const [wealthLabels, setWealthLabels] = useState<{ goals: Record<string, string>; assets: Record<string, string>; fixed: string; free: string }>({ goals: {}, assets: {}, fixed: t('finance.transaction.allocation_fixed'), free: t('finance.transaction.allocation_free') });
+  const wealthLabelDefaults = { fixed: t('finance.transaction.allocation_fixed'), free: t('finance.transaction.allocation_free'), goal: t('finance.transaction.allocation_goal'), asset: t('finance.transaction.allocation_asset') };
+  const [wealthLabels, setWealthLabels] = useState<{ goals: Record<string, string>; assets: Record<string, string>; fixed: string; free: string; goal: string; asset: string }>({ goals: {}, assets: {}, ...wealthLabelDefaults });
   const [wealthPlanned, setWealthPlanned] = useState({ savings: 0, investment: 0 });
 
   useEffect(() => {
@@ -155,7 +156,7 @@ export function useBudgetPillarViewData(
       wealthRepository.listAllocationsForTransactions(userId, ((transactions as any[]) ?? []).map((transaction: any) => String(transaction.id))),
     ]).then(([goals, goalProgress, assets, savingsRules, investmentRules, allocationMap]) => {
       if (cancelled) return;
-      setWealthLabels({ goals: Object.fromEntries(goalProgress.map((goal) => [goal.goalId, goal.name])), assets: Object.fromEntries(assets.map((asset) => [String(asset.id), asset.name])), fixed: t('finance.transaction.allocation_fixed'), free: t('finance.transaction.allocation_free') });
+      setWealthLabels({ goals: Object.fromEntries(goalProgress.map((goal) => [goal.goalId, goal.name])), assets: Object.fromEntries(assets.map((asset) => [String(asset.id), asset.name])), ...wealthLabelDefaults });
       setWealthPlanned({ savings: savingsRules.filter((rule) => rule.kind === 'fixed').reduce((sum, rule) => sum + (rule.amount ?? 0), 0), investment: investmentRules.filter((rule) => rule.kind === 'fixed').reduce((sum, rule) => sum + (rule.amount ?? 0), 0) });
       setWealthEntries((((transactions as any[]) ?? []).map((transaction: any) => ({ transactionId: String(transaction.id), monthKey: transaction.dayKey?.slice(0, 7) ?? monthKey, lines: allocationMap.get(String(transaction.id)) ?? [] }))));
     });

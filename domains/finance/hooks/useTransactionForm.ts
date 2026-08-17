@@ -211,7 +211,11 @@ export function useTransactionForm(
 
   useEffect(() => {
     if (!userId || !formState.editingId || formState.kind !== 'transfer') return
-    void wealthRepository.listAllocations(userId, String(formState.editingId)).then((allocations) => setFormState((prev) => ({ ...prev, allocations })))
+    // Source-side withdrawal bookkeeping is stored as a synthetic negative
+    // "free" line appended at save time. Strip it on load so the editor
+    // shows only the user-editable destination lines and the total
+    // validation matches the transfer amount.
+    void wealthRepository.listAllocations(userId, String(formState.editingId)).then((allocations) => setFormState((prev) => ({ ...prev, allocations: allocations.filter((line) => line.amount >= 0) })))
   }, [formState.editingId, formState.kind, userId])
 
   const resetForm = useCallback(() => {
@@ -378,11 +382,14 @@ export function useTransactionForm(
         const destinationType = accounts.find((account) => account.id === formState.toAccountId)?.type
         const sourceWealth = sourceType === 'savings' || sourceType === 'investment' ? sourceType : undefined
         const destinationWealth = destinationType === 'savings' || destinationType === 'investment' ? destinationType : undefined
+        // Drop any previously persisted synthetic source-side line before
+        // appending a fresh one so a cross-bucket resave stays idempotent.
+        const userLines = formState.allocations.filter((line) => line.amount >= 0)
         const persistedAllocations = needsAllocation
           ? [
-              ...formState.allocations,
+              ...userLines,
               ...(sourceWealth && destinationWealth && sourceWealth !== destinationWealth
-                ? [{ pillar: sourceWealth, purpose: 'free' as const, amount: -amount, order: formState.allocations.length }]
+                ? [{ pillar: sourceWealth, purpose: 'free' as const, amount: -amount, order: userLines.length }]
                 : []),
             ]
           : []

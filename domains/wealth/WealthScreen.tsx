@@ -55,7 +55,7 @@ export function WealthScreen() {
       <TitleM>{t('wealth.investments')}</TitleM>
       <Body>{t('wealth.assets_count', { count: assets.length })}</Body>
       {groups.length === 0 ? <Body>{t('wealth.no_groups')}</Body> : childGroups()}
-      {assets.map((asset) => <Body key={String(asset.id)}>{asset.name} · {assetTypeLabel(asset.assetType)}{asset.symbol ? ` · ${asset.symbol}` : ''} · {assetContributions[String(asset.id)]?.toFixed(2) ?? '0.00'} <Button label={t('common.archived')} variant="secondary" onPress={() => void updateAsset(asset.id, { isActive: false })} /></Body>)}
+      {assets.map((asset) => <Body key={String(asset.id)}>{asset.name} · {assetTypeLabel(asset.assetType)}{asset.symbol ? ` · ${asset.symbol}` : ''} · {assetContributions[String(asset.id)]?.toFixed(2) ?? '0.00'}{!asset.isActive ? ` · ${t('common.archived')}` : ''}{asset.isActive ? <> <Button label={t('wealth.deactivate_asset')} variant="secondary" onPress={() => void updateAsset(asset.id, { isActive: false })} /></> : null}</Body>)}
       <Button label={t('wealth.add_group')} onPress={() => setGroupModalVisible(true)} />
       <Button label={t('wealth.add_asset')} onPress={() => setAssetModalVisible(true)} />
     </Card>

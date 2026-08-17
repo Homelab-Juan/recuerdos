@@ -27,12 +27,12 @@ export function useWealthManagement() {
       wealthRepository.listGroups(userId),
       transactionRepository.list(userId, undefined, 1000),
     ])
-    const contributionRows = await Promise.all(transactions.map((transaction) => wealthRepository.listAllocations(userId, String(transaction.id))))
+    const allocationMap = await wealthRepository.listAllocationsForTransactions(userId, transactions.map((transaction) => String(transaction.id)))
     const contributions: Record<string, number> = {}
-    for (const lines of contributionRows) for (const line of lines) if (line.assetId) contributions[line.assetId] = (contributions[line.assetId] ?? 0) + line.amount
-    const progress = new Map(progressRows.map((row) => [row.name, row.currentValue]))
+    for (const lines of allocationMap.values()) for (const line of lines) if (line.assetId) contributions[line.assetId] = (contributions[line.assetId] ?? 0) + line.amount
+    const progress = new Map(progressRows.map((row) => [row.goalId, row.currentValue]))
     setGoals(goalRows.map((goal) => {
-      const current = progress.get(goal.name) ?? 0
+      const current = progress.get(String(goal.id)) ?? 0
       return { goal, current, remaining: Math.max(0, goal.targetAmount - current), percent: goal.targetAmount > 0 ? current / goal.targetAmount * 100 : 0 }
     }))
     setAssets(assetRows); setGroups(groupRows); setIsLoading(false)

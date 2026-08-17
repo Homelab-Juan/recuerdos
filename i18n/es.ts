@@ -935,6 +935,7 @@ const es = {
     add_group: "Añadir grupo",
     group_name: "Nombre del grupo",
     no_groups: "Sin grupos de inversión.",
+    deactivate_asset: "Desactivar",
     investment_asset_type_etf: "ETF",
     investment_asset_type_index_fund: "Fondo indexado",
     investment_asset_type_stock: "Acción",

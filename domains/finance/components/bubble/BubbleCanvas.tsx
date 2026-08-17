@@ -495,11 +495,16 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
         return;
       }
        if (!placed.node.hasChildren) {
-         if (placed.node.pinnedSlot === 'savings' || placed.node.pinnedSlot === 'investment') {
-           const rows = wealthRows[placed.node.pinnedSlot];
-           setPopup({ categoryId: placed.node.id, categoryName: placed.node.name, color: placed.node.color, realized: placed.node.R, planned: placed.node.P, aggregate: true, pillar: placed.node.pinnedSlot, targetTransactionIds: [...new Set(rows.flatMap((row) => row.transactionIds))] });
-           return;
-         }
+          if (placed.node.pinnedSlot === 'savings' || placed.node.pinnedSlot === 'investment') {
+            const rows = wealthRows[placed.node.pinnedSlot];
+            // Pinned node names carry the raw i18n key (the bubble label
+            // translates `finance.*` names itself); the popup does not.
+            const displayName = placed.node.name.startsWith('finance.')
+              ? t(placed.node.name as never)
+              : placed.node.name;
+            setPopup({ categoryId: placed.node.id, categoryName: displayName, color: placed.node.color, realized: placed.node.R, planned: placed.node.P, aggregate: true, pillar: placed.node.pinnedSlot, targetTransactionIds: [...new Set(rows.flatMap((row) => row.transactionIds))] });
+            return;
+          }
         // Leaf: open the popup for this single category. The
         // popup filters by the LIST's pillar (the level's
         // context) — not the peer's classified pillar. At the

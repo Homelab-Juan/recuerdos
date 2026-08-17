@@ -7,7 +7,14 @@ describe('buildWealthBudgetRows', () => {
       { pillar: 'investment', purpose: 'fixed', amount: 100, order: 0 },
       { pillar: 'investment', purpose: 'asset', assetId: 'a', amount: 50, order: 1 },
       { pillar: 'investment', purpose: 'free', amount: 20, order: 2 },
-    ] }], { goals: {}, assets: { a: 'ETF' }, fixed: 'Fixed', free: 'Free' }, 100)
+    ] }], { goals: {}, assets: { a: 'ETF' }, fixed: 'Fixed', free: 'Free', goal: 'Goal', asset: 'Asset' }, 100)
     expect(rows.map((row) => [row.name, row.planned, row.realized])).toEqual([['Fixed', 100, 100], ['ETF', 0, 50], ['Free', 0, 20]])
+  })
+
+  it('falls back to localized goal and asset labels for unknown targets', () => {
+    const rows = buildWealthBudgetRows('savings', [{ transactionId: 'tx', monthKey: '2026-08', lines: [
+      { pillar: 'savings', purpose: 'goal', goalId: 'unknown', amount: 10, order: 0 },
+    ] }], { goals: {}, assets: {}, fixed: 'Fijo', free: 'Libre', goal: 'Meta', asset: 'Activo' }, 0)
+    expect(rows[0].name).toBe('Meta')
   })
 })

@@ -933,6 +933,7 @@ const en = {
     add_group: "Add group",
     group_name: "Group name",
     no_groups: "No investment groups.",
+    deactivate_asset: "Deactivate",
     investment_asset_type_etf: "ETF",
     investment_asset_type_index_fund: "Index fund",
     investment_asset_type_stock: "Stock",

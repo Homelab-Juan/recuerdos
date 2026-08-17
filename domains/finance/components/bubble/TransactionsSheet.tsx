@@ -360,13 +360,20 @@ export function TransactionsSheet({
   const groupedTransactions = useMemo<FinanceTransactionDayGroup[]>(() => {
     const groups = new Map<string, FinanceTransactionRowItem[]>();
     for (const tx of (expandedTransactions as any[] ?? [])) {
-      if (!tx.categoryId) continue;
-      if (targetTransactionIds && !targetTransactionIds.includes(String(tx.parentId ?? tx.id).split('::')[0])) continue;
-      if (!targetCategoryIds.has(tx.categoryId)) continue;
-      // Pillar filter: when set, only list transactions whose
-      // `kind` matches the requested pillar.
-      if (pillar && tx.kind !== pillar && tx.kind !== 'initial_balance') {
-        continue;
+      if (targetTransactionIds) {
+        // Wealth drill-through: the explicit transaction ids are the
+        // primary filter. Transfers carry no categoryId (cleared by
+        // design) and their kind is always "transfer", so neither the
+        // category nor the pillar filters apply to them.
+        if (!targetTransactionIds.includes(String(tx.parentId ?? tx.id).split('::')[0])) continue;
+      } else {
+        if (!tx.categoryId) continue;
+        if (!targetCategoryIds.has(tx.categoryId)) continue;
+        // Pillar filter: when set, only list transactions whose
+        // `kind` matches the requested pillar.
+        if (pillar && tx.kind !== pillar && tx.kind !== 'initial_balance') {
+          continue;
+        }
       }
       const name =
         categoryMap.get(tx.categoryId ?? '') ??

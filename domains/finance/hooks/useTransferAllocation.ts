@@ -52,7 +52,8 @@ export function useTransferAllocation(pillar: WealthPillar | undefined, transact
         setGoals(goalRows.map((goal) => ({ id: String(goal.id), name: goal.name, targetAmount: goal.targetAmount, currentAmount: progress.get(String(goal.id)) ?? 0, targetDayKey: goal.estimatedGoalDayKey })))
         setAssets(assetRows.filter((asset) => asset.isActive))
         const fixedPlanned = rules.filter((rule) => rule.kind === 'fixed').reduce((sum, rule) => sum + (rule.amount ?? 0), 0)
-        const fixedRealized = (await Promise.all(transactions.map((transaction) => wealthRepository.listAllocations(userId, String(transaction.id))))).flat().filter((line) => line.pillar === pillar && line.purpose === 'fixed').reduce((sum, line) => sum + line.amount, 0)
+        const allocationMap = await wealthRepository.listAllocationsForTransactions(userId, transactions.map((transaction) => String(transaction.id)))
+        const fixedRealized = [...allocationMap.values()].flat().filter((line) => line.pillar === pillar && line.purpose === 'fixed').reduce((sum, line) => sum + line.amount, 0)
         setFixedRemaining(Math.max(0, fixedPlanned - fixedRealized))
       })
     return () => { cancelled = true }
