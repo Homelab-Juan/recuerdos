@@ -7,7 +7,7 @@ product decision changes or a phase is completed. Detailed design lives in
 
 ## Overall Status
 
-**Phase:** Design complete, implementation not started.
+**Phase:** Accounting and allocation primitives complete; persistence migration next.
 
 **Last updated:** 2026-08-17
 
@@ -68,6 +68,8 @@ transaction editor and persistence paths.
   during the local-first migration.
 - Historical transfers may contain category IDs or destination-only pillar
   classifications.
+- W-01 and W-02 use category-free branded-independent domain values. The legacy
+  goal-rule allocator remains unchanged until persistence migration is ready.
 
 ## Phase Gates
 
