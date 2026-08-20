@@ -365,7 +365,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
         visible={editOpen}
         onClose={() => setEditOpen(false)}
         form={loanForm}
-        accounts={accounts.map((a) => ({ id: String(a.id), name: a.name }))}
+        accounts={accounts.map((a) => ({ id: String(a.id), name: a.name, currentBalance: a.currentBalance }))}
         categories={categoryTree.map((c) => ({
           id: c.id,
           name: c.name,
@@ -392,7 +392,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
         onClose={() => setAmortizationOpen(false)}
         form={amortizationForm}
         remainingPrincipal={effectiveRemaining}
-        accounts={accounts.map((a) => ({ id: String(a.id), name: a.name }))}
+        accounts={accounts.map((a) => ({ id: String(a.id), name: a.name, currentBalance: a.currentBalance }))}
       />
 
       <RateReviewSheet

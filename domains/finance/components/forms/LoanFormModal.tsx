@@ -17,6 +17,8 @@ import { Pressable, Switch, View, type ViewStyle } from 'react-native';
 
 import type { CategoryPickerCategory } from '../../types/finance.types';
 
+import { formatFinanceAmount } from '../../utils';
+
 import { dayDiff } from '../../../../convex/shared/dateUtils';
 import { frenchInstallment, proratedFirstInstallment } from '../../../../convex/finance/loanMath';
 import type { UseLoanFormReturn } from '../../hooks/useLoanForm';
@@ -25,7 +27,7 @@ type LoanFormModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseLoanFormReturn;
-  accounts?: { id: string; name: string }[];
+  accounts?: { id: string; name: string; currentBalance: number }[];
   /**
    * Flattened category tree (depth-first). Each row may carry an
    * optional `depth` (0 = root) so the picker can indent
@@ -219,7 +221,7 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
   >([]);
   const accountOptions = useMemo(
     () =>
-      (accounts ?? []).map((a) => ({ value: a.id as Id<'finance_accounts'>, label: a.name })),
+      (accounts ?? []).map((a) => ({ value: a.id as Id<'finance_accounts'>, label: a.name, rightLabel: formatFinanceAmount(a.currentBalance) })),
     [accounts],
   );
   const mergedAccountOptions = useMemo(() => {

@@ -595,7 +595,7 @@ export function RecurrentesScreen() {
             visible={showRecurringModal}
             onClose={() => setShowRecurringModal(false)}
             form={recurringForm}
-            accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
+            accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name, currentBalance: acc.currentBalance }))}
             categories={categoryTreeForSelector.map((category: any) => ({
               id: category.id,
               name: category.name,
@@ -610,7 +610,7 @@ export function RecurrentesScreen() {
               setEditingLoanInstallment(undefined);
             }}
             form={loanForm}
-            accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name }))}
+            accounts={accounts.map((acc) => ({ id: acc.id, name: acc.name, currentBalance: acc.currentBalance }))}
             categories={categoryTreeForSelector.map((category: any) => ({
               id: category.id,
               name: category.name,

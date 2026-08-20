@@ -17,7 +17,7 @@ import { useCategoryForm } from "../../hooks/useCategoryForm";
 import { useSplitItems, useSplitTransaction, SplitConflictError } from "../../hooks/useSplitTransaction";
 import type { SplitInputItem } from "../../hooks/useSplitTransaction";
 import type { CategoryPickerCategory } from "../../types/finance.types";
-import { formatFinanceTransactionAmount } from "../../utils";
+import { formatFinanceTransactionAmount, formatFinanceAmount } from "../../utils";
 import { FinanceAmountField } from "../forms/FinanceAmountField";
 import { CategoryFormModal } from "../forms/CategoryFormModal";
 
@@ -45,7 +45,7 @@ export type SplitTransactionSheetProps = {
     kind: "expense" | "income";
   };
   parentCategories: CategoryPickerCategory[];
-  accounts?: { id: Id<'finance_accounts'>; name: string }[];
+  accounts?: { id: Id<'finance_accounts'>; name: string; currentBalance: number }[];
   onConflict: (currentUpdatedAt: number) => void;
   onSaved: () => void;
 };
@@ -514,7 +514,7 @@ export function SplitTransactionSheet({
             searchable
             onClose={() => setShowAccountPicker(false)}
             title={t('finance.account')}
-            options={accounts.map((a) => ({ value: a.id, label: a.name }))}
+            options={accounts.map((a) => ({ value: a.id, label: a.name, rightLabel: formatFinanceAmount(a.currentBalance) }))}
             value={parentAccountId}
             onChange={(value) => {
               setParentAccountId(value);

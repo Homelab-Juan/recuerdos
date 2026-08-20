@@ -9,6 +9,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { RecurringFrequency, UseRecurringFormReturn } from '../../hooks/useRecurringForm';
 import type { CategoryPickerCategory } from '../../types/finance.types';
+import { formatFinanceAmount } from '../../utils';
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
 import { DayOfMonthPicker } from '@/shared/ui/components/sheets/DayOfMonthPicker';
@@ -21,7 +22,7 @@ type RecurringFormModalProps = {
   visible: boolean;
   onClose: () => void;
   form: UseRecurringFormReturn;
-  accounts?: { id: string; name: string }[];
+  accounts?: { id: string; name: string; currentBalance: number }[];
   /**
    * Flattened category tree (depth-first). Each row may carry an
    * optional `depth` (0 = root) so the picker can indent
@@ -137,7 +138,7 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
   >([]);
   const accountOptions = useMemo(
     () =>
-      (accounts ?? []).map((a) => ({ value: a.id as Id<'finance_accounts'>, label: a.name })),
+      (accounts ?? []).map((a) => ({ value: a.id as Id<'finance_accounts'>, label: a.name, rightLabel: formatFinanceAmount(a.currentBalance) })),
     [accounts],
   );
   const mergedAccountOptions = useMemo(() => {

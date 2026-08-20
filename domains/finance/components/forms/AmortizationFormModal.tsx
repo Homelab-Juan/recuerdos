@@ -15,6 +15,8 @@ import { View } from 'react-native';
 
 import type { UseAmortizationFormReturn } from '../../hooks/useAmortizationForm';
 
+import { formatFinanceAmount } from '../../utils';
+
 type AmortizationFormModalProps = {
   visible: boolean;
   onClose: () => void;
@@ -25,7 +27,7 @@ type AmortizationFormModalProps = {
    * Also surfaced to the user as a hint.
    */
   remainingPrincipal: number;
-  accounts?: { id: string; name: string }[];
+  accounts?: { id: string; name: string; currentBalance: number }[];
 };
 
 const TYPE_OPTIONS = [
@@ -91,7 +93,7 @@ export function AmortizationFormModal({
   >([]);
   const accountOptions = useMemo(
     () =>
-      (accounts ?? []).map((a) => ({ value: a.id as Id<'finance_accounts'>, label: a.name })),
+      (accounts ?? []).map((a) => ({ value: a.id as Id<'finance_accounts'>, label: a.name, rightLabel: formatFinanceAmount(a.currentBalance) })),
     [accounts],
   );
   const mergedAccountOptions = useMemo(() => {

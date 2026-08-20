@@ -476,7 +476,7 @@ export const TransactionsScreen = forwardRef<TransactionsScreenHandle>(function 
           onClose={closeSplitSheet}
           parent={splitParent}
           parentCategories={categoryTreeForSelector}
-          accounts={accounts?.map((a: any) => ({ id: a.id as Id<'finance_accounts'>, name: a.name }))}
+          accounts={accounts?.map((a: any) => ({ id: a.id as Id<'finance_accounts'>, name: a.name, currentBalance: a.currentBalance }))}
           onConflict={() => setConflictOpen(true)}
           onSaved={closeSplitSheet}
         />

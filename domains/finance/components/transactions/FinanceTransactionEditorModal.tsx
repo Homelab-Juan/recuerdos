@@ -33,6 +33,7 @@ import { CategoryFormModal } from '../forms/CategoryFormModal';
 import { StoreFormModal } from '../forms/StoreFormModal';
 import { TransferAllocator } from './TransferAllocator';
 import { FundsSourceSelector } from './FundsSourceSelector';
+import { formatFinanceAmount } from '../../utils';
 
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
 
@@ -352,11 +353,11 @@ export function FinanceTransactionEditorModal({
   );
 
   const accountBaseOptions = React.useMemo(
-    () => form.accounts.map((a) => ({ value: a.id, label: a.name })),
+    () => form.accounts.map((a) => ({ value: a.id, label: a.name, rightLabel: formatFinanceAmount(a.currentBalance) })),
     [form.accounts],
   );
   const toAccountBaseOptions = React.useMemo(
-    () => form.accounts.filter((a) => a.id !== form.accountId).map((a) => ({ value: a.id, label: a.name })),
+    () => form.accounts.filter((a) => a.id !== form.accountId).map((a) => ({ value: a.id, label: a.name, rightLabel: formatFinanceAmount(a.currentBalance) })),
     [form.accounts, form.accountId],
   );
   const mergedAccountOptions = React.useMemo(() => {

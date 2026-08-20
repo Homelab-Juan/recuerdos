@@ -16,6 +16,8 @@ type PickerSheetOption<T> = {
   label: string;
   leadingDotColor?: string;
   depth?: number;
+  /** Optional right-aligned caption (e.g. account balances). */
+  rightLabel?: string;
 };
 
 export type PickerSheetSingleProps<T> = {
@@ -211,7 +213,21 @@ export function PickerSheet<T>(props: PickerSheetProps<T>) {
                       {option.label}
                     </Caption>
                   </View>
-                  {selected ? <Check size={16} color={colors.primary} /> : null}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {option.rightLabel ? (
+                      <Caption
+                        numberOfLines={1}
+                        style={{
+                          fontVariant: ['tabular-nums'],
+                          fontWeight: '500',
+                          color: selected ? colors.primary : colors.subtext,
+                        }}
+                      >
+                        {option.rightLabel}
+                      </Caption>
+                    ) : null}
+                    {selected ? <Check size={16} color={colors.primary} /> : null}
+                  </View>
                 </Pressable>
               );
             })}

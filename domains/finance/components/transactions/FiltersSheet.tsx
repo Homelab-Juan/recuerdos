@@ -16,7 +16,7 @@ import { useFinanceCategories } from '../../hooks/useFinanceCategories';
 import { useVisibleAccounts } from '../../hooks/useFinanceSharing';
 import { useStores } from '../../hooks/useStores';
 import type { FinanceCategory } from '../../types/finance.types';
-import { flattenCategoryTree } from '../../utils';
+import { flattenCategoryTree, formatFinanceAmount } from '../../utils';
 import { AccountFormModal } from '../forms/AccountFormModal';
 
 export type FiltersSheetState = {
@@ -71,7 +71,7 @@ export function FiltersSheet({ visible, onClose, filters, onApply, onClear, resu
   }, [visible, filters]);
 
   const accountOptionBase = React.useMemo(
-    () => (accounts ?? []).map((a: { id: Id<'finance_accounts'>; name: string }) => ({ value: a.id, label: a.name })),
+    () => (accounts ?? []).map((a: { id: Id<'finance_accounts'>; name: string; currentBalance: number }) => ({ value: a.id, label: a.name, rightLabel: formatFinanceAmount(a.currentBalance) })),
     [accounts],
   );
   const accountForm = useAccountForm();
