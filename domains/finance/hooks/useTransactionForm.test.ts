@@ -88,3 +88,61 @@ describe('useTransactionForm — transactionTime contract', () => {
     expect(FORM_SOURCE).toMatch(/formState\.kind !== 'transfer' && formState\.categoryId/);
   });
 });
+
+describe('useTransactionForm — wealth allocation sections', () => {
+  it('derives an allocationSections list (deposit/withdrawal per pillar) instead of a single boolean', () => {
+    expect(FORM_SOURCE).toContain('allocationSections');
+    expect(FORM_SOURCE).not.toContain('showAllocation');
+    expect(FORM_SOURCE).toMatch(/direction: 'deposit'/);
+    expect(FORM_SOURCE).toMatch(/direction: 'withdrawal'/);
+  });
+
+  it('savings outflows produce a withdrawal section', () => {
+    // expense / transfer source-side savings => Origen de fondos
+    expect(FORM_SOURCE).toMatch(/kind === 'expense' && sourcePillar === 'savings'/);
+    expect(FORM_SOURCE).toMatch(/sourcePillar === 'savings' && destinationPillar !== 'savings'/);
+  });
+
+  it('edits a section without clobbering the other side (setSectionAllocations)', () => {
+    expect(FORM_SOURCE).toContain('setSectionAllocations');
+    expect(FORM_SOURCE).toMatch(/allocations: \[\.\.\.other, \.\.\.lines\]/);
+  });
+
+  it('validates each section independently on submit', () => {
+    expect(FORM_SOURCE).toContain('hasValidWithdrawalAllocation');
+    expect(FORM_SOURCE).toContain('finance.validation_funds_source_total');
+  });
+
+  it('persists wealth lines for every submit and drops stale lines on kind changes', () => {
+    // replaceAllocations is called idempotently on any wealth-affecting
+    // submit (income/expense/transfer, create or edit), and the
+    // investment source-side synthetic line is preserved separately.
+    expect(FORM_SOURCE).toMatch(/replaceAllocations\(userId, String\(result\.id\), persistedAllocations\)/);
+    expect(FORM_SOURCE).toContain("purpose: 'free', amount: -amount");
+  });
+});
+
+describe('useTransactionForm — insufficient source balance guard', () => {
+  it('threads currentBalance through the account list so balance checks can run', () => {
+    // The hook needs the account's current balance (not just id/name/type)
+    // to decide whether a savings withdrawal exceeds available funds.
+    expect(FORM_SOURCE).toMatch(/currentBalance: number \}\[\],/);
+    expect(FORM_SOURCE).toMatch(/selectedAccount\.currentBalance/);
+  });
+
+  it('derives hasInsufficientFunds from withdrawal sections vs the source account balance', () => {
+    expect(FORM_SOURCE).toContain('hasInsufficientFunds');
+    expect(FORM_SOURCE).toContain('direction === \'withdrawal\'');
+    expect(FORM_SOURCE).toMatch(/parsedAmount > selectedAccount\.currentBalance/);
+  });
+
+  it('exposes a localized warning message for the funds-source section', () => {
+    expect(FORM_SOURCE).toMatch(/insufficientFundsMessage/);
+    expect(FORM_SOURCE).toMatch(/finance\.funds_source_insufficient_balance/);
+  });
+
+  it('blocks submit with an localized error when the source account lacks balance', () => {
+    expect(FORM_SOURCE).toMatch(/hasInsufficientFunds\) \{\n\s+setError\(t\('finance\.validation_insufficient_balance'\)\)/);
+    expect(FORM_SOURCE).toMatch(/finance\.validation_insufficient_balance/);
+  });
+});

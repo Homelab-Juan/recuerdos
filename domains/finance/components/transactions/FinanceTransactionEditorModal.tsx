@@ -32,6 +32,7 @@ import { AccountFormModal } from '../forms/AccountFormModal';
 import { CategoryFormModal } from '../forms/CategoryFormModal';
 import { StoreFormModal } from '../forms/StoreFormModal';
 import { TransferAllocator } from './TransferAllocator';
+import { FundsSourceSelector } from './FundsSourceSelector';
 
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
 
@@ -290,9 +291,6 @@ export function FinanceTransactionEditorModal({
   const showStore = form.kind !== 'initial_balance' && form.kind !== 'transfer';
   const showToAccount = form.kind === 'transfer' && form.accounts.filter((a) => a.id !== form.accountId).length > 0;
   const showDelete = !!form.editingId;
-  const sourceType = form.accounts.find((account) => account.id === form.accountId)?.type;
-  const destinationType = form.accounts.find((account) => account.id === form.toAccountId)?.type;
-  const allocationPillar = destinationType === 'savings' || destinationType === 'investment' ? destinationType : sourceType === 'savings' || sourceType === 'investment' ? sourceType : undefined;
 
   // ── Inline creation handlers ──────────────────────────────────────
   const catParentOptions = React.useMemo(
@@ -484,7 +482,7 @@ export function FinanceTransactionEditorModal({
         title={title}
         error={form.error ?? null}
         footerActions={{
-          save: { onPress: () => void handleSubmit(), label: submitLabel, disabled: form.isSubmitting },
+          save: { onPress: () => void handleSubmit(), label: submitLabel, disabled: form.isSubmitting || form.hasInsufficientFunds },
           ...(showDelete
             ? {
                 destructive: {
@@ -666,16 +664,31 @@ export function FinanceTransactionEditorModal({
           </SheetSection>
         ) : null}
 
-        {form.showAllocation && allocationPillar ? (
-          <SheetSection label={t('finance.allocation_title').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-            <TransferAllocator
-              pillar={allocationPillar}
-              transactionAmount={Number.parseFloat(form.amountText.replace(',', '.')) || 0}
-              initialLines={form.allocations}
-              onChange={(lines) => form.setAllocations(lines)}
-            />
-          </SheetSection>
-        ) : null}
+        {form.allocationSections.map((section) => {
+          const sectionLines = form.allocations.filter((line) => line.pillar === section.pillar && (section.direction === 'deposit' ? line.amount >= 0 : line.amount < 0))
+          return (
+            <SheetSection key={`${section.direction}:${section.pillar}`} label={t(section.direction === 'deposit' ? 'finance.allocation_title' : 'finance.funds_source_title').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
+              {section.direction === 'deposit' ? (
+                <TransferAllocator
+                  pillar={section.pillar}
+                  transactionAmount={Number.parseFloat(form.amountText.replace(',', '.')) || 0}
+                  initialLines={sectionLines}
+                  onChange={(lines) => form.setSectionAllocations({ direction: 'deposit', pillar: section.pillar }, lines)}
+                />
+              ) : (
+                <FundsSourceSelector
+                  pillar={section.pillar}
+                  transactionAmount={Number.parseFloat(form.amountText.replace(',', '.')) || 0}
+                  initialLines={sectionLines}
+                  onChange={(lines) => form.setSectionAllocations({ direction: 'withdrawal', pillar: section.pillar }, lines)}
+                />
+              )}
+              {section.direction === 'withdrawal' && form.insufficientFundsMessage ? (
+                <Body style={{ color: colors.danger, marginTop: 8 }}>{form.insufficientFundsMessage}</Body>
+              ) : null}
+            </SheetSection>
+          )
+        })}
 
         {showCategory ? (
           <PickerSheet<Id<'finance_categories'>>

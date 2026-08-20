@@ -1,12 +1,14 @@
 import { eq, and, desc, isNotNull } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeGoals, financeBudgetRules, financeTransactions } from '@/lib/db/schema'
+import { financeGoals, financeBudgetRules, financeTransactions, financeWealthAllocations } from '@/lib/db/schema'
 import type { FinanceGoal } from '@/lib/types/finance'
+import type { WealthAllocationLine } from '@/lib/types/wealth'
 import type { GoalId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 import { resolveFkField } from '@/lib/sync/syncIdMap'
+import { mergeGoalRealized } from './goalProgress'
 
 export interface GoalWithProgress {
   goalId: string
@@ -231,19 +233,9 @@ async function listWithProgress(
     if (r.goalId) ruleIdToGoalId.set(r.id, r.goalId)
   }
 
-  if (ruleIdToGoalId.size === 0) {
-    // No goal rules exist — all goals have zero progress
-    return goalRows.map((g) => ({
-      goalId: g.convexId ?? g.id,
-      name: g.name,
-      targetAmount: g.targetAmount,
-      currentValue: 0,
-    }))
-  }
-
   // Load transactions with goalAllocations to compute realized amounts
   const txRows = await db
-    .select({ goalAllocations: financeTransactions.goalAllocations })
+    .select({ id: financeTransactions.id, goalAllocations: financeTransactions.goalAllocations })
     .from(financeTransactions)
     .where(
       and(
@@ -252,19 +244,43 @@ async function listWithProgress(
       ),
     )
 
-  const realizedByGoal = new Map<string, number>()
+  const transactionsWithLegacy = new Set(txRows.map((tx) => String(tx.id)))
+  const legacyByGoal = new Map<string, number>()
   for (const tx of txRows) {
     const allocations: Array<{ ruleId: string; amount: number }> =
       (tx.goalAllocations as unknown as Array<{ ruleId: string; amount: number }>) ?? []
     for (const alloc of allocations) {
       const goalId = ruleIdToGoalId.get(alloc.ruleId)
       if (!goalId) continue
-      realizedByGoal.set(
+      legacyByGoal.set(
         goalId,
-        (realizedByGoal.get(goalId) ?? 0) + alloc.amount,
+        (legacyByGoal.get(goalId) ?? 0) + alloc.amount,
       )
     }
   }
+
+  // The wealth-allocation system records signed lines with a direct
+  // goalId. Merge them in per transaction, skipping transactions that
+  // already contribute through legacy goalAllocations so nothing is
+  // double counted. Negative lines (withdrawals) reduce progress.
+  const wealthRows = await db
+    .select()
+    .from(financeWealthAllocations)
+    .where(eq(financeWealthAllocations.userId, userId))
+  const wealthByTransaction = new Map<string, WealthAllocationLine[]>()
+  for (const row of wealthRows) {
+    const lines = wealthByTransaction.get(row.transactionId) ?? []
+    lines.push({
+      pillar: row.pillar as WealthAllocationLine['pillar'],
+      purpose: row.purpose as WealthAllocationLine['purpose'],
+      amount: row.amount,
+      ...(row.goalId ? { goalId: row.goalId } : {}),
+      order: row.order,
+    })
+    wealthByTransaction.set(row.transactionId, lines)
+  }
+
+  const realizedByGoal = mergeGoalRealized(legacyByGoal, transactionsWithLegacy, wealthByTransaction)
 
   return goalRows.map((g) => ({
     goalId: g.convexId ?? g.id,

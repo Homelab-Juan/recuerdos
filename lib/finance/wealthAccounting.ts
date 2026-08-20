@@ -71,6 +71,15 @@ export function hasValidAllocation(lines: WealthAllocationLine[], amount: number
   return lines.length > 0 && lines.every((line) => Number.isFinite(line.amount) && line.amount >= 0) && Math.abs(allocationTotal(lines) - amount) < 0.000001
 }
 
+/** Sum of the absolute values of all negative (withdrawal) lines. */
+export function withdrawalTotal(lines: WealthAllocationLine[]): number {
+  return Math.abs(lines.reduce((total, line) => total + Math.min(0, line.amount), 0))
+}
+
+export function hasValidWithdrawalAllocation(lines: WealthAllocationLine[], amount: number): boolean {
+  return lines.length > 0 && lines.every((line) => Number.isFinite(line.amount) && line.amount <= 0) && Math.abs(withdrawalTotal(lines) - Math.abs(amount)) < 0.000001
+}
+
 export function accountBucketPair(source: AccountType, destination: AccountType): AccountBucketPair {
   return { source, destination }
 }

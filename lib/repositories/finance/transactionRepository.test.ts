@@ -42,3 +42,15 @@ describe('transactionRepository — running-balance ordering invariant', () => {
     expect(SOURCE).not.toMatch(/occurred_at >/);
   });
 });
+
+describe('transactionRepository — wealth allocation cascade on delete', () => {
+  it('deletes the transaction its finance_wealth_allocations rows and enqueues sync deletes', () => {
+    // Deleting a transaction must restore wealth balances to the state
+    // as if the transaction never happened: local rows are removed and
+    // the same rows are enqueued for the Convex replica.
+    expect(SOURCE).toMatch(/financeWealthAllocations/);
+    expect(SOURCE).toMatch(/resolveFkField\('finance_transactions', id\)/);
+    expect(SOURCE).toMatch(/\.delete\(financeWealthAllocations\)/);
+    expect(SOURCE).toMatch(/enqueueWrite\(\{ operation: 'delete', tableName: 'finance_wealth_allocations'/);
+  });
+});

@@ -113,6 +113,8 @@ export {
 } from './useSplitTransaction';
 export { useTransferAllocation } from './useTransferAllocation';
 export type { AllocationLine, UseTransferAllocationResult } from './useTransferAllocation';
+export { useFundsSource } from './useFundsSource';
+export type { FundSourceLine, UseFundsSourceResult } from './useFundsSource';
 export {
     useGrantsForAccount,
     useMyIssuedGrants,

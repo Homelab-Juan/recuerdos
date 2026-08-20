@@ -27,6 +27,7 @@ export { SplitBadge } from './transactions/SplitBadge';
 export { SplitTransactionConflictModal } from './transactions/SplitTransactionConflictModal';
 export { SplitTransactionSheet, type SplitTransactionSheetProps } from './transactions/SplitTransactionSheet';
 export { TransferAllocator } from './transactions/TransferAllocator';
+export { FundsSourceSelector } from './transactions/FundsSourceSelector';
 // Loan redesign (Stage 4)
 export { AmortizationFormModal, LoanBalanceAdjustmentModal, RateReviewSheet } from './forms';
 export { LoanAmortizationEventsList } from './loan/LoanAmortizationEventsList';

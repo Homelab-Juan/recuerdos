@@ -5,11 +5,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { useCurrentUserId } from '@/lib/auth'
 import { transactionRepository } from '@/lib/repositories/finance/transactionRepository'
 import { wealthRepository } from '@/lib/repositories/finance/wealthRepository'
-import type { WealthAllocationLine } from '@/lib/types/wealth'
+import { hasValidAllocation, hasValidWithdrawalAllocation } from '@/lib/finance/wealthAccounting'
+import type { WealthAllocationLine, WealthFlowDirection, WealthPillar } from '@/lib/types/wealth'
 import { toDayKey } from '@/shared/utils/dateUtils'
 import type { Id } from '@/lib/convex/queries'
 
 import { devFinanceLog } from '../devLog'
+import { formatFinanceAmount } from '../utils'
 import type { FinanceTransactionKind, FinanceTransactionRowItem } from '../types/finance.types'
 
 type FinanceKindFull = FinanceTransactionKind
@@ -32,6 +34,40 @@ function getCurrentDeviceHHMM(): string {
   const hh = String(now.getHours()).padStart(2, '0')
   const mm = String(now.getMinutes()).padStart(2, '0')
   return `${hh}:${mm}`
+}
+
+export type WealthSection = { direction: WealthFlowDirection; pillar: WealthPillar }
+
+// Derived from the transaction kind and the two account buckets. Only
+// savings outflows get a withdrawal ("Origen de fondos") section for
+// now; deposits (income / transfers into wealth) get an allocation
+// section for either pillar. Investment-source withdrawals are
+// deferred, so an investment-source transfer keeps only its
+// destination-side deposit section (a synthetic negative source line
+// is appended at save time for balance bookkeeping).
+function computeWealthSections(
+  kind: FinanceKindFull,
+  sourceType: string | undefined,
+  destinationType: string | undefined,
+): WealthSection[] {
+  const sourcePillar: WealthPillar | undefined = sourceType === 'savings' || sourceType === 'investment' ? sourceType : undefined
+  const destinationPillar: WealthPillar | undefined = destinationType === 'savings' || destinationType === 'investment' ? destinationType : undefined
+  const sections: WealthSection[] = []
+  if (kind === 'income' && destinationPillar) sections.push({ direction: 'deposit', pillar: destinationPillar })
+  if (kind === 'expense' && sourcePillar === 'savings') sections.push({ direction: 'withdrawal', pillar: 'savings' })
+  if (kind === 'transfer') {
+    const samePillar = !!sourcePillar && sourcePillar === destinationPillar
+    if (!samePillar) {
+      if (sourcePillar === 'savings' && destinationPillar !== 'savings') sections.push({ direction: 'withdrawal', pillar: 'savings' })
+      if (destinationPillar) sections.push({ direction: 'deposit', pillar: destinationPillar })
+    }
+  }
+  return sections
+}
+
+function isSectionLine(line: WealthAllocationLine, section: WealthSection): boolean {
+  const depositSide = section.direction === 'deposit' ? line.amount >= 0 : line.amount < 0
+  return line.pillar === section.pillar && depositSide
 }
 
 type TransactionFormState = {
@@ -75,10 +111,17 @@ export type UseTransactionFormReturn = {
   recurringId: Id<'finance_recurring'> | undefined
   loanId: Id<'finance_loans'> | undefined
   allocations: WealthAllocationLine[]
-  showAllocation: boolean
+  allocationSections: WealthSection[]
+  /**
+   * True when the transaction is a savings withdrawal ("Origen de fondos")
+   * whose amount exceeds the source account's current balance. Surfaced as a
+   * warning in the editor and blocks saving.
+   */
+  hasInsufficientFunds: boolean
+  insufficientFundsMessage: string | null
 
   // Derived values
-  selectedAccount: { id: Id<'finance_accounts'>; name: string } | undefined
+  selectedAccount: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'>; type: 'checking' | 'savings' | 'investment' | 'credit'; currentBalance: number } | undefined
   selectedCategory: { id: Id<'finance_categories'>; name: string } | undefined
   /**
    * Flattened category tree, depth-first. Each entry has a `depth`
@@ -88,7 +131,7 @@ export type UseTransactionFormReturn = {
   parentCategories: ({ id: Id<'finance_categories'>; name: string; color?: string } & {
     depth: number
   })[]
-  accounts: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'>; type: 'checking' | 'savings' | 'investment' | 'credit' }[]
+  accounts: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'>; type: 'checking' | 'savings' | 'investment' | 'credit'; currentBalance: number }[]
   stores: { id: Id<'finance_stores'>; name: string }[]
 
   // Setters
@@ -107,6 +150,7 @@ export type UseTransactionFormReturn = {
   setRecurringId: (id: Id<'finance_recurring'> | undefined) => void
   setLoanId: (id: Id<'finance_loans'> | undefined) => void
   setAllocations: (lines: WealthAllocationLine[]) => void
+  setSectionAllocations: (section: WealthSection, lines: WealthAllocationLine[]) => void
 
   // Actions
   setEditingTransaction: (tx: FinanceTransactionRowItem) => void
@@ -120,7 +164,7 @@ export type UseTransactionFormReturn = {
 }
 
 export function useTransactionForm(
-  accounts: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'>; type: 'checking' | 'savings' | 'investment' | 'credit' }[],
+  accounts: { id: Id<'finance_accounts'>; name: string; userId: Id<'users'>; type: 'checking' | 'savings' | 'investment' | 'credit'; currentBalance: number }[],
   parentCategories: ({ id: Id<'finance_categories'>; name: string; color?: string } & {
     depth: number
   })[],
@@ -154,6 +198,17 @@ export function useTransactionForm(
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const setAllocations = useCallback((lines: WealthAllocationLine[]) => setFormState((prev) => ({ ...prev, allocations: lines })), [])
+
+  // Replaces the lines belonging to one wealth section (a pillar on one
+  // side of the flow) while preserving the other sections' lines, so a
+  // cross-pillar transaction can edit source and destination sides
+  // independently.
+  const setSectionAllocations = useCallback((section: WealthSection, lines: WealthAllocationLine[]) => {
+    setFormState((prev) => {
+      const other = prev.allocations.filter((line) => !isSectionLine(line, section))
+      return { ...prev, allocations: [...other, ...lines] }
+    })
+  }, [])
 
   const setEditingId = useCallback((id: Id<'finance_transactions'> | null) => {
     setFormState((prev) => ({ ...prev, editingId: id }))
@@ -210,12 +265,13 @@ export function useTransactionForm(
   }, [])
 
   useEffect(() => {
-    if (!userId || !formState.editingId || formState.kind !== 'transfer') return
-    // Source-side withdrawal bookkeeping is stored as a synthetic negative
-    // "free" line appended at save time. Strip it on load so the editor
-    // shows only the user-editable destination lines and the total
-    // validation matches the transfer amount.
-    void wealthRepository.listAllocations(userId, String(formState.editingId)).then((allocations) => setFormState((prev) => ({ ...prev, allocations: allocations.filter((line) => line.amount >= 0) })))
+    if (!userId || !formState.editingId) return
+    // Load the persisted wealth lines for the transaction being edited
+    // (any wealth-affecting kind). Investment source-side synthetic
+    // negatives are regenerated at save time, so only the editable
+    // sides are restored here; the renderers filter by their own
+    // direction/pillar.
+    void wealthRepository.listAllocations(userId, String(formState.editingId)).then((allocations) => setFormState((prev) => ({ ...prev, allocations })))
   }, [formState.editingId, formState.kind, userId])
 
   const resetForm = useCallback(() => {
@@ -241,6 +297,30 @@ export function useTransactionForm(
 
   const selectedAccount = accounts.find((a) => a.id === formState.accountId)
   const selectedCategory = parentCategories.find((c) => c.id === formState.categoryId)
+
+  const parsedAmount = Number.parseFloat(formState.amountText.replace(',', '.')) || 0
+  const allocationSections = computeWealthSections(
+    formState.kind,
+    selectedAccount?.type,
+    accounts.find((account) => account.id === formState.toAccountId)?.type,
+  )
+  // A wealth withdrawal ("Origen de fondos") can only draw on money that
+  // actually exists in the source account. When the source is a savings
+  // account, cap the withdrawal at its current balance and warn — the goal
+  // picker would otherwise clamp every input to its (empty) available limit
+  // and silently record a withdrawal out of thin air.
+  const hasInsufficientFunds =
+    allocationSections.some((section) => section.direction === 'withdrawal') &&
+    !!selectedAccount &&
+    parsedAmount > 0 &&
+    parsedAmount > selectedAccount.currentBalance
+  const insufficientFundsMessage = hasInsufficientFunds
+    ? t('finance.funds_source_insufficient_balance', {
+        account: selectedAccount.name,
+        balance: formatFinanceAmount(selectedAccount.currentBalance),
+        amount: formatFinanceAmount(parsedAmount),
+      })
+    : null
 
   const handleCategorySelect = useCallback(
     (categoryId: Id<'finance_categories'> | undefined) => {
@@ -301,14 +381,24 @@ export function useTransactionForm(
       setError(t('finance.validation_different_account'))
       return null
     }
+    if (hasInsufficientFunds) {
+      setError(t('finance.validation_insufficient_balance'))
+      return null
+    }
     const sourceType = accounts.find((account) => account.id === formState.accountId)?.type
     const destinationType = accounts.find((account) => account.id === formState.toAccountId)?.type
-    const sourceWealth = sourceType === 'savings' || sourceType === 'investment' ? sourceType : undefined
-    const destinationWealth = destinationType === 'savings' || destinationType === 'investment' ? destinationType : undefined
-    const needsAllocation = formState.kind === 'transfer' && sourceWealth !== destinationWealth && !!(sourceWealth || destinationWealth)
-    if (needsAllocation && Math.abs(formState.allocations.reduce((sum, line) => sum + line.amount, 0) - amount) > 0.000001) {
-      setError(t('finance.validation_allocation_total'))
-      return null
+    const sections = computeWealthSections(formState.kind, sourceType, destinationType)
+    // Each wealth section (destination allocation / source withdrawal)
+    // must independently match the transaction amount.
+    for (const section of sections) {
+      const sectionLines = formState.allocations.filter((line) => isSectionLine(line, section))
+      const valid = section.direction === 'deposit'
+        ? hasValidAllocation(sectionLines, amount)
+        : hasValidWithdrawalAllocation(sectionLines, amount)
+      if (!valid) {
+        setError(t(section.direction === 'deposit' ? 'finance.validation_allocation_total' : 'finance.validation_funds_source_total'))
+        return null
+      }
     }
     // Validate the time-of-day field if the user typed something. An
     // empty string is allowed (treated as "no time set"). The regex
@@ -377,22 +467,24 @@ export function useTransactionForm(
         devFinanceLog('form_create_ok', { ms: Date.now() - t0, result: createResult })
         result = { id: createResult.id as Id<'finance_transactions'> }
       }
-      if (formState.kind === 'transfer' && result?.id && userId) {
-        const sourceType = accounts.find((account) => account.id === formState.accountId)?.type
-        const destinationType = accounts.find((account) => account.id === formState.toAccountId)?.type
-        const sourceWealth = sourceType === 'savings' || sourceType === 'investment' ? sourceType : undefined
-        const destinationWealth = destinationType === 'savings' || destinationType === 'investment' ? destinationType : undefined
-        // Drop any previously persisted synthetic source-side line before
-        // appending a fresh one so a cross-bucket resave stays idempotent.
-        const userLines = formState.allocations.filter((line) => line.amount >= 0)
-        const persistedAllocations = needsAllocation
-          ? [
-              ...userLines,
-              ...(sourceWealth && destinationWealth && sourceWealth !== destinationWealth
-                ? [{ pillar: sourceWealth, purpose: 'free' as const, amount: -amount, order: userLines.length }]
-                : []),
-            ]
-          : []
+      if (result?.id && userId) {
+        const persistedAllocations: WealthAllocationLine[] = []
+        for (const section of sections) {
+          persistedAllocations.push(...formState.allocations.filter((line) => isSectionLine(line, section)))
+        }
+        // Investment-source cross-pillar transfers keep their synthetic
+        // negative source line: the investment source side is deferred,
+        // but the balancing negative entry is still needed for the
+        // pillar bookkeeping.
+        if (formState.kind === 'transfer') {
+          const sourcePillar: WealthPillar | undefined = sourceType === 'savings' || sourceType === 'investment' ? sourceType : undefined
+          const destinationPillar: WealthPillar | undefined = destinationType === 'savings' || destinationType === 'investment' ? destinationType : undefined
+          if (sourcePillar === 'investment' && destinationPillar && sourcePillar !== destinationPillar) {
+            persistedAllocations.push({ pillar: 'investment', purpose: 'free', amount: -amount, order: persistedAllocations.length })
+          }
+        }
+        // Replacing on every submit keeps edits idempotent and clears
+        // stale lines when the kind changes to one with no sections.
         await wealthRepository.replaceAllocations(userId, String(result.id), persistedAllocations)
       }
 
@@ -430,7 +522,7 @@ export function useTransactionForm(
     } finally {
       setIsSubmitting(false)
     }
-  }, [formState, userId])
+  }, [formState, hasInsufficientFunds, userId])
 
   const handleDelete = useCallback(async () => {
     if (!formState.editingId || !onDelete) return null
@@ -484,11 +576,9 @@ export function useTransactionForm(
     recurringId: formState.recurringId,
     loanId: formState.loanId,
     allocations: formState.allocations,
-    showAllocation: formState.kind === 'transfer' && (() => {
-      const source = accounts.find((account) => account.id === formState.accountId)?.type
-      const destination = accounts.find((account) => account.id === formState.toAccountId)?.type
-      return source !== destination && (source === 'savings' || source === 'investment' || destination === 'savings' || destination === 'investment')
-    })(),
+    allocationSections,
+    hasInsufficientFunds,
+    insufficientFundsMessage,
     selectedAccount,
     selectedCategory,
     parentCategories,
@@ -509,6 +599,7 @@ export function useTransactionForm(
     setRecurringId,
     setLoanId,
     setAllocations,
+    setSectionAllocations,
     setEditingTransaction,
     resetForm,
     onSubmit,

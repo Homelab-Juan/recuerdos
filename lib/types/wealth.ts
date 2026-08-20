@@ -2,6 +2,7 @@ import type { AccountType } from './finance'
 import type { InvestmentAssetId, InvestmentGroupId } from './branded'
 
 export type WealthPillar = 'savings' | 'investment'
+export type WealthFlowDirection = 'deposit' | 'withdrawal'
 export type WealthImpact = { savings: number; investment: number }
 export type SavingsAllocationPurpose = 'fixed' | 'goal' | 'free'
 export type InvestmentAllocationPurpose = 'fixed' | 'goal' | 'asset' | 'free'

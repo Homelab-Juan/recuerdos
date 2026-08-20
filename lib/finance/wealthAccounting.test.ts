@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { allocationTotal, buildDefaultWealthAllocation, calculateTransferImpact, hasValidAllocation, transferCreatesWealthAllocation } from './wealthAccounting'
+import { allocationTotal, buildDefaultWealthAllocation, calculateTransferImpact, hasValidAllocation, hasValidWithdrawalAllocation, transferCreatesWealthAllocation, withdrawalTotal } from './wealthAccounting'
+import type { WealthAllocationLine } from '@/lib/types/wealth'
 
 describe('wealth transfer accounting', () => {
   it('handles all wealth crossing cases', () => {
@@ -44,5 +45,29 @@ describe('wealth allocation defaults', () => {
     const lines = buildDefaultWealthAllocation(100, { pillar: 'savings', fixedRemaining: 100, goals: [] })
     expect(hasValidAllocation(lines, 100)).toBe(true)
     expect(hasValidAllocation([{ ...lines[0], amount: 99 }], 100)).toBe(false)
+  })
+})
+
+describe('wealth withdrawals', () => {
+  const line = (partial: Partial<WealthAllocationLine> = {}): WealthAllocationLine => ({ pillar: 'savings', purpose: 'free', amount: 0, order: 0, ...partial })
+
+  it('sums the absolute value of negative lines', () => {
+    expect(withdrawalTotal([
+      line({ purpose: 'goal', goalId: 'one', amount: -70 }),
+      line({ amount: -30, order: 1 }),
+    ])).toBe(100)
+    expect(withdrawalTotal([line({ amount: 0 })])).toBe(0)
+  })
+
+  it('validates a full withdrawal split across goals and free', () => {
+    const lines = [
+      line({ purpose: 'goal', goalId: 'one', amount: -70 }),
+      line({ amount: -30, order: 1 }),
+    ]
+    expect(hasValidWithdrawalAllocation(lines, 100)).toBe(true)
+    expect(hasValidWithdrawalAllocation(lines, 99)).toBe(false)
+    expect(hasValidWithdrawalAllocation([line({ amount: 70 })], 70)).toBe(false)
+    expect(hasValidWithdrawalAllocation([], 100)).toBe(false)
+    expect(hasValidWithdrawalAllocation([line({ amount: -100 })], 100)).toBe(true)
   })
 })

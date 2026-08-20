@@ -1,6 +1,6 @@
 import { eq, and, desc, isNull, inArray, or, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeTransactions, financeAccounts, financeAccountBalances, financeCategories } from '@/lib/db/schema'
+import { financeTransactions, financeAccounts, financeAccountBalances, financeCategories, financeWealthAllocations } from '@/lib/db/schema'
 import type { Transaction, TransactionRow, TransactionKind } from '@/lib/types/finance'
 import type { TransactionId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
@@ -286,6 +286,21 @@ async function deleteTransaction(id: string): Promise<WriteResult<Transaction>> 
   }
 
   const previousTransaction = drizzleRowToTransaction(existing)
+
+  // Cascade the transaction's wealth allocations so the balances
+  // (goal progress, savings bubble rows) return to the state as if the
+  // transaction never happened.
+  const resolvedTransactionId = (await resolveFkField('finance_transactions', id)) ?? id
+  const allocationRows = await db
+    .select()
+    .from(financeWealthAllocations)
+    .where(and(eq(financeWealthAllocations.userId, previousTransaction.userId), eq(financeWealthAllocations.transactionId, resolvedTransactionId)))
+  await db
+    .delete(financeWealthAllocations)
+    .where(and(eq(financeWealthAllocations.userId, previousTransaction.userId), eq(financeWealthAllocations.transactionId, resolvedTransactionId)))
+  for (const allocationRow of allocationRows) {
+    await enqueueWrite({ operation: 'delete', tableName: 'finance_wealth_allocations', recordId: allocationRow.id, payload: { id: allocationRow.id } })
+  }
 
   await db
     .delete(financeTransactions)
