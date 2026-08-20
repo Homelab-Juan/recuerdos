@@ -16,11 +16,12 @@ export function buildWealthBudgetRows(
   allocations: Array<{ transactionId: string; monthKey: string; lines: WealthAllocationLine[] }>,
   labels: { goals: Record<string, string>; assets: Record<string, string>; fixed: string; free: string; goal: string; asset: string },
   plannedFixed = 0,
+  plannedGoals: Record<string, number> = {},
 ): WealthBudgetRow[] {
   const rows = new Map<string, WealthBudgetRow>()
   const add = (purpose: WealthAllocationLine['purpose'], targetId: string | undefined, name: string, amount: number) => {
     const id = `${pillar}:${purpose}:${targetId ?? 'free'}`
-    const row = rows.get(id) ?? { id, name, pillar, purpose, planned: purpose === 'fixed' ? plannedFixed : 0, realized: 0, transactionIds: [], ...(targetId ? { targetId } : {}) }
+    const row = rows.get(id) ?? { id, name, pillar, purpose, planned: purpose === 'fixed' ? plannedFixed : purpose === 'goal' ? plannedGoals[targetId ?? ''] ?? 0 : 0, realized: 0, transactionIds: [], ...(targetId ? { targetId } : {}) }
     row.realized += amount
     rows.set(id, row)
   }
@@ -35,5 +36,10 @@ export function buildWealthBudgetRows(
     }
   }
   if (plannedFixed > 0 && !rows.has(`${pillar}:fixed:free`)) add('fixed', undefined, labels.fixed, 0)
+  for (const [goalId, planned] of Object.entries(plannedGoals)) {
+    if (planned > 0 && !rows.has(`${pillar}:goal:${goalId}`)) {
+      add('goal', goalId, labels.goals[goalId] ?? labels.goal, 0)
+    }
+  }
   return [...rows.values()]
 }

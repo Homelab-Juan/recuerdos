@@ -1,26 +1,32 @@
 import { useState, type ReactElement } from 'react'
-import { StyleSheet, View } from 'react-native'
-import { t } from '@/i18n'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { getLocale, t } from '@/i18n'
 import { Body, EmptyState, Input, Micro } from '@/shared/ui/components'
 import { Button } from '@/shared/ui/components/Button'
+import { SortableList } from '@/shared/ui/components/SortableList'
 import { DataCard } from '@/shared/ui/components/DataCard'
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup'
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet'
 import { Screen } from '@/shared/ui/layout'
+import { useTheme } from '@/shared/ui/theme'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive } from 'lucide-react-native'
-import { GoalFormModal } from '@/domains/finance/components'
-import { useGoalForm } from '@/domains/finance/hooks'
+import { GoalDetailSheet, GoalFormModal } from '@/domains/finance/components'
+import { useGoalForm, useWealthAllocationPriority } from '@/domains/finance/hooks'
 import { useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
 import { formatFinanceAmount } from '@/domains/finance/utils'
+import { formatDisplayDate } from '@/shared/utils/dateUtils'
 import { PILLAR_COLORS } from '@/domains/finance/components/budget/pillarColors'
 import type { InvestmentAssetType } from '@/lib/types/wealth'
 import type { InvestmentGroupId } from '@/lib/types/branded'
 
 export function WealthScreen() {
+  const { colors } = useTheme()
   const { goals, assets, groups, assetContributions, isLoading, reload, createGroup, createAsset, updateAsset } = useWealthManagement()
   const [goalModalVisible, setGoalModalVisible] = useState(false)
+  const [selectedGoal, setSelectedGoal] = useState<GoalProgress | null>(null)
+  const [editingGoal, setEditingGoal] = useState<GoalProgress['goal'] | null>(null)
   const [assetModalVisible, setAssetModalVisible] = useState(false)
   const [assetName, setAssetName] = useState('')
   const [assetType, setAssetType] = useState('other')
@@ -32,13 +38,20 @@ export function WealthScreen() {
   const [groupParent, setGroupParent] = useState<InvestmentGroupId | undefined>()
   const [groupParentPickerVisible, setGroupParentPickerVisible] = useState(false)
   const [groupPickerVisible, setGroupPickerVisible] = useState(false)
+  const [goalPriorityPickerVisible, setGoalPriorityPickerVisible] = useState(false)
   const assetTypeValues: InvestmentAssetType[] = [
     'etf', 'index_fund', 'stock', 'bond', 'cryptocurrency', 'cash_like', 'other',
   ]
   const assetTypes: { value: InvestmentAssetType; label: string }[] = assetTypeValues.map((value) => ({ value, label: t(`wealth.investment_asset_type_${value}` as never) }))
-  const goalForm = useGoalForm('savings')
+  const goalForm = useGoalForm('savings', editingGoal)
+  const locale = getLocale()
   const assetTypeLabel = (value: InvestmentAssetType) => t(`wealth.investment_asset_type_${value}` as never)
   const savingsGoals = goals.filter(({ goal }) => goal.pillar === 'savings')
+  const savingsPriority = useWealthAllocationPriority('savings', savingsGoals.map(({ goal }) => String(goal.id)))
+  const priorityLabels = { fixed: t('finance.allocation_fixed'), goal: t('finance.allocation_goal'), free: t('finance.allocation_free') }
+  const selectedSavingsGoals = savingsPriority.selectedGoalIds
+    .map((id) => savingsGoals.find(({ goal }) => String(goal.id) === id))
+    .filter((goal): goal is GoalProgress => goal !== undefined)
   const childGroups = (parentGroupId?: InvestmentGroupId, depth = 0): ReactElement[] => groups.filter((group) => group.parentGroupId === parentGroupId).flatMap((group) => [
     <DataCard key={String(group.id)} title={group.name} leadingColor={PILLAR_COLORS.investment} style={{ marginLeft: depth * 16 }} />,
     ...childGroups(group.id, depth + 1),
@@ -66,17 +79,19 @@ export function WealthScreen() {
       </View>
     ) : (
       <View style={styles.cardGrid}>
-        {savingsGoals.map(({ goal, current, remaining, percent }: GoalProgress) => (
+        {savingsGoals.map(({ goal, current, remaining, percent, plannedMonthly, monthsLeft }: GoalProgress) => (
           <DataCard
             key={String(goal.name) + goal.startDayKey}
             leadingColor={PILLAR_COLORS.savings}
             title={goal.name}
             accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}
+            onPress={() => setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })}
             headerValue={{ value: `${Math.round(percent)}%`, valueColor: 'primary' }}
             meta={[
               { label: t('wealth.current'), value: formatFinanceAmount(current) },
               { label: t('wealth.target'), value: formatFinanceAmount(goal.targetAmount) },
-              { label: t('wealth.remaining'), value: formatFinanceAmount(remaining) },
+              { label: goal.userMonthlyPace !== undefined ? t('wealth.goal_pace') : t('wealth.goal_monthly_contribution'), value: plannedMonthly > 0 ? formatFinanceAmount(plannedMonthly) : t('common.value_not_available'), valueColor: 'primary' },
+              { label: t('wealth.goal_deadline'), value: goal.estimatedGoalDayKey ? formatDisplayDate(goal.estimatedGoalDayKey, locale) : t('common.value_not_available') },
             ]}
             metaColumns={1}
             progress={{ ratio: Math.min(percent / 100, 1), color: PILLAR_COLORS.savings }}
@@ -84,6 +99,28 @@ export function WealthScreen() {
         ))}
       </View>
     )}
+
+    <View style={styles.prioritySection}>
+      <View style={styles.priorityHeader}>
+        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.allocation_priority').toUpperCase()}</Micro>
+        <Button label={t('finance.add_priority_goal')} variant="secondary" fullWidth={false} onPress={() => setGoalPriorityPickerVisible(true)} />
+      </View>
+      <SortableList
+        data={savingsPriority.priority as Array<'fixed' | 'goal' | 'free'>}
+        itemHeight={42}
+        keyExtractor={(item) => item}
+        onReorder={(keys) => savingsPriority.setPriority(keys as typeof savingsPriority.priority)}
+        renderItem={(item, _isDragging, index) => <View style={[styles.priorityRow, { backgroundColor: colors.card, borderColor: colors.border }]}><Body style={styles.priorityNumber}>{index + 1}.</Body><Body>{priorityLabels[item]}</Body></View>}
+      />
+      <Micro color="subtext" style={styles.subsectionTitle}>{t('finance.allocation_selected_goals').toUpperCase()}</Micro>
+      {selectedSavingsGoals.length > 0 ? <SortableList
+        data={selectedSavingsGoals as GoalProgress[]}
+        itemHeight={42}
+        keyExtractor={({ goal }) => String(goal.id)}
+        onReorder={savingsPriority.setSelectedGoalIds}
+        renderItem={({ goal }, _isDragging, index) => <View style={[styles.priorityRow, { backgroundColor: colors.card, borderColor: colors.border }]}><Body style={styles.priorityNumber}>{index + 1}.</Body><Body style={{ flex: 1 }}>{goal.name}</Body><Pressable onPress={() => savingsPriority.removeGoal(String(goal.id))}><Micro color="subtext">{t('common.delete')}</Micro></Pressable></View>}
+      /> : <Body color="subtext">{t('finance.allocation_no_goals_selected')}</Body>}
+    </View>
 
     <View style={styles.sectionHeader}>
       <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.investments').toUpperCase()}</Micro>
@@ -114,7 +151,25 @@ export function WealthScreen() {
       </View>
     )}
 
-    <GoalFormModal visible={goalModalVisible} onClose={() => setGoalModalVisible(false)} onSuccess={reload} form={goalForm} />
+    <GoalFormModal visible={goalModalVisible} onClose={() => { setGoalModalVisible(false); setEditingGoal(null) }} onSuccess={reload} form={goalForm} />
+    <PickerSheet<string>
+      visible={goalPriorityPickerVisible}
+      onClose={() => setGoalPriorityPickerVisible(false)}
+      title={t('finance.add_priority_goal')}
+      options={savingsGoals.filter(({ goal }) => !savingsPriority.selectedGoalIds.includes(String(goal.id))).map(({ goal }) => ({ value: String(goal.id), label: goal.name }))}
+      onChange={(value) => { if (value) savingsPriority.addGoal(value); setGoalPriorityPickerVisible(false) }}
+    />
+    <GoalDetailSheet
+      visible={selectedGoal !== null}
+      onClose={() => setSelectedGoal(null)}
+      onEdit={() => {
+        if (!selectedGoal) return
+        setEditingGoal(selectedGoal.goal)
+        setSelectedGoal(null)
+        setGoalModalVisible(true)
+      }}
+      progress={selectedGoal}
+    />
     <Sheet visible={assetModalVisible} onClose={() => setAssetModalVisible(false)} title={t('wealth.add_asset')} mode="edit" footerActions={{ save: { label: t('common.create'), disabled: !assetName.trim(), onPress: () => { void createAsset({ name: assetName.trim(), assetType: assetType as InvestmentAssetType, ...(assetSymbol.trim() ? { symbol: assetSymbol.trim() } : {}), ...(assetProvider.trim() ? { provider: assetProvider.trim() } : {}), ...(assetGroup ? { parentGroupId: assetGroup } : {}) }).then(() => { setAssetName(''); setAssetSymbol(''); setAssetProvider(''); setAssetGroup(undefined); setAssetModalVisible(false) }) } } }}>
        <SheetSection label={t('wealth.asset_name')}><Input value={assetName} onChangeText={setAssetName} placeholder={t('wealth.asset_name')} /></SheetSection>
        <SheetSection label={t('wealth.asset_type')}><ChipGroup options={assetTypes} value={assetType as InvestmentAssetType} onChange={setAssetType} /></SheetSection>
@@ -155,5 +210,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 8,
     marginBottom: 8,
+  },
+  priorityRow: {
+    minHeight: 42,
+    borderWidth: 1,
+    borderColor: '#cbbfa9',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  prioritySection: {
+    paddingHorizontal: 10,
+    gap: 8,
+    marginTop: 12,
+    marginBottom: 12,
+  },
+  priorityHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  subsectionTitle: {
+    letterSpacing: 1,
+    marginTop: 4,
+  },
+  priorityNumber: {
+    width: 24,
+    fontWeight: '700',
   },
 })

@@ -115,7 +115,10 @@ async function create(
 
 async function update(
   id: GoalId,
-  patch: Partial<Omit<FinanceGoal, 'id' | 'createdAt' | 'updatedAt'>>,
+  patch: Partial<Omit<FinanceGoal, 'id' | 'createdAt' | 'updatedAt' | 'estimatedGoalDayKey' | 'userMonthlyPace'>> & {
+    estimatedGoalDayKey?: string | null
+    userMonthlyPace?: number | null
+  },
 ): Promise<WriteResult<FinanceGoal>> {
   const db = await getDb()
   const now = Date.now()
@@ -136,14 +139,20 @@ async function update(
     .update(financeGoals)
     .set({
       ...patch,
-      categoryId: patch.categoryId ?? existing.categoryId,
-      estimatedGoalDayKey: patch.estimatedGoalDayKey ?? existing.estimatedGoalDayKey,
-      userMonthlyPace: patch.userMonthlyPace ?? existing.userMonthlyPace,
+      categoryId: patch.categoryId !== undefined ? patch.categoryId : existing.categoryId,
+      estimatedGoalDayKey: patch.estimatedGoalDayKey !== undefined ? patch.estimatedGoalDayKey : existing.estimatedGoalDayKey,
+      userMonthlyPace: patch.userMonthlyPace !== undefined ? patch.userMonthlyPace : existing.userMonthlyPace,
       updatedAt: now,
     } as unknown as typeof financeGoals.$inferInsert)
     .where(eq(financeGoals.convexId, id))
 
-  const updated: FinanceGoal = { ...previous, ...patch, updatedAt: now }
+  const updated: FinanceGoal = {
+    ...previous,
+    ...patch,
+    estimatedGoalDayKey: patch.estimatedGoalDayKey === null ? undefined : patch.estimatedGoalDayKey ?? previous.estimatedGoalDayKey,
+    userMonthlyPace: patch.userMonthlyPace === null ? undefined : patch.userMonthlyPace ?? previous.userMonthlyPace,
+    updatedAt: now,
+  }
 
   await enqueueWrite({
     operation: 'update',

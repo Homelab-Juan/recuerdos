@@ -1,10 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { t } from "@/i18n";
 import { useCurrentUserId } from "@/lib/auth";
 import { goalRepository } from "@/lib/repositories";
 import { resolveErrorMessage } from "@/shared/utils/resolveErrorMessage";
 import { toDayKey } from "@/shared/utils/dateUtils";
+import type { FinanceGoal } from "@/lib/types/finance";
 
 export type UseGoalFormReturn = {
   name: string;
@@ -19,6 +20,7 @@ export type UseGoalFormReturn = {
   setPillar: (value: "savings" | "investment") => void;
   error: string | null;
   isSubmitting: boolean;
+  isEditing: boolean;
   handleSubmit: () => Promise<boolean>;
   resetForm: () => void;
 };
@@ -39,6 +41,7 @@ function isValidDayKey(value: string): boolean {
 
 export function useGoalForm(
   initialPillar: "savings" | "investment" = "savings",
+  initialGoal?: FinanceGoal | null,
 ): UseGoalFormReturn {
   const currentUserId = useCurrentUserId();
 
@@ -58,6 +61,19 @@ export function useGoalForm(
     setPillar(initialPillar);
     setError(null);
   }, [initialPillar]);
+
+  useEffect(() => {
+    if (!initialGoal) {
+      resetForm();
+      return;
+    }
+    setName(initialGoal.name);
+    setTargetAmount(String(initialGoal.targetAmount));
+    setDeadline(initialGoal.estimatedGoalDayKey ?? "");
+    setPace(initialGoal.userMonthlyPace === undefined ? "" : String(initialGoal.userMonthlyPace));
+    setPillar(initialGoal.pillar);
+    setError(null);
+  }, [initialGoal, resetForm]);
 
   const handleSubmit = useCallback(async () => {
     const target = Number.parseFloat(targetAmount.replace(",", "."));
@@ -84,18 +100,26 @@ export function useGoalForm(
     setError(null);
     try {
       const trimmedDeadline = deadline.trim();
-      await goalRepository.create({
-        userId: currentUserId!,
-        name: name.trim(),
-        pillar,
-        targetAmount: target,
-        startDayKey: toDayKey(new Date()),
-        ...(trimmedDeadline ? { estimatedGoalDayKey: trimmedDeadline } : {}),
-        ...(pace
-          ? { userMonthlyPace: Number.parseFloat(pace.replace(",", ".")) }
-          : {}),
-        isActive: true,
-      });
+      if (initialGoal) {
+        await goalRepository.update(initialGoal.id, {
+          name: name.trim(),
+          pillar,
+          targetAmount: target,
+          estimatedGoalDayKey: trimmedDeadline || null,
+          userMonthlyPace: pace ? Number.parseFloat(pace.replace(",", ".")) : null,
+        });
+      } else {
+        await goalRepository.create({
+          userId: currentUserId!,
+          name: name.trim(),
+          pillar,
+          targetAmount: target,
+          startDayKey: toDayKey(new Date()),
+          ...(trimmedDeadline ? { estimatedGoalDayKey: trimmedDeadline } : {}),
+          ...(pace ? { userMonthlyPace: Number.parseFloat(pace.replace(",", ".")) } : {}),
+          isActive: true,
+        });
+      }
       resetForm();
       return true;
     } catch (e) {
@@ -104,7 +128,7 @@ export function useGoalForm(
     } finally {
       setIsSubmitting(false);
     }
-  }, [currentUserId, deadline, name, pace, pillar, resetForm, targetAmount]);
+  }, [currentUserId, deadline, initialGoal, name, pace, pillar, resetForm, targetAmount]);
 
   return {
     name,
@@ -119,6 +143,7 @@ export function useGoalForm(
     setPillar,
     error,
     isSubmitting,
+    isEditing: Boolean(initialGoal),
     handleSubmit,
     resetForm,
   };

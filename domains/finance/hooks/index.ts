@@ -40,6 +40,7 @@ export type {
   UseGlobalCreateReturn,
 } from './useGlobalCreate';
 export { useGoalForm } from './useGoalForm';
+export { useWealthAllocationPriority } from './useWealthAllocationPriority';
 export { useMonthlySummary } from './useMonthlySummary';
 export { usePaginatedTransactions } from './usePaginatedTransactions';
 export {
@@ -132,4 +133,3 @@ export type { OpenBillingCycleRow } from './useOpenBillingCycles';
 export { useCycleBoundaries, useShiftCycleBoundary } from './useCycleBoundaries';
 export { useWealthManagement } from './useWealthManagement';
 export type { GoalProgress } from './useWealthManagement';
-

@@ -8,6 +8,8 @@ describe('Wealth screen contract', () => {
   it('uses domain hooks and dedicated management sections', () => {
     expect(SOURCE).toContain('useWealthManagement')
     expect(SOURCE).toContain('GoalFormModal')
+    expect(SOURCE).toContain('GoalDetailSheet')
+    expect(SOURCE).toContain('setEditingGoal')
     expect(SOURCE).toContain('wealth.investments')
     expect(SOURCE).toContain('wealth.savings')
   })
@@ -20,6 +22,12 @@ describe('Wealth screen contract', () => {
     expect(SOURCE).toContain('sectionHeader')
     expect(SOURCE).toContain('PILLAR_COLORS.savings')
     expect(SOURCE).toContain('PILLAR_COLORS.investment')
+    expect(SOURCE).toContain('onPress={() => setSelectedGoal')
+    expect(SOURCE).toContain('plannedMonthly')
+    expect(SOURCE).toContain('wealth.goal_monthly_contribution')
+    expect(SOURCE).toContain('wealth.goal_pace')
+    expect(SOURCE).toContain('wealth.goal_deadline')
+    expect(SOURCE).toContain('onEdit={() =>')
   })
 
   it('keeps compact secondary add buttons instead of full-width buttons', () => {

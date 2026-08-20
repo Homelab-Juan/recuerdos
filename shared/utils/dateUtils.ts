@@ -21,10 +21,10 @@ export function dayKeyToDate(dayKey: string): Date {
  * Formats a day key as a short locale-aware date string (e.g. "05/03/2026" in es-ES).
  * Uses the system locale so it respects regional settings automatically.
  */
-export function formatDisplayDate(dayKey: string): string {
+export function formatDisplayDate(dayKey: string, locale?: string): string {
   try {
     const date = dayKeyToDate(dayKey);
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(locale, {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',

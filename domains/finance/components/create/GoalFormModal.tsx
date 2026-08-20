@@ -35,7 +35,7 @@ export function GoalFormModal({
       visible={visible}
       onClose={onClose}
       mode="edit"
-      title={t("finance.goals_add")}
+      title={form.isEditing ? t("finance.goals_edit") : t("finance.goals_add")}
       error={form.error ?? null}
       footerActions={{
         save: {
@@ -46,7 +46,7 @@ export function GoalFormModal({
                 onClose();
               }
             }),
-          label: t("common.create"),
+          label: form.isEditing ? t("common.save") : t("common.create"),
           disabled: form.isSubmitting,
         },
       }}

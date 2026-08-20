@@ -5,6 +5,7 @@ import { splitRepository } from '@/lib/repositories/finance/splitRepository';
 import { wealthRepository, goalRepository, budgetRuleRepository } from '@/lib/repositories';
 import { useCurrentUserId } from '@/lib/auth';
 import { buildWealthBudgetRows, type WealthBudgetRow } from '../utils/wealthBudgetRows';
+import { planMonthlyContribution } from '@/lib/repositories/finance/budgetEngine';
 import type { BudgetTree, BudgetTreeNode } from './useBudgetTree';
 import { useBudgetTree } from './useBudgetTree';
 import { useLeafROverrides } from './useLeafROverrides';
@@ -143,6 +144,7 @@ export function useBudgetPillarViewData(
   const wealthLabelDefaults = { fixed: t('finance.allocation_fixed'), free: t('finance.allocation_free'), goal: t('finance.allocation_goal'), asset: t('finance.allocation_asset') };
   const [wealthLabels, setWealthLabels] = useState<{ goals: Record<string, string>; assets: Record<string, string>; fixed: string; free: string; goal: string; asset: string }>({ goals: {}, assets: {}, ...wealthLabelDefaults });
   const [wealthPlanned, setWealthPlanned] = useState({ savings: 0, investment: 0 });
+  const [wealthGoalPlanned, setWealthGoalPlanned] = useState<{ savings: Record<string, number>; investment: Record<string, number> }>({ savings: {}, investment: {} });
 
   useEffect(() => {
     if (!userId) return;
@@ -158,15 +160,26 @@ export function useBudgetPillarViewData(
       if (cancelled) return;
       setWealthLabels({ goals: Object.fromEntries(goalProgress.map((goal) => [goal.goalId, goal.name])), assets: Object.fromEntries(assets.map((asset) => [String(asset.id), asset.name])), ...wealthLabelDefaults });
       setWealthPlanned({ savings: savingsRules.filter((rule) => rule.kind === 'fixed').reduce((sum, rule) => sum + (rule.amount ?? 0), 0), investment: investmentRules.filter((rule) => rule.kind === 'fixed').reduce((sum, rule) => sum + (rule.amount ?? 0), 0) });
+      const progressByGoal = new Map(goalProgress.map((goal) => [goal.goalId, goal.currentValue]));
+      const plannedGoalsFor = (pillar: 'savings' | 'investment'): Record<string, number> => {
+        const entries: Array<[string, number]> = goals
+          .filter((goal) => goal.isActive && goal.pillar === pillar)
+          .map((goal) => [String(goal.id), planMonthlyContribution(goal, progressByGoal.get(String(goal.id)) ?? 0, new Date()).plannedMonthly]);
+        return Object.fromEntries(entries.filter(([, planned]) => planned > 0));
+      };
+      setWealthGoalPlanned({
+        savings: plannedGoalsFor('savings'),
+        investment: plannedGoalsFor('investment'),
+      });
       setWealthEntries((((transactions as any[]) ?? []).map((transaction: any) => ({ transactionId: String(transaction.id), monthKey: transaction.dayKey?.slice(0, 7) ?? monthKey, lines: allocationMap.get(String(transaction.id)) ?? [] }))));
     });
     return () => { cancelled = true };
   }, [monthKey, transactions, userId]);
 
   const wealthRows = useMemo(() => ({
-    savings: buildWealthBudgetRows('savings', wealthEntries.filter((entry) => entry.monthKey === monthKey), wealthLabels, wealthPlanned.savings),
-    investment: buildWealthBudgetRows('investment', wealthEntries.filter((entry) => entry.monthKey === monthKey), wealthLabels, wealthPlanned.investment),
-  }), [monthKey, wealthEntries, wealthLabels, wealthPlanned]);
+    savings: buildWealthBudgetRows('savings', wealthEntries.filter((entry) => entry.monthKey === monthKey), wealthLabels, wealthPlanned.savings, wealthGoalPlanned.savings),
+    investment: buildWealthBudgetRows('investment', wealthEntries.filter((entry) => entry.monthKey === monthKey), wealthLabels, wealthPlanned.investment, wealthGoalPlanned.investment),
+  }), [monthKey, wealthEntries, wealthLabels, wealthPlanned, wealthGoalPlanned]);
 
   const wealthNodes = useMemo(() => Object.fromEntries((['savings', 'investment'] as const).map((pillar) => [pillar, wealthRows[pillar].map((row) => ({ categoryId: row.id, parentId: undefined, name: row.name, color: undefined, icon: undefined, isLeaf: true, pillar, planned: row.planned, realized: row.realized, childIds: [], isContainer: false }))])), [wealthRows]);
 

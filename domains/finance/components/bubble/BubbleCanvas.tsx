@@ -187,6 +187,26 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
       return bubbleRootPeers;
     }
     const active = path[path.length - 1];
+    const wealthPillar: 'savings' | 'investment' | undefined = active.categoryId === '__pinned_savings__'
+      ? 'savings'
+      : active.categoryId === '__pinned_investment__'
+        ? 'investment'
+        : undefined;
+    if (wealthPillar) {
+      return {
+        pinned: [],
+        rest: wealthRows[wealthPillar].map((row): BubbleNode => ({
+          id: row.id,
+          name: row.name,
+          P: row.planned,
+          R: row.realized,
+          sizeAmount: Math.max(row.planned, Math.abs(row.realized), 1),
+          color: wealthPillar === 'savings' ? '#9b6fc4' : '#d9a441',
+          hasChildren: false,
+          pillar: wealthPillar,
+        })),
+      };
+    }
     // Income level (synthetic Ingresos anchor). Pinned slots are
     // empty for the income level (no Inversiones / Ahorros for
     // income) — the pinned slots only apply at the root.
@@ -214,7 +234,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
       .filter((n): n is BubbleNode => n !== null)
       .sort((a, b) => b.P - a.P);
     return { pinned: [], rest };
-  }, [tree, path, bubbleRootPeers, incomeLevelPeers, getDrillInChildNodes, getListPillar]);
+  }, [tree, path, bubbleRootPeers, incomeLevelPeers, getDrillInChildNodes, getListPillar, wealthRows]);
 
   const layout = useMemo<Layout | null>(() => {
     if (!tree) return null;
@@ -262,6 +282,20 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
       };
     }
     const a = path[path.length - 1];
+    const wealthPillar: 'savings' | 'investment' | undefined = a.categoryId === '__pinned_savings__'
+      ? 'savings'
+      : a.categoryId === '__pinned_investment__'
+        ? 'investment'
+        : undefined;
+    if (wealthPillar) {
+      return {
+        name: a.name,
+        color: a.color ?? '#9b6fc4',
+        P: a.planned,
+        R: a.realized,
+        childCount: wealthRows[wealthPillar].length,
+      };
+    }
     // Income level (synthetic anchor): the anchor's properties
     // are already correct — it has the aggregate P/R over all
     // income categories and `childIds.length` income categories.
@@ -300,7 +334,7 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
         ? getDrillInChildNodes(tree.byCategoryId[a.categoryId] ?? a, listPillar).length
         : 0,
     };
-  }, [tree, path, rootPeers, leafROverridesByPillar, pillarTotals, getDrillInChildNodes, getListPillar]);
+  }, [tree, path, rootPeers, leafROverridesByPillar, pillarTotals, getDrillInChildNodes, getListPillar, wealthRows]);
 
   const canEditBudget = useMemo(() => {
     if (!popup || popup.aggregate || !allRules) return false;
@@ -494,17 +528,38 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
         setOverflowExpanded(placed.node.overflowItems ?? null);
         return;
       }
+      if (placed.node.pinnedSlot === 'savings' || placed.node.pinnedSlot === 'investment') {
+        const pillar = placed.node.pinnedSlot;
+        const syntheticNode: BudgetTreeNode = {
+          categoryId: placed.node.id,
+          parentId: undefined,
+          name: placed.node.name.startsWith('finance.') ? t(placed.node.name as never) : placed.node.name,
+          color: placed.node.color,
+          icon: undefined,
+          isLeaf: false,
+          pillar,
+          planned: placed.node.P,
+          realized: placed.node.R,
+          childIds: wealthRows[pillar].map((row) => row.id),
+          isContainer: false,
+        };
+        setPath([syntheticNode]);
+        setOverflowExpanded(null);
+        return;
+      }
        if (!placed.node.hasChildren) {
-          if (placed.node.pinnedSlot === 'savings' || placed.node.pinnedSlot === 'investment') {
-            const rows = wealthRows[placed.node.pinnedSlot];
-            // Pinned node names carry the raw i18n key (the bubble label
-            // translates `finance.*` names itself); the popup does not.
-            const displayName = placed.node.name.startsWith('finance.')
-              ? t(placed.node.name as never)
-              : placed.node.name;
-            setPopup({ categoryId: placed.node.id, categoryName: displayName, color: placed.node.color, realized: placed.node.R, planned: placed.node.P, aggregate: true, pillar: placed.node.pinnedSlot, targetTransactionIds: [...new Set(rows.flatMap((row) => row.transactionIds))] });
-            return;
-          }
+         const wealthPillar: 'savings' | 'investment' | undefined = path[0]?.categoryId === '__pinned_savings__'
+           ? 'savings'
+           : path[0]?.categoryId === '__pinned_investment__'
+             ? 'investment'
+             : undefined;
+         if (wealthPillar) {
+           const row = wealthRows[wealthPillar].find((candidate) => candidate.id === placed.node.id);
+           if (row) {
+             setPopup({ categoryId: row.targetId ?? row.id, categoryName: row.name, color: placed.node.color, realized: row.realized, planned: row.planned, aggregate: true, pillar: wealthPillar, targetTransactionIds: row.transactionIds });
+             return;
+           }
+         }
         // Leaf: open the popup for this single category. The
         // popup filters by the LIST's pillar (the level's
         // context) — not the peer's classified pillar. At the

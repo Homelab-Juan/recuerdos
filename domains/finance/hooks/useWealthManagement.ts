@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useCurrentUserId } from '@/lib/auth'
 import { goalRepository, wealthRepository, transactionRepository } from '@/lib/repositories'
+import { planMonthlyContribution } from '@/lib/repositories/finance/budgetEngine'
 import { useWriteCount } from '@/lib/repositories/writeCounter'
 import type { FinanceGoal } from '@/lib/types/finance'
 import type { InvestmentAsset, InvestmentAssetType, InvestmentGroup } from '@/lib/types/wealth'
 import type { InvestmentAssetId, InvestmentGroupId } from '@/lib/types/branded'
 
-export type GoalProgress = { goal: FinanceGoal; current: number; remaining: number; percent: number }
+export type GoalProgress = {
+  goal: FinanceGoal
+  current: number
+  remaining: number
+  percent: number
+  plannedMonthly: number
+  monthsLeft: number
+}
 
 export function useWealthManagement() {
   const userId = useCurrentUserId()
@@ -33,7 +41,15 @@ export function useWealthManagement() {
     const progress = new Map(progressRows.map((row) => [row.goalId, row.currentValue]))
     setGoals(goalRows.map((goal) => {
       const current = progress.get(String(goal.id)) ?? 0
-      return { goal, current, remaining: Math.max(0, goal.targetAmount - current), percent: goal.targetAmount > 0 ? current / goal.targetAmount * 100 : 0 }
+      const computation = planMonthlyContribution(goal, current, new Date())
+      return {
+        goal,
+        current,
+        remaining: Math.max(0, goal.targetAmount - current),
+        percent: goal.targetAmount > 0 ? current / goal.targetAmount * 100 : 0,
+        plannedMonthly: computation.plannedMonthly,
+        monthsLeft: computation.monthsLeft,
+      }
     }))
     setAssets(assetRows); setGroups(groupRows); setIsLoading(false)
     setAssetContributions(contributions)
