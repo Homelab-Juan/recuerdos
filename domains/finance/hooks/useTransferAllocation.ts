@@ -74,7 +74,11 @@ export function useTransferAllocation(pillar: WealthPillar | undefined, transact
   }, [pillar, userId, writeCount])
 
   const [fixedRemaining, setFixedRemaining] = useState(0)
-  const priorityConfig = useWealthAllocationPriority(pillar ?? 'savings', goals.map((goal) => goal.id))
+  // Reference-stable goal id list so useWealthAllocationPriority's
+  // `selected` memo doesn't recompute on every render (which made the
+  // selector's emit effect loop with "Maximum update depth exceeded").
+  const goalIdList = useMemo(() => goals.map((goal) => goal.id), [goals])
+  const priorityConfig = useWealthAllocationPriority(pillar ?? 'savings', goalIdList)
 
   const automaticLines = useMemo(() => {
     if (!pillar) return []
@@ -93,7 +97,10 @@ export function useTransferAllocation(pillar: WealthPillar | undefined, transact
     } else if (!hasManualOverride) {
       setLines(automaticLines)
     }
-  }, [assets, automaticLines, goals, hasManualOverride, initialLines, initialLinesKey, pillar])
+    // Depend on the stringified signature, not the `initialLines` array
+    // reference (a fresh array on every parent render would re-run this
+    // effect and re-seed `lines`, feeding the emitter back into the form).
+  }, [assets, automaticLines, goals, hasManualOverride, initialLinesKey, pillar])
 
   const setAmount = useCallback((index: number, amount: number) => {
     setHasManualOverride(true)

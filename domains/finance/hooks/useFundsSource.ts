@@ -62,7 +62,11 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
     return () => { cancelled = true }
   }, [pillar, userId, writeCount])
 
-  const priorityConfig = useWealthAllocationPriority(pillar, goals.map((goal) => goal.id))
+  // The goal id list must be reference-stable across renders, otherwise
+  // useWealthAllocationPriority's `selected` memo recomputes on every
+  // render and the selector's emit effect loops (Maximum update depth).
+  const goalIdList = useMemo(() => goals.map((goal) => goal.id), [goals])
+  const priorityConfig = useWealthAllocationPriority(pillar, goalIdList)
   const goalLimits = useMemo(() => Object.fromEntries(goals.map((goal) => [goal.id, goal.available])), [goals])
 
   const goalLines = useMemo<FundSourceLine[]>(() => {
@@ -79,8 +83,15 @@ export function useFundsSource(pillar: WealthPillar, transactionAmount: number, 
     }))
   }, [amountsByGoal, goals, pillar, priorityConfig.selectedGoalIds])
 
-  const freeAmount = -(Math.max(0, Math.abs(transactionAmount) - withdrawalTotal(goalLines)))
-  const free: FundSourceLine = { pillar, purpose: 'free', amount: freeAmount, order: goalLines.length, label: t('finance.funds_source_general') }
+  // The flyweight `free` line must keep a stable reference so the selector's
+  // emit effect doesn't fire on every render.
+  const free = useMemo<FundSourceLine>(() => ({
+    pillar,
+    purpose: 'free',
+    amount: -(Math.max(0, Math.abs(transactionAmount) - withdrawalTotal(goalLines))),
+    order: goalLines.length,
+    label: t('finance.funds_source_general'),
+  }), [goalLines, pillar, transactionAmount])
 
   const setAmount = useCallback((index: number, amount: number) => {
     const goal = goalLines[index]
