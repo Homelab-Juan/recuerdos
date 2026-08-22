@@ -1,7 +1,7 @@
 # Task 13 — Export UI: cycleId paste-in filter
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — cycleId Input wired into exportLogs + i18n keys + source-contract test
 
 ## Goal
 

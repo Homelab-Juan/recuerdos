@@ -1076,6 +1076,8 @@ const en = {
     sync_logs_recent_title: "Recent cycles",
     sync_logs_empty: "No cycles recorded yet.",
     sync_logs_filter_errors_only: "Errors only",
+    sync_logs_filter_cycle_id_label: "Filter by cycle",
+    sync_logs_filter_cycle_id_placeholder: "Paste a cycle ID",
     sync_logs_last_24h: "24h",
     sync_logs_last_7d: "7d",
     sync_logs_all: "All",

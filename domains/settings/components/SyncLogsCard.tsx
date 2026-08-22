@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { t } from '@/i18n'
 import { listRecentSyncCycles, type RecentCycle } from '@/lib/sync/exportLogs'
-import { Body, Button, Caption, Chip } from '@/shared/ui/components'
+import { Body, Button, Caption, Chip, Input } from '@/shared/ui/components'
 import { Stack } from '@/shared/ui/layout'
 import { useTheme } from '@/shared/ui/theme'
 import { useSyncLogsExport } from '../hooks/useSyncLogsExport'
@@ -32,6 +32,7 @@ export function SyncLogsCard() {
   const [cycles, setCycles] = useState<RecentCycle[]>([])
   const [errorsOnly, setErrorsOnly] = useState(false)
   const [range, setRange] = useState<RangeFilter>('24h')
+  const [cycleId, setCycleId] = useState('')
 
   const loadCycles = useCallback(async () => {
     const data = await listRecentSyncCycles()
@@ -67,6 +68,15 @@ export function SyncLogsCard() {
           </Chip>
         ))}
       </View>
+
+      <Input
+        label={t('settings.sync_logs_filter_cycle_id_label')}
+        placeholder={t('settings.sync_logs_filter_cycle_id_placeholder')}
+        value={cycleId}
+        onChangeText={setCycleId}
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
 
       <Body>{t('settings.sync_logs_recent_title')}</Body>
       {cycles.length === 0 ? (
@@ -112,6 +122,7 @@ export function SyncLogsCard() {
           void exportLogs({
             sinceHours: RANGE_HOURS[range],
             errorsOnly,
+            cycleId: cycleId.trim() || undefined,
           })
         }
       />
