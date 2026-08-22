@@ -3,6 +3,7 @@ import { api } from '@/convex/_generated/api'
 import type { SyncProvider, SyncChange, SyncResult, PullResult } from '../SyncProvider'
 import { payloadCrypto } from '../crypto'
 import { loadEncryptionKey } from '../keyStore'
+import { logSyncEvent } from '../logger'
 
 /**
  * Returns true when `s` looks like an AES-256-GCM envelope
@@ -15,6 +16,11 @@ function isEnvelope(s: string): boolean {
   // All three parts must decode as base64. Quick check: the chars are
   // in the base64 alphabet (including padding).
   return parts.every((p) => /^[A-Za-z0-9+/=]+$/.test(p))
+}
+
+// Truncate ids to a short prefix so logs stay compact and never leak full ids.
+function shortId(id: string): string {
+  return id.length <= 8 ? id : id.slice(0, 8)
 }
 
 export class ConvexSyncProvider implements SyncProvider {
@@ -30,14 +36,26 @@ export class ConvexSyncProvider implements SyncProvider {
       if (typeof raw === 'string') {
         if (isEnvelope(raw)) {
           if (!keyB64) {
-            console.warn('[sync] push: ciphertext but no key; skipping row', { tableName: change.tableName, recordId: change.recordId })
+            logSyncEvent({
+              level: 'warn',
+              event: 'ciphertext_no_key',
+              tableName: change.tableName,
+              recordId: shortId(change.recordId),
+              data: { phase: 'push' },
+            })
             return { ...change, payload: {} }
           }
           try {
             const plaintext = await payloadCrypto.decrypt(keyB64, raw)
             return { ...change, payload: JSON.parse(plaintext) }
           } catch (err) {
-            console.warn('[sync] push: decrypt failed; skipping row', { tableName: change.tableName, recordId: change.recordId, err: String(err) })
+            logSyncEvent({
+              level: 'warn',
+              event: 'payload_decrypt_failed',
+              tableName: change.tableName,
+              recordId: shortId(change.recordId),
+              data: { phase: 'push', err: String(err) },
+            })
             return { ...change, payload: {} }
           }
         }
@@ -45,7 +63,13 @@ export class ConvexSyncProvider implements SyncProvider {
         try {
           return { ...change, payload: JSON.parse(raw) }
         } catch {
-          console.warn('[sync] push: JSON parse failed; sending as plain string', { tableName: change.tableName, recordId: change.recordId })
+          logSyncEvent({
+            level: 'warn',
+            event: 'payload_shape_unexpected',
+            tableName: change.tableName,
+            recordId: shortId(change.recordId),
+            data: { phase: 'push' },
+          })
           return change
         }
       }
@@ -91,10 +115,13 @@ export class ConvexSyncProvider implements SyncProvider {
           if (r.serverTimestamp < minSkippedTimestamp) {
             minSkippedTimestamp = r.serverTimestamp
           }
-          console.warn(
-            '[sync] pull: ciphertext row received but no key loaded; skipping',
-            { tableName: r.tableName, recordId: r.convexId },
-          )
+          logSyncEvent({
+            level: 'warn',
+            event: 'ciphertext_no_key',
+            tableName: r.tableName,
+            recordId: shortId(r.convexId),
+            data: { phase: 'pull' },
+          })
           continue
         }
         try {
@@ -105,20 +132,26 @@ export class ConvexSyncProvider implements SyncProvider {
           if (r.serverTimestamp < minSkippedTimestamp) {
             minSkippedTimestamp = r.serverTimestamp
           }
-          console.warn(
-            '[sync] pull: decrypt failed; skipping row',
-            { tableName: r.tableName, recordId: r.convexId, err: String(err) },
-          )
+          logSyncEvent({
+            level: 'warn',
+            event: 'payload_decrypt_failed',
+            tableName: r.tableName,
+            recordId: shortId(r.convexId),
+            data: { phase: 'pull', err: String(err) },
+          })
           continue
         }
       } else if (typeof raw === 'object' && raw !== null) {
         // Legacy plaintext payload from pre-Phase-3 cloud data.
         payload = raw as Record<string, unknown>
       } else {
-        console.warn(
-          '[sync] pull: unexpected payload shape; skipping',
-          { tableName: r.tableName, recordId: r.convexId },
-        )
+        logSyncEvent({
+          level: 'warn',
+          event: 'payload_shape_unexpected',
+          tableName: r.tableName,
+          recordId: shortId(r.convexId),
+          data: { phase: 'pull' },
+        })
         continue
       }
 
@@ -167,11 +200,13 @@ export class ConvexSyncProvider implements SyncProvider {
       const result = watcher.localQueryResult()
       const snapshot = buildSnapshot(result)
       const changed = snapshot !== lastSnapshot
-      console.log('[sync-debug] watermark onUpdate fired', {
-        snapshot,
-        lastSnapshot,
-        changed,
-        connected: convexClient.connectionState().isWebSocketConnected,
+      logSyncEvent({
+        level: 'debug',
+        event: 'watermark_received',
+        data: {
+          changed,
+          wsConnected: convexClient.connectionState().isWebSocketConnected,
+        },
       })
       if (changed && convexClient.connectionState().isWebSocketConnected) {
         lastSnapshot = snapshot

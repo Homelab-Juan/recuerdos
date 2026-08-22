@@ -13,7 +13,7 @@ The entry point for a fresh implementing session is [`NEXT_TASK.md`](NEXT_TASK.m
 | 04 | `04-cycle-context-wrapper.md` | 1 | 03 | DONE | DONE — sync/push/pullAll wrapped, triggers threaded, cycle_skip events, error-propagation test |
 | 05 | `05-push-path-logging.md` | 1 | 04 | DONE | DONE — push events via logSyncEvent, push console.logs removed |
 | 06 | `06-pull-path-logging.md` | 2 | 04 | DONE | DONE — pull/apply events via logSyncEvent, clock offset persisted, pull console.logs removed |
-| 07 | `07-provider-internals-logging.md` | 3 | 03, 04 | TODO | — |
+| 07 | `07-provider-internals-logging.md` | 3 | 03, 04 | DONE | DONE — push/pull/subscribe console.logs replaced with logSyncEvent, no new tsc/test/lint failures |
 | 08 | `08-export-backend.md` | 3 | 01, 03 | TODO | — |
 | 09 | `09-export-share-hook.md` | 3 | 08 | TODO | — |
 | 10 | `10-export-ui.md` | 3 | 09 | TODO | — |

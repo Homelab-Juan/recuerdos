@@ -1,7 +1,7 @@
 # Task 07 — Provider-internals logging (ConvexSyncProvider)
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — push/pull/subscribe console.logs replaced with logSyncEvent, no new tsc/test/lint failures
 
 ## Goal
 
