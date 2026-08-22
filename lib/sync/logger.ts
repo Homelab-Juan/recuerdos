@@ -183,7 +183,16 @@ export async function runSyncCycle<T>(
   trigger: SyncTrigger,
   fn: () => Promise<T>,
 ): Promise<T> {
-  if (currentCycleId) return await fn()
+  if (currentCycleId) {
+    if (__DEV__) {
+      try {
+        console.warn('[sync-log] nested sync cycle attempt — reusing cycle', currentCycleId)
+      } catch {
+        // Console mirror is best-effort; never throw.
+      }
+    }
+    return await fn()
+  }
 
   currentCycleId = generateId()
   resetCycleStats()

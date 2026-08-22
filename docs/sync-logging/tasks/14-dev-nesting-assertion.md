@@ -1,7 +1,7 @@
 # Task 14 — Dev-mode nesting assertion in `runSyncCycle`
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — dev-only console.warn on nested cycle in runSyncCycle + 3 extended tests; tsc/lint/test match baseline
 
 ## Goal
 

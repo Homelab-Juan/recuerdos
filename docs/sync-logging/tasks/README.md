@@ -21,7 +21,7 @@ The entry point for a fresh implementing session is [`NEXT_TASK.md`](NEXT_TASK.m
 | 11 | `11-cycle-complete-counts.md` | follow-up | 01-10 (DONE) | DONE | DONE — cycle_complete carries pushed/pulled/rejectedCount via addCycleStat |
 | 12 | `12-provider-crypto-event-cap.md` | follow-up | 01-10 (DONE) | DONE | DONE — cap provider crypto warn events at 50 + aggregate (report Issue #2) |
 | 13 | `13-export-cycleid-filter.md` | follow-up | 01-10 (DONE) | DONE | DONE — cycleId Input wired into exportLogs + i18n + test |
-| 14 | `14-dev-nesting-assertion.md` | follow-up | 01-10 (DONE) | TODO | dev-mode warn on nested sync cycles (report Issue #4) |
+| 14 | `14-dev-nesting-assertion.md` | follow-up | 01-10 (DONE) | DONE | DONE — dev-only console.warn on nested cycle in runSyncCycle + 3 extended tests; tsc/lint/test match baseline |
 
 ## Notes
 

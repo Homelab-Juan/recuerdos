@@ -232,6 +232,8 @@ describe('logger', () => {
       captured.push(row)
     })
 
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
     let innerSeen = ''
     await runSyncCycle('interval', async () => {
       await runSyncCycle('enqueue', async () => {
@@ -246,6 +248,59 @@ describe('logger', () => {
     const outer = starts[0]
     expect(innerSeen).toBe(outer.cycleId)
     expect(getCycleId()).toBeNull()
+
+    // Dev-only nested-cycle warn fired with the outer cycle id.
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('nested sync cycle attempt'),
+      outer.cycleId,
+    )
+    warnSpy.mockRestore()
+  })
+
+  it('runSyncCycle suppresses the nested-cycle warn when __DEV__ is false', async () => {
+    const prevDev = (global as any).__DEV__
+    ;(global as any).__DEV__ = false
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      let outerSeen = ''
+      let innerSeen = ''
+      await runSyncCycle('manual', async () => {
+        outerSeen = getCycleId() ?? ''
+        await runSyncCycle('enqueue', async () => {
+          innerSeen = getCycleId() ?? ''
+        })
+      })
+      await flush()
+      expect(innerSeen).toBe(outerSeen)
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      ;(global as any).__DEV__ = prevDev
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('runSyncCycle never throws when the nested-cycle warn itself throws', async () => {
+    const prevDev = (global as any).__DEV__
+    ;(global as any).__DEV__ = true
+    const warnSpy = vi
+      .spyOn(console, 'warn')
+      .mockImplementation(() => {
+        throw new Error('console unavailable')
+      })
+    try {
+      let innerSeen = ''
+      await expect(
+        runSyncCycle('manual', async () => {
+          await runSyncCycle('enqueue', async () => {
+            innerSeen = getCycleId() ?? ''
+          })
+        }),
+      ).resolves.toBeUndefined()
+      expect(innerSeen).not.toBe('')
+    } finally {
+      ;(global as any).__DEV__ = prevDev
+      warnSpy.mockRestore()
+    }
   })
 
   it('drops debug entries by default and emits them when the MMKV toggle is on', async () => {
