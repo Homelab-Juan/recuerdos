@@ -249,6 +249,23 @@ export async function initializeDatabase(): Promise<void> {
 )`)
   sqlite.execSync(`CREATE INDEX IF NOT EXISTS "sync_id_map_table_client_idx" ON "sync_id_map" ("table_name","client_uuid")`)
 
+  sqlite.execSync(`CREATE TABLE IF NOT EXISTS "sync_logs" (
+	"id" text PRIMARY KEY NOT NULL,
+	"cycle_id" text NOT NULL,
+	"ts" integer NOT NULL,
+	"level" text NOT NULL,
+	"event" text NOT NULL,
+	"trigger" text,
+	"table_name" text,
+	"record_id" text,
+	"data" text,
+	"client_id" text NOT NULL,
+	"app_version" text
+)`)
+  sqlite.execSync(`CREATE INDEX IF NOT EXISTS "sync_logs_ts_idx" ON "sync_logs" ("ts")`)
+  sqlite.execSync(`CREATE INDEX IF NOT EXISTS "sync_logs_cycle_id_idx" ON "sync_logs" ("cycle_id")`)
+  sqlite.execSync(`CREATE INDEX IF NOT EXISTS "sync_logs_level_ts_idx" ON "sync_logs" ("level","ts")`)
+
   sqlite.execSync(`CREATE TABLE IF NOT EXISTS "sync_queue" (
 	"id" text PRIMARY KEY NOT NULL,
 	"client_id" text NOT NULL,

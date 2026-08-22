@@ -20,6 +20,28 @@ export const syncMeta = sqliteTable("sync_meta", {
   value: text("value").notNull(),
 });
 
+export const syncLogs = sqliteTable(
+  "sync_logs",
+  {
+    id: text("id").primaryKey(),
+    cycleId: text("cycle_id").notNull(),
+    ts: integer("ts").notNull(),
+    level: text("level").notNull(),
+    event: text("event").notNull(),
+    trigger: text("trigger"),
+    tableName: text("table_name"),
+    recordId: text("record_id"),
+    data: text("data"),
+    clientId: text("client_id").notNull(),
+    appVersion: text("app_version"),
+  },
+  (table) => ({
+    byTs: index("sync_logs_ts_idx").on(table.ts),
+    byCycleId: index("sync_logs_cycle_id_idx").on(table.cycleId),
+    byLevelTs: index("sync_logs_level_ts_idx").on(table.level, table.ts),
+  }),
+);
+
 // Persistent client-UUID → Convex `_id` mapping (Strategy 16-A). Written by
 // the SyncEngine push write-back for every accepted insert — all tables,
 // text-PK and convexId-keyed alike — so a child row enqueued in a later push
