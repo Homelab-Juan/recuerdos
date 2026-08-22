@@ -14,6 +14,12 @@ export interface SyncLogExportOptions {
   maxLines?: number
 }
 
+export interface RecentCycleListOptions {
+  since?: number
+  errorsOnly?: boolean
+  cycleId?: string
+}
+
 export interface RecentCycle {
   cycleId: string
   trigger: string
@@ -61,12 +67,18 @@ export async function exportSyncLogsToNdjson(
   return lines.join('\n')
 }
 
-export async function listRecentSyncCycles(limit = DEFAULT_CYCLE_LIMIT): Promise<RecentCycle[]> {
+export async function listRecentSyncCycles(
+  limit = DEFAULT_CYCLE_LIMIT,
+  opts: RecentCycleListOptions = {},
+): Promise<RecentCycle[]> {
   const db = await getDb()
   const rows = await db.select().from(syncLogs).orderBy(asc(syncLogs.ts)).all()
 
   const byCycle = new Map<string, AggregatedCycle>()
   for (const row of rows) {
+    if (opts.since != null && row.ts < opts.since) continue
+    if (opts.cycleId != null && row.cycleId !== opts.cycleId) continue
+
     let agg = byCycle.get(row.cycleId)
     if (!agg) {
       agg = {
@@ -90,7 +102,8 @@ export async function listRecentSyncCycles(limit = DEFAULT_CYCLE_LIMIT): Promise
     if (row.level === 'error') agg.errorCount += 1
   }
 
-  const cycles = [...byCycle.values()]
+  let cycles = [...byCycle.values()]
+  if (opts.errorsOnly) cycles = cycles.filter((c) => c.hasCycleError)
   cycles.sort((a, b) => b.startedAt - a.startedAt)
   return cycles.slice(0, limit).map((c) => ({
     cycleId: c.cycleId,

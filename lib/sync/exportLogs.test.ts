@@ -301,4 +301,40 @@ describe('listRecentSyncCycles', () => {
     expect(cycles[1].cycleId).toBe('cy-3')
     expect(cycles[0].startedAt).toBe(5000)
   })
+
+  it('filters out cycles older than since', async () => {
+    seedRow({ id: 'old', cycleId: 'cy-old', ts: 1000, event: 'cycle_start', trigger: 'interval' })
+    seedRow({ id: 'new', cycleId: 'cy-new', ts: 5000, event: 'cycle_start', trigger: 'interval' })
+
+    const cycles = await listRecentSyncCycles(undefined, { since: 3000 })
+    expect(cycles).toHaveLength(1)
+    expect(cycles[0].cycleId).toBe('cy-new')
+  })
+
+  it('keeps only cycles with an error outcome when errorsOnly is set', async () => {
+    seedRow({ id: 'ok', cycleId: 'cy-ok', ts: 1000, event: 'cycle_start', trigger: 'manual' })
+    seedRow({ id: 'err', cycleId: 'cy-err', ts: 2000, event: 'cycle_start', trigger: 'manual' })
+    seedRow({
+      id: 'fac',
+      cycleId: 'cy-err',
+      ts: 2500,
+      level: 'error',
+      event: 'cycle_error',
+      data: JSON.stringify({ message: 'boom' }),
+    })
+
+    const cycles = await listRecentSyncCycles(undefined, { errorsOnly: true })
+    expect(cycles).toHaveLength(1)
+    expect(cycles[0].cycleId).toBe('cy-err')
+    expect(cycles[0].outcome).toBe('error')
+  })
+
+  it('filters to a single cycle by cycleId', async () => {
+    seedRow({ id: 'a', cycleId: 'cy-1', ts: 1000, event: 'cycle_start', trigger: 'manual' })
+    seedRow({ id: 'b', cycleId: 'cy-2', ts: 2000, event: 'cycle_start', trigger: 'manual' })
+
+    const cycles = await listRecentSyncCycles(undefined, { cycleId: 'cy-2' })
+    expect(cycles).toHaveLength(1)
+    expect(cycles[0].cycleId).toBe('cy-2')
+  })
 })

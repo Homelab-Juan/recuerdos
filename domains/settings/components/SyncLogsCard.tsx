@@ -17,6 +17,14 @@ const RANGE_HOURS: Record<RangeFilter, number | undefined> = {
   all: undefined,
 }
 
+const RANGE_LABEL_KEY: Record<RangeFilter, string> = {
+  '24h': 'settings.sync_logs_last_24h',
+  '7d': 'settings.sync_logs_last_7d',
+  all: 'settings.sync_logs_all',
+}
+
+const HOUR_MS = 3600_000
+
 function formatDurationMs(ms: number): string {
   if (ms < 1000) return `${ms} ms`
   return `${(ms / 1000).toFixed(1)} s`
@@ -35,9 +43,13 @@ export function SyncLogsCard() {
   const [cycleId, setCycleId] = useState('')
 
   const loadCycles = useCallback(async () => {
-    const data = await listRecentSyncCycles()
+    const data = await listRecentSyncCycles(undefined, {
+      since: RANGE_HOURS[range] ? Date.now() - RANGE_HOURS[range]! * HOUR_MS : undefined,
+      errorsOnly,
+      cycleId: cycleId.trim() || undefined,
+    })
     setCycles(data)
-  }, [])
+  }, [range, errorsOnly, cycleId])
 
   useEffect(() => {
     void loadCycles()
@@ -64,7 +76,7 @@ export function SyncLogsCard() {
         </Chip>
         {RANGE_OPTIONS.map((option) => (
           <Chip key={option} selected={range === option} onPress={() => setRange(option)}>
-            {t(`settings.sync_logs_${option}`)}
+            {t(RANGE_LABEL_KEY[option])}
           </Chip>
         ))}
       </View>

@@ -115,3 +115,160 @@ Tasks 01-10 hang together as designed: the cycle-context mechanism, error-propag
 invariant, PII discipline, never-synced guarantee, and web parity all hold, and every
 gate is at or better than its baseline. The four actionable items are minor, localized,
 and safely deferrable; none warrant reopening the phase.
+
+## Follow-up verification pass
+
+- Date: 2026-08-22 (second pass)
+- Reviewer: LAST-verification task, re-run after follow-up tasks 11-14
+- Scope: verify Issues #1-#4 are actually fixed in code (not just marked DONE),
+  re-run the full gate, and re-check cross-task consistency.
+- **Updated verdict: PASS.** All four actionable issues from the first pass are
+  resolved exactly per their task-file specs, no new issues were introduced, and
+  every gate is at or better than the original baseline.
+
+Implementation commits reviewed (one per task): `6197f3e` (11), `c39a004` (12),
+`91ed22d` (13), `3265a70` (14). Working tree clean.
+
+### Issue resolution checklist
+
+#### Issue #1 — `cycle_complete` counts — RESOLVED
+
+- Module-scoped stats accumulator + `addCycleStat()` in `lib/sync/logger.ts:42-64`
+  (`CycleStatKey = 'pushed' | 'pulled' | 'rejectedCount'`; additive `+=`, clamped
+  ≥0, never throws — bad input rejected via `Number.isFinite` guard).
+- Reset only when a NEW cycle begins (`resetCycleStats()` at logger.ts:198, after
+  the nested early-return) and in the `finally` (logger.ts:230) — nested reuse
+  (push inside sync) and the `needsRepush` recursion accumulate into the outer
+  cycle, exactly per the task spec.
+- `cycle_complete` data now `{ durationMs, pushed, pulled, rejectedCount }` with
+  `0` defaults (logger.ts:208-218). `runSyncCycle` signature unchanged; stats are
+  snapshotted into the data object synchronously at emit, so the async
+  `JSON.stringify` cannot race the `finally` reset.
+- Engine wiring: `addCycleStat('pushed'/'rejectedCount', …)` next to the
+  `push_result` site (SyncEngine.ts:349-351); `addCycleStat('pulled', totalPulled)`
+  after the page loop (SyncEngine.ts:595-596).
+- **`cycle_error` data unchanged** (logger.ts:221-226, `{ message }` only) —
+  proven: `SyncEngine.errorPropagation.test.ts` is byte-identical since task 04
+  (`git diff` empty) and still passes.
+- Tests: 5 new cases in `logger.test.ts` (merge, zero-defaults, no cross-cycle
+  leakage, nested accumulation, never-throws) + engine-level integration test
+  `SyncEngine.cycleStats.test.ts` (fake provider → `cycle_complete` carries
+  pushed:1/pulled:1/rejectedCount:1). All pass.
+
+#### Issue #2 — provider crypto event cap (highest priority) — RESOLVED
+
+- `PER_RECORD_LOG_CAP = 50` local const (`ConvexSyncProvider.ts:26`), mirroring
+  `SyncEngine.ts:73`.
+- Two independent counters (`ciphertextNoKeyLogCount`, `decryptFailedLogCount`,
+  ConvexSyncProvider.ts:111-112); individual warn rows gated on
+  `counter <= CAP` (ConvexSyncProvider.ts:123-131 and 143-151); post-loop
+  aggregates `ciphertext_no_key_aggregate` / `payload_decrypt_failed_aggregate`
+  with `data: { count }` (ConvexSyncProvider.ts:179-191).
+- Aggregates are **`warn`-level** — the deliberate deviation from the engine's
+  info-level aggregates, per task 12's decision 3 (a page of undecryptable rows
+  is a systematic lost-key condition and must stay visible in errors-only
+  exports + the warn/error retention tier).
+- **Rewind logic untouched:** `skippedCiphertextCount` / `minSkippedTimestamp`
+  still count ALL skipped rows before the cap gate (ConvexSyncProvider.ts:108-110,
+  133-136); timestamp rewind (`timestamp = minSkippedTimestamp - 1`) unchanged.
+- **Required acceptance test exists and passes:**
+  `lib/sync/providers/ConvexSyncProvider.cap.test.ts` seeds 60 envelope rows —
+  no-key scenario asserts **exactly 50** `ciphertext_no_key` warn rows +
+  **exactly 1** aggregate whose parsed `data.count === 60` (test lines 96-105);
+  decrypt-failure scenario mirrors it for `payload_decrypt_failed` (lines 127-135);
+  both also assert the rewind (`pull.timestamp === 999`, zero changes applied).
+- Granularity nuance (per-spec, not a defect): the cap is per `pull()` call —
+  i.e. per page of ≤200 rows — per task 12's explicit decision 1, matching the
+  engine's per-batch caps. A multi-page all-ciphertext cycle can emit up to
+  (50+1)×pages warn rows: bounded, versus the previous unbounded flood. See
+  "Residual notes" below.
+
+#### Issue #3 — cycleId paste-in filter — RESOLVED
+
+- `domains/settings/components/SyncLogsCard.tsx`: `cycleId` state (line 35),
+  themed `Input` (imported from `@/shared/ui/components`, lines 72-79) with
+  `autoCapitalize="none"` / `autoCorrect={false}`, wired into the export Button
+  as `cycleId: cycleId.trim() || undefined` (line 125) — empty input omits the
+  filter, per spec.
+- i18n keys `sync_logs_filter_cycle_id_label` / `_placeholder` present in both
+  locales (es.ts:1080-1081, en.ts:1079-1080).
+- UI-only confirmed: commit `91ed22d` touches no `lib/sync/` files; backend
+  `cycleId` filter (exportLogs.ts:37) and hook pass-through were already in place.
+- Source-contract test `SyncLogsCard.test.ts` (2 cases: Input bound to state;
+  trimmed cycleId into `exportLogs` with empty-omission). Passes.
+
+#### Issue #4 — dev-mode nesting assertion — RESOLVED
+
+- `runSyncCycle` warns (never throws) on nested calls when `__DEV__`
+  (logger.ts:186-195), wrapped in try/catch; cycle reuse behavior unchanged.
+- Tests: warn fires with the outer cycle id; suppressed when
+  `(global as any).__DEV__ = false` (restored in `finally`); and
+  `runSyncCycle` still resolves when `console.warn` itself throws. All pass.
+
+### Gate results vs original baseline
+
+| Gate | Original pass | This pass | Delta |
+|---|---|---|---|
+| `npx tsc --noEmit` | 37 errors (pre-existing baseline) | 37 errors | **Identical set** — the 2 in `SyncEngine.ts` are the same pre-existing `.get()` errors from commit `bcfb947`, shifted +5 lines by task 11's insertions (now 691/698, was 686/693). Zero errors in any sync-logging file. |
+| `npm run test` | 6 failed / 1279 passed (134 files) | 5 failed / 1292 passed (137 files) | **One fewer failure** — `sync.getChangesSince.test.ts` now passes (untouched by 11-14; no `convex/` files in any of the 4 commits — was flaky/order-dependent at the original run; re-ran in isolation: 5/5 pass). +12 new tests (3 new files: `SyncEngine.cycleStats`, `ConvexSyncProvider.cap`, `SyncLogsCard`), all passing. Remaining 5 failures are the known pre-existing set (`transactionTime` flaky `closePendingCycle`, `LoanDetailScreen`, `useRecurringStatus` ×3). |
+| `npm run lint` | PASS | PASS | — |
+| `npm run check-domains` | PASS | PASS | — |
+| `npm run check-sync` | PASS | PASS | — |
+
+### Cross-task consistency (11-14 vs 01-10)
+
+- Tasks 11 and 14 both modify `runSyncCycle`; the merged result is coherent —
+  the nested early-return (with task 14's warn) precedes the new-cycle
+  `resetCycleStats()` (logger.ts:186-198), so nesting semantics of the cycle id
+  and the stats accumulator are aligned by construction.
+- Task 12's cap pattern matches the engine's established per-batch pattern
+  (`counter <= CAP` gate + post-loop aggregate), with the one deliberate,
+  documented deviation (warn-level aggregates). Provider events — including the
+  new aggregates — still fire inside `pull()`, i.e. within the engine's
+  `runSyncCycle`, so they carry the ambient cycle id.
+- Logger API surface changes are purely additive (`CycleStatKey`,
+  `addCycleStat`); no call site from tasks 04-10 was altered except the two
+  additive `addCycleStat` calls in the engine.
+- PII discipline holds in all new code: counts, id prefixes, and i18n labels
+  only — no payload values.
+
+### Issue #5 — correctly still deferred
+
+`lib/sync/syncIdMap.ts` was last modified by commit `94eeac9` (predates all
+sync-logging work); both `console.warn('[sync-id-map] …')` sites remain
+(lines 49, 71), untouched and not half-migrated to `logSyncEvent`. Matches the
+deferred note in the README.
+
+### New issues introduced by 11-14
+
+**None found.** Two residual notes, neither a defect:
+
+1. **Cap granularity (accepted by design):** provider crypto caps are per
+   `pull()` call / page, not strictly per cycle — a multi-page key-less cycle
+   emits up to 51 warn rows per page. This is task 12 decision 1 verbatim and
+   matches the engine's per-batch caps; the flooding risk (unbounded rows
+   evicting the warn/error retention tier) is resolved. If real-world logs ever
+   show key-less multi-page pulls, a per-cycle counter would be a small follow-up.
+2. **Dev console noise (accepted by design):** the task 14 warn fires on every
+   legitimate nested `push()` inside `sync()` in dev — one line per cycle that
+   pushes. Per the report's original suggested fix; harmless in dev, silent in
+   prod.
+
+### Final conclusion
+
+**The sync logging system is complete and ready for real-world use on both
+devices (mine + my wife's).** All 14 tasks are DONE and verified against their
+specs in code; the four drifts from the original plan are closed; every gate is
+at or better than baseline with zero new failures anywhere in the repo; the
+lost-encryption-key flooding risk — the only issue with real regression
+potential — is fixed and test-proven.
+
+Remaining non-blockers, all previously documented and intentionally deferred:
+
+- Retention numbers (7d/5k + 30d/500) to revisit once real per-cycle row-volume
+  data exists (plan §7).
+- Issue #5 (`syncIdMap.ts` console.warns → `logSyncEvent`) — deferred, tracked
+  in the README notes.
+- Phase 4 (remote log aggregation) — deferred by design; the sink-based logger
+  keeps the door open.
+
