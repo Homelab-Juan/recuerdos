@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { syncLogs, syncMeta } from '@/lib/db/schema'
 import { getDb } from '@/lib/db/driver'
 import { generateId } from './idGenerator'
-import { getItem, setItem } from '@/lib/mmkv'
+import { getItem, setItem } from '@/lib/kvStore'
 
 export type SyncLogLevel = 'debug' | 'info' | 'warn' | 'error'
 export type SyncTrigger = 'interval' | 'watermark' | 'appstate' | 'manual' | 'enqueue' | 'restore'

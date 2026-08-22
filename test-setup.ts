@@ -23,7 +23,7 @@ vi.mock('expo-constants', () => ({
 // parse under Vite SSR transform; uuid falls back to node's crypto anyway.
 vi.mock('react-native-get-random-values', () => ({ default: {} }));
 
-vi.mock('@/lib/mmkv', () => ({
+vi.mock('@/lib/kvStore', () => ({
   getItem: vi.fn(() => undefined),
   setItem: vi.fn(() => true),
   getStringItem: vi.fn(() => undefined),
