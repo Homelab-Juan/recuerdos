@@ -23,6 +23,9 @@ function shortId(id: string): string {
   return id.length <= 8 ? id : id.slice(0, 8)
 }
 
+// Cap for per-record logging series: at most 50 individual rows, then one aggregate.
+const PER_RECORD_LOG_CAP = 50
+
 export class ConvexSyncProvider implements SyncProvider {
   async push(changes: SyncChange[]): Promise<SyncResult> {
     // The DB stores payload as a JSON string (or encrypted ciphertext envelope).
@@ -105,6 +108,8 @@ export class ConvexSyncProvider implements SyncProvider {
     const changes: SyncChange[] = []
     let skippedCiphertextCount = 0
     let minSkippedTimestamp = Infinity
+    let ciphertextNoKeyLogCount = 0
+    let decryptFailedLogCount = 0
     for (const r of result.results) {
       let payload: Record<string, unknown>
       const raw = r.payload
@@ -115,13 +120,16 @@ export class ConvexSyncProvider implements SyncProvider {
           if (r.serverTimestamp < minSkippedTimestamp) {
             minSkippedTimestamp = r.serverTimestamp
           }
-          logSyncEvent({
-            level: 'warn',
-            event: 'ciphertext_no_key',
-            tableName: r.tableName,
-            recordId: shortId(r.convexId),
-            data: { phase: 'pull' },
-          })
+          ciphertextNoKeyLogCount++
+          if (ciphertextNoKeyLogCount <= PER_RECORD_LOG_CAP) {
+            logSyncEvent({
+              level: 'warn',
+              event: 'ciphertext_no_key',
+              tableName: r.tableName,
+              recordId: shortId(r.convexId),
+              data: { phase: 'pull' },
+            })
+          }
           continue
         }
         try {
@@ -132,13 +140,16 @@ export class ConvexSyncProvider implements SyncProvider {
           if (r.serverTimestamp < minSkippedTimestamp) {
             minSkippedTimestamp = r.serverTimestamp
           }
-          logSyncEvent({
-            level: 'warn',
-            event: 'payload_decrypt_failed',
-            tableName: r.tableName,
-            recordId: shortId(r.convexId),
-            data: { phase: 'pull', err: String(err) },
-          })
+          decryptFailedLogCount++
+          if (decryptFailedLogCount <= PER_RECORD_LOG_CAP) {
+            logSyncEvent({
+              level: 'warn',
+              event: 'payload_decrypt_failed',
+              tableName: r.tableName,
+              recordId: shortId(r.convexId),
+              data: { phase: 'pull', err: String(err) },
+            })
+          }
           continue
         }
       } else if (typeof raw === 'object' && raw !== null) {
@@ -162,6 +173,21 @@ export class ConvexSyncProvider implements SyncProvider {
         payload,
         clientId: '',
         clientTimestamp: r.serverTimestamp,
+      })
+    }
+
+    if (ciphertextNoKeyLogCount > PER_RECORD_LOG_CAP) {
+      logSyncEvent({
+        level: 'warn',
+        event: 'ciphertext_no_key_aggregate',
+        data: { count: ciphertextNoKeyLogCount },
+      })
+    }
+    if (decryptFailedLogCount > PER_RECORD_LOG_CAP) {
+      logSyncEvent({
+        level: 'warn',
+        event: 'payload_decrypt_failed_aggregate',
+        data: { count: decryptFailedLogCount },
       })
     }
 

@@ -1,7 +1,7 @@
 # Task 12 — Cap provider crypto warn events (HIGHEST PRIORITY)
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — per-pull warn cap (≤50 rows + 1 warn aggregate/event) wired in ConvexSyncProvider.pull; ConvexSyncProvider.cap.test.ts 2/2 pass
 
 ## Goal
 
