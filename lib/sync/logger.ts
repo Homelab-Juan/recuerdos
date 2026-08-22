@@ -39,6 +39,31 @@ let currentCycleId: string | null = null
 let cachedClientId: string | null = null
 let sink: ((row: SyncLogRow) => void | Promise<void>) | null = null
 
+export type CycleStatKey = 'pushed' | 'pulled' | 'rejectedCount'
+
+// Per-cycle outcome stats, accumulated by the engine via addCycleStat and
+// merged into cycle_complete by runSyncCycle. Counts only — never payload values.
+const cycleStats: Record<CycleStatKey, number> = {
+  pushed: 0,
+  pulled: 0,
+  rejectedCount: 0,
+}
+
+function resetCycleStats(): void {
+  cycleStats.pushed = 0
+  cycleStats.pulled = 0
+  cycleStats.rejectedCount = 0
+}
+
+export function addCycleStat(key: CycleStatKey, delta: number): void {
+  try {
+    if (typeof delta !== 'number' || !Number.isFinite(delta)) return
+    cycleStats[key] = Math.max(0, cycleStats[key] + delta)
+  } catch {
+    // The stats accumulator must never throw to its callers.
+  }
+}
+
 export function getCycleId(): string | null {
   return currentCycleId
 }
@@ -161,6 +186,7 @@ export async function runSyncCycle<T>(
   if (currentCycleId) return await fn()
 
   currentCycleId = generateId()
+  resetCycleStats()
   const startedAt = Date.now()
   try {
     logSyncEvent({
@@ -174,7 +200,12 @@ export async function runSyncCycle<T>(
       level: 'info',
       event: 'cycle_complete',
       trigger,
-      data: { durationMs: Date.now() - startedAt },
+      data: {
+        durationMs: Date.now() - startedAt,
+        pushed: cycleStats.pushed,
+        pulled: cycleStats.pulled,
+        rejectedCount: cycleStats.rejectedCount,
+      },
     })
     return result
   } catch (err) {
@@ -187,6 +218,7 @@ export async function runSyncCycle<T>(
     throw err
   } finally {
     currentCycleId = null
+    resetCycleStats()
   }
 }
 

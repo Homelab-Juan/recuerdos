@@ -108,6 +108,7 @@ import {
   getServerClockOffsetMs,
   setSyncLogSink,
   setDebugEnabled,
+  addCycleStat,
 } from './logger'
 import { syncLogs, syncMeta } from '@/lib/db/schema'
 
@@ -297,5 +298,99 @@ describe('logger', () => {
       trigger: 'watermark',
       clockOffsetMs: 42,
     })
+  })
+
+  it('merges recorded stats into cycle_complete data', async () => {
+    const captured: SyncLogRow[] = []
+    setSyncLogSink((row) => {
+      captured.push(row)
+    })
+
+    await runSyncCycle('manual', async () => {
+      addCycleStat('pushed', 3)
+      addCycleStat('pulled', 7)
+      addCycleStat('rejectedCount', 1)
+    })
+    await flush()
+
+    const cycleComplete = captured.find((r) => r.event === 'cycle_complete')!
+    expect(JSON.parse(cycleComplete.data!)).toMatchObject({
+      durationMs: expect.any(Number),
+      pushed: 3,
+      pulled: 7,
+      rejectedCount: 1,
+    })
+  })
+
+  it('cycle_complete always includes all count keys defaulting to 0', async () => {
+    const captured: SyncLogRow[] = []
+    setSyncLogSink((row) => {
+      captured.push(row)
+    })
+
+    await runSyncCycle('manual', async () => {})
+    await flush()
+
+    const cycleComplete = captured.find((r) => r.event === 'cycle_complete')!
+    expect(JSON.parse(cycleComplete.data!)).toEqual({
+      durationMs: expect.any(Number),
+      pushed: 0,
+      pulled: 0,
+      rejectedCount: 0,
+    })
+  })
+
+  it('resets stats between consecutive cycles (no leakage)', async () => {
+    const captured: SyncLogRow[] = []
+    setSyncLogSink((row) => {
+      captured.push(row)
+    })
+
+    await runSyncCycle('interval', async () => {
+      addCycleStat('pushed', 5)
+    })
+    await runSyncCycle('manual', async () => {
+      addCycleStat('pulled', 2)
+    })
+    await flush()
+
+    const completes = captured.filter((r) => r.event === 'cycle_complete')
+    expect(completes).toHaveLength(2)
+    expect(JSON.parse(completes[0].data!)).toMatchObject({ pushed: 5, pulled: 0, rejectedCount: 0 })
+    expect(JSON.parse(completes[1].data!)).toMatchObject({ pushed: 0, pulled: 2, rejectedCount: 0 })
+  })
+
+  it('nested runSyncCycle accumulates stats into the outer cycle', async () => {
+    const captured: SyncLogRow[] = []
+    setSyncLogSink((row) => {
+      captured.push(row)
+    })
+
+    await runSyncCycle('manual', async () => {
+      addCycleStat('pushed', 2)
+      await runSyncCycle('enqueue', async () => {
+        addCycleStat('pushed', 3)
+        addCycleStat('rejectedCount', 1)
+      })
+      addCycleStat('pulled', 4)
+    })
+    await flush()
+
+    const starts = captured.filter((r) => r.event === 'cycle_start')
+    expect(starts).toHaveLength(1)
+    const cycleComplete = captured.find((r) => r.event === 'cycle_complete')!
+    expect(JSON.parse(cycleComplete.data!)).toMatchObject({
+      pushed: 5,
+      pulled: 4,
+      rejectedCount: 1,
+    })
+  })
+
+  it('addCycleStat never throws on bad input', () => {
+    expect(() => addCycleStat('pushed', NaN)).not.toThrow()
+    expect(() => addCycleStat('pulled', Infinity)).not.toThrow()
+    expect(() => addCycleStat('rejectedCount', -3)).not.toThrow()
+    expect(() => addCycleStat('pushed', undefined as unknown as number)).not.toThrow()
+    expect(() => addCycleStat('pushed', 'x' as unknown as number)).not.toThrow()
   })
 })

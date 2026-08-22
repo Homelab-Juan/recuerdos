@@ -7,7 +7,7 @@ import { rebuildFinanceAccountBalances, rebuildFinanceMonthlySummaries } from '@
 import { bumpWriteCount } from '@/lib/repositories/writeCounter'
 import type { SyncProvider, SyncChange, SyncResult } from './SyncProvider'
 import type { RestoreStage } from './restoreState'
-import { logSyncEvent, runSyncCycle, type SyncTrigger } from './logger'
+import { logSyncEvent, runSyncCycle, addCycleStat, type SyncTrigger } from './logger'
 
 type Listener = () => void
 
@@ -346,6 +346,9 @@ export class SyncEngine {
       data: { accepted: result.accepted.length, rejected: result.rejected.length },
     })
 
+    addCycleStat('pushed', result.accepted.length)
+    addCycleStat('rejectedCount', result.rejected.length)
+
     const acceptedIds: string[] = []
     const seenRecordIds = new Set<string>()
     let rejectedLogCount = 0
@@ -588,6 +591,8 @@ export class SyncEngine {
       // Yield to UI thread between pages
       if (hasMore) await new Promise((r) => setTimeout(r, 50))
     }
+
+    addCycleStat('pulled', totalPulled)
 
     if (pulledFinanceTransactions) {
       const rebuildDb = await getDb()

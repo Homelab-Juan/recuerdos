@@ -1,7 +1,7 @@
 # Task 11 — `cycle_complete` counts (pushed / pulled / rejectedCount)
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — cycle_complete now carries { durationMs, pushed, pulled, rejectedCount } via module-scoped addCycleStat; tsc/lint clean, no new test failures
 
 ## Goal
 

@@ -18,7 +18,7 @@ The entry point for a fresh implementing session is [`NEXT_TASK.md`](NEXT_TASK.m
 | 09 | `09-export-share-hook.md` | 3 | 08 | DONE | DONE — useSyncLogsExport.ts + expo-sharing dep; tsc no new errors, lint clean, tests match baseline |
 | 10 | `10-export-ui.md` | 3 | 09 | DONE | DONE — SyncLogsCard wired into settings, i18n both locales |
 | — | `LAST-verification.md` | final | all above | DONE | DONE — pass-with-issues, see VERIFICATION_REPORT.md |
-| 11 | `11-cycle-complete-counts.md` | follow-up | 01-10 (DONE) | TODO | add pushed/pulled/rejectedCount to cycle_complete (report Issue #1) |
+| 11 | `11-cycle-complete-counts.md` | follow-up | 01-10 (DONE) | DONE | DONE — cycle_complete carries pushed/pulled/rejectedCount via addCycleStat |
 | 12 | `12-provider-crypto-event-cap.md` | follow-up | 01-10 (DONE) | TODO | HIGHEST PRIORITY — cap provider crypto warn events at 50 + aggregate (report Issue #2) |
 | 13 | `13-export-cycleid-filter.md` | follow-up | 01-10 (DONE) | TODO | cycleId paste-in filter in export UI (report Issue #3) |
 | 14 | `14-dev-nesting-assertion.md` | follow-up | 01-10 (DONE) | TODO | dev-mode warn on nested sync cycles (report Issue #4) |
