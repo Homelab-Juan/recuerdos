@@ -36,7 +36,7 @@ export function useSyncEngine(): { syncStatus: SyncStatus; syncInitError: Error 
         if (state !== 'active') return
         void pruneSyncedQueue().catch(() => {})
         void pruneSyncLogs().catch(() => {})
-        void engine.sync()
+        void engine.sync('appstate')
       })
 
       void pruneSyncedQueue().catch(() => {})

@@ -7,6 +7,7 @@ import { rebuildFinanceAccountBalances, rebuildFinanceMonthlySummaries } from '@
 import { bumpWriteCount } from '@/lib/repositories/writeCounter'
 import type { SyncProvider, SyncChange, SyncResult, PullResult } from './SyncProvider'
 import type { RestoreStage } from './restoreState'
+import { logSyncEvent, runSyncCycle, type SyncTrigger } from './logger'
 
 type Listener = () => void
 
@@ -109,13 +110,12 @@ export class SyncEngine {
     if (this.stopped) return
 
     this.unsubscribe = this.provider.subscribe(() => {
-      console.log('[sync-debug] watermark callback fired — triggering sync')
       if (this.stopped) {
-        console.log('[sync-debug] watermark callback skipped — engine stopped')
+        logSyncEvent({ level: 'info', event: 'cycle_skip', trigger: 'watermark', data: { reason: 'engine stopped' } })
         return
       }
       if (!this.provider.isOnline()) {
-        console.log('[sync-debug] watermark callback skipped — offline')
+        logSyncEvent({ level: 'info', event: 'cycle_skip', trigger: 'watermark', data: { reason: 'offline' } })
         return
       }
       // Debounce slightly: active-budget changes and other rapid mutations
@@ -127,16 +127,21 @@ export class SyncEngine {
       }
       this.watermarkTimeout = setTimeout(() => {
         this.watermarkTimeout = null
-        if (this.stopped) return
+        if (this.stopped) {
+          logSyncEvent({ level: 'info', event: 'cycle_skip', trigger: 'watermark', data: { reason: 'engine stopped' } })
+          return
+        }
         if (this.provider.isOnline()) {
-          this.sync()
+          this.sync('watermark')
+        } else {
+          logSyncEvent({ level: 'info', event: 'cycle_skip', trigger: 'watermark', data: { reason: 'offline' } })
         }
       }, 250)
     })
 
     this.intervalId = setInterval(() => {
       if (this.provider.isOnline()) {
-        this.sync()
+        this.sync('interval')
       }
     }, intervalMs)
   }
@@ -180,27 +185,27 @@ export class SyncEngine {
     for (const cb of this.listeners) cb()
   }
 
-  async sync(): Promise<void> {
+  async sync(trigger: SyncTrigger = 'manual'): Promise<void> {
     if (this.stopped) {
-      console.log('[sync-debug] sync skipped — engine stopped')
+      logSyncEvent({ level: 'info', event: 'cycle_skip', trigger, data: { reason: 'engine stopped' } })
       return
     }
     if (this.isSyncingGetter) {
-      console.log('[sync-debug] sync skipped — already syncing')
+      logSyncEvent({ level: 'info', event: 'cycle_skip', trigger, data: { reason: 'already syncing' } })
       return
     }
     if (!this.provider.isOnline()) {
-      console.log('[sync-debug] sync skipped — offline')
+      logSyncEvent({ level: 'info', event: 'cycle_skip', trigger, data: { reason: 'offline' } })
       return
     }
     this.setSyncing(true)
     try {
-      if (this.stopped) return
-      await this.push()
-      if (this.stopped) return
-      console.log('[sync-debug] sync: starting pull')
-      await this.pull()
-      console.log('[sync-debug] sync: pull done')
+      await runSyncCycle(trigger, async () => {
+        if (this.stopped) return
+        await this.push()
+        if (this.stopped) return
+        await this.pull()
+      })
     } finally {
       this.setSyncing(false)
     }
@@ -232,45 +237,49 @@ export class SyncEngine {
     }
     this.setSyncing(true)
     try {
-      // Reset lastPulledAt so the full sync starts from scratch.
-      const db = await getDb()
-      const existing = await db
-        .select()
-        .from(syncMeta)
-        .where(eq(syncMeta.key, 'lastPulledAt'))
-        .get()
-      if (existing) {
-        await db.update(syncMeta)
-          .set({ value: '0' })
+      await runSyncCycle('restore', async () => {
+        // Reset lastPulledAt so the full sync starts from scratch.
+        const db = await getDb()
+        const existing = await db
+          .select()
+          .from(syncMeta)
           .where(eq(syncMeta.key, 'lastPulledAt'))
-      } else {
-        await db.insert(syncMeta).values({ key: 'lastPulledAt', value: '0' })
-      }
+          .get()
+        if (existing) {
+          await db.update(syncMeta)
+            .set({ value: '0' })
+            .where(eq(syncMeta.key, 'lastPulledAt'))
+        } else {
+          await db.insert(syncMeta).values({ key: 'lastPulledAt', value: '0' })
+        }
 
-      onStage?.('downloading')
-      await this.pull()
+        onStage?.('downloading')
+        await this.pull()
 
-      onStage?.('finalizing')
+        onStage?.('finalizing')
+      })
     } finally {
       this.setSyncing(false)
     }
   }
 
   async push(): Promise<void> {
-    if (this.isPushing) {
-      this.needsRepush = true
-      return
-    }
-    this.isPushing = true
-    this.needsRepush = false
-    try {
-      await this.doPush()
-    } finally {
-      this.isPushing = false
-      if (this.needsRepush) {
-        await this.push()
+    await runSyncCycle('enqueue', async () => {
+      if (this.isPushing) {
+        this.needsRepush = true
+        return
       }
-    }
+      this.isPushing = true
+      this.needsRepush = false
+      try {
+        await this.doPush()
+      } finally {
+        this.isPushing = false
+        if (this.needsRepush) {
+          await this.push()
+        }
+      }
+    })
   }
 
   private async doPush(): Promise<void> {

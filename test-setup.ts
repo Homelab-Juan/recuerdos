@@ -13,6 +13,31 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: vi.fn().mockResolvedValue(undefined),
 }));
 
+// RN-only modules that cannot load in the edge-runtime test env. The sync
+// logger (`lib/sync/logger.ts`) imports these transitively via SyncEngine.
+vi.mock('expo-constants', () => ({
+  default: { expoConfig: { version: '0.0.0' } },
+}));
+
+// idGenerator's `import 'react-native-get-random-values'` polyfill fails to
+// parse under Vite SSR transform; uuid falls back to node's crypto anyway.
+vi.mock('react-native-get-random-values', () => ({ default: {} }));
+
+vi.mock('@/lib/mmkv', () => ({
+  getItem: vi.fn(() => undefined),
+  setItem: vi.fn(() => true),
+  getStringItem: vi.fn(() => undefined),
+  setStringItem: vi.fn(() => true),
+  removeItem: vi.fn(() => true),
+  clearAll: vi.fn(),
+  clearConvexCache: vi.fn(),
+  secureStorage: {
+    getItem: vi.fn(async () => null),
+    setItem: vi.fn(async () => undefined),
+    removeItem: vi.fn(async () => undefined),
+  },
+}));
+
 vi.mock('expo-clipboard', () => ({
   setStringAsync: vi.fn().mockResolvedValue(undefined),
 }));

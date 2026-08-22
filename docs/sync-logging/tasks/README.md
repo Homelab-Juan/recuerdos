@@ -10,7 +10,7 @@ The entry point for a fresh implementing session is [`NEXT_TASK.md`](NEXT_TASK.m
 | 01 | `01-schema-and-migrations.md` | 0 | — | DONE | DONE — table + DDL in both migration paths |
 | 02 | `02-prune-and-retention.md` | 0 | 01 | DONE | DONE — two-tier prune wired into init + AppState; task files tsc-clean |
 | 03 | `03-logger-module.md` | 0 | 01 | DONE | DONE — logger.ts + tests, lint clean, tsc no new errors |
-| 04 | `04-cycle-context-wrapper.md` | 1 | 03 | TODO | — |
+| 04 | `04-cycle-context-wrapper.md` | 1 | 03 | DONE | DONE — sync/push/pullAll wrapped, triggers threaded, cycle_skip events, error-propagation test |
 | 05 | `05-push-path-logging.md` | 1 | 04 | TODO | — |
 | 06 | `06-pull-path-logging.md` | 2 | 04 | TODO | — |
 | 07 | `07-provider-internals-logging.md` | 3 | 03, 04 | TODO | — |

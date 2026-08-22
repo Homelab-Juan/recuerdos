@@ -1,7 +1,7 @@
 # Task 04 — Wrap sync entry points in `runSyncCycle` (+ lifecycle events)
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — sync/push/pullAll wrapped, triggers threaded, cycle_skip events, error-propagation test added
 
 ## Goal
 
