@@ -17,7 +17,11 @@ The entry point for a fresh implementing session is [`NEXT_TASK.md`](NEXT_TASK.m
 | 08 | `08-export-backend.md` | 3 | 01, 03 | DONE | DONE — exportLogs.ts (NDJSON serializer + recent-cycles) + tests; tsc/lint clean, 7/7 pass |
 | 09 | `09-export-share-hook.md` | 3 | 08 | DONE | DONE — useSyncLogsExport.ts + expo-sharing dep; tsc no new errors, lint clean, tests match baseline |
 | 10 | `10-export-ui.md` | 3 | 09 | DONE | DONE — SyncLogsCard wired into settings, i18n both locales |
-| — | `LAST-verification.md` | final | all above | TODO | run by a strong model, not the small implementer |
+| — | `LAST-verification.md` | final | all above | DONE | DONE — pass-with-issues, see VERIFICATION_REPORT.md |
+| 11 | `11-cycle-complete-counts.md` | follow-up | 01-10 (DONE) | TODO | add pushed/pulled/rejectedCount to cycle_complete (report Issue #1) |
+| 12 | `12-provider-crypto-event-cap.md` | follow-up | 01-10 (DONE) | TODO | HIGHEST PRIORITY — cap provider crypto warn events at 50 + aggregate (report Issue #2) |
+| 13 | `13-export-cycleid-filter.md` | follow-up | 01-10 (DONE) | TODO | cycleId paste-in filter in export UI (report Issue #3) |
+| 14 | `14-dev-nesting-assertion.md` | follow-up | 01-10 (DONE) | TODO | dev-mode warn on nested sync cycles (report Issue #4) |
 
 ## Notes
 
@@ -25,5 +29,18 @@ The entry point for a fresh implementing session is [`NEXT_TASK.md`](NEXT_TASK.m
   independent of each other (each needs 04). Sequential numbering is a suggested order,
   not a hard constraint beyond the Preconditions column.
 - Phase 4 (remote log aggregation) is **deferred** and intentionally has no task files.
+- Tasks 11-14 are follow-ups from the verification pass
+  (`VERIFICATION_REPORT.md`, Issues #1-#4). They are independent of each other;
+  all need only 01-10 DONE. Task 12 is the highest-priority item (see its task
+  file), but `NEXT_TASK.md` still dispatches by lowest number, so 11 is picked
+  up first unless triaged manually.
+- **Deferred (no task file):** `lib/sync/syncIdMap.ts:49,71` still
+  `console.warn('[sync-id-map] …')` instead of `logSyncEvent` — outside the
+  original plan's scope, so intentionally not a task; revisit if those warns
+  ever need to appear in exports.
+- Once tasks 11-14 are all DONE, run a **second LAST-verification pass**: point
+  a fresh strong-model session at `LAST-verification.md` (its process is
+  reusable as-is; it should re-check the report's Issue #1-#4 items and the
+  full gate). Do not create a new verification task file.
 - Keep this table's Status column in sync with each task file's Status field after any
   change (manual, no automation).

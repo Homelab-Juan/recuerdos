@@ -1,7 +1,7 @@
 # LAST-verification — end-to-end review (for a strong/capable model)
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — verdict pass-with-issues; full checklist + gate results in VERIFICATION_REPORT.md (4 minor drifts recorded, none blocking, changes left uncommitted per task rules)
 
 **This task is NOT for the small implementing model.** It is for a strong model with full
 context. Run it once all numbered tasks (01–10) are `DONE`.
