@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { t } from '@/i18n'
 import { listRecentSyncCycles, type RecentCycle } from '@/lib/sync/exportLogs'
 import { Body, Button, Caption, Chip, Input } from '@/shared/ui/components'
@@ -32,6 +32,11 @@ function formatDurationMs(ms: number): string {
 
 function formatCycleTime(ts: number): string {
   return new Date(ts).toLocaleString()
+}
+
+function shortCycleId(id: string): string {
+  const prefix = id.slice(0, 8)
+  return id.length > 8 ? `${prefix}…` : id
 }
 
 export function SyncLogsCard() {
@@ -84,6 +89,7 @@ export function SyncLogsCard() {
       <Input
         label={t('settings.sync_logs_filter_cycle_id_label')}
         placeholder={t('settings.sync_logs_filter_cycle_id_placeholder')}
+        hint={t('settings.sync_logs_filter_cycle_id_hint')}
         value={cycleId}
         onChangeText={setCycleId}
         autoCapitalize="none"
@@ -94,36 +100,44 @@ export function SyncLogsCard() {
       {cycles.length === 0 ? (
         <Caption color="subtext">{t('settings.sync_logs_empty')}</Caption>
       ) : (
-        cycles.map((cycle) => (
-          <View
-            key={cycle.cycleId}
-            style={{
-              borderWidth: 1,
-              borderColor: colors.border,
-              borderRadius: tokens.radius.sm,
-              backgroundColor: colors.cardAlt ?? colors.card,
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              gap: 2,
-            }}
-          >
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-              <Caption style={{ color: colors.text, fontWeight: '600' }}>
-                {cycle.trigger}
+        cycles.map((cycle) => {
+          const selected = cycleId.trim() === cycle.cycleId
+          return (
+            <Pressable
+              key={cycle.cycleId}
+              onPress={() =>
+                setCycleId((prev) => (prev.trim() === cycle.cycleId ? '' : cycle.cycleId))
+              }
+              style={{
+                borderWidth: 1,
+                borderColor: selected ? colors.primary : colors.border,
+                borderRadius: tokens.radius.sm,
+                backgroundColor: selected
+                  ? (colors.actionEdit ?? colors.cardAlt ?? colors.card)
+                  : (colors.cardAlt ?? colors.card),
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                gap: 2,
+              }}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                <Caption style={{ color: colors.text, fontWeight: '600' }}>
+                  {cycle.trigger} · {shortCycleId(cycle.cycleId)}
+                </Caption>
+                <Caption color={cycle.outcome === 'error' ? 'danger' : 'success'}>
+                  {cycle.outcome}
+                </Caption>
+              </View>
+              <Caption color="subtext">
+                {formatCycleTime(cycle.startedAt)}
+                {cycle.durationMs != null ? ` · ${formatDurationMs(cycle.durationMs)}` : ''}
+                {cycle.errorCount > 0
+                  ? ` · ${t('settings.sync_logs_error_count', { count: cycle.errorCount })}`
+                  : ''}
               </Caption>
-              <Caption color={cycle.outcome === 'error' ? 'danger' : 'success'}>
-                {cycle.outcome}
-              </Caption>
-            </View>
-            <Caption color="subtext">
-              {formatCycleTime(cycle.startedAt)}
-              {cycle.durationMs != null ? ` · ${formatDurationMs(cycle.durationMs)}` : ''}
-              {cycle.errorCount > 0
-                ? ` · ${t('settings.sync_logs_error_count', { count: cycle.errorCount })}`
-                : ''}
-            </Caption>
-          </View>
-        ))
+            </Pressable>
+          )
+        })
       )}
 
       <Button

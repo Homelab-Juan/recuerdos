@@ -254,6 +254,24 @@ deferred note in the README.
    pushes. Per the report's original suggested fix; harmless in dev, silent in
    prod.
 
+### Concurrent work beyond tasks 11-14 (observed during this pass)
+
+While this verification was running, additional changes appeared in the working
+tree and were then committed — the recent-cycles list was extended to respect
+the export filters: `listRecentSyncCycles` gained a second `opts` parameter
+(`since`/`errorsOnly`/`cycleId`, `lib/sync/exportLogs.ts`) with 3 new tests, and
+`SyncLogsCard.tsx` re-loads cycles when filters change (commit `757289a`, on top
+of HEAD `3265a70`). This goes beyond task 13's explicit scope ("recent-cycles
+list is not filtered — out of scope"), so it is new feature work, not a fix.
+Spot-checked in this pass: affected tests pass (12/12) and tsc stays at baseline;
+no bugs found. A further uncommitted round (tap-a-cycle-to-fill-the-input +
+hint i18n keys, both locales) was in flight at report time and also passed its
+tests; it should get its own review/commit. A stray export artifact
+(`sync-logs-336c6ef5-*.ndjson`, repo root) appeared and was removed during the
+session — consider adding `sync-logs-*.ndjson` to `.gitignore`. **The verdict
+above covers the committed task state (tasks 01-14); `757289a` and the in-flight
+follow-up are out of scope for this pass.**
+
 ### Final conclusion
 
 **The sync logging system is complete and ready for real-world use on both
