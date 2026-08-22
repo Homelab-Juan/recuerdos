@@ -16,7 +16,7 @@ The entry point for a fresh implementing session is [`NEXT_TASK.md`](NEXT_TASK.m
 | 07 | `07-provider-internals-logging.md` | 3 | 03, 04 | DONE | DONE — push/pull/subscribe console.logs replaced with logSyncEvent, no new tsc/test/lint failures |
 | 08 | `08-export-backend.md` | 3 | 01, 03 | DONE | DONE — exportLogs.ts (NDJSON serializer + recent-cycles) + tests; tsc/lint clean, 7/7 pass |
 | 09 | `09-export-share-hook.md` | 3 | 08 | DONE | DONE — useSyncLogsExport.ts + expo-sharing dep; tsc no new errors, lint clean, tests match baseline |
-| 10 | `10-export-ui.md` | 3 | 09 | TODO | — |
+| 10 | `10-export-ui.md` | 3 | 09 | DONE | DONE — SyncLogsCard wired into settings, i18n both locales |
 | — | `LAST-verification.md` | final | all above | TODO | run by a strong model, not the small implementer |
 
 ## Notes

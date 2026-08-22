@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useState } from 'react'
+import { View } from 'react-native'
+import { t } from '@/i18n'
+import { listRecentSyncCycles, type RecentCycle } from '@/lib/sync/exportLogs'
+import { Body, Button, Caption, Chip } from '@/shared/ui/components'
+import { Stack } from '@/shared/ui/layout'
+import { useTheme } from '@/shared/ui/theme'
+import { useSyncLogsExport } from '../hooks/useSyncLogsExport'
+
+type RangeFilter = '24h' | '7d' | 'all'
+
+const RANGE_OPTIONS: RangeFilter[] = ['24h', '7d', 'all']
+
+const RANGE_HOURS: Record<RangeFilter, number | undefined> = {
+  '24h': 24,
+  '7d': 168,
+  all: undefined,
+}
+
+function formatDurationMs(ms: number): string {
+  if (ms < 1000) return `${ms} ms`
+  return `${(ms / 1000).toFixed(1)} s`
+}
+
+function formatCycleTime(ts: number): string {
+  return new Date(ts).toLocaleString()
+}
+
+export function SyncLogsCard() {
+  const { colors, tokens } = useTheme()
+  const { status, error, exportLogs } = useSyncLogsExport()
+  const [cycles, setCycles] = useState<RecentCycle[]>([])
+  const [errorsOnly, setErrorsOnly] = useState(false)
+  const [range, setRange] = useState<RangeFilter>('24h')
+
+  const loadCycles = useCallback(async () => {
+    const data = await listRecentSyncCycles()
+    setCycles(data)
+  }, [])
+
+  useEffect(() => {
+    void loadCycles()
+  }, [loadCycles])
+
+  const isExporting = status === 'exporting'
+  const label = isExporting
+    ? t('settings.sync_logs_exporting')
+    : t('settings.sync_logs_export_button')
+
+  let statusMessage: string | null = null
+  if (status === 'shared') statusMessage = t('settings.sync_logs_shared')
+  if (status === 'copied') statusMessage = t('settings.sync_logs_copied')
+  if (status === 'downloaded') statusMessage = t('settings.sync_logs_downloaded')
+  if (status === 'error') statusMessage = error ?? t('settings.sync_logs_error')
+
+  return (
+    <Stack space={12}>
+      <Caption color="subtext">{t('settings.sync_logs_description')}</Caption>
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Chip selected={errorsOnly} onPress={() => setErrorsOnly((v) => !v)}>
+          {t('settings.sync_logs_filter_errors_only')}
+        </Chip>
+        {RANGE_OPTIONS.map((option) => (
+          <Chip key={option} selected={range === option} onPress={() => setRange(option)}>
+            {t(`settings.sync_logs_${option}`)}
+          </Chip>
+        ))}
+      </View>
+
+      <Body>{t('settings.sync_logs_recent_title')}</Body>
+      {cycles.length === 0 ? (
+        <Caption color="subtext">{t('settings.sync_logs_empty')}</Caption>
+      ) : (
+        cycles.map((cycle) => (
+          <View
+            key={cycle.cycleId}
+            style={{
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: tokens.radius.sm,
+              backgroundColor: colors.cardAlt ?? colors.card,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              gap: 2,
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <Caption style={{ color: colors.text, fontWeight: '600' }}>
+                {cycle.trigger}
+              </Caption>
+              <Caption color={cycle.outcome === 'error' ? 'danger' : 'success'}>
+                {cycle.outcome}
+              </Caption>
+            </View>
+            <Caption color="subtext">
+              {formatCycleTime(cycle.startedAt)}
+              {cycle.durationMs != null ? ` · ${formatDurationMs(cycle.durationMs)}` : ''}
+              {cycle.errorCount > 0
+                ? ` · ${t('settings.sync_logs_error_count', { count: cycle.errorCount })}`
+                : ''}
+            </Caption>
+          </View>
+        ))
+      )}
+
+      <Button
+        label={label}
+        variant="edit"
+        disabled={isExporting}
+        onPress={() =>
+          void exportLogs({
+            sinceHours: RANGE_HOURS[range],
+            errorsOnly,
+          })
+        }
+      />
+      {statusMessage && (
+        <Caption
+          color={status === 'error' ? 'danger' : 'success'}
+          style={{ textAlign: 'center' }}
+        >
+          {statusMessage}
+        </Caption>
+      )}
+    </Stack>
+  )
+}

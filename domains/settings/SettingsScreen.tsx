@@ -8,6 +8,7 @@ import { ExportDatabaseCard } from './components/ExportDatabaseCard';
 import { IngestionSecretCard } from './components/IngestionSecretCard';
 import { ModelManagementSection } from './components/ModelManagementSection';
 import { ProfileCard } from './components/ProfileCard';
+import { SyncLogsCard } from './components/SyncLogsCard';
 import { SyncStatusIndicator } from './components/SyncStatusIndicator';
 import { ThemeSelector } from './components/ThemeSelector';
 import { useUserSettings } from './hooks/useUserSettings';
@@ -48,6 +49,11 @@ export function SettingsScreen() {
               <Section title={t('settings.export_db_title')}>
                 <ThemedCard>
                   <ExportDatabaseCard />
+                </ThemedCard>
+              </Section>
+              <Section title={t('settings.sync_logs_title')}>
+                <ThemedCard>
+                  <SyncLogsCard />
                 </ThemedCard>
               </Section>
               <ThemedCard>

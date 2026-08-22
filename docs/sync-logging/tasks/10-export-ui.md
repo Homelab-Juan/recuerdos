@@ -1,7 +1,7 @@
 # Task 10 — Export UI (SyncLogsCard + i18n)
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — SyncLogsCard in settings general tab, i18n keys both locales, tsc no new errors, lint clean, tests match baseline
 
 ## Goal
 
