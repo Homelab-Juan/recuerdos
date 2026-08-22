@@ -1,7 +1,7 @@
 # Task 02 — Prune + retention
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — pruneSyncLogs (two-tier 7d/30d + 5k/500 caps) wired into init + AppState; 6 tests pass. Task files tsc-clean (repo has pre-existing tsc errors elsewhere)
 
 ## Goal
 

@@ -5,7 +5,7 @@ import { ConvexSyncProvider } from './providers/ConvexSyncProvider'
 import { useAuthState } from '@/lib/auth'
 import { ensureEncryptionKeyForUser } from './keyStore'
 import { convexClient } from '@/lib/convex/client'
-import { pruneSyncedQueue } from './prune'
+import { pruneSyncedQueue, pruneSyncLogs } from './prune'
 
 export type SyncStatus = 'ok' | 'error' | 'initializing'
 
@@ -35,10 +35,12 @@ export function useSyncEngine(): { syncStatus: SyncStatus; syncInitError: Error 
       subRef.current = AppState.addEventListener('change', (state) => {
         if (state !== 'active') return
         void pruneSyncedQueue().catch(() => {})
+        void pruneSyncLogs().catch(() => {})
         void engine.sync()
       })
 
       void pruneSyncedQueue().catch(() => {})
+      void pruneSyncLogs().catch(() => {})
     }
 
     void (async () => {

@@ -8,7 +8,7 @@ The entry point for a fresh implementing session is [`NEXT_TASK.md`](NEXT_TASK.m
 | # | File | Phase | Preconditions | Status | Note |
 |---|---|---|---|---|---|
 | 01 | `01-schema-and-migrations.md` | 0 | — | DONE | DONE — table + DDL in both migration paths |
-| 02 | `02-prune-and-retention.md` | 0 | 01 | TODO | — |
+| 02 | `02-prune-and-retention.md` | 0 | 01 | DONE | DONE — two-tier prune wired into init + AppState; task files tsc-clean |
 | 03 | `03-logger-module.md` | 0 | 01 | TODO | — |
 | 04 | `04-cycle-context-wrapper.md` | 1 | 03 | TODO | — |
 | 05 | `05-push-path-logging.md` | 1 | 04 | TODO | — |
