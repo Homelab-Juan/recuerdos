@@ -61,7 +61,8 @@
             "proguardRules": "-keep class com.rnllama.** { *; }\n"
           }
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

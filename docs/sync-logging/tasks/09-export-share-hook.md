@@ -1,7 +1,7 @@
 # Task 09 — Export share hook + `expo-sharing` dependency
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — useSyncLogsExport.ts + expo-sharing dep; tsc no new errors, lint clean, tests match baseline
 
 ## Goal
 
