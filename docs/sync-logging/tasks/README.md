@@ -1,0 +1,29 @@
+# Sync Logging — Task Index
+
+Source of truth for the design: [`../00-plan.md`](../00-plan.md).
+The entry point for a fresh implementing session is [`NEXT_TASK.md`](NEXT_TASK.md).
+
+## Task list
+
+| # | File | Phase | Preconditions | Status | Note |
+|---|---|---|---|---|---|
+| 01 | `01-schema-and-migrations.md` | 0 | — | DONE | DONE — table + DDL in both migration paths |
+| 02 | `02-prune-and-retention.md` | 0 | 01 | TODO | — |
+| 03 | `03-logger-module.md` | 0 | 01 | TODO | — |
+| 04 | `04-cycle-context-wrapper.md` | 1 | 03 | TODO | — |
+| 05 | `05-push-path-logging.md` | 1 | 04 | TODO | — |
+| 06 | `06-pull-path-logging.md` | 2 | 04 | TODO | — |
+| 07 | `07-provider-internals-logging.md` | 3 | 03, 04 | TODO | — |
+| 08 | `08-export-backend.md` | 3 | 01, 03 | TODO | — |
+| 09 | `09-export-share-hook.md` | 3 | 08 | TODO | — |
+| 10 | `10-export-ui.md` | 3 | 09 | TODO | — |
+| — | `LAST-verification.md` | final | all above | TODO | run by a strong model, not the small implementer |
+
+## Notes
+
+- Tasks 02 and 03 are independent of each other (both need only 01); 05/06/07 are
+  independent of each other (each needs 04). Sequential numbering is a suggested order,
+  not a hard constraint beyond the Preconditions column.
+- Phase 4 (remote log aggregation) is **deferred** and intentionally has no task files.
+- Keep this table's Status column in sync with each task file's Status field after any
+  change (manual, no automation).
