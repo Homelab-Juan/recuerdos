@@ -1,13 +1,13 @@
-import { getItem, setItem } from '@/lib/mmkv';
+import { getItem, setItem } from '@/lib/kvStore';
 import { useCallback, useMemo, useState } from 'react';
 
 /**
- * MMKV-backed order for a list of items.
+ * Persisted order for a list of items (backed by `@/lib/kvStore`).
  * Items known in the saved order keep that order.
  * New items (not yet in the saved list) appear **first**,
  * preserving their relative order from the source array.
  */
-export function useMmkvOrder<T>(
+export function usePersistedOrder<T>(
   storageKey: string,
   items: T[],
   getId: (item: T) => string,

@@ -13,9 +13,9 @@ function read(rel: string): string {
 }
 
 describe('financeUnifiedPresupuesto: file-content contracts', () => {
-  it('useBudgetActiveTab defaults to bubbles without MMKV persistence', () => {
+  it('useBudgetActiveTab defaults to bubbles without KV persistence', () => {
     const src = read('domains/finance/hooks/useBudgetActiveTab.ts');
-    // MMKV persistence intentionally removed for swipe-based design
+    // KV persistence intentionally removed for swipe-based design
     expect(src).not.toContain('getItem');
     expect(src).not.toContain('setItem');
     expect(src).toContain("'bubbles'");

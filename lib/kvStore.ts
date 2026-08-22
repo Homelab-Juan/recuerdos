@@ -26,7 +26,7 @@ function ensureMem(): Map<string, string> {
         }
       }
     } catch {
-      console.warn('[mmkv] Could not load state file, starting fresh');
+      console.warn('[kvStore] Could not load state file, starting fresh');
     }
   }
   return _mem;
@@ -43,7 +43,7 @@ function debouncePersist(): void {
       if (_mem) for (const [k, v] of _mem) obj[k] = v;
       file.write(JSON.stringify(obj));
     } catch (e) {
-      console.warn('[mmkv] persist failed', e);
+      console.warn('[kvStore] persist failed', e);
     }
     _saveTimer = null;
   }, 300);
@@ -158,7 +158,7 @@ export const secureStorage = {
       }
       await SecureStore.setItemAsync(key, value);
     } catch (e) {
-      console.warn('[mmkv] secureStorage.setItem failed', { key, error: e });
+      console.warn('[kvStore] secureStorage.setItem failed', { key, error: e });
     }
   },
   removeItem: async (key: string): Promise<void> => {
@@ -169,7 +169,7 @@ export const secureStorage = {
       }
       await SecureStore.deleteItemAsync(key);
     } catch (e) {
-      console.warn('[mmkv] secureStorage.removeItem failed', { key, error: e });
+      console.warn('[kvStore] secureStorage.removeItem failed', { key, error: e });
     }
   },
 };

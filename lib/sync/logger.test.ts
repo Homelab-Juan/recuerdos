@@ -74,14 +74,14 @@ vi.mock('@/lib/sync/idGenerator', () => ({
   generateId: vi.fn(() => nextId()),
 }))
 
-const mmkvState = vi.hoisted(() => ({
+const kvState = vi.hoisted(() => ({
   store: new Map<string, unknown>(),
 }))
 
-vi.mock('@/lib/mmkv', () => ({
-  getItem: vi.fn((key: string) => mmkvState.store.get(key)),
+vi.mock('@/lib/kvStore', () => ({
+  getItem: vi.fn((key: string) => kvState.store.get(key)),
   setItem: vi.fn((key: string, value: unknown) => {
-    mmkvState.store.set(key, value)
+    kvState.store.set(key, value)
     return true
   }),
 }))
@@ -121,7 +121,7 @@ describe('logger', () => {
   beforeEach(() => {
     dbStores.sync_logs.clear()
     dbStores.sync_meta.clear()
-    mmkvState.store.clear()
+    kvState.store.clear()
     idSeq = []
     idCounter = 0
     setSyncLogSink(null)
@@ -303,7 +303,7 @@ describe('logger', () => {
     }
   })
 
-  it('drops debug entries by default and emits them when the MMKV toggle is on', async () => {
+  it('drops debug entries by default and emits them when the debug toggle is on', async () => {
     const captured: SyncLogRow[] = []
     setSyncLogSink((row) => {
       captured.push(row)

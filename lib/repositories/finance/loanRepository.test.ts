@@ -137,7 +137,7 @@ vi.mock('@/lib/repositories/writeCounter', () => ({
   bumpWriteCount: vi.fn(),
 }))
 
-vi.mock('@/lib/mmkv', () => ({
+vi.mock('@/lib/kvStore', () => ({
   setStringItem: vi.fn(),
   getStringItem: vi.fn(() => undefined),
   removeItem: vi.fn(() => true),

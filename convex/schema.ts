@@ -161,7 +161,7 @@ const schema = defineSchema({
   // — a null value means "no active budget", which the engine
   // surfaces as an empty tree + the UI as the empty-state.
   //
-  // Synced across devices (it's in the DB, not in MMKV). One per
+  // Synced across devices (it's in the DB, not in local KV storage). One per
   // user (unique by definition — the `users` table is keyed by
   // user id). Set by `setActiveBudget` in
   // `convex/finance/budgets.ts`.

@@ -1,4 +1,4 @@
-import { getItem, setItem } from '@/lib/mmkv';
+import { getItem, setItem } from '@/lib/kvStore';
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { FinanceScope, FinanceScopeState } from '../types/finance.types';

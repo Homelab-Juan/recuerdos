@@ -1,6 +1,6 @@
 import { Paths, File, Directory, DownloadTask } from 'expo-file-system';
 import type { DownloadPauseState } from 'expo-file-system';
-import { getStringItem, setStringItem, removeItem } from '@/lib/mmkv';
+import { getStringItem, setStringItem, removeItem } from '@/lib/kvStore';
 import { MODEL_CATALOG, QWEN35_2B_MANIFEST } from './catalog';
 import type { ModelFile, ModelManifest } from './types';
 
@@ -55,7 +55,7 @@ export function getActiveManifestId(): string | null {
   return _activeManifestId;
 }
 
-// ── Persisted active-download state (MMKV) ──────────────────────────────────
+// ── Persisted active-download state (kvStore) ────────────────────────────────
 
 export function getActiveDownloadMeta(): ActiveDownloadMeta | null {
   const raw = getStringItem(ACTIVE_DOWNLOAD_KEY);
@@ -71,7 +71,7 @@ export function clearActiveDownloadMeta(): void {
 }
 
 /**
- * Pause the active download and persist the pause state to MMKV.
+ * Pause the active download and persist the pause state to `@/lib/kvStore`.
  * Returns the updated meta, or null if nothing was active.
  */
 export async function pauseActiveDownload(): Promise<ActiveDownloadMeta | null> {

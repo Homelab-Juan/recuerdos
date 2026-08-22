@@ -2,7 +2,7 @@ import { useQuery, type OptionalRestArgsOrSkip } from 'convex/react';
 import { getFunctionName, type FunctionReference } from 'convex/server';
 import { useEffect, useMemo } from 'react';
 
-import { getItem, removeItem, setItem } from '@/lib/mmkv';
+import { getItem, removeItem, setItem } from '@/lib/kvStore';
 
 const CACHE_PREFIX = 'convex-cache';
 const SHORT_TTL_MS = 15 * 60 * 1000;

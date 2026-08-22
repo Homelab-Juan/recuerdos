@@ -15,7 +15,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { CategoriesStoresBar, LoanFormModal, RecurringFormModal, RecurringsScreenFab } from '../components';
 import { useFinancePlanningData, useRecurringForm } from '../hooks';
 import { useLoanForm } from '../hooks/useLoanForm';
-import { useMmkvOrder } from '../hooks/useMmkvOrder';
+import { usePersistedOrder } from '../hooks/usePersistedOrder';
 import { formatFinanceAmount } from '../utils';
 
 type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -391,7 +391,7 @@ export function RecurrentesScreen() {
     [recurringRows, loanRows, currentUserId],
   );
 
-  const { sorted: sortedList, setOrder: setPlanningOrder } = useMmkvOrder(
+  const { sorted: sortedList, setOrder: setPlanningOrder } = usePersistedOrder(
     PLANNING_ORDER_KEY,
     baseList,
     (item) => (item.type === 'loan' ? `loan:${item.loan!.loanId}` : `recurring:${item.recurring!.recurringId}`),

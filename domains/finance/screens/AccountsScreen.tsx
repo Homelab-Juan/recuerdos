@@ -15,7 +15,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { AccountFormModal, AccountScreenFab, ShareAccountModal } from '../components';
 import { useAccountForm, useBillingCycleRepair, useFinanceAccountsData } from '../hooks';
 import type { FinanceAccountType } from '../types/finance.types';
-import { useMmkvOrder } from '../hooks/useMmkvOrder';
+import { usePersistedOrder } from '../hooks/usePersistedOrder';
 import { formatFinanceAmount, formatFinanceSignedAmount } from '../utils';
 
 type DashboardAccountRow = ReturnType<typeof useFinanceAccountsData>['accounts'][number];
@@ -156,7 +156,7 @@ export function AccountsScreen() {
   const accountForm = useAccountForm();
   const dragGuardRef = useRef(false);
 
-  const { sorted: sortedAccounts, setOrder: setAccountOrder } = useMmkvOrder<DashboardAccountRow>(
+  const { sorted: sortedAccounts, setOrder: setAccountOrder } = usePersistedOrder<DashboardAccountRow>(
     ACCOUNT_ORDER_KEY,
     accounts,
     (a) => a.accountId,

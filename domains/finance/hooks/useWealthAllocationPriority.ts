@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useEffect } from 'react'
-import { getItem, setItem } from '@/lib/mmkv'
+import { getItem, setItem } from '@/lib/kvStore'
 import { useCurrentUserId } from '@/lib/auth'
 import { userPreferencesRepository } from '@/lib/repositories'
 import {

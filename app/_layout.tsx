@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { convexClient } from '@/lib/convex/client';
 import { initializeDatabase } from '@/lib/db/migrate';
-import { secureStorage } from '@/lib/mmkv';
+import { secureStorage } from '@/lib/kvStore';
 import { AuthRootProvider } from '@/lib/auth';
 import { useSyncEngine } from '@/lib/sync/useSyncEngine';
 import { ThemeProvider } from '@/shared/ui/theme';

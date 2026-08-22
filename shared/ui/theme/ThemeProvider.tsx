@@ -1,4 +1,4 @@
-import { getStringItem, setStringItem } from '@/lib/mmkv';
+import { getStringItem, setStringItem } from '@/lib/kvStore';
 import { DEFAULT_THEME, themes, type ThemeColors, type ThemeName } from '@/shared/ui/theme/themes';
 import { tokens } from '@/shared/ui/theme/tokens';
 import { VFont } from '@/shared/ui/theme/victorianTokens';

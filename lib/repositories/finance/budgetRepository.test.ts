@@ -57,7 +57,7 @@ vi.mock('@/lib/sync/idGenerator', () => ({
   generateId: vi.fn(() => `new-rule-${++state.genCounter}`),
 }));
 
-vi.mock('@/lib/mmkv', () => ({
+vi.mock('@/lib/kvStore', () => ({
   setStringItem: vi.fn(() => true),
   getStringItem: vi.fn(() => null),
   removeItem: vi.fn(() => true),

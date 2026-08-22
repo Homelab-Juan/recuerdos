@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { getItem, setItem } from '@/lib/mmkv';
+import { getItem, setItem } from '@/lib/kvStore';
 
 export type PresupuestoViewMode = 'bubble' | 'list' | 'table';
 
@@ -14,13 +14,13 @@ function coerceViewMode(value: unknown): PresupuestoViewMode {
 }
 
 /**
- * MMKV-backed view-mode state for the BudgetScreen. Three
+ * Persisted view-mode state for the BudgetScreen (via `@/lib/kvStore`). Three
  * modes:
  *   - `bubble`: the existing bubbles canvas (default).
  *   - `list`:   the existing pillar list view.
  *   - `grid`:   the new year-shaped grid (web and tablet only).
  *
- * The MMKV key was bumped to `v1` so users who previously had
+ * The storage key was bumped to `v1` so users who previously had
  * no view-mode persistence (the old `useState` in
  * BudgetScreen) start fresh with the default.
  */

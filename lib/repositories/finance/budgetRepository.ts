@@ -11,7 +11,7 @@ import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 import { bumpWriteCount } from '@/lib/repositories/writeCounter'
-import { setStringItem, getStringItem, removeItem } from '@/lib/mmkv'
+import { setStringItem, getStringItem, removeItem } from '@/lib/kvStore'
 
 const ACTIVE_BUDGET_KEY = 'activeBudgetId'
 
@@ -157,7 +157,7 @@ async function getActive(userId: string): Promise<Budget | null> {
   // 1. Read from user_preferences (synced table — source of truth)
   let budgetId: string | null = await userPreferencesRepository.get(ACTIVE_BUDGET_KEY, userId)
 
-  // 2. Fallback to mmkv storage (localStorage on web) for backward compat
+  // 2. Fallback to kvStore (localStorage on web) for backward compat
   //    and offline resilience
   if (!budgetId) {
     budgetId = getStringItem(ACTIVE_BUDGET_KEY) ?? null
@@ -197,7 +197,7 @@ async function setActive(userId: string, budgetId: string): Promise<void> {
   // 1. Write to user_preferences (triggers sync queue → Convex → other devices)
   await userPreferencesRepository.set(ACTIVE_BUDGET_KEY, budgetId, userId)
 
-  // 2. Persist to mmkv (localStorage on web) for fast page-refresh recovery
+  // 2. Persist to kvStore (localStorage on web) for fast page-refresh recovery
   setStringItem(ACTIVE_BUDGET_KEY, budgetId)
 
   bumpWriteCount()

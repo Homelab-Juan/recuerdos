@@ -136,7 +136,7 @@ vi.mock('@/lib/sync/queue', () => ({
   enqueueWrite: vi.fn(),
 }))
 
-vi.mock('@/lib/mmkv', () => ({
+vi.mock('@/lib/kvStore', () => ({
   setStringItem: vi.fn(() => true),
   getStringItem: vi.fn(() => null),
   removeItem: vi.fn(() => true),
