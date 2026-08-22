@@ -1079,7 +1079,7 @@ const es = {
     sync_logs_filter_errors_only: "Solo errores",
     sync_logs_filter_cycle_id_label: "Filtrar por ciclo",
     sync_logs_filter_cycle_id_placeholder: "Pega un ID de ciclo",
-    sync_logs_filter_cycle_id_hint: "Toca un ciclo de la lista para rellenar el ID.",
+    sync_logs_filter_cycle_id_hint: "Toca un ciclo para filtrar por él; toca de nuevo para quitar el filtro.",
     sync_logs_last_24h: "24 h",
     sync_logs_last_7d: "7 días",
     sync_logs_all: "Todo",
