@@ -1,7 +1,7 @@
 # Task 06 — Pull-path logging (+ persist clock offset, remove pull console.logs)
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — pull emits pull_page_fetched/pull_empty_page_retry/cursor_advance_skipped; apply emits apply_batch_start/unknown_table/apply_record_error(+50 cap+aggregate); serverClockOffsetMs persisted on non-empty pages; all SyncEngine [sync-debug] logs removed; cursor/pagination/deletedAt tests updated for logger writes; tsc no new errors, tests at baseline, lint clean
 
 ## Goal
 

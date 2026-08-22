@@ -38,9 +38,11 @@ vi.mock('@/lib/db/driver', () => ({
         if (pendingOp === 'insert') {
           const name = state.tableNameByRef.get(pendingTable as object) ?? 'unknown'
           if (name === 'sync_meta') {
-            state.metaRow.key = v.key
-            state.metaRow.value = String(v.value)
-          } else {
+            if (v.key === 'lastPulledAt') {
+              state.metaRow.key = v.key
+              state.metaRow.value = String(v.value)
+            }
+          } else if (name === 'finance_transactions') {
             state.inserts.push({ table: name, data: v })
           }
         }

@@ -6,6 +6,8 @@ import {
   fitnessWorkouts,
   healthEvents,
   healthTrackerItems,
+  syncLogs,
+  syncMeta,
 } from '@/lib/db/schema'
 
 // ─── Hoisted state: capture insert/update (table, data) pairs exactly as
@@ -24,14 +26,20 @@ vi.mock('@/lib/db/driver', () => ({
     const db: any = {
       insert: (ref: object) => ({
         values: (data: Record<string, unknown>) => {
-          state.inserts.push({ table: ref, data })
+          const name = state.tableNameByRef.get(ref as object) ?? 'unknown'
+          if (name !== 'sync_logs' && name !== 'sync_meta') {
+            state.inserts.push({ table: ref, data })
+          }
           return Promise.resolve({ lastInsertRowid: 0, changes: 1 })
         },
       }),
       update: (ref: object) => ({
         set: (setData: Record<string, unknown>) => ({
           where: () => {
-            state.updates.push({ table: ref, set: setData })
+            const name = state.tableNameByRef.get(ref as object) ?? 'unknown'
+            if (name !== 'sync_logs' && name !== 'sync_meta') {
+              state.updates.push({ table: ref, set: setData })
+            }
             return Promise.resolve({ changes: 1 })
           },
         }),
@@ -115,6 +123,8 @@ describe('SyncEngine.applyPulledRecords: pulled deletedAt field (Finding #6)', (
       state.tableNameByRef.set(table, name)
       state.existingRows[name] = undefined
     }
+    state.tableNameByRef.set(syncLogs as object, 'sync_logs')
+    state.tableNameByRef.set(syncMeta as object, 'sync_meta')
   })
 
   it('silently drops deletedAt on insert — no error, no deleted_at column emitted', async () => {

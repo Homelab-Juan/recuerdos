@@ -12,7 +12,7 @@ The entry point for a fresh implementing session is [`NEXT_TASK.md`](NEXT_TASK.m
 | 03 | `03-logger-module.md` | 0 | 01 | DONE | DONE — logger.ts + tests, lint clean, tsc no new errors |
 | 04 | `04-cycle-context-wrapper.md` | 1 | 03 | DONE | DONE — sync/push/pullAll wrapped, triggers threaded, cycle_skip events, error-propagation test |
 | 05 | `05-push-path-logging.md` | 1 | 04 | DONE | DONE — push events via logSyncEvent, push console.logs removed |
-| 06 | `06-pull-path-logging.md` | 2 | 04 | TODO | — |
+| 06 | `06-pull-path-logging.md` | 2 | 04 | DONE | DONE — pull/apply events via logSyncEvent, clock offset persisted, pull console.logs removed |
 | 07 | `07-provider-internals-logging.md` | 3 | 03, 04 | TODO | — |
 | 08 | `08-export-backend.md` | 3 | 01, 03 | TODO | — |
 | 09 | `09-export-share-hook.md` | 3 | 08 | TODO | — |

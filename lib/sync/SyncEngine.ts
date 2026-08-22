@@ -5,7 +5,7 @@ import { TABLE_MAP } from './tableMap'
 import { recordIdMapping } from './syncIdMap'
 import { rebuildFinanceAccountBalances, rebuildFinanceMonthlySummaries } from '@/lib/repositories/finance/triggers'
 import { bumpWriteCount } from '@/lib/repositories/writeCounter'
-import type { SyncProvider, SyncChange, SyncResult, PullResult } from './SyncProvider'
+import type { SyncProvider, SyncChange, SyncResult } from './SyncProvider'
 import type { RestoreStage } from './restoreState'
 import { logSyncEvent, runSyncCycle, type SyncTrigger } from './logger'
 
@@ -75,6 +75,17 @@ const PER_RECORD_LOG_CAP = 50
 // Truncate ids to a short prefix so logs stay compact and never leak full ids.
 function shortId(id: string): string {
   return id.length <= 8 ? id : id.slice(0, 8)
+}
+
+// Reduce an unknown thrown value to a loggable, PII-free string.
+function sanitizeErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message
+  if (typeof err === 'string') return err
+  try {
+    return JSON.stringify(err)
+  } catch {
+    return String(err)
+  }
 }
 
 // Pull cursor overlap: query from up to five minutes before the stored
@@ -469,7 +480,6 @@ export class SyncEngine {
     // cursor. Computed once from the persisted cursor, then used for every
     // page of this pull run. Never subtracted again per page.
     const effectiveSince = Math.max(0, storedSince - PULL_OVERLAP_MS)
-    console.log('[sync-debug] pull: starting', { storedSince, effectiveSince })
 
     let cursor: string | null = null
     let hasMore = true
@@ -477,30 +487,58 @@ export class SyncEngine {
     let pulledFinanceTransactions = false
 
     while (hasMore) {
-      let result: PullResult
-      try {
+      // A write can land after the first read snapshot but before response
+      // handling, making the page appear empty and causing the stored cursor
+      // to skip the write forever. When the provider reports an ordinary
+      // empty page (no decoded changes, timestamp not below the stored
+      // cursor), retry once with the exact same `effectiveSince` and page
+      // cursor so the write gets a chance to appear. Ciphertext rewinds
+      // (timestamp < storedSince) and non-empty pages are never retried.
+      let result = await this.provider.pull(effectiveSince, cursor ?? undefined)
+      if (
+        result.changes.length === 0 &&
+        result.timestamp >= storedSince
+      ) {
+        logSyncEvent({
+          level: 'info',
+          event: 'pull_empty_page_retry',
+          data: { storedSince, timestamp: result.timestamp },
+        })
         result = await this.provider.pull(effectiveSince, cursor ?? undefined)
-        // A write can land after the first read snapshot but before response
-        // handling, making the page appear empty and causing the stored cursor
-        // to skip the write forever. When the provider reports an ordinary
-        // empty page (no decoded changes, timestamp not below the stored
-        // cursor), retry once with the exact same `effectiveSince` and page
-        // cursor so the write gets a chance to appear. Ciphertext rewinds
-        // (timestamp < storedSince) and non-empty pages are never retried.
-        if (
-          result.changes.length === 0 &&
-          result.timestamp >= storedSince
-        ) {
-          result = await this.provider.pull(effectiveSince, cursor ?? undefined)
-        }
-      } catch (e) {
-        console.error('[sync] pull failed:', e)
-        throw e
       }
 
-      console.log('[sync-debug] pull: got page', { changes: result.changes.length, hasMore: result.hasMore, cursor: result.cursor?.slice(0, 20), timestamp: result.timestamp })
+      logSyncEvent({
+        level: 'info',
+        event: 'pull_page_fetched',
+        data: {
+          changes: result.changes.length,
+          hasMore: result.hasMore,
+          cursorPrefix: result.cursor?.slice(0, 20),
+          timestamp: result.timestamp,
+        },
+      })
 
       if (result.changes.length > 0) {
+        // Server-derived timestamp: persist the detected clock offset so logs
+        // from different devices can be correlated across local clocks. Never
+        // overwritten on empty/ciphertext-rewind pages (local-derived timestamp).
+        const offset = result.timestamp - Date.now()
+        const offsetMeta = await db
+          .select()
+          .from(syncMeta)
+          .where(eq(syncMeta.key, 'serverClockOffsetMs'))
+          .get()
+        if (offsetMeta) {
+          await db
+            .update(syncMeta)
+            .set({ value: String(offset) })
+            .where(eq(syncMeta.key, 'serverClockOffsetMs'))
+        } else {
+          await db
+            .insert(syncMeta)
+            .values({ key: 'serverClockOffsetMs', value: String(offset) })
+        }
+
         const hadFinance = await this.applyPulledRecords(result.changes)
         if (hadFinance) pulledFinanceTransactions = true
         totalPulled += result.changes.length
@@ -537,6 +575,12 @@ export class SyncEngine {
             .insert(syncMeta)
             .values({ key: 'lastPulledAt', value: String(result.timestamp) })
         }
+      } else {
+        logSyncEvent({
+          level: 'info',
+          event: 'cursor_advance_skipped',
+          data: { storedSince, timestamp: result.timestamp },
+        })
       }
 
       this.onProgress?.({ pulled: totalPulled, stage: 'pulling' })
@@ -552,10 +596,7 @@ export class SyncEngine {
     }
 
     if (totalPulled > 0) {
-      console.log('[sync-debug] pull: bumping writeCount', { totalPulled })
       bumpWriteCount()
-    } else {
-      console.log('[sync-debug] pull: no changes pulled')
     }
   }
 
@@ -563,8 +604,13 @@ export class SyncEngine {
     const db = await getDb()
     const now = Date.now()
     let hasFinanceTransactions = false
+    let applyErrorCount = 0
 
-    console.log('[sync-debug] applyPulledRecords: applying', { count: changes.length, tables: [...new Set(changes.map(c => c.tableName))] })
+    logSyncEvent({
+      level: 'info',
+      event: 'apply_batch_start',
+      data: { count: changes.length, tables: [...new Set(changes.map((c) => c.tableName))] },
+    })
 
     for (const change of changes) {
       if (change.tableName === 'finance_transactions') {
@@ -573,119 +619,144 @@ export class SyncEngine {
 
       const mapping = TABLE_MAP[change.tableName]
       if (!mapping) {
-        console.warn(`[sync] unknown table: ${change.tableName}`)
+        logSyncEvent({
+          level: 'warn',
+          event: 'unknown_table',
+          tableName: change.tableName,
+        })
         continue
       }
 
-      const { table, idColumn } = mapping
-      const convexId = change.recordId
+      try {
+        const { table, idColumn } = mapping
+        const convexId = change.recordId
 
-      // Handle delete operations first — hard deletes on the server must be
-      // propagated as local deletes on every pulling device.
-      if (change.operation === 'delete') {
+        // Handle delete operations first — hard deletes on the server must be
+        // propagated as local deletes on every pulling device.
+        if (change.operation === 'delete') {
+          if (change.tableName === 'finance_monthly_summaries') {
+            // This table is keyed locally by (userId, monthKey), not by convexId
+            // (no convex_id column exists — see lib/sync/tableMap.ts). Mirror the
+            // insert/update special case below: match on the payload's own key
+            // fields. A tombstone with an empty payload is skipped rather than
+            // producing an invalid `WHERE = ?` expression (the generic
+            // eq(table.convexId, ...) branch would render exactly that).
+            const deletePayload = change.payload as Record<string, unknown> | undefined
+            const uid = deletePayload?.userId as string | undefined
+            const mk = deletePayload?.monthKey as string | undefined
+            if (uid && mk) {
+              await db
+                .delete(table)
+                .where(
+                  and(
+                    eq((table as any).userId, uid),
+                    eq((table as any).monthKey, mk),
+                  ),
+                )
+            }
+          } else {
+            await db.delete(table).where(eq((table as any).convexId, convexId))
+          }
+          continue
+        }
+
+        const payload = { ...(change.payload as Record<string, unknown>) }
+
+        // Strip system fields from the payload that we manage locally
+        const convexCreatedAt = payload._creationTime as number | undefined
+        delete payload._id // Convex internal ID — stored in convexId
+        delete payload._creationTime // Convex internal timestamp
+
+        // Inject createdAt/updatedAt for tables that have them in Drizzle
+        // but not in the Convex schema (fitness tables, etc.)
+        if (payload.createdAt === undefined) {
+          payload.createdAt = convexCreatedAt ?? now
+        }
+        if (payload.updatedAt === undefined) {
+          payload.updatedAt = now
+        }
+
+        let existing
         if (change.tableName === 'finance_monthly_summaries') {
-          // This table is keyed locally by (userId, monthKey), not by convexId
-          // (no convex_id column exists — see lib/sync/tableMap.ts). Mirror the
-          // insert/update special case below: match on the payload's own key
-          // fields. A tombstone with an empty payload is skipped rather than
-          // producing an invalid `WHERE = ?` expression (the generic
-          // eq(table.convexId, ...) branch would render exactly that).
-          const deletePayload = change.payload as Record<string, unknown> | undefined
-          const uid = deletePayload?.userId as string | undefined
-          const mk = deletePayload?.monthKey as string | undefined
+          // This table uses (userId, monthKey) as its local PK, not convexId
+          const uid = payload.userId as string | undefined
+          const mk = payload.monthKey as string | undefined
           if (uid && mk) {
-            await db
-              .delete(table)
-              .where(
-                and(
-                  eq((table as any).userId, uid),
-                  eq((table as any).monthKey, mk),
-                ),
-              )
+            existing = await db
+              .select({ id: table.id })
+              .from(table)
+              .where(and(eq((table as any).userId, uid), eq((table as any).monthKey, mk)))
+              .get()
           }
         } else {
-          await db.delete(table).where(eq((table as any).convexId, convexId))
-        }
-        continue
-      }
-
-      const payload = { ...(change.payload as Record<string, unknown>) }
-
-      // Strip system fields from the payload that we manage locally
-      const convexCreatedAt = payload._creationTime as number | undefined
-      delete payload._id // Convex internal ID — stored in convexId
-      delete payload._creationTime // Convex internal timestamp
-
-      // Inject createdAt/updatedAt for tables that have them in Drizzle
-      // but not in the Convex schema (fitness tables, etc.)
-      if (payload.createdAt === undefined) {
-        payload.createdAt = convexCreatedAt ?? now
-      }
-      if (payload.updatedAt === undefined) {
-        payload.updatedAt = now
-      }
-
-      let existing
-      if (change.tableName === 'finance_monthly_summaries') {
-        // This table uses (userId, monthKey) as its local PK, not convexId
-        const uid = payload.userId as string | undefined
-        const mk = payload.monthKey as string | undefined
-        if (uid && mk) {
           existing = await db
-            .select({ id: table.id })
+            .select({ id: table[idColumn] })
             .from(table)
-            .where(and(eq((table as any).userId, uid), eq((table as any).monthKey, mk)))
+            .where(eq(table[idColumn], convexId))
             .get()
         }
-      } else {
-        existing = await db
-          .select({ id: table[idColumn] })
-          .from(table)
-          .where(eq(table[idColumn], convexId))
-          .get()
-      }
 
-      if (existing) {
-        // Update: server wins (last-write-wins).
-        // IMPORTANT: Do NOT overwrite the local 'id' column.
-        // Only update domain fields and syncedAt.
-        const { id: _dropId, ...domainFields } = payload
-        const normalizedDomainFields = normalizeJsonTextColumns(table, domainFields)
-        const matchCol = change.tableName === 'finance_monthly_summaries' ? table.id : table[idColumn]
-        const matchVal = change.tableName === 'finance_monthly_summaries' ? existing.id : convexId
-        await db
-          .update(table)
-          .set({ ...normalizedDomainFields, syncedAt: now })
-          .where(eq(matchCol, matchVal))
-      } else {
-        // Insert: use the payload's id if present (client-generated UUID),
-        // or let SQLite auto-generate for integer PK tables.
-        // Set convexId for future match lookups (skip for tables where
-        // idColumn === 'id', meaning the Convex _id IS the local PK).
-        const isTextId = TEXT_ID_TABLES.has(change.tableName)
-        const insertData: Record<string, unknown> = {
-          ...payload,
-          syncedAt: now,
-        }
-        if (idColumn !== 'id') {
-          insertData.convexId = convexId
-        }
-        // For text-PK tables, the Convex _id serves as the local PK
-        if (isTextId) {
-          insertData.id = convexId
-        }
-        // finance_monthly_summaries uses userId_monthKey as its local PK
-        // to match the trigger format, avoiding duplicate rows
-        if (change.tableName === 'finance_monthly_summaries') {
-          const uid = insertData.userId as string
-          const mk = insertData.monthKey as string
-          if (uid && mk) {
-            insertData.id = `${uid}_${mk}`
+        if (existing) {
+          // Update: server wins (last-write-wins).
+          // IMPORTANT: Do NOT overwrite the local 'id' column.
+          // Only update domain fields and syncedAt.
+          const { id: _dropId, ...domainFields } = payload
+          const normalizedDomainFields = normalizeJsonTextColumns(table, domainFields)
+          const matchCol = change.tableName === 'finance_monthly_summaries' ? table.id : table[idColumn]
+          const matchVal = change.tableName === 'finance_monthly_summaries' ? existing.id : convexId
+          await db
+            .update(table)
+            .set({ ...normalizedDomainFields, syncedAt: now })
+            .where(eq(matchCol, matchVal))
+        } else {
+          // Insert: use the payload's id if present (client-generated UUID),
+          // or let SQLite auto-generate for integer PK tables.
+          // Set convexId for future match lookups (skip for tables where
+          // idColumn === 'id', meaning the Convex _id IS the local PK).
+          const isTextId = TEXT_ID_TABLES.has(change.tableName)
+          const insertData: Record<string, unknown> = {
+            ...payload,
+            syncedAt: now,
           }
+          if (idColumn !== 'id') {
+            insertData.convexId = convexId
+          }
+          // For text-PK tables, the Convex _id serves as the local PK
+          if (isTextId) {
+            insertData.id = convexId
+          }
+          // finance_monthly_summaries uses userId_monthKey as its local PK
+          // to match the trigger format, avoiding duplicate rows
+          if (change.tableName === 'finance_monthly_summaries') {
+            const uid = insertData.userId as string
+            const mk = insertData.monthKey as string
+            if (uid && mk) {
+              insertData.id = `${uid}_${mk}`
+            }
+          }
+          const normalizedInsertData = normalizeJsonTextColumns(table, insertData)
+          await db.insert(table).values(normalizedInsertData)
         }
-        const normalizedInsertData = normalizeJsonTextColumns(table, insertData)
-        await db.insert(table).values(normalizedInsertData)
+      } catch (err) {
+        applyErrorCount++
+        if (applyErrorCount <= PER_RECORD_LOG_CAP) {
+          logSyncEvent({
+            level: 'error',
+            event: 'apply_record_error',
+            tableName: change.tableName,
+            recordId: shortId(change.recordId),
+            data: { op: change.operation, message: sanitizeErrorMessage(err) },
+          })
+        }
       }
+    }
+
+    if (applyErrorCount > PER_RECORD_LOG_CAP) {
+      logSyncEvent({
+        level: 'info',
+        event: 'apply_record_error_aggregate',
+        data: { count: applyErrorCount },
+      })
     }
 
     return hasFinanceTransactions
