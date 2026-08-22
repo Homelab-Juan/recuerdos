@@ -1,7 +1,7 @@
 # Task 05 — Push-path logging (+ remove push console.logs)
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — doPush emits push_batch_start/push_result/push_rejected(+cap)/push_retry_limit_exceeded/idmap events via logSyncEvent; push [sync-debug] logs removed (13→5); tsc no new errors, tests stable, lint clean
 
 ## Goal
 

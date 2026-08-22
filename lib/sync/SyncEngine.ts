@@ -69,6 +69,14 @@ const BATCH_SIZE = 50
 const RETRY_LIMIT = 3
 const RETRY_BACKOFF_MS = [1000, 5000, 30000]
 
+// Cap for per-record logging series: at most 50 individual rows, then one aggregate.
+const PER_RECORD_LOG_CAP = 50
+
+// Truncate ids to a short prefix so logs stay compact and never leak full ids.
+function shortId(id: string): string {
+  return id.length <= 8 ? id : id.slice(0, 8)
+}
+
 // Pull cursor overlap: query from up to five minutes before the stored
 // cursor so a write whose server timestamp lands just before the persisted
 // `lastPulledAt` is not skipped by the next `.gte("updatedAt", since)` query.
@@ -293,8 +301,6 @@ export class SyncEngine {
 
     if (pending.length === 0) return
 
-    console.log('[sync-debug] sync: starting push', { count: pending.length })
-
     const changes: SyncChange[] = pending.map((row) => ({
       tableName: row.tableName,
       recordId: row.recordId,
@@ -304,26 +310,34 @@ export class SyncEngine {
       clientTimestamp: row.clientTimestamp,
     }))
 
-    // Debug: log pending changes before push
-    for (const c of changes) {
-      console.log('[sync-debug] push: pending change', {
-        table: c.tableName,
-        op: c.operation,
-        recordId: c.recordId,
-        payloadKeys: typeof c.payload === 'string' ? 'encrypted' : Object.keys(c.payload as object),
-      })
-    }
+    // PII-safe payload summary: key names only, never values.
+    const payloadKeysSummary = Array.from(
+      new Set(
+        changes.flatMap((c) =>
+          typeof c.payload === 'string'
+            ? ['<encrypted>']
+            : Object.keys(c.payload as object),
+        ),
+      ),
+    ).sort()
+
+    logSyncEvent({
+      level: 'info',
+      event: 'push_batch_start',
+      data: { count: changes.length, payloadKeys: payloadKeysSummary },
+    })
 
     const result: SyncResult = await this.provider.push(changes)
 
-    console.log('[sync-debug] push: result', {
-      accepted: result.accepted,
-      rejected: result.rejected,
-      insertIdMapKeys: result.insertIdMap ? Object.keys(result.insertIdMap) : undefined,
+    logSyncEvent({
+      level: 'info',
+      event: 'push_result',
+      data: { accepted: result.accepted.length, rejected: result.rejected.length },
     })
 
     const acceptedIds: string[] = []
     const seenRecordIds = new Set<string>()
+    let rejectedLogCount = 0
 
     for (const row of pending) {
       if (seenRecordIds.has(row.recordId)) continue
@@ -335,14 +349,25 @@ export class SyncEngine {
           if (r.recordId === row.recordId) acceptedIds.push(r.id)
         }
       } else if (result.rejected.includes(row.recordId)) {
-        console.log('[sync-debug] push: row rejected', {
-          table: row.tableName,
-          op: row.operation,
-          recordId: row.recordId,
-          retryCount: row.retryCount,
-          nextRetryCount: row.retryCount + 1,
-        })
+        rejectedLogCount++
         const newRetryCount = row.retryCount + 1
+        if (rejectedLogCount <= PER_RECORD_LOG_CAP) {
+          logSyncEvent({
+            level: 'warn',
+            event: 'push_rejected',
+            tableName: row.tableName,
+            recordId: shortId(row.recordId),
+            data: { retryCount: row.retryCount },
+          })
+        }
+        if (newRetryCount >= RETRY_LIMIT) {
+          logSyncEvent({
+            level: 'error',
+            event: 'push_retry_limit_exceeded',
+            tableName: row.tableName,
+            recordId: shortId(row.recordId),
+          })
+        }
         for (const r of pending) {
           if (r.recordId !== row.recordId) continue
           if (newRetryCount >= RETRY_LIMIT) {
@@ -366,6 +391,14 @@ export class SyncEngine {
       // (shouldn't happen in practice, but safe fallback).
     }
 
+    if (rejectedLogCount > PER_RECORD_LOG_CAP) {
+      logSyncEvent({
+        level: 'info',
+        event: 'push_rejected_aggregate',
+        data: { count: rejectedLogCount },
+      })
+    }
+
     if (acceptedIds.length > 0) {
       await db
         .update(syncQueue)
@@ -381,7 +414,14 @@ export class SyncEngine {
       for (const [clientUuid, convexId] of Object.entries(result.insertIdMap)) {
         const row = pending.find((r) => r.recordId === clientUuid)
         if (!row) {
-          console.log('[sync-debug] insertIdMap: row not found in pending for', clientUuid, '→', convexId)
+          logSyncEvent({
+            level: 'warn',
+            event: 'idmap_row_missing',
+            data: {
+              clientUuidPrefix: shortId(clientUuid),
+              convexIdPrefix: shortId(convexId),
+            },
+          })
           continue
         }
         const mapping = TABLE_MAP[row.tableName]
@@ -396,23 +436,24 @@ export class SyncEngine {
         // Use raw SQLite client to bypass Drizzle's strict column types for dynamic tables
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const client = (db as any).$client
-        console.log('[sync-debug] insertIdMap: attempting update', {
-          table: row.tableName,
-          clientUuid,
-          convexId,
-          hasClient: !!client?.runAsync,
-        })
         if (client?.runAsync) {
           await client.runAsync(
             `UPDATE ${row.tableName} SET convex_id = ? WHERE convex_id = ?`,
             [convexId, clientUuid],
           )
         } else {
-          console.log('[sync-debug] insertIdMap: $client.runAsync NOT AVAILABLE, convexId NOT updated!')
+          logSyncEvent({
+            level: 'error',
+            event: 'idmap_write_failed',
+            tableName: row.tableName,
+            data: {
+              clientUuidPrefix: shortId(clientUuid),
+              convexIdPrefix: shortId(convexId),
+            },
+          })
         }
       }
     }
-    console.log('[sync-debug] sync: push done')
   }
 
   private async pull(): Promise<void> {
