@@ -1,7 +1,7 @@
 # Task 08 — Export backend (NDJSON serializer + filters)
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — exportLogs.ts (exportSyncLogsToNdjson + listRecentSyncCycles) + tests; tsc/lint clean, 7/7 tests pass
 
 ## Goal
 

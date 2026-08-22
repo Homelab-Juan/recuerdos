@@ -116,7 +116,7 @@ async function persist(row: SyncLogRow): Promise<void> {
   await db.insert(syncLogs).values(row)
 }
 
-async function readClientId(): Promise<string> {
+export async function readClientId(): Promise<string> {
   if (cachedClientId) return cachedClientId
   const db = await getDb()
   const existing = await db
@@ -200,7 +200,7 @@ function sanitizeError(err: unknown): string {
   }
 }
 
-function readAppVersion(): string | null {
+export function readAppVersion(): string | null {
   try {
     return Constants.expoConfig?.version ?? null
   } catch {
