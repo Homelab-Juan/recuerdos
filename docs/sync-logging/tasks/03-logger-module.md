@@ -1,7 +1,7 @@
 # Task 03 — Logger module (`lib/sync/logger.ts`)
 
-- Status: TODO
-- Note: —
+- Status: DONE
+- Note: DONE — logger.ts + logger.test.ts (8 tests pass); lint clean; tsc adds no new errors (37 pre-existing baseline); unchanged baseline test failures only
 
 ## Goal
 
