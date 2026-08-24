@@ -533,6 +533,7 @@ const schema = defineSchema({
     monthOfYear: v.optional(v.number()),
     hour: v.number(),
     activateFromDayKey: v.optional(v.string()),
+    weekendRule: v.optional(v.union(v.literal("none"), v.literal("next"), v.literal("previous"))),
     isActive: v.boolean(),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -640,6 +641,7 @@ const schema = defineSchema({
     hasProrating: v.optional(v.boolean()),
     recurringId: v.optional(v.id("finance_recurring")),
     counterpartyId: v.optional(v.id("users")),
+    weekendRule: v.optional(v.union(v.literal("none"), v.literal("next"), v.literal("previous"))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

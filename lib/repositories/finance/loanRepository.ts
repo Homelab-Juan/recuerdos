@@ -72,6 +72,7 @@ function drizzleRowToLoan(row: typeof financeLoans.$inferSelect): Loan {
     ...(row.firstInstallmentConsumedAt != null ? { firstInstallmentConsumedAt: row.firstInstallmentConsumedAt } : {}),
     ...(row.recurringId ? { recurringId: row.recurringId as Loan['recurringId'] } : {}),
     ...(row.counterpartyId ? { counterpartyId: row.counterpartyId as Loan['counterpartyId'] } : {}),
+    ...(row.weekendRule ? { weekendRule: row.weekendRule as Loan['weekendRule'] } : {}),
     ...(row.mixedFixedMonths != null ? { mixedFixedMonths: row.mixedFixedMonths } : {}),
     ...(row.nextReviewDate ? { nextReviewDate: row.nextReviewDate } : {}),
     ...(row.lastReviewedAt ? { lastReviewedAt: row.lastReviewedAt } : {}),
@@ -121,6 +122,7 @@ export type CreateLoanData = {
   nextReviewDate?: string
   firstInstallmentOverride?: number
   hasProrating?: boolean
+  weekendRule?: "none" | "next" | "previous"
   isImport?: boolean
   remainingPrincipalImport?: number
   installmentsAlreadyPaid?: number
@@ -168,6 +170,7 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
       termMonths: data.termMonths,
       startDate: data.startDate,
       paymentDay: data.paymentDay,
+      weekendRule: data.weekendRule,
       ...(data.firstInstallmentOverride !== undefined
         ? { override: data.firstInstallmentOverride }
         : {}),
@@ -240,6 +243,7 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
       : {}),
     ...(data.categoryId ? { categoryId: data.categoryId } : {}),
     accountId,
+    ...(data.weekendRule ? { weekendRule: data.weekendRule } : {}),
     ...(importConsumedAt ? { firstInstallmentConsumedAt: importConsumedAt } : {}),
     createdAt: now,
     updatedAt: now,
@@ -360,6 +364,7 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
       kind: 'expense',
       frequency: 'monthly',
       dayOfMonth: data.paymentDay,
+      weekendRule: data.weekendRule,
       hour: 0,
       ...(activateFromDayKey ? { activateFromDayKey } : {}),
       isActive: true,
@@ -506,6 +511,7 @@ async function update(
   const nextStartDate = data.startDate ?? previous.startDate
   const nextTermMonths = data.termMonths ?? previous.termMonths
   const nextPaymentDay = data.paymentDay ?? previous.paymentDay
+  const nextWeekendRule = data.weekendRule ?? previous.weekendRule
   const nextInitialRate = data.initialRate ?? previous.initialRate
   const nextRateType = data.rateType ?? previous.rateType
   const nextMixedFixedMonths =
@@ -534,6 +540,7 @@ async function update(
       termMonths: nextTermMonths,
       startDate: nextStartDate,
       paymentDay: nextPaymentDay,
+      weekendRule: nextWeekendRule,
       ...(nextFirstInstallmentOverride !== undefined
         ? { override: nextFirstInstallmentOverride }
         : {}),
@@ -714,12 +721,22 @@ async function update(
       }
     }
 
+    // ── Propagate weekendRule changes to the linked recurring ───────────────
+    // Keep the loan's schedule view and the auto-charging cron in agreement.
+    if (data.weekendRule !== undefined && data.weekendRule !== previous.weekendRule) {
+      await recurringRepository.update(
+        previous.recurringId,
+        { weekendRule: data.weekendRule },
+        { deferPush: true },
+      )
+    }
+
     // ── Patch the recurring's amount + dayOfMonth when the engine recomputed ──
     // (legacy 1066-1073). Metadata-only edits leave the recurring untouched.
     if (engineAffectingChanged) {
       await recurringRepository.update(
         previous.recurringId,
-        { amount: regularInstallment, dayOfMonth: nextPaymentDay },
+        { amount: regularInstallment, dayOfMonth: nextPaymentDay, weekendRule: nextWeekendRule },
         { deferPush: true },
       )
     }
@@ -1311,6 +1328,7 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
     termMonths: loan.termMonths,
     firstInstallment: loan.firstInstallment,
     currentInstallment: loan.currentInstallment,
+    weekendRule: loan.weekendRule,
     today,
   })
 
@@ -1493,10 +1511,11 @@ async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
       startDate: loan.startDate,
       paymentDay: loan.paymentDay,
       termMonths: loan.termMonths,
-      firstInstallment: loan.firstInstallment,
-      currentInstallment: loan.currentInstallment,
-      today,
-    })
+    firstInstallment: loan.firstInstallment,
+    currentInstallment: loan.currentInstallment,
+    weekendRule: loan.weekendRule,
+    today,
+  })
 
     const filteredExpected = loan.isImport && loan.importedAsOfDayKey
       ? expectedPayments.filter((p) => p.dayKey > loan.importedAsOfDayKey!)

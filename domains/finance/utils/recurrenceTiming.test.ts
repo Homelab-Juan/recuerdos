@@ -193,6 +193,51 @@ describe('nextOccurrencesForRecurring', () => {
   })
 })
 
+describe('nextOccurrenceForRecurring (weekend rule)', () => {
+  it('moves a Saturday due date to the following Monday (rule "next")', () => {
+    // Aug 24 2026 is a Monday. Use day 22 = Saturday.
+    const next = nextOccurrenceForRecurring(
+      { frequency: 'monthly', dayOfMonth: 22, weekendRule: 'next' },
+      new Date(2026, 7, 20), // Thu Aug 20 2026
+    )
+    // Aug 22 2026 is Saturday → next business day = Monday Aug 24.
+    expect(iso(next)).toBe('2026-08-24')
+  })
+
+  it('moves a Sunday due date to the following Monday (rule "next")', () => {
+    // Aug 23 2026 is Sunday.
+    const next = nextOccurrenceForRecurring(
+      { frequency: 'monthly', dayOfMonth: 23, weekendRule: 'next' },
+      new Date(2026, 7, 20),
+    )
+    expect(iso(next)).toBe('2026-08-24')
+  })
+
+  it('leaves a weekday due date unchanged (rule "next")', () => {
+    const next = nextOccurrenceForRecurring(
+      { frequency: 'monthly', dayOfMonth: 25, weekendRule: 'next' },
+      new Date(2026, 7, 20), // Tue Aug 25 2026
+    )
+    expect(iso(next)).toBe('2026-08-25')
+  })
+
+  it('moves a Saturday due date to the previous Friday (rule "previous")', () => {
+    const next = nextOccurrenceForRecurring(
+      { frequency: 'monthly', dayOfMonth: 22, weekendRule: 'previous' },
+      new Date(2026, 7, 20),
+    )
+    expect(iso(next)).toBe('2026-08-21')
+  })
+
+  it('no rule leaves the due date on the weekend', () => {
+    const next = nextOccurrenceForRecurring(
+      { frequency: 'monthly', dayOfMonth: 22 },
+      new Date(2026, 7, 20),
+    )
+    expect(iso(next)).toBe('2026-08-22')
+  })
+})
+
 describe('nextOccurrenceForLoan', () => {
   it('payment day future returns this month', () => {
     expect(iso(nextOccurrenceForLoan(25, aug24_2026))).toBe('2026-08-25')

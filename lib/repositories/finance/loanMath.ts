@@ -45,6 +45,29 @@ export function dayDiff(fromDayKey: string, toDayKey: string): number {
   return Math.round((to - from) / (24 * 60 * 60 * 1000));
 }
 
+export type WeekendRule = "none" | "next" | "previous";
+
+function nextBusinessDayUtc(date: Date): Date {
+  const dow = date.getUTCDay();
+  if (dow === 6) return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 2));
+  if (dow === 0) return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1));
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+function previousBusinessDayUtc(date: Date): Date {
+  const dow = date.getUTCDay();
+  if (dow === 6) return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - 1));
+  if (dow === 0) return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - 2));
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+/** Shift a nominal due date to its business day per the weekend rule. */
+export function applyWeekendRule(date: Date, rule?: WeekendRule): Date {
+  if (rule === "next") return nextBusinessDayUtc(date);
+  if (rule === "previous") return previousBusinessDayUtc(date);
+  return date;
+}
+
 export type AmortizationStrategy = "reduce_installment" | "reduce_term";
 export type RateType = "fixed" | "variable" | "mixed";
 
@@ -99,37 +122,36 @@ export function resolvePaymentDay(
 export function nextPaymentDayKeyAfter(
   startDayKey: string,
   paymentDay: number,
+  weekendRule?: WeekendRule,
 ): string {
   const start = parseDayKey(startDayKey);
-  const sameMonthDay = resolvePaymentDay(
-    start.getUTCFullYear(),
-    start.getUTCMonth() + 1,
-    paymentDay,
-  );
-  if (sameMonthDay > start.getUTCDate()) {
-    return toDayKey(
-      new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), sameMonthDay)),
+  // Walk months until the (possibly shifted) due day is strictly after start.
+  for (let mOff = 0; mOff < 2; mOff++) {
+    const target = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + mOff, 1));
+    const day = resolvePaymentDay(
+      target.getUTCFullYear(),
+      target.getUTCMonth() + 1,
+      paymentDay,
     );
+    const nominal = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), day));
+    const shifted = applyWeekendRule(nominal, weekendRule);
+    if (toDayKey(shifted) > startDayKey) return toDayKey(shifted);
   }
-  const next = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
-  const nextMonthDay = resolvePaymentDay(
-    next.getUTCFullYear(),
-    next.getUTCMonth() + 1,
-    paymentDay,
-  );
+  const fallback = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 2, 1));
+  const fallbackDay = resolvePaymentDay(fallback.getUTCFullYear(), fallback.getUTCMonth() + 1, paymentDay);
   return toDayKey(
-    new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth(), nextMonthDay)),
+    applyWeekendRule(
+      new Date(Date.UTC(fallback.getUTCFullYear(), fallback.getUTCMonth(), fallbackDay)),
+      weekendRule,
+    ),
   );
 }
 
-export function isSamePaymentDay(dayKey: string, paymentDay: number): boolean {
+export function isSamePaymentDay(dayKey: string, paymentDay: number, weekendRule?: WeekendRule): boolean {
   const d = parseDayKey(dayKey);
-  const resolved = resolvePaymentDay(
-    d.getUTCFullYear(),
-    d.getUTCMonth() + 1,
-    paymentDay,
-  );
-  return d.getUTCDate() === resolved;
+  const day = resolvePaymentDay(d.getUTCFullYear(), d.getUTCMonth() + 1, paymentDay);
+  const nominal = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), day));
+  return toDayKey(applyWeekendRule(nominal, weekendRule)) === dayKey;
 }
 
 export function frenchInstallment(
@@ -163,6 +185,7 @@ export function proratedFirstInstallment(args: {
   termMonths: number;
   startDate: string;
   paymentDay: number;
+  weekendRule?: WeekendRule;
   forceProrating?: boolean;
 }): { amount: number; firstInstallmentDayKey: string; regularInstallment: number } {
   const regularInstallment = frenchInstallment(
@@ -171,7 +194,7 @@ export function proratedFirstInstallment(args: {
     args.termMonths,
   );
 
-  if (!args.forceProrating && isSamePaymentDay(args.startDate, args.paymentDay)) {
+  if (!args.forceProrating && isSamePaymentDay(args.startDate, args.paymentDay, args.weekendRule)) {
     return {
       amount: regularInstallment,
       firstInstallmentDayKey: args.startDate,
@@ -179,7 +202,7 @@ export function proratedFirstInstallment(args: {
     };
   }
 
-  const firstInstallmentDayKey = nextPaymentDayKeyAfter(args.startDate, args.paymentDay);
+  const firstInstallmentDayKey = nextPaymentDayKeyAfter(args.startDate, args.paymentDay, args.weekendRule);
   const days = dayDiff(args.startDate, firstInstallmentDayKey);
   if (days <= 0) {
     return {
@@ -205,6 +228,7 @@ export function resolveFirstInstallment(args: {
   termMonths: number;
   startDate: string;
   paymentDay: number;
+  weekendRule?: WeekendRule;
   override?: number;
   forceProrating?: boolean;
 }): { amount: number; firstInstallmentDayKey: string; regularInstallment: number; isOverridden: boolean } {
@@ -214,6 +238,7 @@ export function resolveFirstInstallment(args: {
     termMonths: args.termMonths,
     startDate: args.startDate,
     paymentDay: args.paymentDay,
+    weekendRule: args.weekendRule,
     forceProrating: args.forceProrating,
   });
 
@@ -319,6 +344,7 @@ export function nthInstallmentDayKey(
   firstInstallmentDayKey: string,
   k: number,
   paymentDay: number,
+  weekendRule?: WeekendRule,
 ): string {
   if (!Number.isInteger(k) || k < 1) {
     throw new Error("k debe ser un entero ≥ 1");
@@ -334,7 +360,10 @@ export function nthInstallmentDayKey(
     paymentDay,
   );
   return toDayKey(
-    new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), day)),
+    applyWeekendRule(
+      new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), day)),
+      weekendRule,
+    ),
   );
 }
 
@@ -351,6 +380,7 @@ export function expectedPaymentsUpToNow(args: {
   firstInstallment: number;
   currentInstallment: number;
   today: string;
+  weekendRule?: WeekendRule;
 }): { dayKey: string; amount: number }[] {
   const out: { dayKey: string; amount: number }[] = [];
   const hasProrated = args.firstInstallmentDayKey !== args.startDate;
@@ -368,6 +398,7 @@ export function expectedPaymentsUpToNow(args: {
       args.firstInstallmentDayKey,
       k,
       args.paymentDay,
+      args.weekendRule,
     );
     if (dayKey > args.today) break;
     out.push({ dayKey, amount: args.currentInstallment });

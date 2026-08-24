@@ -94,3 +94,27 @@ export function getWeekStartDayKey(dayKey: string): string {
   const mondayOffset = (date.getUTCDay() + 6) % 7;
   return addDays(dayKey, -mondayOffset);
 }
+
+/**
+ * Returns the next business day (weekday) on or after `date`.
+ * Uses UTC fields to stay consistent with `toDayKey`. Saturday → Monday (+2),
+ * Sunday → Monday (+1); weekdays are unchanged.
+ */
+export function nextBusinessDay(date: Date): Date {
+  const dow = date.getUTCDay();
+  if (dow === 6) return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 2));
+  if (dow === 0) return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1));
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+/**
+ * Returns the previous business day (weekday) on or before `date`.
+ * Uses UTC fields to stay consistent with `toDayKey`. Saturday → Friday (−1),
+ * Sunday → Friday (−2); weekdays are unchanged.
+ */
+export function previousBusinessDay(date: Date): Date {
+  const dow = date.getUTCDay();
+  if (dow === 6) return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - 1));
+  if (dow === 0) return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - 2));
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}

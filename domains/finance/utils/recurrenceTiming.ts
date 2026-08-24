@@ -1,3 +1,5 @@
+import { nextBusinessDay, previousBusinessDay } from '@/shared/utils/dateUtils';
+
 export type RecurrenceTimingInput = {
   frequency: string;
   dayOfMonth?: number;
@@ -7,6 +9,8 @@ export type RecurrenceTimingInput = {
   monthOfYear?: number;
   /** Creation timestamp (ms). Used as the anchor fallback for `intervalMonths`. */
   createdAt?: number;
+  /** How a due date on a weekend is handled: "next" (forward) or "previous" (backward). */
+  weekendRule?: 'none' | 'next' | 'previous';
 };
 
 type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -77,6 +81,14 @@ export function activeMonthSetForInterval(anchorMonth: number, interval: number)
  * recurring's day <= today.
  */
 export function nextOccurrenceForRecurring(recurring: RecurrenceTimingInput, now: Date = new Date()): Date {
+  const next = computeNextOccurrence(recurring, now);
+  const rule = recurring.weekendRule;
+  if (rule === 'next') return nextBusinessDay(next);
+  if (rule === 'previous') return previousBusinessDay(next);
+  return next;
+}
+
+function computeNextOccurrence(recurring: RecurrenceTimingInput, now: Date): Date {
   const year = now.getFullYear();
   const month = now.getMonth();
   const today = now.getDate();

@@ -165,6 +165,7 @@ export function LoanDetailScreen({ loanId }: LoanDetailScreenProps) {
       ...(loan.firstInstallmentOverride !== undefined
         ? { firstInstallmentOverride: loan.firstInstallmentOverride }
         : {}),
+      ...(loan.weekendRule !== undefined ? { weekendRule: loan.weekendRule } : {}),
       userId: loan.userId as any,
     });
     setEditOpen(true);

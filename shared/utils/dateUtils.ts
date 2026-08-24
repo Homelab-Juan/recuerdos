@@ -36,3 +36,25 @@ export function formatDisplayDate(dayKey: string, locale?: string): string {
 
 /** Converts JS weekday (0=Sun) to Monday-based index (0=Mon). */
 function jsToMonday(jsDay: number): number { return (jsDay + 6) % 7; }
+
+/**
+ * Returns the next business day (weekday) on or after `date`.
+ * Saturday → Monday (+2), Sunday → Monday (+1); weekdays are unchanged.
+ */
+export function nextBusinessDay(date: Date): Date {
+  const dow = date.getDay();
+  if (dow === 6) return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 2);
+  if (dow === 0) return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/**
+ * Returns the previous business day (weekday) on or before `date`.
+ * Saturday → Friday (−1), Sunday → Friday (−2); weekdays are unchanged.
+ */
+export function previousBusinessDay(date: Date): Date {
+  const dow = date.getDay();
+  if (dow === 6) return new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
+  if (dow === 0) return new Date(date.getFullYear(), date.getMonth(), date.getDate() - 2);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}

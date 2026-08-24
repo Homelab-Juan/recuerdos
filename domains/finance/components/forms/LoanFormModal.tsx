@@ -513,6 +513,26 @@ export function LoanFormModal({ visible, onClose, form, accounts, categories, su
           />
         </SheetSection>
 
+        <SheetSection>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Body style={{ fontWeight: '600' }}>
+                {t('finance.loan_charge_last_business_day')}
+              </Body>
+              <Caption color="subtext">
+                {t('finance.loan_charge_last_business_day_hint')}
+              </Caption>
+            </View>
+            <Switch
+              value={form.weekendRule === 'previous'}
+              onValueChange={(v) => form.setWeekendRule(v ? 'previous' : 'none')}
+              disabled={isReadOnly}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor={form.weekendRule === 'previous' ? colors.primary : colors.text}
+            />
+          </View>
+        </SheetSection>
+
         {accounts && accounts.length > 0 ? (
           <SheetSection label={t('finance.account')}>
             <EntityPickerField

@@ -19,6 +19,7 @@ type RecurringRow = {
   daysOfMonth?: number[];
   interval?: number;
   monthOfYear?: number;
+  weekendRule?: "none" | "next" | "previous";
   createdAt?: number;
   hour: number;
   accountId: string;

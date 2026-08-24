@@ -28,6 +28,7 @@ type RecurringFormRecurring = {
   daysOfMonth?: number[];
   interval?: number;
   monthOfYear?: number;
+  weekendRule?: 'none' | 'next' | 'previous';
   createdAt?: number;
   hour: number;
   accountId: AccountId;
@@ -57,6 +58,8 @@ export type UseRecurringFormReturn = {
   setInterval: (value: string) => void;
   monthOfYear: string;
   setMonthOfYear: (value: string) => void;
+  weekendRule: 'none' | 'next' | 'previous';
+  setWeekendRule: (value: 'none' | 'next' | 'previous') => void;
   hour: string;
   setHour: (value: string) => void;
   accountId: AccountId | undefined;
@@ -86,6 +89,7 @@ const INITIAL_STATE = {
   daysOfMonth: ['1', '15'] as [string, string],
   interval: '2',
   monthOfYear: '1',
+  weekendRule: 'none' as 'none' | 'next' | 'previous',
   hour: '0',
   accountId: undefined as AccountId | undefined,
   categoryId: undefined as CategoryId | undefined,
@@ -103,6 +107,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
   const [daysOfMonth, setDaysOfMonth] = useState<[string, string]>(INITIAL_STATE.daysOfMonth);
   const [interval, setInterval] = useState(INITIAL_STATE.interval);
   const [monthOfYear, setMonthOfYear] = useState(INITIAL_STATE.monthOfYear);
+  const [weekendRule, setWeekendRule] = useState<UseRecurringFormReturn['weekendRule']>(INITIAL_STATE.weekendRule);
   const [hour, setHour] = useState(INITIAL_STATE.hour);
   const [accountId, setAccountId] = useState<AccountId | undefined>(INITIAL_STATE.accountId);
   const [categoryId, setCategoryId] = useState<CategoryId | undefined>(INITIAL_STATE.categoryId);
@@ -139,6 +144,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
     setDaysOfMonth(INITIAL_STATE.daysOfMonth);
     setInterval(INITIAL_STATE.interval);
     setMonthOfYear(INITIAL_STATE.monthOfYear);
+    setWeekendRule(INITIAL_STATE.weekendRule);
     setHour(INITIAL_STATE.hour);
     setAccountId(INITIAL_STATE.accountId);
     setCategoryId(INITIAL_STATE.categoryId);
@@ -169,6 +175,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
     } else {
       setMonthOfYear(String(recurring.monthOfYear ?? 1));
     }
+    setWeekendRule(recurring.weekendRule ?? 'none');
     setHour(String(recurring.hour).padStart(2, '0'));
     setAccountId(recurring.accountId);
     setCategoryId(recurring.categoryId);
@@ -268,6 +275,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
           hour: parsedHour,
           accountId,
           categoryId,
+          weekendRule,
           ...(frequency === 'weekly' ? { dayOfWeek: parsedDayOfWeek } : {}),
           ...(frequency === 'semiMonthly' ? { daysOfMonth: parsedDaysOfMonth } : {}),
           ...(frequency === 'intervalMonths' || frequency === 'intervalYears' ? { interval: parsedInterval } : {}),
@@ -288,6 +296,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
         accountId,
         categoryId,
         isActive: true,
+        weekendRule,
         ...(frequency === 'weekly' ? { dayOfWeek: parsedDayOfWeek } : {}),
         ...(frequency === 'semiMonthly' ? { daysOfMonth: parsedDaysOfMonth } : {}),
         ...(frequency === 'intervalMonths' || frequency === 'intervalYears' ? { interval: parsedInterval } : {}),
@@ -317,6 +326,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
     monthOfYear,
     name,
     resetForm,
+    weekendRule,
   ]);
 
   return {
@@ -340,6 +350,8 @@ export function useRecurringForm(): UseRecurringFormReturn {
     setInterval,
     monthOfYear,
     setMonthOfYear,
+    weekendRule,
+    setWeekendRule,
     hour,
     setHour,
     accountId,

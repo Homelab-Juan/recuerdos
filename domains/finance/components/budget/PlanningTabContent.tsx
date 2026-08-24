@@ -87,6 +87,7 @@ type LoanRow = {
   firstInstallmentOverride?: number;
   nextReviewDate?: string;
   lastReviewedAt?: string;
+  weekendRule?: "none" | "next" | "previous";
   completedAt?: number;
 };
 
@@ -102,6 +103,7 @@ type RecurringRow = {
   daysOfMonth?: number[];
   interval?: number;
   monthOfYear?: number;
+  weekendRule?: "none" | "next" | "previous";
   hour: number;
   accountId: string;
   categoryId: string;
@@ -297,6 +299,7 @@ export function PlanningTabContent() {
       ...(loan.firstInstallmentOverride !== undefined
         ? { firstInstallmentOverride: loan.firstInstallmentOverride }
         : {}),
+      ...(loan.weekendRule !== undefined ? { weekendRule: loan.weekendRule } : {}),
       userId: loan.userId as any,
     });
     // Track the stored installment so the modal's live preview
@@ -318,6 +321,7 @@ export function PlanningTabContent() {
       daysOfMonth: recurring.daysOfMonth,
       interval: recurring.interval,
       monthOfYear: recurring.monthOfYear,
+      weekendRule: recurring.weekendRule,
       hour: recurring.hour,
       accountId: recurring.accountId as any,
       categoryId: recurring.categoryId as any,

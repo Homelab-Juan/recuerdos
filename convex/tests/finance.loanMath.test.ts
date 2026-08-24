@@ -769,11 +769,44 @@ describe("findActiveTranche", () => {
 
 // ── nthInstallmentDayKey ────────────────────────────────────────────────────
 
+// ── Weekend rule (loan charges move to the last business day) ─────────────
+
+describe("weekend rule (previous)", () => {
+  it("isSamePaymentDay reflects the shifted last business day", () => {
+    // May 2026: the 31st is a Sunday → shifted to Friday the 29th.
+    expect(isSamePaymentDay("2026-05-29", 0, "previous")).toBe(true);
+    expect(isSamePaymentDay("2026-05-31", 0, "previous")).toBe(false);
+  });
+
+  it("nthInstallmentDayKey moves a weekend due date to the previous Friday", () => {
+    // last-day-of-month (paymentDay 0). May 31 2026 is Sunday → May 29.
+    expect(nthInstallmentDayKey("2026-04-16", 2, 0, "previous")).toBe("2026-05-29");
+  });
+
+  it("leaves weekday due dates unchanged under the previous rule", () => {
+    // July 15 2026 is a Wednesday.
+    expect(isSamePaymentDay("2026-07-15", 15, "previous")).toBe(true);
+    expect(nthInstallmentDayKey("2026-07-15", 1, 15, "previous")).toBe("2026-07-15");
+  });
+
+  it("resolveFirstInstallment lands the first day on the last business day", () => {
+    const result = resolveFirstInstallment({
+      principal: 10_000,
+      annualRate: 6,
+      termMonths: 60,
+      startDate: "2026-05-01",
+      paymentDay: 0,
+      weekendRule: "previous",
+    });
+    // First payment after May 1: last day of May is the 31st (Sunday) → 29th.
+    expect(result.firstInstallmentDayKey).toBe("2026-05-29");
+  });
+});
+
 describe("nthInstallmentDayKey", () => {
   it("k=1 returns the input", () => {
     expect(nthInstallmentDayKey("2026-01-15", 1, 15)).toBe("2026-01-15");
   });
-
   it("k=2 is one month later; k=12 is 11 months after the first", () => {
     expect(nthInstallmentDayKey("2026-01-15", 2, 15)).toBe("2026-02-15");
     // k=1 = Jan 2026, k=2 = Feb 2026, ..., k=12 = Dec 2026

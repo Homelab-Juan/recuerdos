@@ -2,7 +2,7 @@ import { eq, and, desc, gte, lte, lt, ne, isNotNull, inArray, or } from 'drizzle
 import { getDb } from '@/lib/db/driver'
 import { financeRecurring, financeTransactions, financeAccounts } from '@/lib/db/schema'
 import { getVisibleAccountIds } from './grantRepository'
-import { toDayKey } from '@/shared/utils/dateUtils'
+import { toDayKey, nextBusinessDay, previousBusinessDay } from '@/shared/utils/dateUtils'
 import type { Recurring } from '@/lib/types/finance'
 import type { RecurringId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
@@ -27,6 +27,7 @@ function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recur
     daysOfMonth: (row.daysOfMonth ?? undefined) as number[] | undefined,
     interval: row.interval ?? undefined,
     monthOfYear: row.monthOfYear ?? undefined,
+    weekendRule: (row.weekendRule as Recurring['weekendRule']) ?? undefined,
     hour: row.hour,
     activateFromDayKey: row.activateFromDayKey ?? undefined,
     isActive: row.isActive,
@@ -129,6 +130,7 @@ async function create(
     daysOfMonth: data.daysOfMonth ?? null,
     interval: data.interval ?? null,
     monthOfYear: data.monthOfYear ?? null,
+    weekendRule: (data.weekendRule as string | null) ?? null,
     hour: data.hour,
     activateFromDayKey: data.activateFromDayKey ?? null,
     isActive: data.isActive,
@@ -438,6 +440,7 @@ function findNextDueDates(
     dayOfWeek?: number;
     interval?: number;
     monthOfYear?: number;
+    weekendRule?: string;
     createdAt: number;
   },
   today: Date,
@@ -492,7 +495,13 @@ function findNextDueDates(
 
     const dueDays = getDueDatesInMonth(r, targetYear, targetMonth);
     for (const day of dueDays) {
-      const dayKey = `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dueDate = new Date(targetYear, targetMonth - 1, day);
+      const effective = r.weekendRule === 'next'
+        ? nextBusinessDay(dueDate)
+        : r.weekendRule === 'previous'
+          ? previousBusinessDay(dueDate)
+          : dueDate;
+      const dayKey = toDayKey(effective);
       if (dayKey >= todayDayKey) {
         if (isMonthlyPlus) {
           keys.push(dayKey);

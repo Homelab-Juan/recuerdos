@@ -41,6 +41,7 @@ type LoanFormLoan = {
   firstInstallmentOverride?: number;
   /** When true, forces an extra interest-only first payment. */
   hasProrating?: boolean;
+  weekendRule?: 'none' | 'next' | 'previous';
 };
 
 export type UseLoanFormReturn = {
@@ -71,6 +72,8 @@ export type UseLoanFormReturn = {
   // when startDate aligns with paymentDay.
   hasProrating: boolean;
   setHasProrating: (v: boolean) => void;
+  weekendRule: 'none' | 'next' | 'previous';
+  setWeekendRule: (v: 'none' | 'next' | 'previous') => void;
   startsNextMonth: boolean;
   setStartsNextMonth: (v: boolean) => void;
   // shared
@@ -101,6 +104,7 @@ const INITIAL = {
   mixedFixedMonths: '',
   firstInstallmentOverride: '',
   hasProrating: false,
+  weekendRule: 'none' as 'none' | 'next' | 'previous',
   startsNextMonth: false,
   accountId: undefined as AccountId | undefined,
   categoryId: undefined as CategoryId | undefined,
@@ -121,6 +125,7 @@ export function useLoanForm(): UseLoanFormReturn {
     INITIAL.firstInstallmentOverride,
   );
   const [hasProrating, setHasProrating] = useState(INITIAL.hasProrating);
+  const [weekendRule, setWeekendRule] = useState<UseLoanFormReturn['weekendRule']>(INITIAL.weekendRule);
   const [accountId, setAccountId] = useState<AccountId | undefined>(INITIAL.accountId);
   const [categoryId, setCategoryId] = useState<CategoryId | undefined>(INITIAL.categoryId);
   const [error, setError] = useState<string | null>(null);
@@ -141,10 +146,10 @@ export function useLoanForm(): UseLoanFormReturn {
     if (hasProrating) return;
     if (hasTouchedStartsNextMonth.current) return;
     const payDay = Number.parseInt(paymentDay, 10);
-    if (!Number.isNaN(payDay) && isSamePaymentDay(startDate, payDay)) {
+    if (!Number.isNaN(payDay) && isSamePaymentDay(startDate, payDay, weekendRule === 'previous' ? 'previous' : undefined)) {
       setStartsNextMonthRaw(true);
     }
-  }, [startDate, paymentDay, editingLoanId, hasProrating]);
+  }, [startDate, paymentDay, editingLoanId, hasProrating, weekendRule]);
 
   const isEditing = editingLoanId !== null;
   const isOwned = !isEditing || editingLoanOwnerId === currentUserId;
@@ -160,6 +165,7 @@ export function useLoanForm(): UseLoanFormReturn {
     setMixedFixedMonths(INITIAL.mixedFixedMonths);
     setFirstInstallmentOverride(INITIAL.firstInstallmentOverride);
     setHasProrating(INITIAL.hasProrating);
+    setWeekendRule(INITIAL.weekendRule);
     hasTouchedStartsNextMonth.current = false;
     setStartsNextMonthRaw(INITIAL.startsNextMonth);
     setAccountId(INITIAL.accountId);
@@ -186,6 +192,7 @@ export function useLoanForm(): UseLoanFormReturn {
         : '',
     );
     setHasProrating(loan.hasProrating ?? false);
+    setWeekendRule(loan.weekendRule ?? 'none');
     setAccountId(loan.accountId);
     setCategoryId(loan.categoryId);
     setEditingLoanId(loan.loanId);
@@ -280,6 +287,7 @@ export function useLoanForm(): UseLoanFormReturn {
           ...(rateType === 'mixed' && parsedMixed !== undefined ? { mixedFixedMonths: parsedMixed } : {}),
           firstInstallmentOverride: parsedOverride ?? undefined,
           ...(hasProrating ? { hasProrating: true } : {}),
+          ...(weekendRule === 'previous' ? { weekendRule: 'previous' } : {}),
         });
       } else {
         await loanRepository.create({
@@ -296,6 +304,7 @@ export function useLoanForm(): UseLoanFormReturn {
           ...(rateType === 'mixed' && parsedMixed !== undefined ? { mixedFixedMonths: parsedMixed } : {}),
           ...(parsedOverride !== undefined && parsedOverride !== null ? { firstInstallmentOverride: parsedOverride } : {}),
           ...(hasProrating ? { hasProrating: true } : {}),
+          ...(weekendRule === 'previous' ? { weekendRule: 'previous' } : {}),
           ...(startsNextMonth ? { startsNextMonth: true } : {}),
         });
       }
@@ -319,6 +328,7 @@ export function useLoanForm(): UseLoanFormReturn {
     mixedFixedMonths,
     firstInstallmentOverride,
     hasProrating,
+    weekendRule,
     startsNextMonth,
     accountId,
     categoryId,
@@ -347,6 +357,8 @@ export function useLoanForm(): UseLoanFormReturn {
     setFirstInstallmentOverride,
     hasProrating,
     setHasProrating,
+    weekendRule,
+    setWeekendRule,
     startsNextMonth,
     setStartsNextMonth,
     accountId,

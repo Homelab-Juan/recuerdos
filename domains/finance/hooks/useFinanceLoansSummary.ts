@@ -29,7 +29,7 @@ function computeYearlyProjection(loans: Loan[], year: number): YearlyLoansSummar
 
   for (const loan of loans) {
     for (let k = 1; k <= loan.termMonths; k++) {
-      const dayKey = nthInstallmentDayKey(loan.firstInstallmentDayKey, k, loan.paymentDay);
+      const dayKey = nthInstallmentDayKey(loan.firstInstallmentDayKey, k, loan.paymentDay, loan.weekendRule);
       if (dayKey.startsWith(String(year))) {
         const amount = k === 1 ? loan.firstInstallment : loan.currentInstallment;
         const month = dayKey.slice(0, 7);

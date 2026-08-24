@@ -24,23 +24,40 @@
 
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { toDayKey } from "../shared/dateUtils";
+import { toDayKey, nextBusinessDay, previousBusinessDay } from "../shared/dateUtils";
 import { applyTransactionToCreditCardCycle } from "./cycleAccumulation";
 import { internalMutation } from "./functions";
 import { resolveDayOfMonth } from "./recurring";
 import { bumpWatermark } from "../sync/watermark";
 
+function applyWeekendRule(date: Date, rule?: string): Date {
+  if (rule === "next") return nextBusinessDay(date);
+  if (rule === "previous") return previousBusinessDay(date);
+  return date;
+}
+
+function resolveIntervalAnchorMonth(monthOfYear?: number, createdAt?: number, nowMonth?: number): number {
+  if (monthOfYear && monthOfYear >= 1 && monthOfYear <= 12) return monthOfYear;
+  if (createdAt) return new Date(createdAt).getUTCMonth() + 1;
+  return (nowMonth ?? new Date().getUTCMonth()) + 1;
+}
+
 function isDueToday(
-  r: { frequency: string; dayOfMonth: number; dayOfWeek?: number; daysOfMonth?: number[]; interval?: number; monthOfYear?: number; createdAt: number },
+  r: { frequency: string; dayOfMonth: number; dayOfWeek?: number; daysOfMonth?: number[]; interval?: number; monthOfYear?: number; createdAt: number; weekendRule?: string },
   today: Date,
 ): boolean {
   const todayYear = today.getUTCFullYear();
   const todayMonth = today.getUTCMonth() + 1;
-  const todayDate = today.getUTCDate();
   const todayDow = today.getUTCDay();
+  const todayKey = toDayKey(today);
+  const rule = r.weekendRule;
+
+  const dueOn = (nominal: Date): boolean =>
+    toDayKey(applyWeekendRule(nominal, rule)) === todayKey;
 
   switch (r.frequency) {
     case "daily":
+      if (rule) return todayDow !== 0 && todayDow !== 6;
       return true;
     case "weekly":
       return r.dayOfWeek === todayDow;
@@ -48,33 +65,36 @@ function isDueToday(
       if (!r.daysOfMonth || r.daysOfMonth.length !== 2) return false;
       const d1 = resolveDayOfMonth(r.daysOfMonth[0], todayYear, todayMonth);
       const d2 = resolveDayOfMonth(r.daysOfMonth[1], todayYear, todayMonth);
-      return todayDate === d1 || todayDate === d2;
+      return (
+        dueOn(new Date(Date.UTC(todayYear, todayMonth - 1, d1))) ||
+        dueOn(new Date(Date.UTC(todayYear, todayMonth - 1, d2)))
+      );
     }
     case "monthly": {
       const targetDay = resolveDayOfMonth(r.dayOfMonth, todayYear, todayMonth);
-      return todayDate === targetDay;
+      return dueOn(new Date(Date.UTC(todayYear, todayMonth - 1, targetDay)));
     }
     case "intervalMonths": {
       const targetDay = resolveDayOfMonth(r.dayOfMonth, todayYear, todayMonth);
-      if (todayDate !== targetDay) return false;
       const interval = r.interval ?? 1;
-      const created = new Date(r.createdAt);
-      const createdMonth = created.getUTCFullYear() * 12 + created.getUTCMonth();
+      const anchorMonth = resolveIntervalAnchorMonth(r.monthOfYear, r.createdAt, todayMonth - 1);
+      const anchorIndex = new Date(r.createdAt).getUTCFullYear() * 12 + (anchorMonth - 1);
       const currentMonth = todayYear * 12 + (todayMonth - 1);
-      return (currentMonth - createdMonth) % interval === 0;
+      if ((currentMonth - anchorIndex) % interval !== 0) return false;
+      return dueOn(new Date(Date.UTC(todayYear, todayMonth - 1, targetDay)));
     }
     case "yearly": {
       if (r.monthOfYear !== todayMonth) return false;
       const targetDay = resolveDayOfMonth(r.dayOfMonth, todayYear, todayMonth);
-      return todayDate === targetDay;
+      return dueOn(new Date(Date.UTC(todayYear, todayMonth - 1, targetDay)));
     }
     case "intervalYears": {
       if (r.monthOfYear !== todayMonth) return false;
       const targetDay = resolveDayOfMonth(r.dayOfMonth, todayYear, todayMonth);
-      if (todayDate !== targetDay) return false;
       const interval = r.interval ?? 1;
       const created = new Date(r.createdAt);
-      return (todayYear - created.getUTCFullYear()) % interval === 0;
+      if ((todayYear - created.getUTCFullYear()) % interval !== 0) return false;
+      return dueOn(new Date(Date.UTC(todayYear, todayMonth - 1, targetDay)));
     }
     default:
       return false;

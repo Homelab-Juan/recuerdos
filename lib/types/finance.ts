@@ -161,6 +161,9 @@ export type RecurringFrequency =
   | "yearly"
   | "intervalYears";
 
+/** How a due date on a weekend is handled. */
+export type WeekendRule = "none" | "next" | "previous";
+
 export type Store = {
   id: StoreId;
   userId: UserId;
@@ -197,6 +200,7 @@ export type Loan = {
   hasProrating?: boolean;
   recurringId?: RecurringId;
   counterpartyId?: UserId;
+  weekendRule?: WeekendRule;
   createdAt: number;
   updatedAt: number;
 };
@@ -249,6 +253,7 @@ export type Recurring = {
   daysOfMonth?: number[];
   interval?: number;
   monthOfYear?: number;
+  weekendRule?: WeekendRule;
   hour: number;
   activateFromDayKey?: string;
   isActive: boolean;

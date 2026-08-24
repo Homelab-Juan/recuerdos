@@ -80,6 +80,7 @@ type LoanRow = {
   firstInstallmentOverride?: number;
   nextReviewDate?: string;
   lastReviewedAt?: string;
+  weekendRule?: "none" | "next" | "previous";
   completedAt?: number;
 };
 
@@ -95,6 +96,7 @@ type RecurringRow = {
   daysOfMonth?: number[];
   interval?: number;
   monthOfYear?: number;
+  weekendRule?: "none" | "next" | "previous";
   createdAt?: number;
   hour: number;
   accountId: string;
@@ -322,6 +324,7 @@ export function RecurrentesScreen() {
       ...(loan.firstInstallmentOverride !== undefined
         ? { firstInstallmentOverride: loan.firstInstallmentOverride }
         : {}),
+      ...(loan.weekendRule !== undefined ? { weekendRule: loan.weekendRule } : {}),
       userId: loan.userId as any,
     });
     setEditingLoanInstallment(loan.currentInstallment);
@@ -340,6 +343,7 @@ export function RecurrentesScreen() {
       daysOfMonth: recurring.daysOfMonth,
       interval: recurring.interval,
       monthOfYear: recurring.monthOfYear,
+      weekendRule: recurring.weekendRule,
       createdAt: recurring.createdAt,
       hour: recurring.hour,
       accountId: recurring.accountId as any,

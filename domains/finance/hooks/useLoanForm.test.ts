@@ -78,7 +78,7 @@ describe("useLoanForm startsNextMonth auto-default", () => {
     expect(content).toMatch(/editingLoanId\s*!==\s*null\s*\)\s*return/);
     expect(content).toMatch(/hasProrating\s*\)\s*return/);
     expect(content).toMatch(/hasTouchedStartsNextMonth\.current\s*\)\s*return/);
-    expect(content).toMatch(/isSamePaymentDay\(startDate,\s*payDay\)/);
+    expect(content).toMatch(/isSamePaymentDay\(startDate,\s*payDay(?:,\s*[^)]*)?\)/);
     expect(content).toMatch(/setStartsNextMonthRaw\(true\)/);
   });
 

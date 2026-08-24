@@ -35,4 +35,11 @@ describe('recurring form intervalMonths anchor', () => {
     expect(content).toContain('finance.interval');
     expect(content).toContain('form.setInterval');
   });
+
+  it('renders the "move to next business day" toggle', () => {
+    const content = read();
+    expect(content).toContain('move_to_next_business_day');
+    expect(content).toContain('form.setWeekendRule');
+    expect(content).toContain("form.weekendRule === 'next'");
+  });
 });

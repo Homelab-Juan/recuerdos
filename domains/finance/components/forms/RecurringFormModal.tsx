@@ -1,13 +1,13 @@
 import { t } from '@/i18n';
 import { Input } from '@/shared/ui/components';
-import { Caption } from '@/shared/ui/components/Typography';
+import { Body, Caption } from '@/shared/ui/components/Typography';
 import { useTheme } from '@/shared/ui/theme';
 import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
 import type { Id } from '@/convex/_generated/dataModel';
 import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 
 import type { RecurringFrequency, UseRecurringFormReturn } from '../../hooks/useRecurringForm';
 import type { CategoryPickerCategory } from '../../types/finance.types';
@@ -348,6 +348,26 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
           onChange={(value) => form.setFrequency(value)}
           selectedTint={accentColor}
         />
+      </SheetSection>
+
+      <SheetSection>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Body style={{ fontWeight: '600' }}>
+              {t('finance.move_to_next_business_day')}
+            </Body>
+            <Caption color="subtext">
+              {t('finance.move_to_next_business_day_hint')}
+            </Caption>
+          </View>
+          <Switch
+            value={form.weekendRule === 'next'}
+            onValueChange={(v) => form.setWeekendRule(v ? 'next' : 'none')}
+            disabled={isReadOnly}
+            trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor={form.weekendRule === 'next' ? colors.primary : colors.text}
+          />
+        </View>
       </SheetSection>
 
       {needsDayOfWeek ? (
