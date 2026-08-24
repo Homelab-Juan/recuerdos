@@ -30,6 +30,7 @@ import {
   findActiveTranche,
   expectedPaymentsUpToNow,
   computeInterestBreakdown,
+  applyAmortization,
   nthInstallmentDayKey,
   toDayKey,
 } from './loanMath'
@@ -1227,6 +1228,50 @@ type LoanDetailResult = {
   balanceAdjustments: import('@/lib/types/finance').LoanBalanceAdjustment[];
 };
 
+// Number of installments a loan still owes, computed from the amortization
+// schedule with amortization events applied in date order. REDUCIR PLAZO
+// events shrink the effective term (via `applyAmortization`); a full payoff
+// zeroes it. REDUCIR CUOTA events leave the term alone (the installment gets
+// smaller, the count stays). The prorated first cuota is position 1 of
+// `termMonths` in the schedule generator, so no +1 is added here.
+function computeInstallmentsRemaining(args: {
+  loan: Loan;
+  tranches: readonly { startDate: string; rate: number }[];
+  amortizationEvents: readonly LoanAmortizationEvent[];
+  walkerStartingPrincipal: number;
+  filteredExpectedLength: number;
+}): number {
+  const { loan, tranches, amortizationEvents, walkerStartingPrincipal, filteredExpectedLength } =
+    args;
+
+  let effPrincipal = walkerStartingPrincipal;
+  let effTerm = loan.termMonths;
+  const sorted = [...amortizationEvents].sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+  for (const ev of sorted) {
+    if (ev.type === 'full') {
+      effTerm = 0;
+      break;
+    }
+    const rate = findActiveTranche(tranches, ev.dayKey)?.rate ?? loan.initialRate;
+    if (ev.strategy === 'reduce_term') {
+      const r = applyAmortization({
+        principal: effPrincipal,
+        annualRate: rate,
+        termMonths: Math.max(1, Math.ceil(effTerm)),
+        amortizationAmount: ev.amount,
+        strategy: 'reduce_term',
+      });
+      effPrincipal = r.newPrincipal;
+      effTerm = r.newTermMonths;
+    } else {
+      effPrincipal = Math.max(0, effPrincipal - ev.amount);
+    }
+  }
+
+  const paidCount = loan.isImport ? (loan.installmentsAlreadyPaid ?? 0) : 0;
+  return Math.ceil(effTerm - filteredExpectedLength - paidCount);
+}
+
 async function getDetail(loanId: string): Promise<LoanDetailResult> {
   const db = await getDb()
 
@@ -1388,7 +1433,8 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
     return sum
   }, 0)
 
-  const totalPaid = filteredExpected.reduce((sum, p) => sum + p.amount, 0)
+  const totalPaid =
+    interestBreakdown.totalPrincipal + interestBreakdown.totalInterest + feeTotal
 
   const progress =
     loan.isImport && originalPrincipal > 0
@@ -1397,13 +1443,15 @@ async function getDetail(loanId: string): Promise<LoanDetailResult> {
         ? Math.min(1, totalPaid / originalPrincipal)
         : 0
 
-  const hasProrated =
-    loan.firstInstallmentDayKey !== loan.startDate || loan.hasProrating === true
-  const totalInstallments = loan.termMonths + (hasProrated ? 1 : 0)
-  const paidCount = loan.isImport ? (loan.installmentsAlreadyPaid ?? 0) : 0
   const installmentsRemaining = Math.max(
     0,
-    totalInstallments - filteredExpected.length - paidCount,
+    computeInstallmentsRemaining({
+      loan,
+      tranches,
+      amortizationEvents,
+      walkerStartingPrincipal,
+      filteredExpectedLength: filteredExpected.length,
+    }),
   )
 
   const currentTranche = findActiveTranche(tranches, today)
@@ -1495,6 +1543,25 @@ async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
   ])
 
   const recurringById = new Map(recurringRows.map((r) => [r.convexId ?? String(r.id), r]))
+
+  // Batch-load amortization events so "total paid" can fold in principal-only
+  // amortizations + fees, mirroring the loan detail view (otherwise a
+  // REDUCIR PLAZO payment would be invisible in the list's "Pagado" column).
+  const loanIds = rows.map((r) => r.convexId ?? String(r.id))
+  const amortEvents = loanIds.length > 0
+    ? await db
+        .select()
+        .from(financeLoanAmortizationEvents)
+        .where(inArray(financeLoanAmortizationEvents.loanId, loanIds))
+        .all()
+    : []
+  const amortByLoan = new Map<string, NonNullable<typeof amortEvents>>()
+  for (const ev of amortEvents) {
+    const list = amortByLoan.get(ev.loanId) ?? []
+    list.push(ev)
+    amortByLoan.set(ev.loanId, list)
+  }
+
   const results: LoanStatusRow[] = []
 
   for (const row of rows) {
@@ -1521,7 +1588,19 @@ async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
       ? expectedPayments.filter((p) => p.dayKey > loan.importedAsOfDayKey!)
       : expectedPayments
 
-    const totalPaid = filteredExpected.reduce((sum, p) => sum + p.amount, 0)
+    // "Total pagado" = scheduled cuotas paid + principal-only amortizations +
+    // fees (same semantics as the loan detail view). For a 0% TAE loan this
+    // equals the amortized capital; with interest it adds the interest paid.
+    const loanAmortEvents = amortByLoan.get(row.convexId ?? String(row.id)) ?? []
+    const amortPrincipal = loanAmortEvents.reduce((s, a) => s + a.amount, 0)
+    const feeTotal = loanAmortEvents.reduce((s, a) => {
+      if (a.fee && typeof a.fee === 'object' && 'value' in a.fee) {
+        return s + (typeof a.fee.value === 'number' ? a.fee.value : 0)
+      }
+      return s
+    }, 0)
+    const totalPaid =
+      filteredExpected.reduce((s, p) => s + p.amount, 0) + amortPrincipal + feeTotal
 
     const progress =
       loan.isImport && originalPrincipal > 0
