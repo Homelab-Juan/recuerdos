@@ -1,15 +1,17 @@
 import { t } from '@/i18n';
 import { Input } from '@/shared/ui/components';
+import { Caption } from '@/shared/ui/components/Typography';
 import { useTheme } from '@/shared/ui/theme';
 import { useAccountForm, useCategoryForm } from '@/domains/finance/hooks';
 import type { Id } from '@/convex/_generated/dataModel';
 import { AccountFormModal, CategoryFormModal } from '@/domains/finance/components/forms';
 import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import type { RecurringFrequency, UseRecurringFormReturn } from '../../hooks/useRecurringForm';
 import type { CategoryPickerCategory } from '../../types/finance.types';
-import { formatFinanceAmount } from '../../utils';
+import { formatFinanceAmount, activeMonthSetForInterval, nextOccurrencesForRecurring } from '../../utils';
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
 import { DayOfMonthPicker } from '@/shared/ui/components/sheets/DayOfMonthPicker';
@@ -65,6 +67,79 @@ const MONTH_OPTIONS = [
   { value: '11', label: t('finance.november') },
   { value: '12', label: t('finance.december') },
 ];
+
+const MONTH_NAMES = [
+  '', t('finance.january'), t('finance.february'), t('finance.march'), t('finance.april'),
+  t('finance.may'), t('finance.june'), t('finance.july'), t('finance.august'),
+  t('finance.september'), t('finance.october'), t('finance.november'), t('finance.december'),
+];
+
+const DAY_PILLS_GAP = 6;
+
+function RecurringCadencePreview({
+  form,
+  frequency,
+}: {
+  form: UseRecurringFormReturn;
+  frequency: 'intervalMonths' | 'intervalYears';
+}) {
+  const { colors } = useTheme();
+  const anchor = Number.parseInt(form.monthOfYear, 10) || 1;
+  const interval = Number.parseInt(form.interval, 10) || 2;
+  const day = form.isLastDay ? 0 : Number.parseInt(form.dayOfMonth, 10) || 1;
+
+  const { monthSet, nextDates } = useMemo(() => {
+    const set =
+      frequency === 'intervalMonths'
+        ? activeMonthSetForInterval(anchor, interval)
+        : [anchor]; // intervalYears fires in a single month every N years.
+    const dates = nextOccurrencesForRecurring(
+      { frequency, dayOfMonth: day, interval, monthOfYear: anchor },
+      4,
+    );
+    return { monthSet: set, nextDates: dates };
+  }, [frequency, anchor, interval, day]);
+
+  const formatDate = useCallback((d: Date) => {
+    return `${d.getDate()} ${MONTH_NAMES[d.getMonth() + 1].slice(0, 3).toLowerCase()} ${d.getFullYear()}`;
+  }, []);
+
+  if (Number.isNaN(anchor) || Number.isNaN(interval)) return null;
+
+  return (
+    <View style={styles.previewContainer}>
+      <View style={styles.previewHeader}>
+        <View style={[styles.previewDot, { backgroundColor: colors.actionEdit }]} />
+        <Caption color="subtext">
+          {frequency === 'intervalMonths'
+            ? t('finance.repeat_months_preview')
+            : t('finance.repeat_years_preview')}
+        </Caption>
+      </View>
+      {monthSet && monthSet.length > 0 ? (
+        <View style={styles.previewMonths}>
+          {monthSet.map((m) => (
+            <View
+              key={m}
+              style={[styles.monthPill, { borderColor: colors.border, backgroundColor: colors.accentSoft }]}
+            >
+              <Caption color="text">{MONTH_NAMES[m]}</Caption>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {nextDates.length > 0 ? (
+        <View style={styles.previewDates}>
+          {nextDates.map((d, i) => (
+            <Caption key={i} color="subtext">
+              {formatDate(d)}
+            </Caption>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 export function RecurringFormModal({ visible, onClose, form, accounts, categories }: RecurringFormModalProps) {
   const { showConfirm } = useConfirm();
@@ -336,6 +411,18 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
         </SheetSection>
       ) : null}
 
+      {form.frequency === 'intervalMonths' ? (
+        <SheetSection label={t('finance.interval_anchor_month')}>
+          <ChipGroup<string>
+            options={MONTH_OPTIONS}
+            value={form.monthOfYear}
+            onChange={(value) => form.setMonthOfYear(value)}
+            selectedTint={accentColor}
+          />
+          {!isReadOnly ? <RecurringCadencePreview form={form} frequency="intervalMonths" /> : null}
+        </SheetSection>
+      ) : null}
+
       {needsMonthOfYear ? (
         <SheetSection label={t('finance.month_of_year')}>
           <ChipGroup<string>
@@ -344,6 +431,9 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
             onChange={(value) => form.setMonthOfYear(value)}
             selectedTint={accentColor}
           />
+          {!isReadOnly && form.frequency === 'intervalYears' ? (
+            <RecurringCadencePreview form={form} frequency="intervalYears" />
+          ) : null}
         </SheetSection>
       ) : null}
 
@@ -415,3 +505,37 @@ export function RecurringFormModal({ visible, onClose, form, accounts, categorie
   </>
   );
 }
+
+const styles = StyleSheet.create({
+  previewContainer: {
+    marginTop: 10,
+    paddingHorizontal: 4,
+    gap: 8,
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  previewDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  previewMonths: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: DAY_PILLS_GAP,
+  },
+  monthPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  previewDates: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+});

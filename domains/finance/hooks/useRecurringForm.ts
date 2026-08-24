@@ -4,6 +4,9 @@ import { useCallback, useState } from 'react';
 import { useCurrentUserId } from '@/lib/auth';
 import { recurringRepository } from '@/lib/repositories';
 import type { AccountId, CategoryId, LoanId, RecurringId, UserId } from '@/lib/types/branded';
+import { resolveIntervalAnchorMonth } from '../utils';
+
+const currentMonthString = () => String(new Date().getMonth() + 1);
 
 export type RecurringFrequency =
   | 'daily'
@@ -25,6 +28,7 @@ type RecurringFormRecurring = {
   daysOfMonth?: number[];
   interval?: number;
   monthOfYear?: number;
+  createdAt?: number;
   hour: number;
   accountId: AccountId;
   categoryId: CategoryId;
@@ -92,7 +96,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
   const [name, setName] = useState(INITIAL_STATE.name);
   const [amount, setAmount] = useState(INITIAL_STATE.amount);
   const [kind, setKind] = useState<UseRecurringFormReturn['kind']>(INITIAL_STATE.kind);
-  const [frequency, setFrequency] = useState<RecurringFrequency>(INITIAL_STATE.frequency);
+  const [frequency, setFrequencyState] = useState<RecurringFrequency>(INITIAL_STATE.frequency);
   const [dayOfMonth, setDayOfMonth] = useState(INITIAL_STATE.dayOfMonth);
   const [isLastDay, setIsLastDay] = useState(INITIAL_STATE.isLastDay);
   const [dayOfWeek, setDayOfWeek] = useState(INITIAL_STATE.dayOfWeek);
@@ -112,11 +116,23 @@ export function useRecurringForm(): UseRecurringFormReturn {
   const isEditing = editingRecurringId !== null;
   const isOwned = !isEditing || editingRecurringOwnerId === currentUserId;
 
+  const setFrequency = useCallback(
+    (value: RecurringFrequency) => {
+      setFrequencyState(value);
+      if (value === 'intervalMonths' && !isEditing) {
+        // Default a fresh "Cada N meses" anchor to the current month so the
+        // preview shows a sensible set immediately.
+        setMonthOfYear((prev) => (prev === INITIAL_STATE.monthOfYear ? currentMonthString() : prev));
+      }
+    },
+    [isEditing],
+  );
+
   const resetForm = useCallback(() => {
     setName(INITIAL_STATE.name);
     setAmount(INITIAL_STATE.amount);
     setKind(INITIAL_STATE.kind);
-    setFrequency(INITIAL_STATE.frequency);
+    setFrequencyState(INITIAL_STATE.frequency);
     setDayOfMonth(INITIAL_STATE.dayOfMonth);
     setIsLastDay(INITIAL_STATE.isLastDay);
     setDayOfWeek(INITIAL_STATE.dayOfWeek);
@@ -136,7 +152,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
     setName(recurring.name);
     setKind(recurring.kind);
     setAmount(String(recurring.amount));
-    setFrequency(recurring.frequency);
+    setFrequencyState(recurring.frequency);
     setDayOfMonth(String(recurring.dayOfMonth));
     setIsLastDay(recurring.dayOfMonth === 0);
     setDayOfWeek(String(recurring.dayOfWeek ?? 1));
@@ -145,7 +161,14 @@ export function useRecurringForm(): UseRecurringFormReturn {
       String(recurring.daysOfMonth?.[1] ?? 15),
     ]);
     setInterval(String(recurring.interval ?? 2));
-    setMonthOfYear(String(recurring.monthOfYear ?? 1));
+    if (recurring.frequency === 'intervalMonths') {
+      // Pre-fill the anchor so the picker is never blank; self-heals legacy
+      // rows (monthOfYear null) to their createdAt month on next save.
+      const anchor = resolveIntervalAnchorMonth(recurring.monthOfYear, recurring.createdAt);
+      setMonthOfYear(String(anchor));
+    } else {
+      setMonthOfYear(String(recurring.monthOfYear ?? 1));
+    }
     setHour(String(recurring.hour).padStart(2, '0'));
     setAccountId(recurring.accountId);
     setCategoryId(recurring.categoryId);
@@ -224,7 +247,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
         return false;
       }
     }
-    if (frequency === 'yearly' || frequency === 'intervalYears') {
+    if (frequency === 'yearly' || frequency === 'intervalYears' || frequency === 'intervalMonths') {
       if (!Number.isFinite(parsedMonthOfYear) || parsedMonthOfYear < 1 || parsedMonthOfYear > 12) {
         setError('El mes no es válido');
         return false;
@@ -248,7 +271,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
           ...(frequency === 'weekly' ? { dayOfWeek: parsedDayOfWeek } : {}),
           ...(frequency === 'semiMonthly' ? { daysOfMonth: parsedDaysOfMonth } : {}),
           ...(frequency === 'intervalMonths' || frequency === 'intervalYears' ? { interval: parsedInterval } : {}),
-          ...(frequency === 'yearly' || frequency === 'intervalYears' ? { monthOfYear: parsedMonthOfYear } : {}),
+          ...(frequency === 'yearly' || frequency === 'intervalYears' || frequency === 'intervalMonths' ? { monthOfYear: parsedMonthOfYear } : {}),
         });
         resetForm();
         return true;
@@ -268,7 +291,7 @@ export function useRecurringForm(): UseRecurringFormReturn {
         ...(frequency === 'weekly' ? { dayOfWeek: parsedDayOfWeek } : {}),
         ...(frequency === 'semiMonthly' ? { daysOfMonth: parsedDaysOfMonth } : {}),
         ...(frequency === 'intervalMonths' || frequency === 'intervalYears' ? { interval: parsedInterval } : {}),
-        ...(frequency === 'yearly' || frequency === 'intervalYears' ? { monthOfYear: parsedMonthOfYear } : {}),
+        ...(frequency === 'yearly' || frequency === 'intervalYears' || frequency === 'intervalMonths' ? { monthOfYear: parsedMonthOfYear } : {}),
       });
       resetForm();
       return true;

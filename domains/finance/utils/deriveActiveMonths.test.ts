@@ -56,19 +56,40 @@ describe('deriveActiveMonths', () => {
       expect(deriveActiveMonths(cadence({ frequency: 'intervalMonths', interval: 12 }))).toEqual([1]);
     });
 
-    it('every 2 months from June (monthIndex=5) → [6,8,10,12]', () => {
-      // June 2024 = monthIndex 5
-      expect(deriveActiveMonths(cadence({ frequency: 'intervalMonths', interval: 2 }, 1717200000000))).toEqual([6, 8, 10, 12]);
+    it('every 2 months from June wraps across the year → [2,4,6,8,10,12]', () => {
+      // June 2024 = monthIndex 5 → 1-based 6
+      expect(deriveActiveMonths(cadence({ frequency: 'intervalMonths', interval: 2 }, 1717200000000))).toEqual([2, 4, 6, 8, 10, 12]);
     });
 
-    it('every 3 months from March (monthIndex=2) → [3,6,9,12]', () => {
+    it('every 3 months from March → [3,6,9,12]', () => {
       // March 2024 = monthIndex 2
       expect(deriveActiveMonths(cadence({ frequency: 'intervalMonths', interval: 3 }, 1709251200000))).toEqual([3, 6, 9, 12]);
     });
 
-    it('every 2 months from February (monthIndex=1) → [2,4,6,8,10,12]', () => {
+    it('every 2 months from February → [2,4,6,8,10,12]', () => {
       // Feb 2024 = monthIndex 1
       expect(deriveActiveMonths(cadence({ frequency: 'intervalMonths', interval: 2 }, 1706745600000))).toEqual([2, 4, 6, 8, 10, 12]);
+    });
+
+    it('prefers an explicit monthOfYear anchor over createdAt', () => {
+      // createdAt is January, but the user chose August as the anchor.
+      expect(
+        deriveActiveMonths(cadence({ frequency: 'intervalMonths', interval: 6, monthOfYear: 8 })),
+      ).toEqual([2, 8]);
+    });
+
+    it('every 6 months anchored in August → [2,8]', () => {
+      expect(deriveActiveMonths(cadence({ frequency: 'intervalMonths', interval: 6, monthOfYear: 8 }))).toEqual([2, 8]);
+    });
+
+    it('interval that does not divide 12 (e.g. 5) returns [] (no stable yearly set)', () => {
+      expect(deriveActiveMonths(cadence({ frequency: 'intervalMonths', interval: 5, monthOfYear: 3 }))).toEqual([]);
+      expect(deriveActiveMonths(cadence({ frequency: 'intervalMonths', interval: 7, monthOfYear: 3 }))).toEqual([]);
+      expect(deriveActiveMonths(cadence({ frequency: 'intervalMonths', interval: 11, monthOfYear: 3 }))).toEqual([]);
+    });
+
+    it('no anchor available returns []', () => {
+      expect(deriveActiveMonths({ frequency: 'intervalMonths', interval: 2 } as RecurringCadence)).toEqual([]);
     });
   });
 

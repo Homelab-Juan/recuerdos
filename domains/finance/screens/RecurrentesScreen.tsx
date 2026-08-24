@@ -95,6 +95,7 @@ type RecurringRow = {
   daysOfMonth?: number[];
   interval?: number;
   monthOfYear?: number;
+  createdAt?: number;
   hour: number;
   accountId: string;
   categoryId: string;
@@ -339,6 +340,7 @@ export function RecurrentesScreen() {
       daysOfMonth: recurring.daysOfMonth,
       interval: recurring.interval,
       monthOfYear: recurring.monthOfYear,
+      createdAt: recurring.createdAt,
       hour: recurring.hour,
       accountId: recurring.accountId as any,
       categoryId: recurring.categoryId as any,

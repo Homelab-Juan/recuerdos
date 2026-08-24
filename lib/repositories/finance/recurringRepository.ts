@@ -348,10 +348,10 @@ function getDueDatesInMonth(
     }
     case 'intervalMonths': {
       const interval = r.interval ?? 1;
-      const created = new Date(r.createdAt);
-      const createdMonth = created.getFullYear() * 12 + created.getMonth();
+      const anchorMonth = r.monthOfYear ?? new Date(r.createdAt).getMonth() + 1;
+      const anchorIndex = new Date(r.createdAt).getFullYear() * 12 + (anchorMonth - 1);
       const currentMonth = year * 12 + (month - 1);
-      if ((currentMonth - createdMonth) % interval !== 0) return [];
+      if ((currentMonth - anchorIndex) % interval !== 0) return [];
       return [resolveDayOfMonth(r.dayOfMonth, year, month)];
     }
     case 'yearly': {
@@ -406,10 +406,10 @@ function isDueOn(
       const targetDay = resolveDayOfMonth(r.dayOfMonth, year, month);
       if (day !== targetDay) return false;
       const interval = r.interval ?? 1;
-      const created = new Date(r.createdAt);
-      const createdMonth = created.getFullYear() * 12 + created.getMonth();
+      const anchorMonth = r.monthOfYear ?? new Date(r.createdAt).getMonth() + 1;
+      const anchorIndex = new Date(r.createdAt).getFullYear() * 12 + (anchorMonth - 1);
       const currentMonth = year * 12 + (month - 1);
-      return (currentMonth - createdMonth) % interval === 0;
+      return (currentMonth - anchorIndex) % interval === 0;
     }
     case 'yearly': {
       if (r.monthOfYear !== month) return false;

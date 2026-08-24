@@ -5,12 +5,62 @@ export type RecurrenceTimingInput = {
   daysOfMonth?: number[];
   interval?: number;
   monthOfYear?: number;
+  /** Creation timestamp (ms). Used as the anchor fallback for `intervalMonths`. */
+  createdAt?: number;
 };
 
 type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 function clampDay(day: number, daysInMonth: number): number {
+  if (day === 0) return daysInMonth;
   return Math.max(1, Math.min(day, daysInMonth));
+}
+
+function gcd(a: number, b: number): number {
+  while (b) {
+    const t = b;
+    b = a % b;
+    a = t;
+  }
+  return a;
+}
+
+/**
+ * Resolve the anchor month (1-12) for an `intervalMonths` recurring.
+ *
+ * The recurrence fires on `{anchor, anchor+interval, anchor+2*interval, …}`
+ * mod 12, so picking the anchor month fixes the yearly set of months. The
+ * resolution order is: explicit `monthOfYear` (user's choice) → month of
+ * `createdAt` (legacy rows) → current month.
+ */
+export function resolveIntervalAnchorMonth(
+  monthOfYear?: number,
+  createdAt?: number,
+  now: Date = new Date(),
+): number {
+  if (monthOfYear && monthOfYear >= 1 && monthOfYear <= 12) return monthOfYear;
+  if (createdAt) return new Date(createdAt).getMonth() + 1;
+  return now.getMonth() + 1;
+}
+
+/**
+ * The stable set of months (1-12) within a year that an `intervalMonths`
+ * recurring fires, for a given anchor month and interval.
+ *
+ * Returns `null` when the interval does not divide 12 evenly (e.g. 5, 7, 11):
+ * in that case there is no fixed yearly month set — the occurrence month rolls
+ * forward each cycle, so callers should show concrete dates instead.
+ */
+export function activeMonthSetForInterval(anchorMonth: number, interval: number): number[] | null {
+  if (!Number.isFinite(interval) || interval < 1) return null;
+  if (12 % interval !== 0) return null;
+  const distinctCount = 12 / gcd(12, interval);
+  const set: number[] = [];
+  for (let i = 0; i < distinctCount; i++) {
+    const month = ((anchorMonth - 1) + i * interval) % 12; // 0-based
+    set.push(month + 1);
+  }
+  return set.sort((a, b) => a - b);
 }
 
 /**
@@ -18,13 +68,13 @@ function clampDay(day: number, daysInMonth: number): number {
  * "any time today" (a due-today payment rolls to its next scheduled cycle).
  *
  * NOTE: `intervalMonths`/`intervalYears` iterate candidate months/years by
- * stepping `interval` from the current period. The loop MUST be terminated by
- * comparing the candidate year/month against the *relative* current period, not
- * against a captured absolute month index — otherwise once the candidate wraps
- * across a year boundary (e.g. passing day 24 of Aug with interval 6) the guard
- * never fires again and the loop runs forever. This class of bug froze the
- * Recurrentes screen (and the planning tab) on the first day where an
- * intervalMonths recurring's day <= today.
+ * stepping `interval`. `intervalMonths` anchors to `monthOfYear ?? createdAt`
+ * month (see `resolveIntervalAnchorMonth`) so the fired months are stable and
+ * independent of today; the loop is terminated by comparing the candidate
+ * year/month against the *current* period, not a captured absolute month index,
+ * so it always terminates. This class of bug previously froze the Recurrentes
+ * screen (and the planning tab) on the first day where an intervalMonths
+ * recurring's day <= today.
  */
 export function nextOccurrenceForRecurring(recurring: RecurrenceTimingInput, now: Date = new Date()): Date {
   const year = now.getFullYear();
@@ -69,18 +119,23 @@ export function nextOccurrenceForRecurring(recurring: RecurrenceTimingInput, now
   if (freq === 'intervalMonths') {
     const interval = recurring.interval ?? 1;
     const day = dayOfMonth;
-    let m = month;
-    let y = year;
+    const anchorMonth = resolveIntervalAnchorMonth(recurring.monthOfYear, recurring.createdAt, now);
+    const baseYear = recurring.createdAt ? new Date(recurring.createdAt).getFullYear() : year;
+    const absAnchor = baseYear * 12 + (anchorMonth - 1);
+    const currentMonthIndex = year * 12 + month;
+
+    let k = Math.max(0, Math.ceil((currentMonthIndex - absAnchor) / interval));
     while (true) {
-      const daysInThisMonth = new Date(y, m + 1, 0).getDate();
+      const candidateMonthIndex = absAnchor + k * interval;
+      const cy = Math.floor(candidateMonthIndex / 12);
+      const cm = candidateMonthIndex % 12;
+
+      const daysInThisMonth = new Date(cy, cm + 1, 0).getDate();
       const targetDay = clampDay(day, daysInThisMonth);
-      const isAfterToday = y > year || (y === year && (m > month || (m === month && targetDay > today)));
-      if (isAfterToday) return new Date(y, m, targetDay);
-      m += interval;
-      while (m >= 12) {
-        y++;
-        m -= 12;
-      }
+
+      const isAfterToday = cy > year || (cy === year && (cm > month || (cm === month && targetDay > today)));
+      if (isAfterToday) return new Date(cy, cm, targetDay);
+      k++;
     }
   }
 
@@ -113,6 +168,27 @@ export function nextOccurrenceForRecurring(recurring: RecurrenceTimingInput, now
   }
 
   return new Date(year, month + 1, dayOfMonth);
+}
+
+/**
+ * Compute the next `count` occurrence dates of a recurring payment, in
+ * chronological order. Used to preview upcoming dates in the recurring form.
+ */
+export function nextOccurrencesForRecurring(
+  recurring: RecurrenceTimingInput,
+  count = 4,
+  now: Date = new Date(),
+): Date[] {
+  const dates: Date[] = [];
+  let cursor = now;
+  for (let i = 0; i < count; i++) {
+    const next = nextOccurrenceForRecurring(recurring, cursor);
+    dates.push(next);
+    // Advance to the start of the *next day* so strictly-inclusive cadences
+    // (e.g. intervalYears' targetDay >= today) don't repeat the same date.
+    cursor = new Date(next.getFullYear(), next.getMonth(), next.getDate() + 1);
+  }
+  return dates;
 }
 
 /**
