@@ -12,6 +12,7 @@ import {
 } from '@/lib/db/schema'
 import type { Id } from '@/lib/convex/queries'
 import { getVisibleAccountIds } from './grantRepository'
+import { loanRepository } from '@/lib/repositories/finance/loanRepository'
 
 // ── Public types ──────────────────────────────────────────────────────────
 
@@ -269,19 +270,23 @@ function buildAccountsPayload(rows: DashboardAccountRow[]): DashboardAccountsPay
 }
 
 function buildLoansPayload(
-  activeLoanDocs: { id: string; name: string; totalPaid?: number | null; remainingPrincipal: number; initialRate: number; termMonths: number; startDate: string; rateType: string }[],
+  activeLoanDocs: {
+    id: string; name: string; totalPaid?: number | null; remainingPrincipal: number;
+    initialRate: number; termMonths: number; startDate: string; rateType: string;
+    originalPrincipal?: number; progress?: number;
+  }[],
 ): DashboardLoansPayload {
   return {
     currency: 'EUR' as const,
     loans: activeLoanDocs.map((loan) => {
       const totalPaid = loan.totalPaid ?? 0
-      const original = loan.remainingPrincipal + totalPaid
+      const original = loan.originalPrincipal ?? loan.remainingPrincipal + totalPaid
       return {
         loanId: loan.id, name: loan.name, principal: original,
         interestRate: loan.initialRate, termMonths: loan.termMonths,
         startDate: loan.startDate, type: loan.rateType, totalPaid,
         remainingPrincipal: loan.remainingPrincipal,
-        progress: original <= 0 ? 0 : Math.min(totalPaid / original, 1),
+        progress: loan.progress ?? (original <= 0 ? 0 : Math.min(totalPaid / original, 1)),
       }
     }),
   }
@@ -493,6 +498,24 @@ function toLoanDoc(l: typeof financeLoans.$inferSelect) {
   }
 }
 
+async function withEffectiveLoanBalances(
+  loanDocs: ReturnType<typeof toLoanDoc>[],
+  userId: string,
+): Promise<(ReturnType<typeof toLoanDoc> & { originalPrincipal?: number; progress?: number })[]> {
+  const effective = await loanRepository.listEffectiveBalances(userId)
+  return loanDocs.map((doc) => {
+    const eff = effective.get(doc.id)
+    if (!eff) return doc
+    return {
+      ...doc,
+      remainingPrincipal: eff.remainingPrincipal,
+      totalPaid: eff.totalPaid,
+      originalPrincipal: eff.originalPrincipal,
+      progress: eff.percentPaid,
+    }
+  })
+}
+
 function toSavingDoc(s: typeof financeSavings.$inferSelect) {
   return {
     id: getAccountId(s), name: s.name, targetAmount: s.targetAmount,
@@ -548,7 +571,7 @@ async function getFullDashboard(
   }
 
   const accountDocs = accountRows.map(toAccountDoc)
-  const loanDocs = loanRows.map(toLoanDoc)
+  const loanDocs = await withEffectiveLoanBalances(loanRows.map(toLoanDoc), userId)
   const savingDocs = savingRows.map(toSavingDoc)
   const recurringDocs = recurringRows.map(toRecurringDoc)
 
@@ -583,7 +606,7 @@ async function getDashboardAsOf(
   const activeAccountIds = accountRows.map(getAccountId) as Id<'finance_accounts'>[]
 
   const accountDocs = accountRows.map(toAccountDoc)
-  const loanDocs = loanRows.map(toLoanDoc)
+  const loanDocs = await withEffectiveLoanBalances(loanRows.map(toLoanDoc), userId)
   const savingDocs = savingRows.map(toSavingDoc)
   const recurringDocs = recurringRows.map(toRecurringDoc)
   const categoryDocs = categoryRows.map(toCategoryDoc)

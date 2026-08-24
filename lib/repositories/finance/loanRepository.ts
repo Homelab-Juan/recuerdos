@@ -4,13 +4,14 @@ import {
   financeLoans,
   financeLoanRatePeriods,
   financeLoanAmortizationEvents,
+  financeLoanBalanceAdjustments,
   financeNotifications,
   financeRecurring,
   financeTransactions,
   syncIdMap,
 } from '@/lib/db/schema'
 import { getVisibleAccountIds } from './grantRepository'
-import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification, Transaction } from '@/lib/types/finance'
+import type { Loan, LoanRatePeriod, LoanAmortizationEvent, LoanNotification, Transaction, LoanBalanceAdjustment } from '@/lib/types/finance'
 import type { LoanId, LoanRatePeriodId, LoanAmortizationEventId, AccountId, CategoryId, BudgetRuleId, RecurringId } from '@/lib/types/branded'
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
@@ -1651,6 +1652,198 @@ async function getStatusList(userId: string): Promise<LoanStatusRow[]> {
   return results
 }
 
+// ── Effective balances (walker-derived, for portfolio / debt views) ──────
+// The stored `finance_loans.remaining_principal` is a seeding anchor that is
+// NOT decremented by recurring installments, so long-running loans display a
+// frozen "full principal" debt. These helpers derive the true outstanding
+// balance through the same amortization walker the detail view uses, so the
+// dashboard debt total and per-loan cards agree with `LoanDetail`.
+
+export type LoanEffectiveBalance = {
+  loanId: string
+  originalPrincipal: number
+  totalPaid: number
+  remainingPrincipal: number
+  percentPaid: number
+}
+
+function computeLoanEffectiveBalance(args: {
+  loan: Loan
+  loanId: string
+  tranches: readonly { startDate: string; rate: number }[]
+  amortizationEvents: readonly LoanAmortizationEvent[]
+  balanceAdjustments: readonly LoanBalanceAdjustment[]
+}): Omit<LoanEffectiveBalance, 'loanId'> {
+  const { loan, loanId, tranches, amortizationEvents, balanceAdjustments } = args
+  const today = new Date().toISOString().slice(0, 10)
+
+  const originalPrincipal =
+    loan.originalPrincipal !== undefined
+      ? loan.originalPrincipal
+      : Math.max(loan.remainingPrincipal, 0)
+
+  const expectedPayments = expectedPaymentsUpToNow({
+    firstInstallmentDayKey: loan.firstInstallmentDayKey,
+    startDate: loan.startDate,
+    paymentDay: loan.paymentDay,
+    termMonths: loan.termMonths,
+    firstInstallment: loan.firstInstallment,
+    currentInstallment: loan.currentInstallment,
+    weekendRule: loan.weekendRule,
+    today,
+  })
+
+  const filteredExpected =
+    loan.isImport && loan.importedAsOfDayKey
+      ? expectedPayments.filter((p) => p.dayKey > loan.importedAsOfDayKey!)
+      : expectedPayments
+
+  const walkerStartingPrincipal = loan.isImport ? loan.remainingPrincipal : originalPrincipal
+
+  const interestBreakdown = computeInterestBreakdown({
+    loan: {
+      id: loanId,
+      principal: walkerStartingPrincipal,
+      startDate: loan.startDate,
+      paymentDay: loan.paymentDay,
+      termMonths: loan.termMonths,
+      firstInstallmentDayKey: loan.firstInstallmentDayKey,
+    },
+    tranches,
+    amortizationEvents: amortizationEvents.map((a) => ({
+      dayKey: a.dayKey,
+      amount: a.amount,
+      type: a.type as 'partial' | 'full',
+    })),
+    executedPayments: filteredExpected,
+  })
+
+  const latestBalanceAdjustment = balanceAdjustments[0]
+  const adjustedInterestBreakdown = latestBalanceAdjustment
+    ? computeInterestBreakdown({
+        loan: {
+          id: loanId,
+          principal: latestBalanceAdjustment.bankBalance,
+          startDate: latestBalanceAdjustment.dayKey,
+          paymentDay: loan.paymentDay,
+          termMonths: loan.termMonths,
+          firstInstallmentDayKey: latestBalanceAdjustment.dayKey,
+        },
+        startingPrincipal: latestBalanceAdjustment.bankBalance,
+        tranches,
+        amortizationEvents: [],
+        executedPayments: filteredExpected.filter(
+          (payment) => payment.dayKey > latestBalanceAdjustment.dayKey,
+        ),
+      })
+    : null
+
+  const feeTotal = amortizationEvents.reduce((sum, a) => {
+    if (a.fee && typeof a.fee === 'object' && 'value' in a.fee) {
+      return sum + (typeof a.fee.value === 'number' ? a.fee.value : 0)
+    }
+    return sum
+  }, 0)
+
+  const totalPaid =
+    interestBreakdown.totalPrincipal + interestBreakdown.totalInterest + feeTotal
+
+  const remainingPrincipal =
+    adjustedInterestBreakdown?.remainingPrincipal ?? interestBreakdown.remainingPrincipal
+
+  const percentPaid =
+    loan.isImport && originalPrincipal > 0
+      ? Math.min(1, Math.max(0, 1 - loan.remainingPrincipal / originalPrincipal))
+      : originalPrincipal > 0
+        ? Math.min(1, totalPaid / originalPrincipal)
+        : 0
+
+  return { originalPrincipal, totalPaid, remainingPrincipal, percentPaid }
+}
+
+async function getListEffectiveBalances(
+  userId: string,
+): Promise<Map<string, LoanEffectiveBalance>> {
+  const db = await getDb()
+  const sharedIds = await getVisibleAccountIds(userId)
+  const rows = await db
+    .select()
+    .from(financeLoans)
+    .where(
+      sharedIds.length > 0
+        ? or(eq(financeLoans.userId, userId), inArray(financeLoans.accountId, sharedIds))
+        : eq(financeLoans.userId, userId),
+    )
+    .all()
+
+  const result = new Map<string, LoanEffectiveBalance>()
+  const loanIds = rows.map((r) => r.convexId ?? String(r.id))
+  if (loanIds.length === 0) return result
+
+  const [trancheRows, amortRows, adjRows] = await Promise.all([
+    db
+      .select()
+      .from(financeLoanRatePeriods)
+      .where(inArray(financeLoanRatePeriods.loanId, loanIds))
+      .all(),
+    db
+      .select()
+      .from(financeLoanAmortizationEvents)
+      .where(inArray(financeLoanAmortizationEvents.loanId, loanIds))
+      .all(),
+    db
+      .select()
+      .from(financeLoanBalanceAdjustments)
+      .where(inArray(financeLoanBalanceAdjustments.loanId, loanIds))
+      .orderBy(desc(financeLoanBalanceAdjustments.dayKey), desc(financeLoanBalanceAdjustments.createdAt))
+      .all(),
+  ])
+
+  const groupByLoanId = <T>(items: T[], key: (item: T) => string): Map<string, T[]> => {
+    const map = new Map<string, T[]>()
+    for (const item of items) {
+      const list = map.get(key(item)) ?? []
+      list.push(item)
+      map.set(key(item), list)
+    }
+    return map
+  }
+
+  const tranchesByLoan = groupByLoanId(trancheRows, (t) => t.loanId)
+  const amortByLoan = groupByLoanId(amortRows, (a) => a.loanId)
+  const adjByLoan = groupByLoanId(adjRows, (a) => a.loanId)
+
+  for (const row of rows) {
+    const loan = drizzleRowToLoan(row)
+    const loanId = row.convexId ?? String(row.id)
+    const tranches = (tranchesByLoan.get(loanId) ?? [])
+      .map((t) => ({ startDate: t.startDate, rate: t.rate }))
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
+    const amortizationEvents = (amortByLoan.get(loanId) ?? []).map(drizzleRowToAmortizationEvent)
+    const balanceAdjustments: LoanBalanceAdjustment[] = (adjByLoan.get(loanId) ?? []).map((a) => ({
+      id: a.id as LoanBalanceAdjustment['id'],
+      userId: a.userId as LoanBalanceAdjustment['userId'],
+      loanId: a.loanId as LoanBalanceAdjustment['loanId'],
+      dayKey: a.dayKey,
+      bankBalance: a.bankBalance,
+      ...(a.reason ? { reason: a.reason } : {}),
+      createdAt: a.createdAt,
+      updatedAt: a.updatedAt,
+    }))
+
+    const balance = computeLoanEffectiveBalance({
+      loan,
+      loanId,
+      tranches,
+      amortizationEvents,
+      balanceAdjustments,
+    })
+    result.set(loanId, { loanId, ...balance })
+  }
+
+  return result
+}
+
 // ── Year Projection ──────────────────────────────────────────────────────
 
 type YearProjectionResult = {
@@ -1741,4 +1934,5 @@ export const loanRepository = {
   getDetail,
   getStatusList,
   getYearProjection,
+  listEffectiveBalances: getListEffectiveBalances,
 }
