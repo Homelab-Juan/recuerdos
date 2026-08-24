@@ -16,115 +16,7 @@ import { CategoriesStoresBar, LoanFormModal, RecurringFormModal, RecurringsScree
 import { useFinancePlanningData, useRecurringForm } from '../hooks';
 import { useLoanForm } from '../hooks/useLoanForm';
 import { usePersistedOrder } from '../hooks/usePersistedOrder';
-import { formatFinanceAmount } from '../utils';
-
-type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-
-function clampDay(day: number, daysInMonth: number): number {
-  return Math.max(1, Math.min(day, daysInMonth));
-}
-
-function nextOccurrenceForRecurring(recurring: RecurringRow): Date {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const today = now.getDate();
-
-  const freq = recurring.frequency;
-
-  if (freq === 'daily') {
-    return new Date(year, month, today + 1);
-  }
-
-  if (freq === 'weekly') {
-    const targetDay = recurring.dayOfWeek as DayOfWeek;
-    const currentDay = now.getDay() as DayOfWeek;
-    let daysUntil = (targetDay - currentDay + 7) % 7;
-    if (daysUntil <= 0) daysUntil += 7;
-    return new Date(year, month, today + daysUntil);
-  }
-
-  if (freq === 'semiMonthly') {
-    const days = recurring.daysOfMonth ?? [1, 15];
-    for (const d of days) {
-      if (d > today) return new Date(year, month, d);
-    }
-    const nextMonthFirstDay = days[0] ?? 1;
-    return new Date(year, month + 1, nextMonthFirstDay);
-  }
-
-  if (freq === 'monthly') {
-    const day = recurring.dayOfMonth;
-    if (day === 0) {
-      const lastDay = new Date(year, month + 1, 0).getDate();
-      if (today <= lastDay) return new Date(year, month, lastDay);
-      return new Date(year, month + 1, lastDay);
-    }
-    if (day > today) return new Date(year, month, day);
-    return new Date(year, month + 1, day);
-  }
-
-  if (freq === 'intervalMonths') {
-    const interval = recurring.interval ?? 1;
-    const day = recurring.dayOfMonth;
-    let m = month;
-    let y = year;
-    while (true) {
-      const daysInThisMonth = new Date(y, m + 1, 0).getDate();
-      const targetDay = clampDay(day, daysInThisMonth);
-      if (targetDay > today || (targetDay === today && m > month)) {
-        return new Date(y, m, targetDay);
-      }
-      m += interval;
-      while (m >= 12) { y++; m -= 12; }
-    }
-  }
-
-  if (freq === 'yearly') {
-    const targetMonth = (recurring.monthOfYear as number) - 1;
-    const day = recurring.dayOfMonth;
-    if (targetMonth > month) {
-      return new Date(year, targetMonth, clampDay(day, new Date(year, targetMonth + 1, 0).getDate()));
-    }
-    if (targetMonth === month) {
-      const d = clampDay(day, new Date(year, targetMonth + 1, 0).getDate());
-      if (d > today) return new Date(year, targetMonth, d);
-    }
-    return new Date(year + 1, targetMonth, clampDay(day, new Date(year + 1, targetMonth + 1, 0).getDate()));
-  }
-
-  if (freq === 'intervalYears') {
-    const interval = recurring.interval ?? 1;
-    const targetMonth = (recurring.monthOfYear as number) - 1;
-    const day = recurring.dayOfMonth;
-    let y = year;
-    while (true) {
-      const targetYear = y;
-      const daysInTargetMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
-      const d = clampDay(day, daysInTargetMonth);
-      if (targetYear > year || (targetYear === year && (targetMonth > month || (targetMonth === month && d >= today)))) {
-        return new Date(targetYear, targetMonth, d);
-      }
-      y += interval;
-    }
-  }
-
-  return new Date(year, month + 1, recurring.dayOfMonth || 1);
-}
-
-function nextOccurrenceForLoan(loan: LoanRow): Date {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const today = now.getDate();
-  const paymentDay = loan.paymentDay;
-
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const day = clampDay(paymentDay, daysInMonth);
-
-  if (day > today) return new Date(year, month, day);
-  return new Date(year, month + 1, day);
-}
+import { formatFinanceAmount, nextOccurrenceForLoan, nextOccurrenceForRecurring } from '../utils';
 
 type UnifiedItem = {
   type: 'recurring' | 'loan';
@@ -156,7 +48,7 @@ function buildUnifiedList(
     const isShared = currentUserId !== null && loan.userId !== currentUserId;
     items.push({
       type: 'loan',
-      nextOccurrence: nextOccurrenceForLoan(loan),
+      nextOccurrence: nextOccurrenceForLoan(loan.paymentDay),
       loan,
       isShared,
     });
