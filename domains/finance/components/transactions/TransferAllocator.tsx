@@ -23,7 +23,7 @@ export function TransferAllocator({ pillar, transactionAmount, initialLines, onC
   const [goalPickerVisible, setGoalPickerVisible] = useState(false)
   const alloc = useTransferAllocation(pillar, transactionAmount, initialLines)
   const selectedGoals = alloc.selectedGoalIds.map((id) => alloc.goals.find((goal) => goal.id === id)).filter((goal): goal is (typeof alloc.goals)[number] => goal !== undefined)
-  const priorityLabels = { fixed: t('finance.allocation_fixed'), goal: t('finance.allocation_goal'), free: t('finance.allocation_free') }
+  const priorityLabels = { fixed: t('finance.allocation_fixed'), goal: t('finance.allocation_goal'), emergency_fund: t('finance.allocation_emergency_fund'), expense_saving: t('finance.allocation_expense_saving'), free: t('finance.allocation_free') }
   const emit = (lines: WealthAllocationLine[], total: number, remaining: number, isValid: boolean) => onChange(lines, { total, remaining, isValid })
   useEffect(() => {
     if (alloc.lines.length > 0) emit(alloc.lines, alloc.total, alloc.remaining, alloc.isValid)

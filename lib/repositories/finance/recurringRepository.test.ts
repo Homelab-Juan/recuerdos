@@ -9,3 +9,17 @@ describe('recurringRepository.list', () => {
     expect(source).toContain("ne(financeRecurring.kind, 'billing_cycle')")
   })
 })
+
+describe('recurringRepository linked-goal sync', () => {
+  it('propagates recurring changes to a linked "Ahorro para gasto" goal on update', () => {
+    expect(source).toContain('await syncLinkedGoals(')
+    expect(source).toContain('targetAmount: recurring.amount')
+    expect(source).toContain('estimatedGoalDayKey: nextDue')
+    expect(source).toContain('recurringId, recurring.id')
+  })
+
+  it('deletes a linked goal when its recurring is deleted', () => {
+    expect(source).toContain('await deleteLinkedGoals(id)')
+    expect(source).toContain('goalRepository.deleteGoal')
+  })
+})

@@ -13,8 +13,10 @@ import { Sheet } from '@/shared/ui/components/sheets/Sheet'
 import { SheetSection } from '@/shared/ui/components/sheets/SheetSection'
 import { Archive } from 'lucide-react-native'
 import { GoalDetailSheet, GoalFormModal } from '@/domains/finance/components'
-import { useGoalForm, useWealthAllocationPriority } from '@/domains/finance/hooks'
+import { useGoalForm, useWealthAllocationPriority, useSavingsGoalRecurrings } from '@/domains/finance/hooks'
 import { useWealthManagement, type GoalProgress } from '@/domains/finance/hooks'
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
+import type { GoalPurpose } from '@/lib/types/finance'
 import { formatFinanceAmount } from '@/domains/finance/utils'
 import { formatDisplayDate } from '@/shared/utils/dateUtils'
 import { PILLAR_COLORS } from '@/domains/finance/components/budget/pillarColors'
@@ -23,8 +25,10 @@ import type { InvestmentGroupId } from '@/lib/types/branded'
 
 export function WealthScreen() {
   const { colors } = useTheme()
-  const { goals, assets, groups, assetContributions, isLoading, reload, createGroup, createAsset, updateAsset } = useWealthManagement()
+  const { goals, assets, groups, assetContributions, isLoading, reload, createGroup, createAsset, updateAsset, deleteGoal } = useWealthManagement()
   const [goalModalVisible, setGoalModalVisible] = useState(false)
+  const [goalTypeSheetVisible, setGoalTypeSheetVisible] = useState(false)
+  const [recurringGoalPickerVisible, setRecurringGoalPickerVisible] = useState(false)
   const [selectedGoal, setSelectedGoal] = useState<GoalProgress | null>(null)
   const [editingGoal, setEditingGoal] = useState<GoalProgress['goal'] | null>(null)
   const [assetModalVisible, setAssetModalVisible] = useState(false)
@@ -45,10 +49,35 @@ export function WealthScreen() {
   const assetTypes: { value: InvestmentAssetType; label: string }[] = assetTypeValues.map((value) => ({ value, label: t(`wealth.investment_asset_type_${value}` as never) }))
   const goalForm = useGoalForm('savings', editingGoal)
   const locale = getLocale()
+  const { showConfirm } = useConfirm()
+  const { recurrings } = useSavingsGoalRecurrings()
+  const recurringOptions = recurrings.map((r) => ({
+    value: r.recurringId,
+    label: `${r.name} · ${formatFinanceAmount(r.amount)} · ${recurringFrequencyLabel(r)}`,
+  }))
+  const openGoalCreate = () => { setEditingGoal(null); setGoalTypeSheetVisible(true) }
+  const createFreeGoal = (purpose: GoalPurpose) => {
+    goalForm.prefill({ name: '', targetAmount: '', purpose })
+    setGoalTypeSheetVisible(false)
+    setGoalModalVisible(true)
+  }
+  const createFromRecurring = (recurringId: string) => {
+    const selected = recurrings.find((r) => r.recurringId === recurringId)
+    if (!selected) return
+    goalForm.prefill({
+      name: selected.name,
+      targetAmount: String(selected.amount),
+      deadline: selected.nextDayKey,
+      purpose: 'expense_saving',
+      recurringId: selected.recurringId,
+    })
+    setRecurringGoalPickerVisible(false)
+    setGoalModalVisible(true)
+  }
   const assetTypeLabel = (value: InvestmentAssetType) => t(`wealth.investment_asset_type_${value}` as never)
   const savingsGoals = goals.filter(({ goal }) => goal.pillar === 'savings')
   const savingsPriority = useWealthAllocationPriority('savings', savingsGoals.map(({ goal }) => String(goal.id)))
-  const priorityLabels = { fixed: t('finance.allocation_fixed'), goal: t('finance.allocation_goal'), free: t('finance.allocation_free') }
+  const priorityLabels = { emergency_fund: t('finance.allocation_emergency_fund'), expense_saving: t('finance.allocation_expense_saving'), goal: t('finance.allocation_goal'), free: t('finance.allocation_free') }
   const selectedSavingsGoals = savingsPriority.selectedGoalIds
     .map((id) => savingsGoals.find(({ goal }) => String(goal.id) === id))
     .filter((goal): goal is GoalProgress => goal !== undefined)
@@ -70,12 +99,12 @@ export function WealthScreen() {
   return <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
     <View style={styles.sectionHeader}>
       <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.savings').toUpperCase()}</Micro>
-      <Button label={`+ ${t('wealth.add_goal')}`} variant="secondary" fullWidth={false} onPress={() => setGoalModalVisible(true)} />
+      <Button label={`+ ${t('wealth.add_goal')}`} variant="secondary" fullWidth={false} onPress={openGoalCreate} />
     </View>
 
     {savingsGoals.length === 0 ? (
       <View style={styles.emptyContainer}>
-        <EmptyState title={t('wealth.no_goals')} actionLabel={t('wealth.add_goal')} onAction={() => setGoalModalVisible(true)} />
+        <EmptyState title={t('wealth.no_goals')} actionLabel={t('wealth.add_goal')} onAction={openGoalCreate} />
       </View>
     ) : (
       <View style={styles.cardGrid}>
@@ -106,7 +135,7 @@ export function WealthScreen() {
         <Button label={t('finance.add_priority_goal')} variant="secondary" fullWidth={false} onPress={() => setGoalPriorityPickerVisible(true)} />
       </View>
       <SortableList
-        data={savingsPriority.priority as Array<'fixed' | 'goal' | 'free'>}
+        data={savingsPriority.priority}
         itemHeight={42}
         keyExtractor={(item) => item}
         onReorder={(keys) => savingsPriority.setPriority(keys as typeof savingsPriority.priority)}
@@ -152,6 +181,23 @@ export function WealthScreen() {
     )}
 
     <GoalFormModal visible={goalModalVisible} onClose={() => { setGoalModalVisible(false); setEditingGoal(null) }} onSuccess={reload} form={goalForm} />
+    <Sheet visible={goalTypeSheetVisible} onClose={() => setGoalTypeSheetVisible(false)} title={t('finance.goals_add')} mode="list">
+      <SheetSection label={t('finance.goal_type_label')}>
+        <View style={{ gap: 8 }}>
+          <Button label={t('finance.allocation_goal')} variant="secondary" onPress={() => createFreeGoal('goal')} />
+          <Button label={t('finance.goal_emergency_fund')} variant="secondary" onPress={() => createFreeGoal('emergency_fund')} />
+          <Button label={t('finance.goal_from_recurring')} variant="secondary" disabled={recurrings.length === 0} onPress={() => { setGoalTypeSheetVisible(false); setRecurringGoalPickerVisible(true) }} />
+          {recurrings.length === 0 ? <Body color="subtext">{t('finance.goal_recurring_empty')}</Body> : null}
+        </View>
+      </SheetSection>
+    </Sheet>
+    <PickerSheet<string>
+      visible={recurringGoalPickerVisible}
+      onClose={() => setRecurringGoalPickerVisible(false)}
+      title={t('finance.goal_select_recurring')}
+      options={recurringOptions}
+      onChange={(value) => { if (value) createFromRecurring(value) }}
+    />
     <PickerSheet<string>
       visible={goalPriorityPickerVisible}
       onClose={() => setGoalPriorityPickerVisible(false)}
@@ -168,6 +214,12 @@ export function WealthScreen() {
         setSelectedGoal(null)
         setGoalModalVisible(true)
       }}
+      onDelete={() => {
+        if (!selectedGoal) return
+        const goalId = String(selectedGoal.goal.id)
+        setSelectedGoal(null)
+        void deleteGoal(goalId)
+      }}
       progress={selectedGoal}
     />
     <Sheet visible={assetModalVisible} onClose={() => setAssetModalVisible(false)} title={t('wealth.add_asset')} mode="edit" footerActions={{ save: { label: t('common.create'), disabled: !assetName.trim(), onPress: () => { void createAsset({ name: assetName.trim(), assetType: assetType as InvestmentAssetType, ...(assetSymbol.trim() ? { symbol: assetSymbol.trim() } : {}), ...(assetProvider.trim() ? { provider: assetProvider.trim() } : {}), ...(assetGroup ? { parentGroupId: assetGroup } : {}) }).then(() => { setAssetName(''); setAssetSymbol(''); setAssetProvider(''); setAssetGroup(undefined); setAssetModalVisible(false) }) } } }}>
@@ -183,7 +235,13 @@ export function WealthScreen() {
      </Sheet>
      <PickerSheet<InvestmentGroupId> visible={groupPickerVisible} onClose={() => setGroupPickerVisible(false)} title={t('wealth.asset_group')} options={groups.map((group) => ({ value: group.id, label: group.name }))} value={assetGroup} onChange={(value) => { setAssetGroup(value); setGroupPickerVisible(false) }} />
      <PickerSheet<InvestmentGroupId> visible={groupParentPickerVisible} onClose={() => setGroupParentPickerVisible(false)} title={t('wealth.asset_group')} options={groups.map((group) => ({ value: group.id, label: group.name }))} value={groupParent} onChange={(value) => { setGroupParent(value); setGroupParentPickerVisible(false) }} />
-   </Screen>
+    </Screen>
+}
+
+function recurringFrequencyLabel(r: { frequency: string; interval?: number }): string {
+  if (r.frequency === 'intervalMonths') return t('finance.frequency_intervalMonths').replace('N', String(r.interval ?? 2))
+  if (r.frequency === 'intervalYears') return t('finance.frequency_intervalYears').replace('N', String(r.interval ?? 2))
+  return t(`finance.frequency_${r.frequency}` as never)
 }
 
 const styles = StyleSheet.create({

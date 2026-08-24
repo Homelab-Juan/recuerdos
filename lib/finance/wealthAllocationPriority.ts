@@ -1,20 +1,21 @@
 import type { WealthAllocationLine, WealthPillar } from '@/lib/types/wealth'
+import type { GoalPurpose } from '@/lib/types/finance'
 
-export type WealthAllocationPriority = 'fixed' | 'goal' | 'free'
+export type WealthAllocationPriority = 'goal' | 'emergency_fund' | 'expense_saving' | 'free'
 
-export const DEFAULT_WEALTH_ALLOCATION_PRIORITY: WealthAllocationPriority[] = ['fixed', 'goal', 'free']
+export const DEFAULT_WEALTH_ALLOCATION_PRIORITY: WealthAllocationPriority[] = ['emergency_fund', 'expense_saving', 'goal', 'free']
 
 export type AutofillGoal = {
   id: string
   suggestedMonthly: number
   remaining: number
+  purpose?: GoalPurpose
 }
 
 export function buildPriorityWealthAllocation(
   amount: number,
   pillar: WealthPillar,
   priority: readonly WealthAllocationPriority[],
-  fixedRemaining: number,
   goals: readonly AutofillGoal[],
 ): WealthAllocationLine[] {
   let remaining = Math.max(0, amount)
@@ -26,15 +27,14 @@ export function buildPriorityWealthAllocation(
   }
 
   for (const destination of priority) {
-    if (destination === 'fixed') {
-      add({ pillar, purpose: 'fixed', amount: Math.min(remaining, Math.max(0, fixedRemaining)), order: 0 })
-    } else if (destination === 'goal') {
-      for (const goal of goals) {
-        if (remaining <= 0) break
-        add({ pillar, purpose: 'goal', goalId: goal.id, amount: Math.min(remaining, Math.max(0, goal.suggestedMonthly), Math.max(0, goal.remaining)), order: 0 })
-      }
-    } else if (destination === 'free') {
+    if (destination === 'free') {
       add({ pillar, purpose: 'free', amount: remaining, order: 0 })
+    } else {
+      for (const goal of goals) {
+        if ((goal.purpose ?? 'goal') !== destination) continue
+        if (remaining <= 0) break
+        add({ pillar, purpose: destination, goalId: goal.id, amount: Math.min(remaining, Math.max(0, goal.suggestedMonthly), Math.max(0, goal.remaining)), order: 0 })
+      }
     }
   }
 

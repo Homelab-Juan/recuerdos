@@ -23,7 +23,7 @@ type FilterFooter = {
 };
 
 type DetailFooter = {
-  actions: { label: string; onPress: () => void; variant?: 'primary' | 'secondary' }[];
+  actions: { label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger' }[];
 };
 
 type SingleFooter = {

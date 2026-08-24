@@ -1494,6 +1494,9 @@ export const applyChanges = mutation({
             if (realCategoryId !== payload.categoryId) {
               patchedPayload.categoryId = realCategoryId;
             }
+            if (payload.recurringId && insertIdMap[payload.recurringId as string]) {
+              patchedPayload.recurringId = insertIdMap[payload.recurringId as string];
+            }
             insertIdMap[recordId] = await ctx.db.insert("finance_goals", cleanPayload(patchedPayload as Record<string, unknown>, Date.now()) as any);
           } else if (operation === "update") {
             const doc = await ctx.db.get(

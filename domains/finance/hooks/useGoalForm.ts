@@ -5,7 +5,16 @@ import { useCurrentUserId } from "@/lib/auth";
 import { goalRepository } from "@/lib/repositories";
 import { resolveErrorMessage } from "@/shared/utils/resolveErrorMessage";
 import { toDayKey } from "@/shared/utils/dateUtils";
-import type { FinanceGoal } from "@/lib/types/finance";
+import type { FinanceGoal, GoalPurpose } from "@/lib/types/finance";
+
+export type GoalFormPrefill = {
+  name: string;
+  targetAmount: string;
+  deadline?: string;
+  pillar?: "savings" | "investment";
+  purpose?: GoalPurpose;
+  recurringId?: string;
+};
 
 export type UseGoalFormReturn = {
   name: string;
@@ -18,10 +27,12 @@ export type UseGoalFormReturn = {
   setPace: (value: string) => void;
   pillar: "savings" | "investment";
   setPillar: (value: "savings" | "investment") => void;
+  purpose: GoalPurpose;
   error: string | null;
   isSubmitting: boolean;
   isEditing: boolean;
   handleSubmit: () => Promise<boolean>;
+  prefill: (partial: GoalFormPrefill) => void;
   resetForm: () => void;
 };
 
@@ -31,6 +42,7 @@ const INITIAL_STATE = {
   deadline: "",
   pace: "",
   pillar: "savings" as const,
+  purpose: "goal" as GoalPurpose,
 };
 
 function isValidDayKey(value: string): boolean {
@@ -50,6 +62,8 @@ export function useGoalForm(
   const [deadline, setDeadline] = useState(INITIAL_STATE.deadline);
   const [pace, setPace] = useState(INITIAL_STATE.pace);
   const [pillar, setPillar] = useState<"savings" | "investment">(initialPillar);
+  const [purpose, setPurpose] = useState<GoalPurpose>(INITIAL_STATE.purpose);
+  const [recurringId, setRecurringId] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -59,8 +73,21 @@ export function useGoalForm(
     setDeadline(INITIAL_STATE.deadline);
     setPace(INITIAL_STATE.pace);
     setPillar(initialPillar);
+    setPurpose(INITIAL_STATE.purpose);
+    setRecurringId(undefined);
     setError(null);
   }, [initialPillar]);
+
+  const prefill = useCallback((partial: GoalFormPrefill) => {
+    setName(partial.name);
+    setTargetAmount(partial.targetAmount);
+    setDeadline(partial.deadline ?? "");
+    setPace("");
+    if (partial.pillar) setPillar(partial.pillar);
+    setPurpose(partial.purpose ?? INITIAL_STATE.purpose);
+    setRecurringId(partial.recurringId);
+    setError(null);
+  }, []);
 
   useEffect(() => {
     if (!initialGoal) {
@@ -72,6 +99,7 @@ export function useGoalForm(
     setDeadline(initialGoal.estimatedGoalDayKey ?? "");
     setPace(initialGoal.userMonthlyPace === undefined ? "" : String(initialGoal.userMonthlyPace));
     setPillar(initialGoal.pillar);
+    setPurpose((initialGoal.purpose as GoalPurpose) ?? "goal");
     setError(null);
   }, [initialGoal, resetForm]);
 
@@ -113,6 +141,8 @@ export function useGoalForm(
           userId: currentUserId!,
           name: name.trim(),
           pillar,
+          purpose,
+          ...(recurringId ? { recurringId } : {}),
           targetAmount: target,
           startDayKey: toDayKey(new Date()),
           ...(trimmedDeadline ? { estimatedGoalDayKey: trimmedDeadline } : {}),
@@ -128,7 +158,7 @@ export function useGoalForm(
     } finally {
       setIsSubmitting(false);
     }
-  }, [currentUserId, deadline, initialGoal, name, pace, pillar, resetForm, targetAmount]);
+  }, [currentUserId, deadline, initialGoal, name, pace, pillar, purpose, recurringId, resetForm, targetAmount]);
 
   return {
     name,
@@ -141,10 +171,12 @@ export function useGoalForm(
     setPace,
     pillar,
     setPillar,
+    purpose,
     error,
     isSubmitting,
     isEditing: Boolean(initialGoal),
     handleSubmit,
+    prefill,
     resetForm,
   };
 }

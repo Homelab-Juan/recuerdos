@@ -753,6 +753,8 @@ const schema = defineSchema({
     name: v.string(),
     pillar: v.union(v.literal("savings"), v.literal("investment")),
     categoryId: v.optional(v.id("finance_categories")),
+    purpose: v.optional(v.union(v.literal("goal"), v.literal("emergency_fund"), v.literal("expense_saving"))),
+    recurringId: v.optional(v.id("finance_recurring")),
     targetAmount: v.number(),
     startDayKey: v.string(),
     estimatedGoalDayKey: v.optional(v.string()),

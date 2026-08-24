@@ -89,5 +89,10 @@ export function useWealthManagement() {
     await load()
   }, [load])
 
-  return { goals, assets, groups, assetContributions, isLoading, reload: load, createGroup, updateGroup, deleteGroup, createAsset, updateAsset, deleteAsset }
+  const deleteGoal = useCallback(async (id: string) => {
+    await goalRepository.deleteGoal(id as never)
+    await load()
+  }, [load])
+
+  return { goals, assets, groups, assetContributions, isLoading, reload: load, createGroup, updateGroup, deleteGroup, createAsset, updateAsset, deleteAsset, deleteGoal }
 }

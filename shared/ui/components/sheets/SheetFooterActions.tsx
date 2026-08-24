@@ -16,7 +16,7 @@ type FilterFooter = {
 
 type DetailFooter = {
   layout: 'detail';
-  actions: Array<{ label: string; onPress: () => void; variant?: 'primary' | 'secondary' }>;
+  actions: Array<{ label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger' }>;
 };
 
 type SingleFooter = {

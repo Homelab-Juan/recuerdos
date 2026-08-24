@@ -292,12 +292,16 @@ export type BudgetRule = {
   updatedAt: number;
 };
 
+export type GoalPurpose = "goal" | "emergency_fund" | "expense_saving";
+
 export type FinanceGoal = {
   id: GoalId;
   userId: UserId;
   name: string;
   pillar: "savings" | "investment";
   categoryId?: CategoryId;
+  purpose?: GoalPurpose;
+  recurringId?: string;
   targetAmount: number;
   startDayKey: string;
   estimatedGoalDayKey?: string;

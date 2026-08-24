@@ -44,7 +44,7 @@ export function useWealthAllocationPriority(
         if (savedPriority) {
           const parsed = JSON.parse(savedPriority) as WealthAllocationPriority[]
           const valid = parsed.filter((item) => DEFAULT_WEALTH_ALLOCATION_PRIORITY.includes(item))
-          if (valid.length === 3 && new Set(valid).size === 3) setPriorityState(valid)
+          if (valid.length === DEFAULT_WEALTH_ALLOCATION_PRIORITY.length && new Set(valid).size === DEFAULT_WEALTH_ALLOCATION_PRIORITY.length) setPriorityState(valid)
         }
         if (savedGoals) setSelectedGoalIds(JSON.parse(savedGoals) as string[])
       } catch {

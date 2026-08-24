@@ -4,7 +4,7 @@ import type { InvestmentAssetId, InvestmentGroupId } from './branded'
 export type WealthPillar = 'savings' | 'investment'
 export type WealthFlowDirection = 'deposit' | 'withdrawal'
 export type WealthImpact = { savings: number; investment: number }
-export type SavingsAllocationPurpose = 'fixed' | 'goal' | 'free'
+export type SavingsAllocationPurpose = 'fixed' | 'goal' | 'emergency_fund' | 'expense_saving' | 'free'
 export type InvestmentAllocationPurpose = 'fixed' | 'goal' | 'asset' | 'free'
 export type WealthAllocationPurpose = SavingsAllocationPurpose | InvestmentAllocationPurpose
 

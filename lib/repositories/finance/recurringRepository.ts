@@ -1,6 +1,6 @@
 import { eq, and, desc, gte, lte, lt, ne, isNotNull, inArray, or } from 'drizzle-orm'
 import { getDb } from '@/lib/db/driver'
-import { financeRecurring, financeTransactions, financeAccounts } from '@/lib/db/schema'
+import { financeRecurring, financeTransactions, financeAccounts, financeGoals } from '@/lib/db/schema'
 import { getVisibleAccountIds } from './grantRepository'
 import { toDayKey, nextBusinessDay, previousBusinessDay } from '@/shared/utils/dateUtils'
 import type { Recurring } from '@/lib/types/finance'
@@ -13,6 +13,7 @@ import {
   resolveOrCreateBudgetRule,
   recomputeCategoryRuleAmount,
 } from '@/lib/repositories/finance/budgetRuleLinking'
+import { goalRepository } from '@/lib/repositories/finance/goalRepository'
 import { expectedOccurrencesInMonth, enumerateMonths, monthDayKeyRange } from './budgetEngine'
 
 function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recurring & { id: string } {
@@ -284,6 +285,10 @@ async function update(
     )
   }
 
+  // Keep linked "Ahorro para gasto" goals in sync: a goal linked to this
+  // recurring should track its amount and next due date.
+  await syncLinkedGoals({ ...updated, id: existing.convexId ?? String(existing.id) }, opts?.deferPush)
+
   return { data: updated, queued: true }
 }
 
@@ -328,7 +333,50 @@ async function deleteRecurring(
     )
   }
 
+  // A linked "Ahorro para gasto" goal tracks this recurring; delete it too.
+  await deleteLinkedGoals(id)
+
   return { data: previous, queued: true }
+}
+
+async function nextDueForRecurring(userId: string, recurringId: string): Promise<string | undefined> {
+  const upcoming = await listUpcoming(userId)
+  return upcoming
+    .filter((e) => e.recurringId === recurringId)
+    .map((e) => e.nextDayKey)
+    .sort()[0]
+}
+
+async function syncLinkedGoals(recurring: Recurring & { id: string }, deferPush?: boolean): Promise<void> {
+  const db = await getDb()
+  const linked = await db
+    .select()
+    .from(financeGoals)
+    .where(eq(financeGoals.recurringId, recurring.id))
+    .all()
+
+  if (linked.length === 0) return
+
+  const nextDue = await nextDueForRecurring(recurring.userId, recurring.id)
+  for (const goal of linked) {
+    await goalRepository.update((goal.convexId ?? goal.id) as never, {
+      targetAmount: recurring.amount,
+      ...(nextDue ? { estimatedGoalDayKey: nextDue } : {}),
+    })
+  }
+}
+
+async function deleteLinkedGoals(recurringId: string): Promise<void> {
+  const db = await getDb()
+  const linked = await db
+    .select()
+    .from(financeGoals)
+    .where(eq(financeGoals.recurringId, recurringId))
+    .all()
+
+  for (const goal of linked) {
+    await goalRepository.deleteGoal((goal.convexId ?? goal.id) as never)
+  }
 }
 
 export type UpcomingRecurringEntry = {

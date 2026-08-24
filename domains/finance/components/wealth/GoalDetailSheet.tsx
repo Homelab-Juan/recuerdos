@@ -2,6 +2,7 @@ import { getLocale, t } from '@/i18n'
 import { formatDisplayDate } from '@/shared/utils/dateUtils'
 import { DataCard } from '@/shared/ui/components/DataCard'
 import { Sheet } from '@/shared/ui/components/sheets/Sheet'
+import { useConfirm } from '@/shared/ui/components/sheets/ConfirmDialogProvider'
 import { formatFinanceAmount } from '../../utils'
 import type { GoalProgress } from '../../hooks/useWealthManagement'
 
@@ -9,10 +10,12 @@ type GoalDetailSheetProps = {
   visible: boolean
   onClose: () => void
   onEdit: () => void
+  onDelete: () => void
   progress: GoalProgress | null
 }
 
-export function GoalDetailSheet({ visible, onClose, onEdit, progress }: GoalDetailSheetProps) {
+export function GoalDetailSheet({ visible, onClose, onEdit, onDelete, progress }: GoalDetailSheetProps) {
+  const { showConfirm } = useConfirm()
   if (!progress) return null
 
   const { goal, current, remaining, plannedMonthly, monthsLeft } = progress
@@ -20,6 +23,14 @@ export function GoalDetailSheet({ visible, onClose, onEdit, progress }: GoalDeta
   const pillarLabel = goal.pillar === 'savings'
     ? t('finance.budget_savings')
     : t('finance.budget_investments')
+
+  const confirmDelete = () => showConfirm({
+    title: t('finance.delete_goal_title'),
+    message: t('finance.delete_goal_confirm'),
+    confirmLabel: t('finance.delete_goal_action'),
+    destructive: true,
+    onConfirm: onDelete,
+  })
 
   return (
     <Sheet
@@ -30,6 +41,7 @@ export function GoalDetailSheet({ visible, onClose, onEdit, progress }: GoalDeta
       subtitle={pillarLabel}
       footerActions={{ actions: [
         { label: t('common.edit'), onPress: onEdit, variant: 'primary' },
+        { label: t('finance.delete_goal_action'), onPress: confirmDelete, variant: 'danger' },
         { label: t('common.close'), onPress: onClose, variant: 'secondary' },
       ] }}
     >

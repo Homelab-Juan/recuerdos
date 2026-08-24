@@ -210,6 +210,8 @@ export const financeGoals = sqliteTable("finance_goals", {
   name: text("name").notNull(),
   pillar: text("pillar").notNull(),
   categoryId: text("category_id"),
+  purpose: text("purpose").notNull().default("goal"),
+  recurringId: text("recurring_id"),
   targetAmount: real("target_amount").notNull(),
   startDayKey: text("start_day_key").notNull(),
   estimatedGoalDayKey: text("estimated_goal_day_key"),
