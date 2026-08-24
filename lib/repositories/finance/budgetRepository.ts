@@ -243,6 +243,18 @@ async function syncWithRecurrings(userId: string, budgetId: string): Promise<voi
   const recurrings = (await recurringRepository.list(userId)).filter((r) => r.isActive)
   const budgetRules = await budgetRuleRepository.listByBudget(budgetId)
 
+  // Sum the scheduled monthly amount per (category, pillar) so a category
+  // with several monthly recurrings (e.g. two+ loans) is budgeted for the
+  // whole scheduled spend, not just the last recurring created (which was
+  // the previous overwrite-at-a-time behavior).
+  const monthlySumByCatPillar = new Map<string, number>()
+  for (const r of recurrings) {
+    if (r.frequency !== 'monthly') continue
+    if (r.kind !== 'income' && r.kind !== 'expense') continue
+    const key = `${r.categoryId}::${r.kind === 'income' ? 'income' : 'expense'}`
+    monthlySumByCatPillar.set(key, (monthlySumByCatPillar.get(key) ?? 0) + Math.abs(r.amount ?? 0))
+  }
+
   for (const recurring of recurrings) {
     let ruleId: string | undefined = recurring.budgetRuleId as string | undefined
 
@@ -277,13 +289,14 @@ async function syncWithRecurrings(userId: string, budgetId: string): Promise<voi
 
     if (!ruleId) {
       const pillar: BudgetRule['pillar'] = recurring.kind === 'income' ? 'income' : 'expense'
+      const scheduled = monthlySumByCatPillar.get(`${recurring.categoryId}::${pillar}`) ?? recurring.amount
       const created = await budgetRuleRepository.create({
         userId: userId as UserId,
         categoryId: recurring.categoryId as CategoryId,
         budgetId: budgetId as BudgetId,
         pillar,
         kind: 'fixed',
-        amount: recurring.amount,
+        amount: scheduled,
         frequency: recurring.frequency,
         ...(recurring.monthOfYear !== undefined ? { monthOfYear: recurring.monthOfYear } : {}),
         isActive: true,
@@ -295,8 +308,14 @@ async function syncWithRecurrings(userId: string, budgetId: string): Promise<voi
       })
     } else {
       // Leave-and-sync / move-and-sync second patch: sync amount/frequency/monthOfYear.
+      // Amount uses the schedule-sum (capped at max with the existing amount so a
+      // manual budget is never reduced) instead of this single recurring's amount.
+      const pillar: BudgetRule['pillar'] = recurring.kind === 'income' ? 'income' : 'expense'
+      const scheduled = monthlySumByCatPillar.get(`${recurring.categoryId}::${pillar}`) ?? recurring.amount
+      const existingRule = await budgetRuleRepository.getById(ruleId)
+      const amount = Math.max(existingRule?.amount ?? 0, scheduled)
       await budgetRuleRepository.update(ruleId, {
-        amount: recurring.amount,
+        amount,
         frequency: recurring.frequency,
         ...(recurring.monthOfYear !== undefined ? { monthOfYear: recurring.monthOfYear } : {}),
       })

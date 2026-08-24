@@ -9,7 +9,10 @@ import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
 import { resolveFkField } from '@/lib/sync/syncIdMap'
-import { resolveOrCreateBudgetRule } from '@/lib/repositories/finance/budgetRuleLinking'
+import {
+  resolveOrCreateBudgetRule,
+  recomputeCategoryRuleAmount,
+} from '@/lib/repositories/finance/budgetRuleLinking'
 import { expectedOccurrencesInMonth, enumerateMonths, monthDayKeyRange } from './budgetEngine'
 
 function drizzleRowToRecurring(row: typeof financeRecurring.$inferSelect): Recurring & { id: string } {
@@ -167,6 +170,19 @@ async function create(
     ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
+  // Reconcile the linked budget rule to the category's scheduled monthly
+  // recurrings now that this recurring is in the local DB. Fixes the
+  // multi-recurring under-plan bug (a category with two+ loans kept only the
+  // last loan's amount on the rule).
+  if (data.categoryId) {
+    await recomputeCategoryRuleAmount(
+      data.userId,
+      data.categoryId,
+      data.kind === 'income' ? 'income' : 'expense',
+      { deferPush: opts?.deferPush },
+    )
+  }
+
   return { data: recurring, id: recordId, queued: true }
 }
 
@@ -251,6 +267,23 @@ async function update(
     ...(opts?.deferPush ? { deferPush: true } : {}),
   })
 
+  // Reconcile the rule amount. If the recurring moved to a different category,
+  // recompute both the old and the new category's rule so neither is stale.
+  const updatedPillar = updated.kind === 'income' ? 'income' : 'expense'
+  if (updated.categoryId) {
+    await recomputeCategoryRuleAmount(updated.userId, updated.categoryId, updatedPillar, {
+      deferPush: opts?.deferPush,
+    })
+  }
+  if (previous.categoryId && previous.categoryId !== updated.categoryId) {
+    await recomputeCategoryRuleAmount(
+      updated.userId,
+      previous.categoryId,
+      previous.kind === 'income' ? 'income' : 'expense',
+      { deferPush: opts?.deferPush },
+    )
+  }
+
   return { data: updated, queued: true }
 }
 
@@ -283,6 +316,17 @@ async function deleteRecurring(
     payload: { id: existing.convexId ?? String(existing.id) },
     ...(opts?.deferPush ? { deferPush: true } : {}),
   })
+
+  // Recompute the affected category's rule amount now that this recurring is
+  // gone (so deleting a loan/recurring subtracts its amount from the plan).
+  if (previous.categoryId) {
+    await recomputeCategoryRuleAmount(
+      previous.userId,
+      previous.categoryId,
+      previous.kind === 'income' ? 'income' : 'expense',
+      { deferPush: opts?.deferPush },
+    )
+  }
 
   return { data: previous, queued: true }
 }

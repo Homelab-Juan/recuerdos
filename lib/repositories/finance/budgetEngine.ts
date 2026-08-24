@@ -989,6 +989,49 @@ export function buildTreeForMonth(
     accountTypeMap.set(aid, 'type' in a ? a.type as string : 'checking')
   }
 
+  // Reconcile a category's planned amount with its actual scheduled
+  // monthly recurrings. A budget rule that was overwritten by the last
+  // loan/recurring created in a category under-counts when the category
+  // has several monthly recurrings (e.g. two+ loans in the same
+  // category). Derive the scheduled monthly amount from the recurrings
+  // themselves, then take the max with the rule amount — so a manual
+  // budget is never reduced while multi-recurring categories (loans)
+  // show their full planned spend. Keeps planned consistent with the
+  // realized/pending totals the bubble already derives from recurrings.
+  const recurringMonthlyByCategoryPillar = new Map<string, Partial<Record<'income' | 'expense', number>>>()
+  for (const r of allRecurrings) {
+    if (!r.isActive) continue
+    if (r.kind !== 'income' && r.kind !== 'expense') continue
+    if (r.frequency !== 'monthly') continue
+    if (!accountTypeMap.has(r.accountId as string)) continue
+    const pillar = r.kind === 'income' ? 'income' : 'expense'
+    const byPillar = recurringMonthlyByCategoryPillar.get(r.categoryId as string) ?? {}
+    byPillar[pillar] = (byPillar[pillar] ?? 0) + Math.abs(r.amount as number)
+    recurringMonthlyByCategoryPillar.set(r.categoryId as string, byPillar)
+  }
+  for (const [catId, byPillar] of recurringMonthlyByCategoryPillar) {
+    const existing = plannedByCategoryByPillar.get(catId) ?? {}
+    for (const pillar of ['income', 'expense'] as const) {
+      const recurring = byPillar[pillar]
+      if (!recurring) continue
+      const sign = pillar === 'expense' ? -1 : 1
+      const current = Math.abs(existing[pillar] ?? 0)
+      if (recurring > current) existing[pillar] = recurring * sign
+    }
+    plannedByCategoryByPillar.set(catId, existing)
+  }
+  // Rebuild the aggregate planned-by-category so node.planned matches the
+  // reconciled per-pillar totals (which feed the bubble/popup via byPillar).
+  plannedByCategory.clear()
+  for (const [catId, byPillar] of plannedByCategoryByPillar) {
+    let total = 0
+    for (const p of PILLARS) {
+      const v = byPillar[p]
+      if (v) total += v
+    }
+    if (total !== 0) plannedByCategory.set(catId, total)
+  }
+
   const materializedByRecurring = new Set<string>()
   for (const tx of transactions) {
     if (tx.recurringId && tx.dayKey.slice(0, 7) === monthKey) {

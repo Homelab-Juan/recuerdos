@@ -266,3 +266,128 @@ describe('buildTreeForMonth — billing cycle pillar regression', () => {
     expect(tree.expenseCategoryIds).not.toContain(categoryId);
   });
 });
+
+describe('buildTreeForMonth — multi-recurring planned reconciliation', () => {
+  it('budgets a category for the sum of its monthly recurrings, not just the last recurring amount', () => {
+    // Regression: a category with two loans has a budget rule that was
+    // overwritten by the LAST loan created (107.33), but the scheduled
+    // monthly spend is both loans (666.67 + 107.33 = 774). planned must
+    // reflect the full recurring commitment so it matches realized/pending.
+    const categoryId = 'category-tecnologia';
+    const accountId = 'account-checking';
+    const monthKey = '2026-08';
+
+    const tree = buildTreeForMonth(
+      {
+        rules: [
+          {
+            id: 'rule-tecnologia',
+            categoryId,
+            pillar: 'expense',
+            kind: 'fixed',
+            amount: 107.33,
+            frequency: 'monthly',
+            createdAt: 1,
+            isActive: true,
+          },
+        ],
+        goals: [],
+        allTransactions: [],
+        accounts: [{ id: accountId, type: 'checking' }],
+        categories: [{ id: categoryId, name: 'Tecnología' }],
+        recurrings: [
+          {
+            id: 'recurring-macbook',
+            categoryId,
+            accountId,
+            name: 'Macbook Pro',
+            amount: 666.67,
+            kind: 'expense',
+            frequency: 'monthly',
+            dayOfMonth: 2,
+            isActive: true,
+            loanId: 'loan-macbook',
+          },
+          {
+            id: 'recurring-airpods',
+            categoryId,
+            accountId,
+            name: 'Airpods Max 2',
+            amount: 107.33,
+            kind: 'expense',
+            frequency: 'monthly',
+            dayOfMonth: 13,
+            isActive: true,
+            loanId: 'loan-airpods',
+          },
+        ],
+        sharedRules: [],
+        sharedGoals: [],
+        sharedCategories: [],
+        sharedRecurring: [],
+      },
+      monthKey,
+      new Date('2026-08-24T12:00:00.000Z'),
+      '2026-08-24',
+    );
+
+    const node = tree.byCategoryId[categoryId];
+    expect(node).toBeDefined();
+    expect(node!.planned).toBe(-774);
+    expect(node!.byPillar?.expense.planned).toBe(-774);
+    // Both loans are unpaid this month, so pending puts realized at the same
+    // 774 — i.e. P == R, which is exactly the under-plan bug being fixed.
+    expect(node!.byPillar?.expense.realized).toBe(-774);
+    expect(node!.realized).toBe(-774);
+  });
+
+  it('does not reduce a manual budget that already covers its recurrings', () => {
+    const categoryId = 'category-manual';
+    const accountId = 'account-checking';
+
+    const tree = buildTreeForMonth(
+      {
+        rules: [
+          {
+            id: 'rule-manual',
+            categoryId,
+            pillar: 'expense',
+            kind: 'fixed',
+            amount: 500,
+            frequency: 'monthly',
+            createdAt: 1,
+            isActive: true,
+          },
+        ],
+        goals: [],
+        allTransactions: [],
+        accounts: [{ id: accountId, type: 'checking' }],
+        categories: [{ id: categoryId, name: 'General' }],
+        recurrings: [
+          {
+            id: 'recurring-1',
+            categoryId,
+            accountId,
+            name: 'Cuota',
+            amount: 100,
+            kind: 'expense',
+            frequency: 'monthly',
+            dayOfMonth: 5,
+            isActive: true,
+          },
+        ],
+        sharedRules: [],
+        sharedGoals: [],
+        sharedCategories: [],
+        sharedRecurring: [],
+      },
+      '2026-08',
+      new Date('2026-08-24T12:00:00.000Z'),
+      '2026-08-24',
+    );
+
+    const node = tree.byCategoryId[categoryId];
+    expect(node!.planned).toBe(-500);
+    expect(node!.byPillar?.expense.planned).toBe(-500);
+  });
+});
