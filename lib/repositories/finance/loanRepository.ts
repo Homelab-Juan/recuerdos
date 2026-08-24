@@ -164,25 +164,35 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
   const now = Date.now()
   const recordId = generateId()
 
-  const { amount: rawFirstInstallment, firstInstallmentDayKey, regularInstallment: rawRegularInstallment } =
-    resolveFirstInstallment({
-      principal: data.principal,
-      annualRate: data.initialRate,
-      termMonths: data.termMonths,
-      startDate: data.startDate,
-      paymentDay: data.paymentDay,
-      weekendRule: data.weekendRule,
-      ...(data.firstInstallmentOverride !== undefined
-        ? { override: data.firstInstallmentOverride }
-        : {}),
-      forceProrating: data.hasProrating === true,
-    });
+  const resolved = resolveFirstInstallment({
+    principal: data.principal,
+    annualRate: data.initialRate,
+    termMonths: data.termMonths,
+    startDate: data.startDate,
+    paymentDay: data.paymentDay,
+    weekendRule: data.weekendRule,
+    ...(data.firstInstallmentOverride !== undefined
+      ? { override: data.firstInstallmentOverride }
+      : {}),
+    forceProrating: data.hasProrating === true,
+  });
 
-    const regularInstallment = ceilToCents(rawRegularInstallment);
-    const firstInstallment =
-      data.firstInstallmentOverride !== undefined
-        ? rawFirstInstallment
-        : ceilToCents(rawFirstInstallment);
+  // "El primer pago empieza el mes que viene" (startsNextMonth): shift the whole
+  // schedule one month later so the loan's own amortization view and the linked
+  // recurring's activation agree. Previously only activateFromDayKey advanced,
+  // so a loan created in advance of its first payment was rendered as fully
+  // paid (its firstInstallmentDayKey stayed on the start month, which the
+  // detail view counted as already spent).
+  let firstInstallmentDayKey = resolved.firstInstallmentDayKey;
+  if (data.startsNextMonth === true) {
+    firstInstallmentDayKey = addMonthsToDayKey(firstInstallmentDayKey, 1);
+  }
+
+  const regularInstallment = ceilToCents(resolved.regularInstallment);
+  const firstInstallment =
+    data.firstInstallmentOverride !== undefined
+      ? resolved.amount
+      : ceilToCents(resolved.amount);
 
   let nextReviewDate: string | undefined;
   if (data.rateType === "mixed" && data.mixedFixedMonths !== undefined) {
@@ -351,7 +361,7 @@ async function create(data: CreateLoanData): Promise<WriteResult<Loan>> {
   //    `firstInstallmentConsumedAt`, then this amount for every later tick).
   //    `activateFromDayKey` defers the first cron tick when startsNextMonth.
   const activateFromDayKey = data.startsNextMonth === true
-    ? addMonthsToDayKey(firstInstallmentDayKey, 1)
+    ? firstInstallmentDayKey
     : undefined
   const recurringResult = await recurringRepository.create(
     {

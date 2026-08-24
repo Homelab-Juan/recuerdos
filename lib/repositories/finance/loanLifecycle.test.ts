@@ -417,15 +417,23 @@ describe('Strategy 15-A/15-B: loan + recurring creation auto-linking lifecycle',
     expect(loanRow.firstInstallmentConsumedAt).toBeUndefined()
   })
 
-  // ── startsNextMonth: recurring activation deferred ─────────────────────
-  it('sets activateFromDayKey on the recurring when startsNextMonth is true', async () => {
+  // ── startsNextMonth: whole schedule deferred one month ──────────────────
+  it('shifts the loan schedule and defers recurring activation when startsNextMonth is true', async () => {
     seedActiveBudget()
     await loanRepository.create(loanInput({ startsNextMonth: true }))
 
+    const loanRow = [...state.stores['finance_loans'].values()][0]
     const recurringRow = state.stores['finance_recurring'].get('auto-3')
-    // start 2026-01-15 aligns with paymentDay 15, so firstInstallmentDayKey =
-    // 2026-01-15; activateFromDayKey = firstInstallmentDayKey + 1 month.
+    // start 2026-01-15 aligns with paymentDay 15, so base firstInstallmentDayKey
+    // = 2026-01-15. startsNextMonth shifts the WHOLE schedule +1 month so the
+    // loan's own amortization view (firstInstallmentDayKey) and the linked
+    // recurring's activation agree — otherwise a loan created in advance of its
+    // first payment is rendered as fully paid.
+    expect(loanRow.firstInstallmentDayKey).toBe('2026-02-15')
     expect(recurringRow.activateFromDayKey).toBe('2026-02-15')
+    // Both the loan's first scheduled payment and the recurring's first tick
+    // land on the same date.
+    expect(recurringRow.activateFromDayKey).toBe(loanRow.firstInstallmentDayKey)
 
     const result = await loanRepository.create(loanInput({ startsNextMonth: false }))
     expect(result.data.recurringId).toBeDefined()

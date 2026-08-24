@@ -474,6 +474,26 @@ describe("expectedPaymentsUpToNow", () => {
     expect(payments).toHaveLength(0);
   });
 
+  it("does not count the start month as spent when the first payment starts next month (#regression)", () => {
+    // Loan started 2026-06-02, paymentDay 2, term 3, "first payment next month":
+    // the schedule begins 2026-07-02 (08-02, 09-02). As of 2026-08-24 only the
+    // July and August installments are due, leaving 1 cuota pending — its
+    // firstInstallmentDayKey must NOT fall on the start month (which previously
+    // rendered the loan as fully paid with 3 installments counted).
+    const payments = expectedPaymentsUpToNow({
+      firstInstallmentDayKey: "2026-07-02",
+      startDate: "2026-06-02",
+      paymentDay: 2,
+      termMonths: 3,
+      firstInstallment: 666.67,
+      currentInstallment: 666.67,
+      today: "2026-08-24",
+    });
+    expect(payments).toHaveLength(2);
+    expect(payments[0]).toEqual({ dayKey: "2026-07-02", amount: 666.67 });
+    expect(payments[1]).toEqual({ dayKey: "2026-08-02", amount: 666.67 });
+  });
+
   it("is bounded by termMonths (defensive cap)", () => {
     // If today is way past the term, we still cap at termMonths+1
     // (the prorated entry plus N regulars). This guards against
