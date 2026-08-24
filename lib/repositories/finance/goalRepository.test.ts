@@ -32,6 +32,9 @@ function createFakeDb(): any {
 }
 
 import { goalRepository } from './goalRepository'
+import type { UserId } from '@/lib/types/branded'
+
+const USER = 'user-1' as UserId
 
 describe('goalRepository', () => {
   beforeEach(() => {
@@ -41,7 +44,7 @@ describe('goalRepository', () => {
 
   it('creates a linked expense-saving goal with purpose and recurringId', async () => {
     const result = await goalRepository.create({
-      userId: 'user-1',
+      userId: USER,
       name: 'Seguro de coche',
       pillar: 'savings',
       purpose: 'expense_saving',
@@ -66,7 +69,7 @@ describe('goalRepository', () => {
 
   it('defaults a plain goal to purpose goal and no recurringId', async () => {
     await goalRepository.create({
-      userId: 'user-1',
+      userId: USER,
       name: 'Meta',
       pillar: 'savings',
       targetAmount: 1500,
