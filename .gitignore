@@ -36,7 +36,8 @@ yarn-error.*
 .env.prod
 
 # local agent workspace (plans, node_modules, etc.)
-.opencode/
+.opencode/*
+!.opencode/agents/
 
 
 # typescript
