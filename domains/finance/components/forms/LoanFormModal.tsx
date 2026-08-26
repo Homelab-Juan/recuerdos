@@ -19,8 +19,8 @@ import type { CategoryPickerCategory } from '../../types/finance.types';
 
 import { formatFinanceAmount } from '../../utils';
 
-import { dayDiff } from '../../../../convex/shared/dateUtils';
-import { frenchInstallment, proratedFirstInstallment } from '../../../../convex/finance/loanMath';
+import { dayDiff } from '@/shared/utils/dateUtils';
+import { frenchInstallment, proratedFirstInstallment } from '@/lib/repositories/finance/loanMath';
 import type { UseLoanFormReturn } from '../../hooks/useLoanForm';
 
 type LoanFormModalProps = {

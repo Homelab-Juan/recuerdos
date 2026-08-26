@@ -55,6 +55,13 @@ export function nextBusinessDay(date: Date): Date {
 export function previousBusinessDay(date: Date): Date {
   const dow = date.getDay();
   if (dow === 6) return new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
-  if (dow === 0) return new Date(date.getFullYear(), date.getMonth(), date.getDate() - 2);
+  if (dow === 0)   return new Date(date.getFullYear(), date.getMonth(), date.getDate() - 2);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/** Returns the number of whole days between two day keys (toDayKey − fromDayKey). */
+export function dayDiff(fromDayKey: string, toDayKey: string): number {
+  const from = dayKeyToDate(fromDayKey).getTime();
+  const to = dayKeyToDate(toDayKey).getTime();
+  return Math.round((to - from) / (24 * 60 * 60 * 1000));
 }

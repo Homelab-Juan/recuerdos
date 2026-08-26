@@ -5,7 +5,7 @@ import { useCurrentUserId } from '@/lib/auth';
 import { loanRepository } from '@/lib/repositories';
 import type { AccountId, CategoryId, LoanId, UserId } from '@/lib/types/branded';
 import { toDayKey } from '@/shared/utils/dateUtils';
-import { isSamePaymentDay } from '@/convex/finance/loanMath';
+import { isSamePaymentDay } from '@/lib/repositories/finance/loanMath';
 
 export type LoanRateType = 'fixed' | 'variable' | 'mixed';
 
