@@ -5,8 +5,8 @@
 // Doc types) so they work in both environments.
 
 import type { FinancePillar } from '@/lib/types/finance'
-import type { RecurringFrequency } from '@/convex/finance/budgetMath'
-import { getMonthlyAmount, expectedOccurrencesInMonth, isBudgetedTransaction } from '@/convex/finance/budgetMath'
+import type { RecurringFrequency } from '@/lib/finance/budgetMath'
+import { getMonthlyAmount, expectedOccurrencesInMonth, isBudgetedTransaction } from '@/lib/finance/budgetMath'
 
 // Re-export so consumers (e.g. recurringRepository) can import from this module.
 export { getMonthlyAmount, expectedOccurrencesInMonth, isBudgetedTransaction }
@@ -267,7 +267,7 @@ export function realizedForRule(
 }
 
 // (getMonthlyAmount, expectedOccurrencesInMonth, isBudgetedTransaction are
-// shared with the backend via convex/finance/budgetMath.ts.)
+// canonical source: lib/finance/budgetMath.ts)
 
 // ── Month key helpers ────────────────────────────────────────────────────
 
