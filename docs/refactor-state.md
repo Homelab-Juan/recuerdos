@@ -13,7 +13,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] p3-02-fix-loanform-imports — done (`385bedf`)
 
 ## Priority 1 — sync/index.ts split (strangler fig)
-- [ ] p1-01-extract-fkremap — pending
+- [x] p1-01-extract-fkremap — done (uncommitted)
 - [ ] p1-02-extract-watermarks — pending
 - [ ] p1-03-extract-grants — pending
 - [ ] p1-04-extract-strategies — pending

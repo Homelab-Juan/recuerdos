@@ -19,6 +19,10 @@ import {
 import { collectAllPaginated } from "../shared/paginate";
 import { FINANCE_DOMAIN } from "../finance/access";
 import type { ScopeArgs } from "../finance/scope";
+import { remapFk, remapFkFields, remapFkArray } from './fkRemap';
+
+// strangler-fig re-exports — allows incremental migration
+export { remapFk, remapFkFields, remapFkArray } from './fkRemap';
 
 // Convex rejects null for optional fields (v.optional expects undefined, not null).
 // Strip both Drizzle-only meta fields AND null values so ctx.db.patch/insert passes
