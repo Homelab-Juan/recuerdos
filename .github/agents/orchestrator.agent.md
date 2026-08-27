@@ -68,7 +68,7 @@ After committing, go back to Phase 1 for the next task. Repeat until:
 
 ## Hard rules
 
-1. **You never edit files.** Only builder edits files.
+1. **You never edit application files.** You may update coordination records under `docs/`.
 2. **You never run tests.** Only reviewer runs tests and verification checks.
 3. **One task = one commit.** Never batch multiple tasks into one commit.
 4. **If tests fail, stop the loop.** Record the failure. Do not let builder "fix" it — that's scope creep.

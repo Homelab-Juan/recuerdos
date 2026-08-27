@@ -10,7 +10,7 @@ This document defines the AI development lifecycle for the Recuerdos project. It
 
 The control-plane agent. Coordinates work without implementing code.
 
-**Permissions:** Git operations, test execution, delegation to subagents.
+**Permissions:** Git operations, coordination-document edits under `docs/`, and delegation to subagents. Verification is delegated to Reviewer.
 
 **Responsibilities:**
 - Read `docs/refactor-state.md` for current state
@@ -47,7 +47,7 @@ Creates implementation designs for architectural changes.
 
 Executes code changes for the refactor.
 
-**Permissions:** File edits, limited bash (grep, codegen).
+**Permissions:** File edits through the editor, read-only shell inspection, and explicitly approved project tooling. Shell commands that mutate files are not permitted.
 
 **Responsibilities:**
 - Execute the task exactly as written

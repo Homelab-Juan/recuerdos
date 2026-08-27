@@ -24,17 +24,17 @@ REQUEST → ORCHESTRATOR → PLANNER → BUILDER → REVIEWER → DONE
 
 | Role | Responsibility | Permissions |
 |------|----------------|-------------|
-| **Orchestrator** | Coordinates work, manages Git, runs tests | Git-only bash, delegation |
+| **Orchestrator** | Coordinates work, manages Git, updates docs state | Git-only bash, docs edits, delegation |
 | **Planner** | Analyzes code, produces implementation plans | Read-only |
 | **Designer** | Creates designs, records ADRs | Read-only |
-| **Builder** | Executes code changes | File edits, limited bash |
+| **Builder** | Executes code changes | File edits, read-only inspection, approved tooling |
 | **Reviewer** | Independent quality gate | Read-only, Git diff, tests |
 
 ### Platform Agent Configurations
 
 | Platform | Location | Usage |
 |----------|----------|-------|
-| OpenCode | `.opencode/agents/` | `@planner`, `@builder`, `@review`, `@designer` |
+| OpenCode | `.opencode/agents/` | `@planner`, `@builder`, `@reviewer`, `@designer` |
 | VS Code | `.github/agents/` | Select from agents dropdown or use handoffs |
 | Pi | `agents/pi/` | `createPipeline(model)` factory |
 
