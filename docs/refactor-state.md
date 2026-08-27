@@ -40,7 +40,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] risk-04-budgetengine-tests — done (`d0a7673`)
 
 ## Bug fixes
-- [x] bug-01-scoped-write-invalidation — done (pending commit hash)
+- [x] bug-01-scoped-write-invalidation — done (6f02f91)
 
 ## Blockers / open questions
 (none yet)
