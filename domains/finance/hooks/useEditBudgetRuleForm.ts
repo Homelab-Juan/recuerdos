@@ -129,7 +129,7 @@ function toEditableRule(r: BudgetRule, ruleId: string): EditableRule {
 export function useEditBudgetRuleForm(
   ruleId: Id<"finance_budget_rules"> | null,
 ): UseEditBudgetRuleFormReturn {
-  const { refreshKey, writeCount } = useSwipeableTab()
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_budget_rules'])
 
   const [rule, setRule] = useState<BudgetRule | null>(null)
   const [isLoading, setIsLoading] = useState(false)

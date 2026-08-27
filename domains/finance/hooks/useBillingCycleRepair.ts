@@ -17,7 +17,7 @@ import { getSyncEngine } from '@/lib/sync/SyncEngine'
  */
 export function useBillingCycleRepair() {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['finance_recurring'])
   const [accountIdsWithOpenCycle, setAccountIdsWithOpenCycle] = useState<Set<string>>(new Set())
   const [isLoading, setIsLoading] = useState(true)
   const [repairing, setRepairing] = useState<Record<string, boolean>>({})

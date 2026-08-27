@@ -6,7 +6,7 @@ import { useCurrentUserId } from '@/lib/auth';
 
 export function useMonthlySummary(monthKey: string) {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount(['finance_monthly_summaries', 'finance_transactions']);
   const [summary, setSummary] = useState<Awaited<ReturnType<typeof dashboardRepository.getMonthlySummary>> | undefined>(undefined);
 
   const load = useCallback(async () => {

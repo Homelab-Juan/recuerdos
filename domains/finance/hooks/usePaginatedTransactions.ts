@@ -12,7 +12,7 @@ const PAGE_SIZE = 10;
 export function usePaginatedTransactions() {
   const userId = useCurrentUserId();
   const { getScopeQueryParams } = useFinanceScope();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_transactions', 'finance_split_items']);
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
   const scopeKey = useMemo(() => JSON.stringify(scopeQueryParams), [scopeQueryParams]);
 

@@ -120,7 +120,7 @@ export function useFinanceOverviewData(monthKey: string) {
 
 export function useFinanceTransactionsData(monthKey: string, filter: FinanceTransactionFilter) {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
+  const categoryWriteCount = useWriteCount(['finance_categories']);
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
 
   useEffect(() => {
@@ -134,7 +134,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
       setCategories(rows as unknown as FinanceCategory[]);
     });
     return () => { cancelled = true; };
-  }, [userId, writeCount]);
+  }, [userId, categoryWriteCount]);
 
   const transactionState = useTransactions({ monthKey });
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
@@ -254,7 +254,7 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
 
 export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
+  const categoryWriteCount = useWriteCount(['finance_categories']);
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
 
   useEffect(() => {
@@ -268,7 +268,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
       setCategories(rows as unknown as FinanceCategory[]);
     });
     return () => { cancelled = true; };
-  }, [userId, writeCount]);
+  }, [userId, categoryWriteCount]);
 
   const paginatedState = usePaginatedTransactions();
   const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
@@ -378,7 +378,7 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
 
 export function useFinanceAccountsData() {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount(['finance_categories', 'finance_accounts']);
   const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard(toMonthKey(new Date()));
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
 
@@ -424,7 +424,7 @@ export function useFinanceAccountsData() {
 
 export function useFinancePlanningData() {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount(['finance_categories', 'finance_loans', 'finance_recurring']);
   const { monthKey, isLoading: dashboardLoading } = useFinanceDashboard();
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
   const [loanStatus, setLoanStatus] = useState<{ loans: LoanStatusRow[] } | undefined>(undefined);

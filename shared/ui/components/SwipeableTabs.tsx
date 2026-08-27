@@ -1,6 +1,6 @@
 import { useTheme } from '@/shared/ui/theme';
 import { V, VFont } from '@/shared/ui/theme/victorianTokens';
-import { useWriteCount } from '@/lib/repositories/writeCounter';
+import { useWriteCount, type WriteScope } from '@/lib/repositories/writeCounter';
 import React, { Children, createContext, isValidElement, useContext, useEffect, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
@@ -31,9 +31,9 @@ const AnimatedGHSWScrollView = Animated.createAnimatedComponent(GHSWScrollView);
 
 const SwipeableTabContext = createContext<{ refreshKey: number }>({ refreshKey: 0 });
 
-export function useSwipeableTab() {
+export function useSwipeableTab(scope: WriteScope) {
   const { refreshKey } = useContext(SwipeableTabContext);
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount(scope);
   return { refreshKey, writeCount };
 }
 

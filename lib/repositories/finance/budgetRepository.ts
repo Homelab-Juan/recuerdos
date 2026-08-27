@@ -10,7 +10,6 @@ import type { BudgetId, BudgetRuleId, CategoryId, RecurringId, UserId } from '@/
 import type { WriteResult } from '@/lib/repositories/types'
 import { generateId } from '@/lib/sync/idGenerator'
 import { enqueueWrite } from '@/lib/sync/queue'
-import { bumpWriteCount } from '@/lib/repositories/writeCounter'
 import { setStringItem, getStringItem, removeItem } from '@/lib/kvStore'
 
 const ACTIVE_BUDGET_KEY = 'activeBudgetId'
@@ -200,7 +199,6 @@ async function setActive(userId: string, budgetId: string): Promise<void> {
   // 2. Persist to kvStore (localStorage on web) for fast page-refresh recovery
   setStringItem(ACTIVE_BUDGET_KEY, budgetId)
 
-  bumpWriteCount()
 }
 
 /**

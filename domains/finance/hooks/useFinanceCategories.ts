@@ -28,7 +28,7 @@ export function useFinanceCategories(): {
   isLoading: boolean
 } {
   const userId = useCurrentUserId()
-  const { refreshKey, writeCount } = useSwipeableTab()
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_categories'])
   const [data, setData] = useState<Category[] | undefined>(undefined)
 
   const load = useCallback(async () => {

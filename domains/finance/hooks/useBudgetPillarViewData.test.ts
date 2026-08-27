@@ -116,6 +116,14 @@ function applyRowOverrides(
 // pure functions the hook uses under the hood.
 
 describe('Task 7 — useBudgetPillarViewData derivations match legacy helpers', () => {
+  it('keeps category invalidation separate from transaction split expansion', () => {
+    const source = read('domains/finance/hooks/useTransactions.ts');
+    expect(source).toMatch(/useSwipeableTab\(\['finance_transactions', 'finance_split_items'/);
+    const screenData = read('domains/finance/hooks/useFinanceScreenData.ts');
+    expect(screenData).toContain("const categoryWriteCount = useWriteCount(['finance_categories']);");
+    expect(screenData).not.toMatch(/useWriteCount\(\['finance_categories', 'finance_transactions', 'finance_split_items'/);
+  });
+
   it('matches pillar totals from computeRealizedForPillar', () => {
     const tree = makeAlquilerTree();
     const recurringData = ALQUILER_RECURRING;

@@ -53,7 +53,7 @@ export function useFinanceLoansSummary(
   yearArg?: number,
 ): UseFinanceLoansSummaryResult {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount(['finance_loans', 'finance_loan_rate_periods', 'finance_loan_amortization_events']);
   const [loans, setLoans] = useState<YearlyLoansSummary | undefined>(undefined);
 
   const year = yearArg ?? defaultYear();

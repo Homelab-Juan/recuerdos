@@ -48,7 +48,7 @@ export function useBudgetYearGrid(yearArg?: number): UseBudgetYearGridResult {
   const year = yearArg ?? defaultYear();
   const userId = useCurrentUserId();
   const { active } = useActiveBudgetRow();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules']);
   const [grid, setGrid] = useState<BudgetYearGrid | undefined>(undefined);
 
   const load = useCallback(async () => {

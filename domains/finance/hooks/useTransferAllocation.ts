@@ -37,7 +37,7 @@ export type UseTransferAllocationResult = {
 
 export function useTransferAllocation(pillar: WealthPillar | undefined, transactionAmount: number, initialLines?: WealthAllocationLine[]): UseTransferAllocationResult {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['finance_transactions', 'finance_accounts'])
   const [goals, setGoals] = useState<Array<{ id: string; name: string; targetAmount: number; currentAmount: number; targetDayKey?: string; startDayKey: string; userMonthlyPace?: number; suggestedMonthly: number; purpose?: string }>>([])
   const [assets, setAssets] = useState<InvestmentAsset[]>([])
   const [lines, setLines] = useState<AllocationLine[]>([])

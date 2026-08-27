@@ -37,7 +37,7 @@ export function useBudgets(): {
   isLoading: boolean;
 } {
   const userId = useCurrentUserId();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules']);
   const [budgets, setBudgets] = useState<BudgetRow[] | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -58,7 +58,7 @@ export function useActiveBudgetRow(): {
   active: BudgetRow | null | undefined;
 } {
   const userId = useCurrentUserId();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules']);
   const [active, setActive] = useState<BudgetRow | null | undefined>(undefined);
 
   const load = useCallback(async () => {

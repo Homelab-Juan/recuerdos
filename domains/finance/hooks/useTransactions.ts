@@ -56,7 +56,7 @@ type UpdateTransactionArgs = {
 
 export function useTransactions(args: UseTransactionsArgs) {
   const userId = useCurrentUserId();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_transactions', 'finance_split_items', 'finance_accounts', 'finance_stores']);
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 

@@ -19,7 +19,7 @@ type WorkoutsCardProps = {
 export function WorkoutsCard({ dayKey, hideWhenEmpty = false, onWorkoutPress }: WorkoutsCardProps) {
   const { colors } = useTheme();
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount(['fitness_workouts', 'fitness_workout_logs']);
   const [workouts, setWorkouts] = useState<Workout[] | undefined>(undefined);
 
   useEffect(() => {

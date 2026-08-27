@@ -67,7 +67,7 @@ export function usePillarBubbleView(
   const resolvedMonthKey = monthKey ?? defaultMonthKey();
   const userId = useCurrentUserId();
   const { active } = useActiveBudgetRow();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules', 'finance_categories']);
   const [view, setView] = useState<PillarView | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -113,5 +113,4 @@ export function groupRowsByPillar(rows: PillarViewRow[]): Record<Pillar, PillarV
   }
   return groups;
 }
-
 

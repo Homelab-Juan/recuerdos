@@ -7,7 +7,8 @@ import { financeMonthlySummaries, financeTransactions } from '@/lib/db/schema'
 // delete branch passes to the driver, without executing real SQL. ───
 const state = vi.hoisted(() => {
   const deletes: Array<{ table: unknown; cond: unknown }> = []
-  return { deletes }
+  let deleteChanges = 1
+  return { deletes, get deleteChanges() { return deleteChanges }, set deleteChanges(value: number) { deleteChanges = value } }
 })
 
 vi.mock('@/lib/db/driver', () => ({
@@ -16,7 +17,7 @@ vi.mock('@/lib/db/driver', () => ({
       delete: (table: any) => ({
         where: (cond: any) => {
           state.deletes.push({ table, cond })
-          return Promise.resolve({ changes: 1 })
+          return Promise.resolve({ changes: state.deleteChanges })
         },
       }),
     }
@@ -58,6 +59,7 @@ function deleteChange(
 describe('SyncEngine.applyPulledRecords: finance_monthly_summaries delete (Finding #2)', () => {
   beforeEach(() => {
     state.deletes.length = 0
+    state.deleteChanges = 1
   })
 
   it('deletes a monthly summary row keyed by (userId, monthKey), not convexId', async () => {
@@ -105,5 +107,28 @@ describe('SyncEngine.applyPulledRecords: finance_monthly_summaries delete (Findi
     const sql = renderDelete(state.deletes[0].table, state.deletes[0].cond)
     expect(sql).toContain('"finance_transactions"')
     expect(sql).toContain('"convex_id"')
+  })
+
+  it('does not report a table change when a generic delete affects zero rows', async () => {
+    state.deleteChanges = 0
+    const engine = new SyncEngine({} as never)
+    const changedTables = await (engine as any).applyPulledRecords([
+      deleteChange('finance_transactions', 'missing-tx', {}),
+    ])
+
+    expect(changedTables.has('finance_transactions')).toBe(false)
+  })
+
+  it('does not report a table change when a monthly-summary delete affects zero rows', async () => {
+    state.deleteChanges = 0
+    const engine = new SyncEngine({} as never)
+    const changedTables = await (engine as any).applyPulledRecords([
+      deleteChange('finance_monthly_summaries', 'unused-record-id', {
+        userId: 'user-1',
+        monthKey: '2026-01',
+      }),
+    ])
+
+    expect(changedTables.has('finance_monthly_summaries')).toBe(false)
   })
 })

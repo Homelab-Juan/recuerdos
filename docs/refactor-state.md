@@ -39,6 +39,9 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] risk-03-loanrepository-tests — done (`017864a`)
 - [x] risk-04-budgetengine-tests — done (`d0a7673`)
 
+## Bug fixes
+- [x] bug-01-scoped-write-invalidation — done (pending commit hash)
+
 ## Blockers / open questions
 (none yet)
 
@@ -60,3 +63,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - risk-01: Lint passed; exemptions cover the documented Convex adapter, auth, and sync infrastructure.
 - risk-02: Exact inventory returned 27 matches; documentation includes all required fields. Test results showed only pre-existing failures.
 - risk-04: Added 13 tests; targeted tests passed 37/37, full suite had only 5 documented baseline failures, and fixed the inactive shared-rule filtering defect as required.
+- bug-01: Replaced global write invalidation with table-scoped subscriptions, separated category vs transaction scopes, added split-item freshness and actual-change-only pull notifications; the full suite retained the 5 documented baseline failures.

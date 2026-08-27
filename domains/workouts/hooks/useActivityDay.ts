@@ -141,7 +141,7 @@ function computeStepsDashboard(
 
 export function useActivityDay(selectedDayKey: string, limit = 90, _historyDays = 90) {
   const userId = useCurrentUserId();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['fitness_workouts', 'health_trackers', 'health_events']);
   const monthKey = selectedDayKey.substring(0, 7);
 
   const [ingestedWorkouts, setIngestedWorkouts] = useState<Workout[] | undefined>(undefined);

@@ -60,7 +60,7 @@ interface SetupState {
 export function useHealthSettings() {
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount(['health_trackers', 'health_events']);
   const [setup, setSetup] = useState<SetupState | undefined>(undefined);
   const [savingSetup, setSavingSetup] = useState(false);
 

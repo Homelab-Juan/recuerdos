@@ -18,7 +18,7 @@ export type GoalProgress = {
 
 export function useWealthManagement() {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['finance_wealth_allocations', 'finance_investment_groups', 'finance_investment_assets'])
   const [goals, setGoals] = useState<GoalProgress[]>([])
   const [assets, setAssets] = useState<InvestmentAsset[]>([])
   const [groups, setGroups] = useState<InvestmentGroup[]>([])

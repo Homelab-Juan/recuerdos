@@ -44,7 +44,7 @@ function extractErrorMessage(error: unknown, fallback: string): string {
 
 export function useShareBudgetModal({ budgetId, visible }: UseShareBudgetModalArgs): UseShareBudgetModalReturn {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['share_grants', 'finance_budgets'])
   const [selectedFriendId, setSelectedFriendId] = useState<Id<'users'> | null>(null)
   const [validationError, setValidationError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)

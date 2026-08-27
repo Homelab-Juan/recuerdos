@@ -11,7 +11,7 @@ type CycleBoundaryState = {
 
 export function useCycleBoundaries(): CycleBoundaryState {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount(['finance_recurring']);
   const [boundaries, setBoundaries] = useState<CycleBoundaryRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 

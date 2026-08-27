@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * Global write counter for local-first reactivity.
+ * Table-scoped write versions for local-first reactivity.
  *
  * Every repository write (insert/update/delete) calls `bumpWriteCount()`,
  * which increments a module-level counter and notifies subscribers.  Data-reading
@@ -10,36 +10,50 @@ import { useSyncExternalStore } from 'react'
  * requiring a Convex round-trip or a tab switch.
  */
 
-let _writeCount = 0
-const _listeners = new Set<() => void>()
+export type WriteScope = string | readonly string[]
+const _versions = new Map<string, number>()
+const _listeners = new Map<string, Set<() => void>>()
+let _nextVersion = 0
 
-function _notify(): void {
-  for (const cb of _listeners) cb()
+function scopes(scope: WriteScope): readonly string[] {
+  return typeof scope === 'string' ? [scope] : scope
 }
 
-/** Return the current write version.  Starts at 0 and increments on every write. */
-export function getWriteCount(): number {
-  return _writeCount
+/** Return the current version for a table (or the maximum of several tables). */
+export function getWriteCount(scope: WriteScope): number {
+  return Math.max(0, ...scopes(scope).map((name) => _versions.get(name) ?? 0))
 }
 
 /** Subscribe to write count changes.  Returns an unsubscribe function. */
-export function subscribeToWriteCount(listener: () => void): () => void {
-  _listeners.add(listener)
+export function subscribeToWriteCount(scope: WriteScope, listener: () => void): () => void {
+  const listeners = scopes(scope).map((name) => {
+    let set = _listeners.get(name)
+    if (!set) { set = new Set(); _listeners.set(name, set) }
+    set.add(listener)
+    return [name, set] as const
+  })
   return () => {
-    _listeners.delete(listener)
+    for (const [name, set] of listeners) {
+      set.delete(listener)
+      if (set.size === 0) _listeners.delete(name)
+    }
   }
 }
 
-/** Bump the write counter — call after every local DB write. */
-export function bumpWriteCount(): void {
-  _writeCount++
-  _notify()
+/** Notify consumers that a local row in this table changed. */
+export function bumpWriteCount(tableName: string): void {
+  _versions.set(tableName, ++_nextVersion)
+  for (const cb of _listeners.get(tableName) ?? []) cb()
 }
 
 /**
  * React hook that returns the current write count.
  * Components re-render automatically when the counter increments.
  */
-export function useWriteCount(): number {
-  return useSyncExternalStore(subscribeToWriteCount, getWriteCount, getWriteCount)
+export function useWriteCount(scope: WriteScope): number {
+  return useSyncExternalStore(
+    (listener) => subscribeToWriteCount(scope, listener),
+    () => getWriteCount(scope),
+    () => getWriteCount(scope),
+  )
 }

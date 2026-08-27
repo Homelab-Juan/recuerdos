@@ -17,7 +17,7 @@ export type UseLoanNotificationsResult = {
 
 export function useLoanNotifications(): UseLoanNotificationsResult {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount(['finance_notifications', 'finance_loans']);
   const [notifications, setNotifications] = useState<LoanNotificationLite[] | undefined>(undefined);
 
   const load = useCallback(async () => {

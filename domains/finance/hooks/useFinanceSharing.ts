@@ -21,7 +21,7 @@ export type FinanceGrantListItem = {
 
 export function useVisibleAccounts() {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['share_grants', 'finance_accounts'])
   const [accounts, setAccounts] = useState<FinanceAccount[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -45,7 +45,7 @@ export function useVisibleAccounts() {
 
 export function useSharedAccounts() {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['share_grants', 'finance_accounts'])
   const [accounts, setAccounts] = useState<FinanceAccount[]>([])
   const [isLoading, setIsLoading] = useState(true)
 
@@ -68,7 +68,7 @@ export function useSharedAccounts() {
 }
 
 export function useGrantsForAccount(accountId: Id<'finance_accounts'>) {
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['share_grants'])
   const [grants, setGrants] = useState<FinanceGrantListItem[]>([])
   const [isLoading, setIsLoading] = useState(false)
 
@@ -93,7 +93,7 @@ export function useGrantsForAccount(accountId: Id<'finance_accounts'>) {
 
 export function useMyIssuedGrants() {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['share_grants'])
   const [grants, setGrants] = useState<FinanceGrantListItem[]>([])
   const [isLoading, setIsLoading] = useState(false)
 
@@ -140,7 +140,7 @@ export function useEntityVisibility(
   entityId: string | undefined,
   visible: boolean,
 ) {
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['share_grants'])
   const [grants, setGrants] = useState<FinanceGrantListItem[]>([])
   const [isLoading, setIsLoading] = useState(false)
 

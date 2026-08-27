@@ -25,7 +25,7 @@ export type { OpenBillingCycleRow }
  */
 export function useOpenBillingCycles() {
   const userId = useCurrentUserId()
-  const { refreshKey, writeCount } = useSwipeableTab()
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_recurring'])
   const [cycles, setCycles] = useState<OpenBillingCycleRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
 

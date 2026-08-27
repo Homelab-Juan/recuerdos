@@ -42,7 +42,7 @@ export function HealthHistoryScreen({ onChangeTab }: HealthHistoryScreenProps) {
   const router = useRouter();
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['health_trackers', 'health_events']);
   // Local setup — matches configuration/dashboard (SQLite), not Convex cloud state.
   const [setup, setSetup] = React.useState<LocalHistorySetup | undefined>(undefined);
 

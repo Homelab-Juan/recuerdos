@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 export function useWorkoutDetail(workoutId: string) {
   const userId = useCurrentUserId();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['fitness_workouts', 'fitness_workout_logs', 'fitness_exercise_notes']);
   const [workout, setWorkout] = useState<WorkoutDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 

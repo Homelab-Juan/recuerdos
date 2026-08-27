@@ -21,7 +21,7 @@ export type UseBudgetScreenDataResult = {
 
 export function useBudgetScreenData(): UseBudgetScreenDataResult {
   const userId = useCurrentUserId();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules', 'finance_categories']);
   const [rules, setRules] = useState<BudgetScreenRule[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(false);

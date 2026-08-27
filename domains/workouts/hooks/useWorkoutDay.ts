@@ -27,7 +27,10 @@ function noteFromRepo(r: ExerciseNote): NoteDoc {
 
 export function useWorkoutDay(selectedDayKey: string, plannerVisible: boolean, _weekOffset = 0, pastDays = 14) {
   const userId = useCurrentUserId();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab([
+    'fitness_calendar_assignments', 'fitness_routines', 'fitness_exercises',
+    'fitness_workout_logs', 'fitness_exercise_notes', 'fitness_workouts',
+  ]);
   const dayOpenTimeRef = useRef<number | null>(Date.now());
   const prevSessionRequestTimeRef = useRef<number | null>(null);
   const prevSessionDayKeyRef = useRef<string | null>(null);

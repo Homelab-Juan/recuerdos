@@ -62,7 +62,7 @@ function buildGoalProgress(goal: FinanceGoal | null | undefined, currentValue = 
  */
 export function useFinanceGoals(enabled = true) {
   const userId = useCurrentUserId();
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount(['finance_goals']);
   const { getScopeQueryParams } = useFinanceScope();
   const scopeQueryParams = useMemo(() => getScopeQueryParams(), [getScopeQueryParams]);
   const [goals, setGoals] = useState<FinanceGoal[] | undefined>(undefined);

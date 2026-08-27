@@ -6,7 +6,7 @@ import { useSwipeableTab } from '@/shared/ui/components';
 
 export function useTransactionsScreenData() {
   const userId = useCurrentUserId();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['finance_transactions', 'finance_accounts', 'finance_stores']);
   const [hasTransactions, setHasTransactions] = useState<boolean | undefined>(undefined);
   const [upcomingRecurring, setUpcomingRecurring] = useState<UpcomingRecurringEntry[] | undefined>(undefined);
 

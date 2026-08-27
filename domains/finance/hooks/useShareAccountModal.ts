@@ -50,7 +50,7 @@ function extractErrorMessage(error: unknown, fallback: string): string {
 
 export function useShareAccountModal({ accountId, visible }: UseShareAccountModalArgs): UseShareAccountModalReturn {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['share_grants', 'finance_accounts'])
   const [selectedFriendId, setSelectedFriendId] = useState<Id<'users'> | null>(null)
   const [validationError, setValidationError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)

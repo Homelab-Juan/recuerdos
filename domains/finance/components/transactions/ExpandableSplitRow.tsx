@@ -7,11 +7,12 @@ import { splitRepository } from '@/lib/repositories/finance/splitRepository';
 import type { SplitItem } from '@/lib/types/finance';
 import type { Id } from '@/lib/convex/queries';
 import { ChevronRight, Pencil } from 'lucide-react-native';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { FinanceTransactionRow } from './FinanceTransactionRow';
 import type { FinanceTransactionRowItem } from '../../types/finance.types';
+import { useWriteCount } from '@/lib/repositories/writeCounter';
 
 type ExpandableSplitRowProps = {
   item: FinanceTransactionRowItem;
@@ -23,11 +24,13 @@ type ExpandableSplitRowProps = {
 export function ExpandableSplitRow({ item, onEdit, onOpenSplit, categoryMap }: ExpandableSplitRowProps) {
   const { colors, tokens } = useTheme();
   const isSplitParent = item.tx.isSplit ?? false;
+  const splitWriteCount = useWriteCount(['finance_split_items']);
 
   const [expanded, setExpanded] = useState(false);
   const [children, setChildren] = useState<SplitItem[] | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const animHeight = useRef(new Animated.Value(0)).current;
+  const previousSplitWriteCount = useRef(splitWriteCount);
 
   const loadChildren = useCallback(async () => {
     if (children !== undefined || loading) return;
@@ -46,6 +49,31 @@ export function ExpandableSplitRow({ item, onEdit, onOpenSplit, categoryMap }: E
       setLoading(false);
     }
   }, [item.tx.id, children, loading, animHeight]);
+
+  useEffect(() => {
+    if (previousSplitWriteCount.current === splitWriteCount) return;
+    previousSplitWriteCount.current = splitWriteCount;
+    if (children === undefined) return;
+
+    let cancelled = false;
+    setLoading(true);
+    void splitRepository.listByTransaction(item.tx.id as string).then((items) => {
+      if (cancelled) return;
+      setChildren(items);
+      if (expanded) {
+        Animated.timing(animHeight, {
+          toValue: items.length * 56,
+          duration: 200,
+          useNativeDriver: false,
+        }).start();
+      }
+    }).catch(() => {
+      if (!cancelled) setChildren([]);
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [splitWriteCount, children, item.tx.id, expanded, animHeight]);
 
   const handleToggle = useCallback(() => {
     if (!expanded) {

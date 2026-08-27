@@ -80,7 +80,7 @@ export function useHealthTimeline(
   localRefreshKey = 0,
 ) {
   const userId = useCurrentUserId();
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['health_trackers', 'health_events']);
   const prevEnabledRef = useRef<boolean | undefined>(undefined);
   const [data, setData] = useState<HealthTimelineData | undefined>(undefined);
 

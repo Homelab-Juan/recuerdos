@@ -21,7 +21,10 @@ function formatCurrency(amount: number): string {
 export function useHomeData() {
   const userId = useCurrentUserId();
   const todayKey = getTodayKey();
-  const writeCount = useWriteCount();
+  const writeCount = useWriteCount([
+    'finance_accounts', 'finance_transactions', 'finance_categories', 'finance_stores',
+    'health_trackers', 'health_events', 'fitness_workouts', 'finance_monthly_summaries',
+  ]);
 
   const activityCards = useActivityOverview(todayKey);
   const [financeDashboard, setFinanceDashboard] = useState<FinanceDashboard | null | undefined>(undefined);

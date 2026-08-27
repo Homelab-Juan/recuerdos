@@ -328,7 +328,7 @@ function buildDashboard(
 export function useHealthDashboard() {
   const userId = useCurrentUserId();
   const todayKey = toDayKey(new Date());
-  const { refreshKey, writeCount } = useSwipeableTab();
+  const { refreshKey, writeCount } = useSwipeableTab(['health_trackers', 'health_events']);
 
   const [setup, setSetup] = useState<SetupState | undefined>(undefined);
   const [dashboard, setDashboard] = useState<DashboardData | null | undefined>(undefined);

@@ -34,7 +34,7 @@ export type UseFundsSourceResult = {
  */
 export function useFundsSource(pillar: WealthPillar, transactionAmount: number, initialLines?: WealthAllocationLine[]): UseFundsSourceResult {
   const userId = useCurrentUserId()
-  const writeCount = useWriteCount()
+  const writeCount = useWriteCount(['finance_accounts', 'finance_transactions'])
   const [goals, setGoals] = useState<Array<{ id: string; name: string; available: number }>>([])
   const [amountsByGoal, setAmountsByGoal] = useState<Record<string, number>>(() => {
     const initial: Record<string, number> = {}

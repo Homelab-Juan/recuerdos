@@ -488,6 +488,7 @@ export class SyncEngine {
     let hasMore = true
     let totalPulled = 0
     let pulledFinanceTransactions = false
+    const changedTables = new Set<string>()
 
     while (hasMore) {
       // A write can land after the first read snapshot but before response
@@ -542,8 +543,9 @@ export class SyncEngine {
             .values({ key: 'serverClockOffsetMs', value: String(offset) })
         }
 
-        const hadFinance = await this.applyPulledRecords(result.changes)
-        if (hadFinance) pulledFinanceTransactions = true
+        const appliedTables = await this.applyPulledRecords(result.changes)
+        for (const table of appliedTables) changedTables.add(table)
+        if (appliedTables.has('finance_transactions')) pulledFinanceTransactions = true
         totalPulled += result.changes.length
       }
 
@@ -598,17 +600,17 @@ export class SyncEngine {
       const rebuildDb = await getDb()
       await rebuildFinanceAccountBalances(rebuildDb)
       await rebuildFinanceMonthlySummaries(rebuildDb)
+      changedTables.add('finance_account_balances')
+      changedTables.add('finance_monthly_summaries')
     }
 
-    if (totalPulled > 0) {
-      bumpWriteCount()
-    }
+    for (const table of changedTables) bumpWriteCount(table)
   }
 
-  private async applyPulledRecords(changes: SyncChange[]): Promise<boolean> {
+  private async applyPulledRecords(changes: SyncChange[]): Promise<Set<string>> {
     const db = await getDb()
     const now = Date.now()
-    let hasFinanceTransactions = false
+    const changedTables = new Set<string>()
     let applyErrorCount = 0
 
     logSyncEvent({
@@ -618,10 +620,6 @@ export class SyncEngine {
     })
 
     for (const change of changes) {
-      if (change.tableName === 'finance_transactions') {
-        hasFinanceTransactions = true
-      }
-
       const mapping = TABLE_MAP[change.tableName]
       if (!mapping) {
         logSyncEvent({
@@ -650,7 +648,7 @@ export class SyncEngine {
             const uid = deletePayload?.userId as string | undefined
             const mk = deletePayload?.monthKey as string | undefined
             if (uid && mk) {
-              await db
+              const result = await db
                 .delete(table)
                 .where(
                   and(
@@ -658,9 +656,11 @@ export class SyncEngine {
                     eq((table as any).monthKey, mk),
                   ),
                 )
+              if (result.changes > 0) changedTables.add(change.tableName)
             }
           } else {
-            await db.delete(table).where(eq((table as any).convexId, convexId))
+            const result = await db.delete(table).where(eq((table as any).convexId, convexId))
+            if (result.changes > 0) changedTables.add(change.tableName)
           }
           continue
         }
@@ -709,10 +709,16 @@ export class SyncEngine {
           const normalizedDomainFields = normalizeJsonTextColumns(table, domainFields)
           const matchCol = change.tableName === 'finance_monthly_summaries' ? table.id : table[idColumn]
           const matchVal = change.tableName === 'finance_monthly_summaries' ? existing.id : convexId
-          await db
-            .update(table)
-            .set({ ...normalizedDomainFields, syncedAt: now })
-            .where(eq(matchCol, matchVal))
+          const current = await (db as any).select().from(table).where(eq(matchCol, matchVal)).get()
+          delete normalizedDomainFields.syncedAt
+          delete normalizedDomainFields.updatedAt
+          const isSemanticallyChanged = current === undefined || Object.entries(normalizedDomainFields).some(
+            ([key, value]) => JSON.stringify((current as Record<string, unknown>)[key]) !== JSON.stringify(value),
+          )
+          if (isSemanticallyChanged) {
+            changedTables.add(change.tableName)
+          }
+          await db.update(table).set({ ...normalizedDomainFields, syncedAt: now }).where(eq(matchCol, matchVal))
         } else {
           // Insert: use the payload's id if present (client-generated UUID),
           // or let SQLite auto-generate for integer PK tables.
@@ -741,6 +747,7 @@ export class SyncEngine {
           }
           const normalizedInsertData = normalizeJsonTextColumns(table, insertData)
           await db.insert(table).values(normalizedInsertData)
+          changedTables.add(change.tableName)
         }
       } catch (err) {
         applyErrorCount++
@@ -764,7 +771,7 @@ export class SyncEngine {
       })
     }
 
-    return hasFinanceTransactions
+    return changedTables
   }
 }
 

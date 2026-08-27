@@ -53,7 +53,7 @@ export async function enqueueWrite(opts: EnqueueOptions): Promise<void> {
 
   // Signal to the UI that local data has changed.  Hooks that depend on
   // `useWriteCount()` re-run their effects, re-reading from SQLite.
-  bumpWriteCount()
+  bumpWriteCount(opts.tableName)
 }
 
 async function getClientId(): Promise<string> {
