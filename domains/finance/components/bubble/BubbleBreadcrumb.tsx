@@ -25,6 +25,8 @@ export type BubbleBreadcrumbProps = {
   /** True when the user has drilled in (path.length > 0). */
   canGoBack: boolean;
   onBack: () => void;
+  /** Reserve the header space without showing incomplete data while loading. */
+  placeholder?: boolean;
 };
 
 export function BubbleBreadcrumb({
@@ -34,35 +36,41 @@ export function BubbleBreadcrumb({
   childCount,
   canGoBack,
   onBack,
+  placeholder = false,
 }: BubbleBreadcrumbProps) {
   const { colors } = useTheme();
 
-  if (!canGoBack) {
-    // At the root level, render nothing — the canvas itself
-    // communicates the tap affordance via the bubble layout. The
-    // old "Toca una categoría para ver el detalle" hint has
-    // been removed at user request.
-    return null;
-  }
-
   return (
     <View style={styles.row}>
-      <Pressable
-        onPress={onBack}
-        hitSlop={8}
-        style={styles.backButton}
-        accessibilityLabel={t('finance.budget_back')}
-      >
-        <Body style={[styles.backChevron, { color: colors.primary }]}>
-          {'‹'}
-        </Body>
-      </Pressable>
-      <View style={styles.titleBlock}>
-        <Body style={styles.title}>{activeName}</Body>
-        <Caption color="subtext" style={styles.subtitle}>
-          {`${formatFinanceAmount(realized)} / ${formatFinanceAmount(planned)} · ${t('finance.list_view_categories_count').replace('{n}', String(childCount))}`}
-        </Caption>
-      </View>
+      {placeholder ? null : canGoBack ? (
+        <Pressable
+          onPress={onBack}
+          hitSlop={8}
+          style={styles.backButton}
+          accessibilityLabel={t('finance.budget_back')}
+        >
+          <Body style={[styles.backChevron, { color: colors.primary }]}>
+            {'‹'}
+          </Body>
+        </Pressable>
+      ) : (
+        <View style={styles.backButton} />
+      )}
+      {!placeholder ? (
+        <View style={styles.titleBlock}>
+          <Body style={styles.title}>
+            {canGoBack ? activeName : t('finance.budget_breadcrumb_total')}
+          </Body>
+          <Caption color="subtext" style={styles.subtitle}>
+            {canGoBack
+              ? `${formatFinanceAmount(realized)} / ${formatFinanceAmount(planned)} · ${t('finance.list_view_categories_count').replace('{n}', String(childCount))}`
+              : t('finance.budget_breadcrumb_total_summary', {
+                  spent: formatFinanceAmount(realized),
+                  planned: formatFinanceAmount(planned),
+                })}
+          </Caption>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -74,7 +82,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 8,
     gap: 8,
-    minHeight: 22,
+    minHeight: 56,
   },
   backButton: {
     width: 22,

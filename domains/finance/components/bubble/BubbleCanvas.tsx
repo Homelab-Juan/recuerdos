@@ -730,6 +730,15 @@ export function BubbleCanvas({ monthKey, onEditBudget, onDeleteForThisMonth, onR
   if (isLoading || !layout) {
     return (
       <View style={styles.loading}>
+        <BubbleBreadcrumb
+          activeName=""
+          realized={0}
+          planned={0}
+          childCount={0}
+          canGoBack={false}
+          onBack={() => {}}
+          placeholder
+        />
         <Body color="subtext">{t('common.loading')}</Body>
       </View>
     );

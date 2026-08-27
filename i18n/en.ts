@@ -918,6 +918,8 @@ const en = {
     budget_view_transactions: "View transactions",
     list_view_saved: "Saved",
     list_view_target: "Target",
+    budget_breadcrumb_total: "Total",
+    budget_breadcrumb_total_summary: "Spent: {spent} / Planned: {planned}",
     list_view_categories_count: "{n} categories",
     list_view_back_to_pillars: "Back to pillars",
     list_view_view_more: "View ▸",

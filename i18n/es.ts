@@ -920,6 +920,8 @@ const es = {
     budget_view_transactions: "Ver movimientos",
     list_view_saved: "Aportado",
     list_view_target: "Objetivo",
+    budget_breadcrumb_total: "Total",
+    budget_breadcrumb_total_summary: "Gastado: {spent} / Presupuestado: {planned}",
     list_view_categories_count: "{n} categorías",
     list_view_back_to_pillars: "Volver a pilares",
     list_view_view_more: "Ver ▸",
