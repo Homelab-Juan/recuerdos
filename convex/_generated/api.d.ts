@@ -70,6 +70,7 @@ import type * as social_friendships from "../social/friendships.js";
 import type * as sync_fkRemap from "../sync/fkRemap.js";
 import type * as sync_grants from "../sync/grants.js";
 import type * as sync_index from "../sync/index.js";
+import type * as sync_strategies from "../sync/strategies.js";
 import type * as sync_transactionMaintenance from "../sync/transactionMaintenance.js";
 import type * as sync_watermark from "../sync/watermark.js";
 import type * as tests_testBudgetHelpers from "../tests/testBudgetHelpers.js";
@@ -144,6 +145,7 @@ declare const fullApi: ApiFromModules<{
   "sync/fkRemap": typeof sync_fkRemap;
   "sync/grants": typeof sync_grants;
   "sync/index": typeof sync_index;
+  "sync/strategies": typeof sync_strategies;
   "sync/transactionMaintenance": typeof sync_transactionMaintenance;
   "sync/watermark": typeof sync_watermark;
   "tests/testBudgetHelpers": typeof tests_testBudgetHelpers;

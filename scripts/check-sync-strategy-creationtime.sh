@@ -14,17 +14,20 @@
 # Usage: bash scripts/check-sync-strategy-creationtime.sh
 
 set -euo pipefail
-FILE="convex/sync/index.ts"
-if [ ! -f "$FILE" ]; then echo "ERROR: $FILE not found — run from repo root"; exit 1; fi
+FILE_STRAT="convex/sync/strategies.ts"
+FILE_INDEX="convex/sync/index.ts"
+if [ ! -f "$FILE_STRAT" ]; then echo "ERROR: $FILE_STRAT not found — run from repo root"; exit 1; fi
+if [ ! -f "$FILE_INDEX" ]; then echo "ERROR: $FILE_INDEX not found — run from repo root"; exit 1; fi
 
 node -e '
 const fs = require("fs");
-const src = fs.readFileSync("convex/sync/index.ts", "utf-8");
+const srcStrat = fs.readFileSync("convex/sync/strategies.ts", "utf-8");
+const srcIndex = fs.readFileSync("convex/sync/index.ts", "utf-8");
 
 // 1. Find all tables using _creationTime in TABLE_SYNC_STRATEGY
-const stratStart = src.indexOf("const TABLE_SYNC_STRATEGY");
-const stratEnd = src.indexOf("\n}", stratStart) + 2;
-const stratBlock = src.slice(stratStart, stratEnd);
+const stratStart = srcStrat.indexOf("const TABLE_SYNC_STRATEGY");
+const stratEnd = srcStrat.indexOf("\n}", stratStart) + 2;
+const stratBlock = srcStrat.slice(stratStart, stratEnd);
 
 const creationTimeTables = [];
 const entryRe = /(\w+):\s*\{[^}]*?timeField:\s*"_creationTime"/g;
@@ -43,10 +46,10 @@ if (creationTimeTables.length === 0) {
 }
 
 // 2. Case-block parser for the switch(tableName) in applyChanges
-const sw = src.indexOf("switch (tableName as TableName)");
+const sw = srcIndex.indexOf("switch (tableName as TableName)");
 if (sw === -1) { console.error("Cannot find switch(tableName)"); process.exit(1); }
-const swOpen = src.indexOf("{", sw);
-const body = src.slice(swOpen);
+const swOpen = srcIndex.indexOf("{", sw);
+const body = srcIndex.slice(swOpen);
 
 let pos = 0;
 const cases = {};
