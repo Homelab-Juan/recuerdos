@@ -23,7 +23,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] p1-07-delete-dead-code — done (`1d4bac3`)
 
 ## Priority 2 — FinanceTransactionEditorModal split
-- [ ] p2-01-extract-receipt-section — pending
+- [x] p2-01-extract-receipt-section — done (`b06e846`)
 - [ ] p2-02-extract-account-picker — pending
 - [ ] p2-03-extract-category-picker — pending
 - [ ] p2-04-extract-form-fields — pending
