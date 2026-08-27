@@ -24,7 +24,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 
 ## Priority 2 — FinanceTransactionEditorModal split
 - [x] p2-01-extract-receipt-section — done (`b06e846`)
-- [x] p2-02-extract-account-picker — done (`PENDING_COMMIT`)
+- [x] p2-02-extract-account-picker — done (`b617a74`)
 - [ ] p2-03-extract-category-picker — pending
 - [ ] p2-04-extract-form-fields — pending
 
