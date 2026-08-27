@@ -121,6 +121,18 @@ A task is complete when ALL are satisfied:
 - [ ] Review verdict: accept
 - [ ] Committed and recorded in `docs/refactor-state.md`
 
+After each task meets these completion criteria, and only after the review,
+commit, and `docs/refactor-state.md` update are complete, the Orchestrator
+must:
+
+1. Summarize concrete suggested next steps/backlog items, clearly separating
+   follow-ups already required by the task or review from optional ideas.
+2. Ask the user whether the suggestions should be saved.
+3. Not modify the backlog automatically before the user approves.
+4. If approved, save the suggestions in `docs/refactor-state.md` under the
+   durable `## Backlog / Suggested next steps` section, or in the appropriate
+   task-specific backlog, and report the entries saved.
+
 ## Fresh Session Recovery
 
 Any agent joining from a fresh session must:

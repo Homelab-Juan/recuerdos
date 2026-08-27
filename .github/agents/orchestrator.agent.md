@@ -60,6 +60,17 @@ When review returns:
 - If **no blockers**: commit (`git add` + `git commit`), update `docs/refactor-state.md` with status=done + commit hash. **Continue to next task.**
 - If **blockers found**: log them in `docs/refactor-state.md` under "Deviations". If they're minor, continue. If they're major (behavior change, scope creep beyond fix), **stop the loop** and tell the user.
 
+After a task is completed, and only after review, commit, and the state update,
+before continuing to the next task, you MUST:
+
+1. Summarize concrete suggested next steps/backlog items and distinguish
+   follow-ups already required by the task or review from optional ideas.
+2. Ask the user whether to save those suggestions.
+3. Do not modify the backlog automatically before approval.
+4. If the user approves, update `docs/refactor-state.md` under the durable
+   `## Backlog / Suggested next steps` section, or the appropriate
+   task-specific backlog, and report the entries saved.
+
 ### Phase 4: Loop
 After committing, go back to Phase 1 for the next task. Repeat until:
 - All tasks are `done` → report completion and stop.
@@ -68,7 +79,7 @@ After committing, go back to Phase 1 for the next task. Repeat until:
 
 ## Hard rules
 
-1. **You never edit application files.** You may update coordination records under `docs/`.
+1. **You never edit application files.** You may update coordination records under `docs/`, including an approved backlog update.
 2. **You never run tests.** Only reviewer runs tests and verification checks.
 3. **One task = one commit.** Never batch multiple tasks into one commit.
 4. **If tests fail, stop the loop.** Record the failure. Do not let builder "fix" it — that's scope creep.
