@@ -1,5 +1,9 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest'
 
+vi.mock('drizzle-orm', () => ({
+  eq: (_column: unknown, value: string) => value,
+}))
+
 // In-memory mock store for sync_meta
 let store: Map<string, string>
 
@@ -16,17 +20,17 @@ vi.mock('@/lib/db/driver', () => ({
     function makeWhere(): { get: () => Promise<{ key: string; value: string } | undefined> } & { then: (resolve: () => void) => void } {
       const result: any = {
         get: async () => {
-          if (pendingOp === 'select')
-            return store.has('restoreState')
-              ? { key: 'restoreState', value: store.get('restoreState')! }
+           if (pendingOp === 'select')
+             return store.has(pendingData.key as string)
+              ? { key: pendingData.key as string, value: store.get(pendingData.key as string)! }
               : undefined
           return undefined
         },
         then(resolve: () => void) {
           if (pendingOp === 'update')
-            store.set('restoreState', pendingData.value as string)
+             store.set(pendingData.key as string, pendingData.value as string)
           if (pendingOp === 'delete')
-            store.delete('restoreState')
+             store.delete(pendingData.key as string)
           resolve()
         },
       }
@@ -44,7 +48,7 @@ vi.mock('@/lib/db/driver', () => ({
         store.set(d.key as string, d.value as string)
         return chain
       },
-      where: makeWhere,
+       where: (key: string) => { pendingData.key = key; return makeWhere() },
     }
     return chain
   }),
@@ -60,22 +64,31 @@ describe('restoreState', () => {
   })
 
   it('starts as idle', async () => {
-    expect(await getRestoreState()).toBe('idle')
-    expect(await needsRestore()).toBe(true)
+    expect(await getRestoreState('a')).toBe('idle')
+    expect(await needsRestore('a')).toBe(true)
   })
 
   it('transitions idle → pending → done', async () => {
-    await markRestorePending()
-    expect(await getRestoreState()).toBe('pending')
-    await markRestoreDone()
-    expect(await getRestoreState()).toBe('done')
-    expect(await needsRestore()).toBe(false)
+    await markRestorePending('a')
+    expect(await getRestoreState('a')).toBe('pending')
+    await markRestoreDone('a')
+    expect(await getRestoreState('a')).toBe('done')
+    expect(await needsRestore('a')).toBe(false)
   })
 
   it('"failed" still counts as "needs restore"', async () => {
-    await markRestorePending()
-    await markRestoreFailed()
-    expect(await getRestoreState()).toBe('failed')
-    expect(await needsRestore()).toBe(true)
+    await markRestorePending('a')
+    await markRestoreFailed('a')
+    expect(await getRestoreState('a')).toBe('failed')
+    expect(await needsRestore('a')).toBe(true)
+  })
+
+  it('keeps independent user markers and makes repeated writes idempotent', async () => {
+    await markRestoreDone('a')
+    await markRestorePending('a')
+    await markRestoreDone('a')
+    await markRestoreFailed('b')
+    expect(await getRestoreState('a')).toBe('done')
+    expect(await getRestoreState('b')).toBe('failed')
   })
 })

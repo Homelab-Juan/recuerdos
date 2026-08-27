@@ -19,19 +19,19 @@ export type RestoreStage =
 
 export type RestoreState = 'idle' | 'pending' | 'done' | 'failed'
 
-const KEY = 'restoreState'
+const keyForUser = (userId: string) => `restoreState:${userId}`
 
 /**
  * Reads the current restore state. Returns 'idle' when the row is
  * missing (typical first-launch state) and defensively maps any
  * unrecognized string to 'idle'.
  */
-export async function getRestoreState(): Promise<RestoreState> {
+export async function getRestoreState(userId: string): Promise<RestoreState> {
   const db = await getDb()
   const row = await db
     .select()
     .from(syncMeta)
-    .where(eq(syncMeta.key, KEY))
+    .where(eq(syncMeta.key, keyForUser(userId)))
     .get()
   if (!row) return 'idle'
   const value = row.value
@@ -46,33 +46,34 @@ export async function getRestoreState(): Promise<RestoreState> {
  * marker. The caller is responsible for having already checked
  * `userId !== null` through `useAuthState`.
  */
-export async function needsRestore(): Promise<boolean> {
-  const state = await getRestoreState()
+export async function needsRestore(userId: string): Promise<boolean> {
+  const state = await getRestoreState(userId)
   return state === 'idle' || state === 'pending' || state === 'failed'
 }
 
-async function setState(state: RestoreState): Promise<void> {
+async function setState(userId: string, state: RestoreState): Promise<void> {
+  const key = keyForUser(userId)
   const db = await getDb()
   const existing = await db
     .select()
     .from(syncMeta)
-    .where(eq(syncMeta.key, KEY))
+    .where(eq(syncMeta.key, key))
     .get()
   if (existing) {
-    await db.update(syncMeta).set({ value: state }).where(eq(syncMeta.key, KEY))
+    await db.update(syncMeta).set({ value: state }).where(eq(syncMeta.key, key))
   } else {
-    await db.insert(syncMeta).values({ key: KEY, value: state })
+    await db.insert(syncMeta).values({ key, value: state })
   }
 }
 
-export async function markRestorePending(): Promise<void> {
-  await setState('pending')
+export async function markRestorePending(userId: string): Promise<void> {
+  await setState(userId, 'pending')
 }
 
-export async function markRestoreDone(): Promise<void> {
-  await setState('done')
+export async function markRestoreDone(userId: string): Promise<void> {
+  await setState(userId, 'done')
 }
 
-export async function markRestoreFailed(): Promise<void> {
-  await setState('failed')
+export async function markRestoreFailed(userId: string): Promise<void> {
+  await setState(userId, 'failed')
 }

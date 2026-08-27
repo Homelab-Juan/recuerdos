@@ -18,7 +18,7 @@ import { useRestore } from '@/domains/settings/hooks/useRestore';
 import { RestoreScreen } from '@/domains/settings/components/RestoreScreen';
 import { Stack, usePathname, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { t } from '@/i18n';
 
 function BottomNavigation() {
@@ -168,9 +168,29 @@ export function AppShell() {
   );
 
   const { isAuthenticated } = useAuthState();
-  const { status: restoreStatus, stage: restoreStage, retry: restoreRetry } = useRestore();
+  const {
+    status: restoreStatus,
+    stage: restoreStage,
+    retry: restoreRetry,
+    localDataReady,
+  } = useRestore();
 
-  if (isAuthenticated && restoreStatus !== 'done') {
+  if (isAuthenticated && localDataReady === 'checking') {
+    return (
+      <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }}>
+        {useWallpaper && <WallpaperBackground />}
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color={themeDef.colors.primary} />
+        </View>
+      </View>
+    )
+  }
+
+  if (
+    isAuthenticated &&
+    restoreStatus !== 'done' &&
+    (localDataReady === 'checking' || localDataReady === 'error' || localDataReady === 'empty')
+  ) {
     return (
       <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }}>
         {useWallpaper && <WallpaperBackground />}
@@ -184,12 +204,46 @@ export function AppShell() {
     )
   }
 
+  const restoreInBackground = isAuthenticated && restoreStatus !== 'done';
+
   return (
     <View className="flex-1" style={{ backgroundColor: themeDef.colors.background }}>
       {useWallpaper && <WallpaperBackground />}
       <View className="flex-1">
         <StackNavigator onOpenSidebar={() => setSidebarOpen(true)} />
       </View>
+      {restoreInBackground && (
+        <View
+          accessibilityRole="progressbar"
+          style={{
+            position: 'absolute',
+            top: 8,
+            alignSelf: 'center',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+            paddingHorizontal: 10,
+            paddingVertical: 5,
+            borderRadius: 12,
+            backgroundColor: themeDef.colors.card,
+          }}
+        >
+          {restoreStatus === 'failed' ? (
+            <Pressable onPress={restoreRetry} accessibilityRole="button">
+              <Text style={{ color: themeDef.colors.danger, fontSize: 12 }}>
+                {t('sync.restore.failed')} · {t('sync.restore.retry')}
+              </Text>
+            </Pressable>
+          ) : (
+            <>
+              <ActivityIndicator size="small" color={themeDef.colors.primary} />
+              <Text style={{ color: themeDef.colors.subtext, fontSize: 12 }}>
+                {t('sync.restore.downloading')}
+              </Text>
+            </>
+          )}
+        </View>
+      )}
       <BottomNavigation />
       <Sidebar isOpen={isSidebarOpen} onClose={() => setSidebarOpen(false)} items={sidebarItems} />
     </View>

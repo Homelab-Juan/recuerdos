@@ -11,6 +11,7 @@ export {
   markRestoreFailed,
 } from './restoreState'
 export type { RestoreState } from './restoreState'
+export { hasLocalData } from '@/lib/db/localDataReadiness'
 export { payloadCrypto, generateSaltB64 } from './crypto'
 export type { PayloadCrypto } from './crypto'
 export { loadEncryptionKey, ensureEncryptionKeyForUser, clearEncryptionKey } from './keyStore'
