@@ -49,6 +49,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - [x] bug-03-post-write-refreshes — done (`54e62b0`)
 - [x] bug-04-scope-refinements — done (`0580994`)
 - [x] bug-05-sync-coalescing — done (`514b8ed`)
+- [x] bug-06-stage-1-stale-while-revalidate — done (`a9ec966`)
 
 ## Blockers / open questions
 (none yet)
@@ -79,3 +80,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - bug-03: Removed duplicate reloads and loading-state resets; wealth refresh now exposes additive `isRefreshing` state.
 - bug-04: Refined transitive table and grant scopes to keep invalidation limited to affected data.
 - bug-05: Serialized and coalesced sync cycles to avoid overlapping or redundant work.
+- bug-06: Stage 1 stale-while-revalidate completed. The implementation touched shared finance hooks (`useFinanceSharing`, `useFinanceScreenData`, `useTransactions`); `WealthScreen.tsx` and Wealth-specific files remained unchanged.
