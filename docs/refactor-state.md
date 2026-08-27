@@ -9,6 +9,9 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - `domains/finance/hooks/useRecurringStatus.test.ts` — 3 failures (missing useRecurringStatus import in source)
 - `convex/tests/sync.getChangesSince.test.ts` — 1 failure (timestamp expectation)
 
+## Features
+- [x] feat-goal-emergency-fund — done (`c6e5501`)
+
 ## Priority 3 — extract math utilities out of convex/
 - [x] p3-01-move-budgetmath — done (`74e8d14`)
 - [x] p3-02-fix-loanform-imports — done (`385bedf`)
