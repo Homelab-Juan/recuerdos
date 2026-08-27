@@ -15,7 +15,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 ## Priority 1 — sync/index.ts split (strangler fig)
 - [x] p1-01-extract-fkremap — done (uncommitted)
 - [x] p1-02-extract-watermarks — done (no-op: watermark.ts already extracted)
-- [ ] p1-03-extract-grants — pending
+- [x] p1-03-extract-grants — done (uncommitted)
 - [ ] p1-04-extract-strategies — pending
 - [ ] p1-05-extract-applychanges — pending
 - [ ] p1-06-extract-getchanges — pending
