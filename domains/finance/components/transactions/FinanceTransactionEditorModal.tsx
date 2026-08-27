@@ -1,4 +1,3 @@
-import { useViewer } from '@/shared/hooks/useViewer';
 import { t } from '@/i18n';
 import type { Id } from '@/lib/convex/queries';
 import { Body, Input } from '@/shared/ui/components';
@@ -7,7 +6,6 @@ import { useRouter } from 'expo-router';
 import { ChipGroup } from '@/shared/ui/components/sheets/ChipGroup';
 import { DatePickerField } from '@/shared/ui/components/sheets/DatePickerField';
 import { EntityPickerField } from '@/shared/ui/components/sheets/EntityPickerField';
-import { PickerField } from '@/shared/ui/components/sheets/PickerField';
 import { PickerSheet } from '@/shared/ui/components/sheets/PickerSheet';
 import { Sheet } from '@/shared/ui/components/sheets/Sheet';
 import { TimePickerField } from '@/shared/ui/components/sheets/TimePickerField';
@@ -18,7 +16,6 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useSplitItems } from '../../hooks/useSplitTransaction';
-import { useAccountForm } from '../../hooks/useAccountForm';
 import { useCategoryForm } from '../../hooks/useCategoryForm';
 import { useStoreForm } from '../../hooks/useStoreForm';
 import type { UseTransactionFormReturn } from '../../hooks/useTransactionForm';
@@ -28,12 +25,11 @@ import { ReceiptSection } from './ReceiptSection';
 import { resolveReceiptExtraction } from '../../utils/receiptResolver';
 import { devFinanceLog } from '../../devLog';
 import { FinanceAmountField } from '../forms/FinanceAmountField';
-import { AccountFormModal } from '../forms/AccountFormModal';
 import { CategoryFormModal } from '../forms/CategoryFormModal';
 import { StoreFormModal } from '../forms/StoreFormModal';
 import { TransferAllocator } from './TransferAllocator';
 import { FundsSourceSelector } from './FundsSourceSelector';
-import { formatFinanceAmount } from '../../utils';
+import { AccountPickerSection } from './AccountPickerSection';
 
 type FinanceKindFull = 'income' | 'expense' | 'transfer' | 'initial_balance';
 
@@ -91,18 +87,11 @@ export function FinanceTransactionEditorModal({
   const { showConfirm } = useConfirm();
   const { colors } = useTheme();
   const router = useRouter();
-  const viewer = useViewer();
-  const currentUserId = viewer?._id ?? null;
-
   // ── Internal forms for inline creation ────────────────────────────
-  const accountForm = useAccountForm();
   const categoryForm = useCategoryForm();
   const storeForm = useStoreForm();
 
   // ── Picker/Form visibility state ──────────────────────────────────
-  const [showAccountPicker, setShowAccountPicker] = React.useState(false);
-  const [showToAccountPicker, setShowToAccountPicker] = React.useState(false);
-  const [showAccountForm, setShowAccountForm] = React.useState(false);
   const [showCategoryPicker, setShowCategoryPicker] = React.useState(false);
   const [showStorePicker, setShowStorePicker] = React.useState(false);
   const [showCategoryForm, setShowCategoryForm] = React.useState(false);
@@ -110,9 +99,6 @@ export function FinanceTransactionEditorModal({
 
   // Optimistic extra options injected after creation (before Convex
   // reactively updates the lists).
-  const [accountExtraOptions, setAccountExtraOptions] = React.useState<
-    { value: Id<'finance_accounts'>; label: string }[]
-  >([]);
   const [categoryExtraOptions, setCategoryExtraOptions] = React.useState<
     { value: Id<'finance_categories'>; label: string; depth: number }[]
   >([]);
@@ -179,7 +165,6 @@ export function FinanceTransactionEditorModal({
   // optimistic entries don't accumulate across editing sessions.
   React.useEffect(() => {
     if (visible) {
-      setAccountExtraOptions([]);
       setCategoryExtraOptions([]);
       setStoreExtraOptions([]);
       setStoreSuggestion(null);
@@ -189,10 +174,8 @@ export function FinanceTransactionEditorModal({
 
   // Ref to prevent re-opening the picker when the user cancelled the
   // creation form (as opposed to having saved a new entity).
-  const accountJustSavedRef = React.useRef(false);
   const categoryJustSavedRef = React.useRef(false);
   const storeJustSavedRef = React.useRef(false);
-  const pendingAccountFieldRef = React.useRef<'source' | 'to'>('source');
 
   // The editor always edits the parent transaction. When the parent
   // has split children, we switch the modal to a read-only mode that
@@ -268,10 +251,8 @@ export function FinanceTransactionEditorModal({
     return found?.label ?? null;
   }, [mergedStoreOptions, form.storeId]);
 
-  const showAccount = form.accounts.length > 0;
   const showCategory = form.kind !== 'initial_balance' && form.kind !== 'transfer';
   const showStore = form.kind !== 'initial_balance' && form.kind !== 'transfer';
-  const showToAccount = form.kind === 'transfer' && form.accounts.filter((a) => a.id !== form.accountId).length > 0;
   const showDelete = !!form.editingId;
 
   // ── Inline creation handlers ──────────────────────────────────────
@@ -333,65 +314,6 @@ export function FinanceTransactionEditorModal({
     [form],
   );
 
-  const accountBaseOptions = React.useMemo(
-    () => form.accounts.map((a) => ({ value: a.id, label: a.name, rightLabel: formatFinanceAmount(a.currentBalance) })),
-    [form.accounts],
-  );
-  const toAccountBaseOptions = React.useMemo(
-    () => form.accounts.filter((a) => a.id !== form.accountId).map((a) => ({ value: a.id, label: a.name, rightLabel: formatFinanceAmount(a.currentBalance) })),
-    [form.accounts, form.accountId],
-  );
-  const mergedAccountOptions = React.useMemo(() => {
-    const seen = new Set<string>();
-    for (const o of accountBaseOptions) seen.add(String(o.value));
-    const extras = accountExtraOptions.filter((o) => !seen.has(String(o.value)));
-    return [...accountBaseOptions, ...extras];
-  }, [accountBaseOptions, accountExtraOptions]);
-  const mergedToAccountOptions = React.useMemo(() => {
-    const seen = new Set<string>();
-    for (const o of toAccountBaseOptions) seen.add(String(o.value));
-    const extras = accountExtraOptions.filter((o) => !seen.has(String(o.value)));
-    return [...toAccountBaseOptions, ...extras];
-  }, [toAccountBaseOptions, accountExtraOptions]);
-  const selectedAccountLabel = React.useMemo(() => {
-    if (!form.accountId) return null;
-    const found = mergedAccountOptions.find((o) => o.value === form.accountId);
-    return found?.label ?? null;
-  }, [mergedAccountOptions, form.accountId]);
-  const selectedToAccountLabel = React.useMemo(() => {
-    if (!form.toAccountId) return null;
-    const found = mergedToAccountOptions.find((o) => o.value === form.toAccountId);
-    return found?.label ?? null;
-  }, [mergedToAccountOptions, form.toAccountId]);
-
-  const handleAddNewAccount = React.useCallback((field: 'source' | 'to') => {
-    pendingAccountFieldRef.current = field;
-    if (field === 'source') setShowAccountPicker(false);
-    else setShowToAccountPicker(false);
-    requestAnimationFrame(() => setShowAccountForm(true));
-  }, []);
-
-  const handleAccountFormClose = React.useCallback(() => {
-    setShowAccountForm(false);
-    if (!accountJustSavedRef.current) {
-      const field = pendingAccountFieldRef.current;
-      if (field === 'source') setShowAccountPicker(true);
-      else setShowToAccountPicker(true);
-    }
-    accountJustSavedRef.current = false;
-  }, []);
-
-  const handleAccountSaved = React.useCallback(
-    (item: { id: Id<'finance_accounts'>; name: string }) => {
-      accountJustSavedRef.current = true;
-      setAccountExtraOptions((prev) => [...prev, { value: item.id, label: item.name }]);
-      const field = pendingAccountFieldRef.current;
-      if (field === 'source') form.setAccountId(item.id);
-      else form.setToAccountId(item.id);
-      setShowAccountForm(false);
-    },
-    [form],
-  );
 
   const canSplit = !!onSplit && (form.kind === 'expense' || form.kind === 'income');
   const showSplitBodyButton = canSplit && !isSplitParent;
@@ -567,18 +489,12 @@ export function FinanceTransactionEditorModal({
           />
         </SheetSection>
 
-        {showAccount ? (
-          <SheetSection label={t('finance.account').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-            <EntityPickerField
-              selectedLabel={selectedAccountLabel}
-              placeholder={t('finance.select_account')}
-              onPress={() => setShowAccountPicker(true)}
-              onClear={() => form.setAccountId(undefined)}
-            />
-          </SheetSection>
-        ) : null}
+        <AccountPickerSection form={form} visible={visible}>
+          {({ sourceAccount, toAccount }) => (
+            <>
+              {sourceAccount}
 
-        {showCategory ? (
+              {showCategory ? (
           <SheetSection label={t('finance.category').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
             <EntityPickerField
               selectedLabel={selectedCategoryLabel}
@@ -590,9 +506,9 @@ export function FinanceTransactionEditorModal({
                <ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push('/settings/user')} slot="category-suggestion" suggestion={categorySuggestion} />
             ) : null}
           </SheetSection>
-        ) : null}
+              ) : null}
 
-        {showStore ? (
+              {showStore ? (
           <SheetSection label={t('finance.store').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
             <EntityPickerField
               selectedLabel={selectedStoreLabel}
@@ -604,18 +520,12 @@ export function FinanceTransactionEditorModal({
                <ReceiptSection state={receipt.state} onRun={receipt.run} onReset={receipt.reset} onGoToSettings={() => router.push('/settings/user')} slot="store-suggestion" suggestion={storeSuggestion} />
             ) : null}
           </SheetSection>
-        ) : null}
+              ) : null}
 
-        {showToAccount ? (
-          <SheetSection label={t('finance.to_account').toUpperCase()} topGap={EDITOR_SECTION_GAP}>
-            <EntityPickerField
-              selectedLabel={selectedToAccountLabel}
-              placeholder={t('finance.select_account')}
-              onPress={() => setShowToAccountPicker(true)}
-              onClear={() => form.setToAccountId(undefined)}
-            />
-          </SheetSection>
-        ) : null}
+              {toAccount}
+            </>
+          )}
+        </AccountPickerSection>
 
         {form.allocationSections.map((section) => {
           const sectionLines = form.allocations.filter((line) => line.pillar === section.pillar && (section.direction === 'deposit' ? line.amount >= 0 : line.amount < 0))
@@ -670,41 +580,6 @@ export function FinanceTransactionEditorModal({
             onAddNew={handleAddNewStore}
           />
         ) : null}
-
-        {showAccount ? (
-          <PickerSheet<Id<'finance_accounts'>>
-            visible={showAccountPicker}
-            searchable
-            onClose={() => setShowAccountPicker(false)}
-            title={t('finance.account')}
-            options={mergedAccountOptions}
-            value={form.accountId}
-            onChange={(value) => { form.setAccountId(value); setShowAccountPicker(false); }}
-            addLabel={`+ ${t('finance.add_account')}`}
-            onAddNew={() => handleAddNewAccount('source')}
-          />
-        ) : null}
-
-        {showToAccount ? (
-          <PickerSheet<Id<'finance_accounts'>>
-            visible={showToAccountPicker}
-            searchable
-            onClose={() => setShowToAccountPicker(false)}
-            title={t('finance.to_account')}
-            options={mergedToAccountOptions}
-            value={form.toAccountId}
-            onChange={(value) => { form.setToAccountId(value); setShowToAccountPicker(false); }}
-            addLabel={`+ ${t('finance.add_account')}`}
-            onAddNew={() => handleAddNewAccount('to')}
-          />
-        ) : null}
-
-        <AccountFormModal
-          visible={showAccountForm}
-          onClose={handleAccountFormClose}
-          form={accountForm}
-          onSaved={handleAccountSaved}
-        />
 
         <CategoryFormModal
           visible={showCategoryForm}

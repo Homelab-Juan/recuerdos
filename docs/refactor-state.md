@@ -24,7 +24,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 
 ## Priority 2 — FinanceTransactionEditorModal split
 - [x] p2-01-extract-receipt-section — done (`b06e846`)
-- [ ] p2-02-extract-account-picker — pending
+- [x] p2-02-extract-account-picker — done (`PENDING_COMMIT`)
 - [ ] p2-03-extract-category-picker — pending
 - [ ] p2-04-extract-form-fields — pending
 
@@ -51,3 +51,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - p1-05: The scheduler failure was independently reproduced as nondeterministic and accepted as the documented convex-test scheduler flake; p1-05 is committed as `41db4a5`.
 - p1-06: The `convex/tests/sync.getChangesSince.test.ts` timestamp expectation failure was confirmed pre-existing and is unrelated to the extraction; p1-06 is committed as `3884d37`.
 - p1-07: No-op cleanup. `index.ts` was already a clean 8-line barrel, so no application source changes were needed.
+- p2-02: The initial field-order regression from extracting `AccountPickerSection` (moving to-account before category/store) was corrected before commit. Review also noted a minor pre-existing edge case in optimistic transfer filtering.
