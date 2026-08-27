@@ -63,6 +63,10 @@ function createFakeDb(): any {
           for (const [k, row] of store.entries()) {
             if (evalCond(row, ctx.where)) store.set(k, { ...row, ...ctx.setData })
           }
+        } else if (ctx.op === 'delete') {
+          for (const [k, row] of store.entries()) {
+            if (evalCond(row, ctx.where)) store.delete(k)
+          }
         }
       }
       resolve()
@@ -73,6 +77,7 @@ function createFakeDb(): any {
     select: () => { ctx.op = 'select'; return chain },
     insert: (t: object) => { ctx.op = 'insert'; ctx.table = t; return chain },
     update: (t: object) => { ctx.op = 'update'; ctx.table = t; return chain },
+    delete: (t: object) => { ctx.op = 'delete'; ctx.table = t; return chain },
     from: (t: object) => { ctx.table = t; ctx.where = null; ctx.setData = null; return chain },
     values: (v: any) => {
       if (ctx.op === 'insert') {
@@ -356,5 +361,58 @@ describe('loanRepository: local convexId on loan children (Finding #5)', () => {
     // The initial rate period created inside create() is now enqueued (Strategy
     // 15-A bug fix), so it round-trips like every other child row.
     expect(state.stores['finance_recurring'].get('test-uuid-3').convexId).toBe('convex-3')
+  })
+
+  // ─── CRUD operations (added by risk-03) ────────────────────────────────────
+
+  /** Seed a loan row directly into the fake DB (bypasses create's many deps). */
+  function seedLoan(overrides: Record<string, any> = {}) {
+    const now = Date.now()
+    const id = overrides.convexId ?? `loan-crud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    const row = {
+      convexId: id,
+      userId: 'user-1',
+      name: 'Seeded Loan',
+      startDate: '2026-01-15',
+      termMonths: 12,
+      paymentDay: 15,
+      rateType: 'fixed',
+      initialRate: 6.5,
+      currentInstallment: 871.48,
+      firstInstallment: 871.48,
+      firstInstallmentDayKey: '2026-01-15',
+      remainingPrincipal: 100000,
+      originalPrincipal: 100000,
+      createdAt: now,
+      updatedAt: now,
+      ...overrides,
+    }
+    state.stores['finance_loans'].set(id, row)
+    return row
+  }
+
+  it('gets loan by id', async () => {
+    seedLoan({ name: 'GetById Loan', convexId: 'loan-get-1' })
+    const loan = await loanRepository.getById('loan-get-1')
+    expect(loan).not.toBeNull()
+    expect(loan!.name).toBe('GetById Loan')
+  })
+
+  it('returns null for nonexistent loan', async () => {
+    const loan = await loanRepository.getById('nonexistent')
+    expect(loan).toBeNull()
+  })
+
+  it('updates loan fields', async () => {
+    seedLoan({ name: 'Original Name', convexId: 'loan-upd-1' })
+    const updated = await loanRepository.update('loan-upd-1', { name: 'Updated Name' })
+    expect(updated.data.name).toBe('Updated Name')
+  })
+
+  it('deletes a loan', async () => {
+    seedLoan({ name: 'Delete Me', convexId: 'loan-del-1' })
+    await loanRepository.deleteLoan('loan-del-1')
+    const afterDelete = await loanRepository.getById('loan-del-1')
+    expect(afterDelete).toBeNull()
   })
 })

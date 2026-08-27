@@ -9,8 +9,8 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - `domains/finance/hooks/useRecurringStatus.test.ts` — 3 failures (missing useRecurringStatus import in source)
 
 ## Priority 3 — extract math utilities out of convex/
-- [ ] p3-01-move-budgetmath — pending
-- [ ] p3-02-fix-loanform-imports — pending
+- [x] p3-01-move-budgetmath — done (`74e8d14`)
+- [x] p3-02-fix-loanform-imports — done (`385bedf`)
 
 ## Priority 1 — sync/index.ts split (strangler fig)
 - [ ] p1-01-extract-fkremap — pending
@@ -35,11 +35,13 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 ## Risk mitigation
 - [ ] risk-01-eslint-rule-lib-convex — pending
 - [ ] risk-02-usecachedquery-deadline-doc — pending
-- [ ] risk-03-loanrepository-tests — pending
+- [x] risk-03-loanrepository-tests — done (uncommitted)
 - [ ] risk-04-budgetengine-tests — pending
 
 ## Blockers / open questions
 (none yet)
 
 ## Deviations from plan
-(none yet)
+- p3-01: Task spec Step 2 showed `@/lib/finance/budgetMath` for the re-export shim, but the Convex bundler doesn't resolve `@/` aliases outside `convex/`. Fixed to use relative path `../../lib/finance/budgetMath` instead.
+- p3-02: `dayDiff` in `shared/utils/dateUtils.ts` uses local-noon date anchoring (`dayKey + 'T12:00:00'`) while the original in `convex/shared/dateUtils.ts` uses UTC midnight. Both produce identical results for integer day-counting because the timezone offset cancels when both inputs share the same anchor.
+- risk-03: The 4 new CRUD tests are shallow (name-only update, no cascade verification, no list test). The review flagged this as acceptable given existing `loanLifecycleDelete.test.ts` coverage, but notes the gap for P4 split work.
