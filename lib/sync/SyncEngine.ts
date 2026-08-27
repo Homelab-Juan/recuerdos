@@ -101,8 +101,10 @@ export class SyncEngine {
   private stopped: boolean = false
   private listeners = new Set<Listener>()
   private onProgress?: (info: { pulled: number; stage: string }) => void
-  private isPushing = false
-  private needsRepush = false
+  private drainPromise: Promise<void> | null = null
+  private pendingPush = false
+  private pendingSyncTrigger: SyncTrigger | null = null
+  private pendingRestore: { onStage?: (stage: RestoreStage) => void } | null = null
   private watermarkTimeout: ReturnType<typeof setTimeout> | null = null
 
   constructor(provider: SyncProvider) {
@@ -209,25 +211,12 @@ export class SyncEngine {
       logSyncEvent({ level: 'info', event: 'cycle_skip', trigger, data: { reason: 'engine stopped' } })
       return
     }
-    if (this.isSyncingGetter) {
-      logSyncEvent({ level: 'info', event: 'cycle_skip', trigger, data: { reason: 'already syncing' } })
-      return
-    }
     if (!this.provider.isOnline()) {
       logSyncEvent({ level: 'info', event: 'cycle_skip', trigger, data: { reason: 'offline' } })
       return
     }
-    this.setSyncing(true)
-    try {
-      await runSyncCycle(trigger, async () => {
-        if (this.stopped) return
-        await this.push()
-        if (this.stopped) return
-        await this.pull()
-      })
-    } finally {
-      this.setSyncing(false)
-    }
+    this.pendingSyncTrigger ??= trigger
+    await this.drain()
   }
 
   /**
@@ -250,54 +239,74 @@ export class SyncEngine {
   }
 
   async pullAll(onStage?: (stage: RestoreStage) => void): Promise<void> {
-    // Wait for any in-progress sync to finish, then block new ones.
-    while (this.isSyncingGetter) {
-      await new Promise((r) => setTimeout(r, 100))
-    }
-    this.setSyncing(true)
-    try {
-      await runSyncCycle('restore', async () => {
-        // Reset lastPulledAt so the full sync starts from scratch.
-        const db = await getDb()
-        const existing = await db
-          .select()
-          .from(syncMeta)
-          .where(eq(syncMeta.key, 'lastPulledAt'))
-          .get()
-        if (existing) {
-          await db.update(syncMeta)
-            .set({ value: '0' })
-            .where(eq(syncMeta.key, 'lastPulledAt'))
-        } else {
-          await db.insert(syncMeta).values({ key: 'lastPulledAt', value: '0' })
-        }
-
-        onStage?.('downloading')
-        await this.pull()
-
-        onStage?.('finalizing')
-      })
-    } finally {
-      this.setSyncing(false)
-    }
+    if (this.stopped) return
+    this.pendingRestore = { onStage }
+    await this.drain()
   }
 
   async push(): Promise<void> {
-    await runSyncCycle('enqueue', async () => {
-      if (this.isPushing) {
-        this.needsRepush = true
-        return
-      }
-      this.isPushing = true
-      this.needsRepush = false
+    if (this.stopped) return
+    if (!this.provider.isOnline()) return
+    this.pendingPush = true
+    await this.drain()
+  }
+
+  /**
+   * The single gate for all sync work. Requests arriving while a provider call
+   * is in flight only set a flag; the loop observes it and runs the coalesced
+   * work after the current cycle. In particular, a watermark notification is
+   * never lost just because an interval or enqueue push is already running.
+   */
+  private async drain(): Promise<void> {
+    if (this.drainPromise) return this.drainPromise
+
+    this.drainPromise = (async () => {
+      this.setSyncing(true)
       try {
-        await this.doPush()
-      } finally {
-        this.isPushing = false
-        if (this.needsRepush) {
-          await this.push()
+        while (!this.stopped && (this.pendingRestore || this.pendingSyncTrigger || this.pendingPush)) {
+          if (this.pendingRestore) {
+            const restore = this.pendingRestore
+            this.pendingRestore = null
+            await this.runRestore(restore.onStage)
+            continue
+          }
+          const trigger = this.pendingSyncTrigger
+          if (trigger) {
+            this.pendingSyncTrigger = null
+            // A full cycle always starts with doPush(), so an enqueue request
+            // already waiting in the drain is satisfied by this cycle.
+            this.pendingPush = false
+            await runSyncCycle(trigger, async () => {
+              if (this.stopped) return
+              await this.doPush()
+              if (this.stopped) return
+              await this.pull()
+            })
+            continue
+          }
+          this.pendingPush = false
+          await runSyncCycle('enqueue', () => this.doPush())
         }
+      } finally {
+        this.setSyncing(false)
+        this.drainPromise = null
       }
+    })()
+    return this.drainPromise
+  }
+
+  private async runRestore(onStage?: (stage: RestoreStage) => void): Promise<void> {
+    await runSyncCycle('restore', async () => {
+      const db = await getDb()
+      const existing = await db.select().from(syncMeta).where(eq(syncMeta.key, 'lastPulledAt')).get()
+      if (existing) {
+        await db.update(syncMeta).set({ value: '0' }).where(eq(syncMeta.key, 'lastPulledAt'))
+      } else {
+        await db.insert(syncMeta).values({ key: 'lastPulledAt', value: '0' })
+      }
+      onStage?.('downloading')
+      await this.pull()
+      onStage?.('finalizing')
     })
   }
 

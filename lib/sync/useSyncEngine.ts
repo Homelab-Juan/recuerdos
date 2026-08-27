@@ -30,7 +30,11 @@ export function useSyncEngine(): { syncStatus: SyncStatus; syncInitError: Error 
       const engine = new SyncEngine(provider)
       engineRef.current = engine
       setSyncEngine(engine)
-      engine.start(300_000)
+      await engine.start(300_000)
+      if (cancelled) {
+        engine.stop()
+        return
+      }
 
       subRef.current = AppState.addEventListener('change', (state) => {
         if (state !== 'active') return
