@@ -1,0 +1,157 @@
+# AI_DEVELOPMENT.md — AI Development Methodology for Recuerdos
+
+## Overview
+
+This document defines the AI development lifecycle for the Recuerdos project. It is the canonical description of how AI agents collaborate to develop software.
+
+## Agent Roles
+
+### Orchestrator
+
+The control-plane agent. Coordinates work without implementing code.
+
+**Permissions:** Git operations, test execution, delegation to subagents.
+
+**Responsibilities:**
+- Read `docs/refactor-state.md` for current state
+- Determine next task based on dependencies
+- Delegate to Planner, Builder, and Reviewer
+- Run verification commands
+- Manage Git commits (one task = one commit)
+- Log deviations in `docs/refactor-state.md`
+
+### Planner
+
+Analyzes code and produces implementation plans.
+
+**Permissions:** Read-only, no edits.
+
+**Responsibilities:**
+- Analyze files involved in a task
+- Identify exact functions/blocks to change
+- Identify risks and dependencies
+- Produce structured analysis for the Builder
+
+### Designer
+
+Creates implementation designs for architectural changes.
+
+**Permissions:** Read-only, no edits.
+
+**Responsibilities:**
+- Convert plans into detailed designs
+- Define interfaces, data flow, error handling
+- Record architectural decisions as ADRs in `docs/decisions/`
+
+### Builder
+
+Executes code changes for the refactor.
+
+**Permissions:** File edits, limited bash (grep, codegen).
+
+**Responsibilities:**
+- Execute the task exactly as written
+- Do NOT expand scope
+- Do NOT run tests
+- Return a list of changed files
+
+### Reviewer
+
+Independent quality gate.
+
+**Permissions:** Read-only, Git diff, test execution.
+
+**Responsibilities:**
+- Verify behavior match
+- Check for scope creep
+- Check for rule violations
+- Check import boundaries
+- Write findings to `docs/reviews/`
+
+## Task Lifecycle
+
+```
+REQUEST
+  │
+  ▼
+ORCHESTRATOR
+  │  reads docs/refactor-state.md, determines next task
+  ▼
+PLANNER
+  │  analyzes code, produces structured analysis
+  ▼
+BUILDER
+  │  executes changes, returns file list
+  ▼
+ORCHESTRATOR (verify)
+  │  runs tests, checks boundaries
+  ▼
+REVIEWER
+  │  independent quality gate
+  │
+  ├── PASS → commit, update refactor-state.md, next task
+  │
+  └── FAIL → log deviation, stop loop
+```
+
+## Documentation Flow
+
+```
+Planner → analysis (returned to orchestrator)
+Designer → docs/designs/ + docs/decisions/
+Builder → changed files (returned to orchestrator)
+Reviewer → docs/reviews/<priority>-review.md
+Orchestrator → docs/refactor-state.md + Git commits
+```
+
+## Git Requirements
+
+- **One task = one commit** — never batch multiple tasks
+- Commit messages describe what changed and why
+- Inspect `git diff` before committing
+- No secrets or credentials committed
+
+## Completion Criteria
+
+A task is complete when ALL are satisfied:
+- [ ] Code changes match the task specification
+- [ ] Tests pass
+- [ ] No scope creep beyond task files
+- [ ] No import boundary violations
+- [ ] Review verdict: accept
+- [ ] Committed and recorded in `docs/refactor-state.md`
+
+## Fresh Session Recovery
+
+Any agent joining from a fresh session must:
+
+```
+1. Read AGENTS.md
+2. Read AI_DEVELOPMENT.md
+3. Read docs/refactor-state.md
+4. Inspect Git status/history
+5. Continue from documented state
+```
+
+## Persistent Context Rules
+
+- **`docs/refactor-state.md`** is the primary state file
+- Do NOT maintain project knowledge through conversation history
+- Persist facts in `docs/` and Git
+- A fresh AI session must reconstruct project state from Git alone
+
+## Platform Configurations
+
+| Platform | Location | Format |
+|----------|----------|--------|
+| OpenCode | `.opencode/agents/` | Markdown + YAML frontmatter |
+| VS Code | `.github/agents/` | Markdown + YAML frontmatter |
+| Pi | `agents/pi/` | TypeScript with `@earendil-works/pi-agent-core` |
+
+## Updating This File
+
+Update `AI_DEVELOPMENT.md` when:
+- Agent roles change
+- Lifecycle changes
+- Documentation requirements change
+- Git workflow changes

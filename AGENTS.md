@@ -12,6 +12,40 @@ Convex agent skills for common tasks can be installed by running
 
 <!-- convex-ai-end -->
 
+## Multi-Agent Workflow
+
+This project uses a 5-role AI development pipeline. See `AI_DEVELOPMENT.md` for full details.
+
+```
+REQUEST → ORCHESTRATOR → PLANNER → BUILDER → REVIEWER → DONE
+                                                ↓
+                                           INCOMPLETE → back to PLANNER
+```
+
+| Role | Responsibility | Permissions |
+|------|----------------|-------------|
+| **Orchestrator** | Coordinates work, manages Git, runs tests | Git-only bash, delegation |
+| **Planner** | Analyzes code, produces implementation plans | Read-only |
+| **Designer** | Creates designs, records ADRs | Read-only |
+| **Builder** | Executes code changes | File edits, limited bash |
+| **Reviewer** | Independent quality gate | Read-only, Git diff, tests |
+
+### Platform Agent Configurations
+
+| Platform | Location | Usage |
+|----------|----------|-------|
+| OpenCode | `.opencode/agents/` | `@planner`, `@builder`, `@review`, `@designer` |
+| VS Code | `.github/agents/` | Select from agents dropdown or use handoffs |
+| Pi | `agents/pi/` | `createPipeline(model)` factory |
+
+### Agent Entry Points
+
+- `AGENTS.md` — this file (project overview + agent roles)
+- `AI_DEVELOPMENT.md` — full lifecycle and methodology
+- `docs/refactor-state.md` — current refactor state (orchestrator memory)
+- `docs/tasks/` — task definitions
+- `docs/reviews/` — review outcomes
+
 ## Agent Orientation (read this first)
 
 This app is **feature-first**. Almost everything lives in a `domains/<feature>/`
@@ -569,3 +603,17 @@ function WorkoutsScreen() {
 ```
 
 For shared UI patterns (DataCard, typography, layout, section headers, list rendering, grid, empty states, credit account details, SwipeableTabs auto-refresh, and Local-First Reactivity), see [docs/ui-patterns.md](docs/ui-patterns.md).
+
+---
+
+## Quick Reference for New Agents
+
+```
+Read AGENTS.md          ← you are here
+Read AI_DEVELOPMENT.md  ← understand the lifecycle
+Read docs/refactor-state.md  ← current state
+Inspect docs/tasks/     ← task definitions
+Inspect Git log         ← history
+Inspect source/         ← implementation
+Continue from documented state
+```
