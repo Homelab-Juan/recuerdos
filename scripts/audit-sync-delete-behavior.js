@@ -5,7 +5,7 @@
  * Checks:
  * 1. SyncEngine.applyPulledRecords branches on operation === 'delete'.
  * 2. ConvexSyncProvider passes through r.operation (so pulled deletes are applied as deletes).
- * 3. convex/sync/index.ts defines a sync_deletions tombstone table and helper, and
+ * 3. convex/sync/applyChanges.ts defines a sync_deletions tombstone helper, and
  *    emits delete operations for tombstones.
  * 4. The local repositories enqueue delete writes with the synced Convex id (convexId).
  * 5. Domain hooks delete locally and also trigger a sync push (not just local state).
@@ -51,31 +51,33 @@ if (!/operation:\s*r\.operation/.test(convexProvider)) {
   });
 }
 
-// ── 3. convex/sync/index.ts must implement tombstone delete propagation ──
-const convexSync = read("convex/sync/index.ts");
+// ── 3. convex/sync/applyChanges.ts must implement tombstone delete propagation ──
+const convexSync = read("convex/sync/applyChanges.ts");
+const convexPull = read("convex/sync/index.ts");
+const syncStrategies = read("convex/sync/strategies.ts");
 
 if (!/async function recordDeletion\(/.test(convexSync)) {
   issues.push({
-    file: "convex/sync/index.ts",
+    file: "convex/sync/applyChanges.ts",
     reason: "recordDeletion() helper is missing; deletes cannot be remembered for other devices.",
   });
 }
 
 if (!/"sync_deletions"/.test(convexSync)) {
   issues.push({
-    file: "convex/sync/index.ts",
-    reason: "sync_deletions is not referenced in convex/sync/index.ts.",
+    file: "convex/sync/applyChanges.ts",
+    reason: "sync_deletions is not referenced in convex/sync/applyChanges.ts.",
   });
-} else {
-  if (!/sync_deletions:\s*"sync_deletions"/.test(convexSync)) {
-    issues.push({
-      file: "convex/sync/index.ts",
-      reason: "sync_deletions is not in TABLE_MAP.",
-    });
-  }
 }
 
-if (!/operation:\s*isDeletion\s*\?\s*["']delete["']/.test(convexSync)) {
+if (!/sync_deletions:\s*"sync_deletions"/.test(syncStrategies)) {
+  issues.push({
+    file: "convex/sync/strategies.ts",
+    reason: "sync_deletions is not in TABLE_MAP.",
+  });
+}
+
+if (!/operation:\s*isDeletion\s*\?\s*["']delete["']/.test(convexPull)) {
   issues.push({
     file: "convex/sync/index.ts",
     reason: "toSyncRow() does not emit operation: 'delete' for sync_deletions tombstones.",
@@ -84,14 +86,14 @@ if (!/operation:\s*isDeletion\s*\?\s*["']delete["']/.test(convexSync)) {
 
 if (!/await recordDeletion\(ctx, userId, tableName, recordId\)/.test(convexSync)) {
   issues.push({
-    file: "convex/sync/index.ts",
+    file: "convex/sync/applyChanges.ts",
     reason: "applyChanges() does not call recordDeletion() after a delete is accepted.",
   });
 }
 
-if (!/timeField:\s*["']deletedAt["']/.test(convexSync)) {
+if (!/timeField:\s*["']deletedAt["']/.test(syncStrategies)) {
   issues.push({
-    file: "convex/sync/index.ts",
+    file: "convex/sync/strategies.ts",
     reason: "TABLE_SYNC_STRATEGY does not include a deletedAt timeField for sync_deletions.",
   });
 }

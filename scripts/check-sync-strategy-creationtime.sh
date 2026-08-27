@@ -15,14 +15,14 @@
 
 set -euo pipefail
 FILE_STRAT="convex/sync/strategies.ts"
-FILE_INDEX="convex/sync/index.ts"
+FILE_SWITCH="convex/sync/applyChanges.ts"
 if [ ! -f "$FILE_STRAT" ]; then echo "ERROR: $FILE_STRAT not found — run from repo root"; exit 1; fi
-if [ ! -f "$FILE_INDEX" ]; then echo "ERROR: $FILE_INDEX not found — run from repo root"; exit 1; fi
+if [ ! -f "$FILE_SWITCH" ]; then echo "ERROR: $FILE_SWITCH not found — run from repo root"; exit 1; fi
 
 node -e '
 const fs = require("fs");
 const srcStrat = fs.readFileSync("convex/sync/strategies.ts", "utf-8");
-const srcIndex = fs.readFileSync("convex/sync/index.ts", "utf-8");
+const srcIndex = fs.readFileSync("convex/sync/applyChanges.ts", "utf-8");
 
 // 1. Find all tables using _creationTime in TABLE_SYNC_STRATEGY
 const stratStart = srcStrat.indexOf("const TABLE_SYNC_STRATEGY");

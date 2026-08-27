@@ -67,6 +67,7 @@ import type * as shared_trackerUtils from "../shared/trackerUtils.js";
 import type * as shared_workoutData from "../shared/workoutData.js";
 import type * as social_friendRequests from "../social/friendRequests.js";
 import type * as social_friendships from "../social/friendships.js";
+import type * as sync_applyChanges from "../sync/applyChanges.js";
 import type * as sync_fkRemap from "../sync/fkRemap.js";
 import type * as sync_grants from "../sync/grants.js";
 import type * as sync_index from "../sync/index.js";
@@ -142,6 +143,7 @@ declare const fullApi: ApiFromModules<{
   "shared/workoutData": typeof shared_workoutData;
   "social/friendRequests": typeof social_friendRequests;
   "social/friendships": typeof social_friendships;
+  "sync/applyChanges": typeof sync_applyChanges;
   "sync/fkRemap": typeof sync_fkRemap;
   "sync/grants": typeof sync_grants;
   "sync/index": typeof sync_index;
