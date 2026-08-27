@@ -14,7 +14,7 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 
 ## Priority 1 — sync/index.ts split (strangler fig)
 - [x] p1-01-extract-fkremap — done (uncommitted)
-- [ ] p1-02-extract-watermarks — pending
+- [x] p1-02-extract-watermarks — done (no-op: watermark.ts already extracted)
 - [ ] p1-03-extract-grants — pending
 - [ ] p1-04-extract-strategies — pending
 - [ ] p1-05-extract-applychanges — pending
@@ -45,3 +45,4 @@ Baseline test result (before any task): 3 failed files / 5 failed tests (pre-exi
 - p3-01: Task spec Step 2 showed `@/lib/finance/budgetMath` for the re-export shim, but the Convex bundler doesn't resolve `@/` aliases outside `convex/`. Fixed to use relative path `../../lib/finance/budgetMath` instead.
 - p3-02: `dayDiff` in `shared/utils/dateUtils.ts` uses local-noon date anchoring (`dayKey + 'T12:00:00'`) while the original in `convex/shared/dateUtils.ts` uses UTC midnight. Both produce identical results for integer day-counting because the timezone offset cancels when both inputs share the same anchor.
 - risk-03: The 4 new CRUD tests are shallow (name-only update, no cascade verification, no list test). The review flagged this as acceptable given existing `loanLifecycleDelete.test.ts` coverage, but notes the gap for P4 split work.
+- p1-02: Task was a no-op. The watermark logic (`bumpWatermark`, `watch` query) already lives in `convex/sync/watermark.ts`. The remaining references in `index.ts` are one-line call-site wiring that cannot be meaningfully extracted.
