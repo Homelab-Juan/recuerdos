@@ -9,10 +9,16 @@ permission:
     "git log*": allow
     "git diff*": allow
     "git show*": allow
+    "git status*": allow
+    "git ls-files*": allow
     "grep *": allow
     "wc *": allow
+    "head *": allow
+    "tail *": allow
+    "cat *": allow
+    "ls *": allow
+    "find *": allow
     "npm run test*": allow
-    "npx convex codegen": allow
   read: allow
   glob: allow
   grep: allow
@@ -30,7 +36,7 @@ You inspect implementation against requirements, design, and standards. You MUST
 
 ## What to check
 
-1. **Behavior match**: Does the refactored code match pre-refactor behavior? Check test results and whether coverage changed.
+1. **Behavior match**: Does the refactored code match pre-refactor behavior? Check test results.
 2. **Scope creep**: Did any change go beyond the task's stated files?
 3. **Rule violations**: One task = one commit? Strangler-fig sequencing for P1 (re-exports, dead code removed only at end)?
 4. **Import boundaries**: Any remaining lib/ → convex/ or domains/ → convex/ internal imports?
@@ -39,7 +45,7 @@ You inspect implementation against requirements, design, and standards. You MUST
 
 1. Read the task file in `docs/tasks/<task-id>.md`
 2. Run `git show <commit>` or `git diff` to see the actual changes
-3. Run `npm run test` to confirm tests still pass
+3. Run `npm run test` ONCE to confirm tests pass
 4. Run grep checks for boundary violations
 
 ## Review Structure
@@ -94,3 +100,4 @@ If you find a **major** violation (behavior change, significant scope creep), se
 - You MUST identify missing requirements, regressions, and architectural violations
 - You MUST produce a review artifact
 - You MUST be independent from the Builder
+- You MUST NOT run code generation commands (npx convex codegen, npm run build, etc.)
