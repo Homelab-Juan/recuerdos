@@ -71,4 +71,28 @@ describe('Wealth screen contract', () => {
   it('hides the emergency-fund create affordance while an active fund exists', () => {
     expect(SOURCE).toContain('disabled={emergencyFund.fund !== null}')
   })
+
+  it('splits the screen into Resumen / Configuración SwipeableTabs', () => {
+    expect(SOURCE).toContain('SwipeableTabs')
+    expect(SOURCE).toContain('SwipeableTabs.Screen')
+    expect(SOURCE).toContain('title={t(\'wealth.summary\')}')
+    expect(SOURCE).toContain('title={t(\'wealth.configuration\')}')
+  })
+
+  it('keeps the savings + investments summary on Resumen', () => {
+    expect(SOURCE).toContain('wealth.savings')
+    expect(SOURCE).toContain('wealth.investments')
+    expect(SOURCE).toContain('wealth.total_savings')
+    expect(SOURCE).toContain('wealth.total_investments')
+    expect(SOURCE).toContain('wealth.emergency_fund_topup_button')
+    expect(SOURCE).toContain('actionLabel={`+ ${t(\'wealth.add_asset\')}`}')
+  })
+
+  it('keeps the distribution priority + group management on Configuración', () => {
+    expect(SOURCE).toContain('finance.allocation_priority')
+    expect(SOURCE).toContain('finance.allocation_selected_goals')
+    expect(SOURCE).toContain('label={`+ ${t(\'finance.add_priority_goal\')}`}')
+    expect(SOURCE).toContain('label={`+ ${t(\'wealth.add_group\')}`}')
+    expect(SOURCE).toContain('childGroups()')
+  })
 })

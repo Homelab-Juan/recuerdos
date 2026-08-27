@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { getLocale, t } from '@/i18n'
-import { Body, EmptyState, Input, Micro } from '@/shared/ui/components'
+import { Body, EmptyState, Input, Micro, SwipeableTabs } from '@/shared/ui/components'
 import { Button } from '@/shared/ui/components/Button'
 import { SortableList } from '@/shared/ui/components/SortableList'
 import { DataCard } from '@/shared/ui/components/DataCard'
@@ -102,214 +102,233 @@ export function WealthScreen() {
     );
   }
 
-  return <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
-    <View style={styles.sectionHeader}>
-      <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.savings').toUpperCase()}</Micro>
-      <Button label={`+ ${t('wealth.add_goal')}`} variant="secondary" fullWidth={false} onPress={openGoalCreate} />
-    </View>
+  return (
+    <View style={{ flex: 1 }}>
+      <SwipeableTabs initialIndex={0}>
+        {/* ─── Resumen tab: Ahorros + Inversiones ─── */}
+        <SwipeableTabs.Screen title={t('wealth.summary')}>
+          <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+            <View style={styles.sectionHeader}>
+              <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.savings').toUpperCase()}</Micro>
+              <Button label={`+ ${t('wealth.add_goal')}`} variant="secondary" fullWidth={false} onPress={openGoalCreate} />
+            </View>
 
-    {wealthTotals.savingsAccountsTotal > 0 ? (
-      <View style={styles.totalRow}>
-        <Body color="subtext">{t('wealth.total_savings')}</Body>
-        <Body style={styles.totalValue}>{formatFinanceAmount(wealthTotals.savingsAccountsTotal)}</Body>
-      </View>
-    ) : null}
+            {wealthTotals.savingsAccountsTotal > 0 ? (
+              <View style={styles.totalRow}>
+                <Body color="subtext">{t('wealth.total_savings')}</Body>
+                <Body style={styles.totalValue}>{formatFinanceAmount(wealthTotals.savingsAccountsTotal)}</Body>
+              </View>
+            ) : null}
 
-    {savingsGoals.length === 0 ? (
-      <View style={styles.emptyContainer}>
-        <EmptyState title={t('wealth.no_goals')} actionLabel={t('wealth.add_goal')} onAction={openGoalCreate} />
-      </View>
-    ) : (
-      <View style={styles.cardGrid}>
-        {savingsGoals.map(({ goal, current, remaining, percent, plannedMonthly, monthsLeft }: GoalProgress) => (
-          <DataCard
-            key={String(goal.name) + goal.startDayKey}
-            leadingColor={PILLAR_COLORS.savings}
-            title={goal.name}
-            accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}
-            onPress={() => setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })}
-            headerValue={{ value: `${Math.round(percent)}%`, valueColor: 'primary' }}
-            meta={[
-              { label: t('wealth.current'), value: formatFinanceAmount(current) },
-              { label: t('wealth.target'), value: formatFinanceAmount(goal.targetAmount) },
-              { label: goal.userMonthlyPace !== undefined ? t('wealth.goal_pace') : t('wealth.goal_monthly_contribution'), value: plannedMonthly > 0 ? formatFinanceAmount(plannedMonthly) : t('common.value_not_available'), valueColor: 'primary' },
-              { label: t('wealth.goal_deadline'), value: goal.estimatedGoalDayKey ? formatDisplayDate(goal.estimatedGoalDayKey, locale) : t('common.value_not_available') },
-            ]}
-            metaColumns={1}
-            progress={{ ratio: Math.min(percent / 100, 1), color: PILLAR_COLORS.savings }}
-          />
-        ))}
-      </View>
-    )}
+            {savingsGoals.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <EmptyState title={t('wealth.no_goals')} actionLabel={t('wealth.add_goal')} onAction={openGoalCreate} />
+              </View>
+            ) : (
+              <View style={styles.cardGrid}>
+                {savingsGoals.map(({ goal, current, remaining, percent, plannedMonthly, monthsLeft }: GoalProgress) => (
+                  <DataCard
+                    key={String(goal.name) + goal.startDayKey}
+                    leadingColor={PILLAR_COLORS.savings}
+                    title={goal.name}
+                    accessibilityLabel={t('wealth.goal_accessibility', { name: goal.name })}
+                    onPress={() => setSelectedGoal({ goal, current, remaining, percent, plannedMonthly, monthsLeft })}
+                    headerValue={{ value: `${Math.round(percent)}%`, valueColor: 'primary' }}
+                    meta={[
+                      { label: t('wealth.current'), value: formatFinanceAmount(current) },
+                      { label: t('wealth.target'), value: formatFinanceAmount(goal.targetAmount) },
+                      { label: goal.userMonthlyPace !== undefined ? t('wealth.goal_pace') : t('wealth.goal_monthly_contribution'), value: plannedMonthly > 0 ? formatFinanceAmount(plannedMonthly) : t('common.value_not_available'), valueColor: 'primary' },
+                      { label: t('wealth.goal_deadline'), value: goal.estimatedGoalDayKey ? formatDisplayDate(goal.estimatedGoalDayKey, locale) : t('common.value_not_available') },
+                    ]}
+                    metaColumns={1}
+                    progress={{ ratio: Math.min(percent / 100, 1), color: PILLAR_COLORS.savings }}
+                  />
+                ))}
+              </View>
+            )}
 
-    {emergencyFund.fund ? (
-      <View style={styles.emergencyFundSection}>
-        <DataCard
-          key="emergency-fund"
-          leadingColor={PILLAR_COLORS.savings}
-          title={emergencyFund.fund.name}
-          accessibilityLabel={t('wealth.emergency_fund_accessibility', { name: emergencyFund.fund.name })}
-          headerValue={{ value: formatFinanceAmount(emergencyFund.fund.totalAllocated), valueColor: 'primary' }}
-          badge={emergencyFund.fund.totalAllocated > emergencyFund.fund.targetAmount ? { label: t('wealth.emergency_fund_goal_exceeded'), tone: 'success' } : undefined}
-          meta={[
-            { label: t('wealth.emergency_fund_target'), value: formatFinanceAmount(emergencyFund.fund.targetAmount) },
-            { label: t('wealth.emergency_fund_available_to_allocate'), value: formatFinanceAmount(emergencyFund.availableToAllocate) },
-          ]}
-          metaColumns={1}
-          progress={{ ratio: Math.min(emergencyFund.fund.targetAmount > 0 ? emergencyFund.fund.totalAllocated / emergencyFund.fund.targetAmount : 0, 1), color: PILLAR_COLORS.savings }}
-        />
-        <View style={styles.emergencyFundActions}>
-          <Button label={t('wealth.emergency_fund_topup_button')} variant="secondary" fullWidth={false} onPress={() => setEmergencyFundTopUpVisible(true)} />
-          <Button label={t('wealth.emergency_fund_deactivate')} variant="secondary" fullWidth={false} onPress={() => {
-            const fund = emergencyFund.fund
-            if (!fund) return
-            showConfirm({ title: t('wealth.emergency_fund_deactivate_confirm_title'), message: t('wealth.emergency_fund_deactivate_confirm_message'), confirmLabel: t('wealth.emergency_fund_deactivate'), onConfirm: () => void deactivateEmergencyFund(fund.id) })
-          }} />
-        </View>
-        {emergencyFund.allocations.length > 0 ? (
-          <View style={styles.allocationList}>
-            {emergencyFund.allocations.map((allocation) => {
-              const account = savingsAccounts.find((a) => String(a.accountId) === String(allocation.accountId))
-              const exceedsBalance = account ? allocation.amount > account.balance : false
-              return (
-                <View key={String(allocation.id)} style={styles.allocationRow}>
-                  <Body style={{ flex: 1 }}>{account?.name ?? String(allocation.accountId)}</Body>
-                  <Body>{formatFinanceAmount(allocation.amount)}</Body>
-                  {exceedsBalance ? <Micro color="subtext" style={{ marginLeft: 8 }}>{t('wealth.emergency_fund_allocation_exceeds_balance')}</Micro> : null}
+            {emergencyFund.fund ? (
+              <View style={styles.emergencyFundSection}>
+                <DataCard
+                  key="emergency-fund"
+                  leadingColor={PILLAR_COLORS.savings}
+                  title={emergencyFund.fund.name}
+                  accessibilityLabel={t('wealth.emergency_fund_accessibility', { name: emergencyFund.fund.name })}
+                  headerValue={{ value: formatFinanceAmount(emergencyFund.fund.totalAllocated), valueColor: 'primary' }}
+                  badge={emergencyFund.fund.totalAllocated > emergencyFund.fund.targetAmount ? { label: t('wealth.emergency_fund_goal_exceeded'), tone: 'success' } : undefined}
+                  meta={[
+                    { label: t('wealth.emergency_fund_target'), value: formatFinanceAmount(emergencyFund.fund.targetAmount) },
+                    { label: t('wealth.emergency_fund_available_to_allocate'), value: formatFinanceAmount(emergencyFund.availableToAllocate) },
+                  ]}
+                  metaColumns={1}
+                  progress={{ ratio: Math.min(emergencyFund.fund.targetAmount > 0 ? emergencyFund.fund.totalAllocated / emergencyFund.fund.targetAmount : 0, 1), color: PILLAR_COLORS.savings }}
+                />
+                <View style={styles.emergencyFundActions}>
+                  <Button label={t('wealth.emergency_fund_topup_button')} variant="secondary" fullWidth={false} onPress={() => setEmergencyFundTopUpVisible(true)} />
+                  <Button label={t('wealth.emergency_fund_deactivate')} variant="secondary" fullWidth={false} onPress={() => {
+                    const fund = emergencyFund.fund
+                    if (!fund) return
+                    showConfirm({ title: t('wealth.emergency_fund_deactivate_confirm_title'), message: t('wealth.emergency_fund_deactivate_confirm_message'), confirmLabel: t('wealth.emergency_fund_deactivate'), onConfirm: () => void deactivateEmergencyFund(fund.id) })
+                  }} />
                 </View>
-              )
-            })}
-          </View>
-        ) : null}
-      </View>
-    ) : null}
+                {emergencyFund.allocations.length > 0 ? (
+                  <View style={styles.allocationList}>
+                    {emergencyFund.allocations.map((allocation) => {
+                      const account = savingsAccounts.find((a) => String(a.accountId) === String(allocation.accountId))
+                      const exceedsBalance = account ? allocation.amount > account.balance : false
+                      return (
+                        <View key={String(allocation.id)} style={styles.allocationRow}>
+                          <Body style={{ flex: 1 }}>{account?.name ?? String(allocation.accountId)}</Body>
+                          <Body>{formatFinanceAmount(allocation.amount)}</Body>
+                          {exceedsBalance ? <Micro color="subtext" style={{ marginLeft: 8 }}>{t('wealth.emergency_fund_allocation_exceeds_balance')}</Micro> : null}
+                        </View>
+                      )
+                    })}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
 
-    <View style={styles.prioritySection}>
-      <View style={styles.priorityHeader}>
-        <Micro color="subtext" style={styles.sectionTitle}>{t('finance.allocation_priority').toUpperCase()}</Micro>
-        <Button label={t('finance.add_priority_goal')} variant="secondary" fullWidth={false} onPress={() => setGoalPriorityPickerVisible(true)} />
-      </View>
-      <SortableList
-        data={savingsPriority.priority}
-        itemHeight={42}
-        keyExtractor={(item) => item}
-        onReorder={(keys) => savingsPriority.setPriority(keys as typeof savingsPriority.priority)}
-        renderItem={(item, _isDragging, index) => <View style={[styles.priorityRow, { backgroundColor: colors.card, borderColor: colors.border }]}><Body style={styles.priorityNumber}>{index + 1}.</Body><Body>{priorityLabels[item]}</Body></View>}
+            <View style={styles.sectionHeader}>
+              <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.investments').toUpperCase()}</Micro>
+              <Button label={`+ ${t('wealth.add_asset')}`} variant="secondary" fullWidth={false} onPress={() => setAssetModalVisible(true)} />
+            </View>
+
+            {wealthTotals.investmentAccountsTotal > 0 ? (
+              <View style={styles.totalRow}>
+                <Body color="subtext">{t('wealth.total_investments')}</Body>
+                <Body style={styles.totalValue}>{formatFinanceAmount(wealthTotals.investmentAccountsTotal)}</Body>
+              </View>
+            ) : null}
+
+            {assets.length === 0 ? (
+              <View style={styles.emptyContainer}>
+                <EmptyState title={t('wealth.no_assets')} actionLabel={`+ ${t('wealth.add_asset')}`} onAction={() => setAssetModalVisible(true)} />
+              </View>
+            ) : (
+              <View style={styles.cardGrid}>
+                {assets.map((asset) => (
+                  <DataCard
+                    key={String(asset.id)}
+                    leadingColor={PILLAR_COLORS.investment}
+                    title={asset.name}
+                    subtitle={`${assetTypeLabel(asset.assetType)}${asset.symbol ? ` · ${asset.symbol}` : ''}${asset.provider ? ` · ${asset.provider}` : ''}`}
+                    headerValue={{ value: formatFinanceAmount(assetContributions[String(asset.id)] ?? 0) }}
+                    badge={!asset.isActive ? { label: t('common.archived'), tone: 'neutral' } : undefined}
+                    actions={asset.isActive ? [{ icon: <Archive size={16} />, tone: 'neutral', onPress: () => void updateAsset(asset.id, { isActive: false }), accessibilityLabel: t('wealth.deactivate_asset') }] : undefined}
+                  />
+                ))}
+              </View>
+            )}
+          </Screen>
+        </SwipeableTabs.Screen>
+
+        {/* ─── Configuración tab: Prioridad de distribución + Gestión de inversiones ─── */}
+        <SwipeableTabs.Screen title={t('wealth.configuration')}>
+          <Screen scrollable keyboardAware bottomOffset={79} safeAreaEdges={['left', 'right']}>
+            <View style={styles.prioritySection}>
+              <View style={styles.priorityHeader}>
+                <Micro color="subtext" style={styles.sectionTitle}>{t('finance.allocation_priority').toUpperCase()}</Micro>
+                <Button label={`+ ${t('finance.add_priority_goal')}`} variant="secondary" fullWidth={false} onPress={() => setGoalPriorityPickerVisible(true)} />
+              </View>
+              <SortableList
+                data={savingsPriority.priority}
+                itemHeight={42}
+                keyExtractor={(item) => item}
+                onReorder={(keys) => savingsPriority.setPriority(keys as typeof savingsPriority.priority)}
+                renderItem={(item, _isDragging, index) => <View style={[styles.priorityRow, { backgroundColor: colors.card, borderColor: colors.border }]}><Body style={styles.priorityNumber}>{index + 1}.</Body><Body>{priorityLabels[item]}</Body></View>}
+              />
+              <Micro color="subtext" style={styles.subsectionTitle}>{t('finance.allocation_selected_goals').toUpperCase()}</Micro>
+              {selectedSavingsGoals.length > 0 ? <SortableList
+                data={selectedSavingsGoals as GoalProgress[]}
+                itemHeight={42}
+                keyExtractor={({ goal }) => String(goal.id)}
+                onReorder={savingsPriority.setSelectedGoalIds}
+                renderItem={({ goal }, _isDragging, index) => <View style={[styles.priorityRow, { backgroundColor: colors.card, borderColor: colors.border }]}><Body style={styles.priorityNumber}>{index + 1}.</Body><Body style={{ flex: 1 }}>{goal.name}</Body><Pressable onPress={() => savingsPriority.removeGoal(String(goal.id))}><Micro color="subtext">{t('common.delete')}</Micro></Pressable></View>}
+              /> : <Body color="subtext">{t('finance.allocation_no_goals_selected')}</Body>}
+            </View>
+
+            <View style={styles.sectionHeader}>
+              <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.investments').toUpperCase()}</Micro>
+              <Button label={`+ ${t('wealth.add_group')}`} variant="secondary" fullWidth={false} onPress={() => setGroupModalVisible(true)} />
+            </View>
+
+            <View style={styles.cardGrid}>
+              {childGroups()}
+            </View>
+          </Screen>
+        </SwipeableTabs.Screen>
+      </SwipeableTabs>
+
+      <GoalFormModal visible={goalModalVisible} onClose={() => { setGoalModalVisible(false); setEditingGoal(null) }} onSuccess={reload} form={goalForm} />
+      <EmergencyFundTopUpSheet
+        visible={emergencyFundTopUpVisible}
+        onClose={() => setEmergencyFundTopUpVisible(false)}
+        savingsAccounts={savingsAccounts}
+        targetAmount={emergencyFund.fund?.targetAmount ?? 0}
+        totalAllocated={emergencyFund.fund?.totalAllocated ?? 0}
+        onTopUp={(amount, selection: EmergencyFundAccountSelection) => {
+          const fund = emergencyFund.fund
+          if (!fund) return
+          void topUpEmergencyFund({ emergencyFundId: fund.id, amount, selection })
+        }}
       />
-      <Micro color="subtext" style={styles.subsectionTitle}>{t('finance.allocation_selected_goals').toUpperCase()}</Micro>
-      {selectedSavingsGoals.length > 0 ? <SortableList
-        data={selectedSavingsGoals as GoalProgress[]}
-        itemHeight={42}
-        keyExtractor={({ goal }) => String(goal.id)}
-        onReorder={savingsPriority.setSelectedGoalIds}
-        renderItem={({ goal }, _isDragging, index) => <View style={[styles.priorityRow, { backgroundColor: colors.card, borderColor: colors.border }]}><Body style={styles.priorityNumber}>{index + 1}.</Body><Body style={{ flex: 1 }}>{goal.name}</Body><Pressable onPress={() => savingsPriority.removeGoal(String(goal.id))}><Micro color="subtext">{t('common.delete')}</Micro></Pressable></View>}
-      /> : <Body color="subtext">{t('finance.allocation_no_goals_selected')}</Body>}
+      <Sheet visible={goalTypeSheetVisible} onClose={() => setGoalTypeSheetVisible(false)} title={t('finance.goals_add')} mode="list">
+        <SheetSection label={t('finance.goal_type_label')}>
+          <View style={{ gap: 8 }}>
+            <Button label={t('finance.allocation_goal')} variant="secondary" onPress={() => createFreeGoal('goal')} />
+            <Button label={t('finance.goal_emergency_fund')} variant="secondary" disabled={emergencyFund.fund !== null} onPress={() => createFreeGoal('emergency_fund')} />
+            <Button label={t('finance.goal_from_recurring')} variant="secondary" disabled={recurrings.length === 0} onPress={() => { setGoalTypeSheetVisible(false); setRecurringGoalPickerVisible(true) }} />
+            {recurrings.length === 0 ? <Body color="subtext">{t('finance.goal_recurring_empty')}</Body> : null}
+          </View>
+        </SheetSection>
+      </Sheet>
+      <PickerSheet<string>
+        visible={recurringGoalPickerVisible}
+        onClose={() => setRecurringGoalPickerVisible(false)}
+        title={t('finance.goal_select_recurring')}
+        options={recurringOptions}
+        onChange={(value) => { if (value) createFromRecurring(value) }}
+      />
+      <PickerSheet<string>
+        visible={goalPriorityPickerVisible}
+        onClose={() => setGoalPriorityPickerVisible(false)}
+        title={t('finance.add_priority_goal')}
+        options={savingsGoals.filter(({ goal }) => !savingsPriority.selectedGoalIds.includes(String(goal.id))).map(({ goal }) => ({ value: String(goal.id), label: goal.name }))}
+        onChange={(value) => { if (value) savingsPriority.addGoal(value); setGoalPriorityPickerVisible(false) }}
+      />
+      <GoalDetailSheet
+        visible={selectedGoal !== null}
+        onClose={() => setSelectedGoal(null)}
+        onEdit={() => {
+          if (!selectedGoal) return
+          setEditingGoal(selectedGoal.goal)
+          setSelectedGoal(null)
+          setGoalModalVisible(true)
+        }}
+        onDelete={() => {
+          if (!selectedGoal) return
+          const goalId = String(selectedGoal.goal.id)
+          setSelectedGoal(null)
+          void deleteGoal(goalId)
+        }}
+        progress={selectedGoal}
+      />
+      <Sheet visible={assetModalVisible} onClose={() => setAssetModalVisible(false)} title={t('wealth.add_asset')} mode="edit" footerActions={{ save: { label: t('common.create'), disabled: !assetName.trim(), onPress: () => { void createAsset({ name: assetName.trim(), assetType: assetType as InvestmentAssetType, ...(assetSymbol.trim() ? { symbol: assetSymbol.trim() } : {}), ...(assetProvider.trim() ? { provider: assetProvider.trim() } : {}), ...(assetGroup ? { parentGroupId: assetGroup } : {}) }).then(() => { setAssetName(''); setAssetSymbol(''); setAssetProvider(''); setAssetGroup(undefined); setAssetModalVisible(false) }) } } }}>
+        <SheetSection label={t('wealth.asset_name')}><Input value={assetName} onChangeText={setAssetName} placeholder={t('wealth.asset_name')} /></SheetSection>
+        <SheetSection label={t('wealth.asset_type')}><ChipGroup options={assetTypes} value={assetType as InvestmentAssetType} onChange={setAssetType} /></SheetSection>
+        <SheetSection label={t('wealth.asset_symbol')}><Input value={assetSymbol} onChangeText={setAssetSymbol} placeholder={t('wealth.asset_symbol')} /></SheetSection>
+        <SheetSection label={t('wealth.asset_provider')}><Input value={assetProvider} onChangeText={setAssetProvider} placeholder={t('wealth.asset_provider')} /></SheetSection>
+        <SheetSection label={t('wealth.asset_group')}><Button label={groups.find((group) => group.id === assetGroup)?.name ?? t('common.none')} variant="secondary" onPress={() => setGroupPickerVisible(true)} /></SheetSection>
+      </Sheet>
+      <Sheet visible={groupModalVisible} onClose={() => setGroupModalVisible(false)} title={t('wealth.add_group')} mode="edit" footerActions={{ save: { label: t('common.create'), disabled: !groupName.trim(), onPress: () => { void createGroup(groupName, groupParent).then(() => { setGroupName(''); setGroupParent(undefined); setGroupModalVisible(false) }) } } }}>
+        <SheetSection label={t('wealth.group_name')}><Input value={groupName} onChangeText={setGroupName} placeholder={t('wealth.group_name')} /></SheetSection>
+        <SheetSection label={t('wealth.asset_group')}><Button label={groups.find((group) => group.id === groupParent)?.name ?? t('common.none')} variant="secondary" onPress={() => setGroupParentPickerVisible(true)} /></SheetSection>
+      </Sheet>
+      <PickerSheet<InvestmentGroupId> visible={groupPickerVisible} onClose={() => setGroupPickerVisible(false)} title={t('wealth.asset_group')} options={groups.map((group) => ({ value: group.id, label: group.name }))} value={assetGroup} onChange={(value) => { setAssetGroup(value); setGroupPickerVisible(false) }} />
+      <PickerSheet<InvestmentGroupId> visible={groupParentPickerVisible} onClose={() => setGroupParentPickerVisible(false)} title={t('wealth.asset_group')} options={groups.map((group) => ({ value: group.id, label: group.name }))} value={groupParent} onChange={(value) => { setGroupParent(value); setGroupParentPickerVisible(false) }} />
     </View>
-
-    <View style={styles.sectionHeader}>
-      <Micro color="subtext" style={styles.sectionTitle}>{t('wealth.investments').toUpperCase()}</Micro>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button label={`+ ${t('wealth.add_group')}`} variant="secondary" fullWidth={false} onPress={() => setGroupModalVisible(true)} />
-        <Button label={`+ ${t('wealth.add_asset')}`} variant="secondary" fullWidth={false} onPress={() => setAssetModalVisible(true)} />
-      </View>
-    </View>
-
-    {wealthTotals.investmentAccountsTotal > 0 ? (
-      <View style={styles.totalRow}>
-        <Body color="subtext">{t('wealth.total_investments')}</Body>
-        <Body style={styles.totalValue}>{formatFinanceAmount(wealthTotals.investmentAccountsTotal)}</Body>
-      </View>
-    ) : null}
-
-    {groups.length === 0 && assets.length === 0 ? (
-      <View style={styles.emptyContainer}>
-        <EmptyState title={t('wealth.no_assets')} actionLabel={t('wealth.add_asset')} onAction={() => setAssetModalVisible(true)} />
-      </View>
-    ) : (
-      <View style={styles.cardGrid}>
-        {childGroups()}
-        {assets.map((asset) => (
-          <DataCard
-            key={String(asset.id)}
-            leadingColor={PILLAR_COLORS.investment}
-            title={asset.name}
-            subtitle={`${assetTypeLabel(asset.assetType)}${asset.symbol ? ` · ${asset.symbol}` : ''}${asset.provider ? ` · ${asset.provider}` : ''}`}
-            headerValue={{ value: formatFinanceAmount(assetContributions[String(asset.id)] ?? 0) }}
-            badge={!asset.isActive ? { label: t('common.archived'), tone: 'neutral' } : undefined}
-            actions={asset.isActive ? [{ icon: <Archive size={16} />, tone: 'neutral', onPress: () => void updateAsset(asset.id, { isActive: false }), accessibilityLabel: t('wealth.deactivate_asset') }] : undefined}
-          />
-        ))}
-      </View>
-    )}
-
-    <GoalFormModal visible={goalModalVisible} onClose={() => { setGoalModalVisible(false); setEditingGoal(null) }} onSuccess={reload} form={goalForm} />
-    <EmergencyFundTopUpSheet
-      visible={emergencyFundTopUpVisible}
-      onClose={() => setEmergencyFundTopUpVisible(false)}
-      savingsAccounts={savingsAccounts}
-      targetAmount={emergencyFund.fund?.targetAmount ?? 0}
-      totalAllocated={emergencyFund.fund?.totalAllocated ?? 0}
-      onTopUp={(amount, selection: EmergencyFundAccountSelection) => {
-        const fund = emergencyFund.fund
-        if (!fund) return
-        void topUpEmergencyFund({ emergencyFundId: fund.id, amount, selection })
-      }}
-    />
-    <Sheet visible={goalTypeSheetVisible} onClose={() => setGoalTypeSheetVisible(false)} title={t('finance.goals_add')} mode="list">
-      <SheetSection label={t('finance.goal_type_label')}>
-        <View style={{ gap: 8 }}>
-          <Button label={t('finance.allocation_goal')} variant="secondary" onPress={() => createFreeGoal('goal')} />
-          <Button label={t('finance.goal_emergency_fund')} variant="secondary" disabled={emergencyFund.fund !== null} onPress={() => createFreeGoal('emergency_fund')} />
-          <Button label={t('finance.goal_from_recurring')} variant="secondary" disabled={recurrings.length === 0} onPress={() => { setGoalTypeSheetVisible(false); setRecurringGoalPickerVisible(true) }} />
-          {recurrings.length === 0 ? <Body color="subtext">{t('finance.goal_recurring_empty')}</Body> : null}
-        </View>
-      </SheetSection>
-    </Sheet>
-    <PickerSheet<string>
-      visible={recurringGoalPickerVisible}
-      onClose={() => setRecurringGoalPickerVisible(false)}
-      title={t('finance.goal_select_recurring')}
-      options={recurringOptions}
-      onChange={(value) => { if (value) createFromRecurring(value) }}
-    />
-    <PickerSheet<string>
-      visible={goalPriorityPickerVisible}
-      onClose={() => setGoalPriorityPickerVisible(false)}
-      title={t('finance.add_priority_goal')}
-      options={savingsGoals.filter(({ goal }) => !savingsPriority.selectedGoalIds.includes(String(goal.id))).map(({ goal }) => ({ value: String(goal.id), label: goal.name }))}
-      onChange={(value) => { if (value) savingsPriority.addGoal(value); setGoalPriorityPickerVisible(false) }}
-    />
-    <GoalDetailSheet
-      visible={selectedGoal !== null}
-      onClose={() => setSelectedGoal(null)}
-      onEdit={() => {
-        if (!selectedGoal) return
-        setEditingGoal(selectedGoal.goal)
-        setSelectedGoal(null)
-        setGoalModalVisible(true)
-      }}
-      onDelete={() => {
-        if (!selectedGoal) return
-        const goalId = String(selectedGoal.goal.id)
-        setSelectedGoal(null)
-        void deleteGoal(goalId)
-      }}
-      progress={selectedGoal}
-    />
-    <Sheet visible={assetModalVisible} onClose={() => setAssetModalVisible(false)} title={t('wealth.add_asset')} mode="edit" footerActions={{ save: { label: t('common.create'), disabled: !assetName.trim(), onPress: () => { void createAsset({ name: assetName.trim(), assetType: assetType as InvestmentAssetType, ...(assetSymbol.trim() ? { symbol: assetSymbol.trim() } : {}), ...(assetProvider.trim() ? { provider: assetProvider.trim() } : {}), ...(assetGroup ? { parentGroupId: assetGroup } : {}) }).then(() => { setAssetName(''); setAssetSymbol(''); setAssetProvider(''); setAssetGroup(undefined); setAssetModalVisible(false) }) } } }}>
-       <SheetSection label={t('wealth.asset_name')}><Input value={assetName} onChangeText={setAssetName} placeholder={t('wealth.asset_name')} /></SheetSection>
-       <SheetSection label={t('wealth.asset_type')}><ChipGroup options={assetTypes} value={assetType as InvestmentAssetType} onChange={setAssetType} /></SheetSection>
-       <SheetSection label={t('wealth.asset_symbol')}><Input value={assetSymbol} onChangeText={setAssetSymbol} placeholder={t('wealth.asset_symbol')} /></SheetSection>
-       <SheetSection label={t('wealth.asset_provider')}><Input value={assetProvider} onChangeText={setAssetProvider} placeholder={t('wealth.asset_provider')} /></SheetSection>
-       <SheetSection label={t('wealth.asset_group')}><Button label={groups.find((group) => group.id === assetGroup)?.name ?? t('common.none')} variant="secondary" onPress={() => setGroupPickerVisible(true)} /></SheetSection>
-     </Sheet>
-     <Sheet visible={groupModalVisible} onClose={() => setGroupModalVisible(false)} title={t('wealth.add_group')} mode="edit" footerActions={{ save: { label: t('common.create'), disabled: !groupName.trim(), onPress: () => { void createGroup(groupName, groupParent).then(() => { setGroupName(''); setGroupParent(undefined); setGroupModalVisible(false) }) } } }}>
-       <SheetSection label={t('wealth.group_name')}><Input value={groupName} onChangeText={setGroupName} placeholder={t('wealth.group_name')} /></SheetSection>
-       <SheetSection label={t('wealth.asset_group')}><Button label={groups.find((group) => group.id === groupParent)?.name ?? t('common.none')} variant="secondary" onPress={() => setGroupParentPickerVisible(true)} /></SheetSection>
-     </Sheet>
-     <PickerSheet<InvestmentGroupId> visible={groupPickerVisible} onClose={() => setGroupPickerVisible(false)} title={t('wealth.asset_group')} options={groups.map((group) => ({ value: group.id, label: group.name }))} value={assetGroup} onChange={(value) => { setAssetGroup(value); setGroupPickerVisible(false) }} />
-     <PickerSheet<InvestmentGroupId> visible={groupParentPickerVisible} onClose={() => setGroupParentPickerVisible(false)} title={t('wealth.asset_group')} options={groups.map((group) => ({ value: group.id, label: group.name }))} value={groupParent} onChange={(value) => { setGroupParent(value); setGroupParentPickerVisible(false) }} />
-    </Screen>
+  )
 }
 
 function recurringFrequencyLabel(r: { frequency: string; interval?: number }): string {

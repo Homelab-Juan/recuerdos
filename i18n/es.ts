@@ -958,6 +958,9 @@ const es = {
   },
   wealth: {
     title: "Patrimonio",
+    summary: "Resumen",
+    configuration: "Configuración",
+    max: "Máx",
     savings: "Ahorros",
     investments: "Inversiones",
     current: "Actual",

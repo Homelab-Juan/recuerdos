@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { t } from '@/i18n'
 import { Body, Input, Micro } from '@/shared/ui/components'
 import { Button } from '@/shared/ui/components/Button'
@@ -142,12 +142,17 @@ export function EmergencyFundTopUpSheet({
           </SheetSection>
 
           <SheetSection label={t('wealth.emergency_fund_amount_label')}>
-            <Input
-              value={amount}
-              onChangeText={setAmount}
-              placeholder={t('wealth.emergency_fund_amount_placeholder')}
-              keyboardType="decimal-pad"
-            />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Input
+                  value={amount}
+                  onChangeText={setAmount}
+                  placeholder={t('wealth.emergency_fund_amount_placeholder')}
+                  keyboardType="decimal-pad"
+                />
+              </View>
+              <Button label={t('wealth.max')} variant="secondary" fullWidth={false} onPress={() => setAmount(String(Math.round(capacity * 100) / 100))} />
+            </View>
             <Micro color="subtext" style={{ marginTop: 4 }}>
               {t('wealth.emergency_fund_available_capacity', { amount: formatFinanceAmount(capacity) })}
             </Micro>
@@ -160,12 +165,14 @@ export function EmergencyFundTopUpSheet({
 
           {lines.length > 0 && (
             <SheetSection label={t('wealth.emergency_fund_contribution_preview')}>
-              {lines.map((line) => (
-                <View key={line.accountId} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 }}>
-                  <Body>{line.name}</Body>
-                  <Body>{formatFinanceAmount(line.amount)}</Body>
-                </View>
-              ))}
+              <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+                {lines.map((line) => (
+                  <View key={line.accountId} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 }}>
+                    <Body>{line.name}</Body>
+                    <Body>{formatFinanceAmount(line.amount)}</Body>
+                  </View>
+                ))}
+              </ScrollView>
               <Body style={{ marginTop: 4 }}>{t('wealth.emergency_fund_total', { amount: formatFinanceAmount(lines.reduce((sum, line) => sum + line.amount, 0)) })}</Body>
             </SheetSection>
           )}
