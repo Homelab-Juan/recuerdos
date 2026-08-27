@@ -3,7 +3,9 @@ description: Coordinates the AI development lifecycle — delegates to Planner, 
 mode: primary
 temperature: 0.1
 permission:
-  edit: deny
+  edit:
+    "docs/*": allow
+    "*": deny
   bash:
     "*": deny
     "git status*": allow
