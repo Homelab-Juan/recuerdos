@@ -1,5 +1,5 @@
 import { useWriteCount } from '@/lib/repositories/writeCounter'
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 
 import { useCurrentUserId } from '@/lib/auth'
 import { accountRepository } from '@/lib/repositories/finance/accountRepository'
@@ -24,23 +24,36 @@ export function useVisibleAccounts() {
   const writeCount = useWriteCount(['share_grants', 'finance_accounts'])
   const [accounts, setAccounts] = useState<FinanceAccount[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [error, setError] = useState<unknown>()
+  const requestId = useRef(0)
+  const hasLoaded = useRef(false)
 
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current
     if (!userId) return
-    setIsLoading(true)
+    setIsLoading(!hasLoaded.current)
+    setIsRefreshing(hasLoaded.current)
+    setError(undefined)
     try {
       const data = await accountRepository.list(userId)
-      setAccounts(data as unknown as FinanceAccount[])
-    } catch {
-      setAccounts([])
+      if (currentRequest === requestId.current) {
+        setAccounts(data as unknown as FinanceAccount[])
+        hasLoaded.current = true
+      }
+    } catch (e) {
+      if (currentRequest === requestId.current) setError(e)
     } finally {
-      setIsLoading(false)
+      if (currentRequest === requestId.current) {
+        setIsLoading(false)
+        setIsRefreshing(false)
+      }
     }
   }, [userId])
 
   useEffect(() => { load() }, [load, writeCount])
 
-  return { accounts, isLoading }
+  return { accounts, isLoading, isRefreshing, error }
 }
 
 export function useSharedAccounts() {

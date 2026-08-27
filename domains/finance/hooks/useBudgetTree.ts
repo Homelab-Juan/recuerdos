@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
 import { useSwipeableTab } from '@/shared/ui/components';
@@ -75,6 +75,8 @@ export type BudgetTree = {
 
 export type UseBudgetTreeResult = {
   isLoading: boolean;
+  isRefreshing: boolean;
+  error?: unknown;
   tree: BudgetTree | undefined;
   monthKey: string;
 };
@@ -97,24 +99,40 @@ export function useBudgetTree(monthKey?: string): UseBudgetTreeResult {
   const { active } = useActiveBudgetRow();
   const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules', 'finance_goals', 'finance_categories', 'finance_accounts', 'finance_recurring', 'finance_transactions', 'finance_split_items', 'share_grants']);
   const [tree, setTree] = useState<BudgetTree | undefined>(undefined);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<unknown>();
+  const requestId = useRef(0);
+  const hasTree = useRef(false);
 
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     if (!userId) return;
-    const result = await budgetEngineRepository.getBudgetTree(
-      userId,
-      resolvedMonthKey,
-      active?._id,
-    );
-    setTree(result);
+    setIsLoading(!hasTree.current);
+    setIsRefreshing(hasTree.current);
+    setError(undefined);
+    try {
+      const result = await budgetEngineRepository.getBudgetTree(userId, resolvedMonthKey, active?._id);
+      if (currentRequest === requestId.current) {
+        setTree(result);
+        hasTree.current = true;
+      }
+    } catch (e) {
+      if (currentRequest === requestId.current) setError(e);
+    } finally {
+      if (currentRequest === requestId.current) setIsRefreshing(false);
+      if (currentRequest === requestId.current) setIsLoading(false);
+    }
   }, [userId, resolvedMonthKey, active?._id]);
 
   useEffect(() => {
-    setTree(undefined);
     load();
   }, [load, refreshKey, writeCount]);
 
   return {
-    isLoading: tree === undefined,
+    isLoading,
+    isRefreshing,
+    error,
     tree,
     monthKey: resolvedMonthKey,
   };

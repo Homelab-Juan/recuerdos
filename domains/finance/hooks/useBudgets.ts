@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
 import { useSwipeableTab } from '@/shared/ui/components';
@@ -35,50 +35,94 @@ function toBudgetRow(
 export function useBudgets(): {
   budgets: BudgetRow[] | undefined;
   isLoading: boolean;
+  isRefreshing: boolean;
+  error?: unknown;
 } {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules']);
   const [budgets, setBudgets] = useState<BudgetRow[] | undefined>(undefined);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<unknown>();
+  const requestId = useRef(0);
+  const hasBudgets = useRef(false);
 
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     if (!userId) return;
-    const data = await budgetRepository.list(userId);
-    setBudgets(data.map((b) => toBudgetRow(b, userId)));
+    setIsLoading(!hasBudgets.current);
+    setIsRefreshing(hasBudgets.current);
+    setError(undefined);
+    try {
+      const data = await budgetRepository.list(userId);
+      if (currentRequest === requestId.current) {
+        setBudgets(data.map((b) => toBudgetRow(b, userId)));
+        hasBudgets.current = true;
+      }
+    } catch (e) {
+      if (currentRequest === requestId.current) setError(e);
+    } finally {
+      if (currentRequest === requestId.current) setIsRefreshing(false);
+      if (currentRequest === requestId.current) setIsLoading(false);
+    }
   }, [userId]);
 
   useEffect(() => {
-    setBudgets(undefined);
     load();
   }, [load, refreshKey, writeCount]);
 
-  return { budgets, isLoading: budgets === undefined };
+  return { budgets, isLoading, isRefreshing, error };
 }
 
 export function useActiveBudgetRow(): {
   active: BudgetRow | null | undefined;
+  isLoading: boolean;
+  isRefreshing: boolean;
+  error?: unknown;
 } {
   const userId = useCurrentUserId();
   const { refreshKey, writeCount } = useSwipeableTab(['finance_budgets', 'finance_budget_rules']);
   const [active, setActive] = useState<BudgetRow | null | undefined>(undefined);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<unknown>();
+  const requestId = useRef(0);
+  const hasActive = useRef(false);
 
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     if (!userId) return;
-    const activeBudget = await budgetRepository.getActive(userId);
-    if (!activeBudget) {
-      setActive(null);
-      return;
+    setIsLoading(!hasActive.current);
+    setIsRefreshing(hasActive.current);
+    setError(undefined);
+    try {
+      const activeBudget = await budgetRepository.getActive(userId);
+      if (!activeBudget) {
+        if (currentRequest === requestId.current) {
+          setActive(null);
+          hasActive.current = true;
+        }
+        return;
+      }
+      const all = await budgetRepository.list(userId);
+      const enriched = all.find((b) => b.id === activeBudget.id);
+      if (currentRequest === requestId.current) {
+        setActive(enriched ? toBudgetRow(enriched, userId) : toBudgetRow(activeBudget, userId));
+        hasActive.current = true;
+      }
+    } catch (e) {
+      if (currentRequest === requestId.current) setError(e);
+    } finally {
+      if (currentRequest === requestId.current) setIsRefreshing(false);
+      if (currentRequest === requestId.current) setIsLoading(false);
     }
-    const all = await budgetRepository.list(userId);
-    const enriched = all.find((b) => b.id === activeBudget.id);
-    setActive(enriched ? toBudgetRow(enriched, userId) : toBudgetRow(activeBudget, userId));
   }, [userId]);
 
   useEffect(() => {
-    setActive(undefined);
     load();
   }, [load, refreshKey, writeCount]);
 
-  return { active };
+  return { active, isLoading, isRefreshing, error };
 }
 
 export function useCreateBudget(): {

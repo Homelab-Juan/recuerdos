@@ -1,5 +1,5 @@
 import { useWriteCount } from '@/lib/repositories/writeCounter';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useCurrentUserId } from '@/lib/auth';
 import { t } from '@/i18n';
@@ -43,12 +43,12 @@ import { useTransactions } from './useTransactions';
 export type FinanceTransactionFilter = 'all' | 'expense' | 'income' | 'transfer';
 
 export function useFinanceOverviewData(monthKey: string) {
-  const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard(monthKey);
-  const { transactions, transactions: transactionsData } = useTransactions({ monthKey });
-  const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
+  const { dashboard, isLoading: dashboardLoading, isRefreshing: dashboardRefreshing, error: dashboardError } = useFinanceDashboard(monthKey);
+  const { transactions, isLoading: transactionsLoading, isRefreshing: transactionsRefreshing, error: transactionsError } = useTransactions({ monthKey });
+  const { accounts, isLoading: accountsLoading, isRefreshing: accountsRefreshing, error: accountsError } = useVisibleAccounts();
   const { stores } = useStores();
 
-  const isLoading = dashboardLoading || transactionsData === undefined || accountsLoading;
+  const isLoading = dashboardLoading || transactionsLoading || accountsLoading;
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -103,6 +103,8 @@ export function useFinanceOverviewData(monthKey: string) {
 
   return {
     isLoading,
+    isRefreshing: Boolean(dashboardRefreshing || transactionsRefreshing || accountsRefreshing),
+    error: dashboardError ?? transactionsError ?? accountsError,
     dashboard,
     summary: dashboard?.summary,
     netWorth: dashboard?.accounts?.netWorth ?? 0,
@@ -122,22 +124,33 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
   const userId = useCurrentUserId();
   const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
+  const [categoriesRefreshing, setCategoriesRefreshing] = useState(false);
+  const [categoriesError, setCategoriesError] = useState<unknown>();
+  const categoriesLoaded = useRef(false);
 
   useEffect(() => {
     if (!userId) {
       setCategories(undefined);
       return;
     }
+    setCategoriesRefreshing(categoriesLoaded.current);
+    setCategoriesError(undefined);
     let cancelled = false;
     categoryRepository.list(userId).then((rows) => {
       if (cancelled) return;
       setCategories(rows as unknown as FinanceCategory[]);
+      categoriesLoaded.current = true;
+      setCategoriesRefreshing(false);
+    }).catch((error) => {
+      if (cancelled) return;
+      setCategoriesRefreshing(false);
+      setCategoriesError(error);
     });
     return () => { cancelled = true; };
   }, [userId, categoryWriteCount]);
 
   const transactionState = useTransactions({ monthKey });
-  const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
+  const { accounts, isLoading: accountsLoading, isRefreshing: accountsRefreshing, error: accountsError } = useVisibleAccounts();
   const { stores } = useStores();
 
   const isLoading = transactionState.isLoading || accountsLoading || categories === undefined;
@@ -238,6 +251,8 @@ export function useFinanceTransactionsData(monthKey: string, filter: FinanceTran
   return {
     ...transactionState,
     isLoading,
+    isRefreshing: Boolean(transactionState.isRefreshing || accountsRefreshing || categoriesRefreshing),
+    error: transactionState.error ?? categoriesError ?? accountsError,
     accounts: accounts ?? [],
     categories: categories ?? [],
     leafCategories,
@@ -379,8 +394,11 @@ export function usePaginatedTransactionsData(filter: FinanceTransactionFilter) {
 export function useFinanceAccountsData() {
   const userId = useCurrentUserId();
   const writeCount = useWriteCount(['finance_categories', 'finance_accounts', 'share_grants']);
-  const { dashboard, isLoading: dashboardLoading } = useFinanceDashboard(toMonthKey(new Date()));
+  const { dashboard, isLoading: dashboardLoading, isRefreshing: dashboardRefreshing, error: dashboardError } = useFinanceDashboard(toMonthKey(new Date()));
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
+  const [categoriesRefreshing, setCategoriesRefreshing] = useState(false);
+  const [categoriesError, setCategoriesError] = useState<unknown>();
+  const categoriesLoaded = useRef(false);
 
   useEffect(() => {
     if (!userId) {
@@ -388,9 +406,15 @@ export function useFinanceAccountsData() {
       return;
     }
     let cancelled = false;
+    setCategoriesRefreshing(categoriesLoaded.current);
+    setCategoriesError(undefined);
     categoryRepository.list(userId).then((rows) => {
       if (cancelled) return;
       setCategories(rows as unknown as FinanceCategory[]);
+      categoriesLoaded.current = true;
+      setCategoriesRefreshing(false);
+    }).catch((e) => {
+      if (!cancelled) { setCategoriesError(e); setCategoriesRefreshing(false); }
     });
     return () => { cancelled = true; };
   }, [userId, writeCount]);
@@ -415,6 +439,8 @@ export function useFinanceAccountsData() {
 
   return {
     isLoading,
+    isRefreshing: Boolean(dashboardRefreshing || categoriesRefreshing),
+    error: dashboardError ?? categoriesError,
     accounts: dashboard?.accounts?.accounts ?? [],
     categories: categories ?? [],
     leafCategories: (categories ?? []).filter((category) => category.isLeaf),
@@ -427,10 +453,15 @@ export function useFinancePlanningData() {
   const categoryWriteCount = useWriteCount(['finance_categories', 'share_grants']);
   const loanWriteCount = useWriteCount(['finance_loans', 'share_grants']);
   const recurringWriteCount = useWriteCount(['finance_recurring', 'share_grants']);
-  const { monthKey, isLoading: dashboardLoading } = useFinanceDashboard();
+  const { monthKey, isLoading: dashboardLoading, isRefreshing: dashboardRefreshing, error: dashboardError } = useFinanceDashboard();
   const [categories, setCategories] = useState<FinanceCategory[] | undefined>(undefined);
   const [loanStatus, setLoanStatus] = useState<{ loans: LoanStatusRow[] } | undefined>(undefined);
   const [recurringStatus, setRecurringStatus] = useState<{ recurring: RecurringRow[] } | undefined>(undefined);
+  const [categoriesRefreshing, setCategoriesRefreshing] = useState(false);
+  const [loanRefreshing, setLoanRefreshing] = useState(false);
+  const [recurringRefreshing, setRecurringRefreshing] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const loaded = useRef({ categories: false, loans: false, recurring: false });
 
   useEffect(() => {
     if (!userId) {
@@ -438,9 +469,15 @@ export function useFinancePlanningData() {
       return;
     }
     let cancelled = false;
+    setCategoriesRefreshing(loaded.current.categories);
+    setError(undefined);
     categoryRepository.list(userId).then((rows) => {
       if (cancelled) return;
       setCategories(rows as unknown as FinanceCategory[]);
+      loaded.current.categories = true;
+      setCategoriesRefreshing(false);
+    }).catch((e) => {
+      if (!cancelled) { setError(e); setCategoriesRefreshing(false); }
     });
     return () => { cancelled = true; };
   }, [userId, categoryWriteCount]);
@@ -451,9 +488,14 @@ export function useFinancePlanningData() {
       return;
     }
     let cancelled = false;
+    setLoanRefreshing(loaded.current.loans);
     loanRepository.getStatusList(userId).then((rows) => {
       if (cancelled) return;
       setLoanStatus({ loans: rows });
+      loaded.current.loans = true;
+      setLoanRefreshing(false);
+    }).catch((e) => {
+      if (!cancelled) { setError(e); setLoanRefreshing(false); }
     });
     return () => { cancelled = true; };
   }, [userId, loanWriteCount]);
@@ -464,21 +506,28 @@ export function useFinancePlanningData() {
       return;
     }
     let cancelled = false;
+    setRecurringRefreshing(loaded.current.recurring);
     recurringRepository.list(userId).then((rows) => {
       if (cancelled) return;
       setRecurringStatus({
         recurring: rows.map((r) => ({ ...r, recurringId: r.id })) as RecurringRow[],
       });
+      loaded.current.recurring = true;
+      setRecurringRefreshing(false);
+    }).catch((e) => {
+      if (!cancelled) { setError(e); setRecurringRefreshing(false); }
     });
     return () => { cancelled = true; };
   }, [userId, recurringWriteCount]);
 
-  const { accounts, isLoading: accountsLoading } = useVisibleAccounts();
+  const { accounts, isLoading: accountsLoading, isRefreshing: accountsRefreshing, error: accountsError } = useVisibleAccounts();
 
   const isLoading = dashboardLoading || categories === undefined || loanStatus === undefined || recurringStatus === undefined || accountsLoading;
 
   return {
     isLoading,
+    isRefreshing: Boolean(dashboardRefreshing || categoriesRefreshing || loanRefreshing || recurringRefreshing || accountsRefreshing),
+    error: error ?? dashboardError ?? accountsError,
     monthKey,
     monthLabel: formatFinanceMonthLabel(monthKey, 'long'),
     loanRows: loanStatus?.loans ?? [],

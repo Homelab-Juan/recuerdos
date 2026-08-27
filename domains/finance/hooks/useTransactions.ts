@@ -59,23 +59,35 @@ export function useTransactions(args: UseTransactionsArgs) {
   const { refreshKey, writeCount } = useSwipeableTab(['finance_transactions', 'finance_split_items', 'share_grants']);
   const [transactions, setTransactions] = useState<TransactionRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<unknown>();
   const requestId = useRef(0);
+  const hasTransactions = useRef(false);
 
   const load = useCallback(async () => {
     const currentRequest = ++requestId.current;
     if (!userId) return;
-    setIsLoading(true);
+    setIsLoading(!hasTransactions.current);
+    setIsRefreshing(hasTransactions.current);
+    setError(undefined);
     try {
       const data = await transactionRepository.list(userId, {
         monthKey: args.monthKey,
         accountId: args.accountId,
       });
-      if (currentRequest === requestId.current) setTransactions(data);
+      if (currentRequest === requestId.current) {
+        setTransactions(data);
+        hasTransactions.current = true;
+      }
     } catch (e) {
       console.error('[useTransactions] load failed', e);
+      if (currentRequest === requestId.current) setError(e);
       // Keep the last successful snapshot visible during a failed refresh.
     } finally {
-      if (currentRequest === requestId.current) setIsLoading(false);
+      if (currentRequest === requestId.current) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   }, [userId, args.monthKey, args.accountId]);
 
@@ -145,6 +157,8 @@ export function useTransactions(args: UseTransactionsArgs) {
   return {
     transactions,
     isLoading,
+    isRefreshing,
+    error,
     createTransaction,
     updateTransaction,
     deleteTransaction,
